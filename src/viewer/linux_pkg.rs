@@ -18,12 +18,16 @@ pub mod limits;
 #[allow(dead_code)]
 pub mod model;
 #[allow(dead_code)]
+pub mod report;
+#[allow(dead_code)]
 pub mod rpm;
 #[cfg(test)]
 mod testpkg;
 
 #[allow(unused_imports)]
 pub use model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
+#[allow(unused_imports)]
+pub use report::render;
 
 // Used by the viewer in a later task.
 #[allow(dead_code)]
