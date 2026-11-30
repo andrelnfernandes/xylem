@@ -4,6 +4,8 @@
 
 // Later tasks of the package viewer use these items.
 #[allow(dead_code)]
+pub mod checks;
+#[allow(dead_code)]
 pub mod limits;
 #[allow(dead_code)]
 pub mod model;
