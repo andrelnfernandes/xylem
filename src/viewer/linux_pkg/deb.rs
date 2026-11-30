@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::io::Read;
 
 use super::ar;
-use super::decode::{self, Codec};
+use super::decode;
 use super::limits::{CONTROL_MAX, MAX_EVENTS, MAX_FILES, SCRIPT_MAX};
 use super::model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
 
@@ -30,6 +30,7 @@ const RELATIONS: &[&str] = &[
     "Replaces",
     "Provides",
 ];
+const HEADER_CUT: &str = "the header was cut: V reads the whole package";
 const SCRIPTS: &[&str] = &["preinst", "postinst", "prerm", "postrm", "config"];
 
 pub fn is_deb(data: &[u8]) -> bool {
@@ -50,48 +51,58 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
         changelog: Vec::new(),
         reading: Vec::new(),
     };
-    let mut cut = cut;
     let mut control = None;
     for (i, m) in ar::members(data).enumerate() {
         if i >= MAX_EVENTS {
             break;
         }
-        let m = m?;
-        if m.name.starts_with(b"control.tar") {
-            control = Some(m);
-            break;
+        match m {
+            Ok(m) if m.name.starts_with(b"control.tar") => {
+                control = Some(m);
+                break;
+            }
+            Ok(_) => {}
+            Err(_) if cut => break,
+            Err(e) => return Err(e),
         }
     }
-    let m = control.ok_or("no control.tar member")?;
+    let Some(m) = control else {
+        if cut {
+            pkg.reading.push(HEADER_CUT.to_string());
+            return Ok(pkg);
+        }
+        return Err("no control.tar member".to_string());
+    };
     let name = escape_bytes(m.name);
-    cut |= m.cut;
     let Some(codec) = decode::codec_of(m.name) else {
         pkg.reading.push(format!("{name}: compression not read"));
         return Ok(pkg);
     };
-    let bytes = match tar_bytes(m.data, codec) {
-        Ok((b, capped)) => {
-            cut |= capped;
-            b
-        }
-        Err(_) if cut => Vec::new(),
-        Err(e) => return Err(format!("{name}: {e}")),
+    // Whether the control part itself was not read to its end.
+    let mut part_cut = m.cut;
+    let (bytes, capped, err) = match decode::reader(m.data, codec, crate::decompress::VIEW_DICT) {
+        Ok(mut r) => decode::read_partial(&mut r, CONTROL_MAX as usize),
+        Err(e) => (Vec::new(), false, Some(e)),
     };
-    read_control_tar(&bytes, cut, &mut pkg);
-    if cut {
-        pkg.reading
-            .push("the header was cut: V reads the whole package".to_string());
+    part_cut |= capped;
+    if let Some(e) = err {
+        if m.cut {
+            part_cut = true;
+        } else if bytes.is_empty() {
+            return Err(format!("{name}: {e}"));
+        } else {
+            pkg.reading.push(format!("{name}: {e}"));
+        }
+    }
+    read_control_tar(&bytes, part_cut, &mut pkg);
+    if part_cut {
+        pkg.reading.push(HEADER_CUT.to_string());
     }
     if pkg.files_from == FilesFrom::None {
         pkg.reading
             .push("no file list in the control part: V reads it from the data".to_string());
     }
     Ok(pkg)
-}
-
-fn tar_bytes(data: &[u8], codec: Codec) -> std::io::Result<(Vec<u8>, bool)> {
-    let mut r = decode::reader(data, codec, crate::decompress::VIEW_DICT)?;
-    decode::read_capped(&mut r, CONTROL_MAX as usize)
 }
 
 fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
@@ -157,9 +168,9 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
     if let Some(m) = get("md5sums") {
         pkg.files_from = FilesFrom::Md5sums;
         read_md5sums(m, pkg);
-        if let Some(c) = get("conffiles") {
-            mark_conffiles(c, pkg);
-        }
+    }
+    if let Some(c) = get("conffiles") {
+        mark_conffiles(c, pkg);
     }
 }
 
@@ -261,7 +272,8 @@ fn read_md5sums(bytes: &[u8], pkg: &mut Package) {
     }
 }
 
-/// `md5sums` leaves the conffiles out, so the ones it lacks are added.
+/// `md5sums` leaves the conffiles out, so the ones it lacks are added (also
+/// when there is no `md5sums` at all).
 fn mark_conffiles(bytes: &[u8], pkg: &mut Package) {
     let mut names: Vec<(String, bool)> = Vec::new();
     for line in bytes.split(|&c| c == b'\n') {
@@ -428,7 +440,8 @@ Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n";
         d[at..at + 10].copy_from_slice(b"9999999999");
         let cut = ar::members(&d).filter_map(Result::ok).any(|m| m.cut);
         assert!(cut);
-        let _ = read_head(Format::Deb, &d, false);
+        let p = read_head(Format::Deb, &d, false).unwrap();
+        assert!(p.summary.contains(&("Package".into(), "demo".into())));
         // A size that is not a number is an error, not a panic.
         d[at..at + 10].copy_from_slice(b"zzzzzzzzzz");
         assert!(ar::members(&d).any(|m| m.is_err()));
@@ -452,13 +465,49 @@ Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n";
     }
 
     #[test]
-    fn a_cut_header_suggests_v() {
+    fn a_whole_control_part_is_not_called_cut_in_a_head() {
         let d = pkg(&[("control", CONTROL)], Codec::Gzip);
         let p = read_head(Format::Deb, &d, true).unwrap();
+        assert!(!p.reading.iter().any(|l| l.contains("cut")));
+    }
+
+    #[test]
+    fn a_truncated_control_part_suggests_v_and_keeps_what_it_has() {
+        let d = pkg(&[("control", CONTROL)], Codec::None);
+        let at = 8 + 60 + 4 + 60 + 600;
+        let p = read_head(Format::Deb, &d[..at], true).unwrap();
         assert!(
             p.reading
                 .iter()
                 .any(|l| l.contains("cut") && l.contains('V'))
         );
+        assert!(p.summary.contains(&("Package".into(), "demo".into())));
+    }
+
+    #[test]
+    fn a_head_that_ends_before_the_control_part_is_not_an_error() {
+        let d = pkg(&[("control", CONTROL)], Codec::Gzip);
+        for at in [8 + 60 + 4, 8 + 60 + 4 + 30] {
+            let p = read_head(Format::Deb, &d[..at], true).unwrap();
+            assert!(
+                p.reading
+                    .iter()
+                    .any(|l| l.contains("cut") && l.contains('V'))
+            );
+        }
+        assert!(read_head(Format::Deb, &d[..8 + 60 + 4], false).is_err());
+    }
+
+    #[test]
+    fn conffiles_count_without_md5sums() {
+        let d = pkg(
+            &[("control", CONTROL), ("conffiles", b"/etc/demo.conf\n")],
+            Codec::Gzip,
+        );
+        let p = read_head(Format::Deb, &d, false).unwrap();
+        assert_eq!(p.files_from, FilesFrom::None);
+        assert_eq!(p.files.len(), 1);
+        assert!(p.files[0].config);
+        assert!(p.reading.iter().any(|l| l.contains("V reads it")));
     }
 }

@@ -35,7 +35,7 @@ pub fn codec_of(name: &[u8]) -> Option<Codec> {
 pub fn reader<'r, R: Read + 'r>(r: R, codec: Codec, dict: u32) -> io::Result<Box<dyn Read + 'r>> {
     Ok(match codec {
         Codec::None => Box::new(r),
-        Codec::Gzip => Box::new(flate2::read::MultiGzDecoder::new(r)),
+        Codec::Gzip => Box::new(flate2::read::GzDecoder::new(r)),
         Codec::Xz => Box::new(crate::decompress::xz_reader(r, dict)),
         Codec::Zstd => Box::new(crate::decompress::zstd_reader(r, dict)?),
         Codec::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(r)),
@@ -49,11 +49,21 @@ pub fn reader<'r, R: Read + 'r>(r: R, codec: Codec, dict: u32) -> io::Result<Box
 
 /// Reads at most `cap` bytes; the flag tells that there was more.
 pub fn read_capped(r: &mut dyn Read, cap: usize) -> io::Result<(Vec<u8>, bool)> {
+    let (out, cut, err) = read_partial(r, cap);
+    match err {
+        Some(e) => Err(e),
+        None => Ok((out, cut)),
+    }
+}
+
+/// Like `read_capped`, but keeps what was read before an error and returns the
+/// error beside it (a cut or corrupt stream still gives its beginning).
+pub fn read_partial(r: &mut dyn Read, cap: usize) -> (Vec<u8>, bool, Option<io::Error>) {
     let mut out = Vec::new();
-    r.take(cap as u64 + 1).read_to_end(&mut out)?;
+    let err = r.take(cap as u64 + 1).read_to_end(&mut out).err();
     let cut = out.len() > cap;
     out.truncate(cap);
-    Ok((out, cut))
+    (out, cut, err)
 }
 
 #[cfg(test)]
@@ -67,6 +77,23 @@ mod tests {
         assert_eq!(codec_of(b"control.tar.zst"), Some(Codec::Zstd));
         assert_eq!(codec_of(b"debian-binary"), None);
         assert_eq!(codec_of(b"foo.xz"), None);
+    }
+
+    #[test]
+    fn read_partial_keeps_what_came_before_the_error() {
+        struct Bad(bool);
+        impl Read for Bad {
+            fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+                if self.0 {
+                    return Err(io::Error::other("boom"));
+                }
+                self.0 = true;
+                b[..3].copy_from_slice(b"abc");
+                Ok(3)
+            }
+        }
+        let (v, cut, e) = read_partial(&mut Bad(false), 10);
+        assert_eq!((v.as_slice(), cut, e.is_some()), (&b"abc"[..], false, true));
     }
 
     #[test]
