@@ -4,11 +4,37 @@
 
 // Later tasks of the package viewer use these items.
 #[allow(dead_code)]
+pub mod ar;
+#[allow(dead_code)]
 pub mod checks;
+#[allow(dead_code)]
+pub mod deb;
+#[allow(dead_code)]
+pub mod decode;
 #[allow(dead_code)]
 pub mod limits;
 #[allow(dead_code)]
 pub mod model;
+#[cfg(test)]
+mod testpkg;
 
 #[allow(unused_imports)]
 pub use model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
+
+// Used by the viewer in a later task.
+#[allow(dead_code)]
+/// The format of a package file, from its first bytes.
+pub fn detect(data: &[u8]) -> Option<Format> {
+    deb::is_deb(data).then_some(Format::Deb)
+}
+
+// Used by the viewer in a later task.
+#[allow(dead_code)]
+/// The report of a package from its head. `cut` tells that `data` is only the
+/// beginning of the file.
+pub fn read_head(format: Format, data: &[u8], cut: bool) -> Result<Package, String> {
+    match format {
+        Format::Deb => deb::read_head(data, cut),
+        Format::Rpm | Format::Arch => Err("not implemented".to_string()),
+    }
+}
