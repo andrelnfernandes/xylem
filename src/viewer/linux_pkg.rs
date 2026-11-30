@@ -21,6 +21,8 @@ pub mod model;
 pub mod report;
 #[allow(dead_code)]
 pub mod rpm;
+#[allow(dead_code)]
+pub mod tail;
 #[cfg(test)]
 mod testpkg;
 
@@ -28,6 +30,8 @@ mod testpkg;
 pub use model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
 #[allow(unused_imports)]
 pub use report::render;
+#[allow(unused_imports)]
+pub use tail::{Tail, apply_tail, read_tail};
 
 // Used by the viewer in a later task.
 #[allow(dead_code)]

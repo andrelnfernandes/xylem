@@ -29,7 +29,7 @@ const INSTALL_FUNCTIONS: &[&str] = &[
     "post_remove",
 ];
 /// Names that may come before the first file of the package.
-const LEADING: &[&[u8]] = &[
+pub const LEADING: &[&[u8]] = &[
     b".BUILDINFO",
     b".MTREE",
     b".PKGINFO",

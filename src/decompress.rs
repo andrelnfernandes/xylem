@@ -77,7 +77,7 @@ pub struct Decompressed {
     pub needed: Option<u64>,
 }
 
-fn duration_text(t: Duration) -> String {
+pub(crate) fn duration_text(t: Duration) -> String {
     if t < Duration::from_secs(1) {
         format!("{} ms", t.as_millis())
     } else {

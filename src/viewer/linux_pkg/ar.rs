@@ -2,8 +2,8 @@
 //! header. Every size comes from the file, so it is checked against what
 //! remains before the data is sliced.
 
-const MAGIC: &[u8] = b"!<arch>\n";
-const HEADER: usize = 60;
+pub const MAGIC: &[u8] = b"!<arch>\n";
+pub const HEADER: usize = 60;
 
 pub struct Member<'a> {
     /// Without the padding spaces and the GNU trailing `/`.
@@ -14,6 +14,22 @@ pub struct Member<'a> {
     pub data: &'a [u8],
     /// The header promised more than the file has.
     pub cut: bool,
+}
+
+/// The name and the data size of a member, from its 60-byte header.
+pub fn parse_header(head: &[u8]) -> Result<(&[u8], u64), String> {
+    if head.len() != HEADER || &head[58..60] != b"`\n" {
+        return Err("bad ar header".to_string());
+    }
+    let size = std::str::from_utf8(&head[48..58])
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .ok_or_else(|| "bad ar member size".to_string())?;
+    let mut name = head[..16].trim_ascii_end();
+    if let Some(n) = name.strip_suffix(b"/") {
+        name = n;
+    }
+    Ok((name, size))
 }
 
 pub fn members(data: &[u8]) -> impl Iterator<Item = Result<Member<'_>, String>> {
@@ -38,21 +54,13 @@ pub fn members(data: &[u8]) -> impl Iterator<Item = Result<Member<'_>, String>> 
             done = true;
             return Some(Err("ar header cut".to_string()));
         };
-        if &head[58..60] != b"`\n" {
-            done = true;
-            return Some(Err("bad ar header".to_string()));
-        }
-        let size = std::str::from_utf8(&head[48..58])
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok());
-        let Some(size) = size else {
-            done = true;
-            return Some(Err("bad ar member size".to_string()));
+        let (name, size) = match parse_header(head) {
+            Ok(h) => h,
+            Err(e) => {
+                done = true;
+                return Some(Err(e));
+            }
         };
-        let mut name = head[..16].trim_ascii_end();
-        if let Some(n) = name.strip_suffix(b"/") {
-            name = n;
-        }
         let offset = pos + HEADER;
         let left = (data.len() - offset) as u64;
         let (take, cut) = if size > left {
