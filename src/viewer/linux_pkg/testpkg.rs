@@ -117,3 +117,111 @@ pub fn deb(
     member(&mut out, &name, &compress(&tar(data), data_codec));
     out
 }
+
+/// A value of an RPM header tag, by its type.
+pub enum Value {
+    Str(&'static str),
+    Strs(Vec<&'static str>),
+    I16s(Vec<u16>),
+    I32s(Vec<u32>),
+    Bin(Vec<u8>),
+}
+
+/// The key ID of the signature that `rpm(.., true)` puts in the package.
+pub const RPM_KEY_ID: [u8; 8] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
+
+/// An RPM header section: magic, index and data store.
+pub fn rpm_header(tags: &[(u32, Value)]) -> Vec<u8> {
+    let mut index = Vec::new();
+    let mut store: Vec<u8> = Vec::new();
+    for (tag, v) in tags {
+        let align = match v {
+            Value::I16s(_) => 2,
+            Value::I32s(_) => 4,
+            _ => 1,
+        };
+        while !store.len().is_multiple_of(align) {
+            store.push(0);
+        }
+        let offset = store.len() as u32;
+        let (ty, count): (u32, usize) = match v {
+            Value::Str(s) => {
+                store.extend_from_slice(s.as_bytes());
+                store.push(0);
+                (6, 1)
+            }
+            Value::Strs(list) => {
+                for s in list {
+                    store.extend_from_slice(s.as_bytes());
+                    store.push(0);
+                }
+                (8, list.len())
+            }
+            Value::I16s(list) => {
+                for n in list {
+                    store.extend_from_slice(&n.to_be_bytes());
+                }
+                (3, list.len())
+            }
+            Value::I32s(list) => {
+                for n in list {
+                    store.extend_from_slice(&n.to_be_bytes());
+                }
+                (4, list.len())
+            }
+            Value::Bin(b) => {
+                store.extend_from_slice(b);
+                (7, b.len())
+            }
+        };
+        for n in [*tag, ty, offset, count as u32] {
+            index.extend_from_slice(&n.to_be_bytes());
+        }
+    }
+    let mut out = vec![0x8e, 0xad, 0xe8, 0x01, 0, 0, 0, 0];
+    out.extend_from_slice(&(tags.len() as u32).to_be_bytes());
+    out.extend_from_slice(&(store.len() as u32).to_be_bytes());
+    out.extend_from_slice(&index);
+    out.extend_from_slice(&store);
+    out
+}
+
+/// An OpenPGP v4 signature packet (RSA, SHA-256) with the issuer subpacket.
+pub fn pgp_signature(key_id: [u8; 8]) -> Vec<u8> {
+    let mut body = vec![4, 0x00, 1, 8];
+    // Hashed: the creation time.
+    body.extend_from_slice(&[0, 6, 5, 2, 0x65, 0, 0, 0]);
+    // Unhashed: the issuer.
+    body.extend_from_slice(&[0, 10, 9, 16]);
+    body.extend_from_slice(&key_id);
+    // Left 16 bits of the hash, then a tiny MPI.
+    body.extend_from_slice(&[0xab, 0xcd, 0x00, 0x08, 0xff]);
+    // Old format, tag 2, two-byte length (what rpm writes).
+    let mut out = vec![0x89];
+    out.extend_from_slice(&(body.len() as u16).to_be_bytes());
+    out.extend_from_slice(&body);
+    out
+}
+
+/// An `.rpm`: the lead, the signature header (an RSA signature when `signed`,
+/// else only a digest), the main header with `tags`, and a fake payload.
+pub fn rpm(tags: &[(u32, Value)], signed: bool) -> Vec<u8> {
+    let mut out = vec![0xed, 0xab, 0xee, 0xdb, 3, 0, 0, 0, 0, 1];
+    let mut name = [0u8; 66];
+    name[..4].copy_from_slice(b"demo");
+    out.extend_from_slice(&name);
+    out.extend_from_slice(&[0, 1, 0, 5]);
+    out.extend_from_slice(&[0; 16]);
+    let sig = if signed {
+        vec![(268, Value::Bin(pgp_signature(RPM_KEY_ID)))]
+    } else {
+        vec![(273, Value::Str("00"))]
+    };
+    out.extend_from_slice(&rpm_header(&sig));
+    while !out.len().is_multiple_of(8) {
+        out.push(0);
+    }
+    out.extend_from_slice(&rpm_header(tags));
+    out.extend_from_slice(b"payload, never read");
+    out
+}

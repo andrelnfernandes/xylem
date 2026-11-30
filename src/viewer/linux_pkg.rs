@@ -15,6 +15,8 @@ pub mod decode;
 pub mod limits;
 #[allow(dead_code)]
 pub mod model;
+#[allow(dead_code)]
+pub mod rpm;
 #[cfg(test)]
 mod testpkg;
 
@@ -25,7 +27,13 @@ pub use model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, pac
 #[allow(dead_code)]
 /// The format of a package file, from its first bytes.
 pub fn detect(data: &[u8]) -> Option<Format> {
-    deb::is_deb(data).then_some(Format::Deb)
+    if deb::is_deb(data) {
+        Some(Format::Deb)
+    } else if rpm::is_rpm(data) {
+        Some(Format::Rpm)
+    } else {
+        None
+    }
 }
 
 // Used by the viewer in a later task.
@@ -35,6 +43,7 @@ pub fn detect(data: &[u8]) -> Option<Format> {
 pub fn read_head(format: Format, data: &[u8], cut: bool) -> Result<Package, String> {
     match format {
         Format::Deb => deb::read_head(data, cut),
-        Format::Rpm | Format::Arch => Err("not implemented".to_string()),
+        Format::Rpm => rpm::read_head(data, cut),
+        Format::Arch => Err("not implemented".to_string()),
     }
 }
