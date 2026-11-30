@@ -225,3 +225,36 @@ pub fn rpm(tags: &[(u32, Value)], signed: bool) -> Vec<u8> {
     out.extend_from_slice(b"payload, never read");
     out
 }
+
+/// An Arch package, as the viewer sees it after decompression: a tar with
+/// `.PKGINFO`, then `.INSTALL` and `.MTREE` (gzip, as pacman writes it) when
+/// given, then `data`.
+pub fn arch(pkginfo: &str, install: Option<&str>, mtree: Option<&str>, data: &[Item]) -> Vec<u8> {
+    let mut meta: Vec<(&str, Vec<u8>)> = vec![(".PKGINFO", pkginfo.as_bytes().to_vec())];
+    if let Some(i) = install {
+        meta.push((".INSTALL", i.as_bytes().to_vec()));
+    }
+    if let Some(m) = mtree {
+        meta.push((".MTREE", compress(m.as_bytes(), Codec::Gzip)));
+    }
+    let mut items: Vec<Item> = meta
+        .into_iter()
+        .map(|(n, b)| Item {
+            path: n,
+            mode: 0o644,
+            user: "root",
+            link: None,
+            body: Box::leak(b.into_boxed_slice()),
+        })
+        .collect();
+    for it in data {
+        items.push(Item {
+            path: it.path,
+            mode: it.mode,
+            user: it.user,
+            link: it.link,
+            body: it.body,
+        });
+    }
+    tar(&items)
+}

@@ -6,6 +6,8 @@
 #[allow(dead_code)]
 pub mod ar;
 #[allow(dead_code)]
+pub mod arch;
+#[allow(dead_code)]
 pub mod checks;
 #[allow(dead_code)]
 pub mod deb;
@@ -31,6 +33,8 @@ pub fn detect(data: &[u8]) -> Option<Format> {
         Some(Format::Deb)
     } else if rpm::is_rpm(data) {
         Some(Format::Rpm)
+    } else if arch::is_arch(data) {
+        Some(Format::Arch)
     } else {
         None
     }
@@ -44,6 +48,6 @@ pub fn read_head(format: Format, data: &[u8], cut: bool) -> Result<Package, Stri
     match format {
         Format::Deb => deb::read_head(data, cut),
         Format::Rpm => rpm::read_head(data, cut),
-        Format::Arch => Err("not implemented".to_string()),
+        Format::Arch => arch::read_head(data, cut),
     }
 }

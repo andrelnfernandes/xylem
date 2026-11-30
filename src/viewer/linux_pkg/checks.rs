@@ -130,6 +130,10 @@ fn unknown_owner(v: &Option<String>) -> bool {
     v.as_deref().is_some_and(|s| s != "root" && s != "0")
 }
 
+fn is_id(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
 fn mtree_mode(m: Option<u32>) -> Option<u32> {
     m.map(|m| m & 0o7777)
 }
@@ -142,7 +146,7 @@ pub fn warnings(pkg: &Package) -> Vec<Warning> {
         weak.push(format!("install script: {}", s.name));
     }
     for s in &pkg.scripts {
-        if let Some(i) = &s.interpreter {
+        if let Some(i) = s.interpreter.as_ref().filter(|i| !i.trim().is_empty()) {
             let first = i.split_whitespace().next().unwrap_or("");
             if !PLAIN_SHELLS.contains(&first) {
                 weak.push(format!("script {} runs in {}", s.name, i));
@@ -239,8 +243,11 @@ fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], out: &mut Bag)
             ));
         }
         for (x, y) in [(&d.user, &a.user), (&d.group, &a.group)] {
+            // "0" against "root" is not a difference: only the same kind of
+            // owner (both ids or both names) is compared.
             if let (Some(x), Some(y)) = (x, y)
                 && x != y
+                && is_id(x) == is_id(y)
             {
                 out.push(format!(".MTREE says owner {x}, the package has {y}: {p}"));
             }
@@ -337,6 +344,13 @@ mod tests {
                 ("install script: %post".into(), false)
             ]
         );
+    }
+
+    #[test]
+    fn an_empty_interpreter_is_not_named() {
+        let mut p = pkg(vec![]);
+        p.scripts = vec![script("%post", Some("")), script("%pre", Some("  "))];
+        assert!(texts(&p).iter().all(|(t, _)| !t.contains("runs in")));
     }
 
     #[test]
@@ -484,6 +498,32 @@ mod tests {
         assert!(all.contains(&".MTREE says owner bob, the package has root: /usr/bin/x"));
         assert!(all.contains(&".MTREE says it exists, the package has none: /usr/bin/gone"));
         assert!(all.contains(&".MTREE says it is not there, the package has it: /usr/bin/y"));
+    }
+
+    #[test]
+    fn owners_of_different_kinds_are_not_compared() {
+        let mut p = pkg(vec![file("/usr/bin/x", 0o100755)]);
+        let mut d = file("/usr/bin/x", 0o755);
+        d.user = Some("0".into());
+        d.group = Some("1000".into());
+        p.declared = Some(vec![d.clone()]);
+        assert!(warnings(&p).is_empty());
+        // Two ids that differ still count.
+        p.files[0].user = Some("5".into());
+        let t = texts(&p);
+        assert!(
+            t.iter()
+                .any(|(x, _)| x.contains("owner 0, the package has 5"))
+        );
+        // And so do two names.
+        p.files[0].user = Some("bob".into());
+        d.user = Some("alice".into());
+        p.declared = Some(vec![d]);
+        let t = texts(&p);
+        assert!(
+            t.iter()
+                .any(|(x, _)| x.contains("owner alice, the package has bob"))
+        );
     }
 
     #[test]
