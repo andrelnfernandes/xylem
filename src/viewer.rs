@@ -9,6 +9,7 @@ pub mod epub;
 pub mod jupyter;
 pub mod line_filter;
 pub mod lines;
+pub mod linux_pkg;
 pub mod list_rows;
 pub mod log;
 pub mod markdown;
