@@ -230,12 +230,22 @@ pub fn rpm(tags: &[(u32, Value)], signed: bool) -> Vec<u8> {
 /// `.PKGINFO`, then `.INSTALL` and `.MTREE` (gzip, as pacman writes it) when
 /// given, then `data`.
 pub fn arch(pkginfo: &str, install: Option<&str>, mtree: Option<&str>, data: &[Item]) -> Vec<u8> {
+    arch_raw(pkginfo, install, mtree.map(str::as_bytes), data)
+}
+
+/// Like `arch`, with an .MTREE that need not be UTF-8.
+pub fn arch_raw(
+    pkginfo: &str,
+    install: Option<&str>,
+    mtree: Option<&[u8]>,
+    data: &[Item],
+) -> Vec<u8> {
     let mut meta: Vec<(&str, Vec<u8>)> = vec![(".PKGINFO", pkginfo.as_bytes().to_vec())];
     if let Some(i) = install {
         meta.push((".INSTALL", i.as_bytes().to_vec()));
     }
     if let Some(m) = mtree {
-        meta.push((".MTREE", compress(m.as_bytes(), Codec::Gzip)));
+        meta.push((".MTREE", compress(m, Codec::Gzip)));
     }
     let mut items: Vec<Item> = meta
         .into_iter()

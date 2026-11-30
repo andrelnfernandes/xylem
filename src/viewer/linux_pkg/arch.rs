@@ -1,6 +1,7 @@
 //! Arch packages: the metadata files at the head of the (already
 //! decompressed) tar are read in memory, and the rest is not touched here.
 
+use std::collections::HashSet;
 use std::io::Read;
 
 use super::decode::{self, Codec};
@@ -178,11 +179,15 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
         read_mtree(gz, meta.mtree_cut, &mut pkg);
     }
     if pkg.files_from == FilesFrom::None {
-        pkg.reading
-            .push("no .MTREE: V reads the file list from the tar".to_string());
+        pkg.reading.push(if meta.mtree.is_some() {
+            ".MTREE could not be read: V reads the file list from the tar".to_string()
+        } else {
+            "no .MTREE: V reads the file list from the tar".to_string()
+        });
     }
-    for path in &backup {
-        let mark = |f: &mut FileEntry| f.config |= f.path == *path;
+    if !backup.is_empty() {
+        let set: HashSet<String> = backup.into_iter().collect();
+        let mark = |f: &mut FileEntry| f.config |= set.contains(&f.path);
         pkg.files.iter_mut().for_each(mark);
         if let Some(d) = &mut pkg.declared {
             d.iter_mut().for_each(mark);
@@ -292,35 +297,34 @@ fn defines(text: &str, name: &str) -> bool {
 
 #[derive(Default, Clone)]
 struct Keys {
-    kind: Option<String>,
-    mode: Option<String>,
-    uid: Option<String>,
-    gid: Option<String>,
-    uname: Option<String>,
-    gname: Option<String>,
-    size: Option<String>,
-    link: Option<String>,
+    kind: Option<Vec<u8>>,
+    mode: Option<Vec<u8>>,
+    uid: Option<Vec<u8>>,
+    gid: Option<Vec<u8>>,
+    uname: Option<Vec<u8>>,
+    gname: Option<Vec<u8>>,
+    size: Option<Vec<u8>>,
+    link: Option<Vec<u8>>,
 }
 
 impl Keys {
-    fn slot(&mut self, key: &str) -> Option<&mut Option<String>> {
+    fn slot(&mut self, key: &[u8]) -> Option<&mut Option<Vec<u8>>> {
         Some(match key {
-            "type" => &mut self.kind,
-            "mode" => &mut self.mode,
-            "uid" => &mut self.uid,
-            "gid" => &mut self.gid,
-            "uname" => &mut self.uname,
-            "gname" => &mut self.gname,
-            "size" => &mut self.size,
-            "link" => &mut self.link,
+            b"type" => &mut self.kind,
+            b"mode" => &mut self.mode,
+            b"uid" => &mut self.uid,
+            b"gid" => &mut self.gid,
+            b"uname" => &mut self.uname,
+            b"gname" => &mut self.gname,
+            b"size" => &mut self.size,
+            b"link" => &mut self.link,
             _ => return None,
         })
     }
 }
 
 /// Undoes the octal escapes (`\040`) of an .MTREE word.
-fn unvis(word: &str) -> Vec<u8> {
-    let b = word.as_bytes();
+fn unvis(b: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
@@ -374,26 +378,26 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
     let mut set = Keys::default();
     let mut files: Vec<FileEntry> = Vec::new();
     for line in text.split(|&c| c == b'\n') {
-        let line = String::from_utf8_lossy(line);
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let mut words = line
+            .split(|c| c.is_ascii_whitespace())
+            .filter(|w| !w.is_empty());
+        let Some(first) = words.next() else { continue };
+        if first.starts_with(b"#") {
             continue;
         }
-        let mut words = line.split_whitespace();
-        let Some(first) = words.next() else { continue };
         match first {
-            "/set" => {
+            b"/set" => {
                 for w in words {
-                    if let Some((k, v)) = w.split_once('=')
-                        && let Some(s) = set.slot(k)
+                    if let Some(i) = w.iter().position(|&c| c == b'=')
+                        && let Some(s) = set.slot(&w[..i])
                     {
-                        *s = Some(v.to_string());
+                        *s = Some(w[i + 1..].to_vec());
                     }
                 }
             }
-            "/unset" => {
+            b"/unset" => {
                 for w in words {
-                    if w == "all" {
+                    if w == b"all" {
                         set = Keys::default();
                     } else if let Some(s) = set.slot(w) {
                         *s = None;
@@ -403,10 +407,10 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
             _ => {
                 let mut keys = set.clone();
                 for w in words {
-                    if let Some((k, v)) = w.split_once('=')
-                        && let Some(s) = keys.slot(k)
+                    if let Some(i) = w.iter().position(|&c| c == b'=')
+                        && let Some(s) = keys.slot(&w[..i])
                     {
-                        *s = Some(v.to_string());
+                        *s = Some(w[i + 1..].to_vec());
                     }
                 }
                 let raw = unvis(first);
@@ -427,6 +431,10 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
 }
 
 /// `None` for the root and for the package's own files (`.PKGINFO`...).
+fn text(v: &Option<Vec<u8>>) -> Option<&str> {
+    v.as_deref().and_then(|b| std::str::from_utf8(b).ok())
+}
+
 fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
     let first = raw
         .split(|&c| c == b'/')
@@ -434,28 +442,24 @@ fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
     if first.starts_with(b".") {
         return None;
     }
-    let type_bits = match k.kind.as_deref() {
+    let type_bits = match text(&k.kind) {
         Some("file") => 0o100000,
         Some("dir") => 0o040000,
         Some("link") => 0o120000,
         _ => 0,
     };
-    let mode = k
-        .mode
-        .as_deref()
+    let mode = text(&k.mode)
         .and_then(|m| u32::from_str_radix(m, 8).ok())
         .map(|m| (m & 0o7777) | type_bits);
-    let owner = |name: &Option<String>, id: &Option<String>| {
-        name.clone()
-            .or_else(|| id.clone())
-            .map(|s| escape_bytes(s.as_bytes()))
+    let owner = |name: &Option<Vec<u8>>, id: &Option<Vec<u8>>| {
+        name.as_deref().or(id.as_deref()).map(escape_bytes)
     };
     Some(FileEntry {
         path: package_path(raw),
         mode,
         user: owner(&k.uname, &k.uid),
         group: owner(&k.gname, &k.gid),
-        size: k.size.as_deref().and_then(|s| s.parse().ok()),
+        size: text(&k.size).and_then(|s| s.parse().ok()),
         link: k.link.as_deref().map(|l| escape_bytes(&unvis(l))),
         config: false,
         not_utf8: std::str::from_utf8(raw).is_err(),
@@ -606,29 +610,97 @@ provides = demo-bin\nreplaces = older\nbackup = etc/demo.conf\n";
         assert!(p.reading.iter().all(|l| !l.contains("was cut")));
     }
 
+    const MTREE: &str = "#mtree\n/set type=file uid=0 gid=0 mode=644\n\
+./usr/bin/demo\n./usr/bin/other size=3\n";
+
     #[test]
     fn a_cut_tar_says_so_only_when_it_runs_past_the_bytes() {
-        let t = testpkg::arch(PKGINFO, None, Some("./a type=file\n"), &data());
-        // Cut inside the .MTREE entry (after its header block).
-        let short = &t[..512 * 4 + 10];
-        let p = read_head(Format::Arch, short, true).unwrap();
+        // Layout: .PKGINFO header 0, body 512, .MTREE header 1024, its gzip
+        // body 1536, then the data entry's header.
+        let t = testpkg::arch(PKGINFO, None, Some(MTREE), &data());
+        let mtree_body = 1536;
+        let p = read_head(Format::Arch, &t[..mtree_body + 10], true).unwrap();
         assert!(p.reading.iter().any(|l| l.contains("the metadata was cut")));
-        // Cut in the data: the metadata was whole.
-        let p = read_head(Format::Arch, &t[..t.len() - 600], true).unwrap();
+        // Cut in the data entry: the metadata was whole.
+        let p = read_head(Format::Arch, &t[..2048 + 512 + 3], true).unwrap();
         assert!(p.reading.iter().all(|l| !l.contains("was cut")));
         assert_eq!(p.files_from, FilesFrom::Mtree);
-        // Not cut: nothing said even without trailing data.
+        assert!(p.reading.iter().all(|l| !l.starts_with(".MTREE")));
+        // Not cut: nothing said.
         let p = read_head(Format::Arch, &t, false).unwrap();
         assert!(p.reading.iter().all(|l| !l.contains("was cut")));
+    }
+
+    #[test]
+    fn a_cut_inside_the_mtree_keeps_the_whole_lines_before() {
+        let mut big = String::from("#mtree\n");
+        for i in 0..2000 {
+            big.push_str(&format!("./f{i} type=file mode=644 size={i}\n"));
+        }
+        let t = testpkg::arch(PKGINFO, None, Some(&big), &data());
+        let p = read_head(Format::Arch, &t[..1536 + 3000], true).unwrap();
+        assert!(p.reading.iter().any(|l| l.contains("the metadata was cut")));
+        assert_eq!(p.files_from, FilesFrom::Mtree);
+        assert!(p.reading.iter().all(|l| !l.starts_with(".MTREE:")));
     }
 
     #[test]
     fn hostile_input_does_not_panic() {
         assert!(read_head(Format::Arch, b"garbage", true).is_err());
         assert!(read_head(Format::Arch, &[], false).is_err());
-        let t = testpkg::arch(PKGINFO, None, None, &data());
-        for n in (0..t.len()).step_by(97) {
+        let t = testpkg::arch(
+            PKGINFO,
+            Some("post_install() {\n:\n}\n"),
+            Some(MTREE),
+            &data(),
+        );
+        for n in 0..t.len() {
             let _ = read_head(Format::Arch, &t[..n], true);
         }
+    }
+
+    #[test]
+    fn many_backup_lines_and_many_files_are_quick() {
+        let mut info = String::from("pkgname = demo\n");
+        let mut mtree = String::from("#mtree\n");
+        for i in 0..100_000 {
+            info.push_str(&format!("backup = etc/c{i}\n"));
+            mtree.push_str(&format!("./etc/c{i} type=file\n"));
+        }
+        let t = testpkg::arch(&info, None, Some(&mtree), &data());
+        let start = std::time::Instant::now();
+        let p = head(&t);
+        assert!(start.elapsed().as_secs() < 5);
+        assert!(p.files.iter().all(|f| f.config));
+        assert_eq!(p.files.len(), 100_000);
+    }
+
+    #[test]
+    fn raw_non_utf8_bytes_in_the_mtree_are_flagged() {
+        let mut m = b"./bad\xffname type=file\n./ok type=file\n".to_vec();
+        m.extend_from_slice(b"./u\xc2\xa0v type=file\n");
+        let t = testpkg::arch_raw(PKGINFO, None, Some(&m), &data());
+        let p = head(&t);
+        let f = |path: &str| p.files.iter().find(|f| f.path == path).unwrap();
+        assert!(f("/bad\\xffname").not_utf8);
+        assert!(!f("/ok").not_utf8);
+        // A no-break space is part of the name, not a separator.
+        assert_eq!(f("/u\u{a0}v").path, "/u\u{a0}v");
+    }
+
+    #[test]
+    fn a_broken_mtree_is_not_reported_as_missing() {
+        let mut t = testpkg::arch(PKGINFO, None, Some(MTREE), &data());
+        // Corrupt the gzip magic of the .MTREE body (whole entry present).
+        t[1536] = 0;
+        t[1537] = 0;
+        let p = head(&t);
+        assert_eq!(p.files_from, FilesFrom::None);
+        assert!(p.reading.iter().all(|l| !l.starts_with("no .MTREE")));
+        assert!(
+            p.reading
+                .iter()
+                .any(|l| l.starts_with(".MTREE could not be read"))
+        );
     }
 }
