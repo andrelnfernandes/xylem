@@ -2,6 +2,8 @@
 //! memory. The payload (a compressed cpio) is never touched: `rpm` installs
 //! the modes and owners of the header, so the header is the list that counts.
 
+use std::collections::HashSet;
+
 use super::limits::{MAX_FILES, RPM_HEADER_MAX, RPM_INDEX_MAX, SCRIPT_MAX};
 use super::model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
 
@@ -9,6 +11,8 @@ const LEAD_MAGIC: [u8; 4] = [0xed, 0xab, 0xee, 0xdb];
 const LEAD: usize = 96;
 const HEADER_MAGIC: [u8; 4] = [0x8e, 0xad, 0xe8, 0x01];
 const MORE: &str = "the header goes past what was read: V reads more";
+/// The signature, when the signature header was not read far enough to know.
+const SIG_CUT: &str = "not read: the header goes past what was read";
 const CHANGELOG_MAX: usize = 10;
 
 const INT16: u32 = 3;
@@ -400,6 +404,7 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
     }
     if data.len() < LEAD {
         if cut {
+            pkg.signature = Some(SIG_CUT.to_string());
             pkg.reading.push(MORE.to_string());
             return Ok(pkg);
         }
@@ -457,12 +462,8 @@ fn read_main(h: &Header, pkg: &mut Package) {
 
     for (name, body_tag, prog_tag) in SCRIPTS {
         let body = h.string(*body_tag, reading);
-        let prog = h.string_list(*prog_tag, MAX_FILES, reading).map(|p| {
-            p.iter()
-                .map(|a| escape_bytes(a))
-                .collect::<Vec<_>>()
-                .join(" ")
-        });
+        // STRING, or a STRING_ARRAY whose first element is the program.
+        let prog = h.string(*prog_tag, reading).map(escape_bytes);
         if body.is_none() && prog.is_none() {
             continue;
         }
@@ -470,11 +471,11 @@ fn read_main(h: &Header, pkg: &mut Package) {
             .push(script(name, body.unwrap_or_default(), prog));
     }
 
+    let mut seen: HashSet<&[u8]> = HashSet::new();
     for tag in [TRIGGERNAME, FILETRIGGERNAME, TRANSFILETRIGGERNAME] {
         for t in h.string_list(tag, MAX_FILES, reading).unwrap_or_default() {
-            let t = escape_bytes(t);
-            if !pkg.triggers.contains(&t) {
-                pkg.triggers.push(t);
+            if seen.insert(t) {
+                pkg.triggers.push(escape_bytes(t));
             }
         }
     }
@@ -595,7 +596,7 @@ fn read_files(h: &Header, pkg: &mut Package) {
 }
 
 /// The signature, from the first of the tags that hold one. None when the
-/// package has none.
+/// package has none; `SIG_CUT` when the header was cut before one showed.
 fn signature(h: &Header) -> Option<String> {
     // Problems of the signature header are not the reader's business: an
     // unreadable signature says so in its own line.
@@ -607,7 +608,8 @@ fn signature(h: &Header) -> Option<String> {
             None => {}
         }
     }
-    None
+    // A cut signature header only says that no signature was seen so far.
+    h.cut.then(|| SIG_CUT.to_string())
 }
 
 fn pubkey_name(n: u8) -> String {
@@ -877,10 +879,7 @@ mod tests {
             .collect();
         assert_eq!(
             s,
-            [
-                ("%post", Some("/sbin/ldconfig")),
-                ("%preun", Some("<lua> -x"))
-            ]
+            [("%post", Some("/sbin/ldconfig")), ("%preun", Some("<lua>"))]
         );
     }
 
@@ -893,6 +892,47 @@ mod tests {
         let d = testpkg::rpm(&tags, false);
         let p = read_head(Format::Rpm, &d, false).unwrap();
         assert_eq!(p.triggers, ["glibc", "/usr/lib64", "/usr/share/icons"]);
+    }
+
+    #[test]
+    fn rpm_many_triggers_are_deduplicated_quickly() {
+        let names: Vec<&'static str> = (0..200_000)
+            .map(|i| &*Box::leak(format!("t{i}").into_boxed_str()))
+            .collect();
+        let mut tags = demo();
+        tags.push((1066, Value::Strs(names.clone())));
+        tags.push((5069, Value::Strs(names)));
+        let d = testpkg::rpm(&tags, false);
+        let start = std::time::Instant::now();
+        let p = read_head(Format::Rpm, &d, false).unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        assert_eq!(p.triggers.len(), 200_000);
+        assert_eq!(p.triggers[199_999], "t199999");
+    }
+
+    #[test]
+    fn rpm_signature_header_cut_before_a_signature_is_not_unsigned() {
+        let d = testpkg::rpm(&demo(), true);
+        // Inside the signature header's index, and inside the lead.
+        for cut in [96 + 10, 96 + 16, 50] {
+            let p = read_head(Format::Rpm, &d[..cut], true).unwrap();
+            assert_eq!(
+                p.signature.as_deref(),
+                Some("not read: the header goes past what was read"),
+                "{cut}"
+            );
+        }
+        // Cut where the tag shows but its data does not.
+        let p = read_head(Format::Rpm, &d[..96 + 16 + 16 + 4], true).unwrap();
+        assert_eq!(p.signature.as_deref(), Some("present, not read"));
+        // An unsigned package cut in its signature header is not "unsigned"
+        // either; a whole unsigned one is.
+        let d = testpkg::rpm(&demo(), false);
+        let p = read_head(Format::Rpm, &d[..96 + 20], true).unwrap();
+        assert!(p.signature.is_some());
+        assert!(read_head(Format::Rpm, &d[..96 + 20], false).is_err());
+        let p = read_head(Format::Rpm, &d, true).unwrap();
+        assert_eq!(p.signature, None);
     }
 
     #[test]
