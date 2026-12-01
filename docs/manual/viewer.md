@@ -199,11 +199,11 @@ Nothing is fetched: the addresses of a CRL or OCSP are only shown. Before any pa
 A Debian package (`.deb`, `.udeb`, `.ddeb`), an RPM (`.rpm`) and an Arch Linux package (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`) open as a report, with **V** and in Autoview. The package is only read: nothing is installed, extracted or run.
 
 - the summary: name, version, architecture, who made it, size, description, license and address;
-- **Warnings**, or `Nothing flagged.`, the strong ones first: a file that is setuid or setgid or that anyone can write, a name that climbs out with `..` or is not UTF-8, a link that leaves the package, a file in a place that changes how the system behaves (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, the lists of package sources), and triggers. Any install script is listed too. `Nothing flagged.` says only that these checks found nothing: no package is called safe;
+- **Warnings**, or `Nothing flagged.`, the strong ones first: a file that is setuid or setgid or that anyone can write, a name that climbs out with `..` or is not UTF-8, a link that leaves the package, a device node, a file in a place that changes how the system behaves (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, the lists of package sources), triggers, an install script or metadata file that appears more than once (the last copy is the one that counts, and the one shown) or is a link, and an Arch `.INSTALL` outside the package's metadata (pacman runs it). Any install script is listed too. `Nothing flagged.` says only that these checks found nothing: no package is called safe; when only part of the package was read, it says `Nothing flagged in what was read (see Reading).`;
 - **Scripts**: each install script (`postinst`, `%post`, an Arch `.INSTALL`...) shown as text, up to 1 MiB each. It is never run;
 - **Triggers** and **Relations** (depends, conflicts, provides...);
 - **Files**: a table with Mode, Owner, Size, Path and Link. `!` marks a flagged file and `(config)` a configuration file;
-- the **RPM Signature**: what the package says about it. It is **shown and never verified**, and the report says so;
+- the **Signature** (RPM only): what the package says about it. It is **shown and never verified**, and the report says so;
 - the **Changelog**, where the package has one;
 - **Reading**: what was read and what was not.
 
@@ -211,7 +211,7 @@ A Debian package (`.deb`, `.udeb`, `.ddeb`), an RPM (`.rpm`) and an Arch Linux p
 
 **What V reads.** The report appears at once. For a `.deb` and an Arch package, the modes and owners of the files are then read from the data part, in the background, up to 60 s and 2 GiB decompressed: the header says it is reading, **Esc** stops it, and the report says where it stopped. An RPM keeps everything in its header, so there is nothing to wait for. Autoview reads only the start of the package, says so, and suggests **V**.
 
-In the [Scan](views.md), the **Packages** category lists a package with any install script or a strong warning, at most 10 s for each package. A package whose reading stops before it shows anything goes to **Not analysed**.
+In the [Scan](views.md), the **Packages** category lists a package with any install script or a strong warning. Each step of its reading stops after 10 s, so a compressed Arch package, which is unpacked and then listed, may take twice that; **Esc** stops it. A package inside an archive is read from memory in the same two steps. A package whose reading stops before it shows anything goes to **Not analysed**.
 
 ## Logs
 

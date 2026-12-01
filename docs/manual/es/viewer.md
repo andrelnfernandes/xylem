@@ -201,11 +201,11 @@ Nada se descarga: las direcciones de una CRL o de un OCSP solo se muestran. Ante
 Un paquete Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) y un paquete de Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`) se abren como un informe, con **V** y en Autoview. El paquete solo se lee: no se instala, no se extrae ni se ejecuta nada.
 
 - el resumen: nombre, versión, arquitectura, quién lo hizo, tamaño, descripción, licencia y dirección;
-- **Warnings**, o `Nothing flagged.`, los fuertes primero: un archivo setuid o setgid o en el que cualquiera puede escribir, un nombre que sale hacia arriba con `..` o que no es UTF-8, un enlace que sale del paquete, un archivo en un lugar que cambia el comportamiento del sistema (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, las listas de fuentes de paquetes) y triggers. Cualquier script de instalación también se lista. `Nothing flagged.` solo dice que estas comprobaciones no encontraron nada: ningún paquete se llama seguro;
+- **Warnings**, o `Nothing flagged.`, los fuertes primero: un archivo setuid o setgid o en el que cualquiera puede escribir, un nombre que sale hacia arriba con `..` o que no es UTF-8, un enlace que sale del paquete, un archivo de dispositivo, un archivo en un lugar que cambia el comportamiento del sistema (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, las listas de fuentes de paquetes), triggers, un script de instalación o archivo de metadatos que aparece más de una vez (vale la última copia, que es la que se muestra) o que es un enlace, y un `.INSTALL` de Arch fuera de los metadatos del paquete (pacman lo ejecuta). Cualquier script de instalación también se lista. `Nothing flagged.` solo dice que estas comprobaciones no encontraron nada: ningún paquete se llama seguro; cuando solo se leyó parte del paquete, dice `Nothing flagged in what was read (see Reading).`;
 - **Scripts**: cada script de instalación (`postinst`, `%post`, un `.INSTALL` de Arch...) mostrado como texto, hasta 1 MiB cada uno. Nunca se ejecuta;
 - **Triggers** y **Relations** (depende, entra en conflicto, provee...);
 - **Files**: una tabla con Mode, Owner, Size, Path y Link. `!` marca un archivo señalado y `(config)` un archivo de configuración;
-- la **RPM Signature**: lo que el paquete dice sobre ella. Se **muestra y nunca se verifica**, y el informe lo dice;
+- la **Signature** (solo en RPM): lo que el paquete dice sobre ella. Se **muestra y nunca se verifica**, y el informe lo dice;
 - el **Changelog**, cuando el paquete lo tiene;
 - **Reading**: lo que se leyó y lo que no.
 
@@ -213,7 +213,7 @@ Un paquete Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) y un paquete de Ar
 
 **Lo que lee V.** El informe aparece al instante. En un `.deb` y en un paquete de Arch, los modos y los propietarios de los archivos se leen después de la parte de datos, en segundo plano, hasta 60 s y 2 GiB descomprimidos: el encabezado dice que está leyendo, **Esc** lo detiene y el informe dice dónde se detuvo. Un RPM guarda todo en su encabezado, así que no hay nada que esperar. Autoview lee solo el comienzo del paquete, lo dice y sugiere **V**.
 
-En el [Escaneo](views.md), la categoría **Paquetes** lista un paquete con cualquier script de instalación o un aviso fuerte, como máximo 10 s por paquete. Un paquete cuya lectura se detiene antes de mostrar nada va a **No analizados**.
+En el [Escaneo](views.md), la categoría **Paquetes** lista un paquete con cualquier script de instalación o un aviso fuerte. Cada etapa de la lectura se detiene a los 10 s, así que un paquete Arch comprimido, que se descomprime y luego se lista, puede tardar el doble; **Esc** la detiene. Un paquete dentro de un archivo comprimido se lee de la memoria en las mismas dos etapas. Un paquete cuya lectura se detiene antes de mostrar nada va a **No analizados**.
 
 ## Logs
 

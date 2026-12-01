@@ -48,7 +48,7 @@ below).
 | setuid, setgid, writable by anyone | The mode of each file, and of each folder: a folder anyone can write in counts only without the sticky bit, which `/tmp` has |
 | Links that leave the folder, or point to nothing | Where each link points, by its text: the link is never followed to read what is there |
 | Executables | ELF, PE and Mach-O, told by their first bytes and not by the name: no PIE, no NX or DEP, no ASLR, an executable stack, sections packed (UPX and others) or both writable and executable, data after the last section |
-| Packages | `.deb`, `.rpm` and Arch packages: any install script, setuid or setgid files, files anyone can write, names that climb out with `..`, links that leave the package, files in sensitive places (`/etc/sudoers.d`, `/etc/pam.d`...), at most 10 s for each |
+| Packages | `.deb`, `.rpm` and Arch packages: any install script, setuid or setgid files, files anyone can write, names that climb out with `..`, links that leave the package, files in sensitive places (`/etc/sudoers.d`, `/etc/pam.d`...), device nodes, scripts that repeat or are links; 10 s for each step of the reading |
 | Office | Word, PowerPoint and OpenDocument: macros, what the document fetches from outside when it opens (a remote template), embedded objects, hidden text and hidden slides |
 | Patches | `.patch` and `.diff`: files that climb out with `..`, are absolute, go into `.git` or become executable; names with hidden characters; hunks whose counts do not match; lines changed only in what cannot be seen |
 | Not analysed | The files the readers could not take, each with why: over a limit, a broken package, a reader that failed |

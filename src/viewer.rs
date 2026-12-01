@@ -212,6 +212,8 @@ struct TableTask {
 struct PkgTask {
     rx: Receiver<Option<linux_pkg::Tail>>,
     stop: StopOnDrop,
+    /// The note the reading note took the place of, back when it ends.
+    kept_note: Option<String>,
 }
 
 #[cfg(test)]
@@ -2121,7 +2123,9 @@ impl Viewer {
     }
 
     /// The report of the package as it is now.
-    /// Where V cannot read the data tar, the report does not promise it.
+    /// Where V cannot read the data tar, the report does not promise it; nor
+    /// that V reads more of a cut start, unless this is Autoview on a file
+    /// on disk (V reads more of it).
     fn render_pkg(&mut self) -> Option<markdown::Doc> {
         let (time, budget, width) = (
             self.load.limits.time,
@@ -2129,9 +2133,16 @@ impl Viewer {
             self.content_width(),
         );
         let here = self.tail_here();
+        let more = self.on_disk && !self.load.c_parsers;
         let pkg = self.pkg.as_mut()?;
-        let kept = (!here).then(|| {
-            let shown = linux_pkg::tail::without_tail(&pkg.reading);
+        let kept = (!here || !more).then(|| {
+            let mut shown = pkg.reading.clone();
+            if !here {
+                shown = linux_pkg::tail::without_tail(&shown);
+            }
+            if !more {
+                shown = linux_pkg::tail::without_more(&shown);
+            }
             std::mem::replace(&mut pkg.reading, shown)
         });
         let doc = crate::panic_guard::catch(|| linux_pkg::render(pkg, time, budget, width));
@@ -2191,10 +2202,11 @@ impl Viewer {
             });
             let _ = tx.send(tail);
         });
-        self.note = Some(READING_PACKAGE.into());
+        let kept_note = self.note.replace(READING_PACKAGE.into());
         self.pkg_task = Some(PkgTask {
             rx,
             stop: StopOnDrop(stop),
+            kept_note,
         });
     }
 
@@ -2206,10 +2218,10 @@ impl Viewer {
         };
         match task.rx.try_recv() {
             Ok(tail) => {
-                self.pkg_task = None;
+                let kept = self.pkg_task.take().and_then(|t| t.kept_note);
                 self.finish_pkg(tail);
                 if self.note.as_deref() == Some(READING_PACKAGE) {
-                    self.note = None;
+                    self.note = kept;
                 }
                 true
             }
@@ -8891,6 +8903,75 @@ new mode 100755
             wait(&mut v);
             let t = text(&v);
             assert!(!t.contains("V reads it") && !t.contains(NOT_HERE), "{t}");
+        }
+
+        #[test]
+        fn only_autoview_on_disk_promises_that_v_reads_more() {
+            const PROMISE: &str = "V reads the whole package";
+            const NOT_HERE: &str = "the rest of the package is not read here";
+            // A control part bigger than what both read (1 MiB).
+            let big: &'static [u8] = Box::leak(vec![b'z'; 2 << 20].into_boxed_slice());
+            let bytes = testpkg::deb(
+                &[("control", CONTROL), ("zz", big)],
+                &items(),
+                Codec::None,
+                Codec::Gzip,
+            );
+            let tmp = crate::testing::tempdir();
+            let path = write(tmp.path(), "demo.deb", &bytes);
+            let v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
+            let t = text(&v);
+            assert!(t.contains(PROMISE) && !t.contains(NOT_HERE), "{t}");
+            // V read as much: it does not promise itself more.
+            let mut v = Viewer::open(path, LoadOptions::view(1 << 20)).unwrap();
+            wait(&mut v);
+            let t = text(&v);
+            assert!(t.contains(NOT_HERE) && !t.contains(PROMISE), "{t}");
+            // Nor Autoview on bytes from elsewhere.
+            let mut cut = bytes.clone();
+            cut.truncate(1 << 20);
+            let mut load = LoadOptions::autoview();
+            load.limits.output = 1 << 20;
+            let v = Viewer::from_file("demo.deb".into(), bytes.len() as u64, cut, load);
+            let t = text(&v);
+            assert!(t.contains(NOT_HERE) && !t.contains(PROMISE), "{t}");
+        }
+
+        #[test]
+        fn the_reading_note_gives_back_the_note_it_covered() {
+            let tmp = crate::testing::tempdir();
+            let path = write(tmp.path(), "demo.deb", &deb());
+            let mut v = held(Duration::ZERO, || {
+                Viewer::open(path, LoadOptions::view(1 << 20)).unwrap()
+            });
+            assert_eq!(v.note.as_deref(), Some(READING_PACKAGE));
+            // As if the file had come with a note of its own.
+            v.pkg_task.as_mut().unwrap().kept_note = Some("earlier note".into());
+            v.pkg_task
+                .as_ref()
+                .unwrap()
+                .stop
+                .0
+                .store(true, Ordering::Relaxed);
+            wait(&mut v);
+            assert_eq!(v.note.as_deref(), Some("earlier note"));
+        }
+
+        #[test]
+        fn starting_the_reading_keeps_the_note_there_was() {
+            let tmp = crate::testing::tempdir();
+            let path = write(tmp.path(), "demo.deb", &deb());
+            let mut v = held(Duration::ZERO, || {
+                Viewer::open(path, LoadOptions::view(1 << 20)).unwrap()
+            });
+            v.pkg_task = None;
+            v.note = Some("earlier note".into());
+            held(Duration::ZERO, || v.start_pkg_tail());
+            assert_eq!(v.note.as_deref(), Some(READING_PACKAGE));
+            assert_eq!(
+                v.pkg_task.as_ref().unwrap().kept_note.as_deref(),
+                Some("earlier note")
+            );
         }
 
         #[test]
