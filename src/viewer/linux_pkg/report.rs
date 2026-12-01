@@ -227,6 +227,7 @@ mod tests {
             triggers: vec![],
             files: vec![],
             files_from: FilesFrom::None,
+            tail_complete: false,
             declared: None,
             signature: None,
             changelog: vec![],

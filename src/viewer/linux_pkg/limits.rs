@@ -1,7 +1,15 @@
 //! Every cap of the package reader, in one place.
 
+use std::time::Duration;
+
 /// Decompressed bytes read from the data tar (`data.tar`, or the Arch tar).
-pub const TAIL_BYTES: u64 = 256 << 20;
+pub const TAIL_BYTES: u64 = 2 << 30;
+/// How long the V's second phase (the data tar's headers) may read: it runs
+/// in the background and Esc stops it, so it may take longer than the first.
+pub const TAIL_TIME: Duration = Duration::from_secs(60);
+/// Bytes of one path or link target kept from the data tar; longer ones are
+/// cut and end in "…".
+pub const PATH_MAX_LEN: usize = 4096;
 /// File entries read.
 pub const MAX_FILES: usize = 1_000_000;
 /// File list lines shown in the report; the rest is counted.

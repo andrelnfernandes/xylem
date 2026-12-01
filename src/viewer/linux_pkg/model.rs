@@ -54,6 +54,9 @@ pub struct Package {
     pub triggers: Vec<String>,
     pub files: Vec<FileEntry>,
     pub files_from: FilesFrom,
+    /// The data tar was read to its end (only meaningful with
+    /// `files_from == Tar`): a partial list cannot tell a file is missing.
+    pub tail_complete: bool,
     /// Arch: the .MTREE, kept to compare with the tar.
     pub declared: Option<Vec<FileEntry>>,
     /// RPM: "RSA/SHA256, key ID 0123456789abcdef".

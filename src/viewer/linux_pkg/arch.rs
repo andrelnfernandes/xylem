@@ -165,6 +165,7 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
         triggers: Vec::new(),
         files: Vec::new(),
         files_from: FilesFrom::None,
+        tail_complete: false,
         declared: None,
         signature: None,
         changelog: Vec::new(),

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use super::ar;
 use super::arch::LEADING;
 use super::decode::{self, Codec};
-use super::limits::{MAX_EVENTS, MAX_FILES, TAIL_BYTES};
+use super::limits::{MAX_EVENTS, MAX_FILES, PATH_MAX_LEN, TAIL_BYTES};
 use super::model::{FileEntry, FilesFrom, Format, Package, escape_bytes, package_path};
 use crate::decompress::{Compression, VIEW_DICT};
 
@@ -33,7 +33,8 @@ pub fn read_tail(path: &Path, format: Format, time: Duration, stop: &AtomicBool)
 }
 
 /// Joins the second phase to the package: replaces `files` (keeping the
-/// `config` marks by path), `files_from = Tar`, and adds `note` to `reading`.
+/// `config` marks by path), `files_from = Tar`, `tail_complete` when there is
+/// no note, and adds `note` to `reading`.
 /// A data part that gave no file and a note (it could not be read) leaves the
 /// list of the first phase in place.
 pub fn apply_tail(pkg: &mut Package, tail: Tail) {
@@ -53,6 +54,7 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
             f.config |= config.contains(&f.path);
         }
         pkg.files_from = FilesFrom::Tar;
+        pkg.tail_complete = tail.note.is_none();
     }
     pkg.reading.extend(tail.note);
 }
@@ -148,8 +150,8 @@ pub fn read_tail_with(
     let result = walk(path, format, &watch, byte_cap, max_files, &mut files);
     let note = match (watch.why.get(), result) {
         (Some(Why::Cap), _) => Some(format!(
-            "data.tar read up to {} MiB: the rest of the list is missing",
-            TAIL_BYTES >> 20
+            "data.tar read up to {}: the rest of the list is missing",
+            size_text(TAIL_BYTES)
         )),
         (Some(Why::Time), _) => Some(format!(
             "took more than {}: the list may be incomplete",
@@ -160,10 +162,68 @@ pub fn read_tail_with(
         (None, Ok(End::Done)) => None,
         (None, Err(e)) => Some(format!(
             "the data part could not be read: {}",
-            crate::decompress::clear_memory_error(e, VIEW_DICT)
+            clean_error(&crate::decompress::clear_memory_error(e, VIEW_DICT).to_string())
         )),
     };
     Tail { files, note }
+}
+
+/// "2 GiB", or "256 MiB" when not a whole number of GiB.
+fn size_text(bytes: u64) -> String {
+    if bytes.is_multiple_of(1 << 30) {
+        format!("{} GiB", bytes >> 30)
+    } else {
+        format!("{} MiB", bytes >> 20)
+    }
+}
+
+/// The most characters of an error kept in the note.
+const ERROR_MAX: usize = 300;
+
+/// The `tar` crate puts the entry's path in its errors: control and text
+/// direction characters become `\u{..}`, and the text is cut to `ERROR_MAX`
+/// characters, ending in "…".
+fn clean_error(text: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in text.chars().enumerate() {
+        if i == ERROR_MAX {
+            out.push('…');
+            break;
+        }
+        let bidi = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        if c.is_control() || bidi {
+            out.push_str(&format!("\\u{{{:x}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// At most `PATH_MAX_LEN` bytes of a path or link target, not splitting a
+/// UTF-8 character; the flag tells that it was cut.
+fn cut_name(raw: &[u8]) -> (&[u8], bool) {
+    if raw.len() <= PATH_MAX_LEN {
+        return (raw, false);
+    }
+    let head = &raw[..PATH_MAX_LEN];
+    // The start of the last character: at most 3 continuation bytes back.
+    let start = (head.len().saturating_sub(4)..head.len())
+        .rev()
+        .find(|&i| head[i] & 0xc0 != 0x80)
+        .unwrap_or(head.len());
+    let incomplete = std::str::from_utf8(&head[start..]).is_err_and(|e| e.error_len().is_none());
+    (if incomplete { &head[..start] } else { head }, true)
+}
+
+/// `escape` of a name cut to `PATH_MAX_LEN`, with "…" when it was cut.
+fn long_name(raw: &[u8], escape: fn(&[u8]) -> String) -> String {
+    let (head, cut) = cut_name(raw);
+    let mut out = escape(head);
+    if cut {
+        out.push('…');
+    }
+    out
 }
 
 fn walk(
@@ -203,14 +263,8 @@ fn walk(
         let e = e?;
         let header = e.header();
         let ty = header.entry_type();
-        let raw = e.path_bytes();
-        if leading {
-            let name = raw.strip_prefix(b"./").unwrap_or(&raw);
-            if ty.is_file() && LEADING.contains(&name) {
-                continue;
-            }
-            leading = false;
-        }
+        // Pax and GNU records that pass through: not files, and they must not
+        // end the leading metadata of an Arch package.
         if matches!(
             ty,
             tar::EntryType::XGlobalHeader
@@ -220,7 +274,15 @@ fn walk(
         ) {
             continue;
         }
-        let path = package_path(&raw);
+        let raw = e.path_bytes();
+        if leading {
+            let name = raw.strip_prefix(b"./").unwrap_or(&raw);
+            if ty.is_file() && LEADING.contains(&name) {
+                continue;
+            }
+            leading = false;
+        }
+        let path = long_name(&raw, package_path);
         if path == "/" {
             continue;
         }
@@ -246,7 +308,7 @@ fn walk(
             group: owner(header.groupname_bytes(), header.gid()),
             size: Some(e.size()),
             link: (ty == tar::EntryType::Symlink)
-                .then(|| e.link_name_bytes().map(|l| escape_bytes(&l)))
+                .then(|| e.link_name_bytes().map(|l| long_name(&l, escape_bytes)))
                 .flatten(),
             config: false,
             not_utf8: std::str::from_utf8(&raw).is_err(),
@@ -420,7 +482,7 @@ mod tests {
         assert_eq!(t.files.len(), 2);
         assert_eq!(
             t.note.as_deref(),
-            Some("data.tar read up to 256 MiB: the rest of the list is missing")
+            Some("data.tar read up to 2 GiB: the rest of the list is missing")
         );
         // A cap at the end of what the tar holds cuts nothing.
         let t = read_tail_with(f.path(), Format::Deb, LONG, &no, 3 * ENTRY + 1024, 100);
@@ -490,6 +552,149 @@ mod tests {
             t.note.as_deref(),
             Some("the data part could not be read: no data.tar member")
         );
+    }
+
+    /// The bytes of a tar without its two closing zero blocks.
+    fn open_tar(tar: Vec<u8>) -> Vec<u8> {
+        tar[..tar.len() - 1024].to_vec()
+    }
+
+    #[test]
+    fn a_partial_arch_tail_does_not_say_files_are_missing() {
+        let mtree = "#mtree\n/set type=file uid=0 gid=0 mode=644\n\
+                     ./a size=1000\n./b size=1000\n./c size=1000\n./gone size=1\n";
+        let tar = testpkg::arch("pkgname = x\n", None, Some(mtree), &three());
+        // The cap falls inside the header of ./b: only ./a is read.
+        // (the tar crate stores "./b" as "b").
+        let b = (0..tar.len() / 512)
+            .map(|i| i * 512)
+            .find(|&at| tar[at..].starts_with(b"b\0"))
+            .unwrap() as u64;
+        let f = write(&tar);
+        let no = AtomicBool::new(false);
+        let warn = ".MTREE says it exists, the package has none: ";
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        let t = read_tail_with(f.path(), Format::Arch, LONG, &no, b + 100, 100);
+        assert_eq!(t.files.len(), 1);
+        apply_tail(&mut pkg, t);
+        assert_eq!((pkg.files_from, pkg.tail_complete), (FilesFrom::Tar, false));
+        let warns = super::super::checks::warnings(&pkg);
+        assert!(!warns.iter().any(|w| w.text.starts_with(warn)), "{warns:?}");
+        // Read to its end, the tar does show the missing file.
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        apply_tail(&mut pkg, tail(&tar, Format::Arch));
+        assert!(pkg.tail_complete);
+        let warns = super::super::checks::warnings(&pkg);
+        let missing: Vec<&str> = warns
+            .iter()
+            .filter(|w| w.text.starts_with(warn))
+            .map(|w| w.text.as_str())
+            .collect();
+        assert_eq!(missing, [format!("{warn}/gone")]);
+    }
+
+    #[test]
+    fn a_pax_global_header_does_not_end_the_arch_metadata() {
+        let mut b = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_ustar();
+        h.set_entry_type(tar::EntryType::XGlobalHeader);
+        let record = b"13 comment=x\n";
+        h.set_size(record.len() as u64);
+        b.append_data(&mut h, "pax_global_header", &record[..])
+            .unwrap();
+        let mut bytes = open_tar(b.into_inner().unwrap());
+        let data = [item("./usr/bin/x", 0o755, "root", b"abc")];
+        let mtree = "#mtree\n./usr/bin/x type=file mode=755\n";
+        bytes.extend(testpkg::arch("pkgname = x\n", None, Some(mtree), &data));
+        let t = tail(&bytes, Format::Arch);
+        assert_eq!(t.note, None);
+        let paths: Vec<&str> = t.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["/usr/bin/x"]);
+    }
+
+    #[test]
+    fn errors_are_cleaned_and_cut() {
+        assert_eq!(
+            clean_error("a\u{1b}[31mb\u{202e}c"),
+            "a\\u{1b}[31mb\\u{202e}c"
+        );
+        let long = "x".repeat(1000);
+        let cleaned = clean_error(&long);
+        assert_eq!(cleaned, format!("{}…", "x".repeat(ERROR_MAX)));
+    }
+
+    #[test]
+    fn a_hostile_path_in_a_tar_error_is_cleaned() {
+        // A header with a path full of escapes and a size that is not a
+        // number: the tar crate's error names the path.
+        let mut h = tar::Header::new_gnu();
+        h.as_mut_bytes()[..12].copy_from_slice(b"./a\x1b[31m\x1b[0m");
+        h.set_mode(0o644);
+        h.set_entry_type(tar::EntryType::Regular);
+        h.as_mut_bytes()[124..136].copy_from_slice(b"zzzzzzzzzzz\0");
+        h.set_cksum();
+        let mut tar = h.as_bytes().to_vec();
+        tar.extend_from_slice(&[0; 1024]);
+        let t = tail(&deb_with_data_tar(&tar), Format::Deb);
+        let note = t.note.unwrap();
+        assert!(
+            note.starts_with("the data part could not be read: "),
+            "{note}"
+        );
+        assert!(!note.chars().any(char::is_control), "{note:?}");
+        assert!(note.contains("\\u{1b}"), "{note:?}");
+    }
+
+    /// A `.deb` whose `data.tar` member holds `tar` as it is.
+    fn deb_with_data_tar(tar: &[u8]) -> Vec<u8> {
+        let mut out = b"!<arch>\n".to_vec();
+        for (name, data) in [("debian-binary", &b"2.0\n"[..]), ("data.tar", tar)] {
+            out.extend_from_slice(format!("{name:<16}{:<32}{:<10}`\n", 0, data.len()).as_bytes());
+            out.extend_from_slice(data);
+            if data.len() % 2 == 1 {
+                out.push(b'\n');
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn long_paths_and_links_are_cut() {
+        let name = format!("./{}", "a".repeat(5000));
+        let target = "b".repeat(5000);
+        let data = [
+            item(Box::leak(name.into_boxed_str()), 0o644, "root", b""),
+            Item {
+                path: "./l",
+                mode: 0o777,
+                user: "root",
+                link: Some(Box::leak(target.into_boxed_str())),
+                body: b"",
+            },
+        ];
+        let t = tail(&deb(&data, Codec::Gzip), Format::Deb);
+        assert_eq!(t.note, None);
+        // The cut is on the raw name, "./" included.
+        assert_eq!(
+            t.files[0].path,
+            format!("/{}…", "a".repeat(PATH_MAX_LEN - 2))
+        );
+        assert_eq!(
+            t.files[1].link.as_deref(),
+            Some(format!("{}…", "b".repeat(PATH_MAX_LEN)).as_str())
+        );
+    }
+
+    #[test]
+    fn a_cut_does_not_split_a_character() {
+        let mut raw = "a".repeat(PATH_MAX_LEN - 1).into_bytes();
+        raw.extend_from_slice("çç".as_bytes());
+        let (head, cut) = cut_name(&raw);
+        assert!(cut);
+        assert_eq!(head.len(), PATH_MAX_LEN - 1);
+        // A name at the limit is whole.
+        let raw = "a".repeat(PATH_MAX_LEN);
+        assert_eq!(cut_name(raw.as_bytes()), (raw.as_bytes(), false));
     }
 
     #[test]

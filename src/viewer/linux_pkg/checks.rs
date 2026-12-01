@@ -199,7 +199,7 @@ pub fn warnings(pkg: &Package) -> Vec<Warning> {
     }
 
     if let (Some(declared), FilesFrom::Tar) = (&pkg.declared, pkg.files_from) {
-        mtree_differences(declared, &pkg.files, &mut strong);
+        mtree_differences(declared, &pkg.files, pkg.tail_complete, &mut strong);
     }
 
     let total = strong.total + weak.total;
@@ -224,15 +224,18 @@ pub fn warnings(pkg: &Package) -> Vec<Warning> {
 
 /// Differences between the .MTREE and the tar, in mode, owner or existence.
 /// The package's own dot files (.PKGINFO, .MTREE, .INSTALL) are not in the
-/// .MTREE and are left out.
-fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], out: &mut Bag) {
+/// .MTREE and are left out. A tar read only in part (`complete` false) cannot
+/// tell that a file is missing, so that direction is then skipped.
+fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], complete: bool, out: &mut Bag) {
     let own = |p: &str| p.strip_prefix('/').is_some_and(|r| r.starts_with('.'));
     let actual: HashMap<&str, &FileEntry> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     let said: HashMap<&str, &FileEntry> = declared.iter().map(|f| (f.path.as_str(), f)).collect();
     for d in declared {
         let p = &d.path;
         let Some(a) = actual.get(p.as_str()) else {
-            out.push(format!(".MTREE says it exists, the package has none: {p}"));
+            if complete {
+                out.push(format!(".MTREE says it exists, the package has none: {p}"));
+            }
             continue;
         };
         if let (Some(x), Some(y)) = (mtree_mode(d.mode), mtree_mode(a.mode))
@@ -288,6 +291,7 @@ mod tests {
             triggers: vec![],
             files,
             files_from: FilesFrom::Tar,
+            tail_complete: true,
             declared: None,
             signature: None,
             changelog: vec![],
@@ -498,6 +502,22 @@ mod tests {
         assert!(all.contains(&".MTREE says owner bob, the package has root: /usr/bin/x"));
         assert!(all.contains(&".MTREE says it exists, the package has none: /usr/bin/gone"));
         assert!(all.contains(&".MTREE says it is not there, the package has it: /usr/bin/y"));
+    }
+
+    #[test]
+    fn a_partial_tar_does_not_say_files_are_missing() {
+        let mut p = pkg(vec![file("/usr/bin/x", 0o100755)]);
+        p.tail_complete = false;
+        p.declared = Some(vec![
+            file("/usr/bin/x", 0o100644),
+            file("/usr/bin/later", 0o100644),
+        ]);
+        let all: Vec<String> = texts(&p).into_iter().map(|(x, _)| x).collect();
+        // What both sides have is still compared.
+        assert_eq!(
+            all,
+            [".MTREE says mode 0644, the package has 0755: /usr/bin/x"]
+        );
     }
 
     #[test]
