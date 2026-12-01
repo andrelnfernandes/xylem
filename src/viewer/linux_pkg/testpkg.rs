@@ -74,6 +74,36 @@ pub fn tar(items: &[Item]) -> Vec<u8> {
     b.into_inner().unwrap()
 }
 
+/// A tar of (name, entry type, body or link target), in that order, with
+/// repeated names and links as they are given.
+pub fn tar_raw(entries: &[(&str, tar::EntryType, &[u8])]) -> Vec<u8> {
+    let mut b = tar::Builder::new(Vec::new());
+    for (name, ty, body) in entries {
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(*ty);
+        h.set_mode(0o644);
+        if ty.is_file() {
+            h.set_size(body.len() as u64);
+            b.append_data(&mut h, name, *body).unwrap();
+        } else {
+            h.set_size(0);
+            let target = std::str::from_utf8(body).unwrap();
+            b.append_link(&mut h, name, target).unwrap();
+        }
+    }
+    b.into_inner().unwrap()
+}
+
+/// A `.deb` whose control part is `control` as it is (no compression) and
+/// whose data part holds `data`.
+pub fn deb_raw(control: &[u8], data: &[Item]) -> Vec<u8> {
+    let mut out = b"!<arch>\n".to_vec();
+    member(&mut out, "debian-binary", b"2.0\n");
+    member(&mut out, "control.tar", control);
+    member(&mut out, "data.tar", &tar(data));
+    out
+}
+
 pub fn member(out: &mut Vec<u8>, name: &str, data: &[u8]) {
     out.extend_from_slice(
         format!(

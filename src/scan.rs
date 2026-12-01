@@ -357,7 +357,7 @@ impl Job {
         let total = tasks.len();
         let (stop2, done2, finished2) = (stop.clone(), done.clone(), finished.clone());
         std::thread::spawn(move || {
-            let mut reader = Reading::new(source, limits);
+            let mut reader = Reading::new(source, limits, stop2.clone());
             for task in tasks {
                 if stop2.load(Ordering::Relaxed) {
                     break;
@@ -467,9 +467,15 @@ fn is_arch_name(path: &Path) -> bool {
         return false;
     };
     let name = name.to_ascii_lowercase();
-    [".pkg.tar", ".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"]
-        .iter()
-        .any(|ext| name.ends_with(ext))
+    [
+        ".pkg.tar",
+        ".pkg.tar.zst",
+        ".pkg.tar.xz",
+        ".pkg.tar.gz",
+        ".pkg.tar.bz2",
+    ]
+    .iter()
+    .any(|ext| name.ends_with(ext))
 }
 
 /// The readers' side of the thread: the archive, opened once, and how many
@@ -477,15 +483,18 @@ fn is_arch_name(path: &Path) -> bool {
 struct Reading {
     source: Source,
     limits: Limits,
+    /// The Job's stop flag: Esc ends a long reading too.
+    stop: Arc<AtomicBool>,
     archive: Option<std::io::Result<crate::archive::Reader>>,
     read: usize,
 }
 
 impl Reading {
-    fn new(source: Source, limits: Limits) -> Self {
+    fn new(source: Source, limits: Limits, stop: Arc<AtomicBool>) -> Self {
         Reading {
             source,
             limits,
+            stop,
             archive: None,
             read: 0,
         }
@@ -563,12 +572,15 @@ impl Reading {
             }
             Kind::Package => {
                 let (limit, time) = (self.limits.member, self.limits.package_time);
+                let stop = self.stop.clone();
                 let result = if archive {
                     self.bytes(path, limit)
                         .map_err(|e| format!("cannot be read: {e}"))
-                        .and_then(|data| crate::viewer::linux_pkg::scan_bytes(&data, limit, time))
+                        .and_then(|data| {
+                            crate::viewer::linux_pkg::scan_bytes(&data, limit, time, &stop)
+                        })
                 } else {
-                    crate::viewer::linux_pkg::scan_file(path, limit, time)
+                    crate::viewer::linux_pkg::scan_file(path, limit, time, &stop)
                 };
                 (
                     Category::Packages,
@@ -819,7 +831,7 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
         let mut limits = Limits::new(10);
         limits.package_time = package_time;
-        Reading::new(Source::Disk, limits).look(&path)
+        Reading::new(Source::Disk, limits, Arc::default()).look(&path)
     }
 
     const TEN: std::time::Duration = std::time::Duration::from_secs(10);
@@ -879,6 +891,77 @@ mod tests {
     }
 
     #[test]
+    fn inside_an_archive_the_data_part_is_read_too() {
+        // Only a setuid file in the data part: nothing in the control part.
+        let no = AtomicBool::new(false);
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o104755)],
+            Codec::Gzip,
+            Codec::Xz,
+        );
+        let line = crate::viewer::linux_pkg::scan_bytes(&deb, 64 << 20, TEN, &no).unwrap();
+        assert_eq!(line.as_deref(), Some("setuid: /usr/bin/demo"));
+        // An Arch package as stored, compressed, without .MTREE.
+        let arch = testpkg::arch(
+            "pkgname = demo\n",
+            None,
+            None,
+            &[item("usr/bin/demo", 0o104755)],
+        );
+        let packed = testpkg::compress(&arch, Codec::Bzip2);
+        let line = crate::viewer::linux_pkg::scan_bytes(&packed, 64 << 20, TEN, &no).unwrap();
+        assert_eq!(line.as_deref(), Some("setuid: /usr/bin/demo"));
+        // A member cut by the extraction limit: not analysed, not clean.
+        let clean = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::None,
+        );
+        let cut = &clean[..clean.len() - 600];
+        let why = crate::viewer::linux_pkg::scan_bytes(cut, cut.len() as u64, TEN, &no);
+        assert!(
+            why.as_ref()
+                .is_err_and(|w| w.starts_with("the data part could not be read")),
+            "{why:?}"
+        );
+    }
+
+    #[test]
+    fn the_scans_stop_flag_stops_a_package() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("demo.deb");
+        std::fs::write(&path, &deb).unwrap();
+        let stop = Arc::new(AtomicBool::new(true));
+        let found = Reading::new(Source::Disk, Limits::new(10), stop).look(&path);
+        assert_eq!(
+            found,
+            Some((Category::NotAnalysed, "stopped (Esc)".to_string()))
+        );
+    }
+
+    #[test]
+    fn arch_packages_by_their_names() {
+        for name in [
+            "a.pkg.tar",
+            "a.pkg.tar.zst",
+            "a.pkg.tar.xz",
+            "a.pkg.tar.gz",
+            "A.PKG.TAR.BZ2",
+        ] {
+            assert!(is_arch_name(Path::new(name)), "{name}");
+        }
+        assert!(!is_arch_name(Path::new("a.tar.gz")));
+    }
+
+    #[test]
     fn inside_an_archive_a_package_is_read_from_memory() {
         let deb = testpkg::deb(
             &[("control", CONTROL), ("preinst", b"#!/bin/sh\n")],
@@ -886,7 +969,8 @@ mod tests {
             Codec::Gzip,
             Codec::Gzip,
         );
-        let line = crate::viewer::linux_pkg::scan_bytes(&deb, 64 << 20, TEN).unwrap();
+        let no = AtomicBool::new(false);
+        let line = crate::viewer::linux_pkg::scan_bytes(&deb, 64 << 20, TEN, &no).unwrap();
         assert!(line.unwrap().contains("preinst"));
     }
 }

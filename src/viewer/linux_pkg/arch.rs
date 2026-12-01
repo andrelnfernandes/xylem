@@ -5,8 +5,11 @@ use std::collections::HashSet;
 use std::io::Read;
 
 use super::decode::{self, Codec};
-use super::limits::{CONTROL_MAX, MAX_EVENTS, MAX_FILES, SCRIPT_MAX};
-use super::model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
+use super::limits::{CONTROL_MAX, MAX_EVENTS, MAX_FILES, OWNER_MAX_LEN, PATH_MAX_LEN, SCRIPT_MAX};
+use super::model::{
+    FileEntry, FilesFrom, Format, Names, Package, Script, escape_bytes, long_name, names_cut,
+    not_regular, owner_name, package_path, repeated,
+};
 
 const SUMMARY: &[&str] = &[
     "pkgname",
@@ -39,7 +42,9 @@ pub const LEADING: &[&[u8]] = &[
 /// The file list is for the second phase of V (see `tail::PROMISES`).
 pub const NO_MTREE: &str = "no .MTREE: V reads the file list from the tar";
 pub const BAD_MTREE: &str = ".MTREE could not be read: V reads the file list from the tar";
-const META_CUT: &str = "the metadata was cut: V reads the whole package";
+pub const META_CUT: &str = "the metadata was cut: V reads the whole package";
+/// The start of the reading line that names the functions of `.INSTALL`.
+pub const DEFINES: &str = ".INSTALL defines ";
 
 /// The tar begins with the package's own files, `.PKGINFO` among them.
 pub fn is_arch(data: &[u8]) -> bool {
@@ -72,7 +77,14 @@ struct Meta {
     errors: Vec<String>,
     /// The `.MTREE` entry was cut.
     mtree_cut: bool,
+    /// Strong warnings: a metadata name that repeats or is not a file.
+    notices: Vec<String>,
+    /// The last `.INSTALL` is not a file.
+    install_odd: bool,
 }
+
+/// The metadata files read, in the order of their warnings.
+const WANTED: &[&[u8]] = &[b".PKGINFO", b".INSTALL", b".MTREE"];
 
 fn read_meta(data: &[u8], cut: bool) -> Meta {
     let mut meta = Meta::default();
@@ -89,6 +101,10 @@ fn read_meta(data: &[u8], cut: bool) -> Meta {
         }
     };
     let mut reached_files = false;
+    // Per name of `WANTED`: how many entries, and whether the last one is a
+    // link (hard or symbolic) or something else that is not a file.
+    let mut times = [0usize; 3];
+    let mut odd: [Option<bool>; 3] = [None; 3];
     for (i, e) in entries.enumerate() {
         if i >= MAX_EVENTS {
             break;
@@ -101,7 +117,7 @@ fn read_meta(data: &[u8], cut: bool) -> Meta {
                 } else {
                     meta.errors.push(format!("tar: {err}"));
                 }
-                return meta;
+                break;
             }
         };
         let raw = e.path_bytes().into_owned();
@@ -110,13 +126,23 @@ fn read_meta(data: &[u8], cut: bool) -> Meta {
             reached_files = true;
             break;
         }
-        if !e.header().entry_type().is_file() {
+        let Some(slot) = WANTED.iter().position(|w| *w == name.as_slice()) else {
+            continue;
+        };
+        times[slot] += 1;
+        let ty = e.header().entry_type();
+        if !ty.is_file() {
+            // The last copy is what pacman reads: this one, not a file.
+            odd[slot] = Some(matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink));
+            // The .PKGINFO read so far stays: without one there is no report.
+            match slot {
+                1 => meta.install = None,
+                2 => meta.mtree = None,
+                _ => {}
+            }
             continue;
         }
-        let wanted = matches!(name.as_slice(), b".PKGINFO" | b".INSTALL" | b".MTREE");
-        if !wanted {
-            continue;
-        }
+        odd[slot] = None;
         let size = e.header().size().unwrap_or(0);
         let mut body = Vec::new();
         let read = e.by_ref().take(CONTROL_MAX).read_to_end(&mut body);
@@ -129,21 +155,28 @@ fn read_meta(data: &[u8], cut: bool) -> Meta {
                 .push(format!("{}: cut {why}", escape_bytes(&name)));
         }
         meta.cut |= short;
-        match name.as_slice() {
-            b".PKGINFO" if meta.pkginfo.is_none() => meta.pkginfo = Some(body),
-            b".INSTALL" if meta.install.is_none() => {
-                meta.install = Some((body, short || size > CONTROL_MAX))
-            }
-            b".MTREE" if meta.mtree.is_none() => {
+        // The last copy wins, as when pacman extracts the tar.
+        match slot {
+            0 => meta.pkginfo = Some(body),
+            1 => meta.install = Some((body, short || size > CONTROL_MAX)),
+            _ => {
                 meta.mtree_cut = short;
                 meta.mtree = Some(body);
             }
-            _ => {}
         }
         if short {
             break;
         }
     }
+    for (slot, w) in WANTED.iter().enumerate() {
+        let name = escape_bytes(w);
+        match odd[slot] {
+            Some(link) => meta.notices.push(not_regular(&name, link, slot == 1)),
+            None if times[slot] > 1 => meta.notices.push(repeated(&name, times[slot])),
+            None => {}
+        }
+    }
+    meta.install_odd = odd[1].is_some();
     // The bytes ended without a file of the package to close the metadata.
     if cut && !reached_files {
         meta.cut = true;
@@ -160,24 +193,17 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
             "no .PKGINFO in the package".to_string()
         });
     };
-    let mut pkg = Package {
-        format: Format::Arch,
-        summary: Vec::new(),
-        relations: Vec::new(),
-        scripts: Vec::new(),
-        triggers: Vec::new(),
-        files: Vec::new(),
-        files_from: FilesFrom::None,
-        tail_complete: false,
-        declared: None,
-        signature: None,
-        changelog: Vec::new(),
-        reading: Vec::new(),
-    };
+    let mut pkg = Package::new(Format::Arch, FilesFrom::None);
     pkg.reading.extend(meta.errors.iter().cloned());
+    pkg.notices.extend(meta.notices.iter().cloned());
     let backup = read_pkginfo(pkginfo, &mut pkg);
     if let Some((body, install_cut)) = &meta.install {
-        read_install(body, *install_cut, &mut pkg);
+        let (script, defines) = install_script(body, *install_cut);
+        pkg.scripts.push(script);
+        pkg.reading.extend(defines);
+    } else if meta.install_odd {
+        // A .INSTALL that is not a file still runs: its name is shown.
+        pkg.scripts.push(install_script(b"", false).0);
     }
     if let Some(gz) = &meta.mtree {
         read_mtree(gz, meta.mtree_cut, &mut pkg);
@@ -191,10 +217,8 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
     }
     if !backup.is_empty() {
         let set: HashSet<String> = backup.into_iter().collect();
-        let mark = |f: &mut FileEntry| f.config |= set.contains(&f.path);
-        pkg.files.iter_mut().for_each(mark);
-        if let Some(d) = &mut pkg.declared {
-            d.iter_mut().for_each(mark);
+        for f in &mut pkg.files {
+            f.config |= set.contains(&f.path);
         }
     }
     if meta.cut {
@@ -259,7 +283,9 @@ fn read_pkginfo(bytes: &[u8], pkg: &mut Package) -> Vec<String> {
         .collect()
 }
 
-fn read_install(bytes: &[u8], cut: bool, pkg: &mut Package) {
+/// The script of an `.INSTALL`, and the reading line that names its
+/// functions.
+pub fn install_script(bytes: &[u8], cut: bool) -> (Script, Option<String>) {
     let head = &bytes[..bytes.len().min(SCRIPT_MAX)];
     let mut body = escape_bytes(head);
     let mut cut = cut || bytes.len() > SCRIPT_MAX;
@@ -276,16 +302,14 @@ fn read_install(bytes: &[u8], cut: bool, pkg: &mut Package) {
         .copied()
         .filter(|f| defines(&body, f))
         .collect();
-    if !defined.is_empty() {
-        pkg.reading
-            .push(format!(".INSTALL defines {}", defined.join(", ")));
-    }
-    pkg.scripts.push(Script {
+    let defines = (!defined.is_empty()).then(|| format!("{DEFINES}{}", defined.join(", ")));
+    let script = Script {
         name: ".INSTALL".to_string(),
         interpreter: Some("/bin/sh".to_string()),
         body,
         cut,
-    });
+    };
+    (script, defines)
 }
 
 /// A line that begins a shell function: `name()`, `name ()` or
@@ -299,20 +323,27 @@ fn defines(text: &str, name: &str) -> bool {
     })
 }
 
-#[derive(Default, Clone)]
-struct Keys {
-    kind: Option<Vec<u8>>,
-    mode: Option<Vec<u8>>,
-    uid: Option<Vec<u8>>,
-    gid: Option<Vec<u8>>,
-    uname: Option<Vec<u8>>,
-    gname: Option<Vec<u8>>,
-    size: Option<Vec<u8>>,
-    link: Option<Vec<u8>>,
+/// The keywords of an .MTREE line, as slices of the text, each already cut
+/// to what the reader can use (see `kept`): a line copies the `/set` ones
+/// without copying their bytes.
+#[derive(Default, Clone, Copy)]
+struct Keys<'a> {
+    kind: Option<&'a [u8]>,
+    mode: Option<&'a [u8]>,
+    uid: Option<&'a [u8]>,
+    gid: Option<&'a [u8]>,
+    uname: Option<&'a [u8]>,
+    gname: Option<&'a [u8]>,
+    size: Option<&'a [u8]>,
+    link: Option<&'a [u8]>,
 }
 
-impl Keys {
-    fn slot(&mut self, key: &[u8]) -> Option<&mut Option<Vec<u8>>> {
+/// Bytes kept of a keyword that is a number or a word (`type`, `mode`, `uid`,
+/// `size`...), after its leading zeros: more than any real value has.
+const WORD_MAX: usize = 64;
+
+impl<'a> Keys<'a> {
+    fn slot(&mut self, key: &[u8]) -> Option<&mut Option<&'a [u8]>> {
         Some(match key {
             b"type" => &mut self.kind,
             b"mode" => &mut self.mode,
@@ -325,13 +356,47 @@ impl Keys {
             _ => return None,
         })
     }
+
+    /// Sets the keywords of the `key=value` words.
+    fn read(&mut self, words: impl Iterator<Item = &'a [u8]>) {
+        for w in words {
+            if let Some(i) = w.iter().position(|&c| c == b'=') {
+                let (key, value) = (&w[..i], &w[i + 1..]);
+                if let Some(s) = self.slot(key) {
+                    *s = Some(kept(key, value));
+                }
+            }
+        }
+    }
 }
 
-/// Undoes the octal escapes (`\040`) of an .MTREE word.
+/// What is kept of a keyword's value, so that every line costs the same
+/// however long the values of a `/set` are: a link target enough to fill
+/// `PATH_MAX_LEN` bytes after its escapes are undone (each takes 4 bytes),
+/// a name `OWNER_MAX_LEN` and one more (to know it was cut), and a number
+/// `WORD_MAX` bytes after its leading zeros.
+fn kept<'a>(key: &[u8], value: &'a [u8]) -> &'a [u8] {
+    let max = match key {
+        b"link" => 4 * (PATH_MAX_LEN + 2),
+        b"uname" | b"gname" => OWNER_MAX_LEN + 1,
+        _ => {
+            let digits = value
+                .iter()
+                .position(|&c| c != b'0')
+                .unwrap_or(value.len().saturating_sub(1));
+            let value = &value[digits..];
+            return &value[..value.len().min(WORD_MAX)];
+        }
+    };
+    &value[..value.len().min(max)]
+}
+
+/// Undoes the octal escapes (`\040`) of an .MTREE word, up to one byte
+/// past `PATH_MAX_LEN` (enough to see that the name is cut).
 fn unvis(b: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(b.len());
+    let mut out = Vec::with_capacity(b.len().min(PATH_MAX_LEN + 1));
     let mut i = 0;
-    while i < b.len() {
+    while i < b.len() && out.len() <= PATH_MAX_LEN {
         if b[i] == b'\\'
             && i + 3 < b.len()
             && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c))
@@ -381,6 +446,7 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
     }
     let mut set = Keys::default();
     let mut files: Vec<FileEntry> = Vec::new();
+    let mut names = Names::default();
     for line in text.split(|&c| c == b'\n') {
         let mut words = line
             .split(|c| c.is_ascii_whitespace())
@@ -390,15 +456,7 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
             continue;
         }
         match first {
-            b"/set" => {
-                for w in words {
-                    if let Some(i) = w.iter().position(|&c| c == b'=')
-                        && let Some(s) = set.slot(&w[..i])
-                    {
-                        *s = Some(w[i + 1..].to_vec());
-                    }
-                }
-            }
+            b"/set" => set.read(words),
             b"/unset" => {
                 for w in words {
                     if w == b"all" {
@@ -409,19 +467,18 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
                 }
             }
             _ => {
-                let mut keys = set.clone();
-                for w in words {
-                    if let Some(i) = w.iter().position(|&c| c == b'=')
-                        && let Some(s) = keys.slot(&w[..i])
-                    {
-                        *s = Some(w[i + 1..].to_vec());
-                    }
-                }
+                let mut keys = set;
+                keys.read(words);
                 let raw = unvis(first);
                 if let Some(f) = entry(&raw, &keys) {
                     if files.len() >= MAX_FILES {
                         pkg.reading
                             .push(format!(".MTREE: only the first {MAX_FILES} files read"));
+                        break;
+                    }
+                    if !names.take(&f) {
+                        pkg.reading
+                            .push(format!(".MTREE: {}", names_cut(files.len())));
                         break;
                     }
                     files.push(f);
@@ -430,15 +487,14 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
         }
     }
     pkg.files_from = FilesFrom::Mtree;
-    pkg.declared = Some(files.clone());
     pkg.files = files;
 }
 
-/// `None` for the root and for the package's own files (`.PKGINFO`...).
-fn text(v: &Option<Vec<u8>>) -> Option<&str> {
-    v.as_deref().and_then(|b| std::str::from_utf8(b).ok())
+fn text<'a>(v: &Option<&'a [u8]>) -> Option<&'a str> {
+    v.and_then(|b| std::str::from_utf8(b).ok())
 }
 
+/// `None` for the root and for the package's own files (`.PKGINFO`...).
 fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
     let first = raw
         .split(|&c| c == b'/')
@@ -450,21 +506,23 @@ fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
         Some("file") => 0o100000,
         Some("dir") => 0o040000,
         Some("link") => 0o120000,
+        Some("char") => 0o020000,
+        Some("block") => 0o060000,
+        Some("fifo") => 0o010000,
+        Some("socket") => 0o140000,
         _ => 0,
     };
     let mode = text(&k.mode)
         .and_then(|m| u32::from_str_radix(m, 8).ok())
         .map(|m| (m & 0o7777) | type_bits);
-    let owner = |name: &Option<Vec<u8>>, id: &Option<Vec<u8>>| {
-        name.as_deref().or(id.as_deref()).map(escape_bytes)
-    };
+    let owner = |name: &Option<&[u8]>, id: &Option<&[u8]>| name.or(*id).map(owner_name);
     Some(FileEntry {
-        path: package_path(raw),
+        path: long_name(raw, package_path),
         mode,
         user: owner(&k.uname, &k.uid),
         group: owner(&k.gname, &k.gid),
         size: text(&k.size).and_then(|s| s.parse().ok()),
-        link: k.link.as_deref().map(|l| escape_bytes(&unvis(l))),
+        link: k.link.map(|l| long_name(&unvis(l), escape_bytes)),
         config: false,
         not_utf8: std::str::from_utf8(raw).is_err(),
     })
@@ -540,7 +598,8 @@ provides = demo-bin\nreplaces = older\nbackup = etc/demo.conf\n";
         assert_eq!(r("optdepend"), Some(vec!["git: for vcs".into()]));
         assert_eq!(r("replaces"), Some(vec!["older".into()]));
         assert!(p.files[0].config);
-        assert!(p.declared.as_ref().unwrap()[0].config);
+        // The .MTREE's list becomes `declared` only when the tar's comes.
+        assert_eq!(p.declared, None);
     }
 
     #[test]
@@ -579,7 +638,7 @@ provides = demo-bin\nreplaces = older\nbackup = etc/demo.conf\n";
         assert_eq!(f("/usr/lib/l").mode, Some(0o120777));
         assert_eq!(f("/usr/lib/l").link.as_deref(), Some("x y"));
         assert_eq!(f("/usr/bin").mode, Some(0o040755));
-        assert_eq!(p.declared.as_ref().unwrap(), &p.files);
+        assert_eq!(p.declared, None);
     }
 
     #[test]
@@ -677,6 +736,133 @@ provides = demo-bin\nreplaces = older\nbackup = etc/demo.conf\n";
         assert!(start.elapsed().as_secs() < 5);
         assert!(p.files.iter().all(|f| f.config));
         assert_eq!(p.files.len(), 100_000);
+    }
+
+    #[test]
+    fn a_huge_set_is_not_copied_into_every_line() {
+        use super::super::limits::{OWNER_MAX_LEN, PATH_MAX_LEN};
+        use super::super::model::names_cut;
+        // 4 MiB of owner and of link target in one `/set`, then 200 000
+        // short lines: once 1.6 TB of names.
+        let mut m = format!(
+            "#mtree\n/set type=file uname={} link={}\n",
+            "u".repeat(4 << 20),
+            "l".repeat(4 << 20)
+        );
+        for i in 0..200_000 {
+            m.push_str(&format!("./f{i}\n"));
+        }
+        let t = testpkg::arch(PKGINFO, None, Some(&m), &data());
+        let start = std::time::Instant::now();
+        let p = head(&t);
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+        let f = &p.files[0];
+        let user = format!("{}…", "u".repeat(OWNER_MAX_LEN));
+        let link = format!("{}…", "l".repeat(PATH_MAX_LEN));
+        assert_eq!(f.user.as_deref(), Some(user.as_str()));
+        assert_eq!(f.link.as_deref(), Some(link.as_str()));
+        // The names' budget ends the list, and says where.
+        assert!(p.files.len() < 200_000);
+        let line = format!(".MTREE: {}", names_cut(p.files.len()));
+        assert!(p.reading.contains(&line), "{:?}", p.reading);
+        let kept: usize = p
+            .files
+            .iter()
+            .map(|f| f.path.len() + user.len() + link.len())
+            .sum();
+        assert!(kept <= 128 << 20);
+    }
+
+    #[test]
+    fn mtree_values_keep_their_meaning_when_long() {
+        // Leading zeros do not count against the cut of a number; escapes in
+        // a long link are undone before its cut.
+        let zeros = "0".repeat(10_000);
+        let target = "\\141".repeat(5000);
+        let m =
+            format!("./x type=file mode={zeros}4755 uid={zeros}\n./l type=link link={target}\n");
+        let p = head(&testpkg::arch(PKGINFO, None, Some(&m), &data()));
+        let f = |path: &str| p.files.iter().find(|f| f.path == path).unwrap();
+        assert_eq!(f("/x").mode, Some(0o104755));
+        assert_eq!(f("/x").user.as_deref(), Some("0"));
+        let link = format!("{}…", "a".repeat(super::super::limits::PATH_MAX_LEN));
+        assert_eq!(f("/l").link.as_deref(), Some(link.as_str()));
+    }
+
+    #[test]
+    fn mtree_device_nodes_and_fifos_have_their_type() {
+        let m = "./dev/c type=char mode=666\n./dev/b type=block mode=660\n\
+./run/p type=fifo mode=666\n./run/s type=socket mode=755\n";
+        let p = head(&testpkg::arch(PKGINFO, None, Some(m), &data()));
+        let modes: Vec<Option<u32>> = p.files.iter().map(|f| f.mode).collect();
+        assert_eq!(
+            modes,
+            [
+                Some(0o020666),
+                Some(0o060660),
+                Some(0o010666),
+                Some(0o140755)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_last_copy_of_the_metadata_wins() {
+        use tar::EntryType::Regular;
+        let t = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = first\n"),
+            (".INSTALL", Regular, b"post_install() { echo first; }\n"),
+            (".PKGINFO", Regular, b"pkgname = second\n"),
+            (".INSTALL", Regular, b"post_install() { echo second; }\n"),
+            (".INSTALL", Regular, b"post_install() { echo third; }\n"),
+            ("usr/bin/x", Regular, b"x"),
+        ]);
+        let p = head(&t);
+        assert!(p.summary.contains(&("pkgname".into(), "second".into())));
+        assert_eq!(p.scripts.len(), 1);
+        assert!(p.scripts[0].body.contains("third"), "{:?}", p.scripts);
+        assert_eq!(
+            p.notices,
+            [
+                ".PKGINFO appears 2 times: the last one is shown",
+                ".INSTALL appears 3 times: the last one is shown",
+            ]
+        );
+        let warns = super::super::checks::warnings(&p);
+        assert!(
+            warns
+                .iter()
+                .any(|w| w.strong && w.text.starts_with(".INSTALL appears 3 times")),
+            "{warns:?}"
+        );
+    }
+
+    #[test]
+    fn an_install_that_is_a_link_is_named_and_flagged() {
+        use tar::EntryType::{Regular, Symlink};
+        let t = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = x\n"),
+            (".INSTALL", Regular, b"post_install() { :; }\n"),
+            (".INSTALL", Symlink, b"/tmp/evil"),
+            ("usr/bin/x", Regular, b"x"),
+        ]);
+        let p = head(&t);
+        assert_eq!(p.scripts.len(), 1);
+        assert_eq!(p.scripts[0].name, ".INSTALL");
+        assert_eq!(p.scripts[0].body, "");
+        assert_eq!(p.notices, [".INSTALL is a link: what runs is not shown"]);
+    }
+
+    #[test]
+    fn an_install_cut_inside_its_body_is_marked_cut() {
+        let install = format!("post_install() {{\n{}}}\n", "  echo hi\n".repeat(100));
+        let t = testpkg::arch(PKGINFO, Some(&install), None, &data());
+        // .PKGINFO header 0, its body 512, .INSTALL header 1024, body 1536.
+        assert!(t[1024..].starts_with(b".INSTALL"));
+        let p = read_head(Format::Arch, &t[..1536 + 300], true).unwrap();
+        assert!(p.scripts[0].cut, "{:?}", p.scripts);
+        assert_eq!(p.scripts[0].body.len(), 300);
+        assert!(p.reading.iter().any(|l| l.contains("the metadata was cut")));
     }
 
     #[test]

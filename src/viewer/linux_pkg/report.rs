@@ -39,7 +39,11 @@ fn report(d: &mut DocEvents, pkg: &Package) {
     let warns = warnings(pkg);
     d.heading(2, "Warnings");
     if warns.is_empty() {
-        d.paragraph("Nothing flagged.");
+        d.paragraph(if incomplete(pkg) {
+            "Nothing flagged in what was read (see Reading)."
+        } else {
+            "Nothing flagged."
+        });
     } else {
         d.start_list(false);
         for w in warns.iter().filter(|w| w.strong) {
@@ -62,7 +66,7 @@ fn report(d: &mut DocEvents, pkg: &Package) {
             d.heading(3, &title);
             d.code_block("sh", &s.body);
             if s.cut {
-                d.paragraph("Only the first 1 MiB is shown.");
+                d.paragraph("Cut: only its start is shown (at most 1 MiB).");
             }
         }
     }
@@ -101,6 +105,14 @@ fn report(d: &mut DocEvents, pkg: &Package) {
         }
         d.end_list(false);
     }
+}
+
+/// The report saw less than the whole package: the list is only names, or
+/// none, or stopped early, or a "Reading" line says something was left out.
+fn incomplete(pkg: &Package) -> bool {
+    matches!(pkg.files_from, FilesFrom::None | FilesFrom::Md5sums)
+        || (pkg.files_from == FilesFrom::Tar && !pkg.tail_complete)
+        || !pkg.reading.is_empty()
 }
 
 /// The paths a warning names: its text ends with ": {path}" (or has the path
@@ -232,6 +244,7 @@ mod tests {
             signature: None,
             changelog: vec![],
             reading: vec![],
+            notices: vec![],
         }
     }
 
@@ -257,6 +270,38 @@ mod tests {
         assert!(t.contains("Nothing flagged"), "{t}");
         assert!(t.contains("Debian package"));
         assert!(!t.to_lowercase().contains("safe"), "{t}");
+    }
+
+    #[test]
+    fn nothing_flagged_in_part_of_a_package_says_so() {
+        const PART: &str = "Nothing flagged in what was read (see Reading).";
+        let whole = |from: FilesFrom| {
+            let mut p = pkg(Format::Deb);
+            p.files_from = from;
+            p.tail_complete = true;
+            p.files = vec![file("/usr/bin/x", 0o100755)];
+            p
+        };
+        // A whole list read: the plain words.
+        for from in [FilesFrom::Tar, FilesFrom::RpmHeader, FilesFrom::Mtree] {
+            let t = text(&whole(from));
+            assert!(t.contains("Nothing flagged.") && !t.contains(PART), "{t}");
+        }
+        // Names only, no list, a tail that stopped, or a reading line.
+        let mut stopped = whole(FilesFrom::Tar);
+        stopped.tail_complete = false;
+        let mut said = whole(FilesFrom::RpmHeader);
+        said.reading
+            .push("the header goes past what was read".into());
+        for p in [
+            whole(FilesFrom::Md5sums),
+            whole(FilesFrom::None),
+            stopped,
+            said,
+        ] {
+            let t = text(&p);
+            assert!(t.contains(PART), "{t}");
+        }
     }
 
     #[test]
@@ -331,7 +376,10 @@ mod tests {
         let t = text(&p);
         assert!(t.contains("**x** [a](b)"), "{t}");
         assert!(t.contains("postinst runs in /bin/sh"), "{t}");
-        assert!(t.contains("Only the first 1 MiB is shown."), "{t}");
+        assert!(
+            t.contains("Cut: only its start is shown (at most 1 MiB)."),
+            "{t}"
+        );
     }
 
     #[test]

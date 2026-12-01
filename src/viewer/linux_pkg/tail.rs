@@ -5,32 +5,61 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
-use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::ar;
-use super::arch::{BAD_MTREE, LEADING, NO_MTREE};
-use super::deb::NO_LIST;
+use super::arch::{self, BAD_MTREE, META_CUT, NO_MTREE};
+use super::deb::{HEADER_CUT, NO_LIST};
 use super::decode::{self, Codec};
-use super::limits::{LONG_RECORD_MAX, MAX_EVENTS, MAX_FILES, PATH_MAX_LEN, TAIL_BYTES};
-use super::model::{FileEntry, FilesFrom, Format, Package, escape_bytes, package_path};
+use super::limits::{LONG_RECORD_MAX, MAX_EVENTS, MAX_FILES, SCRIPT_MAX, TAIL_BYTES};
+use super::model::{
+    FileEntry, FilesFrom, Format, Names, Package, escape_bytes, long_name, names_cut, not_regular,
+    owner_name, package_path, repeated,
+};
+use super::rpm::MORE;
 use crate::decompress::{Compression, VIEW_DICT};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tail {
     pub files: Vec<FileEntry>,
     pub note: Option<String>,
+    /// Arch: the `.INSTALL` entries of the tar (pacman runs the last one).
+    pub install: Option<Install>,
 }
+
+/// The `.INSTALL` entries an Arch tar holds, wherever they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Install {
+    /// The last one's bytes (at most `SCRIPT_MAX`) and whether they were cut;
+    /// `None` when it is not a regular file.
+    pub body: Option<(Vec<u8>, bool)>,
+    /// The last one is a link (hard or symbolic).
+    pub link: bool,
+    pub times: usize,
+    /// One comes after the first file of the package, outside the metadata
+    /// the first phase reads.
+    pub late: bool,
+}
+
+/// The strong warning of a late `.INSTALL`.
+pub const LATE_INSTALL: &str = ".INSTALL outside the package's metadata: pacman runs it";
 
 /// Reads from the file, in streaming, only the headers of the data tar (.deb:
 /// the data.tar* member; Arch: the whole file). Stops at TAIL_BYTES
-/// decompressed, MAX_FILES entries, `time`, or when `stop` turns true; `note`
-/// says which.
+/// decompressed, MAX_FILES entries, NAMES_BUDGET, `time`, or when `stop`
+/// turns true; `note` says which.
 pub fn read_tail(path: &Path, format: Format, time: Duration, stop: &AtomicBool) -> Tail {
     read_tail_with(path, format, time, stop, TAIL_BYTES, MAX_FILES)
+}
+
+/// The same from a package already in memory (`data` is the file as stored),
+/// with the same caps.
+pub fn read_tail_bytes(data: &[u8], format: Format, time: Duration, stop: &AtomicBool) -> Tail {
+    let source = || Ok(io::Cursor::new(data));
+    read_tail_from(source, format, time, stop, TAIL_BYTES, MAX_FILES)
 }
 
 /// Joins the second phase to the package: replaces `files` (keeping the
@@ -42,6 +71,9 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
     if pkg.format == Format::Rpm {
         return;
     }
+    if let Some(install) = &tail.install {
+        apply_install(pkg, install);
+    }
     let failed = tail.files.is_empty() && tail.note.is_some();
     if !failed {
         let config: HashSet<String> = pkg
@@ -50,7 +82,11 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
             .filter(|f| f.config)
             .map(|f| f.path.clone())
             .collect();
-        pkg.files = tail.files;
+        let first = std::mem::replace(&mut pkg.files, tail.files);
+        // Arch: the .MTREE's list stays, to be compared with the tar.
+        if pkg.files_from == FilesFrom::Mtree {
+            pkg.declared = Some(first);
+        }
         for f in &mut pkg.files {
             f.config |= config.contains(&f.path);
         }
@@ -61,6 +97,39 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
             .retain(|l| !PROMISES.iter().any(|(p, _)| l == p));
     }
     pkg.reading.extend(tail.note);
+}
+
+/// What the tar says of `.INSTALL` beyond the first phase: one after the
+/// first file of the package, or more than one, or one the first phase did
+/// not reach (its bytes ended inside the metadata). The last one is what
+/// pacman runs, so it takes the place of the one shown.
+fn apply_install(pkg: &mut Package, install: &Install) {
+    const NAME: &str = ".INSTALL";
+    let shown = pkg.scripts.iter().any(|s| s.name == NAME);
+    if !install.late && install.times < 2 && shown {
+        return;
+    }
+    let mine = |n: &String| {
+        n.starts_with(&format!("{NAME} appears ")) || n.starts_with(&format!("{NAME} is "))
+    };
+    pkg.notices.retain(|n| !mine(n));
+    pkg.scripts.retain(|s| s.name != NAME);
+    pkg.reading.retain(|l| !l.starts_with(arch::DEFINES));
+    if install.late {
+        pkg.notices.push(LATE_INSTALL.to_string());
+    }
+    if install.times > 1 {
+        pkg.notices.push(repeated(NAME, install.times));
+    }
+    let (script, defines) = match &install.body {
+        Some((body, cut)) => arch::install_script(body, *cut),
+        None => {
+            pkg.notices.push(not_regular(NAME, install.link, true));
+            (arch::install_script(b"", false).0, None)
+        }
+    };
+    pkg.scripts.push(script);
+    pkg.reading.extend(defines);
 }
 
 /// The reading lines of the first phase that promise the second, and what
@@ -78,15 +147,40 @@ const PROMISES: &[(&str, &str)] = &[
     ),
 ];
 
-/// `reading` for a package whose second phase cannot run: no line promises it.
-pub fn without_tail(reading: &[String]) -> Vec<String> {
+/// The reading lines of a first phase that was cut, which promise that V
+/// reads more, and what each says where V will not (V itself, or a file not
+/// on this disk).
+const MORE_PROMISES: &[(&str, &str)] = &[
+    (
+        HEADER_CUT,
+        "the header was cut: the rest of the package is not read here",
+    ),
+    (
+        META_CUT,
+        "the metadata was cut: the rest of the package is not read here",
+    ),
+    (MORE, "the header goes past what was read here"),
+];
+
+fn replaced(reading: &[String], promises: &[(&str, &str)]) -> Vec<String> {
     reading
         .iter()
-        .map(|l| match PROMISES.iter().find(|(p, _)| l == p) {
+        .map(|l| match promises.iter().find(|(p, _)| l == p) {
             Some((_, here)) => (*here).to_string(),
             None => l.clone(),
         })
         .collect()
+}
+
+/// `reading` for a package whose second phase cannot run: no line promises it.
+pub fn without_tail(reading: &[String]) -> Vec<String> {
+    replaced(reading, PROMISES)
+}
+
+/// `reading` where V would read no more of the start of the package: no
+/// line promises it.
+pub fn without_more(reading: &[String]) -> Vec<String> {
+    replaced(reading, MORE_PROMISES)
 }
 
 /// Why the reading stopped early.
@@ -309,15 +403,36 @@ fn pax_size(bytes: &[u8]) -> Option<u64> {
     None
 }
 
-/// The tar ended, or `max_files` entries were read and there were more.
+/// The tar ended, or `max_files` entries were read and there were more, or
+/// the names of the files read passed `NAMES_BUDGET`.
 enum End {
     Done,
     MaxFiles,
+    Names,
 }
 
 /// `read_tail` with its caps as parameters, so the tests can make them small.
 pub fn read_tail_with(
     path: &Path,
+    format: Format,
+    time: Duration,
+    stop: &AtomicBool,
+    byte_cap: u64,
+    max_files: usize,
+) -> Tail {
+    let source = || crate::viewer::open_regular(path);
+    read_tail_from(source, format, time, stop, byte_cap, max_files)
+}
+
+/// What the tar walk gathers.
+#[derive(Default)]
+struct Listing {
+    files: Vec<FileEntry>,
+    install: Option<Install>,
+}
+
+fn read_tail_from<R: Read + Seek>(
+    source: impl FnOnce() -> io::Result<R>,
     format: Format,
     time: Duration,
     stop: &AtomicBool,
@@ -333,8 +448,10 @@ pub fn read_tail_with(
         stop,
         why: Cell::new(None),
     };
-    let mut files = Vec::new();
-    let result = walk(path, format, &watch, byte_cap, max_files, &mut files);
+    let mut out = Listing::default();
+    let result =
+        source().and_then(|file| walk(file, format, &watch, byte_cap, max_files, &mut out));
+    let Listing { files, install } = out;
     let note = match (watch.why.get(), result) {
         (Some(Why::Cap), _) => Some(format!(
             "data.tar read up to {}: the rest of the list is missing",
@@ -350,13 +467,18 @@ pub fn read_tail_with(
             size_text(LONG_RECORD_MAX)
         )),
         (None, Ok(End::MaxFiles)) => Some(format!("stopped after {max_files} files")),
+        (None, Ok(End::Names)) => Some(names_cut(files.len())),
         (None, Ok(End::Done)) => None,
         (None, Err(e)) => Some(format!(
             "the data part could not be read: {}",
             clean_error(&crate::decompress::clear_memory_error(e, VIEW_DICT).to_string())
         )),
     };
-    Tail { files, note }
+    Tail {
+        files,
+        note,
+        install,
+    }
 }
 
 /// "2 GiB", or "256 MiB" when not a whole number of GiB.
@@ -391,42 +513,15 @@ fn clean_error(text: &str) -> String {
     out
 }
 
-/// At most `PATH_MAX_LEN` bytes of a path or link target, not splitting a
-/// UTF-8 character; the flag tells that it was cut.
-fn cut_name(raw: &[u8]) -> (&[u8], bool) {
-    if raw.len() <= PATH_MAX_LEN {
-        return (raw, false);
-    }
-    let head = &raw[..PATH_MAX_LEN];
-    // The start of the last character: at most 3 continuation bytes back.
-    let start = (head.len().saturating_sub(4)..head.len())
-        .rev()
-        .find(|&i| head[i] & 0xc0 != 0x80)
-        .unwrap_or(head.len());
-    let incomplete = std::str::from_utf8(&head[start..]).is_err_and(|e| e.error_len().is_none());
-    (if incomplete { &head[..start] } else { head }, true)
-}
-
-/// `escape` of a name cut to `PATH_MAX_LEN`, with "…" when it was cut.
-fn long_name(raw: &[u8], escape: fn(&[u8]) -> String) -> String {
-    let (head, cut) = cut_name(raw);
-    let mut out = escape(head);
-    if cut {
-        out.push('…');
-    }
-    out
-}
-
-fn walk(
-    path: &Path,
+fn walk<'r, R: Read + Seek + 'r>(
+    mut file: R,
     format: Format,
     watch: &Watch,
     byte_cap: u64,
     max_files: usize,
-    files: &mut Vec<FileEntry>,
+    out: &mut Listing,
 ) -> io::Result<End> {
-    let mut file = crate::viewer::open_regular(path)?;
-    let (source, codec): (Box<dyn Read>, Codec) = match format {
+    let (source, codec): (Box<dyn Read + 'r>, Codec) = match format {
         Format::Deb => {
             let (size, codec) = find_data(&mut file, watch)?;
             (Box::new(file.take(size)), codec)
@@ -447,25 +542,38 @@ fn walk(
         watch,
         left: Some(byte_cap),
     };
-    list(counted, format, watch, max_files, files)
+    list(counted, format, watch, max_files, out)
 }
 
-/// Lists the entries of the decompressed tar `r` into `files`.
+/// A file at the root of the tar whose name starts with a dot (`.INSTALL`,
+/// `./.PKGINFO`): in an Arch package, metadata that pacman reads or skips,
+/// never a file it installs. Returns the name without "./".
+fn root_dot(raw: &[u8]) -> Option<&[u8]> {
+    let mut name = raw;
+    while let Some(r) = name.strip_prefix(b"./").or_else(|| name.strip_prefix(b"/")) {
+        name = r;
+    }
+    let name = name.strip_suffix(b"/").unwrap_or(name);
+    (name.starts_with(b".") && !name.contains(&b'/')).then_some(name)
+}
+
+/// Lists the entries of the decompressed tar `r` into `out`.
 fn list(
     r: impl Read,
     format: Format,
     watch: &Watch,
     max_files: usize,
-    files: &mut Vec<FileEntry>,
+    out: &mut Listing,
 ) -> io::Result<End> {
     let mut archive = tar::Archive::new(Framed::new(r, watch));
-    // Arch: the package's own metadata files come first and are not files of
-    // the package.
-    let mut leading = format == Format::Arch;
+    let files = &mut out.files;
+    let mut names = Names::default();
+    // Arch: the package's own metadata files come first; the first file of
+    // the package ends them.
+    let mut leading = true;
     for e in archive.entries()? {
-        let e = e?;
-        let header = e.header();
-        let ty = header.entry_type();
+        let mut e = e?;
+        let ty = e.header().entry_type();
         // Pax and GNU records that pass through: not files, and they must not
         // end the leading metadata of an Arch package.
         if matches!(
@@ -477,10 +585,28 @@ fn list(
         ) {
             continue;
         }
-        let raw = e.path_bytes();
-        if leading {
-            let name = raw.strip_prefix(b"./").unwrap_or(&raw);
-            if ty.is_file() && LEADING.contains(&name) {
+        let raw = e.path_bytes().into_owned();
+        if format == Format::Arch {
+            if let Some(name) = root_dot(&raw) {
+                if name == b".INSTALL" {
+                    let install = out.install.get_or_insert_with(Install::default);
+                    install.times += 1;
+                    install.late |= !leading;
+                    install.link = matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink);
+                    install.body = None;
+                    if ty.is_file() {
+                        let size = e.size();
+                        let mut body = Vec::new();
+                        e.by_ref()
+                            .take(SCRIPT_MAX as u64 + 1)
+                            .read_to_end(&mut body)?;
+                        // Over the cap, or short of what the header says.
+                        let cut = body.len() > SCRIPT_MAX
+                            || (body.len() as u64) < size.min(SCRIPT_MAX as u64);
+                        body.truncate(SCRIPT_MAX);
+                        install.body = Some((body, cut));
+                    }
+                }
                 continue;
             }
             leading = false;
@@ -502,10 +628,11 @@ fn list(
             _ => 0,
         };
         let owner = |name: Option<&[u8]>, id: io::Result<u64>| match name {
-            Some(n) if !n.is_empty() => Some(escape_bytes(n)),
+            Some(n) if !n.is_empty() => Some(owner_name(n)),
             _ => id.ok().map(|i| i.to_string()),
         };
-        files.push(FileEntry {
+        let header = e.header();
+        let entry = FileEntry {
             mode: header.mode().ok().map(|m| (m & 0o7777) | type_bits),
             user: owner(header.username_bytes(), header.uid()),
             group: owner(header.groupname_bytes(), header.gid()),
@@ -516,7 +643,11 @@ fn list(
             config: false,
             not_utf8: std::str::from_utf8(&raw).is_err(),
             path,
-        });
+        };
+        if !names.take(&entry) {
+            return Ok(End::Names);
+        }
+        files.push(entry);
     }
     Ok(End::Done)
 }
@@ -524,7 +655,7 @@ fn list(
 /// Walks the `ar` headers of a `.deb` (seeking over the members) up to the
 /// `data.tar*` member, and leaves `file` at its data; returns its size and
 /// compression.
-fn find_data(file: &mut File, watch: &Watch) -> io::Result<(u64, Codec)> {
+fn find_data<R: Read + Seek>(file: &mut R, watch: &Watch) -> io::Result<(u64, Codec)> {
     let mut magic = [0u8; 8];
     file.read_exact(&mut magic)
         .map_err(|_| io::Error::other("not an ar archive"))?;
@@ -562,7 +693,7 @@ fn find_data(file: &mut File, watch: &Watch) -> io::Result<(u64, Codec)> {
 
 /// The compression of a whole Arch package, from its first bytes; leaves
 /// `file` at its start.
-fn outer_codec(file: &mut File) -> io::Result<Codec> {
+fn outer_codec<R: Read + Seek>(file: &mut R) -> io::Result<Codec> {
     let mut head = Vec::with_capacity(8);
     file.by_ref().take(8).read_to_end(&mut head)?;
     file.seek(SeekFrom::Start(0))?;
@@ -577,6 +708,7 @@ fn outer_codec(file: &mut File) -> io::Result<Codec> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::limits::PATH_MAX_LEN;
     use super::super::testpkg::{self, Item};
     use super::*;
 
@@ -607,10 +739,24 @@ mod tests {
         ]
     }
 
-    fn write(bytes: &[u8]) -> tempfile::NamedTempFile {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        std::io::Write::write_all(&mut f, bytes).unwrap();
-        f
+    /// A file under the tests' folder (never the system's temporary one),
+    /// gone with the value.
+    struct Written {
+        _dir: tempfile::TempDir,
+        path: std::path::PathBuf,
+    }
+
+    impl Written {
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    fn write(bytes: &[u8]) -> Written {
+        let dir = crate::testing::tempdir();
+        let path = dir.path().join("package");
+        std::fs::write(&path, bytes).unwrap();
+        Written { _dir: dir, path }
     }
 
     fn tail(bytes: &[u8], format: Format) -> Tail {
@@ -888,18 +1034,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_cut_does_not_split_a_character() {
-        let mut raw = "a".repeat(PATH_MAX_LEN - 1).into_bytes();
-        raw.extend_from_slice("çç".as_bytes());
-        let (head, cut) = cut_name(&raw);
-        assert!(cut);
-        assert_eq!(head.len(), PATH_MAX_LEN - 1);
-        // A name at the limit is whole.
-        let raw = "a".repeat(PATH_MAX_LEN);
-        assert_eq!(cut_name(raw.as_bytes()), (raw.as_bytes(), false));
-    }
-
     /// A raw header block: `ty`, `size`, a name, and its checksum.
     fn raw_header(gnu: bool, ty: tar::EntryType, name: &str, size: u64) -> Vec<u8> {
         let mut h = if gnu {
@@ -987,6 +1121,20 @@ mod tests {
         }
     }
 
+    /// `list` over a whole tar in memory.
+    fn list_files(tar: &[u8]) -> (Vec<FileEntry>, Option<Why>, bool) {
+        let stop = AtomicBool::new(false);
+        let watch = Watch {
+            start: Instant::now(),
+            time: LONG,
+            stop: &stop,
+            why: Cell::new(None),
+        };
+        let mut out = Listing::default();
+        let r = list(tar, Format::Deb, &watch, 100, &mut out);
+        (out.files, watch.why.get(), r.is_ok())
+    }
+
     fn list_choppy(tar: &[u8]) -> (Vec<String>, Option<Why>, bool) {
         let stop = AtomicBool::new(false);
         let watch = Watch {
@@ -995,7 +1143,7 @@ mod tests {
             stop: &stop,
             why: Cell::new(None),
         };
-        let mut files = Vec::new();
+        let mut out = Listing::default();
         let r = list(
             Choppy {
                 bytes: tar,
@@ -1004,9 +1152,9 @@ mod tests {
             Format::Deb,
             &watch,
             100,
-            &mut files,
+            &mut out,
         );
-        let paths = files.into_iter().map(|f| f.path).collect();
+        let paths = out.files.into_iter().map(|f| f.path).collect();
         (paths, watch.why.get(), r.is_ok())
     }
 
@@ -1117,8 +1265,8 @@ mod tests {
         // A data part that could not be read leaves it, and says why.
         let mut pkg = first.clone();
         let failed = Tail {
-            files: Vec::new(),
             note: Some("the data part could not be read: x".into()),
+            ..Tail::default()
         };
         apply_tail(&mut pkg, failed);
         assert!(
@@ -1134,7 +1282,7 @@ mod tests {
             &mut pkg,
             Tail {
                 files: vec![FileEntry::default()],
-                note: None,
+                ..Tail::default()
             },
         );
         assert!(pkg.reading.is_empty(), "{:?}", pkg.reading);
@@ -1210,8 +1358,8 @@ mod tests {
         apply_tail(
             &mut pkg,
             Tail {
-                files: vec![],
                 note: Some("stopped (Esc)".to_string()),
+                ..Tail::default()
             },
         );
         assert_eq!(pkg.files.len(), 1);
@@ -1219,6 +1367,215 @@ mod tests {
         assert_eq!(
             pkg.reading.last().map(String::as_str),
             Some("stopped (Esc)")
+        );
+    }
+
+    #[test]
+    fn a_late_install_is_what_runs_and_is_flagged() {
+        use tar::EntryType::Regular;
+        let tar = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = x\n"),
+            (".INSTALL", Regular, b"post_install() { echo shown; }\n"),
+            ("usr/bin/x", Regular, b"x"),
+            (".INSTALL", Regular, b"post_install() { echo evil; }\n"),
+            (".hidden", Regular, b"x"),
+            ("usr/bin/y", Regular, b"y"),
+        ]);
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        assert!(pkg.scripts[0].body.contains("shown"));
+        let t = tail(&tar, Format::Arch);
+        assert_eq!(t.note, None);
+        // Root dot files are never files of the package.
+        let paths: Vec<&str> = t.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["/usr/bin/x", "/usr/bin/y"]);
+        apply_tail(&mut pkg, t);
+        assert_eq!(pkg.scripts.len(), 1);
+        assert!(pkg.scripts[0].body.contains("evil"), "{:?}", pkg.scripts);
+        assert_eq!(
+            pkg.notices,
+            [
+                LATE_INSTALL,
+                ".INSTALL appears 2 times: the last one is shown"
+            ]
+        );
+        assert_eq!(
+            pkg.reading
+                .iter()
+                .filter(|l| l.starts_with(arch::DEFINES))
+                .count(),
+            1
+        );
+        let warns = super::super::checks::warnings(&pkg);
+        assert!(
+            warns.iter().any(|w| w.strong && w.text == LATE_INSTALL),
+            "{warns:?}"
+        );
+    }
+
+    #[test]
+    fn an_install_past_a_cut_head_comes_with_the_tail() {
+        // A big .MTREE first: the head ends before the .INSTALL.
+        let mut mtree = String::from("#mtree\n");
+        for i in 0..2000 {
+            mtree.push_str(&format!(
+                "./f{i} type=file mode=644 size={i} sha256digest={i:064}\n"
+            ));
+        }
+        let mut b = tar::Builder::new(Vec::new());
+        let gz = testpkg::compress(mtree.as_bytes(), Codec::None);
+        for (name, body) in [
+            (".PKGINFO", &b"pkgname = x\n"[..]),
+            (".MTREE", &gz[..]),
+            (".INSTALL", &b"post_install() { echo late; }\n"[..]),
+            ("usr/bin/x", &b"x"[..]),
+        ] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(body.len() as u64);
+            h.set_mode(0o644);
+            b.append_data(&mut h, name, body).unwrap();
+        }
+        let tar = b.into_inner().unwrap();
+        let at = (0..tar.len())
+            .step_by(512)
+            .find(|&i| tar[i..].starts_with(b".INSTALL"))
+            .unwrap();
+        let mut pkg = super::super::read_head(Format::Arch, &tar[..at - 100], true).unwrap();
+        assert!(pkg.scripts.is_empty());
+        apply_tail(&mut pkg, tail(&tar, Format::Arch));
+        assert_eq!(pkg.scripts.len(), 1);
+        assert!(pkg.scripts[0].body.contains("late"), "{:?}", pkg.scripts);
+        // It is in the metadata: no warning of its own.
+        assert!(pkg.notices.is_empty(), "{:?}", pkg.notices);
+    }
+
+    #[test]
+    fn a_late_install_cut_or_linked_says_so() {
+        use tar::EntryType::{Regular, Symlink};
+        // Only a late one, which is a link.
+        let tar = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = x\n"),
+            ("usr/bin/x", Regular, b"x"),
+            (".INSTALL", Symlink, b"/tmp/evil"),
+        ]);
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        assert!(pkg.scripts.is_empty());
+        apply_tail(&mut pkg, tail(&tar, Format::Arch));
+        assert_eq!(pkg.scripts.len(), 1);
+        assert_eq!(pkg.scripts[0].body, "");
+        assert_eq!(
+            pkg.notices,
+            [LATE_INSTALL, ".INSTALL is a link: what runs is not shown"]
+        );
+        // A late one whose body the tar cuts: what was read, marked cut.
+        let body = "post_install() { :; }\n".repeat(100);
+        let mut tar = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = x\n"),
+            ("usr/bin/x", Regular, b"x"),
+            (".INSTALL", Regular, body.as_bytes()),
+        ]);
+        // .PKGINFO, usr/bin/x: two blocks each; then .INSTALL's header.
+        assert!(tar[2048..].starts_with(b".INSTALL"));
+        tar.truncate(2048 + 512 + 600);
+        let t = tail(&tar, Format::Arch);
+        let install = t.install.clone().unwrap();
+        assert_eq!(
+            install.body.map(|(b, cut)| (b.len(), cut)),
+            Some((600, true))
+        );
+    }
+
+    #[test]
+    fn the_names_budget_stops_the_tail() {
+        use super::super::model::TEST_NAMES_BUDGET;
+        let data = [
+            item("./aaaa", 0o644, "root", b""),
+            item("./bbbb", 0o644, "root", b""),
+            item("./cccc", 0o644, "root", b""),
+        ];
+        // "/aaaa" and "root" twice: 13 bytes a file; room for two.
+        TEST_NAMES_BUDGET.set(Some(26));
+        let t = tail(&deb(&data, Codec::Gzip), Format::Deb);
+        TEST_NAMES_BUDGET.set(None);
+        assert_eq!(t.files.len(), 2);
+        let note = names_cut(2);
+        assert_eq!(t.note.as_deref(), Some(note.as_str()));
+        let mut pkg =
+            super::super::read_head(Format::Deb, &deb(&data, Codec::Gzip), false).unwrap();
+        apply_tail(&mut pkg, t);
+        assert!(!pkg.tail_complete);
+        assert!(pkg.reading.contains(&note), "{:?}", pkg.reading);
+    }
+
+    #[test]
+    fn device_nodes_and_fifos_keep_their_type() {
+        let mut tar = Vec::new();
+        for (name, ty) in [
+            ("dev/c", tar::EntryType::Char),
+            ("dev/b", tar::EntryType::Block),
+            ("run/p", tar::EntryType::Fifo),
+        ] {
+            let mut h = raw_header(false, ty, name, 0);
+            h[100..108].copy_from_slice(b"0000666\0");
+            let mut header = tar::Header::new_old();
+            header.as_mut_bytes().copy_from_slice(&h);
+            header.set_cksum();
+            tar.extend_from_slice(header.as_bytes());
+        }
+        tar.extend([0; 1024]);
+        let (files, _, ok) = list_files(&tar);
+        assert!(ok);
+        let modes: Vec<Option<u32>> = files.iter().map(|f| f.mode).collect();
+        assert_eq!(modes, [Some(0o020666), Some(0o060666), Some(0o010666)]);
+        let mut pkg = Package::new(Format::Deb, FilesFrom::Tar);
+        pkg.tail_complete = true;
+        pkg.files = files;
+        let warns: Vec<String> = super::super::checks::warnings(&pkg)
+            .into_iter()
+            .filter(|w| w.strong)
+            .map(|w| w.text)
+            .collect();
+        assert_eq!(
+            warns,
+            [
+                "anyone can write it: /dev/c",
+                "device node: /dev/c",
+                "anyone can write it: /dev/b",
+                "device node: /dev/b",
+                "anyone can write it: /run/p",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_tail_reads_from_memory_as_from_the_file() {
+        let no = AtomicBool::new(false);
+        for (format, bytes) in [
+            (Format::Deb, deb(&items(), Codec::Xz)),
+            (
+                Format::Arch,
+                testpkg::compress(
+                    &testpkg::arch("pkgname = x\n", None, None, &items()),
+                    Codec::Zstd,
+                ),
+            ),
+        ] {
+            let from_file = tail(&bytes, format);
+            assert_eq!(from_file.note, None, "{format:?}");
+            assert_eq!(read_tail_bytes(&bytes, format, LONG, &no), from_file);
+        }
+    }
+
+    #[test]
+    fn without_v_reading_more_nothing_promises_it() {
+        let reading: Vec<String> = [HEADER_CUT, META_CUT, MORE, "x"].map(String::from).to_vec();
+        assert_eq!(
+            without_more(&reading),
+            [
+                "the header was cut: the rest of the package is not read here",
+                "the metadata was cut: the rest of the package is not read here",
+                "the header goes past what was read here",
+                "x",
+            ]
         );
     }
 

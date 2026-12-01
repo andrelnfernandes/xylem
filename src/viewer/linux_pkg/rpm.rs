@@ -4,13 +4,16 @@
 
 use std::collections::HashSet;
 
-use super::limits::{MAX_FILES, RPM_HEADER_MAX, RPM_INDEX_MAX, SCRIPT_MAX};
-use super::model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
+use super::limits::{MAX_FILES, PATH_MAX_LEN, RPM_HEADER_MAX, RPM_INDEX_MAX, SCRIPT_MAX};
+use super::model::{
+    FileEntry, FilesFrom, Format, Names, Package, Script, escape_bytes, long_name, names_cut,
+    owner_name, package_path,
+};
 
 const LEAD_MAGIC: [u8; 4] = [0xed, 0xab, 0xee, 0xdb];
 const LEAD: usize = 96;
 const HEADER_MAGIC: [u8; 4] = [0x8e, 0xad, 0xe8, 0x01];
-const MORE: &str = "the header goes past what was read: V reads more";
+pub const MORE: &str = "the header goes past what was read: V reads more";
 /// The signature, when the signature header was not read far enough to know.
 const SIG_CUT: &str = "not read: the header goes past what was read";
 const CHANGELOG_MAX: usize = 10;
@@ -381,20 +384,7 @@ impl<'a> Header<'a> {
 }
 
 pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
-    let mut pkg = Package {
-        format: Format::Rpm,
-        summary: Vec::new(),
-        relations: Vec::new(),
-        scripts: Vec::new(),
-        triggers: Vec::new(),
-        files: Vec::new(),
-        files_from: FilesFrom::RpmHeader,
-        tail_complete: false,
-        declared: None,
-        signature: None,
-        changelog: Vec::new(),
-        reading: Vec::new(),
-    };
+    let mut pkg = Package::new(Format::Rpm, FilesFrom::RpmHeader);
     if data.len() >= LEAD_MAGIC.len() && !is_rpm(data) {
         return Err("not an RPM package".to_string());
     }
@@ -574,25 +564,39 @@ fn read_files(h: &Header, pkg: &mut Package) {
             "header: the file arrays have different lengths, {n} files read"
         ));
     }
-    let text = |v: &Option<Vec<&[u8]>>, i: usize| {
-        v.as_ref()
-            .map(|v| v[i])
-            .filter(|s| !s.is_empty())
-            .map(escape_bytes)
+    let text = |v: &Option<Vec<&[u8]>>, i: usize, f: &dyn Fn(&[u8]) -> String| {
+        v.as_ref().map(|v| v[i]).filter(|s| !s.is_empty()).map(f)
     };
+    // Many files may share one long folder name: whether it is UTF-8 is
+    // known once, and only what the path keeps of it is copied.
+    let dirs_utf8: Vec<bool> = dirs
+        .iter()
+        .map(|d| std::str::from_utf8(d).is_ok())
+        .collect();
+    let mut names = Names::default();
+    let mut raw = Vec::with_capacity(PATH_MAX_LEN + 1);
     for i in 0..n {
-        let mut raw = dirs[indexes[i] as usize].to_vec();
-        raw.extend_from_slice(bases[i]);
-        pkg.files.push(FileEntry {
-            path: package_path(&raw),
+        let d = indexes[i] as usize;
+        // One byte past the cap, so the cut is seen.
+        raw.clear();
+        raw.extend_from_slice(&dirs[d][..dirs[d].len().min(PATH_MAX_LEN + 1)]);
+        let room = PATH_MAX_LEN + 1 - raw.len();
+        raw.extend_from_slice(&bases[i][..bases[i].len().min(room)]);
+        let f = FileEntry {
+            path: long_name(&raw, package_path),
             mode: modes.as_ref().map(|m| m[i] as u32),
-            user: text(&users, i),
-            group: text(&groups, i),
+            user: text(&users, i, &owner_name),
+            group: text(&groups, i, &owner_name),
             size: sizes.as_ref().map(|s| s[i]),
-            link: text(&links, i),
+            link: text(&links, i, &|l| long_name(l, escape_bytes)),
             config: flags.as_ref().is_some_and(|f| f[i] & FILE_CONFIG != 0),
-            not_utf8: std::str::from_utf8(&raw).is_err(),
-        });
+            not_utf8: !dirs_utf8[d] || std::str::from_utf8(bases[i]).is_err(),
+        };
+        if !names.take(&f) {
+            reading.push(format!("header: {}", names_cut(pkg.files.len())));
+            break;
+        }
+        pkg.files.push(f);
     }
 }
 
@@ -1053,6 +1057,61 @@ mod tests {
             "{:?}",
             p.reading
         );
+    }
+
+    #[test]
+    fn rpm_one_long_folder_shared_by_many_files_stays_bounded() {
+        use super::super::limits::PATH_MAX_LEN;
+        use super::super::model::names_cut;
+        // One 1 MiB DIRNAME and 200 000 one-byte BASENAMES that all point at
+        // it: about 2 MiB of header that once made 200 GB of paths.
+        let n = 200_000;
+        let dir: &'static str = Box::leak(format!("/{}/", "d".repeat(1 << 20)).into_boxed_str());
+        let tags = vec![
+            (1000, Value::Str("demo")),
+            (1116, Value::I32s(vec![0; n])),
+            (1117, Value::Strs(vec!["f"; n])),
+            (1118, Value::Strs(vec![dir])),
+        ];
+        let d = testpkg::rpm(&tags, false);
+        assert!(d.len() < 3 << 20, "{}", d.len());
+        let start = std::time::Instant::now();
+        let p = read_head(Format::Rpm, &d, false).unwrap();
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+        // Each path is cut, and the list stops at the names' budget.
+        let path = format!("/{}…", "d".repeat(PATH_MAX_LEN - 1));
+        assert_eq!(p.files[0].path, path);
+        let each = path.len();
+        let kept = (128 << 20) / each;
+        assert_eq!(p.files.len(), kept);
+        let line = format!("header: {}", names_cut(kept));
+        assert!(p.reading.contains(&line), "{:?}", p.reading);
+    }
+
+    #[test]
+    fn rpm_folder_and_base_are_cut_together() {
+        use super::super::limits::{OWNER_MAX_LEN, PATH_MAX_LEN};
+        let base: &'static str = Box::leak("b".repeat(5000).into_boxed_str());
+        let owner: &'static str = Box::leak("o".repeat(1000).into_boxed_str());
+        let target: &'static str = Box::leak("t".repeat(5000).into_boxed_str());
+        let tags = vec![
+            (1116, Value::I32s(vec![0, 0])),
+            (1117, Value::Strs(vec![base, "x"])),
+            (1118, Value::Strs(vec!["/usr/"])),
+            (1039, Value::Strs(vec![owner, "root"])),
+            (1036, Value::Strs(vec![target, ""])),
+        ];
+        let p = read_head(Format::Rpm, &testpkg::rpm(&tags, false), false).unwrap();
+        // "/usr/" and the base, cut to the limit on the raw name.
+        let want = format!("/usr/{}…", "b".repeat(PATH_MAX_LEN - 5));
+        assert_eq!(p.files[0].path, want);
+        assert_eq!(p.files[1].path, "/usr/x");
+        assert!(p.files.iter().all(|f| !f.not_utf8));
+        // Owners and link targets are cut too.
+        let user = format!("{}…", "o".repeat(OWNER_MAX_LEN));
+        assert_eq!(p.files[0].user.as_deref(), Some(user.as_str()));
+        let link = format!("{}…", "t".repeat(PATH_MAX_LEN));
+        assert_eq!(p.files[0].link.as_deref(), Some(link.as_str()));
     }
 
     #[test]

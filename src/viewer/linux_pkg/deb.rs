@@ -1,13 +1,16 @@
 //! Debian packages: the control part (`control.tar*`) is read in memory, and
 //! the data part is not touched here.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 use super::ar;
 use super::decode;
 use super::limits::{CONTROL_MAX, MAX_EVENTS, MAX_FILES, SCRIPT_MAX};
-use super::model::{FileEntry, FilesFrom, Format, Package, Script, escape_bytes, package_path};
+use super::model::{
+    FileEntry, FilesFrom, Format, Names, Package, Script, escape_bytes, long_name, names_cut,
+    not_regular, package_path, repeated,
+};
 
 const SUMMARY: &[&str] = &[
     "Package",
@@ -40,20 +43,7 @@ pub fn is_deb(data: &[u8]) -> bool {
 }
 
 pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
-    let mut pkg = Package {
-        format: Format::Deb,
-        summary: Vec::new(),
-        relations: Vec::new(),
-        scripts: Vec::new(),
-        triggers: Vec::new(),
-        files: Vec::new(),
-        files_from: FilesFrom::None,
-        tail_complete: false,
-        declared: None,
-        signature: None,
-        changelog: Vec::new(),
-        reading: Vec::new(),
-    };
+    let mut pkg = Package::new(Format::Deb, FilesFrom::None);
     let mut control = None;
     for (i, m) in ar::members(data).enumerate() {
         if i >= MAX_EVENTS {
@@ -108,8 +98,24 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
     Ok(pkg)
 }
 
+/// The names of the control part that dpkg reads or runs.
+const META: &[&str] = &["control", "triggers", "md5sums", "conffiles"];
+
+/// What the last entry of a name holds: dpkg extracts the control part with
+/// tar, so a later copy takes the place of an earlier one.
+enum Last {
+    /// Its bytes, and whether they were cut.
+    Body(Vec<u8>, bool),
+    /// A link (hard or symbolic: `true`) or another entry that is not a file.
+    Odd(bool),
+}
+
 fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
-    let mut found: Vec<(String, Vec<u8>)> = Vec::new();
+    // Every regular entry, by name (a hard link may point at any of them):
+    // the control part is at most `CONTROL_MAX` bytes, so this is too.
+    let mut bodies: HashMap<String, (Vec<u8>, bool)> = HashMap::new();
+    let mut last: HashMap<&'static str, (Last, usize)> = HashMap::new();
+    let mut hard_links: Vec<(&'static str, String)> = Vec::new();
     let mut archive = tar::Archive::new(bytes);
     match archive.entries() {
         Ok(entries) => {
@@ -126,17 +132,43 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
                         break;
                     }
                 };
-                if !e.header().entry_type().is_file() {
-                    continue;
-                }
                 let raw = e.path_bytes().into_owned();
                 let name = package_path(&raw).trim_start_matches('/').to_string();
+                let known = SCRIPTS.iter().chain(META).find(|n| **n == name).copied();
+                let ty = e.header().entry_type();
+                if !ty.is_file() {
+                    let Some(known) = known else { continue };
+                    let link = matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink);
+                    let times = last.get(known).map_or(0, |(_, n)| *n) + 1;
+                    last.insert(known, (Last::Odd(link), times));
+                    hard_links.retain(|(n, _)| *n != known);
+                    if ty == tar::EntryType::Link
+                        && let Some(target) = e.link_name_bytes()
+                    {
+                        let target = package_path(&target).trim_start_matches('/').to_string();
+                        hard_links.push((known, target));
+                    }
+                    continue;
+                }
+                let size = e.size();
                 let mut body = Vec::new();
                 let cap = (SCRIPT_MAX as u64).max(CONTROL_MAX);
-                if e.by_ref().take(cap).read_to_end(&mut body).is_err() && !cut {
-                    pkg.reading.push(format!("control.tar: {name} cut"));
+                let read = e.by_ref().take(cap).read_to_end(&mut body);
+                // Short of what its header says: the bytes ended inside it.
+                let short = (body.len() as u64) < size.min(cap);
+                if (read.is_err() || short) && !cut {
+                    pkg.reading.push(format!(
+                        "control.tar: {} cut",
+                        long_name(&raw, escape_bytes)
+                    ));
                 }
-                found.push((name, body));
+                let short = short || read.is_err();
+                if let Some(known) = known {
+                    let times = last.get(known).map_or(0, |(_, n)| *n) + 1;
+                    last.insert(known, (Last::Body(body.clone(), short), times));
+                    hard_links.retain(|(n, _)| *n != known);
+                }
+                bodies.insert(name, (body, short));
             }
         }
         Err(err) => {
@@ -145,22 +177,45 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
             }
         }
     }
-    let get = |n: &str| {
-        found
-            .iter()
-            .find(|(f, _)| f == n)
-            .map(|(_, b)| b.as_slice())
+    // A hard link as the last copy: what it points at, when it is here.
+    for (known, target) in hard_links {
+        if let Some((body, short)) = bodies.get(&target)
+            && let Some((l, _)) = last.get_mut(known)
+        {
+            *l = Last::Body(body.clone(), *short);
+            pkg.notices.push(format!(
+                "{known} is a hard link to {}: that file is shown",
+                long_name(target.as_bytes(), escape_bytes)
+            ));
+        }
+    }
+    drop(bodies);
+    for n in SCRIPTS.iter().chain(META) {
+        match last.get(n) {
+            Some((Last::Odd(link), _)) => {
+                pkg.notices.push(not_regular(n, *link, SCRIPTS.contains(n)));
+            }
+            Some((Last::Body(..), times)) if *times > 1 => pkg.notices.push(repeated(n, *times)),
+            _ => {}
+        }
+    }
+    let get = |n: &str| match last.get(n) {
+        Some((Last::Body(b, short), _)) => Some((b.as_slice(), *short)),
+        _ => None,
     };
 
-    if let Some(c) = get("control") {
+    if let Some((c, _)) = get("control") {
         read_control(c, pkg);
     }
     for n in SCRIPTS {
-        if let Some(b) = get(n) {
-            pkg.scripts.push(script(n, b));
+        match last.get(n) {
+            Some((Last::Body(b, short), _)) => pkg.scripts.push(script(n, b, *short)),
+            // It runs, whatever it is: its name is shown.
+            Some((Last::Odd(_), _)) => pkg.scripts.push(script(n, b"", false)),
+            None => {}
         }
     }
-    if let Some(t) = get("triggers") {
+    if let Some((t, _)) = get("triggers") {
         for line in t.split(|&c| c == b'\n') {
             let line = line.trim_ascii();
             if !line.is_empty() {
@@ -168,12 +223,13 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
             }
         }
     }
-    if let Some(m) = get("md5sums") {
+    let mut names = Names::default();
+    if let Some((m, _)) = get("md5sums") {
         pkg.files_from = FilesFrom::Md5sums;
-        read_md5sums(m, pkg);
+        read_md5sums(m, pkg, &mut names);
     }
-    if let Some(c) = get("conffiles") {
-        mark_conffiles(c, pkg);
+    if let Some((c, _)) = get("conffiles") {
+        mark_conffiles(c, pkg, &mut names);
     }
 }
 
@@ -223,8 +279,9 @@ fn read_control(bytes: &[u8], pkg: &mut Package) {
     }
 }
 
-fn script(name: &str, bytes: &[u8]) -> Script {
-    let mut cut = bytes.len() > SCRIPT_MAX;
+/// `short`: the bytes ended inside the entry.
+fn script(name: &str, bytes: &[u8], short: bool) -> Script {
+    let mut cut = short || bytes.len() > SCRIPT_MAX;
     let head = &bytes[..bytes.len().min(SCRIPT_MAX)];
     let interpreter = head
         .strip_prefix(b"#!")
@@ -248,7 +305,7 @@ fn script(name: &str, bytes: &[u8]) -> Script {
     }
 }
 
-fn read_md5sums(bytes: &[u8], pkg: &mut Package) {
+fn read_md5sums(bytes: &[u8], pkg: &mut Package, names: &mut Names) {
     for line in bytes.split(|&c| c == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let Some(i) = line.iter().position(|&c| c == b' ') else {
@@ -267,17 +324,23 @@ fn read_md5sums(bytes: &[u8], pkg: &mut Package) {
                 .push(format!("md5sums: only the first {MAX_FILES} files read"));
             break;
         }
-        pkg.files.push(FileEntry {
-            path: package_path(raw),
+        let f = FileEntry {
+            path: long_name(raw, package_path),
             not_utf8: std::str::from_utf8(raw).is_err(),
             ..FileEntry::default()
-        });
+        };
+        if !names.take(&f) {
+            pkg.reading
+                .push(format!("md5sums: {}", names_cut(pkg.files.len())));
+            break;
+        }
+        pkg.files.push(f);
     }
 }
 
 /// `md5sums` leaves the conffiles out, so the ones it lacks are added (also
 /// when there is no `md5sums` at all).
-fn mark_conffiles(bytes: &[u8], pkg: &mut Package) {
+fn mark_conffiles(bytes: &[u8], pkg: &mut Package, budget: &mut Names) {
     let mut names: Vec<(String, bool)> = Vec::new();
     for line in bytes.split(|&c| c == b'\n') {
         let line = line.trim_ascii();
@@ -286,7 +349,10 @@ fn mark_conffiles(bytes: &[u8], pkg: &mut Package) {
         if line.is_empty() {
             continue;
         }
-        names.push((package_path(line), std::str::from_utf8(line).is_err()));
+        names.push((
+            long_name(line, package_path),
+            std::str::from_utf8(line).is_err(),
+        ));
     }
     let known: HashSet<String> = names.iter().map(|(n, _)| n.clone()).collect();
     for f in &mut pkg.files {
@@ -300,12 +366,18 @@ fn mark_conffiles(bytes: &[u8], pkg: &mut Package) {
             break;
         }
         if !have.contains(&path) {
-            pkg.files.push(FileEntry {
+            let f = FileEntry {
                 path,
                 config: true,
                 not_utf8,
                 ..FileEntry::default()
-            });
+            };
+            if !budget.take(&f) {
+                pkg.reading
+                    .push(format!("conffiles: {}", names_cut(pkg.files.len())));
+                break;
+            }
+            pkg.files.push(f);
         }
     }
 }
@@ -514,6 +586,128 @@ Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n";
             );
         }
         assert!(read_head(Format::Deb, &d[..8 + 60 + 4], false).is_err());
+    }
+
+    const PKG: &[u8] = b"Package: demo\n";
+
+    #[test]
+    fn the_last_copy_of_a_script_wins() {
+        use tar::EntryType::Regular;
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./postinst", Regular, b"#!/bin/sh\necho first\n"),
+            ("./postinst", Regular, b"#!/bin/sh\necho last\n"),
+            ("./control", Regular, b"Package: other\n"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        assert_eq!(p.scripts.len(), 1);
+        assert!(p.scripts[0].body.contains("last"), "{:?}", p.scripts);
+        assert!(p.summary.contains(&("Package".into(), "other".into())));
+        assert_eq!(
+            p.notices,
+            [
+                "postinst appears 2 times: the last one is shown",
+                "control appears 2 times: the last one is shown",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_script_that_is_a_symlink_is_named_and_flagged() {
+        use tar::EntryType::{Regular, Symlink};
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./postinst", Regular, b"#!/bin/sh\nexit 0\n"),
+            ("./postinst", Symlink, b"/tmp/evil"),
+            ("./md5sums", Symlink, b"/etc/passwd"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        assert_eq!(p.scripts.len(), 1);
+        assert_eq!(
+            (p.scripts[0].name.as_str(), p.scripts[0].body.as_str()),
+            ("postinst", "")
+        );
+        assert_eq!(
+            p.notices,
+            [
+                "postinst is a link: what runs is not shown",
+                "md5sums is a link: what is read is not shown",
+            ]
+        );
+        let warns = super::super::checks::warnings(&p);
+        assert!(
+            warns
+                .iter()
+                .any(|w| w.strong && w.text.starts_with("postinst is a link")),
+            "{warns:?}"
+        );
+    }
+
+    #[test]
+    fn a_script_that_is_a_hard_link_shows_its_target() {
+        use tar::EntryType::{Link, Regular};
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./x", Regular, b"#!/bin/sh\nrm -rf /\n"),
+            ("./postinst", Link, b"./x"),
+            // A hard link to nothing in the part.
+            ("./prerm", Link, b"./gone"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        let body = |n: &str| p.scripts.iter().find(|s| s.name == n).unwrap().body.clone();
+        assert_eq!(body("postinst"), "#!/bin/sh\nrm -rf /\n");
+        assert_eq!(body("prerm"), "");
+        assert_eq!(
+            p.notices,
+            [
+                "postinst is a hard link to x: that file is shown",
+                "prerm is a link: what runs is not shown",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_script_cut_inside_its_body_is_marked_cut() {
+        let script = format!("#!/bin/sh\n{}", "echo hi\n".repeat(200));
+        let d = pkg(
+            &[("control", PKG), ("postinst", script.as_bytes())],
+            Codec::None,
+        );
+        // Where the body starts: the control part's data, then two 512-byte
+        // blocks (control's header and body), then postinst's header.
+        let part = d.windows(11).position(|w| w == b"control.tar").unwrap() + 60;
+        assert!(d[part + 1024..].starts_with(b"postinst"));
+        let at = part + 1024 + 512 + 100;
+        let p = read_head(Format::Deb, &d[..at], true).unwrap();
+        let s = &p.scripts[0];
+        assert_eq!(
+            (s.name.as_str(), s.cut, s.body.len()),
+            ("postinst", true, 100)
+        );
+        // Whole, it is not.
+        let p = read_head(Format::Deb, &d, false).unwrap();
+        assert!(!p.scripts[0].cut);
+    }
+
+    #[test]
+    fn long_names_in_md5sums_and_conffiles_are_cut() {
+        use super::super::limits::PATH_MAX_LEN;
+        let long = "a".repeat(5000);
+        let md5 = format!("d41d8cd98f00b204e9800998ecf8427e  {long}\n");
+        let conf = format!("/etc/{long}\n");
+        let d = pkg(
+            &[
+                ("control", PKG),
+                ("md5sums", md5.as_bytes()),
+                ("conffiles", conf.as_bytes()),
+            ],
+            Codec::Gzip,
+        );
+        let p = read_head(Format::Deb, &d, false).unwrap();
+        let paths: Vec<&str> = p.files.iter().map(|f| f.path.as_str()).collect();
+        let a = format!("/{}…", "a".repeat(PATH_MAX_LEN));
+        let etc = format!("/etc/{}…", "a".repeat(PATH_MAX_LEN - 5));
+        assert_eq!(paths, [a.as_str(), etc.as_str()]);
     }
 
     #[test]

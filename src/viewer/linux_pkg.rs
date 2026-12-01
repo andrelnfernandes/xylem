@@ -55,11 +55,17 @@ const SCAN_HEAD: u64 = 16 << 20;
 /// What the Scan says of a package: `Ok(Some(line))` when it has an install
 /// script or a strong warning. Reads as the V does, in two phases and
 /// synchronously (the second only for `.deb` and Arch, which have a data tar to
-/// list), with `time` for the second. A package that does not qualify and
-/// whose second phase stopped early is `Err(why)`: the Scan cannot say it has
-/// nothing. `limit` caps the decompressed start of an Arch package.
-/// A file that is no package is `Ok(None)`.
-pub fn scan_file(path: &Path, limit: u64, time: Duration) -> Result<Option<String>, String> {
+/// list), with `time` for each (so a compressed Arch package may take twice
+/// that), and `stop` (the Scan's Esc) stopping the second. A package that
+/// does not qualify and whose second phase stopped early is `Err(why)`: the
+/// Scan cannot say it has nothing. `limit` caps the decompressed start of an
+/// Arch package. A file that is no package is `Ok(None)`.
+pub fn scan_file(
+    path: &Path,
+    limit: u64,
+    time: Duration,
+    stop: &AtomicBool,
+) -> Result<Option<String>, String> {
     use std::io::Read;
     let mut raw = Vec::new();
     let mut file = crate::viewer::open_regular(path).map_err(|e| format!("cannot be read: {e}"))?;
@@ -69,7 +75,36 @@ pub fn scan_file(path: &Path, limit: u64, time: Duration) -> Result<Option<Strin
         .read_to_end(&mut raw)
         .map_err(|e| format!("cannot be read: {e}"))?;
     let cut = size > raw.len() as u64;
-    let Some((data, cut, compressed)) = unpack(&raw, cut, limit, time)? else {
+    scan_package(&raw, cut, limit, time, |format| {
+        read_tail(path, format, time, stop)
+    })
+}
+
+/// The same for a package already in memory, inside an archive: `data` is
+/// the file as stored (at most `limit` bytes), and both phases read it from
+/// memory, with the same caps.
+pub fn scan_bytes(
+    data: &[u8],
+    limit: u64,
+    time: Duration,
+    stop: &AtomicBool,
+) -> Result<Option<String>, String> {
+    let cut = data.len() as u64 >= limit;
+    scan_package(data, cut, limit, time, |format| {
+        tail::read_tail_bytes(data, format, time, stop)
+    })
+}
+
+/// Both phases of the Scan over the start `raw` of a package; `tail` reads
+/// the second.
+fn scan_package(
+    raw: &[u8],
+    cut: bool,
+    limit: u64,
+    time: Duration,
+    tail: impl FnOnce(Format) -> Tail,
+) -> Result<Option<String>, String> {
+    let Some((data, cut, compressed)) = unpack(raw, cut, limit, time)? else {
         return Ok(None);
     };
     let Some(format) = detect(&data) else {
@@ -82,8 +117,7 @@ pub fn scan_file(path: &Path, limit: u64, time: Duration) -> Result<Option<Strin
     drop(data);
     let mut note = None;
     if matches!(format, Format::Deb | Format::Arch) {
-        let stop = AtomicBool::new(false);
-        let tail = read_tail(path, format, time, &stop);
+        let tail = tail(format);
         note = tail.note.clone();
         apply_tail(&mut pkg, tail);
     }
@@ -93,28 +127,6 @@ pub fn scan_file(path: &Path, limit: u64, time: Duration) -> Result<Option<Strin
         (None, Some(why)) => Err(why),
         (None, None) => Ok(None),
     }
-}
-
-/// The same for a package already in memory, inside an archive. Best-effort:
-/// only the first phase runs (no data tar is read from memory), so a package
-/// whose file list is in its data part (a `.deb` without `md5sums`, an Arch
-/// package without `.MTREE`) is cleared only by its scripts and what its
-/// header says. `data` is the file as stored; an Arch package is decompressed
-/// within `limit` bytes and `time`.
-pub fn scan_bytes(data: &[u8], limit: u64, time: Duration) -> Result<Option<String>, String> {
-    let cut = data.len() as u64 >= limit;
-    let Some((data, cut, compressed)) = unpack(data, cut, limit, time)? else {
-        return Ok(None);
-    };
-    let Some(format) = detect(&data) else {
-        return Ok(None);
-    };
-    if compressed && format != Format::Arch {
-        return Ok(None);
-    }
-    let pkg = read_head(format, &data, cut)?;
-    let warns = checks::warnings(&pkg);
-    Ok(checks::scan_summary(&pkg, &warns))
 }
 
 /// `raw` as it is, or decompressed (one level) when it starts as a
@@ -258,7 +270,8 @@ depend = glibc\ndepend = bash>=5\nbackup = etc/demo.conf\n";
     }
 
     fn tail_and_render(format: Format, bytes: &[u8]) {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
+        let dir = crate::testing::tempdir();
+        let mut f = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
         f.write_all(bytes).unwrap();
         f.flush().unwrap();
         let stop = AtomicBool::new(false);
@@ -357,7 +370,7 @@ depend = glibc\ndepend = bash>=5\nbackup = etc/demo.conf\n";
             }
             timed(|| {
                 head_and_render(format, &d, false);
-                let _ = scan_bytes(&d, 1 << 20, Duration::from_secs(2));
+                let _ = scan_bytes(&d, 1 << 20, Duration::from_secs(2), &AtomicBool::new(false));
             });
         }
 
@@ -370,7 +383,7 @@ depend = glibc\ndepend = bash>=5\nbackup = etc/demo.conf\n";
                 _ => Vec::new(),
             };
             d.extend_from_slice(&rest);
-            timed(|| { let _ = scan_bytes(&d, 1 << 20, Duration::from_secs(2)); });
+            timed(|| { let _ = scan_bytes(&d, 1 << 20, Duration::from_secs(2), &AtomicBool::new(false)); });
         }
     }
 
@@ -476,7 +489,7 @@ depend = glibc\ndepend = bash>=5\nbackup = etc/demo.conf\n";
         );
         // And the Scan's bounded read of the same file.
         timed(|| {
-            let _ = scan_bytes(&d, 1 << 30, Duration::from_secs(2));
+            let _ = scan_bytes(&d, 1 << 30, Duration::from_secs(2), &AtomicBool::new(false));
         });
     }
 

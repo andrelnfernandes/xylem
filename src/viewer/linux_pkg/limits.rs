@@ -27,3 +27,9 @@ pub const RPM_HEADER_MAX: u64 = 256 << 20;
 pub const RPM_INDEX_MAX: usize = 100_000;
 /// Events (entries, members) read before giving up.
 pub const MAX_EVENTS: usize = 1_000_000;
+/// Bytes of one owner or group name kept; longer ones are cut and end in "…".
+pub const OWNER_MAX_LEN: usize = 256;
+/// Bytes of the names kept for one package's file list (paths, link targets,
+/// owners and groups, after the cuts above): past it, the list stops and the
+/// "Reading" lines say where.
+pub const NAMES_BUDGET: usize = 128 << 20;

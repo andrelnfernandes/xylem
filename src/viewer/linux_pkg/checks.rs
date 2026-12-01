@@ -14,6 +14,9 @@ const S_IFMT: u32 = 0o170000;
 const S_IFDIR: u32 = 0o040000;
 const S_IFREG: u32 = 0o100000;
 const S_IFLNK: u32 = 0o120000;
+const S_IFCHR: u32 = 0o020000;
+const S_IFBLK: u32 = 0o060000;
+const S_IFIFO: u32 = 0o010000;
 
 const PLAIN_SHELLS: &[&str] = &["/bin/sh", "/bin/bash", "/usr/bin/sh", "/usr/bin/bash"];
 
@@ -62,10 +65,11 @@ struct Bag {
 }
 
 impl Bag {
-    fn push(&mut self, text: String) {
+    /// Counts a warning; its text is made only while there is room for it.
+    fn push(&mut self, text: impl FnOnce() -> String) {
         self.total += 1;
         if self.kept.len() < MAX_WARNINGS {
-            self.kept.push(text);
+            self.kept.push(text());
         }
     }
 }
@@ -75,7 +79,7 @@ impl Bag {
     fn absorb(&mut self, other: Bag) {
         let dropped = other.total - other.kept.len();
         for t in other.kept {
-            self.push(t);
+            self.push(|| t);
         }
         self.total += dropped;
     }
@@ -86,6 +90,9 @@ enum Kind {
     Dir,
     Regular,
     Link,
+    /// A character or block device.
+    Device,
+    Fifo,
     Other,
 }
 
@@ -94,6 +101,8 @@ fn kind(f: &FileEntry) -> Kind {
         Some(S_IFDIR) => Kind::Dir,
         Some(S_IFREG) => Kind::Regular,
         Some(S_IFLNK) => Kind::Link,
+        Some(S_IFCHR | S_IFBLK) => Kind::Device,
+        Some(S_IFIFO) => Kind::Fifo,
         Some(0) | None if f.link.is_some() => Kind::Link,
         Some(0) | None => Kind::Regular,
         Some(_) => Kind::Other,
@@ -142,14 +151,17 @@ pub fn warnings(pkg: &Package) -> Vec<Warning> {
     let mut strong = Bag::default();
     let mut weak = Bag::default();
 
+    for n in &pkg.notices {
+        strong.push(|| n.clone());
+    }
     for s in &pkg.scripts {
-        weak.push(format!("install script: {}", s.name));
+        weak.push(|| format!("install script: {}", s.name));
     }
     for s in &pkg.scripts {
         if let Some(i) = s.interpreter.as_ref().filter(|i| !i.trim().is_empty()) {
             let first = i.split_whitespace().next().unwrap_or("");
             if !PLAIN_SHELLS.contains(&first) {
-                weak.push(format!("script {} runs in {}", s.name, i));
+                weak.push(|| format!("script {} runs in {}", s.name, i));
             }
         }
     }
@@ -161,41 +173,44 @@ pub fn warnings(pkg: &Package) -> Vec<Warning> {
         let p = &f.path;
         let k = kind(f);
         if let Some(mode) = f.mode
-            && matches!(k, Kind::Regular | Kind::Dir)
+            && matches!(k, Kind::Regular | Kind::Dir | Kind::Device | Kind::Fifo)
             && let Some(why) = crate::scan::mode_problem(mode, k == Kind::Dir)
         {
-            strong.push(format!("{why}: {p}"));
+            strong.push(|| format!("{why}: {p}"));
+        }
+        if k == Kind::Device {
+            strong.push(|| format!("device node: {p}"));
         }
         if f.not_utf8 {
-            strong.push(format!("not valid UTF-8: {p}"));
+            strong.push(|| format!("not valid UTF-8: {p}"));
         }
         if p.split('/').any(|c| c == "..") {
-            strong.push(format!("name with \"..\": {p}"));
+            strong.push(|| format!("name with \"..\": {p}"));
         }
         if let Some(why) = crate::scan::hidden_chars(OsStr::new(p)) {
-            strong.push(format!("{why}: {p}"));
+            strong.push(|| format!("{why}: {p}"));
         }
         if let Some(link) = &f.link
             && link_leaves(p, link)
         {
-            strong.push(format!("link leaves the package: {p} -> {link}"));
+            strong.push(|| format!("link leaves the package: {p} -> {link}"));
         }
         if STRONG_PLACES.iter().any(|d| under(p, d)) {
-            strong.push(format!("in a sensitive place: {p}"));
+            strong.push(|| format!("in a sensitive place: {p}"));
         } else if p.starts_with("/etc/cron") || WEAK_PLACES.iter().any(|d| under(p, d)) {
-            weak_places.push(format!("in a sensitive place: {p}"));
+            weak_places.push(|| format!("in a sensitive place: {p}"));
         }
         if unknown_owner(&f.user) || unknown_owner(&f.group) {
             let u = f.user.as_deref().unwrap_or("?");
             let g = f.group.as_deref().unwrap_or("?");
-            owners.push(format!("owned by {u}:{g}: {p}"));
+            owners.push(|| format!("owned by {u}:{g}: {p}"));
         }
     }
     weak.absorb(weak_places);
     weak.absorb(owners);
 
     if !pkg.triggers.is_empty() {
-        strong.push(format!("triggers: {}", pkg.triggers.join(", ")));
+        strong.push(|| format!("triggers: {}", pkg.triggers.join(", ")));
     }
 
     if let (Some(declared), FilesFrom::Tar) = (&pkg.declared, pkg.files_from) {
@@ -234,16 +249,14 @@ fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], complete: bool
         let p = &d.path;
         let Some(a) = actual.get(p.as_str()) else {
             if complete {
-                out.push(format!(".MTREE says it exists, the package has none: {p}"));
+                out.push(|| format!(".MTREE says it exists, the package has none: {p}"));
             }
             continue;
         };
         if let (Some(x), Some(y)) = (mtree_mode(d.mode), mtree_mode(a.mode))
             && x != y
         {
-            out.push(format!(
-                ".MTREE says mode {x:04o}, the package has {y:04o}: {p}"
-            ));
+            out.push(|| format!(".MTREE says mode {x:04o}, the package has {y:04o}: {p}"));
         }
         for (x, y) in [(&d.user, &a.user), (&d.group, &a.group)] {
             // "0" against "root" is not a difference: only the same kind of
@@ -252,16 +265,18 @@ fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], complete: bool
                 && x != y
                 && is_id(x) == is_id(y)
             {
-                out.push(format!(".MTREE says owner {x}, the package has {y}: {p}"));
+                out.push(|| format!(".MTREE says owner {x}, the package has {y}: {p}"));
             }
         }
     }
     for f in files {
         if !own(&f.path) && !said.contains_key(f.path.as_str()) {
-            out.push(format!(
-                ".MTREE says it is not there, the package has it: {}",
-                f.path
-            ));
+            out.push(|| {
+                format!(
+                    ".MTREE says it is not there, the package has it: {}",
+                    f.path
+                )
+            });
         }
     }
 }
@@ -296,6 +311,7 @@ mod tests {
             signature: None,
             changelog: vec![],
             reading: vec![],
+            notices: vec![],
         }
     }
 
