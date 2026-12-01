@@ -24,7 +24,7 @@ Jede Ansicht kann auch eine eigene Taste in `[keys]` haben
 ## Scan
 
 Die Berichte, die der [Betrachter](viewer.md) über möglicherweise feindliche
-Dateien erstellt (ausführbare Dateien, Office-Dokumente, Patches), eine Datei
+Dateien erstellt (ausführbare Dateien, Pakete, Office-Dokumente, Patches), eine Datei
 nach der anderen mit `V`, angewandt auf eine ganze Liste: ein
 heruntergeladenes ZIP, ein geklontes Repository, ein USB-Stick. **Alt+V, S**
 (vorher Branch mit `B`, um die Ordner darunter einzubeziehen).
@@ -35,6 +35,7 @@ heruntergeladenes ZIP, ein geklontes Repository, ein USB-Stick. **Alt+V, S**
       3  setuid, setgid, writable by anyone
       2  Links that leave the folder, or point to nothing
       1  Executables: packed, without PIE or NX, writable and executable
+      1  Packages: install scripts, setuid, sensitive places
       1  Office: macros, remote template, embedded objects, hidden text
       0  Patches: dangerous paths, hidden characters, hidden changes
       0  Not analysed: over a limit, or the reader could not take it
@@ -47,6 +48,7 @@ heruntergeladenes ZIP, ein geklontes Repository, ein USB-Stick. **Alt+V, S**
 | setuid, setgid, writable by anyone | Den Modus jeder Datei und jedes Ordners: Ein Ordner, in den jeder schreiben kann, zählt nur ohne das Sticky-Bit, das `/tmp` hat |
 | Links that leave the folder, or point to nothing | Wohin jeder Link zeigt, nach seinem Text: Dem Link wird nie gefolgt, um zu lesen, was dort ist |
 | Executables | ELF, PE und Mach-O, erkannt an ihren ersten Bytes und nicht am Namen: kein PIE, kein NX oder DEP, kein ASLR, ein ausführbarer Stack, gepackte Abschnitte (UPX und andere) oder solche, die zugleich schreibbar und ausführbar sind, Daten nach dem letzten Abschnitt |
+| Packages | `.deb`, `.rpm` und Arch-Pakete: jedes Installationsskript, Dateien mit setuid oder setgid, Dateien, die jeder beschreiben kann, Namen, die mit `..` ausbrechen, Links, die das Paket verlassen, Dateien an sensiblen Orten (`/etc/sudoers.d`, `/etc/pam.d`...), höchstens 10 s je Paket |
 | Office | Word, PowerPoint und OpenDocument: Makros, was das Dokument beim Öffnen von außen lädt (eine entfernte Vorlage), eingebettete Objekte, versteckter Text und ausgeblendete Folien |
 | Patches | `.patch` und `.diff`: Dateien, die mit `..` hinausklettern, absolut sind, in `.git` gehen oder ausführbar werden; Namen mit versteckten Zeichen; Hunks, deren Zählungen nicht stimmen; Zeilen, die nur in Unsichtbarem geändert sind |
 | Not analysed | Die Dateien, die die Leser nicht verarbeiten konnten, jede mit dem Grund: über einem Limit, ein kaputtes Paket, ein Leser, der gescheitert ist |

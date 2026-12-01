@@ -181,6 +181,25 @@ Norton Guide 或 Expert Help 指南（`.ng`），即 DOS 和 Clipper 的超文�
 
 不会下载任何东西：CRL 或 OCSP 的地址只是显示出来。在任何解析器看到一个块之前，会先检查其嵌套（最多 64 层）和长度；一个文件最多 1,000 个块，每块最多 64 KiB。不读取 PKCS#12（`.p12`、`.pfx`）和 PGP 密钥。
 
+## Linux 软件包
+
+Debian 软件包（`.deb`、`.udeb`、`.ddeb`）、RPM（`.rpm`）和 Arch Linux 软件包（`.pkg.tar.zst`、`.pkg.tar.xz`、`.pkg.tar.gz`）以报告形式打开，用 **V** 或在 Autoview 中皆可。软件包只会被读取：不会安装、解压或运行任何东西。
+
+- 摘要：名称、版本、架构、制作者、大小、说明、许可证和网址；
+- **Warnings**，或 `Nothing flagged.`，严重的排在前面：带 setuid 或 setgid 的文件、任何人都可写的文件、用 `..` 跳出目录或不是 UTF-8 的名称、指向包外的链接、位于会改变系统行为的位置的文件（`/etc/sudoers.d`、`/etc/pam.d`、`/etc/ld.so.preload`、软件源列表），以及 triggers。任何安装脚本也会列出。`Nothing flagged.` 只表示这些检查没有发现问题：没有任何软件包会被称为安全；
+- **Scripts**：每个安装脚本（`postinst`、`%post`、Arch 的 `.INSTALL`……）以文本显示，每个最多 1 MiB。它们绝不会被运行；
+- **Triggers** 和 **Relations**（依赖、冲突、提供……）；
+- **Files**：一个表格，含 Mode、Owner、Size、Path 和 Link。`!` 标记被标出的文件，`(config)` 表示配置文件；
+- **RPM Signature**：软件包自己所说的签名。它**只显示，从不验证**，报告中也会这样说明；
+- **Changelog**，软件包有的话；
+- **Reading**：读取了什么，没有读取什么。
+
+`H` 显示字节，并可返回。
+
+**V 读取什么。**报告立即出现。对于 `.deb` 和 Arch 软件包，文件的权限模式和属主随后在后台从数据部分读取，解压后最多 60 秒和 2 GiB：标题会说明正在读取，**Esc** 可中止，报告会说明停在了哪里。RPM 把一切都放在头部，所以无需等待。Autoview 只读取软件包的开头，会这样说明，并建议使用 **V**。
+
+在[扫描](views.md)中，**Packages** 类别会列出带有任何安装脚本或严重警告的软件包，每个软件包最多 10 秒。读取在显示任何内容之前就中止的软件包归入 **Not analysed**。
+
 ## 日志
 
 日志以文本打开，带有各级别的颜色，页脚显示 `Log`。文件按名称被识别为日志（`.log`、`.out`、`.err`、轮转后的 `app.log.1` 或 `app.log.2.gz`、`syslog`、`messages`、`kern.log`），或按内容识别：开头的大多数行以日期和时间开头（`2026-11-16 10:00`、`[2026-11-16 ...`，或 syslog 的 `Nov 16 10:00:00`）。

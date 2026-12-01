@@ -190,9 +190,11 @@ as a link is what `cp -a` and `rsync -l` do).
 - **zoxide** (`Z`): the optional appendix of
   [docs/plans/fuzzy-find.md](docs/plans/fuzzy-find.md), whose stages are done
   (0.9.0).
-- **New formats** for the viewer, first `.deb` and `.rpm`
-  with their install scripts, then container images, the systemd journal, EVTX,
-  Arrow and Avro, pcap and Firebird: proposals for 0.9.0, nothing approved.
+- **New formats** for the viewer: `.deb`, `.rpm` and Arch packages, with their
+  install scripts, are done (branch `linux-packages`, not released yet; see
+  [docs/plans/viewer-linux-packages.md](docs/plans/viewer-linux-packages.md)).
+  What remains are container images, the systemd journal, EVTX, Arrow and
+  Avro, pcap and Firebird: proposals, nothing approved.
 
 ## Xylem as a programming cockpit
 

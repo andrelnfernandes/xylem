@@ -5,6 +5,17 @@ les changements pour les utilisateurs de la version précédente et les touches
 modifiées. Les notes complètes de chaque version sont disponibles sur
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (en développement)
+
+**Nouveautés.**
+
+- Les paquets Linux (`.deb`, `.rpm` et `.pkg.tar.*` d'Arch) s'ouvrent dans la
+  visionneuse comme un rapport : ce dont ils avertissent, leurs scripts
+  d'installation, les fichiers avec mode et propriétaire, et ce qui a été lu ou
+  non. Rien n'est installé, extrait ni exécuté. Le Scan (Alt+V) a une nouvelle
+  catégorie, Paquets, pour ceux qui ont des scripts d'installation ou des
+  avertissements graves. [La visionneuse](viewer.md#paquets-linux)
+
 ## 0.9.0
 
 **Nouveautés.**

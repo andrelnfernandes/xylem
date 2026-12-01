@@ -5,6 +5,16 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (in development)
+
+**New.**
+
+- Linux packages (`.deb`, `.rpm` and Arch `.pkg.tar.*`) open in the viewer as
+  a report: what they warn about, their install scripts, the files with mode
+  and owner, and what was and was not read. Nothing is installed, extracted or
+  run. The Scan (Alt+V) has a new category, Packages, for those with install
+  scripts or strong warnings. [The viewer](viewer.md#linux-packages)
+
 ## 0.10.0 (in development)
 
 **New.**

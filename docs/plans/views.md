@@ -51,7 +51,7 @@ categoria (e `V` em cada um mostra o relatório de sempre):
 | Executáveis: empacotados (UPX e outros), sem PIE, sem NX, com seções graváveis e executáveis | `viewer/binaries.rs` | sim, o cabeçalho, com limite |
 | Documentos do Office com macro, template remoto, objetos embutidos ou texto oculto | `viewer/office.rs` | sim, com os limites de hoje |
 | Patches que tocam caminhos perigosos ou nomes com caracteres escondidos | `viewer/patch.rs` | sim, com limite |
-| Scripts de instalação em pacotes, quando os formatos novos existirem | plano de formatos | sim |
+| Scripts de instalação, avisos fortes em pacotes (`.deb`, `.rpm`, Arch) | [viewer-linux-packages.md](viewer-linux-packages.md) | sim, com limite (10 s por pacote) |
 
 ### Como roda
 

@@ -14,7 +14,7 @@
 
 ## 扫描
 
-[查看器](viewer.md)为可能有恶意的文件（可执行文件、Office 文档、补丁）生成的报告，平时用 `V` 一次查看一个文件；扫描把它们应用到整个列表上：您下载的 ZIP、您克隆的仓库、一个 U 盘。**Alt+V, S**（要包含下层文件夹，先按 `B` 打开 Branch）。
+[查看器](viewer.md)为可能有恶意的文件（可执行文件、软件包、Office 文档、补丁）生成的报告，平时用 `V` 一次查看一个文件；扫描把它们应用到整个列表上：您下载的 ZIP、您克隆的仓库、一个 U 盘。**Alt+V, S**（要包含下层文件夹，先按 `B` 打开 Branch）。
 
 ```
       1  Names with control or text-direction characters
@@ -22,6 +22,7 @@
       3  setuid, setgid, writable by anyone
       2  Links that leave the folder, or point to nothing
       1  Executables: packed, without PIE or NX, writable and executable
+      1  Packages: install scripts, setuid, sensitive places
       1  Office: macros, remote template, embedded objects, hidden text
       0  Patches: dangerous paths, hidden characters, hidden changes
       0  Not analysed: over a limit, or the reader could not take it
@@ -34,6 +35,7 @@
 | setuid, setgid, writable by anyone | 每个文件以及每个文件夹的权限模式：任何人都可写入的文件夹只有在没有粘滞位时才计入，`/tmp` 就有粘滞位 |
 | Links that leave the folder, or point to nothing | 每个链接指向哪里，依据其文本：绝不会跟随链接去读取目标内容 |
 | Executables | ELF、PE 和 Mach-O，依据前几个字节而非名称识别：没有 PIE、没有 NX 或 DEP、没有 ASLR、可执行栈、经过加壳（UPX 等）或同时可写可执行的节、最后一个节之后的数据 |
+| Packages | `.deb`、`.rpm` 和 Arch 软件包：任何安装脚本、带 setuid 或 setgid 的文件、任何人都可写的文件、用 `..` 跳出目录的名称、指向包外的链接、位于敏感位置的文件（`/etc/sudoers.d`、`/etc/pam.d` 等），每个软件包最多 10 秒 |
 | Office | Word、PowerPoint 和 OpenDocument：宏、文档打开时从外部获取的内容（远程模板）、嵌入对象、隐藏文本和隐藏的幻灯片 |
 | Patches | `.patch` 和 `.diff`：用 `..` 跳出目录、使用绝对路径、进入 `.git` 或变为可执行的文件；带隐藏字符的名称；计数不符的 hunk；只修改了看不见的内容的行 |
 | Not analysed | 读取器无法处理的文件，各自附有原因：超过限制、包已损坏、读取器失败 |

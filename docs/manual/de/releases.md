@@ -5,6 +5,17 @@ sich für bisherige Nutzer geändert hat und welche Tasten umbelegt wurden. Die
 vollständigen Versionshinweise finden sich unter
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (in Entwicklung)
+
+**Neu.**
+
+- Linux-Pakete (`.deb`, `.rpm` und Arch-`.pkg.tar.*`) öffnen sich im Viewer
+  als Bericht: wovor sie warnen, ihre Installationsskripte, die Dateien mit
+  Modus und Besitzer und was gelesen wurde und was nicht. Nichts wird
+  installiert, entpackt oder ausgeführt. Der Scan (Alt+V) hat eine neue
+  Kategorie, Packages, für Pakete mit Installationsskripten oder schweren
+  Warnungen. [Der Viewer](viewer.md#linux-pakete)
+
 ## 0.9.0
 
 **Neu.**

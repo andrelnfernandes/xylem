@@ -2,7 +2,7 @@
 
 Origem: conversa de 2026-11-27, retomada em 2026-11-30. Pedido do autor: "Vamos
 implementar esses dois visualizadores" (`.deb` e `.rpm`); em 2026-11-30, "pode
-adicionar o do Arch também". **Estado: design para aprovação (2026-11-30). Nada implementado.**
+adicionar o do Arch também". **Estado: implementado na branch `linux-packages` (2026-11-30); PR pendente.**
 
 ## Objetivo
 
