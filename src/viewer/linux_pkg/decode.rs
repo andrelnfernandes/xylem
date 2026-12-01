@@ -48,6 +48,7 @@ pub fn reader<'r, R: Read + 'r>(r: R, codec: Codec, dict: u32) -> io::Result<Box
 }
 
 /// Reads at most `cap` bytes; the flag tells that there was more.
+#[allow(dead_code)] // The Scan reads a package in memory with it (a later task).
 pub fn read_capped(r: &mut dyn Read, cap: usize) -> io::Result<(Vec<u8>, bool)> {
     let (out, cut, err) = read_partial(r, cap);
     match err {

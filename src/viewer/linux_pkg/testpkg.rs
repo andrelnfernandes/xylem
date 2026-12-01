@@ -50,7 +50,7 @@ fn suffix(codec: Codec) -> &'static str {
     }
 }
 
-fn tar(items: &[Item]) -> Vec<u8> {
+pub fn tar(items: &[Item]) -> Vec<u8> {
     let mut b = tar::Builder::new(Vec::new());
     for it in items {
         let mut h = tar::Header::new_gnu();

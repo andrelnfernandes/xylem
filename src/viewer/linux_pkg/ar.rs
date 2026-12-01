@@ -9,6 +9,7 @@ pub struct Member<'a> {
     /// Without the padding spaces and the GNU trailing `/`.
     pub name: &'a [u8],
     /// Where the data starts in the file.
+    #[allow(dead_code)] // Not read outside the tests yet.
     pub offset: usize,
     /// What exists of the data (all of it unless `cut`).
     pub data: &'a [u8],

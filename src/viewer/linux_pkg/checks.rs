@@ -8,6 +8,7 @@ use super::model::{FileEntry, FilesFrom, Package};
 /// Most warnings kept; the last one of a longer list says how many were cut.
 const MAX_WARNINGS: usize = 1_000;
 /// Characters of the Scan line.
+#[allow(dead_code)] // The Scan uses it (a later task).
 const SCAN_LINE_MAX: usize = 200;
 
 const S_IFMT: u32 = 0o170000;
@@ -268,6 +269,7 @@ fn mtree_differences(declared: &[FileEntry], files: &[FileEntry], complete: bool
 
 /// The Scan line: script names, then the strong warnings; `None` when there
 /// is neither.
+#[allow(dead_code)] // The Scan uses it (a later task).
 pub fn scan_summary(pkg: &Package, warns: &[Warning]) -> Option<String> {
     let mut parts: Vec<&str> = pkg.scripts.iter().map(|s| s.name.as_str()).collect();
     parts.extend(warns.iter().filter(|w| w.strong).map(|w| w.text.as_str()));
