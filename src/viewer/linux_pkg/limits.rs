@@ -7,6 +7,9 @@ pub const TAIL_BYTES: u64 = 2 << 30;
 /// How long the V's second phase (the data tar's headers) may read: it runs
 /// in the background and Esc stops it, so it may take longer than the first.
 pub const TAIL_TIME: Duration = Duration::from_secs(60);
+/// Most bytes of one GNU long-name/long-link or pax record that the tail lets
+/// the `tar` crate read (it reads such a record whole into memory).
+pub const LONG_RECORD_MAX: u64 = 1 << 20;
 /// Bytes of one path or link target kept from the data tar; longer ones are
 /// cut and end in "…".
 pub const PATH_MAX_LEN: usize = 4096;

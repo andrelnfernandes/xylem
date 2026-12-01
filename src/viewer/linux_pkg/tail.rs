@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use super::ar;
 use super::arch::LEADING;
 use super::decode::{self, Codec};
-use super::limits::{MAX_EVENTS, MAX_FILES, PATH_MAX_LEN, TAIL_BYTES};
+use super::limits::{LONG_RECORD_MAX, MAX_EVENTS, MAX_FILES, PATH_MAX_LEN, TAIL_BYTES};
 use super::model::{FileEntry, FilesFrom, Format, Package, escape_bytes, package_path};
 use crate::decompress::{Compression, VIEW_DICT};
 
@@ -63,6 +63,8 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Why {
     Cap,
+    /// A long-name, long-link or pax record declared this many bytes.
+    Record(u64),
     Time,
     Stop,
 }
@@ -122,6 +124,161 @@ impl<R: Read> Read for Counted<'_, '_, R> {
     }
 }
 
+const BLOCK: usize = 512;
+
+/// Follows the 512-byte framing of the tar stream as it passes to the `tar`
+/// crate, which reads a GNU long-name or long-link or a pax record whole into
+/// memory: one that declares more than `LONG_RECORD_MAX` fails the read
+/// before its body is read. It mirrors what moves the crate from one header
+/// to the next: the size field, a pax `size` that overrides it for the next
+/// entry, and the extension blocks of a GNU sparse file.
+struct Framed<'w, 'a, R> {
+    inner: R,
+    watch: &'w Watch<'a>,
+    /// The header (or sparse extension) block being read, and its bytes.
+    block: [u8; BLOCK],
+    filled: usize,
+    /// Body bytes (padded) before the next header.
+    skip: u64,
+    /// The next blocks are GNU sparse extensions; then this body follows.
+    sparse: Option<u64>,
+    /// A pax record being read, with its size.
+    pax: Option<(Vec<u8>, u64)>,
+    /// A pax record waiting for its entry, with the `size` it sets.
+    pending: Option<Option<u64>>,
+}
+
+impl<'w, 'a, R: Read> Framed<'w, 'a, R> {
+    fn new(inner: R, watch: &'w Watch<'a>) -> Self {
+        Self {
+            inner,
+            watch,
+            block: [0; BLOCK],
+            filled: 0,
+            skip: 0,
+            sparse: None,
+            pax: None,
+            pending: None,
+        }
+    }
+
+    fn body(&mut self, size: u64) {
+        self.skip = size
+            .checked_add(BLOCK as u64 - 1)
+            .map_or(u64::MAX, |n| n & !(BLOCK as u64 - 1));
+        if self.skip == 0 {
+            self.end_pax();
+        }
+    }
+
+    fn end_pax(&mut self) {
+        if let Some((mut bytes, size)) = self.pax.take() {
+            bytes.truncate(usize::try_from(size).unwrap_or(usize::MAX));
+            self.pending = Some(pax_size(&bytes));
+        }
+    }
+
+    fn on_block(&mut self) -> io::Result<()> {
+        let b = &self.block;
+        if let Some(body) = self.sparse {
+            if b[504] != 1 {
+                self.sparse = None;
+                self.body(body);
+            }
+            return Ok(());
+        }
+        if b.iter().all(|&c| c == 0) {
+            return Ok(());
+        }
+        let ty = b[156];
+        let gnu = &b[257..265] == b"ustar  \0";
+        let recognized = gnu || &b[257..265] == b"ustar\x0000";
+        let size = size_field(&b[124..136]);
+        let record = matches!(ty, b'L' | b'K' | b'x' | b'g');
+        if record && let Some(s) = size.filter(|&s| s > LONG_RECORD_MAX) {
+            return Err(self.watch.halt(Why::Record(s)));
+        }
+        let mut body = size.unwrap_or(0);
+        // The crate keeps a pax record across long names up to the next
+        // entry, and its `size` applies to that entry unless it is a record.
+        if !(recognized && matches!(ty, b'L' | b'K' | b'x')) {
+            let pending = self.pending.take();
+            if let (false, Some(Some(s))) = (record, pending) {
+                body = s;
+            }
+        }
+        if recognized && ty == b'x' {
+            self.pax = Some((Vec::new(), body));
+        }
+        if ty == b'S' && gnu && b[482] == 1 {
+            self.sparse = Some(body);
+        } else {
+            self.body(body);
+        }
+        Ok(())
+    }
+}
+
+impl<R: Read> Read for Framed<'_, '_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self.skip > 0 {
+            let want = buf
+                .len()
+                .min(usize::try_from(self.skip).unwrap_or(usize::MAX));
+            let n = self.inner.read(&mut buf[..want])?;
+            self.skip -= n as u64;
+            if let Some((bytes, _)) = &mut self.pax {
+                bytes.extend_from_slice(&buf[..n]);
+            }
+            if self.skip == 0 {
+                self.end_pax();
+            }
+            return Ok(n);
+        }
+        let want = buf.len().min(BLOCK - self.filled);
+        let n = self.inner.read(&mut buf[..want])?;
+        self.block[self.filled..self.filled + n].copy_from_slice(&buf[..n]);
+        self.filled += n;
+        if self.filled == BLOCK {
+            self.filled = 0;
+            self.on_block()?;
+        }
+        Ok(n)
+    }
+}
+
+/// A tar size field as the crate reads it: octal text up to a NUL, or
+/// base-256 when the high bit is set. `None` when it is neither (the crate
+/// rejects that entry itself).
+fn size_field(f: &[u8]) -> Option<u64> {
+    if f[0] & 0x80 != 0 {
+        // The crate reads the last 8 bytes.
+        return Some(
+            f[f.len() - 8..]
+                .iter()
+                .fold(0u64, |a, &c| (a << 8) | u64::from(c)),
+        );
+    }
+    let end = f.iter().position(|&c| c == 0).unwrap_or(f.len());
+    let text = std::str::from_utf8(&f[..end]).ok()?;
+    u64::from_str_radix(text.trim(), 8).ok()
+}
+
+/// The `size` of a pax record, read as the crate reads it.
+fn pax_size(bytes: &[u8]) -> Option<u64> {
+    for ext in tar::PaxExtensions::new(bytes) {
+        let ext = ext.ok()?;
+        if ext.key() != Ok("size") {
+            continue;
+        }
+        return ext.value().ok()?.parse().ok();
+    }
+    None
+}
+
 /// The tar ended, or `max_files` entries were read and there were more.
 enum End {
     Done,
@@ -158,6 +315,10 @@ pub fn read_tail_with(
             crate::decompress::duration_text(time)
         )),
         (Some(Why::Stop), _) => Some("stopped (Esc)".to_string()),
+        (Some(Why::Record(size)), _) => Some(format!(
+            "a tar record declares {size} bytes: over the {} limit for names",
+            size_text(LONG_RECORD_MAX)
+        )),
         (None, Ok(End::MaxFiles)) => Some(format!("stopped after {max_files} files")),
         (None, Ok(End::Done)) => None,
         (None, Err(e)) => Some(format!(
@@ -251,11 +412,23 @@ fn walk(
         left: None,
     });
     let decoded = decode::reader(input, codec, VIEW_DICT)?;
-    let mut archive = tar::Archive::new(Counted {
+    let counted = Counted {
         inner: decoded,
         watch,
         left: Some(byte_cap),
-    });
+    };
+    list(counted, format, watch, max_files, files)
+}
+
+/// Lists the entries of the decompressed tar `r` into `files`.
+fn list(
+    r: impl Read,
+    format: Format,
+    watch: &Watch,
+    max_files: usize,
+    files: &mut Vec<FileEntry>,
+) -> io::Result<End> {
+    let mut archive = tar::Archive::new(Framed::new(r, watch));
     // Arch: the package's own metadata files come first and are not files of
     // the package.
     let mut leading = format == Format::Arch;
@@ -695,6 +868,173 @@ mod tests {
         // A name at the limit is whole.
         let raw = "a".repeat(PATH_MAX_LEN);
         assert_eq!(cut_name(raw.as_bytes()), (raw.as_bytes(), false));
+    }
+
+    /// A raw header block: `ty`, `size`, a name, and its checksum.
+    fn raw_header(gnu: bool, ty: tar::EntryType, name: &str, size: u64) -> Vec<u8> {
+        let mut h = if gnu {
+            tar::Header::new_gnu()
+        } else {
+            tar::Header::new_ustar()
+        };
+        h.set_entry_type(ty);
+        h.set_path(name).unwrap();
+        h.set_mode(0o644);
+        h.set_size(size);
+        h.set_cksum();
+        h.as_bytes().to_vec()
+    }
+
+    /// `body` padded to whole blocks.
+    fn padded(body: &[u8]) -> Vec<u8> {
+        let mut v = body.to_vec();
+        v.resize(body.len().div_ceil(512) * 512, 0);
+        v
+    }
+
+    fn regular(name: &str, body: &[u8]) -> Vec<u8> {
+        let mut v = raw_header(false, tar::EntryType::Regular, name, body.len() as u64);
+        v.extend(padded(body));
+        v
+    }
+
+    /// A tar with ./a, then a GNU long name that declares `size` bytes (all
+    /// of them there) and names the entry "b" after it, then ./c.
+    fn long_record(size: u64) -> Vec<u8> {
+        let mut tar = regular("a", b"abc");
+        tar.extend(raw_header(
+            true,
+            tar::EntryType::GNULongName,
+            "././@LongLink",
+            size,
+        ));
+        let mut name = vec![b'n'; size as usize - 1];
+        name.push(0);
+        tar.extend(padded(&name));
+        tar.extend(regular("b", b"def"));
+        tar.extend(regular("c", b"ghi"));
+        tar.extend([0; 1024]);
+        tar
+    }
+
+    #[test]
+    fn a_huge_long_name_record_is_not_read() {
+        let size = 2 << 20;
+        let gz = testpkg::compress(&long_record(size), Codec::Gzip);
+        // A small file that would make the crate hold 2 MiB.
+        assert!(gz.len() < 64 << 10);
+        let t = tail(&gz, Format::Arch);
+        let paths: Vec<&str> = t.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["/a"]);
+        assert_eq!(
+            t.note.as_deref(),
+            Some("a tar record declares 2097152 bytes: over the 1 MiB limit for names")
+        );
+    }
+
+    #[test]
+    fn a_long_name_under_the_limit_passes() {
+        let t = tail(&long_record(900 << 10), Format::Arch);
+        assert_eq!(t.note, None);
+        let paths: Vec<&str> = t.files.iter().map(|f| f.path.as_str()).collect();
+        let long = format!("/{}…", "n".repeat(PATH_MAX_LEN));
+        assert_eq!(paths, ["/a", long.as_str(), "/c"]);
+    }
+
+    /// Gives 1 to 7 bytes at a time.
+    struct Choppy<'b> {
+        bytes: &'b [u8],
+        turn: usize,
+    }
+
+    impl Read for Choppy<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.turn += 1;
+            let n = (self.turn % 7 + 1).min(buf.len()).min(self.bytes.len());
+            buf[..n].copy_from_slice(&self.bytes[..n]);
+            self.bytes = &self.bytes[n..];
+            Ok(n)
+        }
+    }
+
+    fn list_choppy(tar: &[u8]) -> (Vec<String>, Option<Why>, bool) {
+        let stop = AtomicBool::new(false);
+        let watch = Watch {
+            start: Instant::now(),
+            time: LONG,
+            stop: &stop,
+            why: Cell::new(None),
+        };
+        let mut files = Vec::new();
+        let r = list(
+            Choppy {
+                bytes: tar,
+                turn: 0,
+            },
+            Format::Deb,
+            &watch,
+            100,
+            &mut files,
+        );
+        let paths = files.into_iter().map(|f| f.path).collect();
+        (paths, watch.why.get(), r.is_ok())
+    }
+
+    #[test]
+    fn the_framing_survives_tiny_reads() {
+        let (paths, why, ok) = list_choppy(&long_record(2 << 20));
+        assert_eq!(
+            (paths, why, ok),
+            (vec!["/a".to_string()], Some(Why::Record(2 << 20)), false)
+        );
+        let (paths, why, ok) = list_choppy(&long_record(600 << 10));
+        assert_eq!((paths.len(), why, ok), (3, None, true));
+        assert_eq!(paths[2], "/c");
+    }
+
+    #[test]
+    fn a_pax_size_moves_the_framing_as_in_the_crate() {
+        // The pax record makes the next entry 1024 bytes long although its
+        // header says 0; inside those bytes is what would look like a huge
+        // long name to a reader that trusted the header.
+        let record = b"13 size=1024\n";
+        let mut tar = regular("a", b"abc");
+        tar.extend(raw_header(
+            false,
+            tar::EntryType::XHeader,
+            "pax",
+            record.len() as u64,
+        ));
+        tar.extend(padded(record));
+        tar.extend(raw_header(false, tar::EntryType::Regular, "big", 0));
+        tar.extend(raw_header(
+            true,
+            tar::EntryType::GNULongName,
+            "././@LongLink",
+            2 << 20,
+        ));
+        tar.extend([0; 512]);
+        tar.extend(regular("b", b"def"));
+        tar.extend([0; 1024]);
+        let (paths, why, ok) = list_choppy(&tar);
+        assert_eq!(
+            (paths, why, ok),
+            (
+                vec!["/a".to_string(), "/big".to_string(), "/b".to_string()],
+                None,
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn size_fields_as_the_crate_reads_them() {
+        assert_eq!(size_field(b"00000001750\0"), Some(1000));
+        assert_eq!(size_field(b"zzzz\0\0\0\0\0\0\0\0"), None);
+        let mut f = [0u8; 12];
+        f[0] = 0x80;
+        f[4..].copy_from_slice(&(5u64 << 40).to_be_bytes());
+        assert_eq!(size_field(&f), Some(5 << 40));
     }
 
     #[test]
