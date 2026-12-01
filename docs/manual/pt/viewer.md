@@ -197,7 +197,7 @@ Nada é baixado: os endereços de uma CRL ou de um OCSP só são mostrados. Ante
 
 ## Pacotes do Linux
 
-Um pacote Debian (`.deb`, `.udeb`, `.ddeb`), um RPM (`.rpm`) e um pacote do Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`) abrem como um relatório, com **V** e no Autoview. O pacote só é lido: nada é instalado, extraído ou executado.
+Um pacote Debian (`.deb`, `.udeb`, `.ddeb`), um RPM (`.rpm`) e um pacote do Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) abrem como um relatório, com **V** e no Autoview. O pacote só é lido: nada é instalado, extraído ou executado.
 
 - o resumo: nome, versão, arquitetura, quem o fez, tamanho, descrição, licença e endereço;
 - **Warnings**, ou `Nothing flagged.`, os fortes primeiro: um arquivo setuid ou setgid ou em que qualquer um pode gravar, um nome que sobe para fora com `..` ou que não é UTF-8, um link que sai do pacote, um arquivo de dispositivo, um arquivo num lugar que muda o comportamento do sistema (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, as listas de fontes de pacotes), triggers, um script de instalação ou arquivo de metadados que aparece mais de uma vez (vale a última cópia, que é a mostrada) ou que é um link, e um `.INSTALL` do Arch fora dos metadados do pacote (o pacman o executa). Qualquer script de instalação também é listado. `Nothing flagged.` diz só que essas verificações não encontraram nada: nenhum pacote é chamado de seguro; quando só parte do pacote foi lida, diz `Nothing flagged in what was read (see Reading).`;

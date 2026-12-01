@@ -183,7 +183,7 @@ Norton Guide 或 Expert Help 指南（`.ng`），即 DOS 和 Clipper 的超文�
 
 ## Linux 软件包
 
-Debian 软件包（`.deb`、`.udeb`、`.ddeb`）、RPM（`.rpm`）和 Arch Linux 软件包（`.pkg.tar.zst`、`.pkg.tar.xz`、`.pkg.tar.gz`）以报告形式打开，用 **V** 或在 Autoview 中皆可。软件包只会被读取：不会安装、解压或运行任何东西。
+Debian 软件包（`.deb`、`.udeb`、`.ddeb`）、RPM（`.rpm`）和 Arch Linux 软件包（`.pkg.tar.zst`、`.pkg.tar.xz`、`.pkg.tar.gz`、`.pkg.tar.bz2`）以报告形式打开，用 **V** 或在 Autoview 中皆可。软件包只会被读取：不会安装、解压或运行任何东西。
 
 - 摘要：名称、版本、架构、制作者、大小、说明、许可证和网址；
 - **Warnings**，或 `Nothing flagged.`，严重的排在前面：带 setuid 或 setgid 的文件、任何人都可写的文件、用 `..` 跳出目录或不是 UTF-8 的名称、指向包外的链接、设备文件、位于会改变系统行为的位置的文件（`/etc/sudoers.d`、`/etc/pam.d`、`/etc/ld.so.preload`、软件源列表）、triggers、出现不止一次（以最后一份为准，显示的也是它）或本身是链接的安装脚本或元数据文件，以及位于软件包元数据之外的 Arch `.INSTALL`（pacman 会运行它）。任何安装脚本也会列出。`Nothing flagged.` 只表示这些检查没有发现问题：没有任何软件包会被称为安全；只读取了软件包的一部分时，显示 `Nothing flagged in what was read (see Reading).`；

@@ -241,6 +241,7 @@ mod tests {
             files_from: FilesFrom::None,
             tail_complete: false,
             declared: None,
+            mtree_complete: false,
             signature: None,
             changelog: vec![],
             reading: vec![],

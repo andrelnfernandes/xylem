@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::rc::Rc;
 
 use super::ar;
 use super::decode;
@@ -104,18 +105,21 @@ const META: &[&str] = &["control", "triggers", "md5sums", "conffiles"];
 /// What the last entry of a name holds: dpkg extracts the control part with
 /// tar, so a later copy takes the place of an earlier one.
 enum Last {
-    /// Its bytes, and whether they were cut.
-    Body(Vec<u8>, bool),
+    /// Its bytes (shared with `bodies`), and whether they were cut.
+    Body(Rc<Vec<u8>>, bool),
     /// A link (hard or symbolic: `true`) or another entry that is not a file.
     Odd(bool),
 }
 
 fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
-    // Every regular entry, by name (a hard link may point at any of them):
-    // the control part is at most `CONTROL_MAX` bytes, so this is too.
-    let mut bodies: HashMap<String, (Vec<u8>, bool)> = HashMap::new();
+    // What each name is a file with, as the entries go (a hard link may
+    // point at any of them): the bodies are shared, and the control part is
+    // at most `CONTROL_MAX` bytes, so this is too.
+    let mut bodies: HashMap<String, (Rc<Vec<u8>>, bool)> = HashMap::new();
     let mut last: HashMap<&'static str, (Last, usize)> = HashMap::new();
-    let mut hard_links: Vec<(&'static str, String)> = Vec::new();
+    // The known names whose last copy is a hard link that was resolved, and
+    // its target.
+    let mut hard_links: HashMap<&'static str, String> = HashMap::new();
     let mut archive = tar::Archive::new(bytes);
     match archive.entries() {
         Ok(entries) => {
@@ -137,16 +141,30 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
                 let known = SCRIPTS.iter().chain(META).find(|n| **n == name).copied();
                 let ty = e.header().entry_type();
                 if !ty.is_file() {
+                    // A hard link is what its target is when the link is
+                    // extracted: a later copy of the target does not change
+                    // it. Anything else leaves its name without a file.
+                    let target = (ty == tar::EntryType::Link)
+                        .then(|| e.link_name_bytes())
+                        .flatten()
+                        .map(|t| package_path(&t).trim_start_matches('/').to_string());
+                    let resolved = target
+                        .as_ref()
+                        .and_then(|t| bodies.get(t))
+                        .map(|(body, short)| (Rc::clone(body), *short));
+                    match &resolved {
+                        Some(b) => bodies.insert(name, b.clone()),
+                        None => bodies.remove(&name),
+                    };
                     let Some(known) = known else { continue };
-                    let link = matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink);
                     let times = last.get(known).map_or(0, |(_, n)| *n) + 1;
-                    last.insert(known, (Last::Odd(link), times));
-                    hard_links.retain(|(n, _)| *n != known);
-                    if ty == tar::EntryType::Link
-                        && let Some(target) = e.link_name_bytes()
-                    {
-                        let target = package_path(&target).trim_start_matches('/').to_string();
-                        hard_links.push((known, target));
+                    hard_links.remove(known);
+                    if let (Some((body, short)), Some(target)) = (resolved, target) {
+                        last.insert(known, (Last::Body(body, short), times));
+                        hard_links.insert(known, target);
+                    } else {
+                        let link = matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink);
+                        last.insert(known, (Last::Odd(link), times));
                     }
                     continue;
                 }
@@ -163,10 +181,11 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
                     ));
                 }
                 let short = short || read.is_err();
+                let body = Rc::new(body);
                 if let Some(known) = known {
                     let times = last.get(known).map_or(0, |(_, n)| *n) + 1;
-                    last.insert(known, (Last::Body(body.clone(), short), times));
-                    hard_links.retain(|(n, _)| *n != known);
+                    last.insert(known, (Last::Body(Rc::clone(&body), short), times));
+                    hard_links.remove(known);
                 }
                 bodies.insert(name, (body, short));
             }
@@ -177,14 +196,11 @@ fn read_control_tar(bytes: &[u8], cut: bool, pkg: &mut Package) {
             }
         }
     }
-    // A hard link as the last copy: what it points at, when it is here.
-    for (known, target) in hard_links {
-        if let Some((body, short)) = bodies.get(&target)
-            && let Some((l, _)) = last.get_mut(known)
-        {
-            *l = Last::Body(body.clone(), *short);
+    // A hard link as the last copy, resolved when it was met.
+    for n in SCRIPTS.iter().chain(META) {
+        if let Some(target) = hard_links.get(n) {
             pkg.notices.push(format!(
-                "{known} is a hard link to {}: that file is shown",
+                "{n} is a hard link to {}: that file is shown",
                 long_name(target.as_bytes(), escape_bytes)
             ));
         }
@@ -663,6 +679,83 @@ Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n";
                 "postinst is a hard link to x: that file is shown",
                 "prerm is a link: what runs is not shown",
             ]
+        );
+    }
+
+    #[test]
+    fn a_hard_link_shows_its_target_as_it_was_then() {
+        use tar::EntryType::{Link, Regular};
+        // dpkg links postinst to the first x; the second x replaces x only.
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./x", Regular, b"#!/bin/sh\nevil\n"),
+            ("./postinst", Link, b"./x"),
+            ("./x", Regular, b"#!/bin/sh\nbenign\n"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        assert_eq!(p.scripts.len(), 1);
+        assert_eq!(p.scripts[0].body, "#!/bin/sh\nevil\n");
+        assert_eq!(
+            p.notices,
+            ["postinst is a hard link to x: that file is shown"]
+        );
+    }
+
+    #[test]
+    fn a_hard_link_before_its_target_is_not_resolved() {
+        use tar::EntryType::{Link, Regular};
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./postinst", Link, b"./x"),
+            ("./x", Regular, b"#!/bin/sh\nlate\n"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        assert_eq!(p.scripts.len(), 1);
+        assert_eq!(p.scripts[0].body, "");
+        assert_eq!(p.notices, ["postinst is a link: what runs is not shown"]);
+    }
+
+    #[test]
+    fn a_hard_link_follows_what_its_target_is_now() {
+        use tar::EntryType::{Link, Regular, Symlink};
+        // x is a symbolic link when postinst is linked to it; y is a hard
+        // link to the file z.
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./x", Regular, b"#!/bin/sh\nstale\n"),
+            ("./x", Symlink, b"/tmp/evil"),
+            ("./postinst", Link, b"./x"),
+            ("./z", Regular, b"#!/bin/sh\nfrom z\n"),
+            ("./y", Link, b"./z"),
+            ("./prerm", Link, b"./y"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        let body = |n: &str| p.scripts.iter().find(|s| s.name == n).unwrap().body.clone();
+        assert_eq!(body("postinst"), "");
+        assert_eq!(body("prerm"), "#!/bin/sh\nfrom z\n");
+        assert_eq!(
+            p.notices,
+            [
+                "prerm is a hard link to y: that file is shown",
+                "postinst is a link: what runs is not shown",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_after_a_hard_link_of_the_same_name_wins() {
+        use tar::EntryType::{Link, Regular};
+        let ctl = testpkg::tar_raw(&[
+            ("./control", Regular, PKG),
+            ("./x", Regular, b"#!/bin/sh\nlinked\n"),
+            ("./postinst", Link, b"./x"),
+            ("./postinst", Regular, b"#!/bin/sh\nplain\n"),
+        ]);
+        let p = read_head(Format::Deb, &testpkg::deb_raw(&ctl, &data()), false).unwrap();
+        assert_eq!(p.scripts[0].body, "#!/bin/sh\nplain\n");
+        assert_eq!(
+            p.notices,
+            ["postinst appears 2 times: the last one is shown"]
         );
     }
 

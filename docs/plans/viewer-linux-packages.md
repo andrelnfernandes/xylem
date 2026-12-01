@@ -38,8 +38,8 @@ não se distingue sozinho:
 - **RPM** (`.rpm`, inclusive `.src.rpm`): o lead `ed ab ee db`. Só o formato
   v3/v4 (o de todas as distribuições atuais); o v6 do rpm 6, se aparecer, é
   reconhecido e o relatório diz que a versão não é lida.
-- **Arch** (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz` e sem compressão):
-  um tar cuja primeira entrada regular é `.PKGINFO` (antes dela podem vir
+- **Arch** (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2` e sem
+  compressão): um tar cuja primeira entrada regular é `.PKGINFO` (antes dela podem vir
   `.BUILDINFO` e `.MTREE`, em qualquer ordem). Reconhecido **depois** da
   descompressão que o viewer já faz (`decompress.rs`), no ponto em que hoje sai a
   nota do tar.

@@ -61,6 +61,9 @@ pub struct Package {
     pub tail_complete: bool,
     /// Arch: the .MTREE, kept to compare with the tar.
     pub declared: Option<Vec<FileEntry>>,
+    /// Arch: the .MTREE's list was read to its end (it did not stop at a cap
+    /// or an error): a partial one cannot tell that a file is not there.
+    pub mtree_complete: bool,
     /// RPM: "RSA/SHA256, key ID 0123456789abcdef".
     pub signature: Option<String>,
     /// RPM: the last 10 entries.
@@ -84,6 +87,7 @@ impl Package {
             files_from,
             tail_complete: false,
             declared: None,
+            mtree_complete: false,
             signature: None,
             changelog: Vec::new(),
             reading: Vec::new(),

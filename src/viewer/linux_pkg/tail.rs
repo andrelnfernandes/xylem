@@ -42,7 +42,13 @@ pub struct Install {
     /// One comes after the first file of the package, outside the metadata
     /// the first phase reads.
     pub late: bool,
+    /// The last one's bytes failed to read: why, escaped (see `clean_error`).
+    pub error: Option<String>,
 }
+
+/// The reading line of a tar compared with an .MTREE read only in part.
+pub const MTREE_PARTIAL: &str =
+    ".MTREE was read in part: the files it does not list are not compared";
 
 /// The strong warning of a late `.INSTALL`.
 pub const LATE_INSTALL: &str = ".INSTALL outside the package's metadata: pacman runs it";
@@ -86,6 +92,9 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
         // Arch: the .MTREE's list stays, to be compared with the tar.
         if pkg.files_from == FilesFrom::Mtree {
             pkg.declared = Some(first);
+            if !pkg.mtree_complete {
+                pkg.reading.push(MTREE_PARTIAL.to_string());
+            }
         }
         for f in &mut pkg.files {
             f.config |= config.contains(&f.path);
@@ -120,6 +129,9 @@ fn apply_install(pkg: &mut Package, install: &Install) {
     }
     if install.times > 1 {
         pkg.notices.push(repeated(NAME, install.times));
+    }
+    if let Some(err) = &install.error {
+        pkg.reading.push(format!("{NAME} could not be read: {err}"));
     }
     let (script, defines) = match &install.body {
         Some((body, cut)) => arch::install_script(body, *cut),
@@ -594,17 +606,27 @@ fn list(
                     install.late |= !leading;
                     install.link = matches!(ty, tar::EntryType::Link | tar::EntryType::Symlink);
                     install.body = None;
+                    install.error = None;
                     if ty.is_file() {
                         let size = e.size();
                         let mut body = Vec::new();
-                        e.by_ref()
+                        let read = e
+                            .by_ref()
                             .take(SCRIPT_MAX as u64 + 1)
-                            .read_to_end(&mut body)?;
+                            .read_to_end(&mut body);
                         // Over the cap, or short of what the header says.
-                        let cut = body.len() > SCRIPT_MAX
+                        let cut = read.is_err()
+                            || body.len() > SCRIPT_MAX
                             || (body.len() as u64) < size.min(SCRIPT_MAX as u64);
                         body.truncate(SCRIPT_MAX);
                         install.body = Some((body, cut));
+                        if let Err(err) = read {
+                            // A cap, the time or Esc: the tail's note says it.
+                            if watch.why.get().is_none() {
+                                install.error = Some(clean_error(&err.to_string()));
+                            }
+                            return Err(err);
+                        }
                     }
                 }
                 continue;
@@ -940,6 +962,102 @@ mod tests {
             .map(|w| w.text.as_str())
             .collect();
         assert_eq!(missing, [format!("{warn}/gone")]);
+    }
+
+    #[test]
+    fn a_partial_mtree_does_not_say_files_are_not_there() {
+        use super::super::model::TEST_NAMES_BUDGET;
+        let mtree = "#mtree\n/set type=file uid=0 gid=0 mode=644\n./a\n./b\n./c\n";
+        let tar = testpkg::arch("pkgname = x\n", None, Some(mtree), &three());
+        // "/a", "0" and "0": 4 bytes a file; the .MTREE list stops after ./a.
+        TEST_NAMES_BUDGET.set(Some(4));
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        TEST_NAMES_BUDGET.set(None);
+        assert_eq!(pkg.files.len(), 1);
+        assert!(!pkg.mtree_complete);
+        let t = tail(&tar, Format::Arch);
+        assert_eq!((t.files.len(), &t.note), (3, &None));
+        apply_tail(&mut pkg, t);
+        let warns = super::super::checks::warnings(&pkg);
+        assert!(
+            !warns
+                .iter()
+                .any(|w| w.text.starts_with(".MTREE says it is not there")),
+            "{warns:?}"
+        );
+        assert!(
+            pkg.reading.contains(&MTREE_PARTIAL.to_string()),
+            "{:?}",
+            pkg.reading
+        );
+        // Whole, the .MTREE is compared in both directions, without the line.
+        let mtree = "#mtree\n/set type=file uid=0 gid=0 mode=644\n./a\n./b\n";
+        let tar = testpkg::arch("pkgname = x\n", None, Some(mtree), &three());
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        assert!(pkg.mtree_complete);
+        apply_tail(&mut pkg, tail(&tar, Format::Arch));
+        let warns = super::super::checks::warnings(&pkg);
+        assert!(
+            warns
+                .iter()
+                .any(|w| w.text == ".MTREE says it is not there, the package has it: /c"),
+            "{warns:?}"
+        );
+        assert!(!pkg.reading.contains(&MTREE_PARTIAL.to_string()));
+    }
+
+    /// A file that fails to read after `ok` bytes, with an error whose text
+    /// holds an escape character.
+    struct Failing {
+        inner: io::Cursor<Vec<u8>>,
+        ok: u64,
+    }
+
+    impl Read for Failing {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let left = self.ok.saturating_sub(self.inner.position());
+            if left == 0 {
+                return Err(io::Error::other("bad sector \u{1b}[31m"));
+            }
+            let n = buf.len().min(left as usize);
+            self.inner.read(&mut buf[..n])
+        }
+    }
+
+    impl Seek for Failing {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
+
+    #[test]
+    fn a_late_install_that_fails_to_read_says_why() {
+        use tar::EntryType::Regular;
+        let body = "post_install() { :; }\n".repeat(100);
+        let tar = testpkg::tar_raw(&[
+            (".PKGINFO", Regular, b"pkgname = x\n"),
+            ("usr/bin/x", Regular, b"x"),
+            (".INSTALL", Regular, body.as_bytes()),
+        ]);
+        // .PKGINFO, usr/bin/x: two blocks each; then .INSTALL's header.
+        assert!(tar[2048..].starts_with(b".INSTALL"));
+        let ok = 2048 + 512 + 600;
+        let no = AtomicBool::new(false);
+        let source = || {
+            Ok(Failing {
+                inner: io::Cursor::new(tar.clone()),
+                ok,
+            })
+        };
+        let t = read_tail_from(source, Format::Arch, LONG, &no, TAIL_BYTES, MAX_FILES);
+        let install = t.install.clone().unwrap();
+        assert!(matches!(install.body, Some((_, true))), "{install:?}");
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        apply_tail(&mut pkg, t);
+        assert_eq!(pkg.notices, [LATE_INSTALL]);
+        assert!(pkg.scripts[0].cut);
+        let line = ".INSTALL could not be read: bad sector \\u{1b}[31m";
+        assert!(pkg.reading.iter().any(|l| l == line), "{:?}", pkg.reading);
     }
 
     #[test]

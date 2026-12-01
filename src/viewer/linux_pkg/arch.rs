@@ -394,9 +394,14 @@ fn kept<'a>(key: &[u8], value: &'a [u8]) -> &'a [u8] {
 /// Undoes the octal escapes (`\040`) of an .MTREE word, up to one byte
 /// past `PATH_MAX_LEN` (enough to see that the name is cut).
 fn unvis(b: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(b.len().min(PATH_MAX_LEN + 1));
+    unvis_to(b, PATH_MAX_LEN + 1)
+}
+
+/// `unvis` up to `max` bytes.
+fn unvis_to(b: &[u8], max: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len().min(max));
     let mut i = 0;
-    while i < b.len() && out.len() <= PATH_MAX_LEN {
+    while i < b.len() && out.len() < max {
         if b[i] == b'\\'
             && i + 3 < b.len()
             && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c))
@@ -447,6 +452,8 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
     let mut set = Keys::default();
     let mut files: Vec<FileEntry> = Vec::new();
     let mut names = Names::default();
+    // Whether every line was read: a cut stream or a cap leaves it partial.
+    let mut complete = !broken;
     for line in text.split(|&c| c == b'\n') {
         let mut words = line
             .split(|c| c.is_ascii_whitespace())
@@ -470,15 +477,17 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
                 let mut keys = set;
                 keys.read(words);
                 let raw = unvis(first);
-                if let Some(f) = entry(&raw, &keys) {
+                if let Some(f) = entry(&raw, first, &keys) {
                     if files.len() >= MAX_FILES {
                         pkg.reading
                             .push(format!(".MTREE: only the first {MAX_FILES} files read"));
+                        complete = false;
                         break;
                     }
                     if !names.take(&f) {
                         pkg.reading
                             .push(format!(".MTREE: {}", names_cut(files.len())));
+                        complete = false;
                         break;
                     }
                     files.push(f);
@@ -488,6 +497,7 @@ fn read_mtree(gz: &[u8], entry_cut: bool, pkg: &mut Package) {
     }
     pkg.files_from = FilesFrom::Mtree;
     pkg.files = files;
+    pkg.mtree_complete = complete;
 }
 
 fn text<'a>(v: &Option<&'a [u8]>) -> Option<&'a str> {
@@ -495,7 +505,8 @@ fn text<'a>(v: &Option<&'a [u8]>) -> Option<&'a str> {
 }
 
 /// `None` for the root and for the package's own files (`.PKGINFO`...).
-fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
+/// `raw` is `word` with its escapes undone, perhaps cut (see `unvis`).
+fn entry(raw: &[u8], word: &[u8], k: &Keys) -> Option<FileEntry> {
     let first = raw
         .split(|&c| c == b'/')
         .find(|p| !p.is_empty() && *p != b".")?;
@@ -524,8 +535,18 @@ fn entry(raw: &[u8], k: &Keys) -> Option<FileEntry> {
         size: text(&k.size).and_then(|s| s.parse().ok()),
         link: k.link.map(|l| long_name(&unvis(l), escape_bytes)),
         config: false,
-        not_utf8: std::str::from_utf8(raw).is_err(),
+        not_utf8: !utf8(raw, word),
     })
+}
+
+/// Whether the name `word` is UTF-8 once its escapes are undone. `raw` is
+/// that, perhaps cut inside a character: a cut name is undone again whole
+/// (the line is already in memory, so this costs no more than reading it).
+fn utf8(raw: &[u8], word: &[u8]) -> bool {
+    if raw.len() <= PATH_MAX_LEN {
+        return std::str::from_utf8(raw).is_ok();
+    }
+    std::str::from_utf8(&unvis_to(word, usize::MAX)).is_ok()
 }
 
 #[cfg(test)]
@@ -876,6 +897,28 @@ provides = demo-bin\nreplaces = older\nbackup = etc/demo.conf\n";
         assert!(!f("/ok").not_utf8);
         // A no-break space is part of the name, not a separator.
         assert_eq!(f("/u\u{a0}v").path, "/u\u{a0}v");
+    }
+
+    #[test]
+    fn a_cut_inside_a_character_is_not_a_bad_name() {
+        use super::super::limits::PATH_MAX_LEN;
+        // "./" and the a's take PATH_MAX_LEN bytes: the reader's cut (one
+        // byte past it) falls inside the first "é".
+        let a = "a".repeat(PATH_MAX_LEN - 2);
+        let m = format!("./{a}éé type=file\n");
+        let p = head(&testpkg::arch(PKGINFO, None, Some(&m), &data()));
+        let f = &p.files[0];
+        assert_eq!(f.path, format!("/{a}…"));
+        assert!(!f.not_utf8, "{:?}", f.path.len());
+        // A bad byte past the cut still counts.
+        let mut m = format!("./{a}éé").into_bytes();
+        m.extend_from_slice(b"\xff type=file\n");
+        let p = head(&testpkg::arch_raw(PKGINFO, None, Some(&m), &data()));
+        assert!(p.files[0].not_utf8);
+        // So does an escaped one.
+        let m = format!("./{a}éé\\377 type=file\n");
+        let p = head(&testpkg::arch(PKGINFO, None, Some(&m), &data()));
+        assert!(p.files[0].not_utf8);
     }
 
     #[test]

@@ -196,7 +196,7 @@ Nothing is fetched: the addresses of a CRL or OCSP are only shown. Before any pa
 
 ## Linux packages
 
-A Debian package (`.deb`, `.udeb`, `.ddeb`), an RPM (`.rpm`) and an Arch Linux package (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`) open as a report, with **V** and in Autoview. The package is only read: nothing is installed, extracted or run.
+A Debian package (`.deb`, `.udeb`, `.ddeb`), an RPM (`.rpm`) and an Arch Linux package (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) open as a report, with **V** and in Autoview. The package is only read: nothing is installed, extracted or run.
 
 - the summary: name, version, architecture, who made it, size, description, license and address;
 - **Warnings**, or `Nothing flagged.`, the strong ones first: a file that is setuid or setgid or that anyone can write, a name that climbs out with `..` or is not UTF-8, a link that leaves the package, a device node, a file in a place that changes how the system behaves (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, the lists of package sources), triggers, an install script or metadata file that appears more than once (the last copy is the one that counts, and the one shown) or is a link, and an Arch `.INSTALL` outside the package's metadata (pacman runs it). Any install script is listed too. `Nothing flagged.` says only that these checks found nothing: no package is called safe; when only part of the package was read, it says `Nothing flagged in what was read (see Reading).`;

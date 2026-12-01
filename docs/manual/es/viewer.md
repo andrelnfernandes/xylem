@@ -198,7 +198,7 @@ Nada se descarga: las direcciones de una CRL o de un OCSP solo se muestran. Ante
 
 ## Paquetes de Linux
 
-Un paquete Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) y un paquete de Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`) se abren como un informe, con **V** y en Autoview. El paquete solo se lee: no se instala, no se extrae ni se ejecuta nada.
+Un paquete Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) y un paquete de Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) se abren como un informe, con **V** y en Autoview. El paquete solo se lee: no se instala, no se extrae ni se ejecuta nada.
 
 - el resumen: nombre, versión, arquitectura, quién lo hizo, tamaño, descripción, licencia y dirección;
 - **Warnings**, o `Nothing flagged.`, los fuertes primero: un archivo setuid o setgid o en el que cualquiera puede escribir, un nombre que sale hacia arriba con `..` o que no es UTF-8, un enlace que sale del paquete, un archivo de dispositivo, un archivo en un lugar que cambia el comportamiento del sistema (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, las listas de fuentes de paquetes), triggers, un script de instalación o archivo de metadatos que aparece más de una vez (vale la última copia, que es la que se muestra) o que es un enlace, y un `.INSTALL` de Arch fuera de los metadatos del paquete (pacman lo ejecuta). Cualquier script de instalación también se lista. `Nothing flagged.` solo dice que estas comprobaciones no encontraron nada: ningún paquete se llama seguro; cuando solo se leyó parte del paquete, dice `Nothing flagged in what was read (see Reading).`;
