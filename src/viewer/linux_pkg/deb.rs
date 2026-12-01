@@ -30,6 +30,8 @@ const RELATIONS: &[&str] = &[
     "Replaces",
     "Provides",
 ];
+/// The file list is for the second phase of V (see `tail::PROMISES`).
+pub const NO_LIST: &str = "no file list in the control part: V reads it from the data";
 const HEADER_CUT: &str = "the header was cut: V reads the whole package";
 const SCRIPTS: &[&str] = &["preinst", "postinst", "prerm", "postrm", "config"];
 
@@ -100,8 +102,7 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
         pkg.reading.push(HEADER_CUT.to_string());
     }
     if pkg.files_from == FilesFrom::None {
-        pkg.reading
-            .push("no file list in the control part: V reads it from the data".to_string());
+        pkg.reading.push(NO_LIST.to_string());
     }
     Ok(pkg)
 }

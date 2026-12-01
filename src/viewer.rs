@@ -280,6 +280,7 @@ const TABLE_BUSY: &str = "A table left behind is still being read: try again soo
 const FILTERING: &str = "Filtering the whole table... Esc stops";
 const READING_PACKAGE: &str = "Reading the package's files… (Esc stops)";
 const PACKAGE_STOPPED: &str = "Reading the package's files stopped";
+const PACKAGE_UNSHOWN: &str = "Could not show the package's files";
 const TAR_NOTE: &str = "TAR archive: Alt+F5 opens it as a folder";
 /// The start of the notes of a search and of a filter over a window's file.
 const SEARCHING: &str = "Searching...";
@@ -587,6 +588,12 @@ impl Viewer {
             if v.render_markdown() {
                 v.mode = ViewMode::Rendered;
             }
+        }
+        // Known now to be on disk: the report may promise the second phase.
+        if v.pkg.is_some()
+            && let Some(doc) = v.render_pkg()
+        {
+            v.md = Some(doc);
         }
         v.start_pkg_tail();
         v.load_table();
@@ -2114,14 +2121,34 @@ impl Viewer {
     }
 
     /// The report of the package as it is now.
-    fn render_pkg(&self) -> Option<markdown::Doc> {
-        let pkg = self.pkg.as_ref()?;
+    /// Where V cannot read the data tar, the report does not promise it.
+    fn render_pkg(&mut self) -> Option<markdown::Doc> {
         let (time, budget, width) = (
             self.load.limits.time,
             self.load.limits.output.saturating_mul(16).max(16 << 20),
             self.content_width(),
         );
-        crate::panic_guard::catch(|| linux_pkg::render(pkg, time, budget, width))
+        let here = self.tail_here();
+        let pkg = self.pkg.as_mut()?;
+        let kept = (!here).then(|| {
+            let shown = linux_pkg::tail::without_tail(&pkg.reading);
+            std::mem::replace(&mut pkg.reading, shown)
+        });
+        let doc = crate::panic_guard::catch(|| linux_pkg::render(pkg, time, budget, width));
+        if let Some(reading) = kept {
+            pkg.reading = reading;
+        }
+        doc
+    }
+
+    /// Whether V reads the data tar of this package (see `start_pkg_tail`).
+    fn tail_here(&self) -> bool {
+        self.on_disk
+            && match self.linux_pkg {
+                Some(linux_pkg::Format::Deb) => self.compression.is_none(),
+                Some(linux_pkg::Format::Arch) => true,
+                Some(linux_pkg::Format::Rpm) | None => false,
+            }
     }
 
     /// The second phase of a package, once the file is known to be on disk
@@ -2135,12 +2162,7 @@ impl Viewer {
         let Some(format) = self.linux_pkg else {
             return;
         };
-        let can = match format {
-            linux_pkg::Format::Deb => self.compression.is_none(),
-            linux_pkg::Format::Arch => true,
-            linux_pkg::Format::Rpm => false,
-        };
-        if !can || self.pkg.is_none() || !self.load.c_parsers || !self.on_disk {
+        if !self.tail_here() || self.pkg.is_none() || !self.load.c_parsers {
             return;
         }
         if !reader_is_free() {
@@ -2218,9 +2240,13 @@ impl Viewer {
             return;
         };
         linux_pkg::apply_tail(pkg, tail);
-        if let Some(doc) = self.render_pkg() {
-            self.top = self.top.min(doc.row_count().saturating_sub(1));
-            self.md = Some(doc);
+        match self.render_pkg() {
+            Some(doc) => {
+                self.md = Some(doc);
+                // The place on screen, in whatever mode it is.
+                self.top = self.top.min(self.line_count().saturating_sub(1));
+            }
+            None => self.note = Some(PACKAGE_UNSHOWN.into()),
         }
     }
 
@@ -2235,8 +2261,8 @@ impl Viewer {
         match task.rx.recv_timeout(TABLE_STOP_WAIT) {
             Ok(None) => self.finish_pkg(None),
             Ok(tail) => {
-                self.finish_pkg(tail);
                 self.note = Some(PACKAGE_STOPPED.into());
+                self.finish_pkg(tail);
             }
             Err(_) => self.note = Some(PACKAGE_STOPPED.into()),
         }
@@ -2942,6 +2968,11 @@ impl Viewer {
     /// Reads the file again (after editing), keeping the position, the mode
     /// and whether colors are on.
     pub fn reload(&mut self) -> io::Result<()> {
+        // The files of the package being read are read again: this reading
+        // stops first, or the new one would find it still running.
+        if self.pkg_task.take().is_some() {
+            self.note = Some(PACKAGE_STOPPED.into());
+        }
         let new = Self::open(self.path.clone(), self.load)?;
         let old = std::mem::replace(self, new);
         self.restore_view(old);
@@ -8799,6 +8830,81 @@ new mode 100755
             assert!(v.md.is_none());
             assert_eq!(v.note.as_deref(), Some("ar header cut: showing the bytes"));
             assert!(!v.reading_table());
+        }
+
+        #[test]
+        fn the_tail_keeps_the_place_in_the_bytes() {
+            let tmp = crate::testing::tempdir();
+            let big: &'static [u8] = Box::leak(vec![0u8; 64 << 10].into_boxed_slice());
+            let data = [Item {
+                path: "./usr/share/demo/big",
+                mode: 0o644,
+                user: "root",
+                link: None,
+                body: big,
+            }];
+            let bytes = testpkg::deb(&[("control", CONTROL)], &data, Codec::Gzip, Codec::None);
+            let path = write(tmp.path(), "demo.deb", &bytes);
+            let mut v = held(Duration::ZERO, || {
+                Viewer::open(path, LoadOptions::view(1 << 20)).unwrap()
+            });
+            press(&mut v, KeyCode::Char('h'));
+            assert_eq!(v.mode, ViewMode::Hex);
+            let report_rows = v.md.as_ref().unwrap().row_count();
+            let place = 3000;
+            assert!(place > report_rows && place < v.line_count());
+            v.top = place;
+            // Let the thread go, and the tail arrive.
+            v.pkg_task
+                .as_ref()
+                .unwrap()
+                .stop
+                .0
+                .store(true, Ordering::Relaxed);
+            wait(&mut v);
+            assert!(text(&v).contains("stopped (Esc)"), "the tail arrived");
+            assert_eq!(v.mode, ViewMode::Hex);
+            assert_eq!(v.top, place);
+        }
+
+        #[test]
+        fn where_v_reads_no_data_the_report_does_not_promise_it() {
+            const NOT_HERE: &str = "the data part is not read here";
+            // Bytes from elsewhere (an archive, a remote): not on this disk.
+            let bytes = deb();
+            let v = Viewer::from_file("demo.deb".into(), bytes.len() as u64, bytes.clone(), LOAD);
+            assert!(!v.reading_table());
+            let t = text(&v);
+            assert!(t.contains(NOT_HERE) && !t.contains("V reads it"), "{t}");
+            // A .deb inside another compression, on disk.
+            let tmp = crate::testing::tempdir();
+            let path = write(tmp.path(), "demo.deb.gz", &gz(&bytes));
+            let v = Viewer::open(path, LoadOptions::view(1 << 20)).unwrap();
+            assert_eq!(v.mode, ViewMode::Rendered, "{:?}", v.note);
+            assert!(!v.reading_table());
+            let t = text(&v);
+            assert!(t.contains(NOT_HERE) && !t.contains("V reads it"), "{t}");
+            // On disk, V reads it, and the line goes when the list comes.
+            let path = write(tmp.path(), "demo.deb", &bytes);
+            let mut v = Viewer::open(path, LoadOptions::view(1 << 20)).unwrap();
+            assert!(text(&v).contains("V reads it"), "{}", text(&v));
+            wait(&mut v);
+            let t = text(&v);
+            assert!(!t.contains("V reads it") && !t.contains(NOT_HERE), "{t}");
+        }
+
+        #[test]
+        fn reloading_reads_the_files_again() {
+            let tmp = crate::testing::tempdir();
+            let path = write(tmp.path(), "demo.deb", &deb());
+            let mut v = held(Duration::ZERO, || {
+                Viewer::open(path, LoadOptions::view(1 << 20)).unwrap()
+            });
+            assert!(v.reading_table());
+            v.reload().unwrap();
+            assert_eq!(v.note.as_deref(), Some(READING_PACKAGE));
+            wait(&mut v);
+            assert!(text(&v).contains("-rwsr-xr-x"), "{}", text(&v));
         }
 
         #[test]

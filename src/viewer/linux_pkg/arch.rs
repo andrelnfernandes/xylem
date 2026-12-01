@@ -36,6 +36,9 @@ pub const LEADING: &[&[u8]] = &[
     b".INSTALL",
     b".CHANGELOG",
 ];
+/// The file list is for the second phase of V (see `tail::PROMISES`).
+pub const NO_MTREE: &str = "no .MTREE: V reads the file list from the tar";
+pub const BAD_MTREE: &str = ".MTREE could not be read: V reads the file list from the tar";
 const META_CUT: &str = "the metadata was cut: V reads the whole package";
 
 /// The tar begins with the package's own files, `.PKGINFO` among them.
@@ -181,9 +184,9 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
     }
     if pkg.files_from == FilesFrom::None {
         pkg.reading.push(if meta.mtree.is_some() {
-            ".MTREE could not be read: V reads the file list from the tar".to_string()
+            BAD_MTREE.to_string()
         } else {
-            "no .MTREE: V reads the file list from the tar".to_string()
+            NO_MTREE.to_string()
         });
     }
     if !backup.is_empty() {

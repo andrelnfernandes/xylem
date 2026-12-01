@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::ar;
-use super::arch::LEADING;
+use super::arch::{BAD_MTREE, LEADING, NO_MTREE};
+use super::deb::NO_LIST;
 use super::decode::{self, Codec};
 use super::limits::{LONG_RECORD_MAX, MAX_EVENTS, MAX_FILES, PATH_MAX_LEN, TAIL_BYTES};
 use super::model::{FileEntry, FilesFrom, Format, Package, escape_bytes, package_path};
@@ -55,8 +56,37 @@ pub fn apply_tail(pkg: &mut Package, tail: Tail) {
         }
         pkg.files_from = FilesFrom::Tar;
         pkg.tail_complete = tail.note.is_none();
+        // The list is here now: what promised it goes.
+        pkg.reading
+            .retain(|l| !PROMISES.iter().any(|(p, _)| l == p));
     }
     pkg.reading.extend(tail.note);
+}
+
+/// The reading lines of the first phase that promise the second, and what
+/// each says where there will be none (a file not on this disk, a `.deb`
+/// inside another compression).
+const PROMISES: &[(&str, &str)] = &[
+    (
+        NO_LIST,
+        "no file list in the control part: the data part is not read here",
+    ),
+    (NO_MTREE, "no .MTREE: the file list is not read here"),
+    (
+        BAD_MTREE,
+        ".MTREE could not be read: the file list is not read here",
+    ),
+];
+
+/// `reading` for a package whose second phase cannot run: no line promises it.
+pub fn without_tail(reading: &[String]) -> Vec<String> {
+    reading
+        .iter()
+        .map(|l| match PROMISES.iter().find(|(p, _)| l == p) {
+            Some((_, here)) => (*here).to_string(),
+            None => l.clone(),
+        })
+        .collect()
 }
 
 /// Why the reading stopped early.
@@ -1068,6 +1098,61 @@ mod tests {
                 .any(|w| w.strong
                     && w.text == ".MTREE says mode 0755, the package has 4755: /usr/bin/x"),
             "{warns:?}"
+        );
+    }
+
+    #[test]
+    fn the_promise_of_the_list_goes_when_the_list_comes() {
+        let bytes = deb(&items(), Codec::Xz);
+        let first = super::super::read_head(Format::Deb, &bytes, false).unwrap();
+        assert!(
+            first.reading.iter().any(|l| l == NO_LIST),
+            "{:?}",
+            first.reading
+        );
+        let mut pkg = first.clone();
+        apply_tail(&mut pkg, tail(&bytes, Format::Deb));
+        assert_eq!(pkg.files_from, FilesFrom::Tar);
+        assert!(pkg.reading.is_empty(), "{:?}", pkg.reading);
+        // A data part that could not be read leaves it, and says why.
+        let mut pkg = first.clone();
+        let failed = Tail {
+            files: Vec::new(),
+            note: Some("the data part could not be read: x".into()),
+        };
+        apply_tail(&mut pkg, failed);
+        assert!(
+            pkg.reading.iter().any(|l| l == NO_LIST),
+            "{:?}",
+            pkg.reading
+        );
+        // Arch: the .MTREE lines too.
+        let tar = testpkg::arch("pkgname = x\n", None, None, &[]);
+        let mut pkg = super::super::read_head(Format::Arch, &tar, false).unwrap();
+        assert!(pkg.reading.iter().any(|l| l == NO_MTREE));
+        apply_tail(
+            &mut pkg,
+            Tail {
+                files: vec![FileEntry::default()],
+                note: None,
+            },
+        );
+        assert!(pkg.reading.is_empty(), "{:?}", pkg.reading);
+    }
+
+    #[test]
+    fn without_a_second_phase_nothing_promises_it() {
+        let reading: Vec<String> = [NO_LIST, NO_MTREE, BAD_MTREE, "control.tar: x"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            without_tail(&reading),
+            [
+                "no file list in the control part: the data part is not read here",
+                "no .MTREE: the file list is not read here",
+                ".MTREE could not be read: the file list is not read here",
+                "control.tar: x",
+            ]
         );
     }
 
