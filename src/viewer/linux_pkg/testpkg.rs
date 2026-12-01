@@ -74,7 +74,7 @@ pub fn tar(items: &[Item]) -> Vec<u8> {
     b.into_inner().unwrap()
 }
 
-fn member(out: &mut Vec<u8>, name: &str, data: &[u8]) {
+pub fn member(out: &mut Vec<u8>, name: &str, data: &[u8]) {
     out.extend_from_slice(
         format!(
             "{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",

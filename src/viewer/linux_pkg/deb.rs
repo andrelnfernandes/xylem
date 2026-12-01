@@ -32,7 +32,7 @@ const RELATIONS: &[&str] = &[
 ];
 /// The file list is for the second phase of V (see `tail::PROMISES`).
 pub const NO_LIST: &str = "no file list in the control part: V reads it from the data";
-const HEADER_CUT: &str = "the header was cut: V reads the whole package";
+pub const HEADER_CUT: &str = "the header was cut: V reads the whole package";
 const SCRIPTS: &[&str] = &["preinst", "postinst", "prerm", "postrm", "config"];
 
 pub fn is_deb(data: &[u8]) -> bool {
@@ -89,6 +89,7 @@ pub fn read_head(data: &[u8], cut: bool) -> Result<Package, String> {
     };
     part_cut |= capped;
     if let Some(e) = err {
+        let e = crate::decompress::clear_memory_error(e, crate::decompress::VIEW_DICT);
         if m.cut {
             part_cut = true;
         } else if bytes.is_empty() {
@@ -331,6 +332,21 @@ Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n";
 
     fn pkg(files: &[(&str, &[u8])], codec: Codec) -> Vec<u8> {
         testpkg::deb(files, &data(), codec, Codec::Gzip)
+    }
+
+    #[test]
+    fn a_control_part_needing_too_much_memory_says_so() {
+        let mut d = b"!<arch>\n".to_vec();
+        testpkg::member(&mut d, "debian-binary", b"2.0\n");
+        let xz = crate::decompress::test_util::xz_header_with_dict_props(40);
+        testpkg::member(&mut d, "control.tar.xz", &xz);
+        let e = read_head(Format::Deb, &d, false).unwrap_err();
+        assert!(
+            e.contains(&crate::decompress::memory_note(
+                crate::decompress::VIEW_DICT
+            )),
+            "{e}"
+        );
     }
 
     #[test]
