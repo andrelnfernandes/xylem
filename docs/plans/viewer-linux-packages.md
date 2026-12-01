@@ -182,6 +182,13 @@ derrubar o inspetor.
   cada script mostrado, tamanho do cabeçalho RPM, tempo (o `limits.time` do V e
   do Autoview).
 - **Esc e tempo** param a leitura do `data.tar`, como nos outros leitores.
+- **Tetos da segunda fase, decididos pelo autor em 2026-11-30** depois de medir
+  (build release, ~50 MB/s com xz): 3 s e 256 MiB cortavam pacotes comuns
+  (`linux-image` de 108 MB em 3,47 s; `firefox-esr` de 80 MB parava nos 256 MiB com 42
+  arquivos). A segunda fase, que roda em segundo plano e para com Esc, usa **60 s e
+  2 GiB** descomprimidos. A memória não cresce com o teto: só os cabeçalhos são
+  guardados. Um pacote cujo dicionário passa do limite de memória do viewer (64 MiB),
+  como o do Brave, não tem a segunda fase, e o relatório diz por quê.
 - **`panic_guard`** em volta do relatório, no viewer e no Scan, como em
   `render_binary`.
 - **Nada vai para o disco**: nenhum membro é extraído, nem para arquivo
