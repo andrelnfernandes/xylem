@@ -80,8 +80,9 @@ Decisões já tomadas:
 Depois da Parte 1, nesta ordem:
 
 1. **JFC:** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute.
-2. **Salvar e recarregar o log (Zlist):** a árvore de um disco ou Drive abre na hora e é
-   atualizada depois. O arquivo salvo também é lido como hostil.
+
+O Zlist (salvar e recarregar o log), que era o item 2, saiu em 2026-12-02: ver "Fora, por
+decisão".
 
 **Mouse** ([mouse.md](mouse.md)), aprovado em 2026-11-18 (antes estava em "Fora, por
 decisão"): desligado por padrão, ligado no F12. Quatro etapas, cerca de 3 semanas, na
@@ -124,6 +125,14 @@ Não concorre com as frentes acima, e cada item é pequeno:
   help no `pulldown-cmark`; Parquet e XLSX como saída do Batch.
 
 ## Fora, por decisão
+
+**Regra do autor (2026-12-02):** um recurso só entra quando tem utilidade para quem usa o
+Xylem.
+
+**Zlist, desde 2026-12-02:** salvar e recarregar o log da árvore. Com SSD e o log sob
+demanda em segundo plano, ler um disco já é rápido; no Drive a árvore salva estaria velha
+ao abrir, e marcar ou apagar olhando para ela é perigoso; e seria mais um formato hostil
+para ler.
 
 Conversores externos (o mais arriscado, e `O` e `X` já cobrem o uso), Xylem em janela
 própria, HTML no viewer, treemap e o resto da lista do ZTreeWin que serve mais à

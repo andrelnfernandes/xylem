@@ -125,8 +125,7 @@ as a link is what `cp -a` and `rsync -l` do).
   condition, by name, by contents (`contains`, read with no index) or through a
   `tantivy` index per branch, and the search box. Still open: stage 3, the result
   as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
-- **From ZTreeWin, next:** JFC (compare the contents of two files), and saving
-  and loading the log (Zlist), so that the tree of a disk or a Drive opens at once.
+- **From ZTreeWin, next:** JFC (compare the contents of two files).
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read
@@ -174,7 +173,10 @@ as a link is what `cp -a` and `rsync -l` do).
   `watch.rs` would have to map back.
 - Left out by decision: Xylem in its own window, external converters, HTML in the
   viewer, a treemap, and what of ZTreeWin serves parity more than use
-  (Wash, Volume, Hide, video commands). Also left out (2026-12-02), from the
+  (Wash, Volume, Hide, video commands). A feature goes in only when it is useful
+  to the people using Xylem (the author's rule, 2026-12-02): so also Zlist, saving and loading the log
+  (reading a disk is already fast, and a saved tree of a Drive would be stale
+  when opened). Also left out (2026-12-02), from the
   "mount anything as a folder" of Far Manager and Midnight Commander: SQLite as a
   folder (V already opens it as tables with the SQL filter, which is better),
   the Windows registry (Windows is not a priority), and processes as a folder
