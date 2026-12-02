@@ -54,6 +54,7 @@ use text_window::{FilterState, Text, TextSearch, TextWindow};
 /// files (16 MiB).
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const HEX_WIDTH: usize = 16;
+pub const DUMP_WIDTH: usize = 64;
 const TAB_WIDTH: usize = 8;
 const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
@@ -66,6 +67,7 @@ const MAX_BOOK_HASH: u64 = 256 << 20;
 pub enum ViewMode {
     Text,
     Hex,
+    Dump,
     Table,
     /// A Markdown file as a document (see `markdown`).
     Rendered,
@@ -326,6 +328,8 @@ pub struct Viewer {
     charset: Charset,
     /// The charset was picked with O: kept by `reload`.
     charset_manual: bool,
+    /// Codepage used in Dump mode (defaults to CP437).
+    dump_charset: Charset,
     /// The name the colors follow, when it is not `path` (see `colored_as`).
     color_name: Option<PathBuf>,
     /// The compression the file was shown through, and the file's size.
@@ -915,6 +919,13 @@ impl Viewer {
                     .window_mut()
                     .is_some_and(|w| w.want_hex(start..end))
             }
+            ViewMode::Dump => {
+                let start = (self.top * DUMP_WIDTH) as u64;
+                let end = start + ((page + 1) * DUMP_WIDTH) as u64;
+                self.lines
+                    .window_mut()
+                    .is_some_and(|w| w.want_hex(start..end))
+            }
             ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => false,
         };
         if changed {
@@ -958,12 +969,19 @@ impl Viewer {
                         end,
                     });
                 }
-                Some((_, start, end)) => self.show(Hit {
-                    mode: ViewMode::Hex,
-                    line: start / HEX_WIDTH,
-                    start,
-                    end,
-                }),
+                Some((_, start, end)) => {
+                    let width = if mode == ViewMode::Dump {
+                        DUMP_WIDTH
+                    } else {
+                        HEX_WIDTH
+                    };
+                    self.show(Hit {
+                        mode,
+                        line: start / width,
+                        start,
+                        end,
+                    });
+                }
                 None => self.note = Some("Not found".into()),
             }
         } else if let Some(at) = progress
@@ -972,7 +990,7 @@ impl Viewer {
                 .as_deref()
                 .is_none_or(|n| n.starts_with(SEARCHING))
         {
-            let what = if self.seeking == Some(ViewMode::Hex) {
+            let what = if matches!(self.seeking, Some(ViewMode::Hex | ViewMode::Dump)) {
                 format!("offset {at:X}")
             } else {
                 format!("line {}", tabular_loader::thousands(at + 1))
@@ -1438,7 +1456,7 @@ impl Viewer {
                 regex: None,
                 cut: self.truncated(),
             }),
-            ViewMode::Hex => Err("Batch works on text and tables (H)".into()),
+            ViewMode::Hex | ViewMode::Dump => Err("Batch works on text and tables (H)".into()),
         }
     }
 
@@ -2736,6 +2754,7 @@ impl Viewer {
     fn restore_view(&mut self, old: Viewer) {
         let old_line = old.top_line();
         self.reader_options = old.reader_options;
+        self.dump_charset = old.dump_charset;
         if old.charset_manual {
             self.set_charset(old.charset);
             self.charset_manual = true;
@@ -2899,9 +2918,14 @@ impl Viewer {
             self.left = 0;
             self.note = Some(format!("Line {line} of {max_line}"));
         } else {
+            let width = if self.mode == ViewMode::Dump {
+                DUMP_WIDTH
+            } else {
+                HEX_WIDTH
+            };
             let max_offset = self.hex_len();
             let offset = target_1_indexed.min(max_offset);
-            self.top = (offset / HEX_WIDTH).min(self.line_count().saturating_sub(1));
+            self.top = (offset / width).min(self.line_count().saturating_sub(1));
             self.note = Some(format!("Offset {offset:X}"));
         }
     }
@@ -3046,6 +3070,7 @@ impl Viewer {
             load: LoadOptions::view(limit as u64),
             charset,
             charset_manual: false,
+            dump_charset: Charset::Cp437,
             compression: None,
             cut: size > data_len,
             lines_cut: text.cut,
@@ -3086,11 +3111,25 @@ impl Viewer {
     }
 
     pub fn charset(&self) -> Charset {
-        self.charset
+        if self.mode == ViewMode::Dump {
+            self.dump_charset
+        } else {
+            self.charset
+        }
     }
 
     /// O: the next codepage, decoded again from the bytes.
     pub fn cycle_charset(&mut self) {
+        if self.mode == ViewMode::Dump {
+            let next = self.dump_charset.next_dump();
+            self.dump_charset = next;
+            self.note = Some(format!(
+                "Codepage: {} ({})",
+                next.name(),
+                next.description()
+            ));
+            return;
+        }
         let next = self.charset.next();
         self.set_charset(next);
         self.charset_manual = true;
@@ -3246,10 +3285,36 @@ impl Viewer {
         }
     }
 
+    /// A row of the dump mode: six-digit hex offset on the left, 64 raw bytes
+    /// decoded with `self.dump_charset` on the right.
+    fn dump_line(&self, row: usize) -> String {
+        let offset = row * DUMP_WIDTH;
+        match self.lines.window() {
+            Some(w) => {
+                let bytes = w.hex(offset as u64);
+                dump_bytes(
+                    &bytes[..bytes.len().min(DUMP_WIDTH)],
+                    offset,
+                    self.dump_charset,
+                )
+            }
+            None => dump_row(&self.data, offset, self.dump_charset),
+        }
+    }
+
+    fn byte_row(&self, row: usize) -> String {
+        if self.mode == ViewMode::Dump {
+            self.dump_line(row)
+        } else {
+            self.hex_line(row)
+        }
+    }
+
     pub fn line_count(&self) -> usize {
         match self.mode {
             ViewMode::Text => self.text_rows(),
             ViewMode::Hex => self.hex_len().div_ceil(HEX_WIDTH),
+            ViewMode::Dump => self.hex_len().div_ceil(DUMP_WIDTH),
             ViewMode::Table => self
                 .table
                 .as_ref()
@@ -3444,11 +3509,11 @@ impl Viewer {
                 }
                 out
             }
-            ViewMode::Hex => {
+            ViewMode::Hex | ViewMode::Dump => {
                 let range = self.top..(self.top + height).min(self.line_count());
                 range
                     .map(|row| {
-                        let line = self.hex_line(row);
+                        let line = self.byte_row(row);
                         let mark = hit
                             .filter(|h| h.line == row)
                             .map(|_| (0, line.chars().count()));
@@ -3556,11 +3621,11 @@ impl Viewer {
                 }
                 out
             }
-            ViewMode::Hex => {
+            ViewMode::Hex | ViewMode::Dump => {
                 let range = self.top..(self.top + height).min(self.line_count());
                 range
                     .map(|row| {
-                        let line = self.hex_line(row);
+                        let line = self.byte_row(row);
                         let marked = hit.is_some_and(|h| h.line == row);
                         StyledRow {
                             line_num: None,
@@ -3933,6 +3998,7 @@ impl Viewer {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let action = match key.code {
             KeyCode::Char('b' | 'B') if ctrl => Action::Batch,
+            KeyCode::Char('d' | 'D') if ctrl => Action::Diff,
             KeyCode::Char('m') | KeyCode::Insert
                 if self.mode == ViewMode::Table && !ctrl && !alt =>
             {
@@ -4082,7 +4148,7 @@ impl Viewer {
                     Action::FilterLines
                 }
                 ViewMode::Table => Action::FilterSql,
-                ViewMode::Hex => {
+                ViewMode::Hex | ViewMode::Dump => {
                     self.note = Some("The line filter works in text mode (H)".into());
                     Action::None
                 }
@@ -4130,6 +4196,10 @@ impl Viewer {
             KeyCode::Char(c) => match c.to_ascii_lowercase() {
                 'h' => {
                     self.toggle_mode();
+                    Action::None
+                }
+                'd' => {
+                    self.toggle_dump();
                     Action::None
                 }
                 'o' => {
@@ -4180,7 +4250,6 @@ impl Viewer {
                 'p' => Action::Prev,
                 'u' => Action::Untag,
                 'e' => Action::Edit,
-                'd' => Action::Diff,
                 'y' => Action::CopyPath,
                 _ => Action::None,
             },
@@ -4350,12 +4419,12 @@ impl Viewer {
         match self.mode {
             ViewMode::Rendered => return self.rendered_to_text(),
             ViewMode::Tree => return self.tree_to_text(),
-            ViewMode::Text | ViewMode::Hex | ViewMode::Table => {}
+            ViewMode::Text | ViewMode::Hex | ViewMode::Dump | ViewMode::Table => {}
         }
         self.mode = match self.mode {
             ViewMode::Hex if self.tree.is_some() => ViewMode::Tree,
             ViewMode::Hex if self.md.is_some() => ViewMode::Rendered,
-            ViewMode::Text => ViewMode::Hex,
+            ViewMode::Text | ViewMode::Dump => ViewMode::Hex,
             ViewMode::Hex => {
                 if self.table.is_some() {
                     ViewMode::Table
@@ -4364,6 +4433,28 @@ impl Viewer {
                 }
             }
             ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => ViewMode::Text,
+        };
+        self.top = 0;
+        self.sub_top = 0;
+        self.left = 0;
+    }
+
+    /// Switches between Dump mode and the file's primary view.
+    fn toggle_dump(&mut self) {
+        self.mode = if self.mode == ViewMode::Dump {
+            if self.table.is_some() {
+                ViewMode::Table
+            } else if self.tree.is_some() {
+                ViewMode::Tree
+            } else if self.md.is_some() {
+                ViewMode::Rendered
+            } else if self.no_source() || looks_binary(&self.data) {
+                ViewMode::Hex
+            } else {
+                ViewMode::Text
+            }
+        } else {
+            ViewMode::Dump
         };
         self.top = 0;
         self.sub_top = 0;
@@ -4429,20 +4520,25 @@ impl Viewer {
         self.find_from(pattern, forward, pos)
     }
 
-    /// Searches from (line, column) — in hex, the column is ignored and
-    /// the position is in bytes.
+    /// Searches from (line, column) — in hex and dump, the column is ignored
+    /// and the position is in bytes.
     fn find_from(&mut self, pattern: &Pattern, forward: bool, (line, col): (usize, usize)) -> bool {
-        if self.windowed() && matches!(self.mode, ViewMode::Text | ViewMode::Hex) {
+        if self.windowed() && matches!(self.mode, ViewMode::Text | ViewMode::Hex | ViewMode::Dump) {
             return self.find_in_window(pattern, forward, line, col);
         }
         let hit = match self.mode {
             ViewMode::Text => self.find_text(pattern, forward, line, col),
-            ViewMode::Hex => {
-                let byte = match self.hit.filter(|h| h.mode == ViewMode::Hex) {
+            ViewMode::Hex | ViewMode::Dump => {
+                let width = if self.mode == ViewMode::Dump {
+                    DUMP_WIDTH
+                } else {
+                    HEX_WIDTH
+                };
+                let byte = match self.hit.filter(|h| h.mode == self.mode) {
                     Some(h) if line == h.line && col == h.start + 1 => h.start + 1,
                     Some(h) if line == h.line && col == h.start => h.start,
                     _ if line == usize::MAX => self.hex_len(),
-                    _ => line.saturating_mul(HEX_WIDTH),
+                    _ => line.saturating_mul(width),
                 };
                 let found = if forward {
                     pattern.find_in_bytes(&self.data, byte)
@@ -4450,8 +4546,8 @@ impl Viewer {
                     pattern.rfind_in_bytes(&self.data, byte)
                 };
                 found.map(|(s, e)| Hit {
-                    mode: ViewMode::Hex,
-                    line: s / HEX_WIDTH,
+                    mode: self.mode,
+                    line: s / width,
                     start: s,
                     end: e,
                 })
@@ -4469,7 +4565,7 @@ impl Viewer {
     }
 
     /// Starts a search over a window's file, from a row of the text (or, in
-    /// hex, from a row of bytes). The match is shown when it is found (see
+    /// hex/dump, from a row of bytes). The match is shown when it is found (see
     /// `poll_text`); false only when there is nothing to search.
     fn find_in_window(&mut self, pattern: &Pattern, forward: bool, row: usize, col: usize) -> bool {
         let mode = self.mode;
@@ -4489,11 +4585,16 @@ impl Viewer {
                 w.search_text(search);
             }
         } else {
-            let byte = match self.hit.filter(|h| h.mode == ViewMode::Hex) {
+            let width = if mode == ViewMode::Dump {
+                DUMP_WIDTH
+            } else {
+                HEX_WIDTH
+            };
+            let byte = match self.hit.filter(|h| h.mode == mode) {
                 Some(h) if row == h.line && col == h.start + 1 => h.start + 1,
                 Some(h) if row == h.line && col == h.start => h.start,
                 _ if row == usize::MAX => self.hex_len(),
-                _ => row.saturating_mul(HEX_WIDTH),
+                _ => row.saturating_mul(width),
             };
             if let Some(w) = self.lines.window_mut() {
                 w.search_bytes(pattern.clone(), forward, byte as u64);
@@ -4983,6 +5084,21 @@ fn hex_bytes(chunk: &[u8], offset: usize) -> String {
         })
         .collect();
     format!("{offset:08X}  {hex} |{ascii}|")
+}
+
+/// `000000  Hello···········...` (64 bytes per row, decoded with `charset`).
+fn dump_row(data: &[u8], offset: usize, charset: Charset) -> String {
+    dump_bytes(
+        &data[offset..(offset + DUMP_WIDTH).min(data.len())],
+        offset,
+        charset,
+    )
+}
+
+/// The row of dump for `chunk`, the bytes at `offset` of the file.
+fn dump_bytes(chunk: &[u8], offset: usize, charset: Charset) -> String {
+    let decoded = charset::decode_dump(chunk, charset);
+    format!("{offset:06X}  {decoded}")
 }
 
 #[cfg(test)]
@@ -8392,5 +8508,71 @@ new mode 100755
         std::fs::write(&key, include_str!("../tests/data/key.pem")).unwrap();
         let v = Viewer::open(key, LoadOptions::autoview()).unwrap();
         assert_eq!(v.mode, ViewMode::Rendered);
+    }
+
+    #[test]
+    fn dump_mode_shows_six_digit_offset_64_bytes_and_cycles_codepages() {
+        let mut data = vec![b'A'; 64];
+        data[0] = 0x00;
+        data[1] = 0x80; // Ç in CP437/CP850, € in 1252, Ђ in 1251, ─ in KOI8-R
+        data[63] = b'Z';
+        data.push(0x00);
+        data.push(b'B');
+        data.push(0xE0); // α in CP437, Ó in CP850, à in 1252, а in 1251, Ю in KOI8-R
+
+        let mut v = viewer(&data);
+        assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Dump);
+        assert_eq!(v.charset(), Charset::Cp437);
+        assert_eq!(v.line_count(), 2);
+
+        let lines = v.visible_lines(5);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("000000  ·Ç"));
+        assert_eq!(lines[0].chars().count(), 6 + 2 + 64);
+        assert!(lines[0].ends_with('Z'));
+        assert_eq!(lines[1], "000040  ·Bα");
+
+        // Codepage cycling in Dump mode: CP437 -> CP850 -> Windows-1252 -> Windows-1251 -> KOI8-R -> CP437.
+        let expected = [
+            (Charset::Cp850, "000040  ·BÓ"),
+            (Charset::Cp1252, "000040  ·Bà"),
+            (Charset::Cp1251, "000040  ·Bа"),
+            (Charset::Koi8R, "000040  ·BЮ"),
+            (Charset::Cp437, "000040  ·Bα"),
+        ];
+        for (cs, row1) in expected {
+            press(&mut v, KeyCode::Char('o'));
+            assert_eq!(v.charset(), cs);
+            assert_eq!(v.visible_lines(5)[1], row1);
+        }
+
+        // H leaves Dump to Hex; D toggles back to Hex for binary data.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Dump);
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Hex);
+    }
+
+    #[test]
+    fn dump_mode_search_and_goto_use_64_byte_rows() {
+        let mut data = vec![b'.'; 200];
+        data[130..134].copy_from_slice(b"FIND");
+        let mut v = viewer(&data);
+        v.page = 2;
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Dump);
+        assert_eq!(v.line_count(), 4);
+
+        let pat = Pattern::new(&SearchSpec::new("FIND")).unwrap();
+        assert!(v.search(&pat, true, SearchFrom::Edge));
+        assert_eq!(v.hit.unwrap().line, 130 / DUMP_WIDTH);
+        assert_eq!(v.hit.unwrap().start, 130);
+
+        v.goto_line(0x80);
+        assert_eq!(v.top, 2);
     }
 }
