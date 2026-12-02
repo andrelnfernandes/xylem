@@ -1841,6 +1841,82 @@ fn a_binary_side_has_no_text_lines() {
 }
 
 #[test]
+fn a_sqlite_side_has_no_table_and_no_text_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("CREATE TABLE t (a); INSERT INTO t VALUES ('some text');")
+        .unwrap();
+    drop(conn);
+    let size = fs::metadata(&path).unwrap().len();
+
+    // V opens it as a table, but its bytes are still not text.
+    let viewed = app.load_viewer(path.clone(), size).unwrap();
+    assert_eq!(viewed.mode, crate::viewer::ViewMode::Table);
+    assert!(viewed.text_lines().is_none());
+
+    // A side reads no table: the bytes, in hex.
+    let v = app.load_side(0, path, size).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+}
+
+#[test]
+fn a_binary_side_with_a_table_name_stays_in_hex() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.csv");
+    let bytes: Vec<u8> = (0..4096u32).map(|i| (i % 256) as u8).collect();
+    write(&path, &bytes).unwrap();
+
+    let v = app.load_side(0, path, bytes.len() as u64).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+}
+
+#[test]
+fn a_text_side_with_a_table_name_has_its_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.csv");
+    write(&path, "a,b\n1,2\n").unwrap();
+
+    let v = app.load_side(0, path, 8).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Text);
+    let lines = v.text_lines().unwrap();
+    assert_eq!((lines.len(), lines.get(1)), (2, Some("1,2")));
+}
+
+#[cfg(unix)]
+#[test]
+fn load_side_reads_through_the_other_window_remote() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    // Above the cap of a remote read.
+    app.viewer_limit = 2 * crate::viewer::MAX_BYTES;
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == "a.rs").unwrap();
+    let f = app.files[i];
+    let path = app.file_path(f);
+    let size = app.file(f).size;
+    // Window 1, on this machine, is the active one.
+    let local = Pane::new(tmp.path().to_path_buf());
+    app.panes.push(local);
+    app.active = 1;
+    assert!(app.remote.is_none());
+    assert!(app.panes[0].remote.is_some());
+
+    let v = app.load_side(0, path.clone(), size).unwrap();
+    assert_eq!(v.text_lines().unwrap().get(0), Some("fn main() {}"));
+    assert_eq!(v.load.limits.output as u64, crate::viewer::MAX_BYTES);
+    assert!(!v.was_cut());
+    // The same path is not a file of this machine.
+    assert!(app.load_side(1, path, size).is_err());
+}
+
+#[test]
 fn copies_out_of_archives() {
     let (tmp, mut app) = archive_setup();
     alt_f5(&mut app);

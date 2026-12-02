@@ -135,6 +135,9 @@ pub struct LoadOptions {
     pub c_parsers: bool,
     /// A table is read in another thread, with the screen free and Esc stopping it.
     pub in_background: bool,
+    /// A tabular file opens as a table. Off for a side of a comparison,
+    /// which only wants the text or the bytes.
+    pub tables: bool,
     /// The reader of books: its layout, and what it keeps (see `reading`).
     pub reader: reader::ReaderOptions,
 }
@@ -152,6 +155,7 @@ impl LoadOptions {
             fallback: None,
             c_parsers: true,
             in_background: false,
+            tables: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -168,6 +172,7 @@ impl LoadOptions {
             fallback: None,
             c_parsers: false,
             in_background: false,
+            tables: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -332,6 +337,9 @@ pub struct Viewer {
     pub compression: Option<(Compression, u64)>,
     /// Not all of the file (or of its decompressed contents) is shown.
     cut: bool,
+    /// The bytes read looked binary, so they opened in hex. Only a UTF-16
+    /// pick with O that makes them readable text turns it off.
+    binary: bool,
     /// The line budget stopped `lines` before the end of the text.
     lines_cut: bool,
     /// What went wrong decompressing, for the header: the note says it
@@ -1095,6 +1103,7 @@ impl Viewer {
         self.colors_on = new.colors_on;
         self.compression = new.compression;
         self.cut = new.cut;
+        self.binary = new.binary;
         self.lines_cut = new.lines_cut;
         self.problem = new.problem;
         self.md = new.md;
@@ -1131,7 +1140,8 @@ impl Viewer {
     /// here (the same path could even be another file on this machine).
     fn load_table(&mut self) {
         let path = self.path.clone();
-        if !tabular_loader::is_tabular_candidate(&path)
+        if !self.load.tables
+            || !tabular_loader::is_tabular_candidate(&path)
             || self.compression.is_some()
             || self.problem.is_some()
         {
@@ -3048,6 +3058,7 @@ impl Viewer {
             charset_manual: false,
             compression: None,
             cut: size > data_len,
+            binary,
             lines_cut: text.cut,
             problem: None,
             table: None,
@@ -3117,6 +3128,7 @@ impl Viewer {
                 && matches!(charset, Charset::Utf16Le | Charset::Utf16Be)
             {
                 self.mode = ViewMode::Text;
+                self.binary = false;
                 self.top = 0;
                 self.left = 0;
             }
@@ -3140,6 +3152,7 @@ impl Viewer {
             && matches!(charset, Charset::Utf16Le | Charset::Utf16Be)
         {
             self.mode = ViewMode::Text;
+            self.binary = false;
             self.top = 0;
             self.left = 0;
         }
@@ -3213,11 +3226,13 @@ impl Viewer {
 
     /// The text's lines, when they are all in memory: none for a file in
     /// hex, for a document with no text of its own (Office, a book, a
-    /// program), or for a window over a big file.
+    /// program), or for a window over a big file. Bytes that looked binary
+    /// have none either, whatever mode shows them (a SQLite file opens as a
+    /// table in V), until a UTF-16 pick with O makes them readable text.
     // Nothing outside the tests calls this yet; the J view (next tasks) will.
     #[allow(dead_code)]
     pub fn text_lines(&self) -> Option<&Lines> {
-        if self.mode == ViewMode::Hex || self.no_source() {
+        if self.binary || self.mode == ViewMode::Hex || self.no_source() {
             return None;
         }
         match &self.lines {
@@ -3228,6 +3243,7 @@ impl Viewer {
 
     /// Less than the whole file was read: the read limit, a decompression
     /// that stopped, the line budget, or only the start read for a table.
+    // Nothing outside the tests calls this yet; the J view (next tasks) will.
     #[allow(dead_code)]
     pub fn was_cut(&self) -> bool {
         self.cut || self.lines_cut || self.partial
@@ -5023,6 +5039,7 @@ mod tests {
         fallback: None,
         c_parsers: true,
         in_background: false,
+        tables: true,
         reader: reader::ReaderOptions::DEFAULT,
     };
 
@@ -6672,13 +6689,17 @@ mod tests {
         // Xylem's own bytes are taken as UTF-8, so this one looks binary.
         let mut v = Viewer::from_bytes(PathBuf::from("a"), bytes.len() as u64, bytes);
         assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.text_lines().is_none());
         for _ in 0..5 {
             v.cycle_charset(); // CP850, 1252, CP437, 1251, KOI8-R
             assert_eq!(v.mode, ViewMode::Hex);
+            assert!(v.text_lines().is_none());
         }
         v.cycle_charset(); // UTF-16LE
         assert_eq!(v.mode, ViewMode::Text);
         assert_eq!(v.visible_lines(1), ["hello there"]);
+        // Readable text now: a comparison takes its lines.
+        assert_eq!(v.text_lines().and_then(|l| l.get(0)), Some("hello there"));
     }
 
     #[test]

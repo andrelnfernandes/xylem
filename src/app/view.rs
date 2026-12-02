@@ -116,6 +116,7 @@ impl App {
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such window"))?;
         let mut load = self.view_load_options(pane);
         load.in_background = false;
+        load.tables = false;
         self.load_viewer_in(pane, path, size, load)
     }
 
