@@ -33,7 +33,7 @@
 
 ---
 
-### Tarefa 1: o diff de linhas
+### Task 1: o diff de linhas
 
 **Arquivos:**
 - Modificar: `Cargo.toml` (dependência), `src/main.rs` (`mod compare;`)
@@ -129,7 +129,7 @@ fn more_than_max_lines_is_cut_and_said() {
 
 - [ ] **Passo 5: commit** `Compare: the line diff, bounded`.
 
-### Tarefa 2: as palavras que mudaram dentro da linha
+### Task 2: as palavras que mudaram dentro da linha
 
 **Arquivos:** `src/compare.rs`
 
@@ -150,7 +150,6 @@ fn inline_marks_only_the_changed_word() {
 #[test]
 fn inline_respects_char_boundaries() {
     let i = inline("ação", "acão", far()).unwrap();
-    for r in i.left.iter().chain(&i.right) { let _ = &"ação"[..].get(r.clone()); }
     assert!(i.left.iter().all(|r| "ação".is_char_boundary(r.start) && "ação".is_char_boundary(r.end)));
 }
 
@@ -166,7 +165,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 4:** passa.
 - [ ] **Passo 5: commit** `Compare: the words that changed within a line`.
 
-### Tarefa 3: binários
+### Task 3: binários
 
 **Arquivos:** `src/compare.rs`
 
@@ -177,7 +176,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa, passa.
 - [ ] **Passo 5: commit** `Compare: binary files, the first byte that differs`.
 
-### Tarefa 4: ler um lado como o V leria
+### Task 4: ler um lado como o V leria
 
 **Arquivos:** `src/app/view.rs`, `src/viewer.rs`
 
@@ -195,7 +194,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa (refatorar `load_viewer_with` para receber a `&Pane`), passa.
 - [ ] **Passo 5: commit** `Compare: read each side as V would, from its own window`.
 
-### Tarefa 5: o estado da comparação e o cálculo em segundo plano
+### Task 5: o estado da comparação e o cálculo em segundo plano
 
 **Arquivos:**
 - Criar: `src/app/compare_cmd.rs` (registrar em `src/app/mod.rs`)
@@ -226,7 +225,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa, passa.
 - [ ] **Passo 5: commit** `Compare: the view's state and its background diff`.
 
-### Tarefa 6: a tela
+### Task 6: a tela
 
 **Arquivos:** `src/ui.rs` (`fn draw_compare`, chamada como `draw_viewer` é quando `app.compare` existe)
 
@@ -241,7 +240,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa, passa.
 - [ ] **Passo 5: commit** `Compare: two columns on screen`.
 
-### Tarefa 7: `J` e a escolha dos arquivos
+### Task 7: `J` e a escolha dos arquivos
 
 **Arquivos:** `src/input.rs` (`Command::Jfc`), `src/keymap.rs` (`J` em `Focus::Files`), `src/app/commands.rs`, `src/app/compare_cmd.rs`, `src/app/prompts.rs` (`PromptKind::CompareWith { left: (usize, PathBuf, u64) }`), `src/picker.rs` (modo arquivo), `src/help.rs` ou onde a ajuda de teclas lista os comandos.
 
@@ -255,7 +254,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa, passa.
 - [ ] **Passo 5: commit** `Compare: J and the choice of the two files`.
 
-### Tarefa 8: busca
+### Task 8: busca
 
 **Arquivos:** `src/app/compare_cmd.rs`, reuso do `PromptKind::ViewerSearch` ou um irmão `CompareSearch`
 
@@ -265,7 +264,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2–4:** falha, implementa, passa.
 - [ ] **Passo 5: commit** `Compare: search both sides`.
 
-### Tarefa 9: arquivos hostis e medidas
+### Task 9: arquivos hostis e medidas
 
 **Arquivos:** `src/compare.rs` (testes `#[ignore]` de medida e testes normais), `src/app/compare_cmd.rs`
 
@@ -278,7 +277,7 @@ fn a_huge_line_gets_no_inline_diff() {
 - [ ] **Passo 2:** rodar `cargo test --release compare_measure -- --ignored --nocapture` e anotar os números na seção "Segurança e limites" da spec; se `MAX_LINES` ou `DIFF_TIME` não se sustentarem, ajustar e registrar.
 - [ ] **Passo 3: commit** `Compare: hostile pairs and measures`.
 
-### Tarefa 10: documentação e validação final
+### Task 10: documentação e validação final
 
 **Arquivos:** `docs/manual/compare.md` ou página nova `docs/manual/jfc.md` (e o índice), `docs/manual/commands-keys.md` (`J`), `docs/manual/comparison.md` (JFC deixa de ser "until it is built in"; tabela de teclas), `docs/manual/releases.md` (seção da próxima versão "in development"), `README.md` ("For later" perde o JFC), `BACKLOG.md` (tirar o JFC de "From ZTreeWin, next" e do item "To evaluate"), `docs/plans/roadmap.md` (Parte 2, item 1 feito), `docs/plans/jfc.md` (Estado: implementado).
 
