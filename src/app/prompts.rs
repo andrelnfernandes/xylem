@@ -1170,6 +1170,9 @@ impl App {
                         | ConfirmKind::DeleteDir { .. }
                         | ConfirmKind::DeleteFolders { .. }
                 ) => {}
+            ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) if self.remote_send().is_some() => {
+                self.message = self.remote_send();
+            }
             ConfirmKind::Quit => self.should_quit = true,
             ConfirmKind::OpenHidden { sources } => self.open_sources(sources),
             ConfirmKind::QuitChangeDir(dir) => {

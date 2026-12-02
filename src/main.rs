@@ -547,6 +547,10 @@ fn start_external(
     keyboard: &mut Keyboard,
     mouse: &mut Mouse,
 ) {
+    // Starting a program over a framed editor would kill it: it waits.
+    if app.editor_pty.is_some() {
+        return;
+    }
     let Some(ext) = app.external.take() else {
         return;
     };

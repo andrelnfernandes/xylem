@@ -209,13 +209,17 @@ impl App {
     }
 
     pub fn after_external(&mut self, result: std::io::Result<std::process::ExitStatus>) {
+        let failed = match &result {
+            Ok(status) if !status.success() => Some(*status),
+            _ => None,
+        };
         self.message = match result {
             Ok(status) if status.success() => None,
             Ok(status) => Some(format!("Command finished with {status}")),
             Err(e) => Some(format!("Cannot run command: {e}")),
         };
         self.reload_after_edit();
-        self.after_remote_edit();
+        self.after_remote_editor(failed);
     }
 
     /// Rescans watched directories and reloads the open viewer (or diff) after

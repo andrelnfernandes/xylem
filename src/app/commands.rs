@@ -521,6 +521,11 @@ impl App {
             return;
         }
         match cmd {
+            // Quitting would stop the send midway, after the file was
+            // truncated on the server.
+            Command::Quit | Command::QuitChangeDir if self.remote_send().is_some() => {
+                self.message = self.remote_send();
+            }
             Command::Quit => match self.terminal_program() {
                 Some(prog) => {
                     let q = format!("The terminal is running {prog}. Quit Xylem anyway?");

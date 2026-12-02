@@ -80,6 +80,19 @@ impl App {
         matches!(self.remote_edit_job, Some(EditJob::Download { .. }))
     }
 
+    /// While a send goes on, why Xylem cannot quit yet.
+    pub(crate) fn remote_send(&self) -> Option<String> {
+        let Some(EditJob::Send { copy, .. }) = &self.remote_edit_job else {
+            return None;
+        };
+        let edit = self.remote_edits.iter().find(|e| &e.copy == copy)?;
+        Some(format!(
+            "Sending {} to {}; quit when it is saved",
+            edit.name,
+            edit.remote.address.destination()
+        ))
+    }
+
     /// Esc while downloading: the result is dropped when it comes.
     pub(crate) fn cancel_remote_download(&mut self) {
         if let Some(EditJob::Download { clicked, .. }) = self.remote_edit_job.take() {
@@ -91,6 +104,9 @@ impl App {
     pub(crate) fn poll_remote_edit(&mut self) {
         match &self.remote_edit_job {
             None => {}
+            // A framed editor is open: the new one waits for it to exit,
+            // since starting another would kill it.
+            Some(EditJob::Download { .. }) if self.editor_pty.is_some() => {}
             Some(EditJob::Download { rx, .. }) => {
                 let result = match rx.try_recv() {
                     Err(TryRecvError::Empty) => return,
@@ -210,6 +226,12 @@ impl App {
     /// Back from the editor: sends the copy, if there is something to send.
     /// Nothing happens unless the editor was opened by a remote edit.
     pub(crate) fn after_remote_edit(&mut self) {
+        self.after_remote_editor(None);
+    }
+
+    /// The same, knowing how the editor exited (`failed`: its status, when
+    /// it was not a success; a framed editor has none).
+    pub(crate) fn after_remote_editor(&mut self, failed: Option<std::process::ExitStatus>) {
         let Some(i) = self.editing_remote.take() else {
             return;
         };
@@ -244,6 +266,14 @@ impl App {
                  code --wait)"
                     .into(),
             );
+            return;
+        }
+        // An editor quitting with an error (Vim's :cq) means: do not save.
+        if let Some(status) = failed {
+            self.message = Some(format!(
+                "The editor exited with {status}; nothing sent. Your copy stays at {}",
+                copy.display()
+            ));
             return;
         }
         if data.is_empty() {
