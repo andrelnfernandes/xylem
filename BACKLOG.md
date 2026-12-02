@@ -122,7 +122,8 @@ as a link is what `cp -a` and `rsync -l` do).
   condition, by name, by contents (`contains`, read with no index) or through a
   `tantivy` index per branch, and the search box. Still open: stage 3, the result
   as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
-- **From ZTreeWin, next:** saving and loading the log (Zlist), so that the tree of a disk or a Drive opens at once.
+- **From ZTreeWin, next:** saving and loading the log (Zlist), so that the tree
+  of a disk or a Drive opens at once.
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a

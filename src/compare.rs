@@ -648,13 +648,14 @@ mod tests {
 
     #[test]
     fn worst_case_pair_finishes_within_the_deadline() {
-        // Enough lines to be approximate even on a fast machine in release
-        // (200,000 shuffled lines take ~0.8 s there, under the deadline),
-        // while debug, ~10 times slower, keeps 200,000 and its time bound.
+        // Release is fast enough to finish 100,000 shuffled lines exactly
+        // (0.78 s); 1,000,000 are measured approximate (3.03 s, see the
+        // spec). Debug is much slower and stops at the deadline already with
+        // 200,000, so it keeps that and its time bound.
         let n = if cfg!(debug_assertions) {
             200_000
         } else {
-            400_000
+            1_000_000
         };
         let (a, b) = (few_values_shuffled(n, 1), few_values_shuffled(n, 2));
         let t = Instant::now();

@@ -22,7 +22,7 @@ In the order of the menus. "Tree" and "Files" say where the key works.
 | `E` | Edit | | yes | Opens the file in your editor. [Edit](execute.md) |
 | `F` | Filespec | yes | yes | Sets which files the window shows, by name, date and size. [Filespec](filespec.md) |
 | `I` | Invert | yes | yes | Tags the untagged files and untags the tagged ones: of the directory in the tree, of the list in the file window. |
-| `J` | Jfc | | yes | Compares two files side by side: the two tagged ones, the file with the one of the same name in the other window, or with the one you type. |
+| `J` | Jfc | | yes | Compares two files side by side: the two tagged ones, the file with the one of the same name in the other window, or with the one you type. [JFC](jfc.md) |
 | `L` | Log | yes | | Opens another directory, or a remote machine, as the tree of this window. [Log](treespec.md) |
 | `M` | Makedir | yes | | Creates a subdirectory in the directory under the cursor. |
 | `M` | Move | | yes | Moves the file. [Copy and Move](copy-move.md) |

@@ -13,7 +13,9 @@ that starts with it, as for every other letter command.
 
 `J` picks the two files with the first of these rules that fits:
 
-1. **Two files tagged.** They are compared, the one with the older modification
+1. **Two files tagged.** With one, or more than two, tagged, `J` says "Tag two
+   files to compare them, or use J on one" and goes on with rules 2 and 3 for
+   the file under the cursor. With exactly two, they are compared, the one with the older modification
    date on the left. They may be in different directories (Branch, Showall).
 2. **Split screen** ([F8](split.md)). The file under the cursor is compared
    with the file of the same name in the other window's directory, the current
@@ -52,12 +54,13 @@ without alignment and the status says `Comparing…`.
 | `S` | swaps the sides |
 | `O` | tries the next text encoding on the side in focus |
 | `W` | wraps long lines (the columns stay aligned line by line) |
-| `F`, `B`, F3 | search forward or backward, in both sides, starting from the side in focus |
+| `F`, `B` | search forward or backward, in both sides, starting from the side in focus |
 | Space | next match, in the same direction as the last search |
 | `+`, `-` | next match, forward or backward |
 | Esc | stops a comparison that is still running; Esc again closes the view |
 
-The search works as in [the viewer](viewer.md#searching) and looks at both sides.
+The search works as in [the viewer](viewer.md#searching) and looks at both
+sides. Inside the search prompt, F3 flips the direction, as there.
 
 ## What the status says
 
@@ -76,6 +79,10 @@ The search works as in [the viewer](viewer.md#searching) and looks at both sides
 - **Binary files are identical (N bytes)** or **Binary files differ at byte N
   (sizes A and B)**: if either side opens as hex, the files are compared byte
   by byte, with no lines. Esc stops it (`Comparison stopped (at byte N)`).
+- **Comparison stopped**: Esc stopped a diff before it finished; Esc again
+  closes the view.
+- **Cannot compare: …**: a side could not be read (the reason follows).
+- **Not found**: the search found nothing.
 - **Nothing to search in a byte comparison**: `F` and `B` have nothing to look
   at there.
 - **Search stopped (took too long): Space continues**: a search that took
