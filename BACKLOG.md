@@ -190,9 +190,19 @@ as a link is what `cp -a` and `rsync -l` do).
 - **zoxide** (`Z`): the optional appendix of
   [docs/plans/fuzzy-find.md](docs/plans/fuzzy-find.md), whose stages are done
   (0.9.0).
-- **New formats** for the viewer, first `.deb` and `.rpm`
-  with their install scripts, then container images, the systemd journal, EVTX,
-  Arrow and Avro, pcap and Firebird: proposals for 0.9.0, nothing approved.
+- **New formats** for the viewer: `.deb`, `.rpm` and Arch packages, with their
+  install scripts, are done (branch `linux-packages`, not released yet; see
+  [docs/plans/viewer-linux-packages.md](docs/plans/viewer-linux-packages.md)).
+  What remains are container images, the systemd journal, EVTX, Arrow and
+  Avro, pcap and Firebird: proposals, nothing approved.
+- **More package formats** for the same report, proposals, nothing approved:
+  - **Alpine `.apk`** (Alpine, Docker images): gzip tar streams with
+    `.PKGINFO` and `.pre-install`/`.post-install` scripts, close to the Arch
+    package, so most of its reader would serve. The cheapest one left.
+  - **FreeBSD `.pkg`**: a tar (zstd, xz or gzip) with `+COMPACT_MANIFEST`
+    and `+MANIFEST`, JSON or UCL, holding the metadata, the file list with
+    modes and owners, and the install scripts. Needs a bounded parser for
+    the manifest.
 
 ## Xylem as a programming cockpit
 

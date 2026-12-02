@@ -196,6 +196,25 @@ Ein Zertifikat, eine Kette oder ein Bündel davon, ein Zertifikatsantrag (CSR), 
 
 Nichts wird geladen: Die Adressen einer CRL oder eines OCSP werden nur gezeigt. Bevor ein Parser einen Block sieht, werden seine Verschachtelung (höchstens 64 Ebenen) und seine Längen geprüft; eine Datei hat höchstens 1.000 Blöcke zu je 64 KiB. PKCS#12 (`.p12`, `.pfx`) und PGP-Schlüssel werden nicht gelesen.
 
+## Linux-Pakete
+
+Ein Debian-Paket (`.deb`, `.udeb`, `.ddeb`), ein RPM (`.rpm`) und ein Arch-Linux-Paket (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) öffnen sich als Bericht, mit **V** und im Autoview. Das Paket wird nur gelesen: Nichts wird installiert, entpackt oder ausgeführt.
+
+- die Zusammenfassung: Name, Version, Architektur, wer es gebaut hat, Größe, Beschreibung, Lizenz und Adresse;
+- **Warnings**, oder `Nothing flagged.`, die schweren zuerst: eine Datei mit setuid oder setgid oder die jeder beschreiben kann, ein Name, der mit `..` nach oben ausbricht oder kein UTF-8 ist, ein Link, der das Paket verlässt, eine Gerätedatei, eine Datei an einem Ort, der das Verhalten des Systems ändert (`/etc/sudoers.d`, `/etc/pam.d`, `/etc/ld.so.preload`, die Listen der Paketquellen), Trigger, ein Installationsskript oder eine Metadatendatei, die mehr als einmal vorkommt (es zählt die letzte Kopie, und sie wird gezeigt) oder ein Link ist, und eine Arch-`.INSTALL` außerhalb der Metadaten des Pakets (pacman führt sie aus). Jedes Installationsskript wird ebenfalls aufgeführt. `Nothing flagged.` sagt nur, dass diese Prüfungen nichts gefunden haben: Kein Paket wird als sicher bezeichnet; wurde nur ein Teil des Pakets gelesen, steht dort `Nothing flagged in what was read (see Reading).`;
+- **Scripts**: jedes Installationsskript (`postinst`, `%post`, ein `.INSTALL` von Arch...) als Text, bis zu 1 MiB je Skript. Es wird nie ausgeführt;
+- **Triggers** und **Relations** (hängt ab von, steht im Konflikt mit, stellt bereit...);
+- **Files**: eine Tabelle mit Mode, Owner, Size, Path und Link. `!` markiert eine auffällige Datei und `(config)` eine Konfigurationsdatei;
+- die **Signature** (nur RPM): was das Paket darüber sagt. Sie wird **angezeigt und nie geprüft**, und der Bericht sagt das;
+- das **Changelog**, wenn das Paket eines hat;
+- **Reading**: was gelesen wurde und was nicht.
+
+`H` zeigt die Bytes und kehrt zurück.
+
+**Was V liest.** Der Bericht erscheint sofort. Bei einem `.deb` und einem Arch-Paket werden die Modi und Besitzer der Dateien danach im Hintergrund aus dem Datenteil gelesen, bis zu 60 s und 2 GiB entpackt: Die Kopfzeile sagt, dass gelesen wird, **Esc** bricht ab, und der Bericht sagt, wo es aufgehört hat. Ein RPM hat alles im Header, es gibt also nichts abzuwarten. Der Autoview liest nur den Anfang des Pakets, sagt das und schlägt **V** vor.
+
+Im [Scan](views.md) listet die Kategorie **Packages** ein Paket mit irgendeinem Installationsskript oder einer schweren Warnung. Jeder Schritt des Lesens endet nach 10 s, ein komprimiertes Arch-Paket, das entpackt und dann aufgelistet wird, kann also doppelt so lange brauchen; **Esc** hält es an. Ein Paket in einem Archiv wird in denselben zwei Schritten aus dem Speicher gelesen. Ein Paket, dessen Lesen aufhört, bevor es etwas zeigt, kommt unter **Not analysed**.
+
 ## Logs
 
 Ein Log öffnet sich als Text, mit den Farben seiner Stufen, und die Fußzeile zeigt `Log`. Eine Datei ist ein Log nach ihrem Namen (`.log`, `.out`, `.err`, eine rotierte wie `app.log.1` oder `app.log.2.gz`, `syslog`, `messages`, `kern.log`) oder nach ihrem Inhalt: Die meisten ihrer ersten Zeilen beginnen mit Datum und Uhrzeit (`2026-11-16 10:00`, `[2026-11-16 ...` oder syslogs `Nov 16 10:00:00`).

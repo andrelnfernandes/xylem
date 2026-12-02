@@ -24,7 +24,7 @@ Chaque vue peut aussi avoir sa propre touche dans `[keys]`
 ## Scan
 
 Les rapports que la [visionneuse](viewer.md) fait des fichiers potentiellement
-hostiles (exécutables, documents Office, patchs), un fichier à la fois avec `V`,
+hostiles (exécutables, paquets, documents Office, patchs), un fichier à la fois avec `V`,
 appliqués à une liste entière : un ZIP téléchargé, un dépôt cloné, une clé USB.
 **Alt+V, S** (d'abord Branch, avec `B`, pour inclure les dossiers en dessous).
 
@@ -34,6 +34,7 @@ appliqués à une liste entière : un ZIP téléchargé, un dépôt cloné, une 
       3  setuid, setgid, writable by anyone
       2  Links that leave the folder, or point to nothing
       1  Executables: packed, without PIE or NX, writable and executable
+      1  Packages: install scripts, setuid, sensitive places
       1  Office: macros, remote template, embedded objects, hidden text
       0  Patches: dangerous paths, hidden characters, hidden changes
       0  Not analysed: over a limit, or the reader could not take it
@@ -46,6 +47,7 @@ appliqués à une liste entière : un ZIP téléchargé, un dépôt cloné, une 
 | setuid, setgid, modifiable par tous | Le mode de chaque fichier, et de chaque dossier : un dossier où tout le monde peut écrire ne compte que sans le sticky bit, que `/tmp` possède |
 | Liens qui sortent du dossier, ou ne mènent nulle part | Où pointe chaque lien, d'après son texte : le lien n'est jamais suivi pour lire ce qui s'y trouve |
 | Exécutables | ELF, PE et Mach-O, reconnus à leurs premiers octets et non au nom : pas de PIE, pas de NX ou DEP, pas d'ASLR, une pile exécutable, des sections compressées (UPX et autres) ou à la fois modifiables et exécutables, des données après la dernière section |
+| Paquets | `.deb`, `.rpm` et paquets Arch : tout script d'installation, fichiers setuid ou setgid, fichiers que tout le monde peut écrire, noms qui remontent avec `..`, liens qui sortent du paquet, fichiers à des endroits sensibles (`/etc/sudoers.d`, `/etc/pam.d`...), fichiers de périphérique, scripts répétés ou qui sont des liens ; 10 s par étape de la lecture |
 | Office | Word, PowerPoint et OpenDocument : macros, ce que le document va chercher à l'extérieur à son ouverture (un modèle distant), objets incorporés, texte masqué et diapositives masquées |
 | Patchs | `.patch` et `.diff` : fichiers qui sortent avec `..`, sont absolus, entrent dans `.git` ou deviennent exécutables ; noms avec des caractères cachés ; blocs dont les comptes ne correspondent pas ; lignes modifiées uniquement dans ce qui ne se voit pas |
 | Non analysés | Les fichiers que les lecteurs n'ont pas pu prendre, chacun avec la raison : au-delà d'une limite, un paquet abîmé, un lecteur en échec |

@@ -5,6 +5,17 @@ cambió para quien usaba la versión anterior y las teclas que cambiaron. Las no
 completas de cada versión se encuentran en
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (en desarrollo)
+
+**Novedades.**
+
+- Los paquetes de Linux (`.deb`, `.rpm` y `.pkg.tar.*` de Arch) se abren en el
+  visor como un informe: de qué avisan, sus scripts de instalación, los
+  archivos con modo y propietario, y lo que se leyó y lo que no. No se instala,
+  no se extrae ni se ejecuta nada. El Escaneo (Alt+V) tiene una categoría
+  nueva, Paquetes, para los que traen scripts de instalación o avisos fuertes.
+  [El visor](viewer.md#paquetes-de-linux)
+
 ## 0.9.0
 
 **Novedades.**

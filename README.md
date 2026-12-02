@@ -87,7 +87,8 @@ In more detail:
   date, and the Table opens the list in the table viewer.
 - **Looking inside:** a text and hex viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB and FB2
-  ebooks to read as a book, Norton Guides, a table mode with a SQL filter for
+  ebooks to read as a book, Norton Guides, Linux packages (`.deb`, `.rpm`,
+  Arch), a table mode with a SQL filter for
   spreadsheets, CSV, JSON Lines, DBF, SQLite and Parquet, and Ctrl+B to turn
   those records or lines into a script, JSON, SQL or anything else,
   Autoview next to the list, ZIP, 7z and TAR archives opened as directories,

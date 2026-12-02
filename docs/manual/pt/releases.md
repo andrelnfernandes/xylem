@@ -4,6 +4,17 @@ A versão mais recente primeiro. Cada seção lista o que há de novo, o que mud
 para quem usava a versão anterior e as teclas que mudaram. As notas completas
 de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (em desenvolvimento)
+
+**Novidades.**
+
+- Pacotes do Linux (`.deb`, `.rpm` e `.pkg.tar.*` do Arch) abrem no
+  visualizador como um relatório: do que eles avisam, seus scripts de
+  instalação, os arquivos com modo e dono, e o que foi e o que não foi lido.
+  Nada é instalado, extraído ou executado. A Varredura (Alt+V) tem uma
+  categoria nova, Packages, para os que têm scripts de instalação ou avisos
+  fortes. [O visualizador](viewer.md#pacotes-do-linux)
+
 ## 0.9.0
 
 **Novidades.**

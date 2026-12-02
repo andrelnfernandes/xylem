@@ -23,7 +23,7 @@ Cada vista puede tener también una tecla propia en `[keys]`
 ## Escaneo
 
 Los informes que el [visor](viewer.md) hace de archivos que pueden ser hostiles
-(ejecutables, documentos de Office, parches), de uno en uno con `V`, aplicados
+(ejecutables, paquetes, documentos de Office, parches), de uno en uno con `V`, aplicados
 a toda una lista: un ZIP que descargaste, un repositorio que clonaste, un
 pendrive. **Alt+V, S** (antes Branch, con `B`, para incluir las carpetas de
 debajo).
@@ -34,6 +34,7 @@ debajo).
       3  setuid, setgid, writable by anyone
       2  Links that leave the folder, or point to nothing
       1  Executables: packed, without PIE or NX, writable and executable
+      1  Packages: install scripts, setuid, sensitive places
       1  Office: macros, remote template, embedded objects, hidden text
       0  Patches: dangerous paths, hidden characters, hidden changes
       0  Not analysed: over a limit, or the reader could not take it
@@ -46,6 +47,7 @@ debajo).
 | setuid, setgid, escribible por cualquiera | El modo de cada archivo, y de cada carpeta: una carpeta en la que cualquiera puede escribir solo cuenta sin el sticky bit, que `/tmp` tiene |
 | Enlaces que salen de la carpeta, o no apuntan a nada | Adónde apunta cada enlace, por su texto: el enlace nunca se sigue para leer lo que hay allí |
 | Ejecutables | ELF, PE y Mach-O, reconocidos por sus primeros bytes y no por el nombre: sin PIE, sin NX o DEP, sin ASLR, una pila ejecutable, secciones empaquetadas (UPX y otros) o a la vez escribibles y ejecutables, datos después de la última sección |
+| Paquetes | `.deb`, `.rpm` y paquetes de Arch: cualquier script de instalación, archivos setuid o setgid, archivos en los que cualquiera puede escribir, nombres que salen hacia arriba con `..`, enlaces que salen del paquete, archivos en lugares sensibles (`/etc/sudoers.d`, `/etc/pam.d`...), archivos de dispositivo, scripts repetidos o que son enlaces; 10 s por etapa de la lectura |
 | Office | Word, PowerPoint y OpenDocument: macros, lo que el documento descarga de fuera al abrirse (una plantilla remota), objetos incrustados, texto oculto y diapositivas ocultas |
 | Parches | `.patch` y `.diff`: archivos que se salen con `..`, son absolutos, entran en `.git` o pasan a ser ejecutables; nombres con caracteres ocultos; hunks cuyos recuentos no cuadran; líneas cambiadas solo en lo que no se ve |
 | No analizados | Los archivos que los lectores no pudieron procesar, cada uno con el motivo: por encima de un límite, un paquete roto, un lector que falló |

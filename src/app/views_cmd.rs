@@ -272,7 +272,12 @@ impl App {
         // What is in memory first, then the disk's quick answers, then the
         // contents.
         tasks.append(&mut contents);
-        for cat in [Category::Executables, Category::Office, Category::Patches] {
+        for cat in [
+            Category::Executables,
+            Category::Packages,
+            Category::Office,
+            Category::Patches,
+        ] {
             let i = at(&mut found, cat);
             found[i].1.note = reads.clone();
         }
