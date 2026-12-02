@@ -34,6 +34,8 @@ pub enum Category {
     /// Executables packed, without PIE or NX, with writable and executable
     /// sections.
     Executables,
+    /// Linux packages with install scripts or strong warnings.
+    Packages,
     /// Office documents with macros, a remote template, embedded objects or
     /// hidden text.
     Office,
@@ -44,12 +46,13 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 8] = [
+    pub const ALL: [Category; 9] = [
         Category::HiddenChars,
         Category::Deceiving,
         Category::Permissions,
         Category::Links,
         Category::Executables,
+        Category::Packages,
         Category::Office,
         Category::Patches,
         Category::NotAnalysed,
@@ -64,6 +67,7 @@ impl Category {
             Category::Executables => {
                 "Executables: packed, without PIE or NX, writable and executable"
             }
+            Category::Packages => "Packages: install scripts, setuid, sensitive places",
             Category::Office => "Office: macros, remote template, embedded objects, hidden text",
             Category::Patches => "Patches: dangerous paths, hidden characters, hidden changes",
             Category::NotAnalysed => "Not analysed: over a limit, or the reader could not take it",
@@ -78,6 +82,7 @@ impl Category {
             Category::Permissions => "permissions",
             Category::Links => "links",
             Category::Executables => "executables",
+            Category::Packages => "packages",
             Category::Office => "Office documents",
             Category::Patches => "patches",
             Category::NotAnalysed => "not analysed",
@@ -311,6 +316,8 @@ pub struct Limits {
     pub patch: u64,
     /// Office documents: the viewer's limits.
     pub office: crate::viewer::office::Limits,
+    /// How long one package may take to read (both phases).
+    pub package_time: std::time::Duration,
 }
 
 impl Limits {
@@ -326,6 +333,7 @@ impl Limits {
                 time: std::time::Duration::from_secs(3),
                 budget: 16 << 20,
             },
+            package_time: std::time::Duration::from_secs(10),
         }
     }
 }
@@ -349,7 +357,7 @@ impl Job {
         let total = tasks.len();
         let (stop2, done2, finished2) = (stop.clone(), done.clone(), finished.clone());
         std::thread::spawn(move || {
-            let mut reader = Reading::new(source, limits);
+            let mut reader = Reading::new(source, limits, stop2.clone());
             for task in tasks {
                 if stop2.load(Ordering::Relaxed) {
                     break;
@@ -444,27 +452,49 @@ fn run(task: &Task, root: &Path, reading: &mut Reading) -> Option<(Category, Hit
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Binary,
+    Package,
     Office(crate::viewer::office::Kind),
     Patch,
 }
 
-/// The first bytes that tell a binary.
-const SNIFF: u64 = 64;
+/// The first bytes that tell a binary or a package (an `ar` member header and
+/// an RPM lead fit in them).
+const SNIFF: u64 = 512;
+
+/// An Arch package by its name: `.pkg.tar`, optionally compressed.
+fn is_arch_name(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+        return false;
+    };
+    let name = name.to_ascii_lowercase();
+    [
+        ".pkg.tar",
+        ".pkg.tar.zst",
+        ".pkg.tar.xz",
+        ".pkg.tar.gz",
+        ".pkg.tar.bz2",
+    ]
+    .iter()
+    .any(|ext| name.ends_with(ext))
+}
 
 /// The readers' side of the thread: the archive, opened once, and how many
 /// files were read so far.
 struct Reading {
     source: Source,
     limits: Limits,
+    /// The Job's stop flag: Esc ends a long reading too.
+    stop: Arc<AtomicBool>,
     archive: Option<std::io::Result<crate::archive::Reader>>,
     read: usize,
 }
 
 impl Reading {
-    fn new(source: Source, limits: Limits) -> Self {
+    fn new(source: Source, limits: Limits, stop: Arc<AtomicBool>) -> Self {
         Reading {
             source,
             limits,
+            stop,
             archive: None,
             read: 0,
         }
@@ -507,7 +537,13 @@ impl Reading {
         if crate::viewer::patch::is_patch_name(path) {
             return Some(Kind::Patch);
         }
+        if is_arch_name(path) {
+            return Some(Kind::Package);
+        }
         let head = self.bytes(path, SNIFF).ok()?;
+        if crate::viewer::linux_pkg::detect(&head).is_some() {
+            return Some(Kind::Package);
+        }
         crate::viewer::binaries::is_binary(&head).then_some(Kind::Binary)
     }
 
@@ -533,6 +569,23 @@ impl Reading {
                     crate::viewer::binaries::warnings_file(path, self.limits.binary)
                 };
                 (Category::Executables, result)
+            }
+            Kind::Package => {
+                let (limit, time) = (self.limits.member, self.limits.package_time);
+                let stop = self.stop.clone();
+                let result = if archive {
+                    self.bytes(path, limit)
+                        .map_err(|e| format!("cannot be read: {e}"))
+                        .and_then(|data| {
+                            crate::viewer::linux_pkg::scan_bytes(&data, limit, time, &stop)
+                        })
+                } else {
+                    crate::viewer::linux_pkg::scan_file(path, limit, time, &stop)
+                };
+                (
+                    Category::Packages,
+                    result.map(|line| line.into_iter().collect()),
+                )
             }
             Kind::Office(kind) => {
                 let limits = self.limits.office;
@@ -751,5 +804,173 @@ mod tests {
         assert_eq!(found[0].1.path, open);
         assert_eq!(found[1].0, Category::Links);
         assert_eq!(job.done(), 3);
+    }
+
+    use crate::viewer::linux_pkg::decode::Codec;
+    use crate::viewer::linux_pkg::testpkg::{self, Item};
+
+    const CONTROL: &[u8] = b"Package: demo\nVersion: 1.0\nArchitecture: all\n";
+
+    fn item(path: &'static str, mode: u32) -> Item {
+        Item {
+            path,
+            mode,
+            user: "root",
+            link: None,
+            body: b"x",
+        }
+    }
+
+    fn look_at(
+        name: &str,
+        bytes: &[u8],
+        package_time: std::time::Duration,
+    ) -> Option<(Category, String)> {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let mut limits = Limits::new(10);
+        limits.package_time = package_time;
+        Reading::new(Source::Disk, limits, Arc::default()).look(&path)
+    }
+
+    const TEN: std::time::Duration = std::time::Duration::from_secs(10);
+
+    #[test]
+    fn a_package_with_a_script_is_in_packages() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL), ("postinst", b"#!/bin/sh\nexit 0\n")],
+            &[item("./usr/bin/demo", 0o104755)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        let (cat, why) = look_at("demo.deb", &deb, TEN).unwrap();
+        assert_eq!(cat, Category::Packages);
+        assert!(why.contains("postinst") && why.contains("setuid"), "{why}");
+        // An Arch package, by its name.
+        let arch = testpkg::arch(
+            "pkgname = demo\npkgver = 1-1\n",
+            Some("post_install() { :; }\n"),
+            None,
+            &[item("usr/bin/demo", 0o100755)],
+        );
+        let packed = testpkg::compress(&arch, Codec::Gzip);
+        let (cat, why) = look_at("demo-1-1-any.pkg.tar.gz", &packed, TEN).unwrap();
+        assert_eq!(cat, Category::Packages);
+        assert!(why.contains(".INSTALL"), "{why}");
+    }
+
+    #[test]
+    fn a_package_with_only_systemd_files_is_not() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./lib/systemd/system/demo.service", 0o100644)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        assert_eq!(look_at("demo.deb", &deb, TEN), None);
+    }
+
+    #[test]
+    fn a_package_too_slow_is_not_analysed() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        let (cat, why) = look_at("demo.deb", &deb, std::time::Duration::ZERO).unwrap();
+        assert_eq!(cat, Category::NotAnalysed);
+        assert!(why.contains("took more than"), "{why}");
+    }
+
+    #[test]
+    fn a_tar_with_an_arch_name_that_is_no_package_is_nothing() {
+        let tar = testpkg::tar(&[item("readme", 0o100644)]);
+        assert_eq!(look_at("x.pkg.tar", &tar, TEN), None);
+    }
+
+    #[test]
+    fn inside_an_archive_the_data_part_is_read_too() {
+        // Only a setuid file in the data part: nothing in the control part.
+        let no = AtomicBool::new(false);
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o104755)],
+            Codec::Gzip,
+            Codec::Xz,
+        );
+        let line = crate::viewer::linux_pkg::scan_bytes(&deb, 64 << 20, TEN, &no).unwrap();
+        assert_eq!(line.as_deref(), Some("setuid: /usr/bin/demo"));
+        // An Arch package as stored, compressed, without .MTREE.
+        let arch = testpkg::arch(
+            "pkgname = demo\n",
+            None,
+            None,
+            &[item("usr/bin/demo", 0o104755)],
+        );
+        let packed = testpkg::compress(&arch, Codec::Bzip2);
+        let line = crate::viewer::linux_pkg::scan_bytes(&packed, 64 << 20, TEN, &no).unwrap();
+        assert_eq!(line.as_deref(), Some("setuid: /usr/bin/demo"));
+        // A member cut by the extraction limit: not analysed, not clean.
+        let clean = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::None,
+        );
+        let cut = &clean[..clean.len() - 600];
+        let why = crate::viewer::linux_pkg::scan_bytes(cut, cut.len() as u64, TEN, &no);
+        assert!(
+            why.as_ref()
+                .is_err_and(|w| w.starts_with("the data part could not be read")),
+            "{why:?}"
+        );
+    }
+
+    #[test]
+    fn the_scans_stop_flag_stops_a_package() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL)],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("demo.deb");
+        std::fs::write(&path, &deb).unwrap();
+        let stop = Arc::new(AtomicBool::new(true));
+        let found = Reading::new(Source::Disk, Limits::new(10), stop).look(&path);
+        assert_eq!(
+            found,
+            Some((Category::NotAnalysed, "stopped (Esc)".to_string()))
+        );
+    }
+
+    #[test]
+    fn arch_packages_by_their_names() {
+        for name in [
+            "a.pkg.tar",
+            "a.pkg.tar.zst",
+            "a.pkg.tar.xz",
+            "a.pkg.tar.gz",
+            "A.PKG.TAR.BZ2",
+        ] {
+            assert!(is_arch_name(Path::new(name)), "{name}");
+        }
+        assert!(!is_arch_name(Path::new("a.tar.gz")));
+    }
+
+    #[test]
+    fn inside_an_archive_a_package_is_read_from_memory() {
+        let deb = testpkg::deb(
+            &[("control", CONTROL), ("preinst", b"#!/bin/sh\n")],
+            &[item("./usr/bin/demo", 0o100755)],
+            Codec::Gzip,
+            Codec::Gzip,
+        );
+        let no = AtomicBool::new(false);
+        let line = crate::viewer::linux_pkg::scan_bytes(&deb, 64 << 20, TEN, &no).unwrap();
+        assert!(line.unwrap().contains("preinst"));
     }
 }

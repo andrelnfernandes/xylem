@@ -16,6 +16,11 @@ of each version are on
   the search keys work as in the viewer. Binary files are compared byte by
   byte. Everything is bounded: the size the viewer reads, 3 seconds for the
   diff, 1,000,000 lines per side. [JFC](jfc.md)
+- Linux packages (`.deb`, `.rpm` and Arch `.pkg.tar.*`) open in the viewer as
+  a report: what they warn about, their install scripts, the files with mode
+  and owner, and what was and was not read. Nothing is installed, extracted or
+  run. The Scan (Alt+V) has a new category, Packages, for those with install
+  scripts or strong warnings. [The viewer](viewer.md#linux-packages)
 
 ## 0.10.0 (in development)
 
