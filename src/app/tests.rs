@@ -6503,6 +6503,7 @@ fn quitting_with_two_unsent_copies_says_two() {
     let a = keep_a_copy(&mut app, "b.txt");
     let b = keep_a_copy(&mut app, "a.rs");
     assert_eq!(app.unsent_copies(), 2);
+    app.options.confirm_quit = true;
     app.apply(Command::Quit);
     assert_eq!(
         app.confirm.as_ref().unwrap().question,
@@ -6539,12 +6540,27 @@ fn copy_folders_never_collide() {
     let a = keep_a_copy(&mut one, "b.txt");
     let b = keep_a_copy(&mut two, "b.txt");
     assert_ne!(a.parent(), b.parent());
-    // The folder of a copy deleted is not handed out again.
+    // A fresh App must not take the number of a folder already deleted.
     remove_copy(&a);
-    let c = keep_a_copy(&mut one, "b.txt");
+    let Some((_t3, mut three)) = remote_sample() else {
+        return;
+    };
+    let c = keep_a_copy(&mut three, "b.txt");
     assert_ne!(a.parent(), c.parent());
     remove_copy(&b);
     remove_copy(&c);
+}
+
+#[test]
+fn the_quit_question_names_the_running_program_too() {
+    assert_eq!(
+        remote_edit::quit_unsent_question(1, Some("vim".into())),
+        "1 edited copy was not sent to the remote machine and will be lost, and the terminal is running vim. Quit anyway?"
+    );
+    assert_eq!(
+        remote_edit::quit_unsent_question(2, None),
+        "2 edited copies were not sent to the remote machine and will be lost. Quit anyway?"
+    );
 }
 
 #[cfg(unix)]

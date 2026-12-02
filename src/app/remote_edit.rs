@@ -20,6 +20,21 @@ const CHANGED_OPTIONS: &[&str] = &["Overwrite", "Do not send"];
 /// E on a file whose copy was not sent.
 const UNSENT_OPTIONS: &[&str] = &["Send it", "Download again", "Cancel"];
 
+/// The one question of Quit: the copies lost, and a program the terminal
+/// is running, if any.
+pub(super) fn quit_unsent_question(n: usize, running: Option<String>) -> String {
+    let mut q = if n == 1 {
+        "1 edited copy was not sent to the remote machine and will be lost".to_string()
+    } else {
+        format!("{n} edited copies were not sent to the remote machine and will be lost")
+    };
+    if let Some(prog) = running {
+        q.push_str(&format!(", and the terminal is running {prog}"));
+    }
+    q.push_str(". Quit anyway?");
+    q
+}
+
 /// A file of a remote machine being edited, until its copy is sent (or
 /// there is nothing to send).
 pub(crate) struct RemoteEdit {
@@ -227,15 +242,7 @@ impl App {
 
     /// Asks before quitting with copies not sent.
     pub(crate) fn ask_quit_unsent(&mut self, change_dir: Option<PathBuf>) {
-        let n = self.unsent_copies();
-        let q = if n == 1 {
-            "1 edited copy was not sent to the remote machine and will be lost. Quit anyway?"
-                .to_string()
-        } else {
-            format!(
-                "{n} edited copies were not sent to the remote machine and will be lost. Quit anyway?"
-            )
-        };
+        let q = quit_unsent_question(self.unsent_copies(), self.terminal_program());
         self.ask(ConfirmKind::QuitUnsent { change_dir }, q);
     }
 
