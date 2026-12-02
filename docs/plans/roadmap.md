@@ -79,7 +79,7 @@ Decisões já tomadas:
 
 Depois da Parte 1, nesta ordem:
 
-1. **JFC:** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute.
+1. **JFC (feito, branch `jfc`, 2026-12-02; PR pendente):** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute. [jfc.md](jfc.md)
 2. **Salvar e recarregar o log (Zlist):** a árvore de um disco ou Drive abre na hora e é
    atualizada depois. O arquivo salvo também é lido como hostil.
 

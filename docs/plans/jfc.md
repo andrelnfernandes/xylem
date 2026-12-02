@@ -1,6 +1,6 @@
 # JFC: comparar o conteúdo de dois arquivos, lado a lado
 
-Estado: desenho, à espera da aprovação do autor (2026-12-01). Branch `jfc`.
+Estado: implementado na branch `jfc` (2026-12-02), PR pendente.
 
 ## Objetivo
 
@@ -95,14 +95,14 @@ Os dois arquivos são hostis.
   arquivo maior é comparado só no começo lido, e a tela diz isso no cabeçalho e
   nunca diz "iguais". O texto em janelas (arquivo > 16 MiB lido conforme a tela
   anda) **não** vale aqui: o diff precisa das linhas todas.
-- **Tempo:** o `similar` recebe um prazo (proposta: 3 s). Passado o prazo ele
+- **Tempo:** o `similar` recebe um prazo (3 s). Passado o prazo ele
   devolve um diff correto mas menos enxuto (trechos maiores); a tela diz
   "comparação aproximada". O cálculo roda fora da tela (thread, como a segunda
   fase dos pacotes), com Esc para parar.
-- **Tamanho:** no máximo 1.000.000 de linhas por lado (proposta); acima disso,
+- **Tamanho:** no máximo 1.000.000 de linhas por lado; acima disso,
   compara o começo e diz.
 - **Linhas longas:** a comparação por palavras dentro da linha só para linhas de
-  até 10.000 caracteres (proposta); acima disso, a linha inteira é marcada como
+  até 10.000 caracteres; acima disso, a linha inteira é marcada como
   alterada.
 - **O que não se vê:** caracteres de controle e de direção aparecem como o
   visualizador já mostra (`·`), espaço no fim de uma linha alterada fica visível,
@@ -123,8 +123,14 @@ Os dois arquivos são hostis.
   O prazo de 3 s se sustenta: o pior caso para em 3,03 s (em debug, 200.000
   linhas param em ~3,1 s) e o resultado aproximado é correto. 1.000.000 de
   linhas também: arquivos reais (iguais ou com mudanças esparsas) ficam bem
-  abaixo de 1 s e de 200 MiB além das linhas. Uma linha de 10 MiB nos dois
-  lados compara em milissegundos, sem diff por palavras. Números mantidos.
+  abaixo de 1 s e de 200 MiB além das linhas. O prazo de 3 s limita a parte
+  quadrática do diff; o trabalho linear sobre linhas muito longas (hash,
+  prefixo e sufixo comuns, decodificação) soma-se a ele e não é contado.
+  A memória do próprio diff cresce com o número de linhas (limitado por
+  `MAX_LINES`; ~170 MiB no máximo nos formatos medidos), enquanto as linhas em
+  si ocupam até `viewer_max_size` por lado, mais uma cópia transitória dos
+  bytes enquanto o texto é dividido em linhas. Uma linha de 10 MiB nos dois
+  lados compara em milissegundos, sem diff por palavras.
 
 ## Decisões minhas
 
@@ -132,8 +138,8 @@ Os dois arquivos são hostis.
   `text` e `inline`, sem dependências próprias). Alternativa seria o `imara-diff`, mais rápido, mas sem prazo de
   tempo embutido nem diff por palavras.
 - O lado esquerdo é o mais antigo, com dois marcados; o atual, nos outros casos.
-- Prazo de 3 s, 1.000.000 de linhas, 10.000 caracteres: números iniciais, a
-  medir no plano.
+- Prazo de 3 s, 1.000.000 de linhas, 10.000 caracteres: medidos na Task 9
+  (seção "Medidas").
 - Sem opção de ignorar espaços nesta primeira versão; a tela só avisa quando a
   diferença é só de espaços ou de fim de linha.
 - Manual só em inglês durante o desenvolvimento (regra do projeto), com a

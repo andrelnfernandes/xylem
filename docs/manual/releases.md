@@ -5,6 +5,18 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0 (in development)
+
+**New.**
+
+- `J` compares the contents of two files side by side, with what changed
+  highlighted inside each line: the two tagged files, the file and the one of
+  the same name in the other window, or the one you type (F2 opens a picker).
+  `}` and `{` go from one difference to the next, and `S`, `Tab`, `O`, `W` and
+  the search keys work as in the viewer. Binary files are compared byte by
+  byte. Everything is bounded: the size the viewer reads, 3 seconds for the
+  diff, 1,000,000 lines per side. [JFC](jfc.md)
+
 ## 0.10.0 (in development)
 
 **New.**

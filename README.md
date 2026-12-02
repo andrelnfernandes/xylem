@@ -347,8 +347,7 @@ Found a problem? Please report it privately [via GitHub Security Advisories](htt
 
 - **Remote machines (SSH):** Edit and Open (through a temporary copy that goes
   back when saved), eXecute and Git over ssh, and periodic refresh.
-- **Files:** comparing the contents of two files (JFC), and saving the
-  log to open a disk's tree at once next time.
+- **Files:** saving the log to open a disk's tree at once next time.
 - **Hardening:** the leftovers of the security pass, listed in
   [BACKLOG.md](BACKLOG.md).
 
