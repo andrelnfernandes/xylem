@@ -1,5 +1,6 @@
 //! F2 in prompts that ask for a folder (Copy, Move, Log, and the folder of
-//! Ctrl+B and F5): picks it in a tree, as in ZTreeWin.
+//! Ctrl+B and F5): picks it in a tree, as in ZTreeWin. In the prompt of J,
+//! it picks a file: Enter on a folder goes to its files.
 //!
 //! Each window's tree is opened again, with its own cursor: browsing here
 //! never moves the windows behind it.
@@ -16,6 +17,8 @@ pub struct Picker {
     /// One tree per window (Tab switches, with the screen split).
     pub panes: Vec<Pane>,
     pub active: usize,
+    /// Picks a file (J), not a folder.
+    pub files: bool,
 }
 
 /// What a key did in the picker.
@@ -42,7 +45,20 @@ impl Picker {
                 pane
             })
             .collect();
-        Picker { panes, active }
+        Picker {
+            panes,
+            active,
+            files: false,
+        }
+    }
+
+    /// The same, picking a file: Enter on a folder goes to its files, and
+    /// Enter on a file chooses it.
+    pub fn for_file(windows: &[(PathBuf, PathBuf, bool)], active: usize, start: &Path) -> Self {
+        Picker {
+            files: true,
+            ..Picker::new(windows, active, start)
+        }
     }
 
     /// Puts on screen what its windows read in the background.
@@ -65,9 +81,33 @@ impl Picker {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent, keymap: &Keymap) -> Outcome {
+        // Picking a file, the cursor may be on the files of a folder.
+        let focus = if self.files {
+            self.pane().focus
+        } else {
+            Focus::Tree
+        };
         match key.code {
+            KeyCode::Esc if focus == Focus::Files => {
+                self.pane_mut().focus = Focus::Tree;
+                return Outcome::Stay;
+            }
             KeyCode::Esc | KeyCode::F(2) => return Outcome::Cancel,
-            KeyCode::Enter => return Outcome::Chosen(self.pane().current_path()),
+            KeyCode::Enter => {
+                let files = self.files;
+                let pane = self.pane_mut();
+                return match (focus, pane.selected_file()) {
+                    (Focus::Tree, _) if files => {
+                        // Logged, if it was not: its files are read.
+                        pane.apply_tree(Command::Expand);
+                        pane.focus = Focus::Files;
+                        Outcome::Stay
+                    }
+                    (Focus::Tree, _) => Outcome::Chosen(pane.current_path()),
+                    (Focus::Files, Some(f)) => Outcome::Chosen(pane.file_path(f)),
+                    (Focus::Files, None) => Outcome::Stay,
+                };
+            }
             KeyCode::Tab | KeyCode::BackTab if self.panes.len() > 1 => {
                 self.active = (self.active + 1) % self.panes.len();
                 return Outcome::Stay;
@@ -83,25 +123,37 @@ impl Picker {
             }
             _ => {}
         }
-        // The tree's own movement keys, as configured.
-        if let Some(
-            cmd @ (Command::Up
-            | Command::Down
-            | Command::PageUp
-            | Command::PageDown
-            | Command::Home
-            | Command::End
-            | Command::Expand
-            | Command::Collapse
-            | Command::Release),
-        ) = keymap.lookup(key, Focus::Tree)
-        {
-            // Nothing to release in the picker: `-` only collapses.
-            let cmd = match cmd {
-                Command::Release => Command::Collapse,
-                cmd => cmd,
-            };
-            self.pane_mut().apply_tree(cmd);
+        // The tree's or the file list's own movement keys, as configured.
+        match keymap.lookup(key, focus) {
+            Some(
+                cmd @ (Command::Up
+                | Command::Down
+                | Command::PageUp
+                | Command::PageDown
+                | Command::Home
+                | Command::End
+                | Command::Left
+                | Command::Right),
+            ) if focus == Focus::Files => self.pane_mut().apply_files(cmd),
+            Some(
+                cmd @ (Command::Up
+                | Command::Down
+                | Command::PageUp
+                | Command::PageDown
+                | Command::Home
+                | Command::End
+                | Command::Expand
+                | Command::Collapse
+                | Command::Release),
+            ) if focus == Focus::Tree => {
+                // Nothing to release in the picker: `-` only collapses.
+                let cmd = match cmd {
+                    Command::Release => Command::Collapse,
+                    cmd => cmd,
+                };
+                self.pane_mut().apply_tree(cmd);
+            }
+            _ => {}
         }
         Outcome::Stay
     }
@@ -166,5 +218,26 @@ mod tests {
         );
         p.handle_key(key(KeyCode::Tab), &km);
         assert_eq!(p.pane().current_path(), one);
+    }
+
+    #[test]
+    fn picking_a_file_esc_goes_back_to_the_folders() {
+        let tmp = crate::testing::tempdir();
+        let root = tmp.path().to_path_buf();
+        fs::create_dir_all(root.join("empty")).unwrap();
+        fs::write(root.join("f.txt"), "f").unwrap();
+        let km = Keymap::default();
+        let mut p = Picker::for_file(&[(root.clone(), root.clone(), true)], 0, &root);
+        p.handle_key(key(KeyCode::Enter), &km);
+        assert_eq!(p.pane().focus, Focus::Files);
+        p.handle_key(key(KeyCode::Esc), &km);
+        assert_eq!(p.pane().focus, Focus::Tree);
+        // A folder without files: Enter there chooses nothing.
+        p.handle_key(key(KeyCode::Down), &km);
+        assert_eq!(p.pane().current_path(), root.join("empty"));
+        p.handle_key(key(KeyCode::Enter), &km);
+        assert_eq!(p.handle_key(key(KeyCode::Enter), &km), Outcome::Stay);
+        p.handle_key(key(KeyCode::Esc), &km);
+        assert_eq!(p.handle_key(key(KeyCode::Esc), &km), Outcome::Cancel);
     }
 }

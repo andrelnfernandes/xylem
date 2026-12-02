@@ -20,5 +20,7 @@ of 2 seconds); `compare_ignore_1h` also ignores differences of exactly one hour
 (daylight saving time). Both are on page 4 of the
 [configuration](configuration.md).
 
+To compare the contents of two files, not folders, see [JFC](jfc.md) (`J`).
+
 To synchronize: `C` `B` `A` and then Alt+C ([copy with paths](copy-move.md)),
 which already suggests the other window as the destination.

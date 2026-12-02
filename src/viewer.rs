@@ -56,7 +56,7 @@ use text_window::{FilterState, Text, TextSearch, TextWindow};
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const HEX_WIDTH: usize = 16;
 const TAB_WIDTH: usize = 8;
-const PAN_STEP: usize = 8;
+pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
 /// The most of a book read to know it by its bytes, when it does not say
@@ -136,6 +136,13 @@ pub struct LoadOptions {
     pub c_parsers: bool,
     /// A table is read in another thread, with the screen free and Esc stopping it.
     pub in_background: bool,
+    /// A tabular file opens as a table. Off for a side of a comparison,
+    /// which only wants the text or the bytes.
+    pub tables: bool,
+    /// A log read whole loses its ANSI sequences (see `log_colors`). Off for
+    /// a side of a comparison: taking them out can take lines with them, and
+    /// the diff compares the lines as the file has them.
+    pub strip_ansi: bool,
     /// The reader of books: its layout, and what it keeps (see `reading`).
     pub reader: reader::ReaderOptions,
 }
@@ -153,6 +160,8 @@ impl LoadOptions {
             fallback: None,
             c_parsers: true,
             in_background: false,
+            tables: true,
+            strip_ansi: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -169,6 +178,8 @@ impl LoadOptions {
             fallback: None,
             c_parsers: false,
             in_background: false,
+            tables: true,
+            strip_ansi: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -353,6 +364,9 @@ pub struct Viewer {
     pub compression: Option<(Compression, u64)>,
     /// Not all of the file (or of its decompressed contents) is shown.
     cut: bool,
+    /// The bytes read looked binary, so they opened in hex. Only a UTF-16
+    /// pick with O that makes them readable text turns it off.
+    binary: bool,
     /// The line budget stopped `lines` before the end of the text.
     lines_cut: bool,
     /// What went wrong decompressing, for the header: the note says it
@@ -690,7 +704,7 @@ impl Viewer {
         }
         let mut ansi = None;
         let decoded = charset::decode(&self.data, self.charset);
-        if log::has_escapes(&decoded) {
+        if self.load.strip_ansi && log::has_escapes(&decoded) {
             let stripped = log::strip_ansi(&decoded);
             let text = text_lines(&stripped.text, line_budget(self.load.limits.output));
             self.lines = text.lines.into();
@@ -1138,6 +1152,7 @@ impl Viewer {
         self.colors_on = new.colors_on;
         self.compression = new.compression;
         self.cut = new.cut;
+        self.binary = new.binary;
         self.lines_cut = new.lines_cut;
         self.problem = new.problem;
         self.md = new.md;
@@ -1176,7 +1191,8 @@ impl Viewer {
     /// here (the same path could even be another file on this machine).
     fn load_table(&mut self) {
         let path = self.path.clone();
-        if !tabular_loader::is_tabular_candidate(&path)
+        if !self.load.tables
+            || !tabular_loader::is_tabular_candidate(&path)
             || self.compression.is_some()
             || self.problem.is_some()
         {
@@ -1616,7 +1632,15 @@ impl Viewer {
             .flatten();
         let limit = load.limits.output;
         let charset = declared.unwrap_or(found.charset);
-        let mut v = Self::build(path.clone(), size, data, charset, found.binary, limit);
+        let mut v = Self::build(
+            path.clone(),
+            size,
+            data,
+            charset,
+            found.binary,
+            limit,
+            load.strip_ansi,
+        );
         let shown_name = name.as_deref().unwrap_or(&path);
         v.notebook = jupyter::is_notebook(shown_name);
         v.office = (!failed).then(|| office::kind(shown_name)).flatten();
@@ -3240,7 +3264,15 @@ impl Viewer {
 
     pub fn from_bytes(path: PathBuf, size: u64, data: Vec<u8>) -> Self {
         let binary = looks_binary(&data);
-        Self::build(path, size, data, Charset::Utf8, binary, MAX_BYTES as usize)
+        Self::build(
+            path,
+            size,
+            data,
+            Charset::Utf8,
+            binary,
+            MAX_BYTES as usize,
+            true,
+        )
     }
 
     /// Text with ANSI colors (git's graph), shown in those colors and
@@ -3256,7 +3288,9 @@ impl Viewer {
     }
 
     /// `data` shown as `charset` text, or as hex when it is `binary`.
-    /// `limit` is the read limit, which sets the lines' memory budget.
+    /// `limit` is the read limit, which sets the lines' memory budget;
+    /// `strip_ansi` is `LoadOptions::strip_ansi`, needed before the colors
+    /// are chosen.
     fn build(
         path: PathBuf,
         size: u64,
@@ -3264,6 +3298,7 @@ impl Viewer {
         charset: Charset,
         binary: bool,
         limit: usize,
+        strip_ansi: bool,
     ) -> Self {
         let mode = if binary {
             ViewMode::Hex
@@ -3302,11 +3337,15 @@ impl Viewer {
             wrap: false,
             line_numbers: false,
             sub_top: 0,
-            load: LoadOptions::view(limit as u64),
+            load: LoadOptions {
+                strip_ansi,
+                ..LoadOptions::view(limit as u64)
+            },
             charset,
             charset_manual: false,
             compression: None,
             cut: size > data_len,
+            binary,
             lines_cut: text.cut,
             problem: None,
             table: None,
@@ -3379,6 +3418,7 @@ impl Viewer {
                 && matches!(charset, Charset::Utf16Le | Charset::Utf16Be)
             {
                 self.mode = ViewMode::Text;
+                self.binary = false;
                 self.top = 0;
                 self.left = 0;
             }
@@ -3402,6 +3442,7 @@ impl Viewer {
             && matches!(charset, Charset::Utf16Le | Charset::Utf16Be)
         {
             self.mode = ViewMode::Text;
+            self.binary = false;
             self.top = 0;
             self.left = 0;
         }
@@ -3453,6 +3494,12 @@ impl Viewer {
         }
     }
 
+    /// Where the bidi controls of `text_lines` were swapped for `·`:
+    /// (line, character column), in order.
+    pub fn bidi_marks(&self) -> &[(usize, usize)] {
+        &self.bidi
+    }
+
     /// The file has a rendered mode.
     pub fn can_render(&self) -> bool {
         self.md.is_some() || self.tree.is_some()
@@ -3471,6 +3518,35 @@ impl Viewer {
     /// Not all of the file is shown: its bytes, or its text's lines.
     pub fn truncated(&self) -> bool {
         self.cut || self.lines_cut
+    }
+
+    /// The text's lines, when they are all in memory: none for a file in
+    /// hex, for a document with no text of its own (Office, a book, a
+    /// program), or for a window over a big file. Bytes that looked binary
+    /// have none either, whatever mode shows them (a SQLite file opens as a
+    /// table in V), until a UTF-16 pick with O makes them readable text.
+    pub fn text_lines(&self) -> Option<&Lines> {
+        if self.binary || self.mode == ViewMode::Hex || self.no_source() {
+            return None;
+        }
+        match &self.lines {
+            Text::Whole(lines) => Some(lines),
+            Text::Window(_) => None,
+        }
+    }
+
+    /// The bytes and codepage `text_lines` were decoded from, when there
+    /// are text lines: for what must see every difference in the text
+    /// (the comparison), since `text_lines` shows tabs as spaces, control
+    /// and bidi characters as `·`, and drops the `\r` of a line end.
+    pub fn text_source(&self) -> Option<(&[u8], Charset)> {
+        self.text_lines().map(|_| (&self.data[..], self.charset))
+    }
+
+    /// Less than the whole file was read: the read limit, a decompression
+    /// that stopped, the line budget, or only the start read for a table.
+    pub fn was_cut(&self) -> bool {
+        self.cut || self.lines_cut || self.partial
     }
 
     /// The bytes were cut: by the read limit, or decompression stopped.
@@ -5005,6 +5081,65 @@ impl Iterator for WrapRows<'_> {
     }
 }
 
+/// The rows a line that differs wraps into at `width` cells: cut where the
+/// next character would not fit, never at a space (a break there would
+/// drop the spaces, and those that differ must show). A character wider
+/// than the row takes one of its own; marks of no width ride along, but
+/// not without end. An empty line has one, empty, row.
+pub struct CellRows<'a> {
+    text: &'a str,
+    width: usize,
+    rest: std::iter::Peekable<std::str::CharIndices<'a>>,
+    /// Character index of the next one.
+    at: usize,
+    any: bool,
+}
+
+impl<'a> CellRows<'a> {
+    pub fn new(text: &'a str, width: usize) -> Self {
+        CellRows {
+            text,
+            width: width.max(1),
+            rest: text.char_indices().peekable(),
+            at: 0,
+            any: false,
+        }
+    }
+}
+
+impl Iterator for CellRows<'_> {
+    type Item = WrapRow;
+
+    fn next(&mut self) -> Option<WrapRow> {
+        let Some(&(from, _)) = self.rest.peek() else {
+            // An empty line still has its row.
+            let first = !std::mem::replace(&mut self.any, true);
+            return first.then_some(WrapRow {
+                chars: 0..0,
+                bytes: 0..0,
+            });
+        };
+        self.any = true;
+        let most = self.width.saturating_mul(4).saturating_add(16);
+        let (start, mut cells, mut n) = (self.at, 0, 0);
+        while let Some(&(_, c)) = self.rest.peek() {
+            let w = char_cells(c);
+            if n > 0 && (cells + w > self.width || n >= most) {
+                break;
+            }
+            cells += w;
+            n += 1;
+            self.rest.next();
+        }
+        self.at += n;
+        let to = self.rest.peek().map_or(self.text.len(), |&(b, _)| b);
+        Some(WrapRow {
+            chars: start..start + n,
+            bytes: from..to,
+        })
+    }
+}
+
 /// The character ranges of all the rows `text` wraps into (see `WrapRows`).
 #[cfg(test)]
 pub fn wrap_line_ranges(text: &str, width: usize) -> Vec<std::ops::Range<usize>> {
@@ -5019,7 +5154,7 @@ fn char_cells(c: char) -> usize {
 
 /// The characters of `line` from column `left` on that fill `width` cells.
 /// A line can be megabytes long, and only this much of it is drawn.
-fn visible_chars(line: &str, left: usize, width: usize) -> Vec<char> {
+pub fn visible_chars(line: &str, left: usize, width: usize) -> Vec<char> {
     // Marks of no width ride along, but not without end.
     let most = width.saturating_mul(4).saturating_add(16);
     let mut cells = 0;
@@ -5184,6 +5319,15 @@ fn put_line<'a>(
     chars.as_str()
 }
 
+/// The first `most` lines of `data` as `charset`, as the file has them:
+/// split where `text_lines` splits (line i is the same line), with tabs,
+/// controls, bidi controls and the `\r` of a line end kept.
+pub fn raw_lines(data: &[u8], charset: Charset, most: usize) -> Vec<String> {
+    let text = charset::decode(data, charset);
+    let body = text.strip_suffix('\n').unwrap_or(&text);
+    body.split('\n').take(most).map(str::to_owned).collect()
+}
+
 /// Splits into lines, expands tabs and replaces control characters with `·`,
 /// noting where the bidi controls were. Stops once the lines would cost
 /// more than `budget` bytes: a file of newlines takes `LINE_COST` times its
@@ -5263,6 +5407,8 @@ mod tests {
         fallback: None,
         c_parsers: true,
         in_background: false,
+        tables: true,
+        strip_ansi: true,
         reader: reader::ReaderOptions::DEFAULT,
     };
 
@@ -6494,6 +6640,28 @@ mod tests {
     /// The lazy rows match the whole-line split, on lines that wrap at
     /// spaces, at other whitespace and inside words.
     #[test]
+    fn cell_rows_fill_cells_and_keep_spaces() {
+        let rows = |text: &str, width: usize| -> Vec<String> {
+            CellRows::new(text, width)
+                .map(|r| {
+                    assert_eq!(text[r.bytes.clone()].chars().count(), r.chars.len());
+                    text[r.bytes].to_string()
+                })
+                .collect()
+        };
+        assert_eq!(rows("ab  cd", 3), ["ab ", " cd"]);
+        assert_eq!(rows("日本語x", 4), ["日本", "語x"]);
+        // Wider than the row: on a row of its own.
+        assert_eq!(rows("a日b", 1), ["a", "日", "b"]);
+        // Marks of no width ride along with the character before them.
+        assert_eq!(rows("ae\u{301}b", 2), ["ae\u{301}", "b"]);
+        assert_eq!(rows("", 4), [""]);
+        // But not without end.
+        let marks = "\u{301}".repeat(1000);
+        assert!(CellRows::new(&marks, 2).count() > 1);
+    }
+
+    #[test]
     fn lazy_wrap_rows_match_the_whole_line() {
         let samples = [
             "hello world this is a test",
@@ -6912,13 +7080,17 @@ mod tests {
         // Xylem's own bytes are taken as UTF-8, so this one looks binary.
         let mut v = Viewer::from_bytes(PathBuf::from("a"), bytes.len() as u64, bytes);
         assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.text_lines().is_none());
         for _ in 0..5 {
             v.cycle_charset(); // CP850, 1252, CP437, 1251, KOI8-R
             assert_eq!(v.mode, ViewMode::Hex);
+            assert!(v.text_lines().is_none());
         }
         v.cycle_charset(); // UTF-16LE
         assert_eq!(v.mode, ViewMode::Text);
         assert_eq!(v.visible_lines(1), ["hello there"]);
+        // Readable text now: a comparison takes its lines.
+        assert_eq!(v.text_lines().and_then(|l| l.get(0)), Some("hello there"));
     }
 
     #[test]

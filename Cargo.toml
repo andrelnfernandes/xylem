@@ -65,6 +65,8 @@ serde_json = "1.0"
 sha2 = "0.11"
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["bzip2", "ppmd", "deflate"] }
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy", "parsing"] }
+# The line diff of J (docs/plans/jfc.md): pure Rust, no C, only the deadline-bound slice diff.
+similar = { version = "3.2", default-features = false, features = ["std"] }
 tar = "0.4.46"
 toml = "1.1.8"
 toml_edit = "0.25.17"

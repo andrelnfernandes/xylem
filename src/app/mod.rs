@@ -46,6 +46,8 @@ mod actions;
 mod batch_cmd;
 pub use batch_cmd::{BatchGuide, BatchPreview, TemplateReading};
 mod commands;
+mod compare_cmd;
+pub use compare_cmd::{CompareState, CompareView};
 mod context_help;
 mod context_menu;
 pub use context_menu::{ContextMenu, MenuLine};
@@ -220,6 +222,8 @@ pub struct App {
     /// open when it ends.
     pub(crate) open_after: Option<Vec<PathBuf>>,
     pub viewer: Option<Viewer>,
+    /// J: two files side by side, over everything else.
+    pub compare: Option<CompareView>,
     /// Directories that changed on disk and have not been re-read yet.
     pending_changes: HashSet<PathBuf>,
     /// Prompt history, per kind.
@@ -382,6 +386,7 @@ impl App {
             op: None,
             open_after: None,
             viewer: None,
+            compare: None,
             pending_changes: HashSet::new(),
             history: History::new(),
             bookmarks: Bookmarks::new(),

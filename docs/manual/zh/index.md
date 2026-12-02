@@ -61,6 +61,7 @@ Xylem 将外部文件视为潜在恶意：绝不应因文件内容或文件名�
 - [Treespec 与 Log](treespec.md)
 - [模糊查找](fuzzy.md)：按名称片段查找文件夹或文件（`|`）
 - [比较](compare.md) 与 [排序](sort.md)
+- [JFC](jfc.md) (`J`)
 - [编辑、执行与批处理](execute.md)
 - [归档文件](archives.md)：ZIP、7z 与 TAR
 

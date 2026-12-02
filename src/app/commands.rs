@@ -375,6 +375,11 @@ impl App {
             }
             return;
         }
+        // The comparison (J) is over everything else and takes the keys.
+        if self.compare.is_some() {
+            self.compare_key(key);
+            return;
+        }
         // The context menu, from the keyboard (Shift+F10 would otherwise
         // be F10, Quit). Usage and Duplicates keep their keys.
         if context_menu::is_menu_key(key)
@@ -550,6 +555,7 @@ impl App {
             Command::SwitchPane => self.apply(Command::SwitchWindow),
             Command::Split => self.toggle_split(),
             Command::Compare => self.ask_compare(false),
+            Command::Jfc => self.jfc(),
             Command::Prune => {
                 let id = self.current();
                 if id == ROOT {

@@ -32,6 +32,16 @@ impl App {
                 }
             };
         }
+        // The comparison (J) is over everything else; its search prompt is
+        // its own.
+        if self.compare.is_some()
+            && self
+                .prompt
+                .as_ref()
+                .is_none_or(|p| matches!(p.kind, PromptKind::ViewerSearch { .. }))
+        {
+            return "jfc";
+        }
         if self.batch_preview.is_some() || self.batch_job.is_some() {
             return "execute";
         }
@@ -78,6 +88,7 @@ impl App {
                 PromptKind::Where { .. } => "sql",
                 PromptKind::ExportDuplicates => "duplicates",
                 PromptKind::Log | PromptKind::Treespec { .. } => "treespec",
+                PromptKind::CompareWith { .. } => "jfc",
                 PromptKind::Fuzzy(_) => "fuzzy",
                 PromptKind::Execute => "execute#execute-x",
                 PromptKind::BatchFile | PromptKind::BatchMask { .. } => "execute#batch-ctrlb",
