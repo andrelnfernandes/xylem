@@ -6283,3 +6283,240 @@ fn not_asked_and_not_fetched_when_answered() {
     app.update_tick();
     assert!(app.confirm.is_none() && app.update.is_none());
 }
+
+/// The paths J compares, left and right.
+fn compared(app: &App) -> [PathBuf; 2] {
+    let view = app.compare.as_ref().expect("the comparison is open");
+    [view.sides[0].path.clone(), view.sides[1].path.clone()]
+}
+
+/// J, as it is typed: a capital letter jumps to a name.
+fn jfc(app: &mut App) {
+    press(app, KeyCode::Char('j'));
+}
+
+/// The kind of the open prompt is the one J asks with.
+fn asks_what_to_compare(app: &App) -> bool {
+    matches!(
+        app.prompt.as_ref().map(|p| &p.kind),
+        Some(PromptKind::CompareWith { .. })
+    )
+}
+
+/// `dir` and a separator: how J's prompt starts.
+fn with_separator(dir: &Path) -> String {
+    format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR)
+}
+
+#[test]
+fn j_with_two_tagged_puts_the_older_left() {
+    let tmp = crate::testing::tempdir();
+    let at = |name: &str, secs: u64| {
+        let path = tmp.path().join(name);
+        write(&path, name).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+            .unwrap();
+    };
+    // The newer first in the list, and one more that is not tagged.
+    at("a.txt", 9_000);
+    at("b.txt", 1_000);
+    at("c.txt", 5_000);
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["a.txt", "b.txt", "c.txt"]);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    // The cursor on c.txt, which is not tagged: the tags decide.
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("b.txt"), tmp.path().join("a.txt")]
+    );
+    assert!(app.message.is_none());
+
+    // The same times: the list's order.
+    at("a.txt", 1_000);
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.txt"), tmp.path().join("b.txt")]
+    );
+}
+
+#[test]
+fn j_with_two_tagged_in_a_branch_compares_across_folders() {
+    let (tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    app.filespec = Filespec::parse("a.rs").unwrap();
+    app.refresh_files();
+    ctrl(&mut app, 't');
+    jfc(&mut app);
+    let [left, right] = compared(&app);
+    let mut both = [left, right];
+    both.sort();
+    assert_eq!(
+        both,
+        [tmp.path().join("a.rs"), tmp.path().join("sub/deep/a.rs")]
+    );
+}
+
+#[test]
+fn j_split_compares_with_the_same_name() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "fn main() { other }\n").unwrap();
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    app.log(other.path().to_str().unwrap()).unwrap();
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.active, 0);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+    let view = app.compare.as_ref().unwrap();
+    assert_eq!(
+        view.sides[1].text_lines().unwrap().get(0),
+        Some("fn main() { other }")
+    );
+}
+
+#[test]
+fn j_split_without_the_name_asks() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "x").unwrap();
+    // A folder with the name is not a file to compare with.
+    create_dir_all(other.path().join("b.txt")).unwrap();
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    app.log(other.path().to_str().unwrap()).unwrap();
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    assert_eq!(selected_file(&app), "b.txt");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+    let prompt = app.prompt.as_ref().unwrap();
+    assert_eq!(prompt.input.text, with_separator(tmp.path()));
+}
+
+#[test]
+fn j_alone_asks_and_compares_with_the_typed_path() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    // One tagged file: J says what it wanted, and asks for the other.
+    press(&mut app, KeyCode::Char('t'));
+    app.file_state.select(Some(0));
+    jfc(&mut app);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert!(asks_what_to_compare(&app));
+    assert_eq!(
+        app.prompt.as_ref().unwrap().input.text,
+        with_separator(tmp.path())
+    );
+
+    // Not there, and a folder: said, and the prompt stays with the text.
+    answer_prompt(&mut app, "nothing.rs");
+    assert!(app.compare.is_none());
+    assert!(app.message.as_deref().unwrap().contains("nothing.rs"));
+    assert!(asks_what_to_compare(&app));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "nothing.rs");
+    answer_prompt(&mut app, "sub");
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+    assert!(app.message.as_deref().unwrap().contains("not a file"));
+
+    // Relative to the directory, as Log takes it.
+    answer_prompt(&mut app, "sub/c.rs");
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), tmp.path().join("sub/c.rs")]
+    );
+}
+
+#[test]
+fn j_in_an_archive_compares_with_a_file_on_the_disk() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    if app.focus == Focus::Tree {
+        press(&mut app, KeyCode::Enter);
+    }
+    let readme = app.file_path(app.files[0]);
+    app.file_state.select(Some(0));
+    jfc(&mut app);
+    let prompt = app.prompt.as_ref().expect("J asks");
+    assert!(prompt.label.contains("on this disk"), "{}", prompt.label);
+    // The folder the archive is in: a typed path is a path of this disk.
+    assert_eq!(prompt.input.text, with_separator(tmp.path()));
+    answer_prompt(&mut app, tmp.path().join("a.rs").to_str().unwrap());
+    assert_eq!(compared(&app), [readme, tmp.path().join("a.rs")]);
+    let view = app.compare.as_ref().unwrap();
+    assert_eq!(view.sides[0].text_lines().unwrap().get(0), Some("leia-me"));
+    assert_eq!(
+        view.sides[1].text_lines().unwrap().get(0),
+        Some("fn main() {}")
+    );
+}
+
+#[test]
+fn picker_in_file_mode_chooses_a_file() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    jfc(&mut app);
+    assert!(asks_what_to_compare(&app));
+    press(&mut app, KeyCode::F(2));
+    let picker = app.picker.as_ref().expect("F2 opens the tree");
+    assert!(picker.files);
+    assert_eq!(picker.pane().current_path(), tmp.path());
+    // Enter on a folder goes into it: its files.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(
+        app.picker.as_ref().unwrap().pane().current_path(),
+        tmp.path().join("sub")
+    );
+    press(&mut app, KeyCode::Enter);
+    let picker = app.picker.as_ref().expect("still open");
+    assert_eq!(picker.pane().focus, Focus::Files);
+    // Enter on a file chooses it, into the prompt.
+    press(&mut app, KeyCode::Enter);
+    assert!(app.picker.is_none());
+    let text = tmp.path().join("sub/c.rs");
+    assert_eq!(
+        app.prompt.as_ref().unwrap().input.text,
+        text.to_string_lossy()
+    );
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(compared(&app), [tmp.path().join("a.rs"), text]);
+
+    // In a folder prompt, F2 still picks a folder.
+    press(&mut app, KeyCode::Esc);
+    app.apply(Command::Log);
+    press(&mut app, KeyCode::F(2));
+    assert!(!app.picker.as_ref().unwrap().files);
+}
+
+#[test]
+fn keymap_maps_j_in_files_only() {
+    let (_tmp, app) = sample();
+    let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(app.keymap.lookup(j, Focus::Files), Some(Command::Jfc));
+    assert_eq!(app.keymap.lookup(j, Focus::Tree), None);
+}

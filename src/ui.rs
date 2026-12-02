@@ -1457,7 +1457,7 @@ fn position(selected: Option<usize>, len: usize) -> Line<'static> {
 }
 
 /// F2 in a prompt: the tree to pick a folder from, with the prompt's question
-/// in the footer.
+/// in the footer. Picking a file (J), the files of the folder below it.
 fn draw_picker(frame: &mut Frame, app: &mut App, main: Rect, menu: Rect) {
     let question = app
         .prompt
@@ -1475,27 +1475,45 @@ fn draw_picker(frame: &mut Frame, app: &mut App, main: Rect, menu: Rect) {
         " Folder: {} ",
         fit_tail(&path.to_string_lossy(), width.saturating_sub(10))
     );
-    draw_tree(
-        frame,
-        picker.pane_mut(),
-        owner,
-        true,
-        title,
-        main,
-        app.options.icons,
-    );
+    let (files, icons) = (picker.files, app.options.icons);
+    let pane = picker.pane_mut();
+    let in_files = files && pane.focus == Focus::Files;
+    if in_files {
+        draw_files(frame, pane, owner, true, main, None, icons);
+    } else if files && main.height >= MIN_TREE_WITH_FILES {
+        let [tree, list] = Layout::vertical([
+            Constraint::Min(3),
+            Constraint::Length(small_file_window(main.height)),
+        ])
+        .areas(main);
+        draw_tree(frame, pane, owner, true, title, tree, icons);
+        draw_files(frame, pane, owner, false, list, None, icons);
+    } else {
+        draw_tree(frame, pane, owner, true, title, main, icons);
+    }
 
-    let mut keys = vec![
-        ("↑↓", "move"),
-        ("←→", "close/open"),
-        ("Enter", "choose"),
-        ("Esc", "back"),
-    ];
+    let mut keys = if in_files {
+        vec![("↑↓", "move"), ("Enter", "choose"), ("Esc", "folders")]
+    } else if files {
+        vec![
+            ("↑↓", "move"),
+            ("←→", "close/open"),
+            ("Enter", "its files"),
+            ("Esc", "back"),
+        ]
+    } else {
+        vec![
+            ("↑↓", "move"),
+            ("←→", "close/open"),
+            ("Enter", "choose"),
+            ("Esc", "back"),
+        ]
+    };
     if windows > 1 {
         keys.push(("Tab", "other window"));
     }
     let lines = vec![
-        menu_line("FOLDER", &keys),
+        menu_line(if files { "FILE" } else { "FOLDER" }, &keys),
         Line::from(Span::styled(
             format!("{:9}{}", "", question.trim_end()),
             Style::new().fg(theme().dim),
@@ -2198,7 +2216,18 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
     let mut mods = KeyModifiers::NONE;
     let lines = if let Some(prompt) = &app.prompt {
         let lead = root_lead(app, app.prompt_changes_local_files(&prompt.kind));
-        prompt_lines(frame, prompt, area, lead)
+        let mut lines = prompt_lines(frame, prompt, area, lead);
+        // J's prompt says why it is still open, or that the tags were not two.
+        if let (true, Some(msg), Some(keys)) = (prompt.picks_file(), &app.message, lines.get_mut(1))
+        {
+            *keys = Line::from(Span::styled(
+                format!(" {msg}"),
+                Style::new()
+                    .fg(theme().message)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
+        lines
     } else if app.terminal_focus {
         let key_for = |cmd| app.keymap.key_for(cmd).unwrap_or_default();
         let remote = app.terminal.as_ref().is_some_and(term::Terminal::is_remote);
@@ -2585,6 +2614,7 @@ const FILE_WORDS: &[&str] = &[
     "Edit",
     "Filespec",
     "Invert",
+    "Jfc",
     "Move",
     "New date",
     "Open",
@@ -6843,6 +6873,26 @@ mod tests {
         let mut app = App::new(tmp.path().to_path_buf());
         app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         (tmp, app)
+    }
+
+    #[test]
+    fn j_prompt_says_why_and_its_tree_shows_files() {
+        let (tmp, mut app) = one_file_app();
+        let key = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        key(&mut app, KeyCode::Char('j'));
+        key(&mut app, KeyCode::Char('x'));
+        key(&mut app, KeyCode::Enter);
+        // The prompt is still there, saying what was wrong with the path.
+        let rows = footer_rows(&mut app, 120);
+        assert!(rows[0].contains("COMPARE b.txt with: "), "{rows:?}");
+        assert!(rows[1].contains("Cannot compare with"), "{rows:?}");
+        // F2: the folders, and the files of the one under the cursor.
+        key(&mut app, KeyCode::F(2));
+        let text = draw_text(&mut app);
+        assert!(text.contains("FILE"), "{text}");
+        assert!(text.contains("b.txt"), "{text}");
+        assert!(text.contains("its files"), "{text}");
+        drop(tmp);
     }
 
     #[test]

@@ -555,6 +555,7 @@ impl App {
             Command::SwitchPane => self.apply(Command::SwitchWindow),
             Command::Split => self.toggle_split(),
             Command::Compare => self.ask_compare(false),
+            Command::Jfc => self.jfc(),
             Command::Prune => {
                 let id = self.current();
                 if id == ROOT {

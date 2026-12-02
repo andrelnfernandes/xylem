@@ -4,6 +4,7 @@
 use super::*;
 use crate::charset::Charset;
 use crate::compare::{self as diff, Bytes, Diff, SideText};
+use crate::model::tree::FileKind;
 use crate::viewer::lines::Lines;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -213,6 +214,19 @@ impl RawSide {
     }
 }
 
+/// Where a side of a comparison is read from.
+#[derive(Clone, Copy)]
+enum Origin {
+    /// As window `i` shows it: from its disk, its machine or its archive.
+    Window(usize),
+    /// This disk, whatever the windows show: a path typed in J's prompt
+    /// while the window is on a remote machine or in an archive.
+    Disk,
+}
+
+/// A side of a comparison: where it is read from, its path and size.
+type Side = (Origin, PathBuf, u64);
+
 /// When `path` was last modified, as `pane`'s tree lists it.
 fn modified_in(pane: &Pane, path: &Path) -> Option<SystemTime> {
     let dir = pane.tree.find(path.parent()?)?;
@@ -300,20 +314,154 @@ impl CompareView {
 }
 
 impl App {
+    /// J: the two files to compare. Two tagged in the list: the older one
+    /// on the left. Else the file under the cursor on the left, and on the
+    /// right, with the screen split, the file of the same name in the other
+    /// window's directory; without it, the one a prompt asks for.
+    pub(crate) fn jfc(&mut self) {
+        let tagged = self.tagged_items();
+        if let [(a, a_path), (b, b_path)] = tagged.as_slice() {
+            let (a_side, b_side) = (
+                (self.active, a_path.clone(), self.file(*a).size),
+                (self.active, b_path.clone(), self.file(*b).size),
+            );
+            // Unknown or equal times keep the list's order.
+            let swap = match (self.file(*a).modified, self.file(*b).modified) {
+                (Some(a), Some(b)) => b < a,
+                _ => false,
+            };
+            if swap {
+                self.open_compare(b_side, a_side);
+            } else {
+                self.open_compare(a_side, b_side);
+            }
+            return;
+        }
+        if !tagged.is_empty() {
+            self.message = Some("Tag two files to compare them, or use J on one".into());
+        }
+        let Some(f) = self.selected_file() else {
+            return;
+        };
+        let left = (self.active, self.file_path(f), self.file(f).size);
+        match self.same_name_in_other(&left.1) {
+            Some(right) => self.open_compare(left, right),
+            None => self.ask_compare_with(left, ""),
+        }
+    }
+
+    /// The file named as `path` in the other window's directory, if the
+    /// screen is split and it is a file there, as `(window, path, size)`.
+    fn same_name_in_other(&self, path: &Path) -> Option<(usize, PathBuf, u64)> {
+        let other = self.other()?;
+        let name = path.file_name()?;
+        let dir = other.current();
+        let entry = other
+            .tree
+            .node(dir)
+            .files
+            .iter()
+            .find(|f| f.name == name && f.kind == FileKind::File)?;
+        Some((1 - self.active, other.tree.path(dir).join(name), entry.size))
+    }
+
+    /// The window shows this disk: not a remote machine, not an archive.
+    fn on_disk(&self) -> bool {
+        self.remote.is_none() && self.archive.is_none()
+    }
+
+    /// The folder of this disk a path typed in J's prompt starts from: the
+    /// window's, or the one its archive is in; on a remote machine, the
+    /// one Xylem runs in.
+    pub(crate) fn disk_dir(&self) -> PathBuf {
+        let pane = self.outer.as_deref().unwrap_or(self);
+        if pane.remote.is_none() {
+            pane.current_path()
+        } else {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from(std::path::MAIN_SEPARATOR_STR))
+        }
+    }
+
+    /// Asks for the file to compare `left` with: `text`, or the folder of
+    /// this disk the window is on.
+    fn ask_compare_with(&mut self, left: (usize, PathBuf, u64), text: &str) {
+        let disk = if self.on_disk() {
+            ""
+        } else {
+            " (a file on this disk)"
+        };
+        let label = format!("COMPARE {} with{disk}: ", fit_name(&left.1));
+        let text = if text.is_empty() {
+            let mut dir = self.disk_dir().to_string_lossy().into_owned();
+            if !dir.ends_with(std::path::MAIN_SEPARATOR) {
+                dir.push(std::path::MAIN_SEPARATOR);
+            }
+            dir
+        } else {
+            text.to_string()
+        };
+        self.open_prompt(PromptKind::CompareWith { left }, label, &text);
+    }
+
+    /// J's prompt: compares `left` with the file typed, a path of this disk
+    /// taken as Log takes it. One that is not there, or is not a file, is
+    /// said, and the prompt stays.
+    pub(crate) fn compare_with(&mut self, left: (usize, PathBuf, u64), text: &str) {
+        let path = ops::resolve_path(text, &self.disk_dir());
+        let found = dunce::canonicalize(&path).and_then(|p| Ok((fs::metadata(&p)?, p)));
+        let right = match found {
+            Ok((meta, path)) if meta.is_file() => (path, meta.len()),
+            Ok((_, path)) => {
+                self.ask_compare_with(left, text);
+                self.message = Some(format!("{} is not a file", path.display()));
+                return;
+            }
+            Err(e) => {
+                self.ask_compare_with(left, text);
+                self.message = Some(format!("Cannot compare with {text}: {e}"));
+                return;
+            }
+        };
+        // The window's own reading, when it is on this disk.
+        let origin = if self.on_disk() {
+            Origin::Window(self.active)
+        } else {
+            Origin::Disk
+        };
+        let (pane, path, size) = left;
+        self.open_sides(
+            (Origin::Window(pane), path, size),
+            (origin, right.0, right.1),
+        );
+    }
+
     /// J: compares two files, each `(window, path, size)` read as V reads
     /// it from that window. The diff is worked out in a thread.
-    // Nothing outside the tests calls this yet; J (Task 7) will.
-    #[allow(dead_code)]
     pub fn open_compare(&mut self, left: (usize, PathBuf, u64), right: (usize, PathBuf, u64)) {
-        let read = |side: &(usize, PathBuf, u64)| {
-            let (pane, path, size) = side;
-            let viewer = self.load_side(*pane, path.clone(), *size)?;
-            // `load_side` has checked that the window exists.
-            let source = self
-                .panes
-                .get(*pane)
-                .map_or(ByteSource::Disk, ByteSource::of);
-            let modified = self.panes.get(*pane).and_then(|p| modified_in(p, path));
+        let side = |(pane, path, size): (usize, PathBuf, u64)| (Origin::Window(pane), path, size);
+        self.open_sides(side(left), side(right));
+    }
+
+    fn open_sides(&mut self, left: Side, right: Side) {
+        let read = |(origin, path, size): &Side| {
+            let (viewer, source, modified) = match *origin {
+                Origin::Window(pane) => {
+                    let viewer = self.load_side(pane, path.clone(), *size)?;
+                    // `load_side` has checked that the window exists.
+                    let pane = self.panes.get(pane);
+                    let source = pane.map_or(ByteSource::Disk, ByteSource::of);
+                    (viewer, source, pane.and_then(|p| modified_in(p, path)))
+                }
+                Origin::Disk => {
+                    let viewer = self.load_disk_side(path.clone(), *size)?;
+                    (viewer, ByteSource::Disk, None)
+                }
+            };
+            // A file of this disk the tree has not read: its own date.
+            let modified = match (&source, modified) {
+                (ByteSource::Disk, None) => fs::metadata(path).and_then(|m| m.modified()).ok(),
+                (_, modified) => modified,
+            };
             Ok::<_, std::io::Error>((viewer, source, modified))
         };
         let (l, r) = match (read(&left), read(&right)) {

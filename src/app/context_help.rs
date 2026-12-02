@@ -78,6 +78,7 @@ impl App {
                 PromptKind::Where { .. } => "sql",
                 PromptKind::ExportDuplicates => "duplicates",
                 PromptKind::Log | PromptKind::Treespec { .. } => "treespec",
+                PromptKind::CompareWith { .. } => "comparison",
                 PromptKind::Fuzzy(_) => "fuzzy",
                 PromptKind::Execute => "execute#execute-x",
                 PromptKind::BatchFile | PromptKind::BatchMask { .. } => "execute#batch-ctrlb",

@@ -1,15 +1,19 @@
 use super::*;
 
 impl App {
-    /// F2: picks the prompt's folder in a tree, starting at the one typed.
+    /// F2: picks the prompt's folder in a tree, starting at the one typed
+    /// (in the prompt of J, a file, in the folder typed).
     pub(crate) fn open_picker(&mut self) {
         let Some(prompt) = &self.prompt else {
             return;
         };
         let base = self.outer.as_deref().unwrap_or(self).current_path();
+        let file = prompt.picks_file();
+        let base = if file { self.disk_dir() } else { base };
         let typed = ops::resolve_path(&prompt.input.text, &base);
         let start = match prompt.kind.folder() {
             Some(true) => typed.parent().map_or(base, Path::to_path_buf),
+            _ if file && !typed.is_dir() => typed.parent().map_or(base, Path::to_path_buf),
             _ => typed,
         };
         // Archives are read-only: their window offers the disk behind them.
@@ -21,7 +25,11 @@ impl App {
                 (p.tree.path(ROOT), p.current_path(), p.tree.show_hidden)
             })
             .collect();
-        self.picker = Some(Picker::new(&windows, self.active, &start));
+        self.picker = Some(if file {
+            Picker::for_file(&windows, self.active, &start)
+        } else {
+            Picker::new(&windows, self.active, &start)
+        });
     }
 
     pub(crate) fn picker_key(&mut self, key: KeyEvent) {
@@ -31,6 +39,7 @@ impl App {
         match picker.handle_key(key, &self.keymap) {
             PickerOutcome::Stay => {}
             PickerOutcome::Cancel => self.picker = None,
+            // A folder, or in the prompt of J, a file.
             PickerOutcome::Chosen(dir) => {
                 self.picker = None;
                 let Some(prompt) = &mut self.prompt else {

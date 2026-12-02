@@ -229,6 +229,7 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         Command::Compare,
         "compare with the other pane and tag",
     ),
+    ("jfc", Command::Jfc, "compare two files side by side"),
     (
         "open",
         Command::OpenWith { tagged: false },
@@ -551,6 +552,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("a", Files, "attributes"),
     ("c", Files, "copy"),
     ("e", Files, "edit"),
+    ("j", Files, "jfc"),
     ("m", Files, "move"),
     ("o", Files, "open"),
     ("v", Files, "view"),

@@ -36,6 +36,10 @@ pub(crate) enum PromptKind {
     MakeDir(NodeId),
     Chmod(Vec<PathBuf>),
     Log,
+    /// J: the file to compare `left` with, `(window, path, size)`.
+    CompareWith {
+        left: (usize, PathBuf, u64),
+    },
     Execute,
     /// Ctrl+S: terms to search for in the tagged files, with AND, OR, NOT
     /// (F2 and F4 change the options).
@@ -108,6 +112,7 @@ impl PromptKind {
             // One list of places: those logged and those copied or moved to.
             PromptKind::Transfer { .. } | PromptKind::Log => PLACES,
             PromptKind::Treespec { .. } => "treespec",
+            PromptKind::CompareWith { .. } => "compare_with",
             PromptKind::NewDate(_) => "date",
             PromptKind::BatchFile | PromptKind::ViewerBatchFile => "batch_file",
             PromptKind::BatchMask { .. } | PromptKind::ViewerBatchMask { .. } => "batch_mask",
@@ -180,9 +185,14 @@ impl PromptKind {
 }
 
 impl Prompt {
-    /// F2 opens the folder picker.
+    /// F2 opens the folder picker (in the prompt of J, to pick a file).
     pub fn picks_folder(&self) -> bool {
-        self.kind.folder().is_some()
+        self.kind.folder().is_some() || self.picks_file()
+    }
+
+    /// F2 picks a file: the prompt of J.
+    pub fn picks_file(&self) -> bool {
+        matches!(self.kind, PromptKind::CompareWith { .. })
     }
 
     /// The Copy/Move prompt for tagged files accepts F6 (with/without paths).
@@ -706,6 +716,10 @@ impl App {
             }),
             PromptKind::Where { tagged } => self.set_query(&text, tagged),
             PromptKind::Log => self.log(&text),
+            PromptKind::CompareWith { left } => {
+                self.compare_with(left, &text);
+                Ok(())
+            }
             PromptKind::Askpass { .. } => {
                 self.answer_askpass(Some(&text));
                 Ok(())
