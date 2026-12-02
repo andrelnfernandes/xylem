@@ -15,8 +15,11 @@ that starts with it, as for every other letter command.
 
 1. **Two files tagged.** With one, or more than two, tagged, `J` says "Tag two
    files to compare them, or use J on one" and goes on with rules 2 and 3 for
-   the file under the cursor. With exactly two, they are compared, the one with the older modification
-   date on the left. They may be in different directories (Branch, Showall).
+   the file under the cursor. With exactly two, they are compared, the one
+   with the older modification date on the left. They may be in different
+   directories (Branch, Showall). Both must be regular files (or, on this
+   disk, links to one): a FIFO or a device is refused with "NAME is not a
+   file", as is one under the cursor.
 2. **Split screen** ([F8](split.md)). The file under the cursor is compared
    with the file of the same name in the other window's directory, the current
    one on the left. If the other window shows the same directory on the same
@@ -30,7 +33,9 @@ that starts with it, as for every other letter command.
 
 Each side is read the way **V** reads it: the detected text encoding, `.gz`,
 `.xz`, `.zst` and `.bz2` files decompressed, files inside an archive, files on
-a remote machine.
+a remote machine. Both files are read whole, up to the viewer's size limit
+(below), before the comparison opens: on a slow network this takes a moment,
+and Esc cannot stop that read.
 
 ## The screen
 
@@ -41,6 +46,9 @@ lines were removed (`−`), added (`+`) and changed (`~`).
 
 While the diff is worked out, which happens in the background, both texts show
 without alignment and the status says `Comparing…`.
+
+The mouse does nothing in the comparison, the wheel included: scroll with the
+keys.
 
 ## Keys
 
@@ -53,7 +61,7 @@ without alignment and the status says `Comparing…`.
 | Tab | moves the focus to the other side |
 | `S` | swaps the sides |
 | `O` | tries the next text encoding on the side in focus |
-| `W` | wraps long lines (the columns stay aligned line by line) |
+| `W` | wraps long lines (the columns stay aligned line by line; Up, Down, PgUp and PgDn then move by screen line, so a line taller than the screen can be read whole) |
 | `F`, `B` | search forward or backward, in both sides, starting from the side in focus |
 | Space | next match, in the same direction as the last search |
 | `+`, `-` | next match, forward or backward |
@@ -65,7 +73,12 @@ sides. Inside the search prompt, F3 flips the direction, as there.
 ## What the status says
 
 - **Comparing…**: the diff is still being worked out.
-- **Files are identical (N lines)**: both sides were read whole and match.
+- **Files are identical (N lines)**: both sides were read whole and their
+  bytes match.
+- **Same text; the bytes differ (BOM, final newline or encoding)**: the lines
+  match, but the files do not: one has a byte order mark, or a newline at the
+  end that the other lacks, or the same text in another encoding (UTF-8 and
+  CP1252, say). Nothing is marked, since every line is the same.
 - **Identical except line ends (CRLF/LF)** or **Identical except trailing
   spaces**: the only differences are those, and they are still marked. Spaces
   at the end of a line that changed stay visible.
@@ -75,7 +88,10 @@ sides. Inside the search prompt, F3 flips the direction, as there.
 - **(compared up to line N: a side was cut)**: a side was bigger than the
   limit (below) and only its beginning was read. The comparison stops at the
   last line read of the cut side; the rest of the other side is not shown as
-  added, and the files are never called identical.
+  added, and the files are never called identical. **(compared up to lines N
+  and M: a side was cut)** is the same when the two sides stop at different
+  lines and it is not clear which one was cut (both were, say). A side read
+  up to the limit exactly counts as cut, since the file may go on.
 - **Binary files are identical (N bytes)** or **Binary files differ at byte N
   (sizes A and B)**: if either side opens as hex, the files are compared byte
   by byte, with no lines. Esc stops it (`Comparison stopped (at byte N)`).

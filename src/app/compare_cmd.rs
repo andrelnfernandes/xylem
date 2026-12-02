@@ -178,6 +178,9 @@ impl Work {
     fn run(self, stop: &AtomicBool) -> std::io::Result<CompareState> {
         match self {
             Work::Lines([left, right]) => {
+                // The text hides a BOM, the last line end, the encoding:
+                // files whose bytes differ are never "identical".
+                let bytes_differ = left.data != right.data;
                 let ((left, left_cut), (right, right_cut)) = (left.lines(), right.lines());
                 let deadline = std::time::Instant::now() + diff::DIFF_TIME;
                 let d = diff::diff_lines(
@@ -191,7 +194,7 @@ impl Work {
                     },
                     deadline,
                 );
-                Ok(CompareState::Lines(d))
+                Ok(CompareState::Lines(diff::Diff { bytes_differ, ..d }))
             }
             Work::Bytes([(lf, lp), (rf, rp)]) => {
                 let (mut a, mut b) = (lf.open(&lp)?, rf.open(&rp)?);
@@ -221,7 +224,9 @@ impl RawSide {
             data: data.to_vec(),
             charset,
             count,
-            cut: v.was_cut(),
+            // Read up to the limit: the file may go on, whatever size its
+            // listing gave (a remote one's can be stale).
+            cut: v.was_cut() || data.len() >= v.load.limits.output,
         })
     }
 
@@ -297,6 +302,95 @@ impl CompareView {
                     .map(|s| s.text_lines().map_or(0, Lines::len));
                 (r < lens[0].max(lens[1])).then(|| lens.map(|n| (r < n).then_some(r)))
             }
+        }
+    }
+
+    /// How many screen lines row `r` takes when wrapped, from its `skip`th
+    /// on, at most `most`: those of its taller side, cut as the screen
+    /// cuts them. Only the lines looked at are worked out: a line can be
+    /// huge.
+    fn wrapped_lines(&self, r: usize, skip: usize, most: usize) -> usize {
+        let Some(index) = self.row_lines(r) else {
+            return 0;
+        };
+        let differs = match &self.result {
+            CompareState::Lines(d) => d.rows.get(r).is_some_and(|row| row.kind != Kind::Same),
+            _ => false,
+        };
+        (0..2)
+            .map(|s| {
+                let side = &self.sides[s];
+                let Some(text) = index[s].and_then(|i| side.text_lines()?.get(i)) else {
+                    return 0;
+                };
+                let width = side.width.max(1);
+                if differs {
+                    viewer::CellRows::new(text, width)
+                        .skip(skip)
+                        .take(most)
+                        .count()
+                } else {
+                    viewer::WrapRows::new(text, width)
+                        .skip(skip)
+                        .take(most)
+                        .count()
+                }
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Down `count` screen lines, wrapped: through the top row's own lines
+    /// before the next row, as V does.
+    fn wrapped_down(&mut self, count: usize) {
+        let rows = self.rows();
+        let mut left = count;
+        while left > 0 && self.top < rows {
+            let more = self.wrapped_lines(self.top, self.sub_top + 1, left);
+            if more >= left {
+                self.sub_top += left;
+                return;
+            }
+            if self.top + 1 >= rows {
+                self.sub_top += more;
+                return;
+            }
+            left -= more + 1;
+            self.top += 1;
+            self.sub_top = 0;
+        }
+    }
+
+    /// Up `count` screen lines, wrapped.
+    fn wrapped_up(&mut self, count: usize) {
+        let mut left = count;
+        while left > 0 {
+            if self.sub_top >= left {
+                self.sub_top -= left;
+                return;
+            }
+            if self.top == 0 {
+                self.sub_top = 0;
+                return;
+            }
+            left -= self.sub_top + 1;
+            self.top -= 1;
+            self.sub_top = self
+                .wrapped_lines(self.top, 0, usize::MAX)
+                .saturating_sub(1);
+        }
+    }
+
+    /// Keeps the top row, and its first screen line, within the rows: they
+    /// change when a result arrives.
+    fn clamp_top(&mut self) {
+        let last = self.rows().saturating_sub(1);
+        if self.top > last {
+            self.top = last;
+            self.sub_top = 0;
+        }
+        if self.sub_top > 0 && (!self.wrap || self.wrapped_lines(self.top, self.sub_top, 1) == 0) {
+            self.sub_top = 0;
         }
     }
 
@@ -487,6 +581,11 @@ impl App {
     pub(crate) fn jfc(&mut self) {
         let tagged = self.tagged_items();
         if let [(a, a_path), (b, b_path)] = tagged.as_slice() {
+            // A FIFO or a device would block the screen when opened.
+            if let Some(path) = [a_path, b_path].into_iter().find(|p| !self.is_regular(p)) {
+                self.not_a_file(path);
+                return;
+            }
             let (a_side, b_side) = (
                 (self.active, a_path.clone(), self.file(*a).size),
                 (self.active, b_path.clone(), self.file(*b).size),
@@ -510,6 +609,10 @@ impl App {
             return;
         };
         let left = (self.active, self.file_path(f), self.file(f).size);
+        if !self.is_regular(&left.1) {
+            self.not_a_file(&left.1);
+            return;
+        }
         match self.same_name_in_other(&left.1) {
             Some(right) => self.open_compare(left, right),
             None => self.ask_compare_with(left, ""),
@@ -547,6 +650,29 @@ impl App {
             _ => return None,
         };
         Some((1 - self.active, found, size))
+    }
+
+    fn not_a_file(&mut self, path: &Path) {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        self.message = Some(format!("{} is not a file", name.to_string_lossy()));
+    }
+
+    /// `path`, of this window, is a regular file (or, on this disk, a link
+    /// to one): what its listing says on a remote machine or in an archive.
+    fn is_regular(&self, path: &Path) -> bool {
+        if self.on_disk() {
+            return fs::metadata(path).is_ok_and(|m| m.is_file());
+        }
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return false;
+        };
+        self.tree.find(dir).is_some_and(|d| {
+            self.tree
+                .node(d)
+                .files
+                .iter()
+                .any(|f| f.name == name && f.kind == FileKind::File)
+        })
     }
 
     /// The window shows this disk: not a remote machine, not an archive.
@@ -711,6 +837,7 @@ impl App {
                 view.note = Some(format!("Cannot compare: {e}"));
             }
         }
+        view.clamp_top();
         true
     }
 
@@ -793,6 +920,13 @@ impl App {
     }
 
     pub fn compare_key(&mut self, key: KeyEvent) {
+        // Letters are the keys as typed: with Ctrl or Alt, they are not
+        // these (Ctrl+S is no swap), as in V.
+        if matches!(key.code, KeyCode::Char(_))
+            && !key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
+        {
+            return;
+        }
         if let KeyCode::Char(c @ ('f' | 'F' | 'b' | 'B' | ' ' | '+' | '-')) = key.code {
             self.compare_search_key(c);
             return;
@@ -819,6 +953,17 @@ impl App {
             }
             KeyCode::Char('}') => hunks.iter().copied().find(|&h| h > view.top),
             KeyCode::Char('{') => hunks.iter().copied().rev().find(|&h| h < view.top),
+            // Wrapped, a row can be taller than the screen: these go by
+            // screen line.
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown if view.wrap => {
+                match key.code {
+                    KeyCode::Up => view.wrapped_up(1),
+                    KeyCode::Down => view.wrapped_down(1),
+                    KeyCode::PageUp => view.wrapped_up(page),
+                    _ => view.wrapped_down(page),
+                }
+                None
+            }
             KeyCode::Up => Some(view.top.saturating_sub(1)),
             KeyCode::Down => Some((view.top + 1).min(last)),
             KeyCode::PageUp => Some(view.top.saturating_sub(page)),
@@ -1509,5 +1654,141 @@ mod tests {
             app.compare.as_ref().unwrap().note.as_deref(),
             Some("Nothing to search in a byte comparison")
         );
+    }
+
+    /// The status of a finished line comparison of `a` and `b`.
+    fn same_text(a: &[u8], b: &[u8]) -> (bool, bool) {
+        let (tmp, mut app) = setup(&[("a.txt", a), ("b.txt", b)]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        match finish(&mut app) {
+            CompareState::Lines(d) => (d.same_text(), d.identical()),
+            _ => panic!("not a line diff"),
+        }
+    }
+
+    #[test]
+    fn identical_means_the_same_bytes() {
+        // The text the screen shows is the same; the bytes are not.
+        let pairs: [(&[u8], &[u8]); 5] = [
+            (b"abc", b"abc\n"),
+            (b"", b"\n"),
+            (b"\xEF\xBB\xBFa\nb\n", b"a\nb\n"),
+            (b"\xFF\xFEa\x00\n\x00", b"\xFF\xFEa\x00\n\x00\x00"),
+            ("café\n".as_bytes(), b"caf\xE9\n"),
+        ];
+        for (a, b) in pairs {
+            assert_eq!(same_text(a, b), (true, false), "{a:?} {b:?}");
+        }
+        assert_eq!(same_text(b"a\nb\n", b"a\nb\n"), (true, true));
+        assert_eq!(same_text(b"", b""), (true, true));
+    }
+
+    #[test]
+    fn a_side_read_up_to_the_limit_counts_as_cut() {
+        // Read through a remote machine, the size the listing gave may be
+        // stale: the bytes read reaching the limit is what tells.
+        let raw = format!("{}\n", "x".repeat(99)).repeat(10).into_bytes();
+        let load = crate::viewer::LoadOptions::view(raw.len() as u64);
+        let v = Viewer::from_file(PathBuf::from("a.txt"), raw.len() as u64, raw.clone(), load);
+        assert!(!v.was_cut());
+        assert!(RawSide::of(&v).unwrap().cut);
+        let load = crate::viewer::LoadOptions::view(raw.len() as u64 + 1);
+        let v = Viewer::from_file(PathBuf::from("a.txt"), raw.len() as u64, raw, load);
+        assert!(!RawSide::of(&v).unwrap().cut);
+    }
+
+    #[test]
+    fn wrapped_rows_taller_than_the_screen_scroll_by_screen_line() {
+        // Row 0 differs: 40 letters on the left, 25 on the right, 4 screen
+        // lines at 10 cells. Row 1 is the same on both sides: 1 line.
+        let (a, b) = (
+            format!("{}\nz\n", "x".repeat(40)),
+            format!("{}\nz\n", "y".repeat(25)),
+        );
+        let (tmp, mut app) = setup(&[("a.txt", a.as_bytes()), ("b.txt", b.as_bytes())]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.wrap = true;
+        for s in &mut view.sides {
+            s.width = 10;
+            s.page = 2;
+        }
+        let at = |app: &App| {
+            let v = app.compare.as_ref().unwrap();
+            (v.top, v.sub_top)
+        };
+        let moves = [
+            (KeyCode::Down, (0, 1)),
+            (KeyCode::Down, (0, 2)),
+            (KeyCode::Down, (0, 3)),
+            (KeyCode::Down, (1, 0)),
+            // The last row's last line: no further.
+            (KeyCode::Down, (1, 0)),
+            (KeyCode::Up, (0, 3)),
+            (KeyCode::PageUp, (0, 1)),
+            (KeyCode::PageDown, (0, 3)),
+            (KeyCode::PageDown, (1, 0)),
+            (KeyCode::PageUp, (0, 2)),
+            (KeyCode::Home, (0, 0)),
+        ];
+        for (key, want) in moves {
+            press(&mut app, key);
+            assert_eq!(at(&app), want, "{key:?}");
+        }
+        // Unwrapped, a row is a line.
+        press(&mut app, KeyCode::Char('w'));
+        press(&mut app, KeyCode::Down);
+        assert_eq!(at(&app), (1, 0));
+    }
+
+    #[test]
+    fn letters_with_ctrl_or_alt_do_nothing() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\n"), ("b.txt", b"b\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let path = app.compare.as_ref().unwrap().sides[0].path.clone();
+        for m in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            app.handle_key(KeyEvent::new(KeyCode::Char('s'), m));
+            app.handle_key(KeyEvent::new(KeyCode::Char('f'), m));
+            app.handle_key(KeyEvent::new(KeyCode::Char('w'), m));
+        }
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.sides[0].path, path);
+        assert!(!view.wrap);
+        assert!(app.prompt.is_none());
+        // Shift is how a capital letter comes.
+        app.handle_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT));
+        assert_ne!(app.compare.as_ref().unwrap().sides[0].path, path);
+    }
+
+    #[test]
+    fn a_result_with_fewer_rows_brings_the_top_back() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\nb\nc\nd\n"), ("b.txt", b"a\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.start();
+        // Scrolled past what the next result has.
+        view.top = 50;
+        view.sub_top = 7;
+        finish(&mut app);
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!((view.top, view.sub_top), (3, 0));
+    }
+
+    #[test]
+    fn help_in_the_comparison_is_its_page() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\n"), ("b.txt", b"b\n")]);
+        app.ask_compare_with(side(&tmp, "a.txt"), "");
+        assert_eq!(app.help_topic(), "jfc");
+        app.prompt = None;
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        assert_eq!(app.help_topic(), "jfc");
+        // Its search prompt too.
+        press(&mut app, KeyCode::Char('f'));
+        assert!(app.prompt.is_some());
+        assert_eq!(app.help_topic(), "jfc");
     }
 }

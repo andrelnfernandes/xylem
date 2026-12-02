@@ -5106,19 +5106,18 @@ impl CompareSide<'_> {
         };
         // (first character, its byte offset, the characters) of each line.
         let chunks: Vec<(usize, usize, Vec<char>)> = if wrap && self.differs {
-            // Cut every `width` characters: a break at a space would drop
-            // the spaces there, and those that differ must show.
-            let mut chars = text.char_indices().enumerate().peekable();
-            let rows = std::iter::from_fn(|| {
-                let &(first, (from, _)) = chars.peek()?;
-                let row = chars.by_ref().take(self.width).map(|(_, (_, c))| c);
-                Some((first, from, row.collect()))
-            });
-            if text.is_empty() {
-                vec![(0, 0, Vec::new())]
-            } else {
-                rows.skip(skip).take(room).collect()
-            }
+            // Cut by cells, never at a space: those that differ must show.
+            viewer::CellRows::new(text, self.width)
+                .skip(skip)
+                .take(room)
+                .map(|w| {
+                    (
+                        w.chars.start,
+                        w.bytes.start,
+                        text[w.bytes].chars().collect(),
+                    )
+                })
+                .collect()
         } else if wrap {
             viewer::WrapRows::new(text, self.width)
                 .skip(skip)
@@ -5239,6 +5238,10 @@ fn compare_status(view: &app::CompareView) -> Line<'static> {
             fmt_num(d.rows.len() as u64),
             if d.rows.len() == 1 { "" } else { "s" }
         ),
+        // The text hides what differs: never "identical".
+        app::CompareState::Lines(d) if d.same_text() => {
+            "Same text; the bytes differ (BOM, final newline or encoding)".to_string()
+        }
         app::CompareState::Lines(d) => {
             let n = d.hunks.len();
             let mut s = format!(
@@ -8519,6 +8522,18 @@ mod tests {
     }
 
     #[test]
+    fn the_same_text_in_other_bytes_is_not_identical() {
+        let (_tmp, mut app) = compared("a\nb", "a\nb\n");
+        let text = screen_text(&compare_screen(&mut app, 100, 10));
+        assert!(!text.contains("Files are identical"), "{text}");
+        assert!(
+            text.contains("Same text; the bytes differ (BOM, final newline or encoding)"),
+            "{text}"
+        );
+        assert!(!text.contains("difference"), "{text}");
+    }
+
+    #[test]
     fn identical_says_so() {
         let (_tmp, mut app) = compared("a\nb\nc\n", "a\nb\nc\n");
         let text = screen_text(&compare_screen(&mut app, 80, 10));
@@ -8686,6 +8701,21 @@ mod tests {
         assert_eq!(cells(&buf, 2, 7..13).trim(), "", "{text}");
         assert_eq!(cells(&buf, 3, 0..6).trim_end(), "2 z", "{text}");
         assert_eq!(cells(&buf, 3, 7..13).trim_end(), "2 z", "{text}");
+    }
+
+    #[test]
+    fn wrap_of_a_changed_line_counts_cells() {
+        let (_tmp, mut app) = compared("日本語日本語\nz\n", "日本語日本\nz\n");
+        app.compare.as_mut().unwrap().wrap = true;
+        // At 13 columns: each side 6 wide, 4 cells for the text, two wide
+        // characters a row.
+        let buf = compare_screen(&mut app, 13, 10);
+        let text = screen_text(&buf);
+        let row = |y: u16| cells(&buf, y, 2..6).replace(' ', "");
+        assert_eq!(row(1), "日本", "{text}");
+        assert_eq!(row(2), "語日", "{text}");
+        assert_eq!(row(3), "本語", "{text}");
+        assert_eq!(cells(&buf, 4, 0..6).trim_end(), "2 z", "{text}");
     }
 
     #[test]

@@ -4819,6 +4819,65 @@ impl Iterator for WrapRows<'_> {
     }
 }
 
+/// The rows a line that differs wraps into at `width` cells: cut where the
+/// next character would not fit, never at a space (a break there would
+/// drop the spaces, and those that differ must show). A character wider
+/// than the row takes one of its own; marks of no width ride along, but
+/// not without end. An empty line has one, empty, row.
+pub struct CellRows<'a> {
+    text: &'a str,
+    width: usize,
+    rest: std::iter::Peekable<std::str::CharIndices<'a>>,
+    /// Character index of the next one.
+    at: usize,
+    any: bool,
+}
+
+impl<'a> CellRows<'a> {
+    pub fn new(text: &'a str, width: usize) -> Self {
+        CellRows {
+            text,
+            width: width.max(1),
+            rest: text.char_indices().peekable(),
+            at: 0,
+            any: false,
+        }
+    }
+}
+
+impl Iterator for CellRows<'_> {
+    type Item = WrapRow;
+
+    fn next(&mut self) -> Option<WrapRow> {
+        let Some(&(from, _)) = self.rest.peek() else {
+            // An empty line still has its row.
+            let first = !std::mem::replace(&mut self.any, true);
+            return first.then_some(WrapRow {
+                chars: 0..0,
+                bytes: 0..0,
+            });
+        };
+        self.any = true;
+        let most = self.width.saturating_mul(4).saturating_add(16);
+        let (start, mut cells, mut n) = (self.at, 0, 0);
+        while let Some(&(_, c)) = self.rest.peek() {
+            let w = char_cells(c);
+            if n > 0 && (cells + w > self.width || n >= most) {
+                break;
+            }
+            cells += w;
+            n += 1;
+            self.rest.next();
+        }
+        self.at += n;
+        let to = self.rest.peek().map_or(self.text.len(), |&(b, _)| b);
+        Some(WrapRow {
+            chars: start..start + n,
+            bytes: from..to,
+        })
+    }
+}
+
 /// The character ranges of all the rows `text` wraps into (see `WrapRows`).
 #[cfg(test)]
 pub fn wrap_line_ranges(text: &str, width: usize) -> Vec<std::ops::Range<usize>> {
@@ -6318,6 +6377,28 @@ mod tests {
 
     /// The lazy rows match the whole-line split, on lines that wrap at
     /// spaces, at other whitespace and inside words.
+    #[test]
+    fn cell_rows_fill_cells_and_keep_spaces() {
+        let rows = |text: &str, width: usize| -> Vec<String> {
+            CellRows::new(text, width)
+                .map(|r| {
+                    assert_eq!(text[r.bytes.clone()].chars().count(), r.chars.len());
+                    text[r.bytes].to_string()
+                })
+                .collect()
+        };
+        assert_eq!(rows("ab  cd", 3), ["ab ", " cd"]);
+        assert_eq!(rows("日本語x", 4), ["日本", "語x"]);
+        // Wider than the row: on a row of its own.
+        assert_eq!(rows("a日b", 1), ["a", "日", "b"]);
+        // Marks of no width ride along with the character before them.
+        assert_eq!(rows("ae\u{301}b", 2), ["ae\u{301}", "b"]);
+        assert_eq!(rows("", 4), [""]);
+        // But not without end.
+        let marks = "\u{301}".repeat(1000);
+        assert!(CellRows::new(&marks, 2).count() > 1);
+    }
+
     #[test]
     fn lazy_wrap_rows_match_the_whole_line() {
         let samples = [

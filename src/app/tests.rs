@@ -6351,6 +6351,29 @@ fn j_with_two_tagged_puts_the_older_left() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn j_with_a_tagged_fifo_says_so_and_does_not_block() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.txt"), "a").unwrap();
+    nix::unistd::mkfifo(&tmp.path().join("b.fifo"), nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["a.txt", "b.fifo"]);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    // Opening a FIFO would wait for a writer for ever.
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert_eq!(app.message.as_deref(), Some("b.fifo is not a file"));
+    // Nor under the cursor.
+    press(&mut app, KeyCode::Char('t'));
+    app.message = None;
+    jfc(&mut app);
+    assert!(app.compare.is_none() && app.prompt.is_none());
+    assert_eq!(app.message.as_deref(), Some("b.fifo is not a file"));
+}
+
 #[test]
 fn j_with_two_tagged_in_a_branch_compares_across_folders() {
     let (tmp, mut app) = sample();

@@ -56,16 +56,25 @@ pub struct Diff {
     pub only: Option<Only>,
     /// How many lines of each side were compared, when any side was cut.
     pub horizon: Option<(usize, usize)>,
+    /// The files' bytes differ, though their text may not (a BOM, the
+    /// final line end, the encoding): set by whoever had the bytes.
+    pub bytes_differ: bool,
 }
 
 impl Diff {
-    /// True only when nothing differs, the diff is exact and no side was cut.
-    pub fn identical(&self) -> bool {
+    /// True only when nothing differs, the diff is exact and no side was
+    /// cut: the same text, line by line.
+    pub fn same_text(&self) -> bool {
         self.removed == 0
             && self.added == 0
             && self.changed == 0
             && !self.approximate
             && self.horizon.is_none()
+    }
+
+    /// The same text, and the same bytes.
+    pub fn identical(&self) -> bool {
+        self.same_text() && !self.bytes_differ
     }
 }
 
@@ -651,20 +660,34 @@ mod tests {
         // Release is fast enough to finish 100,000 shuffled lines exactly
         // (0.78 s); 1,000,000 are measured approximate (3.03 s, see the
         // spec). Debug is much slower and stops at the deadline already with
-        // 200,000, so it keeps that and its time bound.
+        // 200,000, so it keeps that.
         let n = if cfg!(debug_assertions) {
             200_000
         } else {
             1_000_000
         };
         let (a, b) = (few_values_shuffled(n, 1), few_values_shuffled(n, 2));
+        // That it stops at the deadline, approximate and still correct, is
+        // checked with a short one: with `DIFF_TIME`, debug took 3.1 s,
+        // too close to any bound on a busy machine.
+        let short = Duration::from_millis(200);
         let t = Instant::now();
-        let d = diff_lines(side(&a), side(&b), Instant::now() + DIFF_TIME);
+        let d = diff_lines(side(&a), side(&b), Instant::now() + short);
         let took = t.elapsed();
-        assert!(took < Duration::from_secs(4), "took {took:?}");
+        assert!(took < short + Duration::from_secs(2), "took {took:?}");
         assert!(d.approximate);
         assert!(!d.identical());
         assert!(rebuilds(&d, &a, &b));
+        // The real deadline is timed in release only, where the numbers
+        // above were measured.
+        if !cfg!(debug_assertions) {
+            let t = Instant::now();
+            let d = diff_lines(side(&a), side(&b), Instant::now() + DIFF_TIME);
+            let took = t.elapsed();
+            assert!(took < DIFF_TIME + Duration::from_secs(1), "took {took:?}");
+            assert!(d.approximate);
+            assert!(rebuilds(&d, &a, &b));
+        }
     }
 
     #[test]
