@@ -36,12 +36,34 @@ pub struct CompareView {
     /// Where each side's raw bytes are read for a byte comparison, as its
     /// window was when the comparison opened.
     sources: [ByteSource; 2],
+    /// The screen lines of the last row counted whole, wrapped: stepping
+    /// through a huge line counts it once, not at each step.
+    tall: std::cell::Cell<Option<(TallKey, usize)>>,
     /// Line-diff threads this view has started.
     #[cfg(test)]
     line_threads: usize,
     /// The next comparison thread panics, as a bug would make it.
     #[cfg(test)]
     panic_in_thread: bool,
+}
+
+/// What the screen lines of a wrapped row depend on: the row, the lines of
+/// each side in it, whether it differs (cut by cells), and the widths. The
+/// texts too, which only `start` changes, and it forgets the count.
+type TallKey = (usize, [Option<usize>; 2], bool, [usize; 2]);
+
+/// The rows `text` takes on screen at `width`: cut by cells where the row
+/// differs, as the screen draws it, else wrapped at words.
+fn screen_rows(
+    text: &str,
+    width: usize,
+    differs: bool,
+) -> Box<dyn Iterator<Item = viewer::WrapRow> + '_> {
+    if differs {
+        Box::new(viewer::CellRows::new(text, width))
+    } else {
+        Box::new(viewer::WrapRows::new(text, width))
+    }
 }
 
 /// How long a search may walk the rows before it stops and says so.
@@ -305,39 +327,47 @@ impl CompareView {
         }
     }
 
+    /// Whether row `r` differs: then the screen cuts it by cells.
+    fn row_differs(&self, r: usize) -> bool {
+        match &self.result {
+            CompareState::Lines(d) => d.rows.get(r).is_some_and(|row| row.kind != Kind::Same),
+            _ => false,
+        }
+    }
+
     /// How many screen lines row `r` takes when wrapped, from its `skip`th
     /// on, at most `most`: those of its taller side, cut as the screen
-    /// cuts them. Only the lines looked at are worked out: a line can be
-    /// huge.
+    /// cuts them. A row is counted whole once, and the count kept while
+    /// it stays the top row's: a line can be huge, and stepping through
+    /// it must not count it again at each step.
     fn wrapped_lines(&self, r: usize, skip: usize, most: usize) -> usize {
         let Some(index) = self.row_lines(r) else {
             return 0;
         };
-        let differs = match &self.result {
-            CompareState::Lines(d) => d.rows.get(r).is_some_and(|row| row.kind != Kind::Same),
-            _ => false,
+        let differs = self.row_differs(r);
+        let key = (
+            r,
+            index,
+            differs,
+            self.sides.each_ref().map(|s| s.width.max(1)),
+        );
+        let total = match self.tall.get() {
+            Some((k, n)) if k == key => n,
+            _ => {
+                let n = (0..2)
+                    .map(|s| {
+                        let side = &self.sides[s];
+                        index[s]
+                            .and_then(|i| side.text_lines()?.get(i))
+                            .map_or(0, |text| screen_rows(text, key.3[s], differs).count())
+                    })
+                    .max()
+                    .unwrap_or(0);
+                self.tall.set(Some((key, n)));
+                n
+            }
         };
-        (0..2)
-            .map(|s| {
-                let side = &self.sides[s];
-                let Some(text) = index[s].and_then(|i| side.text_lines()?.get(i)) else {
-                    return 0;
-                };
-                let width = side.width.max(1);
-                if differs {
-                    viewer::CellRows::new(text, width)
-                        .skip(skip)
-                        .take(most)
-                        .count()
-                } else {
-                    viewer::WrapRows::new(text, width)
-                        .skip(skip)
-                        .take(most)
-                        .count()
-                }
-            })
-            .max()
-            .unwrap_or(0)
+        total.saturating_sub(skip).min(most)
     }
 
     /// Down `count` screen lines, wrapped: through the top row's own lines
@@ -474,23 +504,18 @@ impl CompareView {
             // Rows are of different heights: the hit's row goes to the top,
             // at the screen line of the match.
             self.top = hit.row;
-            let differs = match &self.result {
-                CompareState::Lines(d) => d.rows.get(hit.row).is_some_and(|r| r.kind != Kind::Same),
-                _ => false,
-            };
-            self.sub_top = if differs {
-                // A line that differs is cut every `width` characters.
-                hit.start / width
-            } else {
-                self.row_lines(hit.row)
-                    .and_then(|l| l[hit.side])
-                    .and_then(|i| self.sides[hit.side].text_lines()?.get(i))
-                    .and_then(|t| {
-                        viewer::WrapRows::new(t, width)
-                            .position(|r| hit.start >= r.chars.start && hit.start < r.chars.end)
-                    })
-                    .unwrap_or(0)
-            };
+            let differs = self.row_differs(hit.row);
+            // The screen line the match starts on, as the screen cuts the
+            // line: by cells, not characters, so wide letters count twice.
+            self.sub_top = self
+                .row_lines(hit.row)
+                .and_then(|l| l[hit.side])
+                .and_then(|i| self.sides[hit.side].text_lines()?.get(i))
+                .and_then(|t| {
+                    screen_rows(t, width, differs)
+                        .position(|r| hit.start >= r.chars.start && hit.start < r.chars.end)
+                })
+                .unwrap_or(0);
         } else {
             if hit.row < self.top || hit.row >= self.top + page {
                 self.top = hit.row.saturating_sub(page / 4);
@@ -519,6 +544,7 @@ impl CompareView {
             started: false,
         });
         self.result = CompareState::Working;
+        self.tall.set(None);
         self.note = None;
         self.hit = None;
         self.resume = None;
@@ -797,6 +823,7 @@ impl App {
             modified: [l.2, r.2],
             job: None,
             sources: [l.1, r.1],
+            tall: std::cell::Cell::new(None),
             #[cfg(test)]
             line_threads: 0,
             #[cfg(test)]
@@ -921,11 +948,15 @@ impl App {
 
     pub fn compare_key(&mut self, key: KeyEvent) {
         // Letters are the keys as typed: with Ctrl or Alt, they are not
-        // these (Ctrl+S is no swap), as in V.
-        if matches!(key.code, KeyCode::Char(_))
-            && !key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
-        {
-            return;
+        // these (Ctrl+S is no swap), as in V. Ctrl and Alt together on a
+        // sign is AltGr typing it, as Windows consoles report `{` and `}`
+        // on many keyboards.
+        if let KeyCode::Char(c) = key.code {
+            let mods = key.modifiers.difference(KeyModifiers::SHIFT);
+            let altgr = mods == KeyModifiers::CONTROL | KeyModifiers::ALT && !c.is_alphanumeric();
+            if !mods.is_empty() && !altgr {
+                return;
+            }
         }
         if let KeyCode::Char(c @ ('f' | 'F' | 'b' | 'B' | ' ' | '+' | '-')) = key.code {
             self.compare_search_key(c);
@@ -1760,6 +1791,91 @@ mod tests {
         // Shift is how a capital letter comes.
         app.handle_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT));
         assert_ne!(app.compare.as_ref().unwrap().sides[0].path, path);
+    }
+
+    #[test]
+    fn altgr_signs_are_typed_but_ctrl_alt_letters_are_not() {
+        let a: String = (0..30).map(|i| format!("{i}\n")).collect();
+        let b = a.replace("20\n", "x\n");
+        let (tmp, mut app) = setup(&[("a.txt", a.as_bytes()), ("b.txt", b.as_bytes())]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let path = app.compare.as_ref().unwrap().sides[0].path.clone();
+        let altgr = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        // A Windows console reports `}` typed with AltGr as Ctrl+Alt+}.
+        app.handle_key(KeyEvent::new(KeyCode::Char('}'), altgr));
+        assert_eq!(app.compare.as_ref().unwrap().top, 20);
+        app.handle_key(KeyEvent::new(KeyCode::Char('s'), altgr));
+        assert_eq!(app.compare.as_ref().unwrap().sides[0].path, path);
+    }
+
+    #[test]
+    fn a_wrapped_search_lands_on_the_screen_line_of_wide_letters() {
+        // Row 0 differs. 20 wide letters before the match: at 10 cells,
+        // 5 to a screen line, so the match starts the 5th (index 4), not
+        // the 3rd that counting characters would say.
+        let a = format!("{}needle\n", "日".repeat(20));
+        let (tmp, mut app) = setup(&[("a.txt", a.as_bytes()), ("b.txt", b"other\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.wrap = true;
+        for s in &mut view.sides {
+            s.width = 10;
+            s.page = 3;
+        }
+        find(&mut app, 'f', "needle");
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!((view.top, view.sub_top), (0, 4));
+    }
+
+    #[test]
+    fn a_wrapped_row_is_counted_again_when_its_width_or_text_changes() {
+        let a = format!("{}\n", "x".repeat(40));
+        let (tmp, mut app) = setup(&[("a.txt", a.as_bytes()), ("b.txt", b"y\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.wrap = true;
+        for s in &mut view.sides {
+            s.width = 10;
+        }
+        assert_eq!(view.wrapped_lines(0, 0, usize::MAX), 4);
+        assert_eq!(view.wrapped_lines(0, 1, 2), 2);
+        for s in &mut view.sides {
+            s.width = 20;
+        }
+        assert_eq!(view.wrapped_lines(0, 0, usize::MAX), 2);
+        // Swapped: the same row, now the other texts on each side.
+        press(&mut app, KeyCode::Char('s'));
+        finish(&mut app);
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.wrapped_lines(0, 0, usize::MAX), 2);
+        assert!(view.tall.get().is_some());
+    }
+
+    #[test]
+    fn stepping_down_a_huge_wrapped_line_counts_it_once() {
+        // 4 MiB on one line, 400,000 screen lines at 10 cells. Deep in it,
+        // each step counted the line up to there before: seconds in all.
+        let a = format!("{}\n", "x".repeat(4 << 20));
+        let (tmp, mut app) = setup(&[("a.txt", a.as_bytes()), ("b.txt", b"y\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.wrap = true;
+        for s in &mut view.sides {
+            s.width = 10;
+            s.page = 2;
+        }
+        view.sub_top = 399_000;
+        let started = Instant::now();
+        for _ in 0..500 {
+            press(&mut app, KeyCode::Down);
+        }
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!((view.top, view.sub_top), (0, 399_500));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]

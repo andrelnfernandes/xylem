@@ -74,7 +74,7 @@ sides. Inside the search prompt, F3 flips the direction, as there.
 
 - **Comparing…**: the diff is still being worked out.
 - **Files are identical (N lines)**: both sides were read whole and their
-  bytes match.
+  bytes match: the bytes as read, so a `.gz` side is matched decompressed.
 - **Same text; the bytes differ (BOM, final newline or encoding)**: the lines
   match, but the files do not: one has a byte order mark, or a newline at the
   end that the other lacks, or the same text in another encoding (UTF-8 and
@@ -94,7 +94,8 @@ sides. Inside the search prompt, F3 flips the direction, as there.
   up to the limit exactly counts as cut, since the file may go on.
 - **Binary files are identical (N bytes)** or **Binary files differ at byte N
   (sizes A and B)**: if either side opens as hex, the files are compared byte
-  by byte, with no lines. Esc stops it (`Comparison stopped (at byte N)`).
+  by byte, with no lines, as they are stored: a compressed file is not
+  decompressed here. Esc stops it (`Comparison stopped (at byte N)`).
 - **Comparison stopped**: Esc stopped a diff before it finished; Esc again
   closes the view.
 - **Cannot compare: …**: a side could not be read (the reason follows).
