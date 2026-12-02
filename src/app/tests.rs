@@ -1735,6 +1735,112 @@ fn opens_browses_and_closes_archives() {
 }
 
 #[test]
+fn load_side_reads_a_big_file_whole_up_to_the_limit() {
+    let (tmp, mut app) = sample();
+    app.viewer_limit = 32 << 20;
+    let path = tmp.path().join("big.txt");
+    // 20 MiB of 100-byte lines: over the size V sees through a window.
+    let line = format!("{}\n", "x".repeat(99));
+    let count = (20 << 20) / line.len() + 1;
+    write(&path, line.repeat(count)).unwrap();
+    let size = fs::metadata(&path).unwrap().len();
+    assert!(size > crate::viewer::text_window::window_over());
+
+    let v = app.load_side(0, path.clone(), size).unwrap();
+    assert!(!v.windowed());
+    let lines = v.text_lines().expect("the text, read whole");
+    assert_eq!(lines.len(), count);
+    assert_eq!(lines.get(count - 1), Some("x".repeat(99).as_str()));
+    assert!(!v.was_cut());
+
+    // V itself still sees it through a window, which has no lines to give.
+    let windowed = app.load_viewer(path, size).unwrap();
+    assert!(windowed.windowed());
+    assert!(windowed.text_lines().is_none());
+}
+
+#[test]
+fn load_side_says_when_the_limit_cut_the_decompression() {
+    let (tmp, mut app) = sample();
+    app.options.viewer_decompress = true;
+    app.viewer_limit = 1 << 20;
+    let path = tmp.path().join("big.txt.gz");
+    let line = format!("{}\n", "z".repeat(99));
+    // Small on the disk, but two limits' worth once decompressed.
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut gz, line.repeat((2 << 20) / line.len()).as_bytes()).unwrap();
+    let packed = gz.finish().unwrap();
+    assert!((packed.len() as u64) < app.viewer_limit);
+    write(&path, &packed).unwrap();
+
+    let v = app.load_side(0, path, packed.len() as u64).unwrap();
+    assert!(v.was_cut());
+    assert!(v.compression.is_some());
+    // The lines decompressed within the limit, as when the read stops there.
+    assert_eq!(
+        v.text_lines().unwrap().len(),
+        (1usize << 20).div_ceil(line.len())
+    );
+}
+
+#[test]
+fn load_side_says_when_the_limit_cut_the_file() {
+    let (tmp, mut app) = sample();
+    app.viewer_limit = 1 << 20;
+    let path = tmp.path().join("big.txt");
+    let line = format!("{}\n", "y".repeat(99));
+    // Two limits' worth: the read stops at the first.
+    write(&path, line.repeat((2 << 20) / line.len())).unwrap();
+    let size = fs::metadata(&path).unwrap().len();
+
+    let v = app.load_side(0, path, size).unwrap();
+    assert!(v.was_cut());
+    // Only the lines within the limit: whole lines up to 1 MiB, and the
+    // part of the line the limit falls in.
+    let lines = v.text_lines().unwrap();
+    assert_eq!(lines.len(), (1usize << 20).div_ceil(line.len()));
+}
+
+#[test]
+fn load_side_reads_from_the_other_window_archive() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    // Window 0 in the archive, on its README; window 1 on the disk, active.
+    let f = app.files[0];
+    let readme = app.file_path(f);
+    let size = app.file(f).size;
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.active, 1);
+    assert!(app.archive.is_none());
+    assert!(app.panes[0].archive.is_some());
+    // No such file on the disk: only the archive has it.
+    assert!(!readme.exists());
+
+    let v = app.load_side(0, readme.clone(), size).unwrap();
+    let lines = v.text_lines().unwrap();
+    assert_eq!(lines.get(0), Some("leia-me"));
+    assert!(!v.was_cut());
+    // From the active window (on the disk), the same path is not there.
+    assert!(app.load_side(1, readme, size).is_err());
+    // A window that does not exist is an error, not a panic.
+    assert!(app.load_side(2, tmp.path().join("a.rs"), 13).is_err());
+}
+
+#[test]
+fn a_binary_side_has_no_text_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("bin.dat");
+    let bytes: Vec<u8> = (0..4096u32).map(|i| (i % 256) as u8).collect();
+    write(&path, &bytes).unwrap();
+
+    let v = app.load_side(0, path, bytes.len() as u64).unwrap();
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+    assert!(!v.was_cut());
+}
+
+#[test]
 fn copies_out_of_archives() {
     let (tmp, mut app) = archive_setup();
     alt_f5(&mut app);

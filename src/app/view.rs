@@ -93,8 +93,36 @@ impl App {
 
     /// Opens `path` in the viewer (from inside the ZIP/TAR, if applicable).
     pub(crate) fn load_viewer(&self, path: PathBuf, size: u64) -> std::io::Result<Viewer> {
+        let mut load = self.view_load_options(&self.panes[self.active]);
+        load.in_background = true;
+        self.load_viewer_with(path, size, load)
+    }
+
+    /// One side of a comparison: `path` read as V reads it, but from window
+    /// `pane` (its machine, or the archive it is in) and whole up to the
+    /// viewer's limit, a big file too: no window over the text, no peek at
+    /// a table.
+    // Nothing outside the tests calls this yet; the J view (next tasks) will.
+    #[allow(dead_code)]
+    pub(crate) fn load_side(
+        &self,
+        pane: usize,
+        path: PathBuf,
+        size: u64,
+    ) -> std::io::Result<Viewer> {
+        let pane = self
+            .panes
+            .get(pane)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such window"))?;
+        let mut load = self.view_load_options(pane);
+        load.in_background = false;
+        self.load_viewer_in(pane, path, size, load)
+    }
+
+    /// How V reads a file of `pane`.
+    fn view_load_options(&self, pane: &Pane) -> LoadOptions {
         // A remote read is synchronous and Esc cannot cancel it: capped.
-        let limit = if self.remote.is_some() {
+        let limit = if pane.remote.is_some() {
             self.viewer_limit.min(viewer::MAX_BYTES)
         } else {
             self.viewer_limit
@@ -102,9 +130,8 @@ impl App {
         let mut load = LoadOptions::view(limit);
         load.decompress = self.options.viewer_decompress;
         load.fallback = self.options.legacy_charset.fallback();
-        load.in_background = true;
         load.reader = self.reader_options();
-        self.load_viewer_with(path, size, load)
+        load
     }
 
     fn autoview_load_options(&self) -> LoadOptions {
@@ -121,11 +148,23 @@ impl App {
         size: u64,
         load: LoadOptions,
     ) -> std::io::Result<Viewer> {
-        let mut v = if let Some(remote) = &self.remote {
+        self.load_viewer_in(&self.panes[self.active], path, size, load)
+    }
+
+    /// Reads `path` as a file of `pane`: from its remote machine, from inside
+    /// its archive, or from the disk.
+    fn load_viewer_in(
+        &self,
+        pane: &Pane,
+        path: PathBuf,
+        size: u64,
+        load: LoadOptions,
+    ) -> std::io::Result<Viewer> {
+        let mut v = if let Some(remote) = &pane.remote {
             let data = remote.read(&path, load.limits.output as u64)?;
             Viewer::from_file(path, size, data, load)
         } else {
-            match &self.archive {
+            match &pane.archive {
                 Some(root) => {
                     let entry = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
                     let mut data = Vec::new();

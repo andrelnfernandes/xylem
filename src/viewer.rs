@@ -3211,6 +3211,28 @@ impl Viewer {
         self.cut || self.lines_cut
     }
 
+    /// The text's lines, when they are all in memory: none for a file in
+    /// hex, for a document with no text of its own (Office, a book, a
+    /// program), or for a window over a big file.
+    // Nothing outside the tests calls this yet; the J view (next tasks) will.
+    #[allow(dead_code)]
+    pub fn text_lines(&self) -> Option<&Lines> {
+        if self.mode == ViewMode::Hex || self.no_source() {
+            return None;
+        }
+        match &self.lines {
+            Text::Whole(lines) => Some(lines),
+            Text::Window(_) => None,
+        }
+    }
+
+    /// Less than the whole file was read: the read limit, a decompression
+    /// that stopped, the line budget, or only the start read for a table.
+    #[allow(dead_code)]
+    pub fn was_cut(&self) -> bool {
+        self.cut || self.lines_cut || self.partial
+    }
+
     /// The bytes were cut: by the read limit, or decompression stopped.
     pub fn bytes_cut(&self) -> bool {
         self.cut
