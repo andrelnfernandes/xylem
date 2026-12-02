@@ -11,9 +11,19 @@ use super::*;
 use crate::remote::Remote;
 use crate::remote::edit::{self, EDIT_LIMIT, Fetched};
 
+/// "<name> changed on the server": send it anyway?
+const CHANGED_OPTIONS: &[&str] = &["Overwrite", "Do not send"];
+/// E on a file whose copy was not sent.
+const UNSENT_OPTIONS: &[&str] = &["Send it", "Download again", "Cancel"];
+
 /// A file of a remote machine being edited, until its copy is sent (or
 /// there is nothing to send).
 pub(crate) struct RemoteEdit {
+    /// What questions and connections name it by: an index would point at
+    /// another edit once an earlier one is gone.
+    id: usize,
+    /// The connection it was brought over, or the one made again after
+    /// that one dropped.
     remote: Arc<Remote>,
     /// The path of the window's tree it was started from.
     clicked: PathBuf,
@@ -24,8 +34,21 @@ pub(crate) struct RemoteEdit {
     /// The local copy the editor opens, in a folder of its own.
     copy: PathBuf,
     /// What the server had when it was brought: the copy unchanged sends
-    /// nothing, and a server that no longer has it is not overwritten.
+    /// nothing, and a server that no longer has it is asked about.
     original: Vec<u8>,
+    /// A send held until a question is answered or a connection is made.
+    waiting: Option<Waiting>,
+    /// The `E` that found this copy not sent: what "Download again" brings.
+    again: Option<(Arc<Remote>, PathBuf)>,
+}
+
+/// A send that goes on later.
+struct Waiting {
+    data: Vec<u8>,
+    /// Compare the server's file with `original` first.
+    check: bool,
+    /// The copy was sent before (the question says "since you opened it").
+    resend: bool,
 }
 
 /// The work of a remote edit in the background, one at a time.
@@ -36,16 +59,21 @@ pub(crate) enum EditJob {
         clicked: PathBuf,
         rx: Receiver<io::Result<Fetched>>,
     },
-    /// Sending the edit whose copy is `copy`.
-    Send { copy: PathBuf, rx: Receiver<Sent> },
+    /// Sending the edit with id `edit`.
+    Send {
+        edit: usize,
+        resend: bool,
+        rx: Receiver<Sent>,
+    },
 }
 
 /// How a send ended.
 pub(crate) enum Sent {
     /// Written; the number is the size of what was sent.
     Saved(u64),
-    /// The server no longer has the bytes the copy was made from.
-    Changed,
+    /// The server no longer has the bytes the copy was made from: nothing
+    /// was written, and these are the bytes that were not.
+    Changed(Vec<u8>),
     Failed(io::Error),
 }
 
@@ -60,6 +88,21 @@ impl App {
         let Some(remote) = self.remote.clone() else {
             return;
         };
+        // The same file with a copy not sent: that copy first.
+        let pending = self
+            .remote_edits
+            .iter()
+            .position(|e| e.remote.address.same_machine(&remote.address) && e.clicked == path);
+        if let Some(i) = pending
+            && self.ask_unsent(i, remote.clone(), path.clone())
+        {
+            return;
+        }
+        self.download(remote, path);
+    }
+
+    /// Brings `path` over `remote` in the background.
+    fn download(&mut self, remote: Arc<Remote>, path: PathBuf) {
         let (tx, rx) = mpsc::channel();
         let (r, p) = (remote.clone(), path.clone());
         std::thread::spawn(move || {
@@ -83,12 +126,87 @@ impl App {
         matches!(self.remote_edit_job, Some(EditJob::Download { .. }))
     }
 
+    /// Asks what to do with the copy of edit `i`, not sent (and forgets the
+    /// edit if its copy is gone). `remote` and `clicked` are the `E` that
+    /// found it. False when nothing was asked.
+    fn ask_unsent(&mut self, i: usize, remote: Arc<Remote>, clicked: PathBuf) -> bool {
+        let edit = &self.remote_edits[i];
+        if self.editing_remote == Some(edit.id) {
+            self.message = Some(format!("{} is open in the editor", edit.name));
+            return true;
+        }
+        if fs::symlink_metadata(&edit.copy).is_err() {
+            self.drop_edit(i);
+            return false;
+        }
+        let question = format!(
+            "{} has a copy not sent to {}. Send it, or download again?",
+            edit.name,
+            edit.remote.address.destination()
+        );
+        let id = edit.id;
+        self.remote_edits[i].again = Some((remote, clicked));
+        self.message = None;
+        self.ask_options(
+            ConfirmKind::UnsentCopy { edit: id },
+            question,
+            UNSENT_OPTIONS,
+        );
+        true
+    }
+
+    /// The answer to "a copy not sent": send it, download the file again
+    /// (the copy goes), or leave it.
+    pub(crate) fn answer_unsent(&mut self, id: usize, choice: char) {
+        let Some(i) = self.edit_index(id) else {
+            return;
+        };
+        let again = self.remote_edits[i].again.take();
+        match choice {
+            's' => self.try_send(id, None, true),
+            'd' => {
+                if self.remote_edit_job.is_some() {
+                    self.message = Some("Wait for the remote edit in progress".into());
+                    return;
+                }
+                let edit = &self.remote_edits[i];
+                let (remote, clicked) =
+                    again.unwrap_or_else(|| (edit.remote.clone(), edit.clicked.clone()));
+                self.drop_edit(i);
+                self.download(remote, clicked);
+            }
+            _ => {}
+        }
+    }
+
+    /// The answer to "it changed on the server": overwrite it, or keep the
+    /// copy.
+    pub(crate) fn answer_changed(&mut self, id: usize, resend: bool, choice: char) {
+        let Some(i) = self.edit_index(id) else {
+            return;
+        };
+        match (choice, self.remote_edits[i].waiting.take()) {
+            ('o', Some(waiting)) => self.send_edit(id, waiting.data, false, resend),
+            _ => {
+                self.message = Some(format!(
+                    "Not sent. Your copy stays at {}",
+                    self.remote_edits[i].copy.display()
+                ));
+            }
+        }
+    }
+
+    /// Where edit `id` is in `remote_edits`, if it is still there.
+    fn edit_index(&self, id: usize) -> Option<usize> {
+        self.remote_edits.iter().position(|e| e.id == id)
+    }
+
     /// While a send goes on, why Xylem cannot quit yet.
     pub(crate) fn remote_send(&self) -> Option<String> {
-        let Some(EditJob::Send { copy, .. }) = &self.remote_edit_job else {
+        let Some(EditJob::Send { edit, .. }) = &self.remote_edit_job else {
             return None;
         };
-        let edit = self.remote_edits.iter().find(|e| &e.copy == copy)?;
+        let edit = &self.remote_edits[self.edit_index(*edit)?];
         Some(format!(
             "Sending {} to {}; quit when it is saved",
             edit.name,
@@ -133,8 +251,8 @@ impl App {
                         Sent::Failed(io::Error::other("the send stopped"))
                     }
                 };
-                if let Some(EditJob::Send { copy, .. }) = self.remote_edit_job.take() {
-                    self.sent(&copy, sent);
+                if let Some(EditJob::Send { edit, resend, .. }) = self.remote_edit_job.take() {
+                    self.sent(edit, resend, sent);
                 }
             }
         }
@@ -158,6 +276,17 @@ impl App {
                 return;
             }
         };
+        // Another name (a link) for a file with a copy not sent: that copy
+        // first, and this download is dropped.
+        let pending = self
+            .remote_edits
+            .iter()
+            .position(|e| e.remote.address.same_machine(&remote.address) && e.real == fetched.real);
+        if let Some(i) = pending
+            && self.ask_unsent(i, remote.clone(), clicked.to_path_buf())
+        {
+            return;
+        }
         let name = shown_name(&fetched.real, clicked);
         let copy = match self.make_copy(&name, &fetched.data) {
             Ok(copy) => copy,
@@ -183,15 +312,20 @@ impl App {
                 String::from_utf8_lossy(&fetched.real)
             )
         });
+        let id = self.edit_ids;
+        self.edit_ids += 1;
         self.remote_edits.push(RemoteEdit {
+            id,
             remote,
             clicked: clicked.to_path_buf(),
             real: fetched.real,
             name,
             copy,
             original: fetched.data,
+            waiting: None,
+            again: None,
         });
-        self.editing_remote = Some(self.remote_edits.len() - 1);
+        self.editing_remote = Some(id);
         self.external = Some(external);
     }
 
@@ -236,12 +370,18 @@ impl App {
     /// The same, knowing how the editor exited (`failed`: its status, when
     /// it was not a success; a framed editor has none).
     pub(crate) fn after_remote_editor(&mut self, failed: Option<std::process::ExitStatus>) {
-        let Some(i) = self.editing_remote.take() else {
+        if let Some(id) = self.editing_remote.take() {
+            self.try_send(id, failed, false);
+        }
+    }
+
+    /// Sends the copy of edit `id`, if there is something to send (`resend`:
+    /// it was not sent before).
+    fn try_send(&mut self, id: usize, failed: Option<std::process::ExitStatus>, resend: bool) {
+        let Some(i) = self.edit_index(id) else {
             return;
         };
-        let Some(edit) = self.remote_edits.get(i) else {
-            return;
-        };
+        let edit = &self.remote_edits[i];
         let dest = edit.remote.address.destination();
         let copy = edit.copy.clone();
         let data = match read_copy(&copy) {
@@ -282,36 +422,69 @@ impl App {
         }
         if data.is_empty() {
             let question = format!("The copy of {} is empty. Empty it on {dest}?", edit.name);
-            self.ask(ConfirmKind::EmptyRemoteFile(copy), question);
+            self.ask(ConfirmKind::EmptyRemoteFile { edit: id, resend }, question);
             return;
         }
-        self.send_edit(i, data);
+        self.send_edit(id, data, true, resend);
     }
 
-    /// The answer to "Empty it on the server?" for the edit with `copy`.
-    pub(crate) fn answer_empty_remote(&mut self, copy: &Path, yes: bool) {
-        let Some(i) = self.remote_edits.iter().position(|e| e.copy == copy) else {
+    /// The answer to "Empty it on the server?" for edit `id`.
+    pub(crate) fn answer_empty_remote(&mut self, id: usize, resend: bool, yes: bool) {
+        let Some(i) = self.edit_index(id) else {
             return;
         };
         if yes {
-            self.send_edit(i, Vec::new());
+            self.send_edit(id, Vec::new(), true, resend);
         } else {
-            let dest = self.remote_edits[i].remote.address.destination();
+            let edit = &self.remote_edits[i];
             self.message = Some(format!(
-                "Nothing sent to {dest}. Your copy stays at {}",
-                copy.display()
+                "Nothing sent to {}. Your copy stays at {}",
+                edit.remote.address.destination(),
+                edit.copy.display()
             ));
         }
     }
 
-    /// Sends `data`, the copy of edit `i`, in the background: only over the
-    /// bytes it was made from.
-    fn send_edit(&mut self, i: usize, data: Vec<u8>) {
+    /// Sends `data`, the copy of edit `id`, in the background. With `check`,
+    /// only over the bytes it was made from (else the user is asked).
+    fn send_edit(&mut self, id: usize, data: Vec<u8>, check: bool, resend: bool) {
+        let Some(i) = self.edit_index(id) else {
+            return;
+        };
         let edit = &self.remote_edits[i];
         let dest = edit.remote.address.destination();
         if self.remote_edit_job.is_some() {
             let why = "another remote edit is in progress";
             self.message = Some(not_saved(&dest, why, &edit.copy));
+            return;
+        }
+        // The connection dropped while the editor was open (a laptop that
+        // slept): a new one to the same address, and the send goes on then.
+        if !edit.remote.alive() {
+            if self.connecting.is_some() {
+                let why = "another connection is being made";
+                self.message = Some(not_saved(&dest, why, &edit.copy));
+                return;
+            }
+            let (address, name, copy) = (
+                edit.remote.address.clone(),
+                edit.name.clone(),
+                edit.copy.clone(),
+            );
+            match self.start_connecting(address) {
+                Ok(connecting) => {
+                    self.message = Some(format!(
+                        "Connecting to {dest} to send {name}... (Esc cancels)"
+                    ));
+                    self.remote_edits[i].waiting = Some(Waiting {
+                        data,
+                        check,
+                        resend,
+                    });
+                    self.connecting = Some((ConnectFor::Edit(id), connecting));
+                }
+                Err(e) => self.message = Some(not_saved(&dest, &e.to_string(), &copy)),
+            }
             return;
         }
         self.message = Some(format!("Sending {} to {dest}...", edit.name));
@@ -322,9 +495,16 @@ impl App {
         );
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let sent = match edit::read_real(&remote, &real) {
-                Ok(now) if now != original => Sent::Changed,
-                Ok(_) => match edit::rewrite(&remote, &real, &data) {
+            // Compared here, right before writing, so that the question is
+            // about what the server has now; nothing is written meanwhile.
+            let now = if check {
+                edit::read_real(&remote, &real).map(|now| now == original)
+            } else {
+                Ok(true)
+            };
+            let sent = match now {
+                Ok(false) => Sent::Changed(data),
+                Ok(true) => match edit::rewrite(&remote, &real, &data) {
                     Ok(()) => Sent::Saved(data.len() as u64),
                     Err(e) => Sent::Failed(e),
                 },
@@ -333,20 +513,50 @@ impl App {
             let _ = tx.send(sent);
         });
         self.remote_edit_job = Some(EditJob::Send {
-            copy: edit.copy.clone(),
+            edit: id,
+            resend,
             rx,
         });
     }
 
-    /// The end of the send of the edit with `copy`: verified, the copy goes;
-    /// otherwise it stays, and the message says where.
-    fn sent(&mut self, copy: &Path, sent: Sent) {
-        let Some(i) = self.remote_edits.iter().position(|e| e.copy == copy) else {
+    /// The end of the connection made again for edit `id`: the send goes on
+    /// over it, or fails with its error (Esc: "cancelled").
+    pub(crate) fn reconnected(&mut self, id: usize, result: io::Result<Arc<Remote>>) {
+        let Some(i) = self.edit_index(id) else {
+            return;
+        };
+        let waiting = self.remote_edits[i].waiting.take();
+        let edit = &self.remote_edits[i];
+        match (result, waiting) {
+            (Ok(new), Some(waiting)) => {
+                // Other edits brought over the connection that dropped go
+                // over the new one too.
+                let old = edit.remote.clone();
+                for e in &mut self.remote_edits {
+                    if Arc::ptr_eq(&e.remote, &old) {
+                        e.remote = new.clone();
+                    }
+                }
+                self.send_edit(id, waiting.data, waiting.check, waiting.resend);
+            }
+            (Ok(_), None) => {}
+            (Err(e), _) => {
+                let dest = edit.remote.address.destination();
+                self.message = Some(not_saved(&dest, &e.to_string(), &edit.copy));
+            }
+        }
+    }
+
+    /// The end of the send of edit `id`: verified, the copy goes; changed on
+    /// the server, the user is asked; otherwise it stays, and the message
+    /// says where.
+    fn sent(&mut self, id: usize, resend: bool, sent: Sent) {
+        let Some(i) = self.edit_index(id) else {
             return;
         };
         let edit = &self.remote_edits[i];
         let dest = edit.remote.address.destination();
-        self.message = Some(match sent {
+        match sent {
             Sent::Saved(size) => {
                 let saved = format!("Saved {} on {dest}", edit.name);
                 let shown = edit
@@ -359,11 +569,35 @@ impl App {
                 if let Some(dir) = shown.as_deref().and_then(Path::parent) {
                     self.rescan_everywhere(&[dir]);
                 }
-                saved
+                self.message = Some(saved);
             }
-            Sent::Changed => not_saved(&dest, "it changed on the server", copy),
-            Sent::Failed(e) => not_saved(&dest, &e.to_string(), copy),
-        });
+            Sent::Changed(data) => {
+                let question = if resend {
+                    format!(
+                        "{} changed on {dest} since you opened it (a send that failed, or \
+                         someone else). Overwrite it?",
+                        edit.name
+                    )
+                } else {
+                    format!(
+                        "{} changed on {dest} while you edited it. Overwrite it?",
+                        edit.name
+                    )
+                };
+                self.remote_edits[i].waiting = Some(Waiting {
+                    data,
+                    check: false,
+                    resend,
+                });
+                self.message = None;
+                self.ask_options(
+                    ConfirmKind::RemoteChanged { edit: id, resend },
+                    question,
+                    CHANGED_OPTIONS,
+                );
+            }
+            Sent::Failed(e) => self.message = Some(not_saved(&dest, &e.to_string(), &edit.copy)),
+        }
     }
 
     /// After a send: if the viewer shows the file that was rewritten, shows

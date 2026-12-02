@@ -401,9 +401,23 @@ pub(crate) enum ConfirmKind {
     DeleteReadingTime(usize),
     /// At the first start: may Xylem look for new versions?
     CheckUpdates,
-    /// The copy of a remote edit came back empty: empty the file on the
-    /// server? (No keeps the copy.)
-    EmptyRemoteFile(PathBuf),
+    /// The copy of a remote edit (by its id) came back empty: empty the
+    /// file on the server? (No keeps the copy.)
+    EmptyRemoteFile {
+        edit: usize,
+        resend: bool,
+    },
+    /// The file of a remote edit changed on the server since it was brought:
+    /// overwrite it? (`resend`: the copy was sent before, or kept.)
+    RemoteChanged {
+        edit: usize,
+        resend: bool,
+    },
+    /// `E` on a remote file whose copy was not sent: send it, or bring the
+    /// file again?
+    UnsentCopy {
+        edit: usize,
+    },
 }
 
 const KBYTE_OPTIONS: &[&str] = &[
@@ -1153,7 +1167,13 @@ impl App {
                 }
             }
             ConfirmKind::CheckUpdates => self.answer_update_question(yes),
-            ConfirmKind::EmptyRemoteFile(copy) => self.answer_empty_remote(&copy, yes),
+            ConfirmKind::EmptyRemoteFile { edit, resend } => {
+                self.answer_empty_remote(edit, resend, yes)
+            }
+            ConfirmKind::RemoteChanged { edit, resend } => {
+                self.answer_changed(edit, resend, choice)
+            }
+            ConfirmKind::UnsentCopy { edit } => self.answer_unsent(edit, choice),
             ConfirmKind::KeepListing => {
                 if choice == 's' {
                     self.cloud_log = None;

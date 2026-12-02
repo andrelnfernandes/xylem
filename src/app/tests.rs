@@ -6348,29 +6348,183 @@ fn a_file_over_the_limit_is_not_downloaded() {
     assert!(app.remote_edits.is_empty() && app.editing_remote.is_none());
 }
 
+/// E again on `name`, with no download expected: what is asked.
+#[cfg(unix)]
+fn edit_again(app: &mut App, name: &str) -> String {
+    app.focus = Focus::Files;
+    let i = names(app).iter().position(|n| n == name).unwrap();
+    app.file_state.select(Some(i));
+    app.apply(Command::Edit);
+    assert!(app.remote_edit_job.is_none(), "nothing downloaded");
+    app.confirm.as_ref().expect("a question").question.clone()
+}
+
 #[cfg(unix)]
 #[test]
-fn a_file_changed_on_the_server_is_not_overwritten() {
+fn a_file_changed_on_the_server_asks_before_overwriting() {
     let Some((tmp, mut app)) = remote_sample() else {
         return;
     };
     let server = tmp.path().join("b.txt");
     let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
-    write(&server, "theirs\n").unwrap();
+    write(&server, "other\n").unwrap();
     write(&copy, "mine\n").unwrap();
     app.after_external(Ok(success()));
     finish_remote_edit(&mut app);
+    let confirm = app.confirm.as_ref().expect("asked");
+    assert_eq!(
+        confirm.question,
+        "b.txt changed on test@testhost while you edited it. Overwrite it?"
+    );
+    assert_eq!(confirm.options, ["Overwrite", "Do not send"]);
+    assert!(matches!(
+        confirm.kind,
+        ConfirmKind::RemoteChanged { resend: false, .. }
+    ));
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!("Not sent. Your copy stays at {}", copy.display())
+    );
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(fs::read(&server).unwrap(), b"other\n");
+    assert_eq!(fs::read(&copy).unwrap(), b"mine\n");
+
+    // E again: the copy not sent is offered first.
+    assert_eq!(
+        edit_again(&mut app, "b.txt"),
+        "b.txt has a copy not sent to test@testhost. Send it, or download again?"
+    );
+    assert_eq!(
+        app.confirm.as_ref().unwrap().options,
+        ["Send it", "Download again", "Cancel"]
+    );
+    press(&mut app, KeyCode::Char('s'));
+    finish_remote_edit(&mut app);
+    // Still compared with what was first downloaded.
+    let confirm = app.confirm.as_ref().expect("asked again");
+    assert_eq!(
+        confirm.question,
+        "b.txt changed on test@testhost since you opened it (a send that failed, or someone \
+         else). Overwrite it?"
+    );
+    assert!(matches!(
+        confirm.kind,
+        ConfirmKind::RemoteChanged { resend: true, .. }
+    ));
+    press(&mut app, KeyCode::Char('o'));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(&server).unwrap(), b"mine\n");
+    assert_copy_gone(&copy);
+    assert!(app.remote_edits.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn download_again_drops_the_copy() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    let failed = std::process::Command::new("false").status().unwrap();
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "mine\n").unwrap();
+    app.after_external(Ok(failed));
+    assert!(copy.exists());
+    write(&server, "fresh\n").unwrap();
+
+    // Cancel leaves it as it is.
+    edit_again(&mut app, "b.txt");
+    press(&mut app, KeyCode::Char('c'));
+    assert!(app.remote_edit_job.is_none() && app.external.is_none());
+    assert_eq!(fs::read(&copy).unwrap(), b"mine\n");
+
+    edit_again(&mut app, "b.txt");
+    press(&mut app, KeyCode::Char('d'));
+    finish_remote_edit(&mut app);
+    let new = app.external.take().expect("the editor runs").file.unwrap();
+    assert_copy_gone(&copy);
+    assert_eq!(fs::read(&new).unwrap(), b"fresh\n");
+    assert_eq!(app.remote_edits.len(), 1);
+    app.after_external(Ok(success()));
+    assert_copy_gone(&new);
+    assert!(app.remote_edits.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_file_with_a_copy_not_sent_asks_too() {
+    let (tmp, mut app) = sample();
+    std::os::unix::fs::symlink("b.txt", tmp.path().join("link")).unwrap();
+    let Some(remote) = crate::remote::for_tests(tmp.path()) else {
+        return;
+    };
+    app.panes[0] = Pane::from_remote(remote);
+    let failed = std::process::Command::new("false").status().unwrap();
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "mine\n").unwrap();
+    app.after_external(Ok(failed));
+    // Another name for the same file: known once it is fetched.
+    assert!(edit_remote_file(&mut app, "link").is_none());
+    assert_eq!(
+        app.confirm.as_ref().expect("asked").question,
+        "b.txt has a copy not sent to test@testhost. Send it, or download again?"
+    );
+    assert_eq!(app.remote_edits.len(), 1);
+    press(&mut app, KeyCode::Char('s'));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"mine\n");
+    assert_copy_gone(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dead_connection_reconnects_to_send() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    app.remote.clone().unwrap().kill_for_tests();
+    write(&copy, "mine\n").unwrap();
+    app.after_external(Ok(success()));
+    assert!(app.remote_edit_job.is_none());
+    assert!(matches!(app.connecting, Some((ConnectFor::Edit(_), _))));
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Connecting to test@testhost to send b.txt... (Esc cancels)")
+    );
+    // The real ssh cannot reach testhost: Esc gives up at once.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.connecting.is_none());
     assert_eq!(
         app.message.take().unwrap(),
         format!(
-            "Not saved on test@testhost: it changed on the server. Your copy stays at {}",
+            "Not saved on test@testhost: cancelled. Your copy stays at {}",
             copy.display()
         )
     );
-    assert_eq!(fs::read(&server).unwrap(), b"theirs\n");
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"b");
     assert_eq!(fs::read(&copy).unwrap(), b"mine\n");
-    assert_eq!(app.remote_edits.len(), 1);
     remove_copy(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_window_can_go_elsewhere_while_editing() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    app.panes[0] = Pane::new(tmp.path().to_path_buf());
+    assert!(app.remote.is_none());
+    write(&copy, "new\n").unwrap();
+    app.after_external(Ok(success()));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"new\n");
+    assert_copy_gone(&copy);
 }
 
 #[cfg(unix)]

@@ -23,7 +23,9 @@ impl App {
                 ConfirmKind::Sort(_) => "sort",
                 ConfirmKind::Kbyte(_) => "info",
                 ConfirmKind::OpenHidden { .. } => "files",
-                ConfirmKind::EmptyRemoteFile(_) => "remote",
+                ConfirmKind::EmptyRemoteFile { .. }
+                | ConfirmKind::RemoteChanged { .. }
+                | ConfirmKind::UnsentCopy { .. } => "remote",
                 ConfirmKind::KeepListing => "cloud",
                 ConfirmKind::DeleteReadingTime(_) => "configuration#reading-time",
                 ConfirmKind::CheckUpdates => "configuration#new-versions",
