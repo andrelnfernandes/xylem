@@ -110,6 +110,21 @@ Os dois arquivos são hostis.
 - **Binários:** se um dos lados abre em hex, não há diff de linhas: a tela diz
   se são iguais e, se não, o primeiro byte diferente e os tamanhos. Lê em blocos,
   sem limite de tamanho, com Esc.
+- **Medidas (Task 9, `cargo test --release compare_measure -- --ignored
+  --nocapture`, Xeon Gold 6530):** só o diff de linhas, linhas de ~50 caracteres;
+  "pico" é o quanto a memória residente subiu durante o diff (as linhas de
+  entrada já estavam na memória).
+
+  | Linhas por lado | Iguais | 1.000 linhas alteradas | 4 valores embaralhados (pior caso) |
+  |---|---|---|---|
+  | 100.000 | 3,5 ms, +4 MiB | 22 ms, +13 MiB | 0,78 s, +6 MiB, exato |
+  | 1.000.000 | 28 ms, +44 MiB | 0,34 s, +169 MiB | 3,03 s, +74 MiB, aproximado |
+
+  O prazo de 3 s se sustenta: o pior caso para em 3,03 s (em debug, 200.000
+  linhas param em ~3,1 s) e o resultado aproximado é correto. 1.000.000 de
+  linhas também: arquivos reais (iguais ou com mudanças esparsas) ficam bem
+  abaixo de 1 s e de 200 MiB além das linhas. Uma linha de 10 MiB nos dois
+  lados compara em milissegundos, sem diff por palavras. Números mantidos.
 
 ## Decisões minhas
 

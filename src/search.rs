@@ -191,7 +191,16 @@ impl Pattern {
                 // Bytes in a text line: compares against the UTF-8 bytes.
                 let text: String = chars.iter().collect();
                 let hay = text.as_bytes();
-                let pos = find_bytes(hay, bytes, char_to_byte(&text, from))?;
+                // Only a match on character boundaries is one: bytes inside
+                // a character would cut it (and the slices below panic).
+                let mut at = char_to_byte(&text, from);
+                let pos = loop {
+                    let pos = find_bytes(hay, bytes, at)?;
+                    if text.is_char_boundary(pos) && text.is_char_boundary(pos + bytes.len()) {
+                        break pos;
+                    }
+                    at = pos + 1;
+                };
                 let s = text[..pos].chars().count();
                 let e = text[..pos + bytes.len()].chars().count();
                 Some((s, e))
@@ -653,6 +662,30 @@ mod tests {
             .is_err()
         );
         assert!(Pattern::new(&SearchSpec::new("")).is_err());
+    }
+
+    #[test]
+    fn hex_in_a_line_matches_only_on_character_boundaries() {
+        let hex = |t: &str| {
+            Pattern::new(&SearchSpec {
+                hex: true,
+                ..SearchSpec::new(t)
+            })
+            .unwrap()
+        };
+        // `§` is c2 a7: a7 alone, or a7 then `x`, starts inside it.
+        for t in ["a7", "a7 78"] {
+            assert_eq!(hex(t).find_in_line("§x §x", 0), None, "{t}");
+            assert_eq!(hex(t).rfind_in_line("§x §x", usize::MAX), None, "{t}");
+        }
+        // `A` then c2 ends inside the `§`; the plain `A` after it is found.
+        assert_eq!(hex("41 c2").find_in_line("A§ A", 0), None);
+        assert_eq!(hex("41").find_in_line("A§ A", 1), Some((3, 4)));
+        // Whole characters are found as before, in characters.
+        let p = hex("c2 a7");
+        assert_eq!(p.find_in_line("x§y§", 0), Some((1, 2)));
+        assert_eq!(p.find_in_line("x§y§", 2), Some((3, 4)));
+        assert_eq!(p.rfind_in_line("x§y§", 3), Some((1, 2)));
     }
 
     #[test]

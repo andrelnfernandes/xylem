@@ -39,6 +39,9 @@ pub struct CompareView {
     /// Line-diff threads this view has started.
     #[cfg(test)]
     line_threads: usize,
+    /// The next comparison thread panics, as a bug would make it.
+    #[cfg(test)]
+    panic_in_thread: bool,
 }
 
 /// How long a search may walk the rows before it stops and says so.
@@ -457,8 +460,18 @@ impl CompareView {
         }
         job.started = true;
         let (tx, stop, generation) = (job.tx.clone(), job.stop.0.clone(), job.generation);
+        #[cfg(test)]
+        let panics = std::mem::take(&mut self.panic_in_thread);
         std::thread::spawn(move || {
-            let found = work.run(&stop);
+            // A bug on hostile input must not leave the view working for
+            // ever (the job keeps a sender, so nothing would ever arrive):
+            // it is sent as a failure, never as a result.
+            let found = crate::panic_guard::catch(|| {
+                #[cfg(test)]
+                assert!(!panics, "injected panic");
+                work.run(&stop)
+            })
+            .unwrap_or_else(|| Err(std::io::Error::other("the comparison failed")));
             // Free before the result is seen, so the next diff can start.
             drop(slot);
             let _ = tx.send((generation, found));
@@ -660,6 +673,8 @@ impl App {
             sources: [l.1, r.1],
             #[cfg(test)]
             line_threads: 0,
+            #[cfg(test)]
+            panic_in_thread: false,
         };
         view.start();
         self.compare = Some(view);
@@ -820,6 +835,9 @@ impl App {
             }
             KeyCode::Tab => {
                 view.focus = 1 - view.focus;
+                // Where a search stopped is a row and side in the old order
+                // of the sides: under the new one it would skip a side.
+                view.resume = None;
                 None
             }
             KeyCode::Char('s' | 'S') => {
@@ -1186,6 +1204,28 @@ mod tests {
     }
 
     #[test]
+    fn a_panic_in_the_thread_is_a_failure_and_frees_the_line_slot() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\nb\n"), ("b.txt", b"a\nb\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let view = app.compare.as_mut().unwrap();
+        view.panic_in_thread = true;
+        press(&mut app, KeyCode::Char('S'));
+        assert!(matches!(finish(&mut app), CompareState::Stopped));
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(
+            view.note.as_deref(),
+            Some("Cannot compare: the comparison failed")
+        );
+        // The slot came free: the next line diff runs, and finds them equal.
+        press(&mut app, KeyCode::Char('S'));
+        match finish(&mut app) {
+            CompareState::Lines(d) => assert!(d.identical()),
+            _ => panic!("not a line diff"),
+        }
+    }
+
+    #[test]
     fn a_side_whose_lines_do_not_match_the_screen_counts_as_cut() {
         let raw = |count: usize| RawSide {
             data: b"a\nb\nc\n".to_vec(),
@@ -1416,6 +1456,27 @@ mod tests {
         press(&mut app, KeyCode::Char('f'));
         press(&mut app, KeyCode::Enter);
         assert_eq!(hit(&app), Some((30, 0, 0, 6)));
+    }
+
+    #[test]
+    fn tab_after_a_search_out_of_time_skips_no_side() {
+        // The needle is only in row 1, on the right.
+        let (tmp, mut app) = setup(&[
+            ("a.txt", b"hay\nhay\nhay\n"),
+            ("b.txt", b"hay\nneedle\nhay\n"),
+        ]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let spec = SearchSpec::new("needle");
+        app.compare_search_until(spec.clone(), true, true, Instant::now());
+        app.compare_search_until(spec, true, false, Instant::now());
+        // Stopped before row 1's left side, the right one still to look at.
+        assert_eq!(app.compare.as_ref().unwrap().resume, Some((1, 0)));
+        // Under the new focus the right side comes first in a row: going on
+        // from row 1's left side would pass its right one by.
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((1, 1, 0, 6)));
     }
 
     #[test]

@@ -290,9 +290,11 @@ pub enum Bytes {
     /// The first byte that differs is at `at`; `left` and `right` are the
     /// total sizes of the sides (a side that ends first makes `at` its size).
     Differ { at: u64, left: u64, right: u64 },
-    /// The stop flag was set. `at` is the offset reached on the side being
-    /// read: while comparing, the bytes already compared; while counting the
-    /// sizes after a difference, the bytes already counted on that side.
+    /// The stop flag was set. While comparing, `at` is the bytes already
+    /// compared. While counting the sizes after a difference, it is the
+    /// bytes counted on the side that stopped; when both sides stopped (the
+    /// flag stays set, so the right one stops as soon as it starts), the
+    /// left side's count.
     Stopped { at: u64 },
 }
 
@@ -620,6 +622,147 @@ mod tests {
         assert!(inline("x", &at, far()).is_some());
         assert!(inline(&over, "x", far()).is_none());
         assert!(inline("x", &over, far()).is_none());
+    }
+
+    /// `n` lines of only four values, in an order of `seed`'s: every line
+    /// matches a quarter of the other side's, the worst case for Myers.
+    fn few_values_shuffled(n: usize, seed: u64) -> Vec<String> {
+        let mut x = seed;
+        (0..n)
+            .map(|_| {
+                // A 64-bit LCG (Knuth's MMIX constants); the top bits vary most.
+                x = x
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                ["a", "b", "c", "d"][(x >> 62) as usize].to_string()
+            })
+            .collect()
+    }
+
+    /// Both sides rebuild, in order, from the rows.
+    fn rebuilds(d: &Diff, a: &[String], b: &[String]) -> bool {
+        let left = d.rows.iter().filter_map(|r| r.left).map(|i| &a[i]);
+        let right = d.rows.iter().filter_map(|r| r.right).map(|i| &b[i]);
+        left.eq(a.iter()) && right.eq(b.iter())
+    }
+
+    #[test]
+    fn worst_case_pair_finishes_within_the_deadline() {
+        let (a, b) = (
+            few_values_shuffled(200_000, 1),
+            few_values_shuffled(200_000, 2),
+        );
+        let t = Instant::now();
+        let d = diff_lines(side(&a), side(&b), Instant::now() + DIFF_TIME);
+        let took = t.elapsed();
+        assert!(took < Duration::from_secs(4), "took {took:?}");
+        assert!(d.approximate);
+        assert!(!d.identical());
+        assert!(rebuilds(&d, &a, &b));
+    }
+
+    #[test]
+    fn million_short_lines_each_side() {
+        let a: Vec<String> = (0..=MAX_LINES).map(|i| (i % 1000).to_string()).collect();
+        let mut b = a.clone();
+        b[MAX_LINES / 2] = "x".into();
+        // Exactly `MAX_LINES`: all compared, nothing cut.
+        let d = diff_lines(side(&a[..MAX_LINES]), side(&b[..MAX_LINES]), far());
+        assert_eq!(d.horizon, None);
+        assert_eq!((d.removed, d.added, d.changed), (0, 0, 1));
+        assert_eq!(d.rows.len(), MAX_LINES);
+        // One more: the last line is not compared, and the cut is said.
+        let d = diff_lines(side(&a), side(&b), far());
+        assert_eq!(d.horizon, Some((MAX_LINES, MAX_LINES)));
+        assert_eq!(d.rows.len(), MAX_LINES);
+        assert!(!d.identical());
+        assert!(!d.approximate);
+    }
+
+    #[test]
+    fn a_10_mib_line_on_both_sides() {
+        let line = "word ".repeat(2 * 1024 * 1024);
+        let mut other = line.clone();
+        other.replace_range(line.len() - 3..line.len() - 2, "x");
+        let (a, b) = (vec![line.clone(), "end".into()], vec![other, "end".into()]);
+        let t = Instant::now();
+        let d = diff_lines(side(&a), side(&b), far());
+        // Too long for the word diff: the whole line stays marked.
+        assert!(inline(&a[0], &b[0], far()).is_none());
+        // The same line on both sides is equal.
+        let same = diff_lines(side(&a), side(&a), far());
+        let took = t.elapsed();
+        assert_eq!((d.removed, d.added, d.changed), (0, 0, 1));
+        assert_eq!(d.rows[0].kind, Kind::Changed);
+        assert!(same.identical());
+        assert!(took < Duration::from_secs(1), "took {took:?}");
+    }
+
+    #[test]
+    fn crlf_vs_lf_whole_file() {
+        let body: String = (0..1000).map(|i| format!("line {i}\n")).collect();
+        let dos = body.replace('\n', "\r\n");
+        let utf8 = crate::charset::Charset::Utf8;
+        let a = crate::viewer::raw_lines(dos.as_bytes(), utf8, usize::MAX);
+        let b = crate::viewer::raw_lines(body.as_bytes(), utf8, usize::MAX);
+        let d = diff_lines(side(&a), side(&b), far());
+        assert_eq!(d.only, Some(Only::LineEnds));
+        assert_eq!((d.removed, d.added, d.changed), (0, 0, 1000));
+        assert_eq!(d.hunks, [0]);
+        assert!(!d.identical());
+    }
+
+    /// The process's peak resident memory (Linux), in KiB.
+    fn peak_kib() -> Option<u64> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+        line.split_whitespace().nth(1)?.parse().ok()
+    }
+
+    /// Lowers the peak to what is resident now (Linux); `false` if it cannot.
+    fn reset_peak() -> bool {
+        std::fs::write("/proc/self/clear_refs", "5").is_ok()
+    }
+
+    /// Run in release: `cargo test --release compare_measure -- --ignored
+    /// --nocapture`. Times and peak memory of the line diff, for the spec.
+    #[test]
+    #[ignore]
+    fn compare_measure() {
+        for n in [100_000, MAX_LINES] {
+            let text = |i: usize| format!("{i:08} the quick brown fox jumps over the lazy dog");
+            let a: Vec<String> = (0..n).map(text).collect();
+            // A thousand lines changed here and there.
+            let mut edited = a.clone();
+            for k in 0..1000 {
+                edited[k * (n / 1000) + 7] = format!("changed {k}");
+            }
+            let pairs = [
+                ("identical", a.clone(), a.clone()),
+                ("1000 changes", a.clone(), edited),
+                (
+                    "few values, shuffled",
+                    few_values_shuffled(n, 1),
+                    few_values_shuffled(n, 2),
+                ),
+            ];
+            for (name, l, r) in &pairs {
+                let reset = reset_peak();
+                let before = peak_kib();
+                let t = Instant::now();
+                let d = diff_lines(side(l), side(r), Instant::now() + DIFF_TIME);
+                let took = t.elapsed();
+                let grew = match (reset, before, peak_kib()) {
+                    (true, Some(b), Some(p)) => format!("{} MiB", p.saturating_sub(b) / 1024),
+                    _ => "n/a".into(),
+                };
+                println!(
+                    "{n} lines, {name}: {took:.2?}, peak +{grew}, approximate {}, rows {}",
+                    d.approximate,
+                    d.rows.len()
+                );
+            }
+        }
     }
 
     /// Hands out at most 7 bytes per read and fails every other call once
