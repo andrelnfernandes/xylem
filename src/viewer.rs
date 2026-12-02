@@ -138,6 +138,10 @@ pub struct LoadOptions {
     /// A tabular file opens as a table. Off for a side of a comparison,
     /// which only wants the text or the bytes.
     pub tables: bool,
+    /// A log read whole loses its ANSI sequences (see `log_colors`). Off for
+    /// a side of a comparison: taking them out can take lines with them, and
+    /// the diff compares the lines as the file has them.
+    pub strip_ansi: bool,
     /// The reader of books: its layout, and what it keeps (see `reading`).
     pub reader: reader::ReaderOptions,
 }
@@ -156,6 +160,7 @@ impl LoadOptions {
             c_parsers: true,
             in_background: false,
             tables: true,
+            strip_ansi: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -173,6 +178,7 @@ impl LoadOptions {
             c_parsers: false,
             in_background: false,
             tables: true,
+            strip_ansi: true,
             reader: reader::ReaderOptions::default(),
         }
     }
@@ -655,7 +661,7 @@ impl Viewer {
         }
         let mut ansi = None;
         let decoded = charset::decode(&self.data, self.charset);
-        if log::has_escapes(&decoded) {
+        if self.load.strip_ansi && log::has_escapes(&decoded) {
             let stripped = log::strip_ansi(&decoded);
             let text = text_lines(&stripped.text, line_budget(self.load.limits.output));
             self.lines = text.lines.into();
@@ -1578,7 +1584,15 @@ impl Viewer {
             .flatten();
         let limit = load.limits.output;
         let charset = declared.unwrap_or(found.charset);
-        let mut v = Self::build(path.clone(), size, data, charset, found.binary, limit);
+        let mut v = Self::build(
+            path.clone(),
+            size,
+            data,
+            charset,
+            found.binary,
+            limit,
+            load.strip_ansi,
+        );
         let shown_name = name.as_deref().unwrap_or(&path);
         v.notebook = jupyter::is_notebook(shown_name);
         v.office = (!failed).then(|| office::kind(shown_name)).flatten();
@@ -2991,7 +3005,15 @@ impl Viewer {
 
     pub fn from_bytes(path: PathBuf, size: u64, data: Vec<u8>) -> Self {
         let binary = looks_binary(&data);
-        Self::build(path, size, data, Charset::Utf8, binary, MAX_BYTES as usize)
+        Self::build(
+            path,
+            size,
+            data,
+            Charset::Utf8,
+            binary,
+            MAX_BYTES as usize,
+            true,
+        )
     }
 
     /// Text with ANSI colors (git's graph), shown in those colors and
@@ -3007,7 +3029,9 @@ impl Viewer {
     }
 
     /// `data` shown as `charset` text, or as hex when it is `binary`.
-    /// `limit` is the read limit, which sets the lines' memory budget.
+    /// `limit` is the read limit, which sets the lines' memory budget;
+    /// `strip_ansi` is `LoadOptions::strip_ansi`, needed before the colors
+    /// are chosen.
     fn build(
         path: PathBuf,
         size: u64,
@@ -3015,6 +3039,7 @@ impl Viewer {
         charset: Charset,
         binary: bool,
         limit: usize,
+        strip_ansi: bool,
     ) -> Self {
         let mode = if binary {
             ViewMode::Hex
@@ -3053,7 +3078,10 @@ impl Viewer {
             wrap: false,
             line_numbers: false,
             sub_top: 0,
-            load: LoadOptions::view(limit as u64),
+            load: LoadOptions {
+                strip_ansi,
+                ..LoadOptions::view(limit as u64)
+            },
             charset,
             charset_manual: false,
             compression: None,
@@ -5059,6 +5087,7 @@ mod tests {
         c_parsers: true,
         in_background: false,
         tables: true,
+        strip_ansi: true,
         reader: reader::ReaderOptions::DEFAULT,
     };
 

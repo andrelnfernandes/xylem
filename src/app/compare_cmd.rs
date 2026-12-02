@@ -146,8 +146,7 @@ impl Work {
     fn run(self, stop: &AtomicBool) -> std::io::Result<CompareState> {
         match self {
             Work::Lines([left, right]) => {
-                let (left_cut, right_cut) = (left.cut, right.cut);
-                let (left, right) = (left.lines(), right.lines());
+                let ((left, left_cut), (right, right_cut)) = (left.lines(), right.lines());
                 let deadline = std::time::Instant::now() + diff::DIFF_TIME;
                 let d = diff::diff_lines(
                     SideText {
@@ -196,9 +195,21 @@ impl RawSide {
 
     /// The lines as the diff takes them: one more than it compares, so it
     /// can tell the side was longer. The bytes go once they are split.
-    fn lines(self) -> Vec<String> {
+    /// Also whether the side counts as cut: it was, or its text splits into
+    /// another number of lines than the screen shows (something took lines
+    /// out or put them in), and then line i may not be line i: what the
+    /// comparison finds is never "identical".
+    fn lines(self) -> (Vec<String>, bool) {
         let most = self.count.min(diff::MAX_LINES + 1);
-        crate::viewer::raw_lines(&self.data, self.charset, most)
+        // One more, to tell a text with more lines than the screen.
+        let mut lines = crate::viewer::raw_lines(&self.data, self.charset, most + 1);
+        let differs = if self.count <= diff::MAX_LINES {
+            lines.len() != self.count
+        } else {
+            lines.len() < most
+        };
+        lines.truncate(most);
+        (lines, self.cut || differs)
     }
 }
 
@@ -770,6 +781,58 @@ mod tests {
         drop(held);
         finish(&mut app);
         assert_eq!(app.compare.as_ref().unwrap().line_threads, before + 1);
+    }
+
+    #[test]
+    fn a_side_whose_lines_do_not_match_the_screen_counts_as_cut() {
+        let raw = |count: usize| RawSide {
+            data: b"a\nb\nc\n".to_vec(),
+            charset: Charset::Utf8,
+            count,
+            cut: false,
+        };
+        let (lines, cut) = raw(3).lines();
+        assert_eq!((lines.len(), cut), (3, false));
+        // The screen has fewer lines than the text: line i may not be line i.
+        let (lines, cut) = raw(2).lines();
+        assert_eq!((lines.len(), cut), (2, true));
+        let (lines, cut) = raw(4).lines();
+        assert_eq!((lines.len(), cut), (3, true));
+    }
+
+    #[test]
+    fn a_log_side_keeps_its_escapes() {
+        // vte would swallow the newline inside the unterminated OSC string.
+        let (tmp, mut app) = setup(&[
+            ("a.log", b"start\x1b]0;t\nA\n"),
+            ("b.log", b"start\x1b]0;t\nB\n"),
+        ]);
+        app.open_compare(side(&tmp, "a.log"), side(&tmp, "b.log"));
+        match finish(&mut app) {
+            CompareState::Lines(d) => {
+                assert!(!d.identical());
+                assert_eq!(d.rows.len(), 2);
+                assert_eq!(d.rows[1].kind, diff::Kind::Changed);
+            }
+            _ => panic!("not a line diff"),
+        }
+        let view = app.compare.as_ref().unwrap();
+        let shown = view.sides[0].text_lines().unwrap();
+        assert_eq!(shown.get(0), Some("start·]0;t"));
+        assert_eq!(shown.get(1), Some("A"));
+    }
+
+    #[test]
+    fn a_log_with_colors_compares_its_raw_text() {
+        let (tmp, mut app) = setup(&[
+            ("a.log", b"\x1b[31mred\x1b[0m\nz\n"),
+            ("b.log", b"red\nz\n"),
+        ]);
+        app.open_compare(side(&tmp, "a.log"), side(&tmp, "b.log"));
+        assert_eq!(counts(finish(&mut app)), (0, 0, 1));
+        let view = app.compare.as_ref().unwrap();
+        let shown = view.sides[0].text_lines().unwrap();
+        assert_eq!(shown.get(0), Some("·[31mred·[0m"));
     }
 
     #[test]

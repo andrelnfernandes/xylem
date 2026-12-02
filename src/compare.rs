@@ -188,7 +188,11 @@ fn only_whitespace(d: &Diff, old: &[String], new: &[String]) -> Option<Only> {
     };
     if all(|s| s.strip_suffix('\r').unwrap_or(s)) {
         Some(Only::LineEnds)
-    } else if all(|s| s.trim_end_matches([' ', '\t'])) {
+    } else if all(|s| {
+        s.strip_suffix('\r')
+            .unwrap_or(s)
+            .trim_end_matches([' ', '\t'])
+    }) {
         Some(Only::TrailingSpace)
     } else {
         None
@@ -454,6 +458,21 @@ mod tests {
         );
         let (a, b) = (s(&["x1", "y"]), s(&["x", "y"]));
         assert_eq!(diff_lines(side(&a), side(&b), far()).only, None);
+    }
+
+    #[test]
+    fn trailing_space_before_a_crlf_is_said() {
+        let (a, b) = (s(&["a  \r", "y\r"]), s(&["a\r", "y\r"]));
+        assert_eq!(
+            diff_lines(side(&a), side(&b), far()).only,
+            Some(Only::TrailingSpace)
+        );
+        // Line ends alone are still told as such.
+        let (a, b) = (s(&["a\r", "y"]), s(&["a", "y"]));
+        assert_eq!(
+            diff_lines(side(&a), side(&b), far()).only,
+            Some(Only::LineEnds)
+        );
     }
 
     #[test]

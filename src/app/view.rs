@@ -119,6 +119,7 @@ impl App {
         let mut load = self.view_load_options(pane);
         load.in_background = false;
         load.tables = false;
+        load.strip_ansi = false;
         self.load_viewer_in(pane, path, size, load)
     }
 
