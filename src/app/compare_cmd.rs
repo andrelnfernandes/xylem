@@ -9,7 +9,7 @@ use crate::viewer::lines::Lines;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 /// J: two files side by side, each read as V reads it.
 pub struct CompareView {
@@ -28,6 +28,8 @@ pub struct CompareView {
     pub hit: Option<CompareHit>,
     /// Direction of the last search.
     pub forward: bool,
+    /// The row and side a search that ran out of time stopped at.
+    resume: Option<(usize, usize)>,
     /// When each side was last modified, as its window lists it.
     pub modified: [Option<SystemTime>; 2],
     job: Option<CompareJob>,
@@ -37,6 +39,18 @@ pub struct CompareView {
     /// Line-diff threads this view has started.
     #[cfg(test)]
     line_threads: usize,
+}
+
+/// How long a search may walk the rows before it stops and says so.
+const SEARCH_TIME: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// How a search through the rows ended.
+#[derive(Debug, PartialEq, Eq)]
+enum Searched {
+    Found,
+    Nothing,
+    /// Out of time: Space, + and - go on from where it stopped.
+    TimedOut,
 }
 
 /// A match of the search: its row on screen, the side it is on, and its
@@ -286,26 +300,46 @@ impl CompareView {
     /// Looks for the next match in the rows as they are on screen, the
     /// side in focus first in each row, and shows it. A new search starts
     /// at the top (or the end, going back); else it goes on from the last
-    /// match.
-    fn search(&mut self, pattern: &Pattern, forward: bool, new: bool) -> bool {
-        self.forward = forward;
+    /// match, or from where a search that ran out of time stopped. At
+    /// least one position is looked at; after `deadline`, no more.
+    fn search(
+        &mut self,
+        pattern: &Pattern,
+        forward: bool,
+        new: bool,
+        deadline: Instant,
+    ) -> Searched {
         let order = [self.focus, 1 - self.focus];
         // A position is a row and which of the two sides, in `order`.
-        let rows = self.rows();
-        let last = (rows * 2).checked_sub(1);
+        let position = |row: usize, side: usize| row * 2 + usize::from(side != order[0]);
+        let resume = self
+            .resume
+            .filter(|_| !new && self.forward == forward)
+            .map(|(row, side)| position(row, side));
         // Where the last match is, in those positions.
         let at = self
             .hit
-            .filter(|_| !new)
-            .map(|h| (h.row * 2 + usize::from(h.side != order[0]), h));
-        let Some(last) = last else { return false };
-        let range: Box<dyn Iterator<Item = usize>> = match (at, forward) {
-            (Some((p, _)), true) => Box::new(p..=last),
-            (Some((p, _)), false) => Box::new((0..=p).rev()),
+            .filter(|_| !new && resume.is_none())
+            .map(|h| (position(h.row, h.side), h));
+        self.forward = forward;
+        self.resume = None;
+        let Some(last) = (self.rows() * 2).checked_sub(1) else {
+            return Searched::Nothing;
+        };
+        let from = resume.or(at.map(|(p, _)| p));
+        let range: Box<dyn Iterator<Item = usize>> = match (from, forward) {
+            (Some(p), true) => Box::new(p.min(last + 1)..=last),
+            (Some(p), false) => Box::new((0..=p.min(last)).rev()),
             (None, true) => Box::new(0..=last),
             (None, false) => Box::new((0..=last).rev()),
         };
+        let mut looked = false;
         for p in range {
+            if looked && Instant::now() >= deadline {
+                self.resume = Some((p / 2, order[p % 2]));
+                return Searched::TimedOut;
+            }
+            looked = true;
             let (row, side) = (p / 2, order[p % 2]);
             let Some(text) = self
                 .row_lines(row)
@@ -328,10 +362,10 @@ impl CompareView {
                     start,
                     end,
                 });
-                return true;
+                return Searched::Found;
             }
         }
-        false
+        Searched::Nothing
     }
 
     /// Scrolls to the match: its row, and its columns.
@@ -390,6 +424,7 @@ impl CompareView {
         self.result = CompareState::Working;
         self.note = None;
         self.hit = None;
+        self.resume = None;
         self.launch();
     }
 
@@ -619,6 +654,7 @@ impl App {
             note: None,
             hit: None,
             forward: true,
+            resume: None,
             modified: [l.2, r.2],
             job: None,
             sources: [l.1, r.1],
@@ -652,6 +688,7 @@ impl App {
         view.job = None;
         // The rows change with the result.
         view.hit = None;
+        view.resume = None;
         match result {
             Ok(state) => view.result = state,
             Err(e) => {
@@ -670,6 +707,12 @@ impl App {
     /// F and B ask for the term and search from the top or the end; Space,
     /// + and - go on from the last match.
     fn compare_search_key(&mut self, c: char) {
+        if let Some(view) = &mut self.compare
+            && matches!(view.result, CompareState::Bytes(_))
+        {
+            view.note = Some("Nothing to search in a byte comparison".into());
+            return;
+        }
         let forward = match c {
             'f' | 'F' | '+' => true,
             'b' | 'B' | '-' => false,
@@ -695,6 +738,22 @@ impl App {
     /// Searches the comparison for `spec`: from the start or the end (a new
     /// search), or from the last match.
     pub(crate) fn compare_search(&mut self, spec: SearchSpec, forward: bool, new: bool) {
+        self.compare_search_until(spec, forward, new, Instant::now() + SEARCH_TIME);
+    }
+
+    fn compare_search_until(
+        &mut self,
+        spec: SearchSpec,
+        forward: bool,
+        new: bool,
+        deadline: Instant,
+    ) {
+        if let Some(view) = &mut self.compare
+            && matches!(view.result, CompareState::Bytes(_))
+        {
+            view.note = Some("Nothing to search in a byte comparison".into());
+            return;
+        }
         let pattern = match Pattern::new(&spec) {
             Ok(p) => p,
             Err(e) => {
@@ -709,8 +768,12 @@ impl App {
             return;
         };
         view.note = None;
-        if !view.search(&pattern, forward, new) {
-            view.note = Some("Not found".into());
+        match view.search(&pattern, forward, new, deadline) {
+            Searched::Found => {}
+            Searched::Nothing => view.note = Some("Not found".into()),
+            Searched::TimedOut => {
+                view.note = Some("Search stopped (took too long): Space continues".into());
+            }
         }
     }
 
@@ -1319,5 +1382,71 @@ mod tests {
         find(&mut app, 'f', "needle");
         let view = app.compare.as_ref().unwrap();
         assert!(view.left <= 200 && 207 <= view.left + 40, "{}", view.left);
+    }
+
+    #[test]
+    fn a_search_out_of_time_stops_and_space_goes_on_from_there() {
+        // Needles at the ends of 40 rows: a match only in row 30.
+        let lines: String = (0..40)
+            .map(|i| format!("{}\n", if i == 30 { "needle" } else { "hay" }))
+            .collect();
+        let (tmp, mut app) = setup(&[("a.txt", lines.as_bytes()), ("b.txt", lines.as_bytes())]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        let pattern = Pattern::new(&SearchSpec::new("needle")).unwrap();
+        let view = app.compare.as_mut().unwrap();
+        // A deadline that is over: one position is looked at, and no more.
+        let late = Instant::now();
+        assert_eq!(view.search(&pattern, true, true, late), Searched::TimedOut);
+        assert_eq!(view.resume, Some((0, 1)));
+        assert!(view.hit.is_none());
+        // Each call goes a position on, with no match skipped.
+        assert_eq!(view.search(&pattern, true, false, late), Searched::TimedOut);
+        assert_eq!(view.resume, Some((1, 0)));
+        // Given time, it goes on from there to the match.
+        let ample = Instant::now() + std::time::Duration::from_secs(60);
+        assert_eq!(view.search(&pattern, true, false, ample), Searched::Found);
+        assert_eq!(view.hit.map(|h| (h.row, h.side)), Some((30, 0)));
+        assert_eq!(view.resume, None);
+
+        // Backwards the same way, from the end.
+        assert_eq!(view.search(&pattern, false, true, late), Searched::TimedOut);
+        assert_eq!(view.resume, Some((39, 0)));
+        // F starts afresh.
+        press(&mut app, KeyCode::Char('f'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(hit(&app), Some((30, 0, 0, 6)));
+    }
+
+    #[test]
+    fn the_note_of_a_search_out_of_time() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\nb\n"), ("b.txt", b"a\nb\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        app.compare_search_until(SearchSpec::new("zzz"), true, true, Instant::now());
+        assert_eq!(
+            app.compare.as_ref().unwrap().note.as_deref(),
+            Some("Search stopped (took too long): Space continues")
+        );
+        // Space goes on, and has the time to see there is nothing.
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(
+            app.compare.as_ref().unwrap().note.as_deref(),
+            Some("Not found")
+        );
+    }
+
+    #[test]
+    fn a_byte_comparison_has_nothing_to_search() {
+        let (a, b) = binary_pair();
+        let (tmp, mut app) = setup(&[("a.bin", &a), ("b.bin", &b)]);
+        app.open_compare(side(&tmp, "a.bin"), side(&tmp, "b.bin"));
+        finish(&mut app);
+        press(&mut app, KeyCode::Char('f'));
+        assert!(app.prompt.is_none());
+        assert_eq!(
+            app.compare.as_ref().unwrap().note.as_deref(),
+            Some("Nothing to search in a byte comparison")
+        );
     }
 }

@@ -128,16 +128,47 @@ impl Pattern {
     /// Last occurrence that starts before character `before`.
     pub fn rfind_in_line(&self, line: &str, before: usize) -> Option<(usize, usize)> {
         let chars: Vec<char> = line.chars().collect();
-        let mut best = None;
-        let mut from = 0;
-        while let Some((s, e)) = self.find_in_chars(&chars, from) {
-            if s >= before {
-                break;
+        match self {
+            Pattern::Text {
+                parts,
+                case_sensitive,
+            } => {
+                let line: Vec<char> = chars.iter().map(|&c| fold(c, *case_sensitive)).collect();
+                // The latest the parts after the first can start, each
+                // placed as far right as it goes before the next one.
+                let mut limit = line.len();
+                for part in parts[1..].iter().rev() {
+                    limit = rfind_chars(&line, part, limit)?;
+                }
+                // The first part starts before `before`, and early enough
+                // for the others to follow it.
+                let first = &parts[0];
+                let latest = limit.checked_sub(first.len())?.min(before.checked_sub(1)?);
+                let start = rfind_chars(&line, first, latest.saturating_add(first.len()))?;
+                // As `find_in_line` ends it: each part as far left as it goes.
+                let mut end = start + first.len();
+                for part in &parts[1..] {
+                    end = find_chars(&line, part, end)? + part.len();
+                }
+                Some((start, end))
             }
-            best = Some((s, e));
-            from = s + 1;
+            Pattern::Bytes(needle) => {
+                let text: String = chars.iter().collect();
+                let hay = text.as_bytes();
+                let before = char_to_byte(&text, before);
+                let last = before
+                    .checked_sub(1)?
+                    .min(hay.len().checked_sub(needle.len())?);
+                let pos = (0..=last).rev().find(|&i| {
+                    hay[i..i + needle.len()] == **needle
+                        && text.is_char_boundary(i)
+                        && text.is_char_boundary(i + needle.len())
+                })?;
+                let s = text[..pos].chars().count();
+                let e = text[..pos + needle.len()].chars().count();
+                Some((s, e))
+            }
         }
-        best
     }
 
     fn find_in_chars(&self, chars: &[char], from: usize) -> Option<(usize, usize)> {
@@ -280,6 +311,17 @@ fn find_chars(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
         return None;
     }
     (from..=hay.len() - needle.len()).find(|&i| hay[i..i + needle.len()] == *needle)
+}
+
+/// Last place `needle` is in `hay` that ends by `limit`.
+fn rfind_chars(hay: &[char], needle: &[char], limit: usize) -> Option<usize> {
+    let limit = limit.min(hay.len());
+    if needle.is_empty() || needle.len() > limit {
+        return None;
+    }
+    (0..=limit - needle.len())
+        .rev()
+        .find(|&i| hay[i..i + needle.len()] == *needle)
 }
 
 fn find_bytes(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -478,6 +520,95 @@ mod tests {
 
     fn pat(text: &str) -> Pattern {
         Pattern::new(&SearchSpec::new(text)).unwrap()
+    }
+
+    /// What `rfind_in_line` was before it was made linear: every start, one
+    /// after the other.
+    fn rfind_by_steps(p: &Pattern, line: &str, before: usize) -> Option<(usize, usize)> {
+        let chars: Vec<char> = line.chars().collect();
+        let mut best = None;
+        let mut from = 0;
+        while let Some((s, e)) = p.find_in_chars(&chars, from) {
+            if s >= before {
+                break;
+            }
+            best = Some((s, e));
+            from = s + 1;
+        }
+        best
+    }
+
+    #[test]
+    fn rfind_in_line_gives_what_the_steps_gave() {
+        let lines = [
+            "",
+            "a",
+            "aaaa",
+            "abcabcabc",
+            "Ação AÇÃO ação",
+            "x*y xay xby y x",
+            "é·é",
+        ];
+        let specs = [
+            ("a", false),
+            ("a", true),
+            ("ab", false),
+            ("ação", false),
+            ("ação", true),
+            ("x*y", false),
+            ("a*b*c", false),
+            ("*y", false),
+            ("é", false),
+            ("zz", false),
+        ];
+        for (text, case_sensitive) in specs {
+            let p = Pattern::new(&SearchSpec {
+                case_sensitive,
+                ..SearchSpec::new(text)
+            })
+            .unwrap();
+            for line in lines {
+                for before in (0..=line.chars().count() + 1).chain([usize::MAX]) {
+                    assert_eq!(
+                        p.rfind_in_line(line, before),
+                        rfind_by_steps(&p, line, before),
+                        "{text:?} in {line:?} before {before}"
+                    );
+                }
+            }
+        }
+        // Bytes: the same, where the bytes are whole characters.
+        let p = Pattern::new(&SearchSpec {
+            hex: true,
+            ..SearchSpec::new("61 62")
+        })
+        .unwrap();
+        for before in [0, 1, 2, 3, 4, 5, usize::MAX] {
+            assert_eq!(
+                p.rfind_in_line("abéabab", before),
+                rfind_by_steps(&p, "abéabab", before),
+                "{before}"
+            );
+        }
+    }
+
+    #[test]
+    fn rfind_in_line_is_linear_on_a_very_long_line() {
+        let line = "a".repeat(3_000_000);
+        let start = Instant::now();
+        let last = Some((2_999_999, 3_000_000));
+        assert_eq!(pat("a").rfind_in_line(&line, usize::MAX), last);
+        assert_eq!(
+            pat("a*a").rfind_in_line(&line, usize::MAX),
+            Some((2_999_998, 3_000_000))
+        );
+        assert_eq!(pat("b").rfind_in_line(&line, usize::MAX), None);
+        assert_eq!(pat("a").rfind_in_line(&line, 10), Some((9, 10)));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     #[test]
