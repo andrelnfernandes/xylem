@@ -155,6 +155,16 @@ as a link is what `cp -a` and `rsync -l` do).
   passthrough), a viewer over ssh, and what an image inside an EPUB or a
   notebook does then. PDF pages and video frames stay out (they need C
   libraries or outside converters).
+- **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,
+  read-only, like the other archives (navigation, View, search, Compare, Copy
+  to extract). ISO 9660 with Joliet and Rock Ridge for long names; a hostile
+  format like the others: entries with `..` or absolute paths ignored, links
+  never followed out, limits on entries and on the directory depth.
+- **Linux packages as a folder** (asked on 2026-12-02): today `.deb`, `.rpm` and
+  Arch packages open in V as a report; Alt+F5 would open the files they carry
+  as a tree. The `.deb` (its `data.tar.*`) and Arch packages are tar inside and
+  reuse the TAR reader; `.rpm` needs a reader for its cpio payload. Read-only,
+  the same rules as the other archives.
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
@@ -164,7 +174,13 @@ as a link is what `cp -a` and `rsync -l` do).
   `watch.rs` would have to map back.
 - Left out by decision: Xylem in its own window, external converters, HTML in the
   viewer, a treemap, and what of ZTreeWin serves parity more than use
-  (Wash, Volume, Hide, video commands).
+  (Wash, Volume, Hide, video commands). Also left out (2026-12-02), from the
+  "mount anything as a folder" of Far Manager and Midnight Commander: SQLite as a
+  folder (V already opens it as tables with the SQL filter, which is better),
+  the Windows registry (Windows is not a priority), and processes as a folder
+  with Delete killing one (the key that deletes files would kill processes, and
+  as root a Delete in the wrong place brings the system down). FTP, S3 and the
+  other services stay with rclone mounts.
 - **The mouse** ([docs/plans/mouse.md](docs/plans/mouse.md)): approved by the
   author on 2026-11-18, after being left out before. Off by default, turned on in
   F12; the wheel, clicks on the tree, the lists and the footer, double click, tagging

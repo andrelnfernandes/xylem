@@ -129,6 +129,13 @@ Conversores externos (o mais arriscado, e `O` e `X` já cobrem o uso), Xylem em 
 própria, HTML no viewer, treemap e o resto da lista do ZTreeWin que serve mais à
 paridade do que ao uso (Wash, Volume, Hide, comandos de vídeo).
 
+**Do "montar qualquer coisa como pasta" (Far Manager, Midnight Commander), desde
+2026-12-02:** SQLite como pasta (o `V` já abre como tabelas, com o filtro SQL, o que é
+melhor), o Registro do Windows (Windows não é prioridade) e processos como pasta com
+Delete matando um processo (a tecla que apaga arquivos mataria processos, e como root um
+Delete no lugar errado derruba o sistema). FTP, S3 e os outros serviços ficam com o
+rclone. Entraram no BACKLOG: ISO e pacotes Linux como pasta.
+
 **Arquivos posicionais e multi-registro (SDF, CNAB, SPED, COBOL), desde 2026-11-11:**
 chegaram ao `main` pelo PR #103 e foram retirados antes de qualquer release. Vão para um
 produto separado; o registro está em [viewer-positional.md](viewer-positional.md). As
