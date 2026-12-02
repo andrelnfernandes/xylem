@@ -139,6 +139,12 @@ as a link is what `cp -a` and `rsync -l` do).
   as Duplicates does. Mirroring (removing on the other side what this side
   lacks) only with a clear question, since it deletes. Both trees are hostile:
   reads bounded and stoppable with Esc.
+- **Regular expressions in W** (asked on 2026-12-02): an operator in the SQL
+  condition of W (and so of Ctrl+W and the table filter, which share it), such
+  as `name REGEXP '^log-[0-9]{4}'`, next to `LIKE` and `ILIKE`. Names are
+  hostile: the `regex` crate matches in linear time, and the pattern needs a
+  size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
+  memory. A bad pattern is refused with the crate's message, as a bad column is.
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
