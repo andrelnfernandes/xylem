@@ -4815,21 +4815,26 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
 /// found and the keys.
 fn draw_compare(frame: &mut Frame, app: &mut App) {
     let Some(view) = &mut app.compare else { return };
-    let [header, body, rule, status, keys] = Layout::vertical([
+    let [header, body, rule, footer] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(2),
     ])
     .areas(frame.area());
     let half = body.width.saturating_sub(1) / 2;
     let [head_left, head_bar, head_right] = compare_columns(header, half);
     let [left, bar, right] = compare_columns(body, half);
+    let lens = view
+        .sides
+        .each_ref()
+        .map(|v| v.text_lines().map_or(0, viewer::lines::Lines::len));
+    // Both sides number their lines in as many columns.
+    let digits = lens[0].max(lens[1]).max(1).to_string().len();
     // The keys page by these, as they do in V.
     for (v, area) in view.sides.iter_mut().zip([left, right]) {
         v.page = body.height as usize;
-        v.width = area.width as usize;
+        v.width = (area.width as usize).saturating_sub(digits + 1);
     }
     let view = &*view;
     let t = theme();
@@ -4848,7 +4853,7 @@ fn draw_compare(frame: &mut Frame, app: &mut App) {
         let bars = vec![Line::styled("│", bar_style); area.height as usize];
         frame.render_widget(Paragraph::new(bars), area);
     }
-    let [l, r] = compare_body(view, [left.width, right.width], body.height as usize);
+    let [l, r] = compare_body(view, digits, body.height as usize);
     frame.render_widget(Paragraph::new(l), left);
     frame.render_widget(Paragraph::new(r), right);
 
@@ -4856,18 +4861,30 @@ fn draw_compare(frame: &mut Frame, app: &mut App) {
         Line::styled("─".repeat(rule.width as usize), bar_style),
         rule,
     );
-    frame.render_widget(compare_status(view), status);
-    let menu = menu_line(
-        "COMPARE",
-        &[
-            ("}", "next"),
-            ("{", "previous"),
-            ("Tab", "side"),
-            ("S", "swap"),
-            ("Esc", ""),
-        ],
-    );
-    frame.render_widget(fit_menu(menu, keys.width as usize), keys);
+    let lines = if let Some(prompt) = &app.prompt {
+        prompt_lines(frame, prompt, footer, Vec::new())
+    } else {
+        let status = match &app.message {
+            Some(message) => Line::styled(format!(" {message}"), Style::new().fg(t.message)),
+            None => compare_status(view),
+        };
+        let keys = menu_line(
+            "COMPARE",
+            &[
+                ("}", "next"),
+                ("{", "previous"),
+                ("Tab", "side"),
+                ("S", "swap"),
+                ("Esc", ""),
+            ],
+        );
+        vec![status, keys]
+    };
+    let lines: Vec<_> = lines
+        .into_iter()
+        .map(|l| fit_menu(l, footer.width as usize))
+        .collect();
+    frame.render_widget(Paragraph::new(lines), footer);
 }
 
 /// `area` split into the left side, `half` columns wide, the bar between
@@ -4946,15 +4963,10 @@ fn compare_header(
 /// The screen lines of both sides, `height` of them from the view's top
 /// row: aligned by the diff, or line by line while there is none. Wrapped,
 /// a row takes the height of its taller side, the other one padded.
-fn compare_body(
-    view: &app::CompareView,
-    widths: [u16; 2],
-    height: usize,
-) -> [Vec<Line<'static>>; 2] {
+fn compare_body(view: &app::CompareView, digits: usize, height: usize) -> [Vec<Line<'static>>; 2] {
     use crate::compare::{self, Kind, Row};
     let texts = [view.sides[0].text_lines(), view.sides[1].text_lines()];
     let lens = texts.map(|l| l.map_or(0, viewer::lines::Lines::len));
-    let digits = lens[0].max(lens[1]).max(1).to_string().len();
     let rows = view.rows();
     let row_at = |r: usize| match &view.result {
         app::CompareState::Lines(d) => d.rows.get(r).copied(),
@@ -4980,6 +4992,9 @@ fn compare_body(
                 if row.kind == Kind::Changed && std::time::Instant::now() < budget =>
             {
                 compare::inline(a, b, std::time::Instant::now() + compare::INLINE_TIME)
+                    // What differs is not on screen (a tab, a control, a
+                    // bidi control, a line end): the whole line is marked.
+                    .filter(|w| !w.left.is_empty() || !w.right.is_empty())
             }
             _ => None,
         };
@@ -4995,7 +5010,7 @@ fn compare_body(
                     .map(|w| if s == 0 { &w.left[..] } else { &w.right[..] }),
                 marks: view.sides[s].bidi_marks(),
                 digits,
-                width: (widths[s] as usize).saturating_sub(digits + 1).max(1),
+                width: view.sides[s].width.max(1),
             };
             if side.text.is_none() {
                 // Padding: on the row's first screen line.
@@ -5051,7 +5066,21 @@ impl CompareSide<'_> {
             return Vec::new();
         };
         // (first character, its byte offset, the characters) of each line.
-        let chunks: Vec<(usize, usize, Vec<char>)> = if wrap {
+        let chunks: Vec<(usize, usize, Vec<char>)> = if wrap && self.differs {
+            // Cut every `width` characters: a break at a space would drop
+            // the spaces there, and those that differ must show.
+            let mut chars = text.char_indices().enumerate().peekable();
+            let rows = std::iter::from_fn(|| {
+                let &(first, (from, _)) = chars.peek()?;
+                let row = chars.by_ref().take(self.width).map(|(_, (_, c))| c);
+                Some((first, from, row.collect()))
+            });
+            if text.is_empty() {
+                vec![(0, 0, Vec::new())]
+            } else {
+                rows.skip(skip).take(room).collect()
+            }
+        } else if wrap {
             viewer::WrapRows::new(text, self.width)
                 .skip(skip)
                 .take(room)
@@ -5087,12 +5116,17 @@ impl CompareSide<'_> {
     /// `first` at byte `from`, in their colors.
     fn spans(&self, text: &str, first: usize, from: usize, chars: Vec<char>) -> Vec<Span<'static>> {
         // Where the spaces at the end begin: shown on a line that differs.
-        let trailing = text.trim_end_matches(' ').len();
+        let end = from + chars.iter().map(|c| c.len_utf8()).sum::<usize>();
+        let trailing = if self.differs {
+            trailing_from(text, from, end)
+        } else {
+            usize::MAX
+        };
         let words = self.words.unwrap_or(&[]);
         let mut word = 0;
         let mut spans: Vec<Span<'static>> = Vec::new();
         let mut byte = from;
-        for (j, mut c) in chars.into_iter().enumerate() {
+        for (j, c) in chars.into_iter().enumerate() {
             while words.get(word).is_some_and(|w| w.end <= byte) {
                 word += 1;
             }
@@ -5105,17 +5139,19 @@ impl CompareSide<'_> {
                 }
                 (true, Some(_)) => Style::new(),
             };
-            if self.differs && c == ' ' && byte >= trailing {
-                c = '·';
+            byte += c.len_utf8();
+            let c = if c == ' ' && byte > trailing {
                 style = style.fg(self.color);
-            }
+                '·'
+            } else {
+                c
+            };
             if self
                 .line
                 .is_some_and(|i| self.marks.binary_search(&(i, first + j)).is_ok())
             {
                 style = style.fg(theme().error);
             }
-            byte += c.len_utf8();
             match spans.last_mut() {
                 Some(last) if last.style == style => last.content.to_mut().push(c),
                 _ => spans.push(Span::styled(c.to_string(), style)),
@@ -5123,6 +5159,24 @@ impl CompareSide<'_> {
         }
         spans
     }
+}
+
+/// How far past what is drawn `trailing_from` looks for the end of a run
+/// of spaces: a longer run counts as trailing.
+const TRAIL_LOOK: usize = 4096;
+
+/// Where the spaces at the end of `text` begin, for the characters drawn,
+/// bytes `from..end`: past `end`, no more than `TRAIL_LOOK` bytes are
+/// looked at, so a line of megabytes costs no more than a short one. Past
+/// the end of `text` when nothing drawn is trailing.
+fn trailing_from(text: &str, from: usize, end: usize) -> usize {
+    let bytes = text.as_bytes();
+    let ahead = bytes.get(end..bytes.len().min(end.saturating_add(TRAIL_LOOK)));
+    if ahead.is_none_or(|a| a.iter().any(|&b| b != b' ')) {
+        return usize::MAX;
+    }
+    text.get(from..end)
+        .map_or(usize::MAX, |drawn| from + drawn.trim_end_matches(' ').len())
 }
 
 /// What the comparison found, or where it is.
@@ -5158,10 +5212,26 @@ fn compare_status(view: &app::CompareView) -> Line<'static> {
                 s.push_str("  (approximate: took too long)");
             }
             if let Some((l, r)) = d.horizon {
-                s.push_str(&format!(
-                    "  (compared up to line {}: a side was cut)",
-                    fmt_num(l.max(r) as u64)
-                ));
+                // The line where the cut side stops; both, when that is
+                // not clear.
+                let cut = view.sides.each_ref().map(Viewer::was_cut);
+                let at = match cut {
+                    _ if l == r => Some(l),
+                    [true, false] => Some(l),
+                    [false, true] => Some(r),
+                    _ => None,
+                };
+                s.push_str(&match at {
+                    Some(n) => format!(
+                        "  (compared up to line {}: a side was cut)",
+                        fmt_num(n as u64)
+                    ),
+                    None => format!(
+                        "  (compared up to lines {} and {}: a side was cut)",
+                        fmt_num(l as u64),
+                        fmt_num(r as u64)
+                    ),
+                });
             }
             s
         }
@@ -8396,6 +8466,9 @@ mod tests {
         assert_eq!(cells(&buf, 1, 40..50).trim_end(), "1 x = 1··");
         assert_eq!(buf[(47, 1)].fg, Color::Green);
         assert_eq!(buf[(48, 1)].fg, Color::Green);
+        // Both are the changed words, marked as such.
+        let marked = |x: u16| buf[(x, 1)].modifier.contains(Modifier::REVERSED);
+        assert!(marked(47) && marked(48));
         // Spaces inside a line stay spaces, and so do those on equal lines.
         assert_eq!(buf[(43, 1)].symbol(), " ");
         assert!(text.contains("Identical except trailing spaces"), "{text}");
@@ -8484,6 +8557,17 @@ mod tests {
             text.contains("(compared up to line 40: a side was cut)"),
             "{text}"
         );
+        let diff = crate::compare::Diff {
+            horizon: Some((40, 30)),
+            changed: 1,
+            hunks: vec![0],
+            ..Default::default()
+        };
+        let text = note(&mut app, app::CompareState::Lines(diff));
+        assert!(
+            text.contains("(compared up to lines 40 and 30: a side was cut)"),
+            "{text}"
+        );
         app.compare.as_mut().unwrap().note = Some("Comparison stopped".into());
         let text = note(&mut app, app::CompareState::Stopped);
         assert!(text.contains("Comparison stopped"), "{text}");
@@ -8496,6 +8580,98 @@ mod tests {
         let view = app.compare.as_ref().unwrap();
         // Ten rows less the header, the rule and the two footer lines.
         assert_eq!(view.sides.each_ref().map(|s| s.page), [6, 6]);
-        assert_eq!(view.sides.each_ref().map(|s| s.width), [39, 40]);
+        // The columns for the text, after the line numbers.
+        assert_eq!(view.sides.each_ref().map(|s| s.width), [37, 38]);
+    }
+
+    #[test]
+    fn wrap_keeps_trailing_spaces_visible() {
+        let (_tmp, mut app) = compared("aaaa  \nz\n", "aaaa\nz\n");
+        app.compare.as_mut().unwrap().wrap = true;
+        // At 13 columns: each side 6 wide, 4 for the text.
+        let buf = compare_screen(&mut app, 13, 10);
+        let text = screen_text(&buf);
+        assert_eq!(cells(&buf, 1, 0..6), "1 aaaa", "{text}");
+        assert_eq!(cells(&buf, 2, 0..6).trim_end(), "  ··", "{text}");
+        assert_eq!(buf[(2, 2)].fg, Color::Red);
+        assert_eq!(cells(&buf, 2, 7..13).trim(), "", "{text}");
+        assert_eq!(cells(&buf, 3, 0..6).trim_end(), "2 z", "{text}");
+        assert_eq!(cells(&buf, 3, 7..13).trim_end(), "2 z", "{text}");
+    }
+
+    #[test]
+    fn differences_the_screen_hides_still_count() {
+        let pairs = [
+            ("a\u{202E}b\nz\n", "a\u{202D}b\nz\n"),
+            ("x\u{1}\nz\n", "x\u{2}\nz\n"),
+            ("\tx\nz\n", "        x\nz\n"),
+            ("a\r\nz\r\n", "a\nz\n"),
+        ];
+        for (left, right) in pairs {
+            let (_tmp, mut app) = compared(left, right);
+            match &app.compare.as_ref().unwrap().result {
+                app::CompareState::Lines(d) => {
+                    assert!(!d.identical(), "{left:?}");
+                    assert_eq!(d.rows[0].kind, crate::compare::Kind::Changed, "{left:?}");
+                }
+                _ => panic!("not a line diff"),
+            }
+            let buf = compare_screen(&mut app, 80, 10);
+            let text = screen_text(&buf);
+            assert!(!text.contains("Files are identical"), "{text}");
+            if left.contains('\r') {
+                assert!(
+                    text.contains("Identical except line ends (CRLF/LF)"),
+                    "{text}"
+                );
+            }
+            // The line looks the same on both sides: all of it is marked.
+            assert_eq!(buf[(2, 1)].fg, Color::Red, "{text}");
+            assert_eq!(buf[(42, 1)].fg, Color::Green, "{text}");
+        }
+    }
+
+    #[test]
+    fn horizontal_scroll_moves_both_columns() {
+        let (_tmp, mut app) = compared("abcdefghij\nsame\n", "abcdefghijk\nsame\n");
+        app.compare.as_mut().unwrap().left = 3;
+        let buf = compare_screen(&mut app, 80, 10);
+        assert_eq!(cells(&buf, 1, 0..12).trim_end(), "1 defghij");
+        assert_eq!(cells(&buf, 1, 40..53).trim_end(), "1 defghijk");
+        assert_eq!(cells(&buf, 2, 0..6).trim_end(), "2 e");
+        assert_eq!(cells(&buf, 2, 40..46).trim_end(), "2 e");
+    }
+
+    #[test]
+    fn a_hostile_changed_line_draws_quickly() {
+        let spaces = " ".repeat(2 << 20);
+        let (_tmp, mut app) = compared(
+            &format!("{spaces}\n{spaces}x\n"),
+            &format!("a\ny{spaces}\n"),
+        );
+        let started = std::time::Instant::now();
+        let buf = compare_screen(&mut app, 80, 10);
+        // A line of spaces that changed: all of it shows, as `·`.
+        assert_eq!(cells(&buf, 1, 0..8), "1 ······");
+        assert_eq!(buf[(2, 1)].fg, Color::Red);
+        app.compare.as_mut().unwrap().left = 1 << 20;
+        compare_screen(&mut app, 80, 10);
+        app.compare.as_mut().unwrap().left = 0;
+        app.compare.as_mut().unwrap().wrap = true;
+        let buf = compare_screen(&mut app, 80, 10);
+        assert_eq!(cells(&buf, 1, 0..8), "1 ······");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_message_shows_over_the_compare_view() {
+        let (_tmp, mut app) = compared("a\n", "b\n");
+        app.message = Some("Something to say".into());
+        let text = screen_text(&compare_screen(&mut app, 80, 10));
+        assert!(text.contains("Something to say"), "{text}");
     }
 }

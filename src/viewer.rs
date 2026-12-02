@@ -3245,6 +3245,14 @@ impl Viewer {
         }
     }
 
+    /// The bytes and codepage `text_lines` were decoded from, when there
+    /// are text lines: for what must see every difference in the text
+    /// (the comparison), since `text_lines` shows tabs as spaces, control
+    /// and bidi characters as `·`, and drops the `\r` of a line end.
+    pub fn text_source(&self) -> Option<(&[u8], Charset)> {
+        self.text_lines().map(|_| (&self.data[..], self.charset))
+    }
+
     /// Less than the whole file was read: the read limit, a decompression
     /// that stopped, the line budget, or only the start read for a table.
     pub fn was_cut(&self) -> bool {
@@ -4960,6 +4968,15 @@ fn put_line<'a>(
         }
     }
     chars.as_str()
+}
+
+/// The first `most` lines of `data` as `charset`, as the file has them:
+/// split where `text_lines` splits (line i is the same line), with tabs,
+/// controls, bidi controls and the `\r` of a line end kept.
+pub fn raw_lines(data: &[u8], charset: Charset, most: usize) -> Vec<String> {
+    let text = charset::decode(data, charset);
+    let body = text.strip_suffix('\n').unwrap_or(&text);
+    body.split('\n').take(most).map(str::to_owned).collect()
 }
 
 /// Splits into lines, expands tabs and replaces control characters with `·`,

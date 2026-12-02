@@ -2,6 +2,7 @@
 //! and the diff computed in a thread.
 
 use super::*;
+use crate::charset::Charset;
 use crate::compare::{self as diff, Bytes, Diff, SideText};
 use crate::viewer::lines::Lines;
 use std::sync::Arc;
@@ -134,19 +135,19 @@ impl ByteSource {
 }
 
 /// The work a thread is given: owned copies, nothing shared with the screen.
-/// The lines are copied whole (two blocks each, see `Lines`) and only split
-/// into strings in the thread.
+/// The text goes as the bytes it was decoded from, and is only decoded and
+/// split into lines in the thread.
 enum Work {
-    Lines([(Lines, bool); 2]),
+    Lines([RawSide; 2]),
     Bytes([(ByteSource, PathBuf); 2]),
 }
 
 impl Work {
     fn run(self, stop: &AtomicBool) -> std::io::Result<CompareState> {
         match self {
-            Work::Lines([(left, left_cut), (right, right_cut)]) => {
-                // Each block goes as soon as it is split.
-                let (left, right) = (copy_lines(left), copy_lines(right));
+            Work::Lines([left, right]) => {
+                let (left_cut, right_cut) = (left.cut, right.cut);
+                let (left, right) = (left.lines(), right.lines());
                 let deadline = std::time::Instant::now() + diff::DIFF_TIME;
                 let d = diff::diff_lines(
                     SideText {
@@ -169,14 +170,36 @@ impl Work {
     }
 }
 
-/// A side's lines as the diff takes them: one more than it compares, so it
-/// can tell the side was longer.
-fn copy_lines(lines: Lines) -> Vec<String> {
-    let n = lines.len().min(diff::MAX_LINES + 1);
-    (0..n)
-        .filter_map(|i| lines.get(i))
-        .map(str::to_owned)
-        .collect()
+/// A side's text as the diff is given it: the bytes and codepage the
+/// viewer decoded, not the lines it shows, which hide tabs, controls, bidi
+/// controls and line ends (two files differing only there would compare
+/// equal).
+struct RawSide {
+    data: Vec<u8>,
+    charset: Charset,
+    /// The lines the viewer has: line i of the diff is line i on screen.
+    count: usize,
+    cut: bool,
+}
+
+impl RawSide {
+    fn of(v: &Viewer) -> Option<Self> {
+        let count = v.text_lines()?.len();
+        let (data, charset) = v.text_source()?;
+        Some(RawSide {
+            data: data.to_vec(),
+            charset,
+            count,
+            cut: v.was_cut(),
+        })
+    }
+
+    /// The lines as the diff takes them: one more than it compares, so it
+    /// can tell the side was longer. The bytes go once they are split.
+    fn lines(self) -> Vec<String> {
+        let most = self.count.min(diff::MAX_LINES + 1);
+        crate::viewer::raw_lines(&self.data, self.charset, most)
+    }
 }
 
 /// When `path` was last modified, as `pane`'s tree lists it.
@@ -243,11 +266,7 @@ impl CompareView {
         } else {
             None
         };
-        let side = |i: usize| {
-            let v: &Viewer = &self.sides[i];
-            v.text_lines().map(|l| (l.clone(), v.was_cut()))
-        };
-        let work = match (side(0), side(1)) {
+        let work = match (RawSide::of(&self.sides[0]), RawSide::of(&self.sides[1])) {
             (Some(l), Some(r)) => Work::Lines([l, r]),
             _ => Work::Bytes([
                 (self.sources[0].clone(), self.sides[0].path.clone()),
