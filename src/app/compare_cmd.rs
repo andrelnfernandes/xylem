@@ -25,6 +25,9 @@ pub struct CompareView {
     /// Where each side's raw bytes are read for a byte comparison, as its
     /// window was when the comparison opened.
     sources: [ByteSource; 2],
+    /// Line-diff threads this view has started.
+    #[cfg(test)]
+    line_threads: usize,
 }
 
 // The screen (Task 6) reads this; nothing else does yet.
@@ -40,20 +43,57 @@ pub enum CompareState {
 /// What a comparison thread sends back: its generation, and what it found.
 type Found = (u64, std::io::Result<CompareState>);
 
-/// The comparison being worked out in a thread.
+/// The comparison being worked out in a thread, or due to start in one.
 struct CompareJob {
     /// Only a result of this generation is taken: a swap or a new codepage
     /// starts a new one, and what an older thread finds is dropped.
     generation: u64,
     tx: Sender<Found>,
     rx: Receiver<Found>,
-    /// Stops a byte comparison between two blocks. The line diff cannot be
-    /// stopped; its deadline ends it.
-    stop: Arc<AtomicBool>,
+    stop: Stop,
+    /// The thread is running. A line diff waits for the one before it.
+    started: bool,
+}
+
+/// Stops a byte comparison between two blocks, when set or dropped: a job
+/// replaced, stopped by Esc or closed with the view lets its thread go. The
+/// line diff cannot be stopped; its deadline ends it.
+struct Stop(Arc<AtomicBool>);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Generations are unique in the whole program.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// A line diff is running. It cannot be stopped and holds both sides'
+/// lines until its deadline, so there is only one at a time in the whole
+/// program: a new one waits for it (cycling codepages with O, or closing
+/// and opening J again, would otherwise pile copies up).
+static LINE_THREAD: AtomicBool = AtomicBool::new(false);
+
+/// The line-diff thread's hold on `LINE_THREAD`, let go when it ends.
+struct LineSlot;
+
+impl LineSlot {
+    fn take() -> Option<LineSlot> {
+        LINE_THREAD
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+            // Lazily: a slot made and dropped on failure would free the
+            // flag someone else holds.
+            .then(|| LineSlot)
+    }
+}
+
+impl Drop for LineSlot {
+    fn drop(&mut self) {
+        LINE_THREAD.store(false, Ordering::Release);
+    }
+}
 
 /// Where a side's raw bytes come from: its window's disk, machine or archive.
 #[derive(Clone)]
@@ -61,6 +101,9 @@ enum ByteSource {
     Disk,
     Remote(Arc<crate::remote::Remote>),
     Archive(PathBuf),
+    /// Zeros with no end; the flag is set once the reader is dropped.
+    #[cfg(test)]
+    Endless(Arc<AtomicBool>),
 }
 
 impl ByteSource {
@@ -83,13 +126,17 @@ impl ByteSource {
                 let entry = path.strip_prefix(root).unwrap_or(path);
                 Box::new(archive::Extractor::open(root).extract(entry))
             }
+            #[cfg(test)]
+            ByteSource::Endless(dropped) => Box::new(tests::Endless(dropped.clone())),
         })
     }
 }
 
 /// The work a thread is given: owned copies, nothing shared with the screen.
+/// The lines are copied whole (two blocks each, see `Lines`) and only split
+/// into strings in the thread.
 enum Work {
-    Lines([(Vec<String>, bool); 2]),
+    Lines([(Lines, bool); 2]),
     Bytes([(ByteSource, PathBuf); 2]),
 }
 
@@ -97,6 +144,8 @@ impl Work {
     fn run(self, stop: &AtomicBool) -> std::io::Result<CompareState> {
         match self {
             Work::Lines([(left, left_cut), (right, right_cut)]) => {
+                // Each block goes as soon as it is split.
+                let (left, right) = (copy_lines(left), copy_lines(right));
                 let deadline = std::time::Instant::now() + diff::DIFF_TIME;
                 let d = diff::diff_lines(
                     SideText {
@@ -119,9 +168,9 @@ impl Work {
     }
 }
 
-/// A side's lines, copied for the thread: one more than the diff compares,
-/// so it can tell the side was longer.
-fn copy_lines(lines: &Lines) -> Vec<String> {
+/// A side's lines as the diff takes them: one more than it compares, so it
+/// can tell the side was longer.
+fn copy_lines(lines: Lines) -> Vec<String> {
     let n = lines.len().min(diff::MAX_LINES + 1);
     (0..n)
         .filter_map(|i| lines.get(i))
@@ -144,42 +193,66 @@ impl CompareView {
         }
     }
 
-    /// Starts the comparison again, as the sides are now: a thread with a
-    /// new generation. A thread still working is told to stop, and whatever
-    /// it sends is dropped.
+    /// Starts the comparison again, as the sides are now, with a new
+    /// generation. A thread still working is told to stop, and whatever it
+    /// sends is dropped.
     fn start(&mut self) {
-        let work = match (self.sides[0].text_lines(), self.sides[1].text_lines()) {
-            (Some(l), Some(r)) => Work::Lines([
-                (copy_lines(l), self.sides[0].was_cut()),
-                (copy_lines(r), self.sides[1].was_cut()),
-            ]),
+        let (tx, rx) = match self.job.take() {
+            // Dropping the old job's `Stop` stops its byte comparison.
+            Some(CompareJob { tx, rx, .. }) => (tx, rx),
+            None => mpsc::channel(),
+        };
+        self.job = Some(CompareJob {
+            generation: GENERATION.fetch_add(1, Ordering::Relaxed) + 1,
+            tx,
+            rx,
+            stop: Stop(Arc::new(AtomicBool::new(false))),
+            started: false,
+        });
+        self.result = CompareState::Working;
+        self.note = None;
+        self.launch();
+    }
+
+    /// Starts the job's thread, unless it is a line diff and another line
+    /// diff is still running: then it stays due, and `poll_compare` tries
+    /// again.
+    fn launch(&mut self) {
+        let Some(job) = self.job.as_mut().filter(|j| !j.started) else {
+            return;
+        };
+        let text = self.sides.iter().all(|s| s.text_lines().is_some());
+        let slot = if text {
+            match LineSlot::take() {
+                Some(slot) => Some(slot),
+                None => return,
+            }
+        } else {
+            None
+        };
+        let side = |i: usize| {
+            let v: &Viewer = &self.sides[i];
+            v.text_lines().map(|l| (l.clone(), v.was_cut()))
+        };
+        let work = match (side(0), side(1)) {
+            (Some(l), Some(r)) => Work::Lines([l, r]),
             _ => Work::Bytes([
                 (self.sources[0].clone(), self.sides[0].path.clone()),
                 (self.sources[1].clone(), self.sides[1].path.clone()),
             ]),
         };
-        let (tx, rx) = match self.job.take() {
-            Some(old) => {
-                old.stop.store(true, Ordering::Relaxed);
-                (old.tx, old.rx)
-            }
-            None => mpsc::channel(),
-        };
-        let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
-        let stop = Arc::new(AtomicBool::new(false));
-        let (thread_tx, thread_stop) = (tx.clone(), stop.clone());
+        #[cfg(test)]
+        if slot.is_some() {
+            self.line_threads += 1;
+        }
+        job.started = true;
+        let (tx, stop, generation) = (job.tx.clone(), job.stop.0.clone(), job.generation);
         std::thread::spawn(move || {
-            let found = work.run(&thread_stop);
-            let _ = thread_tx.send((generation, found));
+            let found = work.run(&stop);
+            // Free before the result is seen, so the next diff can start.
+            drop(slot);
+            let _ = tx.send((generation, found));
         });
-        self.job = Some(CompareJob {
-            generation,
-            tx,
-            rx,
-            stop,
-        });
-        self.result = CompareState::Working;
-        self.note = None;
     }
 }
 
@@ -218,6 +291,8 @@ impl App {
             note: None,
             job: None,
             sources: [l.1, r.1],
+            #[cfg(test)]
+            line_threads: 0,
         };
         view.start();
         self.compare = Some(view);
@@ -229,6 +304,8 @@ impl App {
         let Some(view) = &mut self.compare else {
             return false;
         };
+        // A line diff waiting for the one before it to end.
+        view.launch();
         let Some(job) = &view.job else {
             return false;
         };
@@ -269,8 +346,8 @@ impl App {
         };
         let top = match key.code {
             KeyCode::Esc => {
-                if let Some(job) = view.job.take() {
-                    job.stop.store(true, Ordering::Relaxed);
+                // Dropping the job stops a byte comparison.
+                if view.job.take().is_some() {
                     view.result = CompareState::Stopped;
                     view.note = Some("Comparison stopped".into());
                 } else {
@@ -330,6 +407,22 @@ impl App {
 mod tests {
     use super::*;
     use std::fs::write;
+
+    /// Zeros with no end; sets its flag when dropped.
+    pub(super) struct Endless(pub(super) Arc<AtomicBool>);
+
+    impl std::io::Read for Endless {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            buf.fill(0);
+            Ok(buf.len())
+        }
+    }
+
+    impl Drop for Endless {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
 
     fn setup(files: &[(&str, &[u8])]) -> (tempfile::TempDir, App) {
         let tmp = crate::testing::tempdir();
@@ -559,18 +652,89 @@ mod tests {
         }
     }
 
-    #[test]
-    fn esc_stops_a_byte_comparison() {
+    /// Opens a binary pair, then has both sides read from `Endless`
+    /// sources: a byte comparison that only a stop ends. The flags tell
+    /// when the thread has let go of its readers.
+    fn endless_compare() -> (tempfile::TempDir, App, [Arc<AtomicBool>; 2]) {
         let (a, b) = binary_pair();
         let (tmp, mut app) = setup(&[("a.bin", &a), ("b.bin", &b)]);
         app.open_compare(side(&tmp, "a.bin"), side(&tmp, "b.bin"));
+        let dropped = [
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        ];
+        let view = app.compare.as_mut().unwrap();
+        view.sources = [
+            ByteSource::Endless(dropped[0].clone()),
+            ByteSource::Endless(dropped[1].clone()),
+        ];
+        // S starts the comparison again, now on the endless sources.
+        press(&mut app, KeyCode::Char('S'));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!dropped[0].load(Ordering::Relaxed), "still comparing");
+        (tmp, app, dropped)
+    }
+
+    fn wait_dropped(dropped: &[Arc<AtomicBool>; 2]) {
+        for _ in 0..500 {
+            if dropped.iter().all(|d| d.load(Ordering::Relaxed)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the byte comparison did not stop");
+    }
+
+    #[test]
+    fn esc_stops_a_byte_comparison() {
+        let (_tmp, mut app, dropped) = endless_compare();
         press(&mut app, KeyCode::Esc);
         assert!(matches!(
             app.compare.as_ref().unwrap().result,
             CompareState::Stopped
         ));
+        wait_dropped(&dropped);
         press(&mut app, KeyCode::Esc);
         assert!(app.compare.is_none());
+    }
+
+    #[test]
+    fn closing_the_view_stops_a_byte_comparison() {
+        let (_tmp, mut app, dropped) = endless_compare();
+        app.compare = None;
+        wait_dropped(&dropped);
+    }
+
+    #[test]
+    fn cycling_codepages_keeps_one_line_thread() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\nb\n"), ("b.txt", b"a\nc\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        // A line diff still running: here, the slot held by the test (other
+        // tests' diffs may hold it a moment first).
+        let mut held = None;
+        for _ in 0..500 {
+            held = LineSlot::take();
+            if held.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(held.is_some(), "the line slot never came free");
+        let before = app.compare.as_ref().unwrap().line_threads;
+        for _ in 0..6 {
+            press(&mut app, KeyCode::Char('O'));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!app.poll_compare());
+        let view = app.compare.as_ref().unwrap();
+        assert!(matches!(view.result, CompareState::Working));
+        assert_eq!(view.line_threads, before, "none starts while one runs");
+
+        // Once it ends, one diff runs: of the sides as they are now.
+        drop(held);
+        finish(&mut app);
+        assert_eq!(app.compare.as_ref().unwrap().line_threads, before + 1);
     }
 
     #[test]

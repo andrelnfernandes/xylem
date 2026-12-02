@@ -521,9 +521,11 @@ pub const MAX_SKIP: u64 = if cfg!(test) {
     64 * 1024 * 1024
 };
 
-/// Reads an entry that comes before the wanted one, checking between
-/// blocks that someone still wants the result.
+/// Reads an entry that comes before the wanted one, checking first and
+/// between blocks that someone still wants the result: an archive of many
+/// empty entries has no block to check between.
 fn read_through(data: &mut dyn Read, out: &mut dyn Write) -> io::Result<()> {
+    out.flush()?;
     let mut buf = vec![0; 64 * 1024];
     while data.read(&mut buf)? > 0 {
         out.flush()?;
@@ -1116,6 +1118,65 @@ pub mod tests {
             tar.append_data(&mut header, name, &data[..]).unwrap();
         }
         tar.finish().unwrap();
+    }
+
+    /// A writer whose reader is gone: every flush fails, as `Pipe`'s does.
+    struct Gone(Vec<u8>);
+
+    impl Write for Gone {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+    }
+
+    #[test]
+    fn a_reader_gone_stops_the_walk_over_empty_entries() {
+        let tmp = crate::testing::tempdir();
+        // Many empty entries before the wanted one: none has a block to read,
+        // so only a look per entry sees that nobody wants the result.
+        let tar_path = tmp.path().join("empty.tar");
+        let mut tar = tar::Builder::new(File::create(&tar_path).unwrap());
+        for i in 0..500 {
+            tar.append_data(&mut tar_header(0), format!("e{i}"), &[][..])
+                .unwrap();
+        }
+        tar.append_data(&mut tar_header(1), "small", &b"s"[..])
+            .unwrap();
+        tar.finish().unwrap();
+
+        let sevenz_path = tmp.path().join("empty.7z");
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&sevenz_path).unwrap();
+        let mut entries: Vec<_> = (0..500)
+            .map(|i| sevenz_rust2::ArchiveEntry::new_file(&format!("e{i}")))
+            .collect();
+        entries.push(sevenz_rust2::ArchiveEntry::new_file("small"));
+        let mut data: Vec<&[u8]> = vec![b""; 500];
+        data.push(b"s");
+        let readers = data
+            .into_iter()
+            .map(sevenz_rust2::SourceReader::from)
+            .collect();
+        writer.push_archive_entries(entries, readers).unwrap();
+        writer.finish().unwrap();
+
+        for path in [tar_path, sevenz_path] {
+            // The entry is there, for a reader still waiting.
+            let mut whole = Vec::new();
+            Reader::open(&path)
+                .unwrap()
+                .extract(Path::new("small"), &mut whole, u64::MAX)
+                .unwrap();
+            assert_eq!(whole, b"s");
+            let mut r = Reader::open(&path).unwrap();
+            let mut out = Gone(Vec::new());
+            let result = r.extract(Path::new("small"), &mut out, u64::MAX);
+            assert!(result.is_err(), "{path:?}: {result:?}");
+            assert!(out.0.is_empty(), "{path:?}");
+        }
     }
 
     #[test]

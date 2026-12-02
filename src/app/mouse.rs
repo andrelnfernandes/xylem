@@ -43,6 +43,10 @@ impl App {
         if !self.options.mouse {
             return;
         }
+        // The comparison (J) covers the windows: nothing beneath it is hit.
+        if self.compare.is_some() {
+            return;
+        }
         let hit = self.hits.at(ev.column, ev.row);
         let mods = ev.modifiers;
         if self.context_menu.is_some() {
@@ -847,6 +851,21 @@ mod tests {
     fn current_name(app: &App) -> String {
         let path = app.current_path();
         path.file_name().unwrap().to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn the_comparison_keeps_the_mouse_from_the_windows_beneath() {
+        let (tmp, mut app) = sample();
+        let screen = draw(&mut app);
+        let a = tmp.path().join("a.txt");
+        let b = tmp.path().join("b.txt");
+        app.open_compare((0, a, 5), (0, b, 5));
+        assert!(app.compare.is_some());
+        let before = current_name(&app);
+        click(&mut app, find(&screen, "d3", 1));
+        assert_eq!(current_name(&app), before);
+        mouse(&mut app, MouseEventKind::ScrollDown, find(&screen, "d3", 1));
+        assert_eq!(current_name(&app), before);
     }
 
     #[test]
