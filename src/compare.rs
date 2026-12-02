@@ -7,7 +7,8 @@
 // Nothing outside the tests calls this yet; the J view (next tasks) will.
 #![allow(dead_code)]
 
-use similar::{Algorithm, DiffOp, capture_diff_slices_deadline};
+use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices_deadline};
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 /// Time given to the line diff; past it the result is correct but coarser.
@@ -160,7 +161,12 @@ pub fn diff_lines(left: SideText<'_>, right: SideText<'_>, deadline: Instant) ->
         }
         in_hunk = differs;
     }
-    d.only = only_whitespace(&d, old, new);
+    // "Only the line ends differ" says nothing about what lies past a cut.
+    d.only = if cut {
+        None
+    } else {
+        only_whitespace(&d, old, new)
+    };
     d
 }
 
@@ -188,6 +194,86 @@ fn only_whitespace(d: &Diff, old: &[String], new: &[String]) -> Option<Only> {
     } else {
         None
     }
+}
+
+/// The changed byte ranges of a pair of lines, on `char` boundaries.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Inline {
+    pub left: Vec<Range<usize>>,
+    pub right: Vec<Range<usize>>,
+}
+
+/// Splits a line into tokens: runs of alphanumerics and `_`, runs of
+/// whitespace, or one other character each. Returns the byte range of each.
+fn tokens(s: &str) -> Vec<Range<usize>> {
+    #[derive(PartialEq, Clone, Copy)]
+    enum Class {
+        Word,
+        Space,
+        Other,
+    }
+    let class = |c: char| {
+        if c.is_alphanumeric() || c == '_' {
+            Class::Word
+        } else if c.is_whitespace() {
+            Class::Space
+        } else {
+            Class::Other
+        }
+    };
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let mut prev: Option<Class> = None;
+    for (i, c) in s.char_indices() {
+        let k = class(c);
+        match out.last_mut() {
+            Some(last) if prev == Some(k) && k != Class::Other => last.end = i + c.len_utf8(),
+            _ => out.push(i..i + c.len_utf8()),
+        }
+        prev = Some(k);
+    }
+    out
+}
+
+/// Adds `r` to `out`, joining it to the last range when they touch.
+fn push_merged(out: &mut Vec<Range<usize>>, r: Range<usize>) {
+    match out.last_mut() {
+        Some(last) if last.end == r.start => last.end = r.end,
+        _ => out.push(r),
+    }
+}
+
+/// The words that differ between two lines, or `None` when either line is
+/// longer than `INLINE_MAX_CHARS` or the deadline has passed (the whole line
+/// then stays marked).
+pub fn inline(old: &str, new: &str, deadline: Instant) -> Option<Inline> {
+    // `take` bounds the count without walking a huge line to its end.
+    let too_long = |s: &str| s.chars().take(INLINE_MAX_CHARS + 1).count() > INLINE_MAX_CHARS;
+    if too_long(old) || too_long(new) || Instant::now() >= deadline {
+        return None;
+    }
+    let (ot, nt) = (tokens(old), tokens(new));
+    let (os, ns): (Vec<&str>, Vec<&str>) = (
+        ot.iter().map(|r| &old[r.clone()]).collect(),
+        nt.iter().map(|r| &new[r.clone()]).collect(),
+    );
+    let ops = capture_diff_slices_deadline(Algorithm::Myers, &os, &ns, Some(deadline));
+    if Instant::now() >= deadline {
+        return None;
+    }
+    let mut out = Inline::default();
+    for op in ops {
+        let (tag, o, n) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            continue;
+        }
+        for r in &ot[o] {
+            push_merged(&mut out.left, r.clone());
+        }
+        for r in &nt[n] {
+            push_merged(&mut out.right, r.clone());
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
@@ -310,5 +396,79 @@ mod tests {
         let d = diff_lines(side(&a), side(&a), far());
         assert_eq!(d.horizon, Some((MAX_LINES, MAX_LINES)));
         assert!(!d.identical());
+    }
+
+    #[test]
+    fn nothing_is_said_about_line_ends_past_a_cut() {
+        let (a, b) = (s(&["x\r", "y"]), s(&["x", "y", "z"]));
+        let d = diff_lines(
+            SideText {
+                lines: &a,
+                cut: true,
+            },
+            side(&b),
+            far(),
+        );
+        assert_eq!(d.horizon, Some((2, 2)));
+        assert_eq!(d.only, None);
+    }
+
+    #[test]
+    fn inline_marks_only_the_changed_word() {
+        let i = inline("listen 80;", "listen 443 ssl;", far()).unwrap();
+        assert_eq!(&"listen 80;"[i.left[0].clone()], "80");
+        // "443", the space and "ssl" are all new and touch: one merged range
+        assert_eq!(i.left.len(), 1);
+        assert_eq!(i.right.len(), 1);
+        assert_eq!(&"listen 443 ssl;"[i.right[0].clone()], "443 ssl");
+    }
+
+    #[test]
+    fn inline_respects_char_boundaries() {
+        let i = inline("ação", "acão", far()).unwrap();
+        assert!(!i.left.is_empty());
+        assert!(
+            i.left
+                .iter()
+                .all(|r| "ação".is_char_boundary(r.start) && "ação".is_char_boundary(r.end))
+        );
+        assert!(
+            i.right
+                .iter()
+                .all(|r| "acão".is_char_boundary(r.start) && "acão".is_char_boundary(r.end))
+        );
+    }
+
+    #[test]
+    fn a_huge_line_gets_no_inline_diff() {
+        let long = "a ".repeat(INLINE_MAX_CHARS);
+        assert!(inline(&long, "b", far()).is_none());
+        assert!(inline("b", &long, far()).is_none());
+    }
+
+    #[test]
+    fn inline_merges_adjacent_ranges_and_ignores_equal_lines() {
+        let i = inline("foo(bar)", "foo[bazz]", far()).unwrap();
+        assert_eq!(i.left, vec![3..8]);
+        assert_eq!(i.right, vec![3..9]);
+        let same = inline("same", "same", far()).unwrap();
+        assert!(same.left.is_empty() && same.right.is_empty());
+    }
+
+    #[test]
+    fn inline_past_the_deadline_is_none_or_in_bounds() {
+        let (a, b) = ("a b ".repeat(2_000), "b a ".repeat(2_000));
+        if let Some(i) = inline(&a, &b, Instant::now()) {
+            assert!(
+                i.left
+                    .iter()
+                    .all(|r| r.end <= a.len() && a.is_char_boundary(r.end))
+            );
+            assert!(
+                i.right
+                    .iter()
+                    .all(|r| r.end <= b.len() && b.is_char_boundary(r.end))
+            );
+        }
     }
 }
