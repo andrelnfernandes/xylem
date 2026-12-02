@@ -331,3 +331,47 @@ aparecer `Not saved`.
   (`grep` de cada texto em `src/app/remote_edit.rs`).
 - [ ] **Step 2:** `cargo test` (o help embute o manual; os testes do help passam).
 - [ ] **Step 3:** Commit: `Remote edit: manual, how-to and release notes`.
+
+### Task 6: Aviso ao sair com cópia não enviada (decisão do autor, 2026-12-02)
+
+**Files:**
+- Modify: `src/app/commands.rs` e `src/app/prompts.rs` (Quit, QuitChangeDir e o
+  "Quit?" confirmado), `src/app/remote_edit.rs` (contagem e a pasta `edit-<n>`),
+  `src/app/tests.rs`, `docs/manual/remote.md`, `docs/manual/howto-ssh-edit.md` (se
+  citar a saída), `docs/plans/ssh-edit.md`
+
+**Interfaces:**
+- Produces: `App::unsent_copies(&self) -> usize`: edições em `remote_edits` cuja cópia
+  existe e não foram conferidas no servidor, mais a de uma reconexão para enviar em
+  curso (contada uma vez).
+- `ConfirmKind::QuitUnsent { change_dir: Option<PathBuf> }`, opções `YES_NO`.
+
+Regras:
+- Envio em curso: continua recusado como hoje (`Sending <name> to <dest>; quit when it
+  is saved`), antes de qualquer pergunta.
+- Senão, com `unsent_copies() > 0`, Quit e QuitChangeDir perguntam, no lugar da
+  pergunta "Quit?" de hoje (uma pergunta só, mesmo com `confirm_quit` ligado):
+  `1 edited copy was not sent to the remote machine and will be lost. Quit anyway?` /
+  `<n> edited copies were not sent to the remote machine and will be lost. Quit
+  anyway?`. `Yes` sai (QuitChangeDir com o diretório), `No` não faz nada.
+- Um "Quit?" respondido Yes depois que surgiu uma cópia não enviada (pergunta feita
+  antes) também passa por essa pergunta.
+- A pasta da cópia: `edit-<n>` criada com `create_dir` (falha se existir) e `n`
+  aumentado até dar certo, para nunca reaproveitar a pasta de outra edição (os testes
+  rodam em paralelo no mesmo `run_dir`; o teste `download_again_drops_the_copy` falhava
+  às vezes por isso).
+
+- [ ] **Step 1: Testes que falham**
+  - `quitting_with_an_unsent_copy_asks_first`: uma edição cuja cópia ficou (envio
+    recusado por "Do not send" ou falha); `q` → `app.confirm` com o texto de 1 cópia;
+    `n` → não sai e a cópia existe; `q`, `y` → `should_quit`.
+  - `quitting_with_two_unsent_copies_says_two`: texto com `2 edited copies`.
+  - `quitting_without_unsent_copies_is_as_before`: sem edições, o comportamento de hoje
+    (com e sem `confirm_quit`).
+  - `copy_folders_never_collide`: duas `App` no mesmo processo baixam ao mesmo tempo;
+    as pastas das cópias são diferentes.
+- [ ] **Step 2:** rodar → falham.
+- [ ] **Step 3:** Implementar; manual (`remote.md`, seção de edição: o que acontece ao
+  sair) e `ssh-edit.md`.
+- [ ] **Step 4:** `cargo test` três vezes seguidas sem falha.
+- [ ] **Step 5:** Commit: `Remote edit: warn before quitting with unsent copies`.
