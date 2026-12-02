@@ -145,6 +145,16 @@ as a link is what `cp -a` and `rsync -l` do).
   hostile: the `regex` crate matches in linear time, and the pattern needs a
   size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
   memory. A bad pattern is refused with the crate's message, as a bad column is.
+- **Images in the viewer** (asked on 2026-12-02): PNG, JPEG, GIF and WebP shown
+  in V (and Autoview), drawn with the terminal's graphics (Kitty, which Ghostty
+  speaks, Sixel, iTerm2) through `ratatui-image`, and in half blocks where the
+  terminal has none. Decoded in Rust by the `image` crate, never by C or an
+  outside program, with its `Limits` on width, height and memory set low: a
+  file of 1 KiB can declare 100,000 by 100,000 pixels. Same rules as the other
+  readers of hostile files (time, size, Esc). To look at: tmux (graphics need
+  passthrough), a viewer over ssh, and what an image inside an EPUB or a
+  notebook does then. PDF pages and video frames stay out (they need C
+  libraries or outside converters).
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
