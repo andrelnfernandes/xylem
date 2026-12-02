@@ -79,7 +79,7 @@ Decisões já tomadas:
 
 Depois da Parte 1, nesta ordem:
 
-1. **JFC:** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute.
+1. **JFC (feito, 2026-12-02, PR #155):** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute. [jfc.md](jfc.md)
 
 O Zlist (salvar e recarregar o log), que era o item 2, saiu em 2026-12-02: ver "Fora, por
 decisão".

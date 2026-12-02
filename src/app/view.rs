@@ -71,13 +71,17 @@ impl App {
         self.autoview = Some(v);
     }
 
-    /// A table being read in the viewer: true if there is something new to show.
+    /// A table being read in the viewer, or a comparison being worked out:
+    /// true if there is something new to show.
     pub fn table_tick(&mut self) -> bool {
-        self.viewer.as_mut().is_some_and(Viewer::poll_table)
+        let table = self.viewer.as_mut().is_some_and(Viewer::poll_table);
+        self.poll_compare() || table
     }
 
+    /// The viewer reads a table, or a comparison is worked out: the screen
+    /// wakes up often to show what arrives.
     pub fn reading_table(&self) -> bool {
-        self.viewer.as_ref().is_some_and(Viewer::table_busy)
+        self.viewer.as_ref().is_some_and(Viewer::table_busy) || self.comparing()
     }
 
     pub(crate) fn open_viewer(&mut self) {
@@ -93,8 +97,51 @@ impl App {
 
     /// Opens `path` in the viewer (from inside the ZIP/TAR, if applicable).
     pub(crate) fn load_viewer(&self, path: PathBuf, size: u64) -> std::io::Result<Viewer> {
+        let mut load = self.view_load_options(self.remote.is_some());
+        load.in_background = true;
+        self.load_viewer_with(path, size, load)
+    }
+
+    /// One side of a comparison: `path` read as V reads it, but from window
+    /// `pane` (its machine, or the archive it is in) and whole up to the
+    /// viewer's limit, a big file too: no window over the text, no peek at
+    /// a table.
+    pub(crate) fn load_side(
+        &self,
+        pane: usize,
+        path: PathBuf,
+        size: u64,
+    ) -> std::io::Result<Viewer> {
+        let pane = self
+            .panes
+            .get(pane)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such window"))?;
+        self.load_side_in(Some(pane), path, size)
+    }
+
+    /// The same, from this disk, whatever the windows show: the file typed
+    /// in the prompt of J.
+    pub(crate) fn load_disk_side(&self, path: PathBuf, size: u64) -> std::io::Result<Viewer> {
+        self.load_side_in(None, path, size)
+    }
+
+    fn load_side_in(
+        &self,
+        pane: Option<&Pane>,
+        path: PathBuf,
+        size: u64,
+    ) -> std::io::Result<Viewer> {
+        let mut load = self.view_load_options(pane.is_some_and(|p| p.remote.is_some()));
+        load.in_background = false;
+        load.tables = false;
+        load.strip_ansi = false;
+        self.load_viewer_in(pane, path, size, load)
+    }
+
+    /// How V reads a file, of a remote machine or not.
+    fn view_load_options(&self, remote: bool) -> LoadOptions {
         // A remote read is synchronous and Esc cannot cancel it: capped.
-        let limit = if self.remote.is_some() {
+        let limit = if remote {
             self.viewer_limit.min(viewer::MAX_BYTES)
         } else {
             self.viewer_limit
@@ -102,9 +149,8 @@ impl App {
         let mut load = LoadOptions::view(limit);
         load.decompress = self.options.viewer_decompress;
         load.fallback = self.options.legacy_charset.fallback();
-        load.in_background = true;
         load.reader = self.reader_options();
-        self.load_viewer_with(path, size, load)
+        load
     }
 
     fn autoview_load_options(&self) -> LoadOptions {
@@ -121,11 +167,23 @@ impl App {
         size: u64,
         load: LoadOptions,
     ) -> std::io::Result<Viewer> {
-        let mut v = if let Some(remote) = &self.remote {
+        self.load_viewer_in(Some(&self.panes[self.active]), path, size, load)
+    }
+
+    /// Reads `path` as a file of `pane`: from its remote machine, from inside
+    /// its archive, or from the disk (`None`: from the disk).
+    fn load_viewer_in(
+        &self,
+        pane: Option<&Pane>,
+        path: PathBuf,
+        size: u64,
+        load: LoadOptions,
+    ) -> std::io::Result<Viewer> {
+        let mut v = if let Some(remote) = pane.and_then(|p| p.remote.as_ref()) {
             let data = remote.read(&path, load.limits.output as u64)?;
             Viewer::from_file(path, size, data, load)
         } else {
-            match &self.archive {
+            match pane.and_then(|p| p.archive.as_ref()) {
                 Some(root) => {
                     let entry = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
                     let mut data = Vec::new();

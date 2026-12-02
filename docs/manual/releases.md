@@ -9,6 +9,13 @@ of each version are on
 
 **New.**
 
+- `J` compares the contents of two files side by side, with what changed
+  highlighted inside each line: the two tagged files, the file and the one of
+  the same name in the other window, or the one you type (F2 opens a picker).
+  `}` and `{` go from one difference to the next, and `S`, `Tab`, `O`, `W` and
+  the search keys work as in the viewer. Binary files are compared byte by
+  byte. Everything is bounded: the size the viewer reads, 3 seconds for the
+  diff, 1,000,000 lines per side. [JFC](jfc.md)
 - Linux packages (`.deb`, `.rpm` and Arch `.pkg.tar.*`) open in the viewer as
   a report: what they warn about, their install scripts, the files with mode
   and owner, and what was and was not read. Nothing is installed, extracted or

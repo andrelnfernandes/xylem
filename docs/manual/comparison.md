@@ -108,7 +108,7 @@ end.
   The type-ahead search with a prompt (`|`) exists, with fuzzy matching and
   in the file window too: [Fuzzy find](fuzzy.md).
 - **Files:** Open in a new terminal window (Alt+O), Batch of the current file (Alt+B),
-  JFC (J, compare the contents of two files), sHortcut (H), Print (P),
+  sHortcut (H), Print (P),
   owner/group (chown), Megaview (Ctrl+F7 in the file window), merge tagged files between
   windows (Ctrl+F6), Partial Untag (Ctrl+F8), Tags-Only outside Showall
   (Ctrl+Enter and Ctrl+F4, Ctrl+B in the tree).
@@ -155,6 +155,10 @@ Things the ZTreeWin v2.2 manual has no counterpart for:
   [remote machines](remote.md).
 - **Cloud storage:** Google Drive, S3 and the other services rclone supports, mounted and shown as a tree. See [cloud storage](cloud.md).
 - **SQL on the file list** (`W`): `ext = 'jpg' AND size > 10000000` keeps the files that meet it, and `contains()` and `words()` look inside them; the search box (`P`) finds files by the words in them. See [finding files](sql.md).
+- **JFC** (J): two files side by side, the older on the left, with the lines
+  that changed and the words in them highlighted, `}` and `{` to go from one
+  difference to the next, and search, with limits on time, lines and memory.
+  No merging, no folders, no three-way. See [JFC](jfc.md).
 - **Git** (optional): status letters in the file list, a Git menu (Ctrl+G) and
   diffs in the viewer. See [Git](git.md).
 - **Disk usage** (Alt+U): a branch's folders and files together, largest
@@ -214,8 +218,6 @@ them better, and Xylem brings it in.
   recognizes the mount and adapts. See [cloud storage](cloud.md).
 - **Git:** the `git` program itself.
 - **Opening files** (O): the desktop's program for each type (`xdg-open`).
-- **Comparing two files' contents** (JFC in ZTreeWin): until it is built in,
-  tag the two files and run `diff %t` with eXecute (X), or use the terminal.
 - **Printing** (P in ZTreeWin): `lp %t` with eXecute.
 - **Other archive formats** (ZTreeWin's ZAAP): your archiver, with eXecute or
   in the terminal.

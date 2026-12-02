@@ -1735,6 +1735,188 @@ fn opens_browses_and_closes_archives() {
 }
 
 #[test]
+fn load_side_reads_a_big_file_whole_up_to_the_limit() {
+    let (tmp, mut app) = sample();
+    app.viewer_limit = 32 << 20;
+    let path = tmp.path().join("big.txt");
+    // 20 MiB of 100-byte lines: over the size V sees through a window.
+    let line = format!("{}\n", "x".repeat(99));
+    let count = (20 << 20) / line.len() + 1;
+    write(&path, line.repeat(count)).unwrap();
+    let size = fs::metadata(&path).unwrap().len();
+    assert!(size > crate::viewer::text_window::window_over());
+
+    let v = app.load_side(0, path.clone(), size).unwrap();
+    assert!(!v.windowed());
+    let lines = v.text_lines().expect("the text, read whole");
+    assert_eq!(lines.len(), count);
+    assert_eq!(lines.get(count - 1), Some("x".repeat(99).as_str()));
+    assert!(!v.was_cut());
+
+    // V itself still sees it through a window, which has no lines to give.
+    let windowed = app.load_viewer(path, size).unwrap();
+    assert!(windowed.windowed());
+    assert!(windowed.text_lines().is_none());
+}
+
+#[test]
+fn load_side_says_when_the_limit_cut_the_decompression() {
+    let (tmp, mut app) = sample();
+    app.options.viewer_decompress = true;
+    app.viewer_limit = 1 << 20;
+    let path = tmp.path().join("big.txt.gz");
+    let line = format!("{}\n", "z".repeat(99));
+    // Small on the disk, but two limits' worth once decompressed.
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut gz, line.repeat((2 << 20) / line.len()).as_bytes()).unwrap();
+    let packed = gz.finish().unwrap();
+    assert!((packed.len() as u64) < app.viewer_limit);
+    write(&path, &packed).unwrap();
+
+    let v = app.load_side(0, path, packed.len() as u64).unwrap();
+    assert!(v.was_cut());
+    assert!(v.compression.is_some());
+    // The lines decompressed within the limit, as when the read stops there.
+    assert_eq!(
+        v.text_lines().unwrap().len(),
+        (1usize << 20).div_ceil(line.len())
+    );
+}
+
+#[test]
+fn load_side_says_when_the_limit_cut_the_file() {
+    let (tmp, mut app) = sample();
+    app.viewer_limit = 1 << 20;
+    let path = tmp.path().join("big.txt");
+    let line = format!("{}\n", "y".repeat(99));
+    // Two limits' worth: the read stops at the first.
+    write(&path, line.repeat((2 << 20) / line.len())).unwrap();
+    let size = fs::metadata(&path).unwrap().len();
+
+    let v = app.load_side(0, path, size).unwrap();
+    assert!(v.was_cut());
+    // Only the lines within the limit: whole lines up to 1 MiB, and the
+    // part of the line the limit falls in.
+    let lines = v.text_lines().unwrap();
+    assert_eq!(lines.len(), (1usize << 20).div_ceil(line.len()));
+}
+
+#[test]
+fn load_side_reads_from_the_other_window_archive() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    // Window 0 in the archive, on its README; window 1 on the disk, active.
+    let f = app.files[0];
+    let readme = app.file_path(f);
+    let size = app.file(f).size;
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.active, 1);
+    assert!(app.archive.is_none());
+    assert!(app.panes[0].archive.is_some());
+    // No such file on the disk: only the archive has it.
+    assert!(!readme.exists());
+
+    let v = app.load_side(0, readme.clone(), size).unwrap();
+    let lines = v.text_lines().unwrap();
+    assert_eq!(lines.get(0), Some("leia-me"));
+    assert!(!v.was_cut());
+    // From the active window (on the disk), the same path is not there.
+    assert!(app.load_side(1, readme, size).is_err());
+    // A window that does not exist is an error, not a panic.
+    assert!(app.load_side(2, tmp.path().join("a.rs"), 13).is_err());
+}
+
+#[test]
+fn a_binary_side_has_no_text_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("bin.dat");
+    let bytes: Vec<u8> = (0..4096u32).map(|i| (i % 256) as u8).collect();
+    write(&path, &bytes).unwrap();
+
+    let v = app.load_side(0, path, bytes.len() as u64).unwrap();
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+    assert!(!v.was_cut());
+}
+
+#[test]
+fn a_sqlite_side_has_no_table_and_no_text_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("CREATE TABLE t (a); INSERT INTO t VALUES ('some text');")
+        .unwrap();
+    drop(conn);
+    let size = fs::metadata(&path).unwrap().len();
+
+    // V opens it as a table, but its bytes are still not text.
+    let viewed = app.load_viewer(path.clone(), size).unwrap();
+    assert_eq!(viewed.mode, crate::viewer::ViewMode::Table);
+    assert!(viewed.text_lines().is_none());
+
+    // A side reads no table: the bytes, in hex.
+    let v = app.load_side(0, path, size).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+}
+
+#[test]
+fn a_binary_side_with_a_table_name_stays_in_hex() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.csv");
+    let bytes: Vec<u8> = (0..4096u32).map(|i| (i % 256) as u8).collect();
+    write(&path, &bytes).unwrap();
+
+    let v = app.load_side(0, path, bytes.len() as u64).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    assert!(v.text_lines().is_none());
+}
+
+#[test]
+fn a_text_side_with_a_table_name_has_its_lines() {
+    let (tmp, app) = sample();
+    let path = tmp.path().join("data.csv");
+    write(&path, "a,b\n1,2\n").unwrap();
+
+    let v = app.load_side(0, path, 8).unwrap();
+    assert!(v.table.is_none());
+    assert_eq!(v.mode, crate::viewer::ViewMode::Text);
+    let lines = v.text_lines().unwrap();
+    assert_eq!((lines.len(), lines.get(1)), (2, Some("1,2")));
+}
+
+#[cfg(unix)]
+#[test]
+fn load_side_reads_through_the_other_window_remote() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    // Above the cap of a remote read.
+    app.viewer_limit = 2 * crate::viewer::MAX_BYTES;
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == "a.rs").unwrap();
+    let f = app.files[i];
+    let path = app.file_path(f);
+    let size = app.file(f).size;
+    // Window 1, on this machine, is the active one.
+    let local = Pane::new(tmp.path().to_path_buf());
+    app.panes.push(local);
+    app.active = 1;
+    assert!(app.remote.is_none());
+    assert!(app.panes[0].remote.is_some());
+
+    let v = app.load_side(0, path.clone(), size).unwrap();
+    assert_eq!(v.text_lines().unwrap().get(0), Some("fn main() {}"));
+    assert_eq!(v.load.limits.output as u64, crate::viewer::MAX_BYTES);
+    assert!(!v.was_cut());
+    // The same path is not a file of this machine.
+    assert!(app.load_side(1, path, size).is_err());
+}
+
+#[test]
 fn copies_out_of_archives() {
     let (tmp, mut app) = archive_setup();
     alt_f5(&mut app);
@@ -6946,4 +7128,364 @@ fn an_editor_that_fails_sends_nothing() {
     let said = app.message.take().unwrap();
     assert!(said.starts_with("No changes; nothing sent"), "{said}");
     assert_copy_gone(&copy);
+}
+
+/// The paths J compares, left and right.
+fn compared(app: &App) -> [PathBuf; 2] {
+    let view = app.compare.as_ref().expect("the comparison is open");
+    [view.sides[0].path.clone(), view.sides[1].path.clone()]
+}
+
+/// J, as it is typed: a capital letter jumps to a name.
+fn jfc(app: &mut App) {
+    press(app, KeyCode::Char('j'));
+}
+
+/// The kind of the open prompt is the one J asks with.
+fn asks_what_to_compare(app: &App) -> bool {
+    matches!(
+        app.prompt.as_ref().map(|p| &p.kind),
+        Some(PromptKind::CompareWith { .. })
+    )
+}
+
+/// `dir` and a separator: how J's prompt starts.
+fn with_separator(dir: &Path) -> String {
+    format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR)
+}
+
+#[test]
+fn j_with_two_tagged_puts_the_older_left() {
+    let tmp = crate::testing::tempdir();
+    let at = |name: &str, secs: u64| {
+        let path = tmp.path().join(name);
+        write(&path, name).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+            .unwrap();
+    };
+    // The newer first in the list, and one more that is not tagged.
+    at("a.txt", 9_000);
+    at("b.txt", 1_000);
+    at("c.txt", 5_000);
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["a.txt", "b.txt", "c.txt"]);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    // The cursor on c.txt, which is not tagged: the tags decide.
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("b.txt"), tmp.path().join("a.txt")]
+    );
+    assert!(app.message.is_none());
+
+    // The same times: the list's order.
+    at("a.txt", 1_000);
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.txt"), tmp.path().join("b.txt")]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn j_with_a_tagged_fifo_says_so_and_does_not_block() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.txt"), "a").unwrap();
+    nix::unistd::mkfifo(&tmp.path().join("b.fifo"), nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["a.txt", "b.fifo"]);
+    press(&mut app, KeyCode::Char('t'));
+    press(&mut app, KeyCode::Char('t'));
+    // Opening a FIFO would wait for a writer for ever.
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert_eq!(app.message.as_deref(), Some("b.fifo is not a file"));
+    // Nor under the cursor.
+    press(&mut app, KeyCode::Char('t'));
+    app.message = None;
+    jfc(&mut app);
+    assert!(app.compare.is_none() && app.prompt.is_none());
+    assert_eq!(app.message.as_deref(), Some("b.fifo is not a file"));
+}
+
+#[test]
+fn j_with_two_tagged_in_a_branch_compares_across_folders() {
+    let (tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    app.filespec = Filespec::parse("a.rs").unwrap();
+    app.refresh_files();
+    ctrl(&mut app, 't');
+    jfc(&mut app);
+    let [left, right] = compared(&app);
+    let mut both = [left, right];
+    both.sort();
+    assert_eq!(
+        both,
+        [tmp.path().join("a.rs"), tmp.path().join("sub/deep/a.rs")]
+    );
+}
+
+#[test]
+fn j_split_compares_with_the_same_name() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "fn main() { other }\n").unwrap();
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    app.log(other.path().to_str().unwrap()).unwrap();
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.active, 0);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+    let view = app.compare.as_ref().unwrap();
+    assert_eq!(
+        view.sides[1].text_lines().unwrap().get(0),
+        Some("fn main() { other }")
+    );
+}
+
+#[test]
+fn j_split_without_the_name_asks() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "x").unwrap();
+    // A folder with the name is not a file to compare with.
+    create_dir_all(other.path().join("b.txt")).unwrap();
+    press(&mut app, KeyCode::F(8));
+    press(&mut app, KeyCode::Tab);
+    app.log(other.path().to_str().unwrap()).unwrap();
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    assert_eq!(selected_file(&app), "b.txt");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+    let prompt = app.prompt.as_ref().unwrap();
+    assert_eq!(prompt.input.text, with_separator(tmp.path()));
+}
+
+/// The screen split, the other window on `dir`, the focus back on the first
+/// window and its files.
+fn split_to(app: &mut App, dir: &Path) {
+    press(app, KeyCode::F(8));
+    press(app, KeyCode::Tab);
+    app.log(dir.to_str().unwrap()).unwrap();
+    press(app, KeyCode::Tab);
+    press(app, KeyCode::Enter);
+}
+
+#[test]
+fn j_split_on_the_same_folder_does_not_compare_a_file_with_itself() {
+    let (tmp, mut app) = sample();
+    split_to(&mut app, tmp.path());
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[cfg(unix)]
+#[test]
+fn j_split_on_a_link_to_the_same_folder_does_not_compare_a_file_with_itself() {
+    let (tmp, mut app) = sample();
+    let alias = crate::testing::tempdir();
+    let link = alias.path().join("same");
+    std::os::unix::fs::symlink(tmp.path(), &link).unwrap();
+    split_to(&mut app, &link);
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[cfg(unix)]
+#[test]
+fn j_split_takes_a_link_to_a_file_and_not_one_to_a_folder() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    let real = other.path().join("real.rs");
+    write(&real, "fn real() {}\n").unwrap();
+    std::os::unix::fs::symlink(&real, other.path().join("a.rs")).unwrap();
+    std::os::unix::fs::symlink(other.path(), other.path().join("b.txt")).unwrap();
+    split_to(&mut app, other.path());
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+    app.compare = None;
+    press(&mut app, KeyCode::Down);
+    assert_eq!(selected_file(&app), "b.txt");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[test]
+fn j_with_three_tagged_says_so_and_goes_on_with_the_current_file() {
+    let (tmp, _) = sample();
+    write(tmp.path().join("c.md"), "c").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('t'));
+    }
+    assert_eq!(tagged(&app).len(), 3);
+    app.file_state.select(Some(0));
+    // No split: the prompt for the current file, with the message.
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert!(asks_what_to_compare(&app));
+    press(&mut app, KeyCode::Esc);
+
+    // Split, with the name in the other window: rule 2 compares it.
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "other\n").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    split_to(&mut app, other.path());
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('t'));
+    }
+    assert_eq!(tagged(&app).len(), 3);
+    app.file_state.select(Some(0));
+    assert_eq!(selected_file(&app), "a.rs");
+    jfc(&mut app);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+}
+
+#[test]
+fn j_alone_asks_and_compares_with_the_typed_path() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    // One tagged file: J says what it wanted, and asks for the other.
+    press(&mut app, KeyCode::Char('t'));
+    app.file_state.select(Some(0));
+    jfc(&mut app);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert!(asks_what_to_compare(&app));
+    assert_eq!(
+        app.prompt.as_ref().unwrap().input.text,
+        with_separator(tmp.path())
+    );
+
+    // Not there, and a folder: said, and the prompt stays with the text.
+    answer_prompt(&mut app, "nothing.rs");
+    assert!(app.compare.is_none());
+    assert!(app.message.as_deref().unwrap().contains("nothing.rs"));
+    assert!(asks_what_to_compare(&app));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "nothing.rs");
+    answer_prompt(&mut app, "sub");
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+    assert!(app.message.as_deref().unwrap().contains("not a file"));
+
+    // Relative to the directory, as Log takes it.
+    answer_prompt(&mut app, "sub/c.rs");
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), tmp.path().join("sub/c.rs")]
+    );
+}
+
+#[test]
+fn j_in_an_archive_compares_with_a_file_on_the_disk() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    if app.focus == Focus::Tree {
+        press(&mut app, KeyCode::Enter);
+    }
+    let readme = app.file_path(app.files[0]);
+    app.file_state.select(Some(0));
+    jfc(&mut app);
+    let prompt = app.prompt.as_ref().expect("J asks");
+    assert!(prompt.label.contains("on this disk"), "{}", prompt.label);
+    // The folder the archive is in: a typed path is a path of this disk.
+    assert_eq!(prompt.input.text, with_separator(tmp.path()));
+    answer_prompt(&mut app, tmp.path().join("a.rs").to_str().unwrap());
+    assert_eq!(compared(&app), [readme, tmp.path().join("a.rs")]);
+    let view = app.compare.as_ref().unwrap();
+    assert_eq!(view.sides[0].text_lines().unwrap().get(0), Some("leia-me"));
+    assert_eq!(
+        view.sides[1].text_lines().unwrap().get(0),
+        Some("fn main() {}")
+    );
+}
+
+#[test]
+fn picker_in_file_mode_chooses_a_file() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    jfc(&mut app);
+    assert!(asks_what_to_compare(&app));
+    press(&mut app, KeyCode::F(2));
+    let picker = app.picker.as_ref().expect("F2 opens the tree");
+    assert!(picker.files);
+    assert_eq!(picker.pane().current_path(), tmp.path());
+    // Enter on a folder goes into it: its files.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(
+        app.picker.as_ref().unwrap().pane().current_path(),
+        tmp.path().join("sub")
+    );
+    press(&mut app, KeyCode::Enter);
+    let picker = app.picker.as_ref().expect("still open");
+    assert_eq!(picker.pane().focus, Focus::Files);
+    // Enter on a file chooses it, into the prompt.
+    press(&mut app, KeyCode::Enter);
+    assert!(app.picker.is_none());
+    let text = tmp.path().join("sub").join("c.rs");
+    assert_eq!(
+        app.prompt.as_ref().unwrap().input.text,
+        text.to_string_lossy()
+    );
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(compared(&app), [tmp.path().join("a.rs"), text]);
+
+    // In a folder prompt, F2 still picks a folder.
+    press(&mut app, KeyCode::Esc);
+    app.apply(Command::Log);
+    press(&mut app, KeyCode::F(2));
+    assert!(!app.picker.as_ref().unwrap().files);
+}
+
+#[test]
+fn keymap_maps_j_in_files_only() {
+    let (_tmp, app) = sample();
+    let j = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(app.keymap.lookup(j, Focus::Files), Some(Command::Jfc));
+    assert_eq!(app.keymap.lookup(j, Focus::Tree), None);
 }

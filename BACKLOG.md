@@ -125,7 +125,6 @@ as a link is what `cp -a` and `rsync -l` do).
   condition, by name, by contents (`contains`, read with no index) or through a
   `tantivy` index per branch, and the search box. Still open: stage 3, the result
   as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
-- **From ZTreeWin, next:** JFC (compare the contents of two files).
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read
@@ -308,10 +307,6 @@ Details from an outside list of suggestions (2026-11-01) that the items above do
 not have. Nothing here is decided. The rest of that list was already planned, or
 postponed by choice (macros, chown).
 
-- **JFC, side by side:** tag two files, press a key, and see them next to each
-  other with the differences highlighted, for `.conf` and `.env` files or versions
-  of a script. To decide when JFC gets its spec: this layout, or a plain diff in the
-  viewer, as Git's Diff does.
 - **Symbolic permissions:** A and Ctrl+A take octal only (`755`). They could also
   take `+x` or `u+w`, which change one bit and keep the rest of each tagged file's
   mode, something octal cannot do across files with different modes.

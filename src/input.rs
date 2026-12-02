@@ -31,6 +31,8 @@ pub enum Command {
     IndexBranch,
     /// Compares with the other window's directory and tags files.
     Compare,
+    /// J: compares two files side by side.
+    Jfc,
     /// Opens a ZIP/TAR as if it were a directory (Alt+F5).
     OpenArchive,
     /// Opens the file (or the tagged ones) in the system's default program.

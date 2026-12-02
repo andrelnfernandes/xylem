@@ -73,6 +73,7 @@ revisadas por hablantes nativos. Correcciones:
 - [Treespec y Log](treespec.md)
 - [Búsqueda aproximada](fuzzy.md): una carpeta o un archivo por trozos del nombre (`|`)
 - [Comparar](compare.md) y [Ordenar](sort.md)
+- [JFC](jfc.md) (`J`)
 - [Editar, eJecutar y Batch](execute.md)
 - [Archivos comprimidos](archives.md): ZIP, 7z y TAR
 

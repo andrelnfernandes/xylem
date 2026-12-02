@@ -7,6 +7,7 @@ mod archive;
 mod bidi;
 mod charset;
 mod clipboard;
+mod compare;
 mod config;
 mod decompress;
 mod duplicates;

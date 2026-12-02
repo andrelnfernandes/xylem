@@ -128,16 +128,47 @@ impl Pattern {
     /// Last occurrence that starts before character `before`.
     pub fn rfind_in_line(&self, line: &str, before: usize) -> Option<(usize, usize)> {
         let chars: Vec<char> = line.chars().collect();
-        let mut best = None;
-        let mut from = 0;
-        while let Some((s, e)) = self.find_in_chars(&chars, from) {
-            if s >= before {
-                break;
+        match self {
+            Pattern::Text {
+                parts,
+                case_sensitive,
+            } => {
+                let line: Vec<char> = chars.iter().map(|&c| fold(c, *case_sensitive)).collect();
+                // The latest the parts after the first can start, each
+                // placed as far right as it goes before the next one.
+                let mut limit = line.len();
+                for part in parts[1..].iter().rev() {
+                    limit = rfind_chars(&line, part, limit)?;
+                }
+                // The first part starts before `before`, and early enough
+                // for the others to follow it.
+                let first = &parts[0];
+                let latest = limit.checked_sub(first.len())?.min(before.checked_sub(1)?);
+                let start = rfind_chars(&line, first, latest.saturating_add(first.len()))?;
+                // As `find_in_line` ends it: each part as far left as it goes.
+                let mut end = start + first.len();
+                for part in &parts[1..] {
+                    end = find_chars(&line, part, end)? + part.len();
+                }
+                Some((start, end))
             }
-            best = Some((s, e));
-            from = s + 1;
+            Pattern::Bytes(needle) => {
+                let text: String = chars.iter().collect();
+                let hay = text.as_bytes();
+                let before = char_to_byte(&text, before);
+                let last = before
+                    .checked_sub(1)?
+                    .min(hay.len().checked_sub(needle.len())?);
+                let pos = (0..=last).rev().find(|&i| {
+                    hay[i..i + needle.len()] == **needle
+                        && text.is_char_boundary(i)
+                        && text.is_char_boundary(i + needle.len())
+                })?;
+                let s = text[..pos].chars().count();
+                let e = text[..pos + needle.len()].chars().count();
+                Some((s, e))
+            }
         }
-        best
     }
 
     fn find_in_chars(&self, chars: &[char], from: usize) -> Option<(usize, usize)> {
@@ -160,7 +191,16 @@ impl Pattern {
                 // Bytes in a text line: compares against the UTF-8 bytes.
                 let text: String = chars.iter().collect();
                 let hay = text.as_bytes();
-                let pos = find_bytes(hay, bytes, char_to_byte(&text, from))?;
+                // Only a match on character boundaries is one: bytes inside
+                // a character would cut it (and the slices below panic).
+                let mut at = char_to_byte(&text, from);
+                let pos = loop {
+                    let pos = find_bytes(hay, bytes, at)?;
+                    if text.is_char_boundary(pos) && text.is_char_boundary(pos + bytes.len()) {
+                        break pos;
+                    }
+                    at = pos + 1;
+                };
                 let s = text[..pos].chars().count();
                 let e = text[..pos + bytes.len()].chars().count();
                 Some((s, e))
@@ -280,6 +320,17 @@ fn find_chars(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
         return None;
     }
     (from..=hay.len() - needle.len()).find(|&i| hay[i..i + needle.len()] == *needle)
+}
+
+/// Last place `needle` is in `hay` that ends by `limit`.
+fn rfind_chars(hay: &[char], needle: &[char], limit: usize) -> Option<usize> {
+    let limit = limit.min(hay.len());
+    if needle.is_empty() || needle.len() > limit {
+        return None;
+    }
+    (0..=limit - needle.len())
+        .rev()
+        .find(|&i| hay[i..i + needle.len()] == *needle)
 }
 
 fn find_bytes(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -480,6 +531,95 @@ mod tests {
         Pattern::new(&SearchSpec::new(text)).unwrap()
     }
 
+    /// What `rfind_in_line` was before it was made linear: every start, one
+    /// after the other.
+    fn rfind_by_steps(p: &Pattern, line: &str, before: usize) -> Option<(usize, usize)> {
+        let chars: Vec<char> = line.chars().collect();
+        let mut best = None;
+        let mut from = 0;
+        while let Some((s, e)) = p.find_in_chars(&chars, from) {
+            if s >= before {
+                break;
+            }
+            best = Some((s, e));
+            from = s + 1;
+        }
+        best
+    }
+
+    #[test]
+    fn rfind_in_line_gives_what_the_steps_gave() {
+        let lines = [
+            "",
+            "a",
+            "aaaa",
+            "abcabcabc",
+            "Ação AÇÃO ação",
+            "x*y xay xby y x",
+            "é·é",
+        ];
+        let specs = [
+            ("a", false),
+            ("a", true),
+            ("ab", false),
+            ("ação", false),
+            ("ação", true),
+            ("x*y", false),
+            ("a*b*c", false),
+            ("*y", false),
+            ("é", false),
+            ("zz", false),
+        ];
+        for (text, case_sensitive) in specs {
+            let p = Pattern::new(&SearchSpec {
+                case_sensitive,
+                ..SearchSpec::new(text)
+            })
+            .unwrap();
+            for line in lines {
+                for before in (0..=line.chars().count() + 1).chain([usize::MAX]) {
+                    assert_eq!(
+                        p.rfind_in_line(line, before),
+                        rfind_by_steps(&p, line, before),
+                        "{text:?} in {line:?} before {before}"
+                    );
+                }
+            }
+        }
+        // Bytes: the same, where the bytes are whole characters.
+        let p = Pattern::new(&SearchSpec {
+            hex: true,
+            ..SearchSpec::new("61 62")
+        })
+        .unwrap();
+        for before in [0, 1, 2, 3, 4, 5, usize::MAX] {
+            assert_eq!(
+                p.rfind_in_line("abéabab", before),
+                rfind_by_steps(&p, "abéabab", before),
+                "{before}"
+            );
+        }
+    }
+
+    #[test]
+    fn rfind_in_line_is_linear_on_a_very_long_line() {
+        let line = "a".repeat(3_000_000);
+        let start = Instant::now();
+        let last = Some((2_999_999, 3_000_000));
+        assert_eq!(pat("a").rfind_in_line(&line, usize::MAX), last);
+        assert_eq!(
+            pat("a*a").rfind_in_line(&line, usize::MAX),
+            Some((2_999_998, 3_000_000))
+        );
+        assert_eq!(pat("b").rfind_in_line(&line, usize::MAX), None);
+        assert_eq!(pat("a").rfind_in_line(&line, 10), Some((9, 10)));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
     #[test]
     fn finds_text_ignoring_case_including_accents() {
         assert_eq!(pat("ação").find_in_line("Uma AÇÃO aqui", 0), Some((4, 8)));
@@ -522,6 +662,30 @@ mod tests {
             .is_err()
         );
         assert!(Pattern::new(&SearchSpec::new("")).is_err());
+    }
+
+    #[test]
+    fn hex_in_a_line_matches_only_on_character_boundaries() {
+        let hex = |t: &str| {
+            Pattern::new(&SearchSpec {
+                hex: true,
+                ..SearchSpec::new(t)
+            })
+            .unwrap()
+        };
+        // `§` is c2 a7: a7 alone, or a7 then `x`, starts inside it.
+        for t in ["a7", "a7 78"] {
+            assert_eq!(hex(t).find_in_line("§x §x", 0), None, "{t}");
+            assert_eq!(hex(t).rfind_in_line("§x §x", usize::MAX), None, "{t}");
+        }
+        // `A` then c2 ends inside the `§`; the plain `A` after it is found.
+        assert_eq!(hex("41 c2").find_in_line("A§ A", 0), None);
+        assert_eq!(hex("41").find_in_line("A§ A", 1), Some((3, 4)));
+        // Whole characters are found as before, in characters.
+        let p = hex("c2 a7");
+        assert_eq!(p.find_in_line("x§y§", 0), Some((1, 2)));
+        assert_eq!(p.find_in_line("x§y§", 2), Some((3, 4)));
+        assert_eq!(p.rfind_in_line("x§y§", 3), Some((1, 2)));
     }
 
     #[test]

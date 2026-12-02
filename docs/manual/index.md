@@ -71,6 +71,7 @@ native speakers. Corrections: `https://github.com/andrelnfernandes/xylem/issues`
 - [Treespec and Log](treespec.md)
 - [Fuzzy find](fuzzy.md): a folder or a file by pieces of its name (`|`)
 - [Compare](compare.md) and [Sort](sort.md)
+- [JFC](jfc.md): two files side by side (`J`)
 - [Edit, eXecute and Batch](execute.md)
 - [Archives](archives.md): ZIP, 7z and TAR
 

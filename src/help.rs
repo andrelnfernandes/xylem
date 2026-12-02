@@ -188,6 +188,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("fuzzy", include_str!("../docs/manual/fuzzy.md")),
     ("finding", include_str!("../docs/manual/finding.md")),
     ("compare", include_str!("../docs/manual/compare.md")),
+    ("jfc", include_str!("../docs/manual/jfc.md")),
     ("sort", include_str!("../docs/manual/sort.md")),
     ("execute", include_str!("../docs/manual/execute.md")),
     ("archives", include_str!("../docs/manual/archives.md")),
