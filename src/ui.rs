@@ -2220,14 +2220,22 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         // J's prompt says why it is still open, or that the tags were not two.
         if let (true, Some(msg), Some(keys)) = (prompt.picks_file(), &app.message, lines.get_mut(1))
         {
-            // The message first; the way to the tree stays on the line.
+            // The message first; the way to the tree stays on the line, so a
+            // long message (a long path, Windows' longer errors) is cut.
+            let hint: Vec<Span> = menu_line("", &[("F2", "tree")])
+                .spans
+                .into_iter()
+                .skip(1)
+                .collect();
+            let room = usize::from(area.width)
+                .saturating_sub(hint.iter().map(Span::width).sum::<usize>() + 4);
             let mut spans = vec![Span::styled(
-                format!(" {msg}   "),
+                format!(" {}   ", fit(msg, room).trim_end()),
                 Style::new()
                     .fg(theme().message)
                     .add_modifier(Modifier::BOLD),
             )];
-            spans.extend(menu_line("", &[("F2", "tree")]).spans.into_iter().skip(1));
+            spans.extend(hint);
             *keys = Line::from(spans);
         }
         lines
@@ -6913,6 +6921,22 @@ mod tests {
         assert!(text.contains("FILE"), "{text}");
         assert!(text.contains("b.txt"), "{text}");
         assert!(text.contains("its files"), "{text}");
+        drop(tmp);
+    }
+
+    #[test]
+    fn a_long_j_message_keeps_f2_on_the_line() {
+        let (tmp, mut app) = one_file_app();
+        let key = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        key(&mut app, KeyCode::Char('j'));
+        for _ in 0..150 {
+            key(&mut app, KeyCode::Char('x'));
+        }
+        key(&mut app, KeyCode::Enter);
+        let rows = footer_rows(&mut app, 120);
+        assert!(rows[1].contains("Cannot compare with"), "{rows:?}");
+        assert!(rows[1].contains('…'), "{rows:?}");
+        assert!(rows[1].contains("F2"), "{rows:?}");
         drop(tmp);
     }
 

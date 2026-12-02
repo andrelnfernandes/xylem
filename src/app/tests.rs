@@ -6621,7 +6621,7 @@ fn picker_in_file_mode_chooses_a_file() {
     // Enter on a file chooses it, into the prompt.
     press(&mut app, KeyCode::Enter);
     assert!(app.picker.is_none());
-    let text = tmp.path().join("sub/c.rs");
+    let text = tmp.path().join("sub").join("c.rs");
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
         text.to_string_lossy()
