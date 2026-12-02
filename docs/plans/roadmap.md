@@ -51,7 +51,7 @@ do viewer ainda será conferido nesses specs.
 | 6 | 0.7.0 | **SSH 3b:** enviar para o remoto (copiar) (feito) | |
 | 7 | 0.7.0 | **SSH 3c:** apagar e mover no remoto (feito) | |
 | 8 | 0.7.0 | **SSH 3d:** permissões e datas; Duplicados por SSH passa a fazer sentido (feito) | |
-| 9 | | **SSH 4a:** Edit e Open por cópia temporária que volta ao salvar | |
+| 9 | | **SSH 4a:** Edit por cópia temporária que volta ao salvar (feito, 0.11.0); Open abre uma cópia e nada volta | [ssh-edit.md](ssh-edit.md) |
 | 10 | | **SSH 4b:** atualização periódica no lugar do inotify; eXecute por ssh | |
 | 11 | | **SSH 4c:** Git por ssh | |
 | 12 a 14 | 0.8.0 | **Viewer em janelas (subprojeto 3):** índice de linhas em segundo plano, leitura sob demanda, Esc cancela. É o coração do viewer: fica em branch até busca, quebra de linha, "ir para a linha" e cores funcionarem (feito) | [viewers.md](viewers.md) |

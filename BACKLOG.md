@@ -95,8 +95,11 @@ as a link is what `cp -a` and `rsync -l` do).
      symbolic links (OpenSSH's SYMLINK takes its paths in the other order),
      nor copy between two remote machines; downloads still wait for each
      32 KiB block;
-  4. finishing: Edit and Open via temporary download and upload, eXecute
-     over ssh, Git over ssh, periodic refresh instead of inotify.
+  4. finishing: Edit done (`E` downloads a copy, opens the editor and rewrites
+     the file itself on the server, up to 1 MiB; see
+     [docs/plans/ssh-edit.md](docs/plans/ssh-edit.md)). Open stays a copy
+     that does not go back (the message says so). Still to do: eXecute over
+     ssh, Git over ssh, periodic refresh instead of inotify.
 
   Containers without sshd (`docker://`, through `docker exec` and the
   container's `sftp-server`) are done.

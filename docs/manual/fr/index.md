@@ -94,6 +94,7 @@ Les versions de ce manuel en espagnol, français, allemand et chinois n'ont pas
 - [Trouver ce qui remplit le disque](howto-disk-space.md)
 - [Filtrer un CSV ou un tableur avec SQL](howto-table-sql.md)
 - [Copier des fichiers d'une autre machine par SSH](howto-ssh-copy.md)
+- [Modifier un fichier de configuration sur un serveur](howto-ssh-edit.md)
 - [Utiliser les fichiers marqués dans une commande du shell](howto-terminal-tagged.md)
 
 ## Référence

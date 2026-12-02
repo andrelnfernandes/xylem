@@ -95,6 +95,7 @@ wurden nicht von Muttersprachlern geprüft. Korrekturen:
 - [Finden, was die Platte füllt](howto-disk-space.md)
 - [Eine CSV-Datei oder Tabelle mit SQL filtern](howto-table-sql.md)
 - [Dateien von einem anderen Rechner per SSH kopieren](howto-ssh-copy.md)
+- [Eine Konfigurationsdatei auf einem Server bearbeiten](howto-ssh-edit.md)
 - [Die markierten Dateien in einem Shell-Befehl verwenden](howto-terminal-tagged.md)
 
 ## Referenz

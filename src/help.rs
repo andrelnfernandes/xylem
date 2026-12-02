@@ -237,6 +237,10 @@ pub const TOPICS: &[(&str, &str)] = &[
         include_str!("../docs/manual/howto-ssh-copy.md"),
     ),
     (
+        "howto-ssh-edit",
+        include_str!("../docs/manual/howto-ssh-edit.md"),
+    ),
+    (
         "howto-terminal-tagged",
         include_str!("../docs/manual/howto-terminal-tagged.md"),
     ),
