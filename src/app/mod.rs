@@ -47,7 +47,7 @@ mod batch_cmd;
 pub use batch_cmd::{BatchGuide, BatchPreview, TemplateReading};
 mod commands;
 mod compare_cmd;
-pub use compare_cmd::CompareView;
+pub use compare_cmd::{CompareState, CompareView};
 mod context_help;
 mod context_menu;
 pub use context_menu::{ContextMenu, MenuLine};

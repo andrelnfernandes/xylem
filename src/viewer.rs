@@ -3204,6 +3204,12 @@ impl Viewer {
         }
     }
 
+    /// Where the bidi controls of `text_lines` were swapped for `·`:
+    /// (line, character column), in order.
+    pub fn bidi_marks(&self) -> &[(usize, usize)] {
+        &self.bidi
+    }
+
     /// The file has a rendered mode.
     pub fn can_render(&self) -> bool {
         self.md.is_some() || self.tree.is_some()
@@ -4791,7 +4797,7 @@ fn char_cells(c: char) -> usize {
 
 /// The characters of `line` from column `left` on that fill `width` cells.
 /// A line can be megabytes long, and only this much of it is drawn.
-fn visible_chars(line: &str, left: usize, width: usize) -> Vec<char> {
+pub fn visible_chars(line: &str, left: usize, width: usize) -> Vec<char> {
     // Marks of no width ride along, but not without end.
     let most = width.saturating_mul(4).saturating_add(16);
     let mut cells = 0;

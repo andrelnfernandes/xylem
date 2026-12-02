@@ -7,6 +7,7 @@ use crate::viewer::lines::Lines;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::SystemTime;
 
 /// J: two files side by side, each read as V reads it.
 pub struct CompareView {
@@ -21,6 +22,8 @@ pub struct CompareView {
     pub left: usize,
     pub wrap: bool,
     pub note: Option<String>,
+    /// When each side was last modified, as its window lists it.
+    pub modified: [Option<SystemTime>; 2],
     job: Option<CompareJob>,
     /// Where each side's raw bytes are read for a byte comparison, as its
     /// window was when the comparison opened.
@@ -30,8 +33,6 @@ pub struct CompareView {
     line_threads: usize,
 }
 
-// The screen (Task 6) reads this; nothing else does yet.
-#[allow(dead_code)]
 pub enum CompareState {
     Working,
     Lines(Diff),
@@ -178,6 +179,18 @@ fn copy_lines(lines: Lines) -> Vec<String> {
         .collect()
 }
 
+/// When `path` was last modified, as `pane`'s tree lists it.
+fn modified_in(pane: &Pane, path: &Path) -> Option<SystemTime> {
+    let dir = pane.tree.find(path.parent()?)?;
+    let name = path.file_name()?;
+    pane.tree
+        .node(dir)
+        .files
+        .iter()
+        .find(|f| f.name == name)?
+        .modified
+}
+
 impl CompareView {
     /// Rows to scroll over: the diff's, or while there is none, the longer
     /// side's lines.
@@ -270,7 +283,8 @@ impl App {
                 .panes
                 .get(*pane)
                 .map_or(ByteSource::Disk, ByteSource::of);
-            Ok::<_, std::io::Error>((viewer, source))
+            let modified = self.panes.get(*pane).and_then(|p| modified_in(p, path));
+            Ok::<_, std::io::Error>((viewer, source, modified))
         };
         let (l, r) = match (read(&left), read(&right)) {
             (Ok(l), Ok(r)) => (l, r),
@@ -289,6 +303,7 @@ impl App {
             left: 0,
             wrap,
             note: None,
+            modified: [l.2, r.2],
             job: None,
             sources: [l.1, r.1],
             #[cfg(test)]
@@ -378,6 +393,7 @@ impl App {
             KeyCode::Char('s' | 'S') => {
                 view.sides.swap(0, 1);
                 view.sources.swap(0, 1);
+                view.modified.swap(0, 1);
                 // The focus stays on the same file.
                 view.focus = 1 - view.focus;
                 view.start();

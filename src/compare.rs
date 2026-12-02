@@ -17,12 +17,8 @@ pub const MAX_LINES: usize = 1_000_000;
 /// The in-line word diff only runs on lines of at most this many characters.
 pub const INLINE_MAX_CHARS: usize = 10_000;
 /// Time given to the word diff of one line.
-// The screen (Task 6) reads this; nothing else does yet.
-#[allow(dead_code)]
 pub const INLINE_TIME: Duration = Duration::from_millis(50);
 /// Time given to all the word diffs together.
-// The screen (Task 6) reads this; nothing else does yet.
-#[allow(dead_code)]
 pub const INLINE_BUDGET: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,8 +44,6 @@ pub enum Only {
     TrailingSpace,
 }
 
-// The screen (Task 6) reads this; nothing else does yet.
-#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct Diff {
     pub rows: Vec<Row>,
@@ -66,8 +60,6 @@ pub struct Diff {
 
 impl Diff {
     /// True only when nothing differs, the diff is exact and no side was cut.
-    // The screen (Task 6) reads this; nothing else does yet.
-    #[allow(dead_code)]
     pub fn identical(&self) -> bool {
         self.removed == 0
             && self.added == 0
@@ -252,8 +244,6 @@ fn push_merged(out: &mut Vec<Range<usize>>, r: Range<usize>) {
 /// The words that differ between two lines, or `None` when either line is
 /// longer than `INLINE_MAX_CHARS` or the deadline has passed (the whole line
 /// then stays marked).
-// The screen (Task 6) reads this; nothing else does yet.
-#[allow(dead_code)]
 pub fn inline(old: &str, new: &str, deadline: Instant) -> Option<Inline> {
     // `take` bounds the count without walking a huge line to its end.
     let too_long = |s: &str| s.chars().take(INLINE_MAX_CHARS + 1).count() > INLINE_MAX_CHARS;
