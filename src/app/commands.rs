@@ -101,8 +101,10 @@ impl App {
                 });
                 if chosen {
                     self.confirmed(confirm.kind, c);
+                    return;
                 }
             }
+            self.dropped_question(&confirm.kind);
             return;
         }
         if let Some(settings) = &mut self.settings {
@@ -521,10 +523,11 @@ impl App {
             return;
         }
         match cmd {
-            // Quitting would stop the send midway, after the file was
-            // truncated on the server.
-            Command::Quit | Command::QuitChangeDir if self.remote_send().is_some() => {
-                self.message = self.remote_send();
+            Command::Quit if self.remote_send().is_some() => self.quit_while_sending(None),
+            Command::QuitChangeDir if self.remote_send().is_some() => {
+                let base = self.outer.as_deref().unwrap_or(self);
+                let dir = base.current_path();
+                self.quit_while_sending(Some(dir));
             }
             Command::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),
             Command::QuitChangeDir if self.unsent_copies() > 0 => {

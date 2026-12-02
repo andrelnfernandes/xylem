@@ -358,6 +358,11 @@ pub(crate) enum ConfirmKind {
     QuitUnsent {
         change_dir: Option<PathBuf>,
     },
+    /// Quitting again while a remote edit is being sent, which may never
+    /// end; `change_dir` is Alt+Q's directory.
+    QuitSending {
+        change_dir: Option<PathBuf>,
+    },
     DeleteFiles {
         sources: Vec<Source>,
         to_trash: bool,
@@ -1195,10 +1200,22 @@ impl App {
                         | ConfirmKind::DeleteDir { .. }
                         | ConfirmKind::DeleteFolders { .. }
                 ) => {}
-            ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) | ConfirmKind::QuitUnsent { .. }
-                if self.remote_send().is_some() =>
-            {
-                self.message = self.remote_send();
+            // Quitting anyway: the send may be cut on the server.
+            ConfirmKind::QuitSending { change_dir } if self.remote_send().is_some() => {
+                self.quit_dir = change_dir;
+                self.should_quit = true;
+            }
+            // The send ended meanwhile: as Quit would now.
+            ConfirmKind::QuitSending { change_dir } => match change_dir {
+                Some(dir) => self.confirmed(ConfirmKind::QuitChangeDir(dir), 'y'),
+                None => self.confirmed(ConfirmKind::Quit, 'y'),
+            },
+            ConfirmKind::Quit if self.remote_send().is_some() => self.quit_while_sending(None),
+            ConfirmKind::QuitChangeDir(dir) if self.remote_send().is_some() => {
+                self.quit_while_sending(Some(dir))
+            }
+            ConfirmKind::QuitUnsent { change_dir } if self.remote_send().is_some() => {
+                self.quit_while_sending(change_dir)
             }
             // A copy may have been left since this was asked.
             ConfirmKind::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),

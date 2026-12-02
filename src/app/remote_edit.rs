@@ -83,6 +83,8 @@ pub(crate) enum EditJob {
         edit: usize,
         resend: bool,
         rx: Receiver<Sent>,
+        /// Quit was refused once during this send: the next one asks.
+        quit_refused: bool,
     },
 }
 
@@ -215,6 +217,26 @@ impl App {
         }
     }
 
+    /// A remote edit's question given up with Esc (or any key that is not
+    /// an answer): as its "No", so that the message says where the copy
+    /// stays and nothing is held for a send.
+    pub(crate) fn dropped_question(&mut self, kind: &ConfirmKind) {
+        match *kind {
+            ConfirmKind::EmptyRemoteFile { edit, resend } => {
+                self.answer_empty_remote(edit, resend, false)
+            }
+            ConfirmKind::RemoteChanged { edit, resend } => self.answer_changed(edit, resend, 'd'),
+            ConfirmKind::UnsentCopy { edit } => self.answer_unsent(edit, 'c'),
+            _ => {}
+        }
+    }
+
+    /// Whether some edit holds data for a send that goes on later.
+    #[cfg(test)]
+    pub(crate) fn holds_a_send(&self) -> bool {
+        self.remote_edits.iter().any(|e| e.waiting.is_some())
+    }
+
     /// Where edit `id` is in `remote_edits`, if it is still there.
     fn edit_index(&self, id: usize) -> Option<usize> {
         self.remote_edits.iter().position(|e| e.id == id)
@@ -231,6 +253,39 @@ impl App {
             edit.name,
             edit.remote.address.destination()
         ))
+    }
+
+    /// Quit (or Alt+Q, with `change_dir`) while a send goes on: refused the
+    /// first time, since it would stop the send midway, after the file was
+    /// truncated on the server. A send that never ends (a server that does
+    /// not answer) must not keep Xylem open: the second time, it asks.
+    pub(crate) fn quit_while_sending(&mut self, change_dir: Option<PathBuf>) {
+        let Some(why) = self.remote_send() else {
+            return;
+        };
+        let Some(EditJob::Send {
+            edit, quit_refused, ..
+        }) = &mut self.remote_edit_job
+        else {
+            return;
+        };
+        if !*quit_refused {
+            *quit_refused = true;
+            self.message = Some(why);
+            return;
+        }
+        let id = *edit;
+        let Some(i) = self.edit_index(id) else {
+            return;
+        };
+        let edit = &self.remote_edits[i];
+        let q = format!(
+            "The send of {} to {} has not finished; quitting now may leave it cut on the \
+             server. Quit anyway?",
+            edit.name,
+            edit.remote.address.destination()
+        );
+        self.ask(ConfirmKind::QuitSending { change_dir }, q);
     }
 
     /// Edited copies still here: not sent, or not checked on the server.
@@ -401,17 +456,17 @@ impl App {
         self.after_remote_editor(None);
     }
 
-    /// The same, knowing how the editor exited (`failed`: its status, when
-    /// it was not a success; a framed editor has none).
-    pub(crate) fn after_remote_editor(&mut self, failed: Option<std::process::ExitStatus>) {
+    /// The same, knowing how the editor exited (`failed`: its status, as
+    /// text, when it was not a success).
+    pub(crate) fn after_remote_editor(&mut self, failed: Option<String>) {
         if let Some(id) = self.editing_remote.take() {
             self.try_send(id, failed, false);
         }
     }
 
     /// Sends the copy of edit `id`, if there is something to send (`resend`:
-    /// it was not sent before).
-    fn try_send(&mut self, id: usize, failed: Option<std::process::ExitStatus>, resend: bool) {
+    /// it was sent before, or kept).
+    fn try_send(&mut self, id: usize, failed: Option<String>, resend: bool) {
         let Some(i) = self.edit_index(id) else {
             return;
         };
@@ -550,6 +605,7 @@ impl App {
             edit: id,
             resend,
             rx,
+            quit_refused: false,
         });
     }
 

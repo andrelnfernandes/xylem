@@ -53,6 +53,9 @@ pub struct Terminal {
     remote: bool,
     /// The last directory the shell reported with OSC 7.
     reported: Arc<Mutex<Option<String>>>,
+    /// How the program exited, once it has: a framed editor's error means
+    /// "do not save" to a remote edit.
+    status: Option<portable_pty::ExitStatus>,
 }
 
 /// Picks out the OSC 7 sequences (`ESC ] 7 ; file://host/path`, ended by BEL
@@ -239,6 +242,7 @@ impl Terminal {
             prompt_seen: false,
             remote: false,
             reported,
+            status: None,
         })
     }
 
@@ -306,6 +310,7 @@ impl Terminal {
             prompt_seen: false,
             remote: false,
             reported,
+            status: None,
         })
     }
 
@@ -319,7 +324,22 @@ impl Terminal {
     }
 
     pub fn exited(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(Some(_)))
+        if self.status.is_none()
+            && let Ok(Some(status)) = self.child.try_wait()
+        {
+            self.status = Some(status);
+        }
+        self.status.is_some()
+    }
+
+    /// Once `exited`: how, when it was not a success (as in "exit status:
+    /// 1"); `None` for a success or a program still running.
+    pub fn failure(&self) -> Option<String> {
+        let status = self.status.as_ref().filter(|s| !s.success())?;
+        Some(match status.signal() {
+            Some(signal) => format!("signal: {signal}"),
+            None => format!("exit status: {}", status.exit_code()),
+        })
     }
 
     /// Adjusts the PTY and the screen to the area where it is drawn.

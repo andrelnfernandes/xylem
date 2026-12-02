@@ -16,7 +16,8 @@ impl App {
             return match confirm.kind {
                 ConfirmKind::Quit
                 | ConfirmKind::QuitChangeDir(_)
-                | ConfirmKind::QuitUnsent { .. } => "quit",
+                | ConfirmKind::QuitUnsent { .. }
+                | ConfirmKind::QuitSending { .. } => "quit",
                 ConfirmKind::DeleteFiles { .. }
                 | ConfirmKind::DeleteDir { .. }
                 | ConfirmKind::RestoreTrash(_) => "delete",

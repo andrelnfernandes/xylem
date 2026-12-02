@@ -47,7 +47,11 @@ Xylem never reloads or restarts anything: it only writes the file.
 - **`Too large to edit ...`.** The file is over 1 MiB. Copy it here, edit it
   and copy it back.
 - **`The editor exited with ...; nothing sent`.** The editor quit with an error
-  (Vim's `:cq`), which Xylem takes as "do not save".
+  (Vim's `:cq`), which Xylem takes as "do not save", in the frame or not.
+- **`Sending ...; quit when it is saved`.** Quitting waits for the send. If the
+  server stopped answering, quit again: Xylem asks `The send of ... has not
+  finished; quitting now may leave it cut on the server. Quit anyway?`, and Yes
+  quits, leaving the file on the server maybe cut: look at it.
 - **The file is a link** (`sites-enabled/x` pointing to `sites-available/x`).
   The target is edited, and the footer says `Editing <path> on root@webserver`.
 - **The connection dropped while you edited.** Xylem connects again before

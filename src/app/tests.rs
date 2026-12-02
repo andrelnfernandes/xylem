@@ -6748,21 +6748,173 @@ fn quitting_waits_for_a_send_but_not_for_a_download() {
     app.apply(Command::Quit);
     assert!(!app.should_quit && app.confirm.is_none());
     assert_eq!(app.message.as_deref(), Some(why));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_copy_gone(&copy);
+
+    // Another send: refused again the first time, Alt+Q too, and a question
+    // asked before the send started is answered the same way.
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "newer\n").unwrap();
+    app.after_external(Ok(success()));
+    assert!(app.remote_edit_job.is_some());
+    app.confirmed(ConfirmKind::Quit, 'y');
+    assert!(!app.should_quit && app.confirm.is_none());
+    assert_eq!(app.message.as_deref(), Some(why));
+    finish_remote_edit(&mut app);
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "newest\n").unwrap();
+    app.after_external(Ok(success()));
     app.message = None;
     app.apply(Command::QuitChangeDir);
     assert!(!app.should_quit && app.confirm.is_none() && app.quit_dir.is_none());
     assert_eq!(app.message.as_deref(), Some(why));
-    // A question asked before the send started is answered the same way.
-    app.confirmed(ConfirmKind::Quit, 'y');
-    assert!(!app.should_quit);
     finish_remote_edit(&mut app);
-    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
     assert_copy_gone(&copy);
 
     app.apply(Command::Edit);
     assert!(app.remote_edit_job.is_some());
     app.apply(Command::Quit);
     assert!(app.should_quit);
+}
+
+/// A send that never ends must not keep Xylem open: the second Quit asks.
+#[cfg(unix)]
+#[test]
+fn quitting_twice_during_a_send_asks() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "new\n").unwrap();
+    app.after_external(Ok(success()));
+    // Not polled: the send goes on as long as the test wants.
+    assert!(app.remote_edit_job.is_some());
+    app.options.confirm_quit = false;
+    app.apply(Command::Quit);
+    assert!(app.confirm.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Sending b.txt to test@testhost; quit when it is saved")
+    );
+    let question = "The send of b.txt to test@testhost has not finished; quitting now may leave \
+                    it cut on the server. Quit anyway?";
+    app.apply(Command::Quit);
+    let confirm = app.confirm.as_ref().expect("asked");
+    assert_eq!(confirm.question, question);
+    assert_eq!(confirm.options, ["Yes", "No"]);
+    press(&mut app, KeyCode::Char('n'));
+    assert!(!app.should_quit && app.confirm.is_none());
+    // Alt+Q asks too, and Yes quits to its directory.
+    app.apply(Command::QuitChangeDir);
+    assert_eq!(app.confirm.as_ref().expect("asked").question, question);
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.should_quit);
+    let dir = app.current_path();
+    assert_eq!(app.quit_dir.as_deref(), Some(&*dir));
+
+    // Yes to Quit, without a directory.
+    app.should_quit = false;
+    app.quit_dir = None;
+    app.apply(Command::Quit);
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.should_quit && app.quit_dir.is_none());
+    finish_remote_edit(&mut app);
+    assert_copy_gone(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_framed_editor_that_fails_sends_nothing() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    app.options.editor_in_frame = true;
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    // Vim's :cq after writing: the copy changed, but nothing is sent.
+    let ext = shell::editor_command(
+        "printf 'framed\\n' > %f; exit 1",
+        &copy,
+        copy.parent().unwrap(),
+    );
+    app.start_framed_editor(ext).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.editor_pty.is_some() && Instant::now() < deadline {
+        app.editor_tick();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert!(app.editor_pty.is_none(), "framed editor did not exit");
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!(
+            "The editor exited with exit status: 1; nothing sent. Your copy stays at {}",
+            copy.display()
+        )
+    );
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"b");
+    assert_eq!(fs::read(&copy).unwrap(), b"framed\n");
+    assert_eq!(app.remote_edits.len(), 1);
+    remove_copy(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn esc_on_a_remote_edit_question_is_its_no() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    // Emptied: Esc keeps the copy and says where.
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "").unwrap();
+    app.after_external(Ok(success()));
+    assert!(matches!(
+        app.confirm.as_ref().expect("asked").kind,
+        ConfirmKind::EmptyRemoteFile { .. }
+    ));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.confirm.is_none() && app.remote_edit_job.is_none());
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!(
+            "Nothing sent to test@testhost. Your copy stays at {}",
+            copy.display()
+        )
+    );
+    assert_eq!(fs::read(&server).unwrap(), b"b");
+
+    // E again, and Esc on "a copy not sent": Cancel.
+    assert_eq!(
+        edit_again(&mut app, "b.txt"),
+        "b.txt has a copy not sent to test@testhost. Send it, or download again?"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert!(app.confirm.is_none() && app.remote_edit_job.is_none());
+    assert!(app.message.is_none());
+    assert!(copy.exists());
+    // Leaves the copy edited, and the server's file changed.
+    write(&copy, "mine\n").unwrap();
+    write(&server, "other\n").unwrap();
+    app.apply(Command::Edit);
+    press(&mut app, KeyCode::Char('s'));
+    finish_remote_edit(&mut app);
+    assert!(matches!(
+        app.confirm.as_ref().expect("asked").kind,
+        ConfirmKind::RemoteChanged { .. }
+    ));
+    assert!(app.holds_a_send());
+    // Changed on the server: Esc is "Do not send", and nothing is held.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.confirm.is_none() && app.remote_edit_job.is_none());
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!("Not sent. Your copy stays at {}", copy.display())
+    );
+    assert!(!app.holds_a_send());
+    assert_eq!(fs::read(&server).unwrap(), b"other\n");
+    assert_eq!(fs::read(&copy).unwrap(), b"mine\n");
+    remove_copy(&copy);
 }
 
 #[cfg(unix)]

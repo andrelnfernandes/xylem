@@ -127,7 +127,11 @@ The price: the write is not atomic. For a moment the file is empty or half
 written. A program that reads it right then sees that. That is why the send
 **cannot be stopped with Esc** (stopping would leave the file cut), and why
 quitting Xylem is refused while it runs: `Sending <name> to <dest>; quit when it
-is saved`. A file of up to 1 MiB goes in well under a second.
+is saved`. A file of up to 1 MiB goes in well under a second. A send that does
+not end (a server that stopped answering) must not keep Xylem open, so quitting
+again during the same send asks: `The send of <name> to <dest> has not finished;
+quitting now may leave it cut on the server. Quit anyway?` **Yes** quits (Alt+Q
+to its directory), and the file on the server may be left cut; **No** stays.
 
 ### The 1 MiB limit
 
@@ -162,11 +166,11 @@ Xylem sends nothing, and says why, when:
   to <dest>`.
 - **The copy is over 1 MiB**, as above.
 - **The editor exited with an error**, such as Vim's `:cq`, which means "do not
-  save": `The editor exited with <status>; nothing sent. Your copy stays at
-  <copy>`.
+  save", framed or not: `The editor exited with <status>; nothing sent. Your
+  copy stays at <copy>`.
 - **The copy is empty.** An empty file may be what you want, or a mistake, so
   Xylem asks: `The copy of <name> is empty. Empty it on <dest>?` Answering no
-  says `Nothing sent to <dest>. Your copy stays at <copy>`.
+  (or Esc) says `Nothing sent to <dest>. Your copy stays at <copy>`.
 
 ### It changed on the server while you edited
 
@@ -181,7 +185,8 @@ two choices:
 | Overwrite | writes your copy over what the server has now |
 | Do not send | sends nothing: `Not sent. Your copy stays at <copy>` |
 
-There is no diff. If you do not know what changed, choose Do not send, look at
+Esc is the same as Do not send. There is no diff. If you do not know what
+changed, choose Do not send, look at
 the server's file (open it with `V`), and decide.
 
 ### When the send fails: the kept copy
@@ -201,7 +206,7 @@ Press `E` again on the same file. Xylem asks
 |---|---|
 | Send it | sends the copy again, without opening the editor |
 | Download again | deletes the copy and downloads the file anew |
-| Cancel | leaves everything as it is |
+| Cancel (or Esc) | leaves everything as it is |
 
 On "Send it", the comparison is against the **first** download, so a change on
 the server since then is caught: the question becomes
@@ -215,7 +220,7 @@ copy was not sent to the remote machine and will be lost. Quit anyway?` (`<n>
 edited copies were ...` for several). **No** stays; copy the one you need from
 its path, or send it with `E`, then quit. The same question replaces `Quit?`
 (Alt+Q too). A send in progress is not asked about: Xylem will not quit until
-it ends.
+it ends, unless you quit twice (see "The file itself is rewritten" above).
 
 ### A connection that dropped
 
@@ -278,6 +283,7 @@ rewritten there, and is this machine's file.
 | `Connecting to <dest> to send <name>... (Esc cancels)` | the connection dropped and is being made again |
 | `Sending <name> to <dest>...` | the file is being rewritten; no Esc |
 | `Sending <name> to <dest>; quit when it is saved` | Xylem will not quit during a send |
+| `The send of <name> to <dest> has not finished; quitting now may leave it cut on the server. Quit anyway?` | you quit again during the same send |
 | `Saved <name> on <dest>` | rewritten and read back: it is what you saved |
 | `Not saved on <dest>: <reason>. Your copy stays at <copy>` | the send failed; the copy is kept |
 | `<name> changed on <dest> while you edited it. Overwrite it?` | the server's file is not the one downloaded |
