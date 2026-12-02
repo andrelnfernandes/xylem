@@ -1,8 +1,5 @@
 //! Editing a remote file in place: fetching it, rereading it and rewriting it.
 
-// Nothing calls this yet: the editing flow is built on it in the next tasks.
-#![allow(dead_code)]
-
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -77,6 +74,10 @@ pub fn read_real(remote: &Remote, real: &[u8]) -> io::Result<Vec<u8>> {
 /// the file itself (owner, mode, label, links), then reads it back to check
 /// that the server has exactly those bytes.
 pub fn rewrite(remote: &Remote, real: &[u8], data: &[u8]) -> io::Result<()> {
+    // Nothing past the limit reaches the server, not even a truncation.
+    if data.len() as u64 > EDIT_LIMIT {
+        return Err(io::Error::other(TooLarge));
+    }
     if !remote.sftp().lstat(real)?.is_file() {
         return Err(io::Error::other("not a regular file"));
     }
@@ -183,6 +184,20 @@ mod tests {
         let real = remote.remote_path(&remote.root.join("missing"));
         assert!(rewrite(&remote, &real, b"x").is_err());
         assert!(!tmp.path().join("missing").exists());
+    }
+
+    #[test]
+    fn rewrite_refuses_over_the_limit_before_opening() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("f"), "old\n").unwrap();
+        let Some(remote) = for_tests(tmp.path()) else {
+            return;
+        };
+        let real = remote.remote_path(&remote.root.join("f"));
+        let big = vec![b'x'; EDIT_LIMIT as usize + 1];
+        let e = rewrite(&remote, &real, &big).unwrap_err();
+        assert!(is_too_large(&e), "{e}");
+        assert_eq!(std::fs::read(tmp.path().join("f")).unwrap(), b"old\n");
     }
 
     #[test]

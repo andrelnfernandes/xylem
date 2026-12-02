@@ -215,6 +215,7 @@ impl App {
             Err(e) => Some(format!("Cannot run command: {e}")),
         };
         self.reload_after_edit();
+        self.after_remote_edit();
     }
 
     /// Rescans watched directories and reloads the open viewer (or diff) after
@@ -287,6 +288,7 @@ impl App {
         if ed.term.exited() {
             self.editor_pty = None;
             self.reload_after_edit();
+            self.after_remote_edit();
             return true;
         }
         ed.term.take_dirty()

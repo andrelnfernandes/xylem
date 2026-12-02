@@ -56,6 +56,9 @@ mod git_cmd;
 mod mouse;
 mod prompts;
 mod remote_cmd;
+mod remote_edit;
+use remote_edit::EditJob;
+pub(crate) use remote_edit::RemoteEdit;
 mod terminal;
 mod usage_cmd;
 mod view;
@@ -245,6 +248,14 @@ pub struct App {
     connections: usize,
     /// Where to save the history on each new entry (no file in tests).
     pub history_file: Option<PathBuf>,
+    /// `E` on a remote machine: the edits whose copy is not sent yet.
+    pub(crate) remote_edits: Vec<RemoteEdit>,
+    /// The edit (in `remote_edits`) whose editor is open.
+    pub(crate) editing_remote: Option<usize>,
+    /// A remote edit's download or send, in the background.
+    remote_edit_job: Option<EditJob>,
+    /// Copies made so far for remote edits (each gets a folder `edit-<n>`).
+    edit_copies: usize,
     /// External program (editor, command) to be run by the main loop,
     /// which hands the terminal over to it.
     pub external: Option<External>,
@@ -394,6 +405,10 @@ impl App {
             opening: None,
             connections: 0,
             history_file: None,
+            remote_edits: Vec::new(),
+            editing_remote: None,
+            remote_edit_job: None,
+            edit_copies: 0,
             external: None,
             options: Options::default(),
             session: crate::session::Session::default(),
@@ -669,6 +684,11 @@ impl App {
 
     /// There is ongoing work that does not depend on the user.
     pub fn busy(&self) -> bool {
+        self.remote_edit_job.is_some() || self.busy_others()
+    }
+
+    /// Ongoing work other than a remote edit's.
+    fn busy_others(&self) -> bool {
         self.busy_without_box()
             || self.scan.as_ref().is_some_and(ScanView::running)
             || self.fuzzy_running()
@@ -685,6 +705,15 @@ impl App {
 
     /// Advances the ongoing work by at most `budget`.
     pub fn tick(&mut self, budget: Duration) {
+        // A remote edit's thread works by itself: only its end is looked at,
+        // with a little wait when nothing else goes on.
+        if self.remote_edit_job.is_some() {
+            self.poll_remote_edit();
+            if self.remote_edit_job.is_some() && !self.busy_others() {
+                std::thread::sleep(budget.min(Duration::from_millis(20)));
+                return;
+            }
+        }
         // The fuzzy find first, and without returning, as the search box: it
         // takes most of the budget, and what goes on behind it goes on too.
         if let Some(wait) = self.fuzzy_tick(budget * 4 / 5)

@@ -429,7 +429,8 @@ impl Remote {
     }
 
     /// Whether the `ssh` (or `docker`) process is still running.
-    #[allow(dead_code)] // the editing flow calls it in a later task
+    // The reconnection after a dropped connection (a later task) asks it.
+    #[allow(dead_code)]
     pub fn alive(&self) -> bool {
         let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
         matches!(child.try_wait(), Ok(None))

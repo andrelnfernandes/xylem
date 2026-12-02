@@ -3749,15 +3749,16 @@ fn remote_window_lists_views_and_copies_here() {
     };
     assert_eq!(seconds(&copied), seconds(&tmp.path().join("a.rs")));
 
-    // Edit on the remote machine is not there yet.
+    // Edit brings a copy over for the editor; back unchanged, nothing is sent.
     app.apply(Command::Edit);
-    assert!(app.external.is_none());
-    assert!(
-        app.message
-            .as_deref()
-            .unwrap()
-            .starts_with("Not yet on a remote machine")
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Downloading a.rs from test@testhost...")
     );
+    finish_remote_edit(&mut app);
+    let copy = app.external.take().unwrap().file.unwrap();
+    app.after_external(Ok(success()));
+    assert!(!copy.exists());
     // An address outside the window's root, or of a machine not connected.
     press(&mut app, KeyCode::Char('c'));
     answer_prompt(&mut app, "test@testhost:/tmp");
@@ -6100,4 +6101,302 @@ fn not_asked_and_not_fetched_when_answered() {
     app.start_update_check(crate::update::Decision::DontCheck);
     app.update_tick();
     assert!(app.confirm.is_none() && app.update.is_none());
+}
+
+#[cfg(unix)]
+fn finish_remote_edit(app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while app.remote_edit_job.is_some() && Instant::now() < deadline {
+        app.tick(Duration::from_millis(30));
+    }
+    assert!(app.remote_edit_job.is_none(), "the remote edit did not end");
+}
+
+#[cfg(unix)]
+fn success() -> std::process::ExitStatus {
+    std::os::unix::process::ExitStatusExt::from_raw(0)
+}
+
+/// E on `name` in the remote window, once downloaded: the editor's command.
+#[cfg(unix)]
+fn edit_remote_file(app: &mut App, name: &str) -> Option<External> {
+    app.focus = Focus::Files;
+    let i = names(app).iter().position(|n| n == name).unwrap();
+    app.file_state.select(Some(i));
+    app.apply(Command::Edit);
+    finish_remote_edit(app);
+    app.external.take()
+}
+
+/// The copy edited, and its folder, are gone.
+#[cfg(unix)]
+fn assert_copy_gone(copy: &Path) {
+    assert!(!copy.exists(), "{}", copy.display());
+    assert!(!copy.parent().unwrap().exists(), "{}", copy.display());
+}
+
+/// Removes a copy kept by a test.
+#[cfg(unix)]
+fn remove_copy(copy: &Path) {
+    let _ = fs::remove_dir_all(copy.parent().unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn e_on_a_remote_machine_edits_the_file_there() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    let ext = edit_remote_file(&mut app, "b.txt").expect("the editor runs");
+    let copy = ext.file.unwrap();
+    assert!(
+        copy.starts_with(platform::run_dir().unwrap()),
+        "{}",
+        copy.display()
+    );
+    assert_ne!(copy, server);
+    assert_eq!(copy.file_name().unwrap(), "b.txt");
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&copy), 0o600);
+    assert_eq!(mode(copy.parent().unwrap()), 0o700);
+    assert_eq!(fs::read(&copy).unwrap(), b"b");
+    assert_eq!(app.message, None);
+
+    write(&copy, "new\n").unwrap();
+    app.after_external(Ok(success()));
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Sending b.txt to test@testhost...")
+    );
+    finish_remote_edit(&mut app);
+    assert_eq!(fs::read(&server).unwrap(), b"new\n");
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_copy_gone(&copy);
+    assert!(app.remote_edits.is_empty() && app.editing_remote.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_edits_its_target() {
+    let (tmp, mut app) = sample();
+    std::os::unix::fs::symlink("b.txt", tmp.path().join("link")).unwrap();
+    let Some(remote) = crate::remote::for_tests(tmp.path()) else {
+        return;
+    };
+    app.panes[0] = Pane::from_remote(remote);
+    let copy = edit_remote_file(&mut app, "link").unwrap().file.unwrap();
+    assert_eq!(copy.file_name().unwrap(), "b.txt");
+    let said = app.message.take().unwrap();
+    assert!(said.starts_with("Editing /"), "{said}");
+    assert!(said.ends_with("/b.txt on test@testhost"), "{said}");
+    write(&copy, "new\n").unwrap();
+    app.after_external(Ok(success()));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"new\n");
+    assert!(
+        fs::symlink_metadata(tmp.path().join("link"))
+            .unwrap()
+            .is_symlink()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unchanged_copy_sends_nothing() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&server)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    app.after_external(Ok(success()));
+    assert!(app.remote_edit_job.is_none());
+    let said = app.message.take().unwrap();
+    assert!(said.starts_with("No changes; nothing sent"), "{said}");
+    assert_eq!(fs::metadata(&server).unwrap().modified().unwrap(), old);
+    assert_copy_gone(&copy);
+    assert!(app.remote_edits.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_deleted_copy_sends_nothing() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    fs::remove_file(&copy).unwrap();
+    app.after_external(Ok(success()));
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("The copy was deleted; nothing sent to test@testhost")
+    );
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"b");
+    assert_copy_gone(&copy);
+    assert!(app.remote_edits.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_empty_copy_asks_first() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "").unwrap();
+    app.after_external(Ok(success()));
+    assert_eq!(
+        app.confirm.as_ref().unwrap().question,
+        "The copy of b.txt is empty. Empty it on test@testhost?"
+    );
+    press(&mut app, KeyCode::Char('n'));
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(fs::read(&server).unwrap(), b"b");
+    assert!(copy.exists());
+
+    // Back from the editor again, this time emptied on purpose.
+    app.editing_remote = Some(0);
+    app.after_remote_edit();
+    press(&mut app, KeyCode::Char('y'));
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(&server).unwrap(), b"");
+    assert_copy_gone(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_over_the_limit_is_kept() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(
+        &copy,
+        vec![b'x'; crate::remote::edit::EDIT_LIMIT as usize + 1],
+    )
+    .unwrap();
+    app.after_external(Ok(success()));
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!(
+            "The copy is over 1 MiB; not sent. It stays at {}",
+            copy.display()
+        )
+    );
+    assert!(copy.exists());
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"b");
+    remove_copy(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_over_the_limit_is_not_downloaded() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    write(
+        tmp.path().join("b.txt"),
+        vec![b'x'; crate::remote::edit::EDIT_LIMIT as usize + 1],
+    )
+    .unwrap();
+    assert!(edit_remote_file(&mut app, "b.txt").is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some(
+            "Too large to edit on the remote machine (over 1 MiB): Copy it here, edit, Copy it back"
+        )
+    );
+    assert!(app.remote_edits.is_empty() && app.editing_remote.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_changed_on_the_server_is_not_overwritten() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let server = tmp.path().join("b.txt");
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&server, "theirs\n").unwrap();
+    write(&copy, "mine\n").unwrap();
+    app.after_external(Ok(success()));
+    finish_remote_edit(&mut app);
+    assert_eq!(
+        app.message.take().unwrap(),
+        format!(
+            "Not saved on test@testhost: it changed on the server. Your copy stays at {}",
+            copy.display()
+        )
+    );
+    assert_eq!(fs::read(&server).unwrap(), b"theirs\n");
+    assert_eq!(fs::read(&copy).unwrap(), b"mine\n");
+    assert_eq!(app.remote_edits.len(), 1);
+    remove_copy(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_framed_editor_returns_the_same_way() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    app.options.editor_in_frame = true;
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    // The framed editor's return calls the same hook as the external one.
+    let ext = shell::editor_command("printf 'framed\\n' > %f", &copy, copy.parent().unwrap());
+    app.start_framed_editor(ext).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.editor_pty.is_some() && Instant::now() < deadline {
+        app.editor_tick();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    assert!(app.editor_pty.is_none(), "framed editor did not exit");
+    finish_remote_edit(&mut app);
+    assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"framed\n");
+    assert_copy_gone(&copy);
+
+    // And called directly, the same.
+    let copy = edit_remote_file(&mut app, "b.txt").unwrap().file.unwrap();
+    write(&copy, "again\n").unwrap();
+    app.after_remote_edit();
+    finish_remote_edit(&mut app);
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"again\n");
+    assert_copy_gone(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_remote_edit_waits_for_the_one_in_progress_and_esc_drops_the_download() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    app.focus = Focus::Files;
+    let i = names(&app).iter().position(|n| n == "b.txt").unwrap();
+    app.file_state.select(Some(i));
+    app.apply(Command::Edit);
+    assert!(app.remote_edit_job.is_some());
+    app.apply(Command::Edit);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Wait for the remote edit in progress")
+    );
+    press(&mut app, KeyCode::Esc);
+    assert!(app.remote_edit_job.is_none());
+    assert_eq!(app.message.as_deref(), Some("Download of b.txt cancelled"));
+    std::thread::sleep(Duration::from_millis(100));
+    app.tick(Duration::from_millis(30));
+    assert!(app.external.is_none() && app.remote_edits.is_empty());
 }

@@ -82,6 +82,15 @@ impl App {
             return;
         }
 
+        if self.downloading_remote_edit()
+            && self.prompt.is_none()
+            && self.confirm.is_none()
+            && key.code == KeyCode::Esc
+        {
+            self.cancel_remote_download();
+            return;
+        }
+
         if let Some(confirm) = self.confirm.take() {
             if let KeyCode::Char(c) = key.code {
                 let c = c.to_ascii_lowercase();
@@ -485,7 +494,6 @@ impl App {
         let remote_writes = matches!(
             cmd,
             Command::Oops
-                | Command::Edit
                 | Command::Execute
                 | Command::TerminalTagged
                 | Command::CreateArchive { .. }
@@ -500,8 +508,7 @@ impl App {
         if remote_writes && self.remote.is_some() {
             return Some(match cmd {
                 Command::Oops => "There is no trash on a remote machine to restore from".into(),
-                _ => "Not yet on a remote machine: Edit, eXecute, archives and Batch come later"
-                    .into(),
+                _ => "Not yet on a remote machine: eXecute, archives and Batch come later".into(),
             });
         }
         None
@@ -654,6 +661,9 @@ impl App {
             Command::Edit => {
                 if let Some(f) = self.selected_file() {
                     let file = self.file_path(f);
+                    if self.remote.is_some() {
+                        return self.edit_remote(file);
+                    }
                     let cwd = self.current_path();
                     match self.editor_for(&file, &cwd) {
                         Ok(external) => self.external = Some(external),
