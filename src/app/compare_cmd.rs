@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::charset::Charset;
-use crate::compare::{self as diff, Bytes, Diff, SideText};
+use crate::compare::{self as diff, Bytes, Diff, Kind, SideText};
 use crate::model::tree::FileKind;
 use crate::viewer::lines::Lines;
 use std::sync::Arc;
@@ -24,6 +24,10 @@ pub struct CompareView {
     pub left: usize,
     pub wrap: bool,
     pub note: Option<String>,
+    /// The match the search found, highlighted on its side.
+    pub hit: Option<CompareHit>,
+    /// Direction of the last search.
+    pub forward: bool,
     /// When each side was last modified, as its window lists it.
     pub modified: [Option<SystemTime>; 2],
     job: Option<CompareJob>,
@@ -33,6 +37,16 @@ pub struct CompareView {
     /// Line-diff threads this view has started.
     #[cfg(test)]
     line_threads: usize,
+}
+
+/// A match of the search: its row on screen, the side it is on, and its
+/// columns (in characters) in that side's line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CompareHit {
+    pub row: usize,
+    pub side: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 pub enum CompareState {
@@ -254,6 +268,109 @@ impl CompareView {
         }
     }
 
+    /// The lines of row `r`, on the left and on the right: the diff's, or
+    /// while there is none, line `r` of each side.
+    fn row_lines(&self, r: usize) -> Option<[Option<usize>; 2]> {
+        match &self.result {
+            CompareState::Lines(d) => d.rows.get(r).map(|row| [row.left, row.right]),
+            _ => {
+                let lens = self
+                    .sides
+                    .each_ref()
+                    .map(|s| s.text_lines().map_or(0, Lines::len));
+                (r < lens[0].max(lens[1])).then(|| lens.map(|n| (r < n).then_some(r)))
+            }
+        }
+    }
+
+    /// Looks for the next match in the rows as they are on screen, the
+    /// side in focus first in each row, and shows it. A new search starts
+    /// at the top (or the end, going back); else it goes on from the last
+    /// match.
+    fn search(&mut self, pattern: &Pattern, forward: bool, new: bool) -> bool {
+        self.forward = forward;
+        let order = [self.focus, 1 - self.focus];
+        // A position is a row and which of the two sides, in `order`.
+        let rows = self.rows();
+        let last = (rows * 2).checked_sub(1);
+        // Where the last match is, in those positions.
+        let at = self
+            .hit
+            .filter(|_| !new)
+            .map(|h| (h.row * 2 + usize::from(h.side != order[0]), h));
+        let Some(last) = last else { return false };
+        let range: Box<dyn Iterator<Item = usize>> = match (at, forward) {
+            (Some((p, _)), true) => Box::new(p..=last),
+            (Some((p, _)), false) => Box::new((0..=p).rev()),
+            (None, true) => Box::new(0..=last),
+            (None, false) => Box::new((0..=last).rev()),
+        };
+        for p in range {
+            let (row, side) = (p / 2, order[p % 2]);
+            let Some(text) = self
+                .row_lines(row)
+                .and_then(|l| l[side])
+                .and_then(|i| self.sides[side].text_lines()?.get(i))
+            else {
+                continue;
+            };
+            // Only the position of the last match restricts its own line.
+            let found = match at.filter(|&(q, _)| q == p) {
+                Some((_, h)) if forward => pattern.find_in_line(text, h.start + 1),
+                Some((_, h)) => pattern.rfind_in_line(text, h.start),
+                None if forward => pattern.find_in_line(text, 0),
+                None => pattern.rfind_in_line(text, usize::MAX),
+            };
+            if let Some((start, end)) = found {
+                self.show(CompareHit {
+                    row,
+                    side,
+                    start,
+                    end,
+                });
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Scrolls to the match: its row, and its columns.
+    fn show(&mut self, hit: CompareHit) {
+        self.hit = Some(hit);
+        let page = self.sides[hit.side].page.max(1);
+        let width = self.sides[hit.side].width.max(1);
+        if self.wrap {
+            // Rows are of different heights: the hit's row goes to the top,
+            // at the screen line of the match.
+            self.top = hit.row;
+            let differs = match &self.result {
+                CompareState::Lines(d) => d.rows.get(hit.row).is_some_and(|r| r.kind != Kind::Same),
+                _ => false,
+            };
+            self.sub_top = if differs {
+                // A line that differs is cut every `width` characters.
+                hit.start / width
+            } else {
+                self.row_lines(hit.row)
+                    .and_then(|l| l[hit.side])
+                    .and_then(|i| self.sides[hit.side].text_lines()?.get(i))
+                    .and_then(|t| {
+                        viewer::WrapRows::new(t, width)
+                            .position(|r| hit.start >= r.chars.start && hit.start < r.chars.end)
+                    })
+                    .unwrap_or(0)
+            };
+        } else {
+            if hit.row < self.top || hit.row >= self.top + page {
+                self.top = hit.row.saturating_sub(page / 4);
+            }
+            self.sub_top = 0;
+            if hit.start < self.left || hit.end > self.left + width {
+                self.left = hit.start.saturating_sub(width / 4);
+            }
+        }
+    }
+
     /// Starts the comparison again, as the sides are now, with a new
     /// generation. A thread still working is told to stop, and whatever it
     /// sends is dropped.
@@ -272,6 +389,7 @@ impl CompareView {
         });
         self.result = CompareState::Working;
         self.note = None;
+        self.hit = None;
         self.launch();
     }
 
@@ -351,18 +469,36 @@ impl App {
     }
 
     /// The file named as `path` in the other window's directory, if the
-    /// screen is split and it is a file there, as `(window, path, size)`.
+    /// screen is split and it is a file there (or a link to one), as
+    /// `(window, path, size)`. Not when both windows are on this disk and
+    /// on the same directory: that would be the file itself.
     fn same_name_in_other(&self, path: &Path) -> Option<(usize, PathBuf, u64)> {
         let other = self.other()?;
         let name = path.file_name()?;
         let dir = other.current();
-        let entry = other
-            .tree
-            .node(dir)
-            .files
-            .iter()
-            .find(|f| f.name == name && f.kind == FileKind::File)?;
-        Some((1 - self.active, other.tree.path(dir).join(name), entry.size))
+        let other_dir = other.tree.path(dir);
+        let both_on_disk = self.on_disk() && other.remote.is_none() && other.archive.is_none();
+        if both_on_disk
+            && let (Ok(a), Ok(b)) = (
+                dunce::canonicalize(&other_dir),
+                dunce::canonicalize(path.parent()?),
+            )
+            && a == b
+        {
+            return None;
+        }
+        let entry = other.tree.node(dir).files.iter().find(|f| f.name == name)?;
+        let found = other_dir.join(name);
+        let size = match entry.kind {
+            FileKind::File => entry.size,
+            // A link is as good as the file it points to, as in J's prompt.
+            FileKind::Symlink if both_on_disk => {
+                let meta = fs::metadata(&found).ok().filter(fs::Metadata::is_file)?;
+                meta.len()
+            }
+            _ => return None,
+        };
+        Some((1 - self.active, found, size))
     }
 
     /// The window shows this disk: not a remote machine, not an archive.
@@ -481,6 +617,8 @@ impl App {
             left: 0,
             wrap,
             note: None,
+            hit: None,
+            forward: true,
             modified: [l.2, r.2],
             job: None,
             sources: [l.1, r.1],
@@ -512,6 +650,8 @@ impl App {
             return false;
         };
         view.job = None;
+        // The rows change with the result.
+        view.hit = None;
         match result {
             Ok(state) => view.result = state,
             Err(e) => {
@@ -527,7 +667,58 @@ impl App {
         self.compare.as_ref().is_some_and(|v| v.job.is_some())
     }
 
+    /// F and B ask for the term and search from the top or the end; Space,
+    /// + and - go on from the last match.
+    fn compare_search_key(&mut self, c: char) {
+        let forward = match c {
+            'f' | 'F' | '+' => true,
+            'b' | 'B' | '-' => false,
+            _ => self.compare.as_ref().is_none_or(|v| v.forward),
+        };
+        if matches!(c, 'f' | 'F' | 'b' | 'B') {
+            let spec = self.search.clone().unwrap_or_else(|| SearchSpec::new(""));
+            let text = spec.text.clone();
+            let kind = PromptKind::ViewerSearch {
+                spec,
+                forward,
+                from: SearchFrom::Edge,
+            };
+            let label = kind.search_label().unwrap_or_default();
+            self.open_prompt(kind, label, &text);
+        } else if let Some(spec) = self.search.clone() {
+            self.compare_search(spec, forward, false);
+        } else {
+            self.compare_search_key(if forward { 'f' } else { 'b' });
+        }
+    }
+
+    /// Searches the comparison for `spec`: from the start or the end (a new
+    /// search), or from the last match.
+    pub(crate) fn compare_search(&mut self, spec: SearchSpec, forward: bool, new: bool) {
+        let pattern = match Pattern::new(&spec) {
+            Ok(p) => p,
+            Err(e) => {
+                if let Some(v) = &mut self.compare {
+                    v.note = Some(e);
+                }
+                return;
+            }
+        };
+        self.search = Some(spec);
+        let Some(view) = &mut self.compare else {
+            return;
+        };
+        view.note = None;
+        if !view.search(&pattern, forward, new) {
+            view.note = Some("Not found".into());
+        }
+    }
+
     pub fn compare_key(&mut self, key: KeyEvent) {
+        if let KeyCode::Char(c @ ('f' | 'F' | 'b' | 'B' | ' ' | '+' | '-')) = key.code {
+            self.compare_search_key(c);
+            return;
+        }
         let Some(view) = &mut self.compare else {
             return;
         };
@@ -994,5 +1185,139 @@ mod tests {
                 .unwrap()
                 .starts_with("Cannot compare")
         );
+    }
+
+    /// F or B, the term, Enter.
+    fn find(app: &mut App, key: char, text: &str) {
+        press(app, KeyCode::Char(key));
+        assert!(app.prompt.is_some(), "the search asks for a term");
+        // The last term is in the line.
+        app.handle_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        for c in text.chars() {
+            press(app, KeyCode::Char(c));
+        }
+        press(app, KeyCode::Enter);
+    }
+
+    fn hit(app: &App) -> Option<(usize, usize, usize, usize)> {
+        let h = app.compare.as_ref().unwrap().hit?;
+        Some((h.row, h.side, h.start, h.end))
+    }
+
+    #[test]
+    fn search_finds_in_the_other_side() {
+        let (tmp, mut app) = setup(&[
+            ("a.txt", b"alpha\nbeta\ngamma\n"),
+            ("b.txt", b"alpha\nbeta needle\nX\ngamma needle\n"),
+        ]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        // Only the right side has it: its row is the diff's, not the line.
+        find(&mut app, 'f', "needle");
+        assert_eq!(hit(&app), Some((1, 1, 5, 11)));
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((3, 1, 6, 12)));
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.note, None);
+        // No more: the hit stays where it was.
+        press(&mut app, KeyCode::Char(' '));
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.note.as_deref(), Some("Not found"));
+        assert_eq!(hit(&app), Some((3, 1, 6, 12)));
+
+        // Both sides have it: the one in focus first, then the other.
+        find(&mut app, 'f', "alpha");
+        assert_eq!(hit(&app), Some((0, 0, 0, 5)));
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((0, 1, 0, 5)));
+        press(&mut app, KeyCode::Tab);
+        find(&mut app, 'f', "alpha");
+        assert_eq!(hit(&app), Some((0, 1, 0, 5)));
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((0, 0, 0, 5)));
+    }
+
+    #[test]
+    fn search_backwards() {
+        let (tmp, mut app) = setup(&[
+            ("a.txt", b"one\nneedle\n"),
+            ("b.txt", b"one\nneedle\nneedle needle\n"),
+        ]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        // From the end; at a row the other side comes before the first.
+        find(&mut app, 'b', "needle");
+        assert_eq!(hit(&app), Some((2, 1, 7, 13)));
+        // Backwards goes on backwards, and takes the last match of a line.
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((2, 1, 0, 6)));
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((1, 1, 0, 6)));
+        press(&mut app, KeyCode::Char(' '));
+        assert_eq!(hit(&app), Some((1, 0, 0, 6)));
+        // + turns around.
+        press(&mut app, KeyCode::Char('+'));
+        assert_eq!(hit(&app), Some((1, 1, 0, 6)));
+        // F3 in the prompt flips the direction of the first search.
+        press(&mut app, KeyCode::Char('f'));
+        app.handle_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        press(&mut app, KeyCode::F(3));
+        for c in "one".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(hit(&app), Some((0, 1, 0, 3)));
+    }
+
+    #[test]
+    fn not_found_note() {
+        let (tmp, mut app) = setup(&[("a.txt", b"a\nb\n"), ("b.txt", b"a\nc\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        find(&mut app, 'f', "zzz");
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.note.as_deref(), Some("Not found"));
+        assert!(view.hit.is_none());
+        // A new comparison drops the hit.
+        find(&mut app, 'b', "a");
+        assert!(app.compare.as_ref().unwrap().hit.is_some());
+        press(&mut app, KeyCode::Char('s'));
+        assert!(app.compare.as_ref().unwrap().hit.is_none());
+    }
+
+    #[test]
+    fn search_scrolls_to_the_hit() {
+        let lines: String = (0..60).map(|i| format!("line {i}\n")).collect();
+        let (tmp, mut app) = setup(&[("a.txt", lines.as_bytes()), ("b.txt", lines.as_bytes())]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        for s in &mut app.compare.as_mut().unwrap().sides {
+            s.page = 10;
+            s.width = 40;
+        }
+        find(&mut app, 'f', "line 50");
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(hit(&app), Some((50, 0, 0, 7)));
+        assert!(view.top <= 50 && 50 < view.top + 10, "top {}", view.top);
+        // Backwards to an earlier row scrolls back up.
+        find(&mut app, 'b', "line 3");
+        let view = app.compare.as_ref().unwrap();
+        assert_eq!(view.hit.unwrap().row, 39);
+        assert!(view.top <= 39 && 39 < view.top + 10, "top {}", view.top);
+    }
+
+    #[test]
+    fn search_pans_to_a_hit_off_to_the_right() {
+        let long = format!("{}needle\n", "x".repeat(200));
+        let (tmp, mut app) = setup(&[("a.txt", long.as_bytes()), ("b.txt", b"y\n")]);
+        app.open_compare(side(&tmp, "a.txt"), side(&tmp, "b.txt"));
+        finish(&mut app);
+        for s in &mut app.compare.as_mut().unwrap().sides {
+            s.page = 10;
+            s.width = 40;
+        }
+        find(&mut app, 'f', "needle");
+        let view = app.compare.as_ref().unwrap();
+        assert!(view.left <= 200 && 207 <= view.left + 40, "{}", view.left);
     }
 }

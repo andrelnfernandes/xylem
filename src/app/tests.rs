@@ -6414,6 +6414,106 @@ fn j_split_without_the_name_asks() {
     assert_eq!(prompt.input.text, with_separator(tmp.path()));
 }
 
+/// The screen split, the other window on `dir`, the focus back on the first
+/// window and its files.
+fn split_to(app: &mut App, dir: &Path) {
+    press(app, KeyCode::F(8));
+    press(app, KeyCode::Tab);
+    app.log(dir.to_str().unwrap()).unwrap();
+    press(app, KeyCode::Tab);
+    press(app, KeyCode::Enter);
+}
+
+#[test]
+fn j_split_on_the_same_folder_does_not_compare_a_file_with_itself() {
+    let (tmp, mut app) = sample();
+    split_to(&mut app, tmp.path());
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[cfg(unix)]
+#[test]
+fn j_split_on_a_link_to_the_same_folder_does_not_compare_a_file_with_itself() {
+    let (tmp, mut app) = sample();
+    let alias = crate::testing::tempdir();
+    let link = alias.path().join("same");
+    std::os::unix::fs::symlink(tmp.path(), &link).unwrap();
+    split_to(&mut app, &link);
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[cfg(unix)]
+#[test]
+fn j_split_takes_a_link_to_a_file_and_not_one_to_a_folder() {
+    let (tmp, mut app) = sample();
+    let other = crate::testing::tempdir();
+    let real = other.path().join("real.rs");
+    write(&real, "fn real() {}\n").unwrap();
+    std::os::unix::fs::symlink(&real, other.path().join("a.rs")).unwrap();
+    std::os::unix::fs::symlink(other.path(), other.path().join("b.txt")).unwrap();
+    split_to(&mut app, other.path());
+    assert_eq!(names(&app)[0], "a.rs");
+    jfc(&mut app);
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+    app.compare = None;
+    press(&mut app, KeyCode::Down);
+    assert_eq!(selected_file(&app), "b.txt");
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert!(asks_what_to_compare(&app));
+}
+
+#[test]
+fn j_with_three_tagged_says_so_and_goes_on_with_the_current_file() {
+    let (tmp, _) = sample();
+    write(tmp.path().join("c.md"), "c").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('t'));
+    }
+    assert_eq!(tagged(&app).len(), 3);
+    app.file_state.select(Some(0));
+    // No split: the prompt for the current file, with the message.
+    jfc(&mut app);
+    assert!(app.compare.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert!(asks_what_to_compare(&app));
+    press(&mut app, KeyCode::Esc);
+
+    // Split, with the name in the other window: rule 2 compares it.
+    let other = crate::testing::tempdir();
+    write(other.path().join("a.rs"), "other\n").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    split_to(&mut app, other.path());
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('t'));
+    }
+    assert_eq!(tagged(&app).len(), 3);
+    app.file_state.select(Some(0));
+    assert_eq!(selected_file(&app), "a.rs");
+    jfc(&mut app);
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Tag two files to compare them, or use J on one")
+    );
+    assert_eq!(
+        compared(&app),
+        [tmp.path().join("a.rs"), other.path().join("a.rs")]
+    );
+}
+
 #[test]
 fn j_alone_asks_and_compares_with_the_typed_path() {
     let (tmp, mut app) = sample();

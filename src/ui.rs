@@ -2220,12 +2220,15 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         // J's prompt says why it is still open, or that the tags were not two.
         if let (true, Some(msg), Some(keys)) = (prompt.picks_file(), &app.message, lines.get_mut(1))
         {
-            *keys = Line::from(Span::styled(
-                format!(" {msg}"),
+            // The message first; the way to the tree stays on the line.
+            let mut spans = vec![Span::styled(
+                format!(" {msg}   "),
                 Style::new()
                     .fg(theme().message)
                     .add_modifier(Modifier::BOLD),
-            ));
+            )];
+            spans.extend(menu_line("", &[("F2", "tree")]).spans.into_iter().skip(1));
+            *keys = Line::from(spans);
         }
         lines
     } else if app.terminal_focus {
@@ -5039,6 +5042,10 @@ fn compare_body(view: &app::CompareView, digits: usize, height: usize) -> [Vec<L
                     .as_ref()
                     .map(|w| if s == 0 { &w.left[..] } else { &w.right[..] }),
                 marks: view.sides[s].bidi_marks(),
+                found: view
+                    .hit
+                    .filter(|h| h.row == r && h.side == s)
+                    .map(|h| h.start..h.end),
                 digits,
                 width: view.sides[s].width.max(1),
             };
@@ -5083,6 +5090,8 @@ struct CompareSide<'a> {
     color: Color,
     words: Option<&'a [Range<usize>]>,
     marks: &'a [(usize, usize)],
+    /// The characters of the search's match.
+    found: Option<Range<usize>>,
     digits: usize,
     /// Columns for the text, after the number.
     width: usize,
@@ -5181,6 +5190,13 @@ impl CompareSide<'_> {
                 .is_some_and(|i| self.marks.binary_search(&(i, first + j)).is_ok())
             {
                 style = style.fg(theme().error);
+            }
+            if self
+                .found
+                .as_ref()
+                .is_some_and(|f| f.contains(&(first + j)))
+            {
+                style = highlight(true).add_modifier(Modifier::BOLD);
             }
             match spans.last_mut() {
                 Some(last) if last.style == style => last.content.to_mut().push(c),
@@ -6886,6 +6902,8 @@ mod tests {
         let rows = footer_rows(&mut app, 120);
         assert!(rows[0].contains("COMPARE b.txt with: "), "{rows:?}");
         assert!(rows[1].contains("Cannot compare with"), "{rows:?}");
+        // The way to the tree stays on the line.
+        assert!(rows[1].contains("F2"), "{rows:?}");
         // F2: the folders, and the files of the one under the cursor.
         key(&mut app, KeyCode::F(2));
         let text = draw_text(&mut app);
@@ -8522,6 +8540,27 @@ mod tests {
         // Spaces inside a line stay spaces, and so do those on equal lines.
         assert_eq!(buf[(43, 1)].symbol(), " ");
         assert!(text.contains("Identical except trailing spaces"), "{text}");
+    }
+
+    #[test]
+    fn the_search_hit_is_highlighted_on_its_side() {
+        let (_tmp, mut app) = compared("alpha\nbeta\n", "alpha\nbeta needle\n");
+        // Drawn once, so that the sides know their page.
+        compare_screen(&mut app, 80, 10);
+        for c in ['f', 'n', 'e', 'e', 'd', 'l', 'e', '\n'] {
+            let code = if c == '\n' {
+                KeyCode::Enter
+            } else {
+                KeyCode::Char(c)
+            };
+            app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        }
+        let buf = compare_screen(&mut app, 80, 10);
+        let bold = |x: u16| buf[(x, 2)].modifier.contains(Modifier::BOLD);
+        // "2 beta needle": the right side starts at column 40.
+        assert_eq!(cells(&buf, 2, 40..53), "2 beta needle");
+        assert!(!bold(44) && !bold(46) && bold(47) && bold(52), "hit marked");
+        assert!(!buf[(2, 2)].modifier.contains(Modifier::BOLD));
     }
 
     #[test]

@@ -778,7 +778,11 @@ impl App {
                 from,
             } => {
                 spec.text = text;
-                self.viewer_search(spec, forward, Some(from));
+                if self.compare.is_some() {
+                    self.compare_search(spec, forward, true);
+                } else {
+                    self.viewer_search(spec, forward, Some(from));
+                }
                 Ok(())
             }
             PromptKind::ViewerGoto => {
