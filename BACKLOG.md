@@ -127,6 +127,18 @@ as a link is what `cp -a` and `rsync -l` do).
   as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
 - **From ZTreeWin, next:** JFC (compare the contents of two files), and saving
   and loading the log (Zlist), so that the tree of a disk or a Drive opens at once.
+- **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
+  for the whole branch) that ignores dates and tells files apart by what they
+  hold: different sizes are different without reading; equal sizes are read
+  side by side and stop at the first byte that differs. Then `A` or `D` tags
+  what differs and Alt+C copies only that (the sync Compare already does, by
+  whole files, not by blocks inside a file as `rsync` does). Local against
+  local first; against a remote machine it means reading the remote files
+  through SFTP (no hash on the server without running a command, which waits
+  for eXecute over ssh), and in the cloud the service's hashes through rclone,
+  as Duplicates does. Mirroring (removing on the other side what this side
+  lacks) only with a clear question, since it deletes. Both trees are hostile:
+  reads bounded and stoppable with Esc.
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
