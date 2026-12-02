@@ -71,13 +71,17 @@ impl App {
         self.autoview = Some(v);
     }
 
-    /// A table being read in the viewer: true if there is something new to show.
+    /// A table being read in the viewer, or a comparison being worked out:
+    /// true if there is something new to show.
     pub fn table_tick(&mut self) -> bool {
-        self.viewer.as_mut().is_some_and(Viewer::poll_table)
+        let table = self.viewer.as_mut().is_some_and(Viewer::poll_table);
+        self.poll_compare() || table
     }
 
+    /// The viewer reads a table, or a comparison is worked out: the screen
+    /// wakes up often to show what arrives.
     pub fn reading_table(&self) -> bool {
-        self.viewer.as_ref().is_some_and(Viewer::table_busy)
+        self.viewer.as_ref().is_some_and(Viewer::table_busy) || self.comparing()
     }
 
     pub(crate) fn open_viewer(&mut self) {
@@ -102,8 +106,6 @@ impl App {
     /// `pane` (its machine, or the archive it is in) and whole up to the
     /// viewer's limit, a big file too: no window over the text, no peek at
     /// a table.
-    // Nothing outside the tests calls this yet; the J view (next tasks) will.
-    #[allow(dead_code)]
     pub(crate) fn load_side(
         &self,
         pane: usize,

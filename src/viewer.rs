@@ -55,7 +55,7 @@ use text_window::{FilterState, Text, TextSearch, TextWindow};
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const HEX_WIDTH: usize = 16;
 const TAB_WIDTH: usize = 8;
-const PAN_STEP: usize = 8;
+pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
 /// The most of a book read to know it by its bytes, when it does not say
@@ -3229,8 +3229,6 @@ impl Viewer {
     /// program), or for a window over a big file. Bytes that looked binary
     /// have none either, whatever mode shows them (a SQLite file opens as a
     /// table in V), until a UTF-16 pick with O makes them readable text.
-    // Nothing outside the tests calls this yet; the J view (next tasks) will.
-    #[allow(dead_code)]
     pub fn text_lines(&self) -> Option<&Lines> {
         if self.binary || self.mode == ViewMode::Hex || self.no_source() {
             return None;
@@ -3243,8 +3241,6 @@ impl Viewer {
 
     /// Less than the whole file was read: the read limit, a decompression
     /// that stopped, the line budget, or only the start read for a table.
-    // Nothing outside the tests calls this yet; the J view (next tasks) will.
-    #[allow(dead_code)]
     pub fn was_cut(&self) -> bool {
         self.cut || self.lines_cut || self.partial
     }
