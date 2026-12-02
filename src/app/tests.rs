@@ -3701,7 +3701,7 @@ fn remote_sample() -> Option<(tempfile::TempDir, App)> {
 
 #[cfg(unix)]
 #[test]
-fn o_on_a_remote_machine_downloads_first() {
+fn o_on_a_remote_machine_says_it_opened_a_copy() {
     let Some((tmp, mut app)) = remote_sample() else {
         return;
     };
@@ -3712,7 +3712,10 @@ fn o_on_a_remote_machine_downloads_first() {
     app.file_state.select(Some(i));
     press(&mut app, KeyCode::Char('o'));
     finish_op(&mut app);
-    assert_eq!(app.message.as_deref(), Some("Opened 1 file(s)"));
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Opened a copy; changes stay here (use E to edit on test@testhost)")
+    );
     let text = fs::read_to_string(tmp.path().join("b.txt")).unwrap();
     assert!(wait_for_text(&out.join("b.txt"), &text));
     let run = platform::run_dir_path(&platform::cache_dir().unwrap());
@@ -6174,6 +6177,30 @@ fn e_on_a_remote_machine_edits_the_file_there() {
     assert_eq!(app.message.as_deref(), Some("Saved b.txt on test@testhost"));
     assert_copy_gone(&copy);
     assert!(app.remote_edits.is_empty() && app.editing_remote.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn e_in_the_viewer_of_a_remote_file_edits_it() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == "b.txt").unwrap();
+    app.file_state.select(Some(i));
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.viewer.is_some());
+    press(&mut app, KeyCode::Char('e'));
+    finish_remote_edit(&mut app);
+    let copy = app.external.take().expect("the editor runs").file.unwrap();
+    assert_ne!(copy, tmp.path().join("b.txt"));
+    assert_eq!(fs::read(&copy).unwrap(), b"b");
+    write(&copy, "new text\n").unwrap();
+    app.after_external(Ok(success()));
+    finish_remote_edit(&mut app);
+    assert_eq!(fs::read(tmp.path().join("b.txt")).unwrap(), b"new text\n");
+    let viewer = app.viewer.as_ref().expect("viewer still open");
+    assert_eq!(viewer.visible_lines(1), ["new text"]);
 }
 
 #[cfg(unix)]

@@ -15,6 +15,8 @@ use crate::remote::edit::{self, EDIT_LIMIT, Fetched};
 /// there is nothing to send).
 pub(crate) struct RemoteEdit {
     remote: Arc<Remote>,
+    /// The path of the window's tree it was started from.
+    clicked: PathBuf,
     /// Its canonical path on the server: what is rewritten.
     real: Vec<u8>,
     /// The name shown: the last component of `real`.
@@ -40,7 +42,8 @@ pub(crate) enum EditJob {
 
 /// How a send ended.
 pub(crate) enum Sent {
-    Saved,
+    /// Written; the number is the size of what was sent.
+    Saved(u64),
     /// The server no longer has the bytes the copy was made from.
     Changed,
     Failed(io::Error),
@@ -182,6 +185,7 @@ impl App {
         });
         self.remote_edits.push(RemoteEdit {
             remote,
+            clicked: clicked.to_path_buf(),
             real: fetched.real,
             name,
             copy,
@@ -321,7 +325,7 @@ impl App {
             let sent = match edit::read_real(&remote, &real) {
                 Ok(now) if now != original => Sent::Changed,
                 Ok(_) => match edit::rewrite(&remote, &real, &data) {
-                    Ok(()) => Sent::Saved,
+                    Ok(()) => Sent::Saved(data.len() as u64),
                     Err(e) => Sent::Failed(e),
                 },
                 Err(e) => Sent::Failed(e),
@@ -343,12 +347,14 @@ impl App {
         let edit = &self.remote_edits[i];
         let dest = edit.remote.address.destination();
         self.message = Some(match sent {
-            Sent::Saved => {
+            Sent::Saved(size) => {
                 let saved = format!("Saved {} on {dest}", edit.name);
                 let shown = edit
                     .remote
                     .virtual_path(&String::from_utf8_lossy(&edit.real));
+                let (clicked, real) = (edit.clicked.clone(), edit.real.clone());
                 self.drop_edit(i);
+                self.reload_remote_view(&clicked, &real, shown.as_deref(), size);
                 // Its size and date in the window.
                 if let Some(dir) = shown.as_deref().and_then(Path::parent) {
                     self.rescan_everywhere(&[dir]);
@@ -358,6 +364,41 @@ impl App {
             Sent::Changed => not_saved(&dest, "it changed on the server", copy),
             Sent::Failed(e) => not_saved(&dest, &e.to_string(), copy),
         });
+    }
+
+    /// After a send: if the viewer shows the file that was rewritten, shows
+    /// its new text. The file is the one clicked, the one at `real` on the
+    /// server, or the one the viewer's own path leads to (no server call).
+    fn reload_remote_view(
+        &mut self,
+        clicked: &Path,
+        real: &[u8],
+        shown_here: Option<&Path>,
+        size: u64,
+    ) {
+        let Some(remote) = self.remote.clone() else {
+            return;
+        };
+        let Some(v) = &self.viewer else { return };
+        if v.on_disk
+            || !(v.path == clicked
+                || remote.remote_path(&v.path) == real
+                || Some(&*v.path) == shown_here)
+        {
+            return;
+        }
+        let (path, page, width) = (v.path.clone(), v.page, v.width);
+        match self.load_viewer(path, size) {
+            Ok(mut new) => {
+                (new.page, new.width) = (page, width);
+                self.viewer = Some(new);
+            }
+            Err(e) => {
+                self.viewer = None;
+                self.tagged_view = None;
+                self.message = Some(format!("Cannot view file: {e}"));
+            }
+        }
     }
 
     /// Forgets edit `i`, removing its copy and folder.
