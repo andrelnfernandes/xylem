@@ -8,7 +8,9 @@
 #![allow(dead_code)]
 
 use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices_deadline};
+use std::io::{self, Read};
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Time given to the line diff; past it the result is correct but coarser.
@@ -276,6 +278,105 @@ pub fn inline(old: &str, new: &str, deadline: Instant) -> Option<Inline> {
     Some(out)
 }
 
+/// Bytes read per side between two looks at the stop flag.
+const BLOCK: usize = 64 * 1024;
+
+/// How two binary files compare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bytes {
+    /// Both sides are the same `size` bytes.
+    Equal { size: u64 },
+    /// The first byte that differs is at `at`; `left` and `right` are the
+    /// total sizes of the sides (a side that ends first makes `at` its size).
+    Differ { at: u64, left: u64, right: u64 },
+    /// The stop flag was set. `at` is the offset reached on the side being
+    /// read: while comparing, the bytes already compared; while counting the
+    /// sizes after a difference, the bytes already counted on that side.
+    Stopped { at: u64 },
+}
+
+/// Reads until `buf` is full or the side ends; short reads are normal and
+/// interrupted reads are retried. Returns the bytes in `buf`.
+fn fill(r: &mut dyn Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut n = 0;
+    while n < buf.len() {
+        match r.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
+}
+
+/// Reads the rest of a side only to count it, a block at a time. `Err(at)`
+/// means the stop flag was set after `at` bytes.
+fn count_rest(
+    r: &mut dyn Read,
+    mut known: u64,
+    buf: &mut [u8],
+    stop: &AtomicBool,
+) -> io::Result<Result<u64, u64>> {
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(Err(known));
+        }
+        let n = fill(r, buf)?;
+        known += n as u64;
+        if n < buf.len() {
+            return Ok(Ok(known));
+        }
+    }
+}
+
+/// Compares two streams byte by byte in 64 KiB blocks, with no size limit,
+/// looking at `stop` before every block. After the first difference each
+/// side is still read to its end, only to count its size.
+pub fn compare_bytes(a: &mut dyn Read, b: &mut dyn Read, stop: &AtomicBool) -> io::Result<Bytes> {
+    let (mut ba, mut bb) = (vec![0u8; BLOCK], vec![0u8; BLOCK]);
+    let mut pos: u64 = 0;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(Bytes::Stopped { at: pos });
+        }
+        let (na, nb) = (fill(a, &mut ba)?, fill(b, &mut bb)?);
+        let common = na.min(nb);
+        let diff = ba[..common]
+            .iter()
+            .zip(&bb[..common])
+            .position(|(x, y)| x != y);
+        let at = match diff {
+            Some(i) => pos + i as u64,
+            None if na != nb => pos + common as u64,
+            None if na < BLOCK => {
+                return Ok(Bytes::Equal {
+                    size: pos + na as u64,
+                });
+            }
+            None => {
+                pos += BLOCK as u64;
+                continue;
+            }
+        };
+        // Different: a side that filled its block may have more to count.
+        let left = if na < BLOCK {
+            Ok(pos + na as u64)
+        } else {
+            count_rest(a, pos + na as u64, &mut ba, stop)?
+        };
+        let right = if nb < BLOCK {
+            Ok(pos + nb as u64)
+        } else {
+            count_rest(b, pos + nb as u64, &mut bb, stop)?
+        };
+        return Ok(match (left, right) {
+            (Ok(left), Ok(right)) => Bytes::Differ { at, left, right },
+            (Err(at), _) | (_, Err(at)) => Bytes::Stopped { at },
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,5 +571,238 @@ mod tests {
                     .all(|r| r.end <= b.len() && b.is_char_boundary(r.end))
             );
         }
+    }
+
+    #[test]
+    fn inline_char_boundaries_with_non_ascii_neighbours() {
+        for (old, new, left, right) in
+            [("a ção!", "a ção?", "!", "?"), ("x « y", "x » y", "«", "»")]
+        {
+            let i = inline(old, new, far()).unwrap();
+            for (s, rs) in [(old, &i.left), (new, &i.right)] {
+                assert!(rs.iter().all(|r| s.is_char_boundary(r.start)
+                    && s.is_char_boundary(r.end)
+                    && r.end <= s.len()));
+            }
+            assert_eq!(i.left.len(), 1);
+            assert_eq!(i.right.len(), 1);
+            assert_eq!(&old[i.left[0].clone()], left);
+            assert_eq!(&new[i.right[0].clone()], right);
+        }
+    }
+
+    #[test]
+    fn inline_expired_deadline_is_none() {
+        assert!(inline("a b", "b a", Instant::now()).is_none());
+    }
+
+    #[test]
+    fn inline_length_limit_is_exact() {
+        let at = "é".repeat(INLINE_MAX_CHARS);
+        let over = "é".repeat(INLINE_MAX_CHARS + 1);
+        assert!(inline(&at, "x", far()).is_some());
+        assert!(inline("x", &at, far()).is_some());
+        assert!(inline(&over, "x", far()).is_none());
+        assert!(inline("x", &over, far()).is_none());
+    }
+
+    /// Hands out at most 7 bytes per read and fails every other call once
+    /// with `Interrupted`, to prove short and interrupted reads are handled.
+    struct Choppy<'a> {
+        data: &'a [u8],
+        flip: bool,
+    }
+    impl Read for Choppy<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.flip = !self.flip;
+            if self.flip {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let n = self.data.len().min(7).min(buf.len());
+            buf[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            Ok(n)
+        }
+    }
+
+    /// Sets `stop` once `after` bytes have been read.
+    struct Tripwire<'a> {
+        data: &'a [u8],
+        after: usize,
+        stop: &'a AtomicBool,
+    }
+    impl Read for Tripwire<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let n = self.data.len().min(buf.len());
+            buf[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            self.after = self.after.saturating_sub(n);
+            if self.after == 0 {
+                self.stop.store(true, Ordering::Relaxed);
+            }
+            Ok(n)
+        }
+    }
+
+    fn cmp(a: &[u8], b: &[u8]) -> Bytes {
+        compare_bytes(&mut &*a, &mut &*b, &AtomicBool::new(false)).unwrap()
+    }
+
+    #[test]
+    fn equal_bytes() {
+        assert_eq!(cmp(b"", b""), Bytes::Equal { size: 0 });
+        let a = vec![7u8; 3 * BLOCK];
+        assert_eq!(
+            cmp(&a, &a),
+            Bytes::Equal {
+                size: 3 * BLOCK as u64
+            }
+        );
+        let a = vec![7u8; BLOCK + 5];
+        assert_eq!(
+            cmp(&a, &a),
+            Bytes::Equal {
+                size: BLOCK as u64 + 5
+            }
+        );
+    }
+
+    #[test]
+    fn differs_at_first_byte_changed() {
+        let a = vec![1u8; 100_000];
+        let mut b = a.clone();
+        b[70_000] = 2;
+        b[90_000] = 3;
+        assert_eq!(
+            cmp(&a, &b),
+            Bytes::Differ {
+                at: 70_000,
+                left: 100_000,
+                right: 100_000
+            }
+        );
+    }
+
+    #[test]
+    fn one_is_a_prefix_of_the_other() {
+        let long = vec![5u8; 150_000];
+        for n in [0, 10, BLOCK, 100_000] {
+            let short = &long[..n];
+            assert_eq!(
+                cmp(short, &long),
+                Bytes::Differ {
+                    at: n as u64,
+                    left: n as u64,
+                    right: 150_000
+                }
+            );
+            assert_eq!(
+                cmp(&long, short),
+                Bytes::Differ {
+                    at: n as u64,
+                    left: 150_000,
+                    right: n as u64
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn short_and_interrupted_reads_do_not_change_the_result() {
+        let a: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut b = a.clone();
+        b[BLOCK + 3] ^= 1;
+        let stop = AtomicBool::new(false);
+        let mut ca = Choppy {
+            data: &a,
+            flip: false,
+        };
+        let mut cb = Choppy {
+            data: &b,
+            flip: false,
+        };
+        assert_eq!(
+            compare_bytes(&mut ca, &mut cb, &stop).unwrap(),
+            Bytes::Differ {
+                at: BLOCK as u64 + 3,
+                left: 200_000,
+                right: 200_000
+            }
+        );
+        let (mut ca, mut cb) = (
+            Choppy {
+                data: &a,
+                flip: false,
+            },
+            Choppy {
+                data: &a,
+                flip: false,
+            },
+        );
+        assert_eq!(
+            compare_bytes(&mut ca, &mut cb, &stop).unwrap(),
+            Bytes::Equal { size: 200_000 }
+        );
+    }
+
+    #[test]
+    fn a_read_error_propagates() {
+        struct Bad;
+        impl Read for Bad {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        let e = compare_bytes(&mut Bad, &mut &b"x"[..], &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn stop_flag_stops() {
+        let a = vec![0u8; 3 * BLOCK];
+        let stop = AtomicBool::new(true);
+        assert_eq!(
+            compare_bytes(&mut &a[..], &mut &a[..], &stop).unwrap(),
+            Bytes::Stopped { at: 0 }
+        );
+    }
+
+    #[test]
+    fn stop_while_comparing_reports_the_offset_reached() {
+        let a = vec![0u8; 4 * BLOCK];
+        let stop = AtomicBool::new(false);
+        // trips while the second block is read; checked before the third
+        let mut ta = Tripwire {
+            data: &a,
+            after: BLOCK + 1,
+            stop: &stop,
+        };
+        assert_eq!(
+            compare_bytes(&mut ta, &mut &a[..], &stop).unwrap(),
+            Bytes::Stopped {
+                at: 2 * BLOCK as u64
+            }
+        );
+    }
+
+    #[test]
+    fn stop_while_counting_after_a_difference_is_stopped() {
+        let a = vec![0u8; 4 * BLOCK];
+        let mut b = a.clone();
+        b[0] = 1;
+        let stop = AtomicBool::new(false);
+        // the difference is in block 0; the left side trips the flag while
+        // being counted, so the right side is never counted
+        let mut ta = Tripwire {
+            data: &a,
+            after: 2 * BLOCK,
+            stop: &stop,
+        };
+        assert_eq!(
+            compare_bytes(&mut ta, &mut &b[..], &stop).unwrap(),
+            Bytes::Stopped {
+                at: 2 * BLOCK as u64
+            }
+        );
     }
 }
