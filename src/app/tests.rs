@@ -6452,6 +6452,101 @@ fn download_again_drops_the_copy() {
     assert!(app.remote_edits.is_empty());
 }
 
+/// An edit whose copy stays: the editor failed, so nothing was sent.
+#[cfg(unix)]
+fn keep_a_copy(app: &mut App, name: &str) -> PathBuf {
+    let failed = std::process::Command::new("false").status().unwrap();
+    let copy = edit_remote_file(app, name).unwrap().file.unwrap();
+    write(&copy, "mine\n").unwrap();
+    app.after_external(Ok(failed));
+    assert!(copy.exists());
+    copy
+}
+
+#[cfg(unix)]
+#[test]
+fn quitting_with_an_unsent_copy_asks_first() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let copy = keep_a_copy(&mut app, "b.txt");
+    assert_eq!(app.unsent_copies(), 1);
+    app.options.confirm_quit = false;
+    press(&mut app, KeyCode::Char('q'));
+    assert_eq!(
+        app.confirm.as_ref().unwrap().question,
+        "1 edited copy was not sent to the remote machine and will be lost. Quit anyway?"
+    );
+    press(&mut app, KeyCode::Char('n'));
+    assert!(!app.should_quit && copy.exists() && app.confirm.is_none());
+    press(&mut app, KeyCode::Char('q'));
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.should_quit);
+    // A "Quit?" asked before the copy was left goes through this question.
+    app.should_quit = false;
+    app.confirmed(ConfirmKind::Quit, 'y');
+    assert!(!app.should_quit && app.confirm.is_some());
+    app.confirm = None;
+    app.apply(Command::QuitChangeDir);
+    assert!(app.confirm.is_some() && app.quit_dir.is_none());
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.should_quit && app.quit_dir.is_some());
+    remove_copy(&copy);
+}
+
+#[cfg(unix)]
+#[test]
+fn quitting_with_two_unsent_copies_says_two() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let a = keep_a_copy(&mut app, "b.txt");
+    let b = keep_a_copy(&mut app, "a.rs");
+    assert_eq!(app.unsent_copies(), 2);
+    app.apply(Command::Quit);
+    assert_eq!(
+        app.confirm.as_ref().unwrap().question,
+        "2 edited copies were not sent to the remote machine and will be lost. Quit anyway?"
+    );
+    remove_copy(&a);
+    remove_copy(&b);
+}
+
+#[test]
+fn quitting_without_unsent_copies_is_as_before() {
+    let (_tmp, mut app) = sample();
+    assert_eq!(app.unsent_copies(), 0);
+    app.options.confirm_quit = false;
+    app.apply(Command::Quit);
+    assert!(app.should_quit && app.confirm.is_none());
+    app.should_quit = false;
+    app.options.confirm_quit = true;
+    app.apply(Command::Quit);
+    assert_eq!(app.confirm.as_ref().unwrap().question, "Quit Xylem?");
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.should_quit);
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_folders_never_collide() {
+    let Some((_t1, mut one)) = remote_sample() else {
+        return;
+    };
+    let Some((_t2, mut two)) = remote_sample() else {
+        return;
+    };
+    let a = keep_a_copy(&mut one, "b.txt");
+    let b = keep_a_copy(&mut two, "b.txt");
+    assert_ne!(a.parent(), b.parent());
+    // The folder of a copy deleted is not handed out again.
+    remove_copy(&a);
+    let c = keep_a_copy(&mut one, "b.txt");
+    assert_ne!(a.parent(), c.parent());
+    remove_copy(&b);
+    remove_copy(&c);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_to_a_file_with_a_copy_not_sent_asks_too() {

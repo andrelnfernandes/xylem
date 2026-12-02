@@ -15,8 +15,8 @@ color scheme.
 
 **On a remote machine**, `E` on a file of a remote window (SSH or
 `docker://`) downloads a copy, opens the editor on it and, when the editor
-closes, rewrites the file on the server. The editor must wait for you to close the file (`code --wait`). Files up to
-1 MiB. All of it is in [Remote machines](remote.md#editing-a-file-on-the-remote-machine).
+closes, rewrites the file on the server. The editor must wait for you to close
+the file (`code --wait`). Files up to 1 MiB. All of it is in [Remote machines](remote.md#editing-a-file-on-the-remote-machine).
 
 ### Binary files and editors by file type
 

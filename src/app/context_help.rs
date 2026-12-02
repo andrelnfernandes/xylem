@@ -14,7 +14,9 @@ impl App {
     pub(crate) fn help_topic(&self) -> &'static str {
         if let Some(confirm) = &self.confirm {
             return match confirm.kind {
-                ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) => "quit",
+                ConfirmKind::Quit
+                | ConfirmKind::QuitChangeDir(_)
+                | ConfirmKind::QuitUnsent { .. } => "quit",
                 ConfirmKind::DeleteFiles { .. }
                 | ConfirmKind::DeleteDir { .. }
                 | ConfirmKind::RestoreTrash(_) => "delete",

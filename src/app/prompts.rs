@@ -353,6 +353,11 @@ pub(crate) enum ConfirmKind {
     Quit,
     /// Alt+Q: quit and leave this directory for the shell.
     QuitChangeDir(PathBuf),
+    /// Quitting with edited copies of remote files not sent (and so lost);
+    /// `change_dir` is Alt+Q's directory.
+    QuitUnsent {
+        change_dir: Option<PathBuf>,
+    },
     DeleteFiles {
         sources: Vec<Source>,
         to_trash: bool,
@@ -1190,8 +1195,19 @@ impl App {
                         | ConfirmKind::DeleteDir { .. }
                         | ConfirmKind::DeleteFolders { .. }
                 ) => {}
-            ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) if self.remote_send().is_some() => {
+            ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) | ConfirmKind::QuitUnsent { .. }
+                if self.remote_send().is_some() =>
+            {
                 self.message = self.remote_send();
+            }
+            // A copy may have been left since this was asked.
+            ConfirmKind::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),
+            ConfirmKind::QuitChangeDir(dir) if self.unsent_copies() > 0 => {
+                self.ask_quit_unsent(Some(dir))
+            }
+            ConfirmKind::QuitUnsent { change_dir } => {
+                self.quit_dir = change_dir;
+                self.should_quit = true;
             }
             ConfirmKind::Quit => self.should_quit = true,
             ConfirmKind::OpenHidden { sources } => self.open_sources(sources),

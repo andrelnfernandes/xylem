@@ -5,11 +5,15 @@
 use std::io::{self, Read};
 use std::path::Component;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use super::*;
 use crate::remote::Remote;
 use crate::remote::edit::{self, EDIT_LIMIT, Fetched};
+
+/// Copies made so far by this process (each gets a folder `edit-<n>`).
+static EDIT_COPIES: AtomicUsize = AtomicUsize::new(0);
 
 /// "<name> changed on the server": send it anyway?
 const CHANGED_OPTIONS: &[&str] = &["Overwrite", "Do not send"];
@@ -214,6 +218,27 @@ impl App {
         ))
     }
 
+    /// Edited copies still here: not sent, or not checked on the server.
+    /// They are deleted when Xylem exits. A send that waits for a new
+    /// connection is one of them, counted once.
+    pub(crate) fn unsent_copies(&self) -> usize {
+        self.remote_edits.iter().filter(|e| e.copy.exists()).count()
+    }
+
+    /// Asks before quitting with copies not sent.
+    pub(crate) fn ask_quit_unsent(&mut self, change_dir: Option<PathBuf>) {
+        let n = self.unsent_copies();
+        let q = if n == 1 {
+            "1 edited copy was not sent to the remote machine and will be lost. Quit anyway?"
+                .to_string()
+        } else {
+            format!(
+                "{n} edited copies were not sent to the remote machine and will be lost. Quit anyway?"
+            )
+        };
+        self.ask(ConfirmKind::QuitUnsent { change_dir }, q);
+    }
+
     /// Esc while downloading: the result is dropped when it comes.
     pub(crate) fn cancel_remote_download(&mut self) {
         if let Some(EditJob::Download { clicked, .. }) = self.remote_edit_job.take() {
@@ -334,8 +359,10 @@ impl App {
     fn make_copy(&mut self, name: &str, data: &[u8]) -> io::Result<PathBuf> {
         let run = platform::run_dir()?;
         let dir = loop {
-            self.edit_copies += 1;
-            let dir = run.join(format!("edit-{}", self.edit_copies));
+            // Numbered across every App of the process: the number of a
+            // folder already deleted is not used again either.
+            let n = EDIT_COPIES.fetch_add(1, Ordering::Relaxed) + 1;
+            let dir = run.join(format!("edit-{n}"));
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);

@@ -37,8 +37,9 @@ Xylem never reloads or restarts anything: it only writes the file.
   server was not changed, or may be incomplete if the message says the read-back
   differed: look at it. Your edit is in the copy. Fix the cause and press `E` on
   the same file: Xylem asks `Send it, or download again?`. Choose **Send it**.
-  Copies are deleted when Xylem exits, so copy the file somewhere first if you
-  must quit.
+  Copies are deleted when Xylem exits, so quitting asks first (`1 edited copy
+  was not sent ... Quit anyway?`): answer No and copy the file somewhere, or
+  send it, before you quit.
 - **`nginx.conf changed on root@webserver while you edited it. Overwrite it?`**
   Someone (or a program) changed the file meanwhile. **Do not send** keeps your
   copy and leaves the server's file alone; look at the server's file with `V`

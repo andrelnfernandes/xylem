@@ -210,8 +210,12 @@ else). Overwrite it?`, with the same two choices. While the copy is open in the
 editor, `E` says `<name> is open in the editor`. While another download or send
 runs, it says `Wait for the remote edit in progress`.
 
-Kept copies are deleted when Xylem exits. Copy the one you need from its path
-before quitting.
+Kept copies are deleted when Xylem exits, so quitting warns first: `1 edited
+copy was not sent to the remote machine and will be lost. Quit anyway?` (`<n>
+edited copies were ...` for several). **No** stays; copy the one you need from
+its path, or send it with `E`, then quit. The same question replaces `Quit?`
+(Alt+Q too). A send in progress is not asked about: Xylem will not quit until
+it ends.
 
 ### A connection that dropped
 
@@ -245,8 +249,8 @@ never decides where on this machine the copy goes.
 
 `O` on a remote machine opens a **copy** in the program your system uses for
 that file type. Nothing goes back, however you save: the message says so,
-`Opened a copy; changes stay here (use E to edit on <dest>)` (`Opened <n> copies; ...` for several files). Use `E` to change
-the file on the server.
+`Opened a copy; changes stay here (use E to edit on <dest>)` (`Opened <n>
+copies; ...` for several files). Use `E` to change the file on the server.
 
 ### Containers
 

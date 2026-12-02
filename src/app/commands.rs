@@ -526,6 +526,12 @@ impl App {
             Command::Quit | Command::QuitChangeDir if self.remote_send().is_some() => {
                 self.message = self.remote_send();
             }
+            Command::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),
+            Command::QuitChangeDir if self.unsent_copies() > 0 => {
+                let base = self.outer.as_deref().unwrap_or(self);
+                let dir = base.current_path();
+                self.ask_quit_unsent(Some(dir));
+            }
             Command::Quit => match self.terminal_program() {
                 Some(prog) => {
                     let q = format!("The terminal is running {prog}. Quit Xylem anyway?");

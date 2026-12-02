@@ -255,8 +255,6 @@ pub struct App {
     pub(crate) editing_remote: Option<usize>,
     /// A remote edit's download or send, in the background.
     remote_edit_job: Option<EditJob>,
-    /// Copies made so far for remote edits (each gets a folder `edit-<n>`).
-    edit_copies: usize,
     /// Remote edits started so far: the next one's id.
     edit_ids: usize,
     /// External program (editor, command) to be run by the main loop,
@@ -412,7 +410,6 @@ impl App {
             editing_remote: None,
             remote_edit_job: None,
             edit_ids: 0,
-            edit_copies: 0,
             external: None,
             options: Options::default(),
             session: crate::session::Session::default(),

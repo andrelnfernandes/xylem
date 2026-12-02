@@ -95,7 +95,14 @@ que a janela de risco de uma queda seja de milissegundos.
    a janela foi para outro lugar, o Xylem abre uma conexão nova ao mesmo endereço,
    como o Log faria (pedindo a senha, se for o caso). Se não conseguir, a cópia
    fica, como numa falha de envio.
-5. **O `O` remoto** passa a dizer "Opened a copy; changes stay here (use E to edit
+5. **Sair com cópia não enviada** (decisão do autor, 2026-12-02): as cópias são
+   apagadas ao sair, então Quit e Alt+Q avisam antes: "1 edited copy was not sent
+   to the remote machine and will be lost. Quit anyway?" (ou "<n> edited copies
+   were ..."), Yes/No, no lugar da pergunta "Quit?" (uma só). Envio em curso
+   continua recusado, sem pergunta. Uma pergunta "Quit?" feita antes de a cópia
+   surgir também passa por esse aviso. A pasta `edit-<n>` é numerada para o
+   processo todo e criada com `create_dir`, nunca reaproveitando outra.
+6. **O `O` remoto** passa a dizer "Opened a copy; changes stay here (use E to edit
    on <host>)".
 
 ## Limites e segurança
