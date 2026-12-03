@@ -4576,7 +4576,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             fmt_num(v.total_lines().max(1) as u64)
         ),
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
-        ViewMode::Dump => format!("Offset {:06X}", v.top * viewer::DUMP_WIDTH),
+        ViewMode::Dump => format!("Offset {:08X}", v.top * viewer::DUMP_WIDTH),
         ViewMode::Tree => {
             let rows = v.tree.as_ref().map_or(0, |t| t.rows().len());
             format!(

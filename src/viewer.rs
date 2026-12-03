@@ -3624,7 +3624,8 @@ impl Viewer {
         }
     }
 
-    /// A row of the dump mode: six-digit hex offset on the left, 64 raw bytes
+    /// A row of the dump mode: eight-digit hex offset on the left (as in hex),
+    /// 64 raw bytes
     /// decoded with `self.dump_charset` on the right.
     fn dump_line(&self, row: usize) -> String {
         let offset = row * DUMP_WIDTH;
@@ -5498,7 +5499,7 @@ fn hex_bytes(chunk: &[u8], offset: usize) -> String {
     format!("{offset:08X}  {hex} |{ascii}|")
 }
 
-/// `000000  Hello···········...` (64 bytes per row, decoded with `charset`).
+/// `00000000  Hello···········...` (64 bytes per row, decoded with `charset`).
 fn dump_row(data: &[u8], offset: usize, charset: Charset) -> String {
     dump_bytes(
         &data[offset..(offset + DUMP_WIDTH).min(data.len())],
@@ -5510,7 +5511,7 @@ fn dump_row(data: &[u8], offset: usize, charset: Charset) -> String {
 /// The row of dump for `chunk`, the bytes at `offset` of the file.
 fn dump_bytes(chunk: &[u8], offset: usize, charset: Charset) -> String {
     let decoded = charset::decode_dump(chunk, charset);
-    format!("{offset:06X}  {decoded}")
+    format!("{offset:08X}  {decoded}")
 }
 
 #[cfg(test)]
@@ -9302,7 +9303,7 @@ new mode 100755
     }
 
     #[test]
-    fn dump_mode_shows_six_digit_offset_64_bytes_and_cycles_codepages() {
+    fn dump_mode_shows_eight_digit_offset_64_bytes_and_cycles_codepages() {
         let mut data = vec![b'A'; 64];
         data[0] = 0x00;
         data[1] = 0x80; // Ç in CP437/CP850, € in 1252, Ђ in 1251, ─ in KOI8-R
@@ -9320,18 +9321,18 @@ new mode 100755
 
         let lines = v.visible_lines(5);
         assert_eq!(lines.len(), 2);
-        assert!(lines[0].starts_with("000000  ·Ç"));
-        assert_eq!(lines[0].chars().count(), 6 + 2 + 64);
+        assert!(lines[0].starts_with("00000000  ·Ç"));
+        assert_eq!(lines[0].chars().count(), 8 + 2 + 64);
         assert!(lines[0].ends_with('Z'));
-        assert_eq!(lines[1], "000040  ·Bα");
+        assert_eq!(lines[1], "00000040  ·Bα");
 
         // Codepage cycling in Dump mode: CP437 -> CP850 -> Windows-1252 -> Windows-1251 -> KOI8-R -> CP437.
         let expected = [
-            (Charset::Cp850, "000040  ·BÓ"),
-            (Charset::Cp1252, "000040  ·Bà"),
-            (Charset::Cp1251, "000040  ·Bа"),
-            (Charset::Koi8R, "000040  ·BЮ"),
-            (Charset::Cp437, "000040  ·Bα"),
+            (Charset::Cp850, "00000040  ·BÓ"),
+            (Charset::Cp1252, "00000040  ·Bà"),
+            (Charset::Cp1251, "00000040  ·Bа"),
+            (Charset::Koi8R, "00000040  ·BЮ"),
+            (Charset::Cp437, "00000040  ·Bα"),
         ];
         for (cs, row1) in expected {
             press(&mut v, KeyCode::Char('o'));
@@ -9365,6 +9366,14 @@ new mode 100755
 
         v.goto_line(0x80);
         assert_eq!(v.top, 2);
+    }
+
+    #[test]
+    fn dump_offsets_past_16_mib_keep_the_column() {
+        // A windowed file has no size limit: past 0xFFFFFF the offset still
+        // takes eight digits, so the bytes start in the same column.
+        assert_eq!(dump_bytes(b"A", 0xFF_FFC0, Charset::Cp437), "00FFFFC0  A");
+        assert_eq!(dump_bytes(b"A", 0x100_0000, Charset::Cp437), "01000000  A");
     }
 
     #[test]
