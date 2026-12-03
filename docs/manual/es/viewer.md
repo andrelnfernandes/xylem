@@ -17,7 +17,8 @@ Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta 
 | `&` | muestra solo las líneas que coinciden, texto simple o regex ([filtrar líneas](filter.md)); en modo tabla, el filtro SQL |
 | Ctrl+B | una línea de salida por registro o línea mostrada ([Batch en el visor](execute.md)) |
 | `E` | editar el archivo; al volver a Xylem, el visor muestra el contenido nuevo en el mismo lugar (archivos binarios solo con un editor en [`[editors]`](execute.md)) |
-| `D` | con Git activado: qué cambió desde el último commit, y volver ([Git](git.md)) |
+| `D` | volcado: 64 bytes por línea, cada uno como un carácter de una página de códigos de un byte (`O` elige CP437, CP850, 1252, 1251 o KOI8-R); `D` de nuevo vuelve |
+| Ctrl+D | con Git activado: qué cambió desde el último commit, y volver ([Git](git.md)) |
 | `T` | tabla o texto, en un archivo que se abrió como tabla; renderizado o fuente, en un archivo Markdown |
 | `U` | en la vista de los archivos marcados (Ctrl+V): desmarcar el archivo |
 | `y` o Ctrl+Insert | copiar la ruta del archivo al portapapeles |
@@ -225,7 +226,7 @@ Un log se abre como texto, con los colores de sus niveles, y el pie dice `Log`. 
 
 ## Parches
 
-Un `.patch` o `.diff`, o cualquier texto que empiece como uno (`diff --git`, o `---`, `+++` y `@@`), se abre como texto con los colores de un parche. El Git diff (`D`) se muestra igual. La cabecera lo resume, como en `[12 files, +340 −98]`, y el pie dice dónde está la parte de arriba de la pantalla: `3/12 src/viewer.rs @@ 2/5`.
+Un `.patch` o `.diff`, o cualquier texto que empiece como uno (`diff --git`, o `---`, `+++` y `@@`), se abre como texto con los colores de un parche. El Git diff (Ctrl+D) se muestra igual. La cabecera lo resume, como en `[12 files, +340 −98]`, y el pie dice dónde está la parte de arriba de la pantalla: `3/12 src/viewer.rs @@ 2/5`.
 
 | Tecla | Acción |
 |---|---|

@@ -51,9 +51,9 @@ gelesen wird.
 
 ## Diff im Betrachter
 
-Im Betrachter zeigt **D** an, was sich in der Datei seit dem letzten Commit
+Im Betrachter zeigt **Ctrl+D** an, was sich in der Datei seit dem letzten Commit
 geändert hat (ihr `git diff HEAD`, farbig hervorgehoben), und ein erneutes
-**D** kehrt an dieselbe Stelle der Datei zurück. „Diff" erscheint in der
+**Ctrl+D** kehrt an dieselbe Stelle der Datei zurück. „Ctrl+D diff" erscheint in der
 Fußzeile nur bei Dateien mit Änderungen; **E** bearbeitet weiterhin die Datei,
 und das Diff wird bei der Rückkehr aktualisiert.
 

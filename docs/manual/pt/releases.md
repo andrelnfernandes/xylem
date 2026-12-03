@@ -14,6 +14,16 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   Nada é instalado, extraído ou executado. A Varredura (Alt+V) tem uma
   categoria nova, Packages, para os que têm scripts de instalação ou avisos
   fortes. [O visualizador](viewer.md#pacotes-do-linux)
+- `D` no visualizador mostra o arquivo como dump: 64 bytes por linha, cada
+  um como um caractere, depois do seu deslocamento. `O` escolhe o codepage
+  (CP437, CP850, 1252, 1251, KOI8-R), a busca e o `g` andam por byte, e `H` e
+  `D` mantêm a posição ao alternar com o hexadecimal. Obrigado a zoomosis.
+  [O visualizador](viewer.md)
+
+**Mudanças.**
+
+- O Git diff no visualizador passou de `D` para Ctrl+D, já que `D` agora é o
+  dump. [Git](git.md)
 
 ## 0.9.0
 
