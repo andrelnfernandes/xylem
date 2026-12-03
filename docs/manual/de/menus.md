@@ -70,7 +70,7 @@ kehrt zurück. Während eines dieser Menüs sichtbar ist, gilt der nächste
 Buchstabe mit diesem Modifikator: `F4` `C` entspricht Ctrl+C. Esc bricht ab,
 ohne etwas auszuführen.
 
-F4 ist die Taste von ZTreeWin. F9, das dies zuvor in Xylem tat, macht
+F9, das dies zuvor in Xylem tat, macht
 weiterhin dasselbe, bis es einen eigenen Befehl bekommt.
 
 Unter kitty, Ghostty, WezTerm, foot und aktuellem Alacritty zeigt das Halten von

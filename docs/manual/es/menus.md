@@ -69,7 +69,7 @@ tercera vez regresa al menú original. Mientras se muestra uno de ellos, la
 siguiente letra se interpreta con dicho modificador: `F4` `C` equivale a
 Ctrl+C. Esc cancela sin ejecutar ninguna acción.
 
-F4 es la tecla de ZTreeWin. F9, que lo hacía antes en Xylem, sigue haciendo
+F9, que lo hacía antes en Xylem, sigue haciendo
 lo mismo hasta que tenga un comando propio.
 
 En kitty, Ghostty, WezTerm, foot y versiones recientes de Alacritty, mantener

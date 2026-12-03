@@ -3,15 +3,16 @@
 ## Instalação
 
 O Xylem roda em Linux (x86_64 e ARM64). A compilação para Windows passa nos
-testes mas não foi usada no dia a dia; veja [Windows](windows.md).
+testes mas não foi usada no dia a dia; veja [Windows](windows.md). No macOS, ele é instalado pelo Cargo (abaixo); não há
+binário pronto para ele.
 
 **Binário.** Baixe o pacote para o seu sistema em
 `https://github.com/andrelnfernandes/xylem/releases`, extraia-o e coloque o `xy`
 em um diretório do seu `PATH`:
 
 ```bash
-tar xzf xy-v0.7.0-x86_64-unknown-linux-musl.tar.gz
-install -m 755 xy-v0.7.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
+tar xzf xy-v*-x86_64-unknown-linux-musl.tar.gz
+install -m 755 xy-v*-x86_64-unknown-linux-musl/xy ~/.local/bin/
 ```
 
 Os binários para Linux são estáticos e rodam em qualquer distribuição. Cada

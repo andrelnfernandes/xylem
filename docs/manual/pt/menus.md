@@ -67,7 +67,7 @@ O Alt não repete o Ctrl. O que ele faz depende da janela:
 anterior. Enquanto um deles estiver visível, a próxima letra é recebida com
 aquele modificador: `F4` `C` equivale a Ctrl+C. Esc volta sem executar nada.
 
-O F4 é a tecla do ZTreeWin. O F9, que fazia isso no Xylem antes, continua
+O F9, que fazia isso no Xylem antes, continua
 fazendo o mesmo, até ganhar um comando próprio.
 
 No kitty, Ghostty, WezTerm, foot e Alacritty recente, segurar Ctrl ou Alt exibe

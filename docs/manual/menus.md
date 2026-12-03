@@ -64,7 +64,7 @@ Alt does not repeat Ctrl. What it does depends on the window:
 back. While one of them is showing, the next letter is taken with that
 modifier: `F4` `C` is Ctrl+C. Esc goes back without running anything.
 
-F4 is the key of ZTreeWin. F9, which did this in Xylem before, still does
+F9, which did this in Xylem before, still does
 the same, until it gets a command of its own.
 
 In kitty, Ghostty, WezTerm, foot and recent Alacritty, holding Ctrl or Alt

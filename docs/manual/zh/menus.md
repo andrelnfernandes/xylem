@@ -48,7 +48,7 @@ Alt 不再重复 Ctrl 的功能。它的作用取决于当前窗口：
 
 **F4** 显示 CTRL 菜单，再次按 F4 显示 ALT 菜单，第三次按 F4 返回平时菜单。当其中一个菜单显示时，下一个按下的字母将附带该修饰键：`F4` `C` 等同于 Ctrl+C。按 Esc 返回且不执行任何操作。
 
-F4 是 ZTreeWin 使用的按键。F9 是 Xylem 之前使用的按键，在它获得自己的命令之前，仍具有相同的作用。
+F9 是 Xylem 之前使用的按键，在它获得自己的命令之前，仍具有相同的作用。
 
 在 kitty、Ghostty、WezTerm、foot 和新版 Alacritty 中，按住 Ctrl 或 Alt 会直接显示对应菜单，松开按键则恢复 DIR 或 FILE 菜单。这些终端能够单独报告修饰键的按下（kitty 键盘协议）。GNOME Terminal、Ptyxis、Terminator 和 Tilix 不支持此功能，因此在这些终端中菜单仅通过 F4 切换。
 

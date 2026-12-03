@@ -39,6 +39,10 @@ DESCRIPTION = {
     "pt": "Veja o disco inteiro como uma só árvore, reúna arquivos de qualquer pasta e aja "
     "sobre todos de uma vez, em qualquer terminal, direto do teclado.",
 }
+# The home page in the side menu and in the browser's tab: its own heading is
+# the book's title, and the tab would read "Xylem File Manager - Xylem File
+# Manager".
+HOME = {"en": "Home", "pt": "Início", "es": "Inicio", "fr": "Accueil", "de": "Startseite", "zh": "首页"}
 MANUAL_PART = {"en": "Manual", "pt": "Manual", "es": "Manual", "fr": "Manuel", "de": "Handbuch", "zh": "手册"}
 
 
@@ -62,7 +66,7 @@ def summary(lang, pages, topics):
     """The side menu: the site's pages, then the manual's index and each `##`
     group of it as a part, with the topics it links to in order; topics it
     does not link to (the keys) go at the end of the last part."""
-    lines = ["# Summary", "", f"[{title(pages['index.md'], 'index.md')}](index.md)", ""]
+    lines = ["# Summary", "", f"[{HOME[lang]}](index.md)", ""]
     lines += [f"- [{title(pages[n], n)}]({n})" for n in PAGES[1:]]
     index = topics["manual.md"]
     lines += ["", "# " + MANUAL_PART[lang], "", f"- [{title(index, 'manual.md')}](manual.md)"]

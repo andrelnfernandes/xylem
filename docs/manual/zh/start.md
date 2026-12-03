@@ -2,13 +2,13 @@
 
 ## 安装
 
-Xylem 运行在 Linux（x86_64 与 ARM64）上。Windows 构建版本已通过测试，但尚未经过日常实际使用；参见 [Windows](windows.md)。
+Xylem 运行在 Linux（x86_64 与 ARM64）上。Windows 构建版本已通过测试，但尚未经过日常实际使用；参见 [Windows](windows.md)。在 macOS 上用 Cargo 安装（见下文）；没有现成的二进制文件。
 
 **二进制文件。** 从 `https://github.com/andrelnfernandes/xylem/releases` 下载适合您系统的压缩包，解压后将 `xy` 放置在 `PATH` 包含的目录中：
 
 ```bash
-tar xzf xy-v0.7.0-x86_64-unknown-linux-musl.tar.gz
-install -m 755 xy-v0.7.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
+tar xzf xy-v*-x86_64-unknown-linux-musl.tar.gz
+install -m 755 xy-v*-x86_64-unknown-linux-musl/xy ~/.local/bin/
 ```
 
 Linux 二进制文件为静态链接，可在任何发行版上运行。每个压缩包都附带一个 `.sha256` 文件，可用 `sha256sum -c` 进行校验。
