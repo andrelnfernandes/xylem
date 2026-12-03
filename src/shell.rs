@@ -252,10 +252,69 @@ fn from_bytes(bytes: Vec<u8>) -> OsString {
     unsafe { OsString::from_encoded_bytes_unchecked(bytes) }
 }
 
+/// `sh` single quoting on any system: `it's` → `'it'\\''s'`.
+pub fn sh_quote(s: &[u8]) -> Vec<u8> {
+    let mut out = vec![b'\''];
+    for &b in s {
+        if b == b'\'' {
+            out.extend_from_slice(b"'\\''");
+        } else {
+            out.push(b);
+        }
+    }
+    out.push(b'\'');
+    out
+}
+
 /// Replaces, in the command line, `%f` with the file under the cursor, `%t` with the
 /// tagged files and `%d` with the current directory, all quoted.
 /// `%%` becomes `%`.
 pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Path) -> OsString {
+    let tagged: Vec<&[u8]> = tagged
+        .iter()
+        .map(|p| p.as_os_str().as_encoded_bytes())
+        .collect();
+    let out = expand_with(
+        template,
+        file.map(|f| f.as_os_str().as_encoded_bytes()),
+        &tagged,
+        dir.as_os_str().as_encoded_bytes(),
+        &|s| Ok(quote(s)),
+    )
+    .expect("local quoting cannot fail");
+    from_bytes(out)
+}
+
+/// Like `expand`, for a command that runs on a remote machine: paths are
+/// raw server bytes quoted for the remote `sh`, on any local system. A path
+/// used by the line with a NUL byte refuses the command.
+// Used by the remote eXecute (next tasks).
+#[allow(dead_code)]
+pub fn expand_remote(
+    template: &str,
+    file: Option<&[u8]>,
+    tagged: &[Vec<u8>],
+    dir: &[u8],
+) -> Result<Vec<u8>, String> {
+    let tagged: Vec<&[u8]> = tagged.iter().map(Vec::as_slice).collect();
+    expand_with(template, file, &tagged, dir, &|s| {
+        if s.contains(&0) {
+            Err("A name with a NUL byte cannot go into a command".to_string())
+        } else {
+            Ok(sh_quote(s))
+        }
+    })
+}
+
+type Quoter = dyn Fn(&[u8]) -> Result<Vec<u8>, String>;
+
+fn expand_with(
+    template: &str,
+    file: Option<&[u8]>,
+    tagged: &[&[u8]],
+    dir: &[u8],
+    quote: &Quoter,
+) -> Result<Vec<u8>, String> {
     let mut out: Vec<u8> = Vec::new();
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
@@ -268,20 +327,20 @@ pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Pat
             Some('f') => {
                 chars.next();
                 if let Some(f) = file {
-                    out.extend(quote(f.as_os_str().as_encoded_bytes()));
+                    out.extend(quote(f)?);
                 }
             }
             Some('t') => {
                 chars.next();
-                let quoted: Vec<Vec<u8>> = tagged
+                let quoted = tagged
                     .iter()
-                    .map(|p| quote(p.as_os_str().as_encoded_bytes()))
-                    .collect();
+                    .map(|p| quote(p))
+                    .collect::<Result<Vec<_>, _>>()?;
                 out.extend(quoted.join(&b' '));
             }
             Some('d') => {
                 chars.next();
-                out.extend(quote(dir.as_os_str().as_encoded_bytes()));
+                out.extend(quote(dir)?);
             }
             Some('%') => {
                 chars.next();
@@ -290,7 +349,7 @@ pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Pat
             _ => out.push(b'%'),
         }
     }
-    from_bytes(out)
+    Ok(out)
 }
 
 /// A Batch (Ctrl+B) line for `file`: `%f` path, `%d` directory,
@@ -386,19 +445,9 @@ fn shell(line: &OsStr) -> Command {
     cmd
 }
 
-/// Shell single quoting: `it's` → `'it'\''s'`.
 #[cfg(unix)]
 fn quote(s: &[u8]) -> Vec<u8> {
-    let mut out = vec![b'\''];
-    for &b in s {
-        if b == b'\'' {
-            out.extend_from_slice(b"'\\''");
-        } else {
-            out.push(b);
-        }
-    }
-    out.push(b'\'');
-    out
+    sh_quote(s)
 }
 
 #[cfg(unix)]
@@ -597,5 +646,38 @@ mod windows_tests {
                 "{ext:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+
+    #[test]
+    fn sh_quote_is_the_same_on_every_system() {
+        assert_eq!(sh_quote(b"it's"), b"'it'\\''s'".to_vec());
+        assert_eq!(sh_quote(b""), b"''".to_vec());
+    }
+
+    #[test]
+    fn remote_expansion_quotes_server_paths() {
+        let line = expand_remote(
+            "ls %f %t %d 100%%",
+            Some(b"/etc/a b"),
+            &[b"/x/it's".to_vec(), b"/x/\xff$y".to_vec()],
+            b"/etc",
+        )
+        .unwrap();
+        assert_eq!(
+            line,
+            b"ls '/etc/a b' '/x/it'\\''s' '/x/\xff$y' '/etc' 100%".to_vec()
+        );
+    }
+
+    #[test]
+    fn a_nul_in_a_server_name_refuses_the_command() {
+        let err = expand_remote("cat %f", Some(b"/etc/a\0b"), &[], b"/etc").unwrap_err();
+        assert_eq!(err, "A name with a NUL byte cannot go into a command");
+        assert!(expand_remote("uptime", Some(b"/etc/a\0b"), &[], b"/etc").is_ok());
     }
 }
