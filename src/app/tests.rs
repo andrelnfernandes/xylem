@@ -2371,27 +2371,27 @@ fn d_in_viewer_shows_the_git_diff() {
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Char('v'));
     assert!(!app.can_diff(&app.viewer.as_ref().unwrap().path));
-    press(&mut app, KeyCode::Char('d'));
+    ctrl(&mut app, 'd');
     let v = app.viewer.as_ref().unwrap();
     assert_eq!(v.note.as_deref(), Some("No changes since the last commit"));
     assert!(v.behind.is_none());
     press(&mut app, KeyCode::Esc);
 
-    // a.rs changed: D shows the diff, D again the file, where it was.
+    // a.rs changed: Ctrl+D shows the diff, Ctrl+D again the file, where it was.
     press(&mut app, KeyCode::Up);
     press(&mut app, KeyCode::Char('v'));
     app.viewer.as_mut().unwrap().top = 1;
-    press(&mut app, KeyCode::Char('d'));
+    ctrl(&mut app, 'd');
     let v = app.viewer.as_ref().unwrap();
     assert_eq!(v.path, Path::new("git diff a.rs"));
     assert!(v.visible_lines(20).iter().any(|l| l == "+fn new() {}"));
-    press(&mut app, KeyCode::Char('d'));
+    ctrl(&mut app, 'd');
     let v = app.viewer.as_ref().unwrap();
     assert!(v.on_disk && v.behind.is_none());
     assert_eq!(v.top, 1);
 
     // E in the diff edits the file; on return, the diff is new.
-    press(&mut app, KeyCode::Char('d'));
+    ctrl(&mut app, 'd');
     press(&mut app, KeyCode::Char('e'));
     let ext = app.external.take().expect("editor");
     assert!(ext.file.is_some_and(|f| f.ends_with("a.rs")));

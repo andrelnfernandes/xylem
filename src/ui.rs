@@ -4499,6 +4499,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     let mode = match v.mode {
         ViewMode::Text => " TEXT ".to_string(),
         ViewMode::Hex => " HEX ".to_string(),
+        ViewMode::Dump => " DUMP ".to_string(),
         ViewMode::Rendered => " RENDERED ".to_string(),
         ViewMode::Tree => v.tree.as_ref().map_or(" TREE ".to_string(), |t| {
             format!(" TREE: {} ", t.format.name())
@@ -4575,6 +4576,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             fmt_num(v.total_lines().max(1) as u64)
         ),
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
+        ViewMode::Dump => format!("Offset {:06X}", v.top * viewer::DUMP_WIDTH),
         ViewMode::Tree => {
             let rows = v.tree.as_ref().map_or(0, |t| t.rows().len());
             format!(
@@ -4731,10 +4733,10 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         // backward) works as before, but F3 in Find turns the direction.
         let table = v.mode == ViewMode::Table;
         let mut words = if table {
-            vec!["Hex", "Goto", "Edit"]
+            vec!["Hex", "Dump", "Goto", "Edit"]
         } else {
             vec![
-                "Find", "Hex", "Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage",
+                "Find", "Hex", "Dump", "Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage",
             ]
         };
         if !table && v.can_render() {

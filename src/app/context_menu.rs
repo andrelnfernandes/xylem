@@ -302,12 +302,19 @@ impl App {
                 lines.push(key("Wrap", "W", KeyCode::Char('w')));
                 lines.push(key("Line numbers", "#", KeyCode::Char('#')));
                 lines.push(key("Hex", "H", KeyCode::Char('h')));
+                lines.push(key("Dump", "D", KeyCode::Char('d')));
                 lines.push(key("Charset", "O", KeyCode::Char('o')));
                 lines.push(key("Colors", "C", KeyCode::Char('c')));
             }
             viewer::ViewMode::Hex => {
                 lines.push(MenuLine::Separator);
                 lines.push(key("Text", "H", KeyCode::Char('h')));
+                lines.push(key("Dump", "D", KeyCode::Char('d')));
+            }
+            viewer::ViewMode::Dump => {
+                lines.push(MenuLine::Separator);
+                lines.push(key("Hex", "H", KeyCode::Char('h')));
+                lines.push(key("Charset", "O", KeyCode::Char('o')));
             }
             viewer::ViewMode::Rendered => {
                 lines.push(MenuLine::Separator);
