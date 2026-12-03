@@ -209,7 +209,8 @@ fn decode_table(data: &[u8], table: &[char; 128]) -> String {
 
 /// Decodes raw bytes for dump mode: `0x00` becomes CP437 `0xFA` (`·`),
 /// other ASCII control bytes become `·`, printable ASCII stays as-is, and
-/// `0x80..=0xFF` are looked up in the selected single-byte codepage.
+/// `0x80..=0xFF` are looked up in the selected single-byte codepage, with
+/// the soft hyphen shown as `-`. Each byte is one cell on screen.
 pub fn decode_dump(data: &[u8], charset: Charset) -> String {
     let table = match charset {
         Charset::Cp437 => &CP437,
@@ -229,7 +230,12 @@ pub fn decode_dump(data: &[u8], charset: Charset) -> String {
             } else if b < 0x80 {
                 b as char
             } else {
-                table[(b - 0x80) as usize]
+                match table[(b - 0x80) as usize] {
+                    // Some terminals draw the soft hyphen with no width,
+                    // which would pull the rest of the row one cell left.
+                    '\u{AD}' => '-',
+                    c => c,
+                }
             }
         })
         .collect()
@@ -533,6 +539,24 @@ mod tests {
         assert_eq!(decode_dump(&raw, Charset::Cp1252), "·A··‡À");
         assert_eq!(decode_dump(&raw, Charset::Cp1251), "·A··‡А");
         assert_eq!(decode_dump(&raw, Charset::Koi8R), "·A··┤ю");
+    }
+
+    #[test]
+    fn decode_dump_gives_one_cell_per_byte() {
+        let all: Vec<u8> = (0..=255).collect();
+        let mut cs = Charset::Cp437;
+        for _ in 0..5 {
+            let row = decode_dump(&all, cs);
+            assert_eq!(row.chars().count(), 256, "{cs:?}");
+            for (b, c) in row.chars().enumerate() {
+                let width = ratatui::text::Span::raw(c.to_string()).width();
+                assert_eq!(width, 1, "{cs:?} byte {b:#04X} gives {c:?}");
+                assert!(!c.is_control(), "{cs:?} byte {b:#04X} gives {c:?}");
+            }
+            cs = cs.next_dump();
+        }
+        assert_eq!(decode_dump(&[0xAD], Charset::Cp1252), "-");
+        assert_eq!(decode_dump(&[0xF0], Charset::Cp850), "-");
     }
 
     proptest! {
