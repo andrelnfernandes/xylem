@@ -22,7 +22,7 @@ agote la memoria. Si esto ocurre, se trata de un error que debe notificarse.
 
 Xylem se conecta a la red por su cuenta para una sola cosa: si dijiste que sí
 en el primer arranque, pregunta al sitio web una vez al día el número de la
-última versión ([Versiones nuevas](configuration.md#new-versions)). Todo lo
+última versión ([Versiones nuevas](configuration.md#versiones-nuevas)). Todo lo
 demás que usa la red es algo que pediste tú: una máquina remota (`ssh`), la
 nube (`rclone`), un contenedor (`docker`), una carpeta compartida en red y los
 programas que ejecutas tú mismo (`X`, la terminal integrada).

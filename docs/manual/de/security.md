@@ -24,7 +24,7 @@ handelt es sich um einen Fehler, der gemeldet werden sollte.
 Xylem verbindet sich von selbst nur für eine einzige Sache mit dem Netzwerk:
 Wenn Sie beim ersten Start zugestimmt haben, fragt es die Website einmal am
 Tag nach der Nummer der neuesten Version ([Neue
-Versionen](configuration.md#new-versions)). Alles andere, was das Netzwerk
+Versionen](configuration.md#neue-versionen)). Alles andere, was das Netzwerk
 nutzt, haben Sie selbst verlangt: ein entfernter Rechner (`ssh`), die Cloud
 (`rclone`), ein Container (`docker`), eine Netzwerkfreigabe und die Programme,
 die Sie selbst starten (`X`, das integrierte Terminal).

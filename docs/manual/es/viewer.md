@@ -140,7 +140,7 @@ Las notas de un libro (un `aside` de tipo footnote en EPUB, el cuerpo `notes` de
 
 **Recordar dónde te quedaste.** `R` recuerda el libro: al cerrarlo, Xylem guarda el capítulo y la línea en que estabas, y la próxima vez el libro se abre ahí, diciendo `Back at chapter 7 (R forgets this book)`. El pie de un libro recordado empieza por `[R]`. El libro se reconoce por lo que dice ser (su identificador) y su tamaño, no por su nombre, así que un libro movido o renombrado sigue reconociéndose, y otro archivo con el mismo nombre es otro libro. `R` otra vez olvida el libro y borra lo que se guardó de él. Un libro en el que nunca pulsaste `R` no deja nada.
 
-**El tiempo dedicado a leer** se guarda para los libros recordados con `R`, si lo activas (**E** en la página 5 de la [configuración](configuration.md#reading-time)). La portada y el informe dicen entonces cuánto tiempo has leído el libro, en cuántas sesiones, hasta dónde llegaste y desde cuándo; el informe lista las sesiones. El pie muestra el tiempo de esta sesión.
+**El tiempo dedicado a leer** se guarda para los libros recordados con `R`, si lo activas (**E** en la página 5 de la [configuración](configuration.md#tiempo-de-lectura)). La portada y el informe dicen entonces cuánto tiempo has leído el libro, en cuántas sesiones, hasta dónde llegaste y desde cuándo; el informe lista las sesiones. El pie muestra el tiempo de esta sesión.
 
 **El informe** (`I`) es lo que el archivo es antes del texto: lo que el libro dice de sí mismo (título, autores, editorial, idioma, fecha, identificador, temas, serie, el programa que lo hizo), y lo que lleva además del texto, ya que un libro de cualquier parte es un archivo de cualquier parte:
 

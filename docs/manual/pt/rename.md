@@ -12,7 +12,19 @@ lista:
   (mantém essa quantidade de caracteres). `*.*` mantém os nomes como estão;
   `*.` remove a extensão.
 - **Buscar e substituir:** `s/foo/bar/` substitui cada `foo` por `bar`;
-  `s/foo/bar/i` ignora maiúsculas e minúsculas.
+  `s/foo/bar/i` ignora maiúsculas e minúsculas. Sem a flag `r` o texto é
+  literal: `s/./_/` substitui pontos.
+- **Expressões regulares:** a flag `r` faz da primeira parte uma expressão
+  regular e substitui cada ocorrência: `s/(\d+)-(\w+)/$2-$1/r` transforma
+  `2026-relatorio.txt` em `relatorio-2026.txt`. Na substituição, `$1` ou
+  `${1}` é um grupo, `$0` a ocorrência inteira, `${nome}` um grupo nomeado
+  (`(?<nome>...)`), e `$$` um cifrão. `\U` e `\L` passam o que vem depois
+  para maiúsculas ou minúsculas até o `\E`; `\u` e `\l` só o próximo
+  caractere: `s/^(\w+)/\U$1/r` gera `FOTO.jpg`. `ri` também ignora
+  maiúsculas e minúsculas. As barras separam as partes, então nenhuma das
+  partes pode conter uma `/`. Uma expressão inválida, ou um grupo que ela não
+  tem, é recusado antes que qualquer coisa seja renomeada, com a coluna onde a
+  expressão dá errado.
 - **Contadores:** `%d`, `%02d`, `%03d`, `%04d`, `<#>`, `<01>`, `<001>`, `<0001>`
   numeram os arquivos (1, 01, 001...): `foto_<001>.*` gera `foto_001.jpg`,
   `foto_002.jpg`...
@@ -20,8 +32,10 @@ lista:
   parte do nome ou da extensão: `*.<lower>`), ou **F2** no prompt para alternar
   entre minúsculas, MAIÚSCULAS e Iniciais Maiúsculas no resultado.
 
-Se a máscara der o mesmo nome a dois arquivos, nada é renomeado. Quando um novo
-nome pertence a um arquivo que ainda será renomeado, o Xylem pergunta antes de
-sobrescrevê-lo, como em [Copiar e Mover](copy-move.md).
+Se a máscara der o mesmo nome a dois arquivos (ou a um arquivo o nome de outro
+arquivo marcado que mantém o seu), nada é renomeado, e a mensagem cita os dois
+arquivos. Um resultado vazio ou que não é um nome válido também é recusado.
+Quando um novo nome pertence a um arquivo que ainda será renomeado, o Xylem
+pergunta antes de sobrescrevê-lo, como em [Copiar e Mover](copy-move.md).
 
 Veja também: [marcações](tagging.md).

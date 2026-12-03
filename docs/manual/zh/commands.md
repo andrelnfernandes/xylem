@@ -19,6 +19,7 @@
 | `E` | Edit | | 是 | 在编辑器中打开文件。[编辑](execute.md) |
 | `F` | Filespec | 是 | 是 | 设置窗口显示哪些文件，按名称、日期和大小筛选。[Filespec](filespec.md) |
 | `I` | Invert | 是 | 是 | 反选标记状态：目录树中反选当前目录下的文件，文件窗口中反选当前列表中的文件。 |
+| `J` | Jfc | | 是 | 并排比较两个文件：两个已标记的文件、该文件与另一窗口中的同名文件，或与您输入的文件。[JFC](jfc.md) |
 | `L` | Log | 是 | | 打开另一个目录或远程主机，作为当前窗口的目录树根节点。[Treespec 与 Log](treespec.md) |
 | `M` | Makedir | 是 | | 在光标所在目录下创建子目录。 |
 | `M` | Move | | 是 | 移动文件。[复制与移动](copy-move.md) |
@@ -57,7 +58,7 @@
 | 环境 | 未列出的命令 |
 |---|---|
 | 归档文件 | Delete、Edit、Log、Makedir、Move、New date、Oops、Rename、Attributes、eXecute。Copy 执行解压操作。 |
-| 远程主机 | Edit、Oops、eXecute。远程主机上没有回收站。 |
+| 远程主机 | Oops。Edit 可用：它会下载、编辑并改写文件（[远程主机](remote.md#在远程主机上编辑文件)）；eXecute 在服务器上运行命令行（[远程主机](remote.md#在远程主机上运行命令)）。远程主机上没有回收站。 |
 
 参见[归档文件](archives.md)与[远程主机](remote.md)。
 

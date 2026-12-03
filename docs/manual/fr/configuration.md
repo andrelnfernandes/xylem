@@ -9,9 +9,9 @@ généralement la fenêtre et n'atteint jamais Xylem) ouvre cinq pages :
 |---|---|
 | 1. Programmes et formats | éditeur, ouvrir l'éditeur dans le cadre de Xylem, thème Xylem dans l'éditeur, éditer les fichiers binaires avec E, éditeur binaire, langue de l'aide, programme d'ouverture, format de date, format de nombres, commandes Git, dossiers Git de confiance |
 | 2. Affichage et tri | fichiers cachés, ordre et sens de tri initiaux, action d'Enter dans la fenêtre de fichiers, mode d'affichage initial, coloration syntaxique, retour à la ligne, numéros de ligne, fichiers compressés, encodage des vieux textes, limite de taille de ce que lit la visionneuse, icônes et glyphes (Nerd Fonts), noms de fichiers colorés par type, bordures des fenêtres, couleurs du terminal intégré, secondes dans l'horloge, [la souris](mouse.md) |
-| 3. Confirmations et historique | confirmer avant de quitter, supprimer vers la corbeille, confirmation de Prune, entrées avec `@` non enregistrées, historique propre au terminal intégré, [Alt+T dans la recherche approximative marque toutes les correspondances](#tagging-every-match-of-the-fuzzy-find), [chercher une nouvelle version](#new-versions) |
+| 3. Confirmations et historique | confirmer avant de quitter, supprimer vers la corbeille, confirmation de Prune, entrées avec `@` non enregistrées, historique propre au terminal intégré, [Alt+T dans la recherche approximative marque toutes les correspondances](#marquer-toutes-les-correspondances-de-la-recherche-approximative), [chercher une nouvelle version](#nouvelles-versions) |
 | 4. Copie, comparaison et rafraîchissement | ignorer 2 s, ignorer 1 h, rafraîchissement automatique, point de départ des chemins Alt+C/Alt+M, fichiers et dossiers laissés hors de l'index |
-| 5. Lecture (livres numériques) | la largeur de la colonne de texte, paragraphes comme dans un livre ou en blocs, texte justifié, la vitesse de lecture pour le temps restant, [le temps passé à lire](#reading-time), les minutes sans touche avant que son horloge s'arrête, les titres conservés pour une liste des livres |
+| 5. Lecture (livres numériques) | la largeur de la colonne de texte, paragraphes comme dans un livre ou en blocs, texte justifié, la vitesse de lecture pour le temps restant, [le temps passé à lire](#temps-de-lecture), les minutes sans touche avant que son horloge s'arrête, les titres conservés pour une liste des livres |
 
 La limite de taille de la visionneuse (**L** à la page 2) coûte de la mémoire et du temps : avec `1024` Mio, ouvrir un fichier texte ordinaire de cette taille occupe environ 2,5 Gio de RAM et prend environ 5 s, et les fichiers aux lignes très courtes coûtent plus par octet (voir [la visionneuse](viewer.md)).
 
@@ -88,7 +88,7 @@ n'a ni question, ni vérification, ni option.
 
 ### Temps de lecture
 
-La visionneuse lit les [livres numériques](viewer.md#ebooks) EPUB et FB2. La
+La visionneuse lit les [livres numériques](viewer.md#livres-numériques) EPUB et FB2. La
 page 5 règle la mise en page du texte, et si Xylem conserve le temps que vous
 passez à lire.
 

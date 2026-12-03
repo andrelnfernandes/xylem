@@ -2,11 +2,17 @@
 
 `F` legt fest, welche Dateien im Dateifenster angezeigt werden (jedes Fenster
 hat seinen eigenen Filter). Der aktuelle Filespec erscheint im Fenstertitel.
-Angaben werden durch Leerzeichen, `;` oder `,` getrennt und gehören zu einer von drei Arten:
+Angaben werden durch Leerzeichen, `;` oder `,` getrennt und gehören zu einer von vier Arten:
 
 - **Name:** ein Glob-Muster (`*.rs`, `a?c*`, `[abc]*`), ohne Beachtung der
   Groß-/Kleinschreibung; in Anführungszeichen darf ein Name Leerzeichen
   enthalten (`"meine datei*"`);
+- **regulärer Ausdruck:** zwischen Schrägstrichen, für den Namen
+  (`/^report-\d{4}/`); Groß-/Kleinschreibung zählt, außer wenn ein `i` folgt
+  (`/\.jpe?g$/i`). Alles bis zum schließenden Schrägstrich ist der Ausdruck,
+  Leerzeichen und Kommas eingeschlossen (`/^\d{2,4} /`); ein Schrägstrich darin
+  wird `\/` geschrieben. Ausdrücke verbinden sich mit Globs wie ein weiterer
+  Name: `*.rs /^Cargo\./` zeigt beides;
 - **Datum:** `<`, `=`, `>`, `<=`, `>=` oder `<>` und ein Datum in der
   Reihenfolge des konfigurierten Formats, mit `/`, `.` oder `-` und einer 2-
   oder 4-stelligen Jahreszahl (`>01/05/2026`; `2026-05-01` funktioniert immer),
@@ -21,8 +27,13 @@ wenn auf `>a` unmittelbar `<b` folgt, was für den Bereich zwischen beiden steht
 Arten gilt UND: `*.txt,=TODAY,<s1000` sind alle `.txt`-Dateien von heute, die
 kleiner als 1000 Bytes sind.
 
+Ein Ausdruck läuft in einer Zeit proportional zum Namen, wie er auch lautet,
+und einer, der zu groß zum Kompilieren ist, wird abgelehnt; ein ungültiger wird
+mit der Spalte abgelehnt, an der er fehlschlägt.
+
 `*` (oder eine leere Eingabezeile) zeigt alles an. **↑** listet frühere Filespecs
-auf ([Verlauf](execute.md#verlauf)).
+auf ([Verlauf](execute.md#verlauf)). Der Verlauf behält, was Sie eingegeben
+haben.
 
 Um Dateien über eine SQL-Bedingung (**W**) oder über die Wörter darin (**P**) zu wählen, siehe [Dateien finden](sql.md). Alle Wege, Dateien und Ordner zu finden, beschreibt [Dateien und Ordner finden](finding.md).
 

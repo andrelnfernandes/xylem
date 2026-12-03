@@ -55,8 +55,10 @@ Attributes und New date funktionieren auf der Gegenseite ebenfalls.
   erledigt dies.
 - **Ctrl+C fragt nach einem Ziel ohne Vorschlag.** Der Bildschirm ist nicht
   geteilt. Geben Sie einen lokalen Pfad ein oder drücken Sie vorher F8.
-- **Edit und eXecute fehlen im Menü.** Sie funktionieren nicht auf entfernten
-  Rechnern. Alt+X öffnet dort eine Shell.
+- **Um dort eine Datei zu ändern oder einen Befehl auszuführen,** nehmen Sie
+  `E` ([Eine Konfigurationsdatei auf einem Server bearbeiten](howto-ssh-edit.md))
+  oder `X` ([einen Befehl auf dem entfernten Rechner ausführen](remote.md#einen-befehl-auf-dem-entfernten-rechner-ausführen)).
+  Alt+X öffnet dort eine Shell.
 - **Es gibt keinen Papierkorb.** Delete auf entfernten Rechnern löscht
   unwiderruflich und die Sicherheitsabfrage weist darauf hin.
 

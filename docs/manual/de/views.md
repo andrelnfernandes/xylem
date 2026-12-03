@@ -7,8 +7,8 @@ beantworten. Ein kleines Menü fragt, welche, jede mit ihrem Buchstaben:
 | Taste | Ansicht | Was sie beantwortet |
 |---|---|---|
 | `S` | [Scan](#scan) | Was in diesen Dateien verdient einen Blick? |
-| `T` | [Zeitleiste](#timeline) | Was hat sich geändert, und wann? |
-| `L` | [Tabelle](#table) | Welche Dateien erfüllen diese Bedingung, als Tabelle gesehen? |
+| `T` | [Zeitleiste](#zeitleiste) | Was hat sich geändert, und wann? |
+| `L` | [Tabelle](#tabelle) | Welche Dateien erfüllen diese Bedingung, als Tabelle gesehen? |
 
 Eine Ansicht arbeitet auf **der aktuellen Liste**: dem Verzeichnis, dem Branch
 oder dem Showall, mit der Filespec und der `W`-Bedingung, die gelten. Sie

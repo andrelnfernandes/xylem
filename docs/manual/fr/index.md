@@ -73,7 +73,7 @@ Les versions de ce manuel en espagnol, français, allemand et chinois n'ont pas
 - [Treespec et Log](treespec.md)
 - [Recherche approximative](fuzzy.md) : un dossier ou un fichier par des morceaux de son nom (`|`)
 - [Comparer](compare.md) et [Trier](sort.md)
-- [JFC](jfc.md) (`J`)
+- [JFC](jfc.md) : deux fichiers côte à côte (`J`)
 - [Éditer, eXécuter et Batch](execute.md)
 - [Archives](archives.md) : ZIP, 7z et TAR
 

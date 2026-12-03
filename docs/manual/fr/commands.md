@@ -24,6 +24,7 @@ fonctionne.
 | `E` | Edit | | oui | Ouvre le fichier dans votre éditeur. [Éditer](execute.md) |
 | `F` | Filespec | oui | oui | Définit les fichiers affichés par la fenêtre, par nom, date et taille. [Filespec](filespec.md) |
 | `I` | Invert | oui | oui | Marque les fichiers non marqués et démarque les marqués : du répertoire dans l'arborescence, de la liste dans les fichiers. |
+| `J` | Jfc | | oui | Compare deux fichiers côte à côte : les deux marqués, le fichier avec celui du même nom dans l'autre fenêtre, ou avec celui que vous tapez. [JFC](jfc.md) |
 | `L` | Log | oui | | Ouvre un autre répertoire, ou une machine distante, comme arborescence de cette fenêtre. [Treespec et Log](treespec.md) |
 | `M` | Makedir | oui | | Crée un sous-répertoire dans le répertoire sous le curseur. |
 | `M` | Move | | oui | Déplace le fichier. [Copier et Déplacer](copy-move.md) |
@@ -64,7 +65,7 @@ exécuter sont omises.
 | Contexte | Non listées |
 |---|---|
 | Archive | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrait. |
-| Machine distante | Edit, Oops, eXecute. Il n'y a pas de corbeille sur une machine distante. |
+| Machine distante | Oops. Edit fonctionne : il télécharge, édite et réécrit le fichier ([machines distantes](remote.md#modifier-un-fichier-sur-la-machine-distante)) ; eXecute exécute la ligne sur le serveur ([machines distantes](remote.md#exécuter-une-commande-sur-la-machine-distante)). Il n'y a pas de corbeille sur une machine distante. |
 
 Voir [archives](archives.md) et [machines distantes](remote.md).
 

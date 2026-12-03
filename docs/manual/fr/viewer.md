@@ -141,7 +141,7 @@ Les notes d'un livre (un `aside` EPUB de type footnote, le corps `notes` d'un FB
 
 **Mémoriser où vous vous êtes arrêté.** `R` mémorise le livre : quand vous le fermez, Xylem conserve le chapitre et la ligne où vous étiez, et la fois suivante le livre s'ouvre là, en disant `Back at chapter 7 (R forgets this book)`. Le pied de page d'un livre mémorisé commence par `[R]`. Le livre est reconnu par ce qu'il dit être (son identifiant) et sa taille, pas par son nom : un livre déplacé ou renommé est donc toujours reconnu, et un autre fichier du même nom est un autre livre. `R` à nouveau oublie le livre et supprime ce qui en était conservé. Un livre sur lequel vous n'avez jamais appuyé sur `R` ne laisse rien derrière lui.
 
-**Le temps passé à lire** est conservé pour les livres mémorisés avec `R`, si vous l'activez (**E** à la page 5 de la [configuration](configuration.md#reading-time)). La page de titre et le rapport disent alors depuis combien de temps vous lisez le livre, en combien de sessions, jusqu'où vous êtes allé et depuis quand ; le rapport liste les sessions. Le pied de page montre le temps de cette session.
+**Le temps passé à lire** est conservé pour les livres mémorisés avec `R`, si vous l'activez (**E** à la page 5 de la [configuration](configuration.md#temps-de-lecture)). La page de titre et le rapport disent alors depuis combien de temps vous lisez le livre, en combien de sessions, jusqu'où vous êtes allé et depuis quand ; le rapport liste les sessions. Le pied de page montre le temps de cette session.
 
 **Le rapport** (`I`) montre ce qu'est le fichier avant le texte : ce que le livre dit de lui-même (titre, auteurs, éditeur, langue, date, identifiant, sujets, série, le programme qui l'a créé), et ce qu'il contient en plus de son texte, car un livre venu de n'importe où est un fichier venu de n'importe où :
 
@@ -213,9 +213,9 @@ Un paquet Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) et un paquet Arch L
 
 `H` montre les octets, et revient.
 
-**Ce que lit V.** Le rapport apparaît aussitôt. Pour un `.deb` et un paquet Arch, les modes et les propriétaires des fichiers sont lus ensuite dans la partie données, en arrière-plan, jusqu'à 60 s et 2 Gio décompressés : l'en-tête dit qu'il lit, **Échap** l'arrête et le rapport dit où il s'est arrêté. Un RPM garde tout dans son en-tête, il n'y a donc rien à attendre. Autoview ne lit que le début du paquet, le dit et suggère **V**.
+**Ce que lit V.** Le rapport apparaît aussitôt. Pour un `.deb` et un paquet Arch, les modes et les propriétaires des fichiers sont lus ensuite dans la partie données, en arrière-plan, jusqu'à 60 s et 2 Gio décompressés : l'en-tête dit qu'il lit, **Esc** l'arrête et le rapport dit où il s'est arrêté. Un RPM garde tout dans son en-tête, il n'y a donc rien à attendre. Autoview ne lit que le début du paquet, le dit et suggère **V**.
 
-Dans le [Scan](views.md), la catégorie **Paquets** liste un paquet avec un script d'installation ou un avertissement grave. Chaque étape de la lecture s'arrête après 10 s : un paquet Arch compressé, décompressé puis listé, peut donc prendre le double ; **Échap** l'arrête. Un paquet dans une archive est lu en mémoire, avec les deux mêmes étapes. Un paquet dont la lecture s'arrête avant de montrer quoi que ce soit va dans **Non analysés**.
+Dans le [Scan](views.md), la catégorie **Paquets** liste un paquet avec un script d'installation ou un avertissement grave. Chaque étape de la lecture s'arrête après 10 s : un paquet Arch compressé, décompressé puis listé, peut donc prendre le double ; **Esc** l'arrête. Un paquet dans une archive est lu en mémoire, avec les deux mêmes étapes. Un paquet dont la lecture s'arrête avant de montrer quoi que ce soit va dans **Non analysés**.
 
 ## Journaux
 

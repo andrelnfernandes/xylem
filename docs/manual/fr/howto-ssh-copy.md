@@ -53,8 +53,10 @@ fonctionnent également du côté distant.
   Revenez avec Esc et appuyez sur → dessus. L'étape 3 s'en charge.
 - **Ctrl+C demande une destination sans rien suggérer.** L'écran n'est pas
   partagé. Saisissez un chemin local ou appuyez sur F8 d'abord.
-- **Edit et eXecute ne sont pas dans le menu.** Ils ne fonctionnent pas sur une
-  machine distante. Alt+X y ouvre un shell.
+- **Pour modifier un fichier ou lancer une commande là-bas,** utilisez `E`
+  ([Modifier un fichier de configuration sur un serveur](howto-ssh-edit.md)) ou
+  `X` ([exécuter une commande sur la machine distante](remote.md#exécuter-une-commande-sur-la-machine-distante)).
+  Alt+X y ouvre un shell.
 - **Il n'y a pas de corbeille.** La suppression sur machine distante est
   définitive, et la question le précise.
 

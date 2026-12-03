@@ -12,7 +12,19 @@ la lista:
   (conserva ese número de caracteres). `*.*` deja los nombres como están; `*.`
   quita la extensión.
 - **Buscar y reemplazar:** `s/foo/bar/` reemplaza cada `foo` por `bar`;
-  `s/foo/bar/i` ignora mayúsculas y minúsculas.
+  `s/foo/bar/i` ignora mayúsculas y minúsculas. Sin la marca `r` el texto es
+  literal: `s/./_/` reemplaza los puntos.
+- **Expresiones regulares:** la marca `r` hace de la primera parte una
+  expresión regular y reemplaza cada coincidencia: `s/(\d+)-(\w+)/$2-$1/r`
+  convierte `2026-report.txt` en `report-2026.txt`. En el reemplazo, `$1` o
+  `${1}` es un grupo, `$0` la coincidencia entera, `${name}` un grupo con
+  nombre (`(?<name>...)`) y `$$` un signo de dólar. `\U` y `\L` pasan lo que
+  sigue a mayúsculas o minúsculas hasta `\E`; `\u` y `\l` solo el siguiente
+  carácter: `s/^(\w+)/\U$1/r` da `PHOTO.jpg`. `ri` además ignora mayúsculas y
+  minúsculas. Las barras separan las partes, así que ninguna de ellas puede
+  contener una `/`. Una expresión no válida, o un grupo que no tiene, se
+  rechaza antes de renombrar nada, indicando la columna donde falla la
+  expresión.
 - **Contadores:** `%d`, `%02d`, `%03d`, `%04d`, `<#>`, `<01>`, `<001>`, `<0001>`
   numeran los archivos (1, 01, 001...): `photo_<001>.*` produce
   `photo_001.jpg`, `photo_002.jpg`...
@@ -20,8 +32,10 @@ la lista:
   parte del nombre o de la extensión: `*.<lower>`), o **F2** en el prompt para
   alternar minúsculas, MAYÚSCULAS y Tipo Título sobre el resultado.
 
-Si la máscara diera el mismo nombre a dos archivos, no se renombra nada. Cuando
-un nombre nuevo pertenece a un archivo que aún está pendiente de renombrarse,
+Si la máscara diera el mismo nombre a dos archivos (o a un archivo el nombre de
+otro archivo marcado que conserva el suyo), no se renombra nada, y el mensaje
+nombra ambos archivos. Un resultado vacío o que no sea un nombre válido también
+se rechaza. Cuando un nombre nuevo pertenece a un archivo que aún está pendiente de renombrarse,
 Xylem pregunta antes de sobrescribirlo, como en
 [Copiar y mover](copy-move.md).
 

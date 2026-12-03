@@ -46,7 +46,7 @@ abre o diretório atual. `xy ~/projetos` abre outro diretório, e
 comando](cli.md) traz as demais formas.
 
 Na primeira vez, o Xylem pergunta se pode procurar uma versão nova uma vez
-por dia: **Y** ou **N** (veja [Versões novas](configuration.md#new-versions)).
+por dia: **Y** ou **N** (veja [Versões novas](configuration.md#versões-novas)).
 
 ## Como mover na árvore
 

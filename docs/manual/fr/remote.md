@@ -43,7 +43,8 @@ L'arborescence, la fenêtre de fichiers, [Filespec](filespec.md), Branch,
 Showall, le marquage, [la visionneuse](viewer.md), [Ctrl+S et Ctrl+V](search.md),
 Autoview, Info (Alt+I), les modes d'affichage (le mode propriétaire affiche les
 identifiants numériques d'utilisateur et de groupe envoyés par SFTP),
-[Comparer](compare.md) et Ouvrir (`O` télécharge une copie et l'ouvre ici).
+[Comparer](compare.md) et Ouvrir (`O` télécharge une copie et l'ouvre ici ;
+les modifications de cette copie restent ici).
 
 **Copier** rapatrie les fichiers ici, avec leurs permissions et leurs dates (à la
 seconde près, telles que SFTP les conserve) ; avec l'écran partagé, la fenêtre
@@ -83,11 +84,284 @@ même depuis Windows ; **Nouvelle date** fixe la date, à la seconde. Aucun des
 deux ne passe par un lien symbolique. [Doublons](duplicates.md) y fonctionne
 aussi.
 
-Éditer et eXécuter ne sont pas encore là. F3 relit un
-répertoire ; il n'y a pas de rafraîchissement automatique.
+**Éditer** (`E`) fonctionne aussi : voir [Modifier un fichier sur la machine
+distante](#modifier-un-fichier-sur-la-machine-distante). **eXécuter** aussi :
+voir [Exécuter une commande sur la machine distante](#exécuter-une-commande-sur-la-machine-distante).
+F3 relit un répertoire ; il n'y a pas de rafraîchissement automatique.
 
 **F8** dans une fenêtre distante ouvre une fenêtre sur votre machine (dans le
 dossier où Xylem a démarré), afin d'avoir les deux côte à côte.
+
+## Modifier un fichier sur la machine distante
+
+`E` sur un fichier d'une fenêtre distante l'ouvre dans votre éditeur et, quand
+l'éditeur se ferme, le fichier sur le serveur est réécrit avec ce que vous avez
+enregistré. Le [pas à pas](howto-ssh-edit.md) le montre avec le fichier de
+configuration d'un serveur.
+
+### Ce qui se passe
+
+1. Xylem télécharge le fichier. Le pied de page affiche
+   `Downloading <name> from <dest>...` (`<dest>` est `user@host`, ou
+   `docker:container` pour un conteneur). **Esc** arrête le téléchargement et
+   rien ne reste : `Download of <name> cancelled`.
+2. Le fichier s'ouvre dans votre éditeur, à partir d'une copie sur cette
+   machine, comme le fait `E` ici : [le même éditeur, le même cadre et le même
+   thème](execute.md). Un fichier binaire demande un éditeur hexadécimal, comme
+   ici.
+3. Vous modifiez et enregistrez dans l'éditeur, puis vous le quittez. (Un
+   éditeur dans le cadre, `editor_in_frame`, fonctionne de la même façon. Si le
+   téléchargement d'un autre fichier se termine pendant qu'un éditeur est ouvert
+   dans le cadre, il attend que cet éditeur se ferme.)
+4. Xylem relit la copie. Si elle a changé, le pied de page affiche
+   `Sending <name> to <dest>...` et le fichier du serveur est réécrit.
+5. Xylem relit le fichier sur le serveur et vérifie qu'il contient exactement
+   les octets envoyés. Seulement alors le pied de page affiche
+   `Saved <name> on <dest>`, la copie est supprimée et la fenêtre montre la
+   nouvelle taille et la nouvelle date. Si la visionneuse (`V`) affichait ce
+   fichier, elle montre le nouveau texte.
+
+L'éditeur doit **attendre** que vous fermiez le fichier. Les éditeurs de
+terminal (`vim`, `nano`, `nvim`, `micro`) le font. Les éditeurs graphiques
+rendent la main aussitôt, sauf si on leur dit d'attendre : `code --wait`,
+`subl -w`, `gedit -s`. Réglez-le à la page 1 de **F12** (ou dans `$VISUAL`). Si
+l'éditeur n'attend pas, Xylem trouve la copie inchangée et affiche
+`No changes; nothing sent (if the editor did not wait, set it to wait, e.g. code --wait)`.
+Rien n'est perdu : la copie a été supprimée, appuyez donc de nouveau sur `E`,
+avec l'éditeur réglé pour attendre.
+
+### Le fichier lui-même est réécrit
+
+Xylem ouvre en écriture le fichier existant sur le serveur, le vide et écrit le
+nouveau contenu. Il n'écrit jamais un fichier temporaire pour le renommer
+ensuite à la place de l'original, comme le fait Copier. Le fichier garde donc ce
+qui fait de lui ce fichier : propriétaire, groupe, permissions, étiquette
+SELinux et ses liens physiques. C'est pourquoi `/etc/nginx/nginx.conf`, un
+fichier que seul root peut lire, reste lisible par les mêmes utilisateurs après
+une modification.
+
+Le prix : l'écriture n'est pas atomique. Pendant un instant, le fichier est vide
+ou à moitié écrit, et un programme qui le lit à ce moment-là le voit ainsi.
+C'est pourquoi l'envoi **ne peut pas être arrêté avec Esc** (l'arrêter
+laisserait le fichier coupé), et pourquoi quitter Xylem est refusé pendant
+l'envoi : `Sending <name> to <dest>; quit when it is saved`. Un fichier
+jusqu'à 1 Mio part en bien moins d'une seconde. Un envoi qui ne se termine pas
+(un serveur qui ne répond plus) ne doit pas garder Xylem ouvert : quitter une
+seconde fois pendant le même envoi demande donc
+`The send of <name> to <dest> has not finished; quitting now may leave it cut on the server. Quit anyway?`
+**Yes** quitte (Alt+Q vers son répertoire), et le fichier sur le serveur peut
+rester coupé ; **No** reste.
+
+### La limite de 1 Mio
+
+Le fichier sur le serveur et la copie modifiée sont tous deux limités à
+**1 Mio** (1 048 576 octets). C'est fait pour les fichiers de configuration, les
+scripts et les notes, et cela borne le temps pendant lequel un fichier est
+ouvert pour réécriture. La limite est fixe : il n'y a pas d'option.
+
+- Un fichier plus gros sur le serveur n'est pas téléchargé :
+  `Too large to edit on the remote machine (over 1 MiB): Copy it here, edit, Copy it back`.
+- Une copie qui a dépassé 1 Mio dans l'éditeur n'est pas envoyée :
+  `The copy is over 1 MiB; not sent. It stays at <copy>`.
+
+### Liens symboliques et autres fichiers
+
+Un lien symbolique est suivi : c'est le fichier vers lequel il pointe qui est
+modifié, et le pied de page dit lequel : `Editing <path> on <dest>`. Les autres
+noms du même fichier (un lien dans `sites-enabled` vers un fichier de
+`sites-available`) aboutissent au même endroit. Le lien lui-même n'est pas
+touché.
+
+Un lien qui ne pointe nulle part, un répertoire et tout fichier qui n'est pas un
+fichier ordinaire (un périphérique, un socket) sont refusés :
+`Cannot edit on <dest>: <reason>`, où la raison peut être
+`not a regular file`.
+
+### Quand rien n'est envoyé
+
+Xylem n'envoie rien, et dit pourquoi, quand :
+
+- **La copie est inchangée**, ou vous n'avez pas enregistré :
+  `No changes; nothing sent ...` comme ci-dessus.
+- **La copie a été supprimée** pendant la modification :
+  `The copy was deleted; nothing sent to <dest>`.
+- **La copie dépasse 1 Mio**, comme ci-dessus.
+- **L'éditeur s'est terminé avec une erreur**, comme le `:cq` de Vim, qui
+  signifie « ne pas enregistrer », dans le cadre ou non :
+  `The editor exited with <status>; nothing sent. Your copy stays at <copy>`.
+- **La copie est vide.** Un fichier vide peut être voulu, ou une erreur ; Xylem
+  demande donc : `The copy of <name> is empty. Empty it on <dest>?` Répondre
+  non (ou Esc) affiche `Nothing sent to <dest>. Your copy stays at <copy>`.
+
+### Il a changé sur le serveur pendant la modification
+
+Avant d'écrire, Xylem compare ce que le serveur a avec ce qu'il a téléchargé
+(par les octets, pas par la date, qu'un serveur peut ne pas mettre à jour). S'ils
+diffèrent, quelqu'un ou quelque chose a modifié le fichier entre-temps, et
+écrire ferait perdre cette modification. La question est
+`<name> changed on <dest> while you edited it. Overwrite it?`, avec deux
+choix :
+
+| Choix | Ce qu'il fait |
+|---|---|
+| Overwrite | écrit votre copie par-dessus ce que le serveur a maintenant |
+| Do not send | n'envoie rien : `Not sent. Your copy stays at <copy>` |
+
+Esc équivaut à Do not send. Il n'y a pas de diff. Si vous ne savez pas ce qui a
+changé, choisissez Do not send, regardez le fichier du serveur (ouvrez-le avec
+`V`), et décidez.
+
+### Quand l'envoi échoue : la copie conservée
+
+Si l'envoi n'aboutit pas, le pied de page affiche
+`Not saved on <dest>: <reason>. Your copy stays at <copy>`, et la copie est
+conservée, avec ce que vous avez modifié. La raison est ce qu'ont dit le serveur
+ou la connexion : `Permission denied`, `No such file`, une connexion coupée.
+Ce peut aussi être `the server has other bytes than those sent`, quand la
+relecture ne correspond pas ; le fichier sur le serveur est alors dans un état
+inconnu, regardez-le donc avant toute autre chose.
+
+Appuyez de nouveau sur `E` sur le même fichier. Xylem demande
+`<name> has a copy not sent to <dest>. Send it, or download again?` :
+
+| Choix | Ce qu'il fait |
+|---|---|
+| Send it | renvoie la copie, sans ouvrir l'éditeur |
+| Download again | supprime la copie et télécharge de nouveau le fichier |
+| Cancel (ou Esc) | laisse tout tel quel |
+
+Avec « Send it », la comparaison se fait avec le **premier** téléchargement, de
+sorte qu'une modification sur le serveur depuis ce moment est détectée : la
+question devient
+`<name> changed on <dest> since you opened it (a send that failed, or someone else). Overwrite it?`,
+avec les deux mêmes choix. Tant que la copie est ouverte dans l'éditeur, `E`
+affiche `<name> is open in the editor`. Pendant un autre téléchargement ou
+envoi, il affiche `Wait for the remote edit in progress`.
+
+Les copies conservées sont supprimées quand Xylem se termine ; quitter avertit
+donc d'abord :
+`1 edited copy was not sent to the remote machine and will be lost. Quit anyway?`
+(`<n> edited copies were ...` s'il y en a plusieurs). **No** reste ; copiez
+celle dont vous avez besoin depuis son chemin, ou envoyez-la avec `E`, puis
+quittez. La même question remplace `Quit?` (Alt+Q aussi). Un envoi en cours ne
+fait pas l'objet de la question : Xylem ne quittera pas avant qu'il se termine,
+sauf si vous quittez deux fois (voir « Le fichier lui-même est réécrit »
+ci-dessus).
+
+### Une connexion coupée
+
+Si la connexion a été coupée pendant que l'éditeur était ouvert (un portable mis
+en veille, un VPN qui s'est reconnecté), Xylem en ouvre une nouvelle vers la
+même adresse avant d'envoyer :
+`Connecting to <dest> to send <name>... (Esc cancels)`. Si ssh demande un mot de
+passe, la question s'affiche comme d'habitude. **Esc** annule la connexion : le
+pied de page affiche `Not saved on <dest>: cancelled. Your copy stays at <copy>`,
+et `E` sur le fichier propose de l'envoyer.
+
+### Permissions
+
+L'écriture est faite par l'utilisateur avec lequel vous vous êtes connecté,
+comme elle le serait avec `ssh`. Xylem n'utilise jamais `sudo` et ne le demande
+jamais. En **root**, tout fonctionne. Avec un autre utilisateur, un fichier que
+vous ne pouvez pas écrire est quand même téléchargé et modifié, et le refus
+apparaît à l'envoi, avec la copie conservée :
+`Not saved on <dest>: Permission denied. Your copy stays at <copy>`. Pour
+modifier des fichiers système, connectez-vous avec un utilisateur qui peut les
+écrire (`root@host:/etc`).
+
+### La copie et les secrets
+
+La copie se trouve dans un dossier privé de cette exécution de Xylem
+(`edit-<n>` dans son répertoire d'exécution, mode `0700`), et le fichier de la
+copie a le mode `0600` : les autres utilisateurs de cette machine ne peuvent pas
+la lire, même quand le fichier sur le serveur est un `.env` ou une clé. Elle est
+supprimée dès que l'envoi est vérifié, ou quand il n'y a rien à envoyer, et toute
+copie conservée est supprimée quand Xylem se termine. Le nom de la copie est le
+vrai nom du fichier, afin que l'éditeur choisisse la bonne syntaxe ; le serveur
+ne décide jamais où va la copie sur cette machine.
+
+### Ouvrir (`O`) n'est pas Éditer
+
+`O` sur une machine distante ouvre une **copie** dans le programme que votre
+système utilise pour ce type de fichier. Rien ne repart, quelle que soit la façon
+dont vous enregistrez : le message le dit,
+`Opened a copy; changes stay here (use E to edit on <dest>)`
+(`Opened <n> copies; ...` pour plusieurs fichiers). Utilisez `E` pour modifier
+le fichier sur le serveur.
+
+### Conteneurs
+
+`E` dans une fenêtre `docker://` fonctionne de la même façon, par le
+`sftp-server` du conteneur. Un fichier qui se trouve dans un dossier monté de
+cette machine (`-v`) est réécrit là, et c'est un fichier de cette machine.
+
+### Les messages
+
+| Message | Ce qu'il dit |
+|---|---|
+| `Downloading <name> from <dest>...` | le fichier est en cours de téléchargement ; Esc l'arrête |
+| `Download of <name> cancelled` | vous avez appuyé sur Esc ; rien n'a été gardé |
+| `Wait for the remote edit in progress` | un seul téléchargement ou envoi à la fois |
+| `<name> is open in the editor` | `E` de nouveau sur un fichier en cours de modification |
+| `Editing <path> on <dest>` | le fichier était un lien : voici le vrai chemin |
+| `Cannot edit on <dest>: <reason>` | le fichier n'a pas pu être téléchargé ou la copie créée |
+| `Too large to edit on the remote machine (over 1 MiB): ...` | le fichier sur le serveur dépasse 1 Mio |
+| `No changes; nothing sent (...)` | la copie est telle que téléchargée |
+| `The copy was deleted; nothing sent to <dest>` | la copie a disparu |
+| `The copy is over 1 MiB; not sent. It stays at <copy>` | la modification a trop grossi |
+| `The editor exited with <status>; nothing sent. Your copy stays at <copy>` | l'éditeur a quitté avec une erreur |
+| `The copy of <name> is empty. Empty it on <dest>?` | une copie vide fait l'objet d'une question |
+| `Nothing sent to <dest>. Your copy stays at <copy>` | vous avez refusé de le vider |
+| `Connecting to <dest> to send <name>... (Esc cancels)` | la connexion a été coupée et se refait |
+| `Sending <name> to <dest>...` | le fichier est en cours de réécriture ; pas d'Esc |
+| `Sending <name> to <dest>; quit when it is saved` | Xylem ne quitte pas pendant un envoi |
+| `The send of <name> to <dest> has not finished; quitting now may leave it cut on the server. Quit anyway?` | vous quittez de nouveau pendant le même envoi |
+| `Saved <name> on <dest>` | réécrit et relu : c'est ce que vous avez enregistré |
+| `Not saved on <dest>: <reason>. Your copy stays at <copy>` | l'envoi a échoué ; la copie est conservée |
+| `<name> changed on <dest> while you edited it. Overwrite it?` | le fichier du serveur n'est plus celui téléchargé |
+| `<name> changed on <dest> since you opened it (...). Overwrite it?` | la même chose, lors d'un renvoi |
+| `Not sent. Your copy stays at <copy>` | vous avez choisi Do not send |
+| `<name> has a copy not sent to <dest>. Send it, or download again?` | `E` sur un fichier avec une copie conservée |
+| `Opened a copy; changes stay here (use E to edit on <dest>)` | `O` sur une machine distante |
+
+## Exécuter une commande sur la machine distante
+
+**X** dans une fenêtre distante demande une ligne, comme ici, et l'exécute **sur
+la machine distante**, dans le dossier de la fenêtre, avec l'utilisateur avec
+lequel vous vous êtes connecté (root, si vous vous êtes connecté en root). Par
+exemple :
+
+```
+nginx -t && systemctl reload nginx
+sshd -t
+systemctl restart %f        (avec le curseur sur un fichier .service)
+chmod 640 %t
+```
+
+`%f`, `%t` et `%d` deviennent les chemins de la machine distante, chacun entre
+apostrophes, et `%%` un `%`. La ligne s'exécute avec `sh`, pas avec le shell de
+connexion. Un nom contenant un octet NUL fait refuser la commande : « A name
+with a NUL byte cannot go into a command ». Si le dossier de la fenêtre a
+disparu, rien ne s'exécute et le code de sortie est 1.
+
+À la fin, Xylem affiche « Press Enter to return to Xylem », comme avec un `X`
+local. Une ligne commençant par `@` reste hors de l'historique, et l'historique
+fonctionne comme avant. Le code de sortie 255 par ssh affiche « Command finished
+with exit status: 255 (also ssh's own code: the connection may have failed) ».
+Ensuite, les fenêtres sur cette machine relisent leurs dossiers.
+
+Une ligne très longue (par exemple `%t` avec plusieurs centaines de fichiers
+marqués) peut être refusée par le système avec « Argument list too long » ;
+marquez moins de fichiers, ou utilisez un motif sur le serveur.
+
+Sous Linux et macOS, la commande réutilise la connexion déjà ouverte, de sorte
+que le mot de passe n'est pas redemandé ; sous Windows, ssh le demande dans le
+terminal. Dans une fenêtre `docker://`, la ligne s'exécute dans le conteneur,
+avec l'utilisateur d'`exec` (celui de l'adresse, s'il y en a un).
+
+Un serveur Windows est refusé : « eXecute needs a Unix shell on the remote
+machine ». Batch, Alt+O et les archives ne sont pas encore disponibles : « Not
+yet on a remote machine: archives and Batch come later ».
 
 ## Le terminal sur la machine distante
 

@@ -52,7 +52,9 @@ lado remoto.
   con Esc y pulsa → sobre él. El paso 3 realiza esto.
 - **Ctrl+C solicita un destino sin sugerir nada.** La pantalla no está dividida.
   Escribe una ruta local o pulsa F8 primero.
-- **Edit y eXecute no figuran en el menú.** No funcionan en una máquina remota.
+- **Para cambiar un archivo o ejecutar un comando allí,** usa `E`
+  ([Editar un archivo de configuración en un servidor](howto-ssh-edit.md)) o `X`
+  ([ejecutar un comando en la máquina remota](remote.md#ejecutar-un-comando-en-la-máquina-remota)).
   Alt+X abre una shell allí.
 - **No hay papelera.** Delete en una máquina remota es definitivo y la pregunta
   lo advierte.

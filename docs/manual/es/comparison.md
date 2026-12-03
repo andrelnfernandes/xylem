@@ -16,7 +16,7 @@ forma de trabajar en Linux, donde ZTreeWin no funcionaba. Desde la
 [beta 2.9.12](https://www.ztree.com/html/beta.htm), de noviembre de 2026, funciona, como ZTreeLin (y en macOS,
 como ZTreeMac). Xylem sigue como otra versión de la misma forma de trabajar:
 de código abierto, hecho primero para Linux, con lo que está en
-[Donde Xylem va más allá](#where-xylem-goes-further), más abajo. Xylem
+[Donde Xylem va más allá](#donde-xylem-va-más-allá), más abajo. Xylem
 también compila para Windows, porque Rust lo hace fácil, pero esa no es una
 meta mía: en Windows, ZTreeWin vale con creces su licencia:
 [ztree.com](https://www.ztree.com/), y el [foro](https://groups.io/g/ZTreeWin)
@@ -110,8 +110,7 @@ diferentes", al final.
   y `>`). La búsqueda directa con prompt (`|`) existe, con coincidencia
   aproximada y también en la ventana de archivos: [Búsqueda aproximada](fuzzy.md).
 - **Archivos:** Abrir en una nueva ventana de terminal (Alt+O), Batch del
-  archivo actual (Alt+B), JFC (J, comparar el contenido de dos archivos),
-  sHortcut (H), Imprimir (P), propietario/grupo (chown), Megaview (Ctrl+F7 en la
+  archivo actual (Alt+B), sHortcut (H), Imprimir (P), propietario/grupo (chown), Megaview (Ctrl+F7 en la
   ventana de archivos), combinar archivos marcados entre ventanas (Ctrl+F6),
   desmarcado parcial (Ctrl+F8), Tags-Only fuera de Showall (Ctrl+Enter y
   Ctrl+F4, Ctrl+B en el árbol).
@@ -128,7 +127,7 @@ deja a otros programas", más abajo.
 | Función | En ZTreeWin | En Xylem |
 |---|---|---|
 | Filespec | nombre con reglas propias de nombre y extensión, fecha, tamaño, atributo, filtro invertido (Ctrl+I), etiquetas | glob para nombres, fecha y tamaño como en ZTreeWin (con K/M/G); sin atributos, inversión ni etiquetas |
-| Visor | modos Alpha, Dump, Hex, Junk y Wrap; juegos de caracteres; edición hexadecimal; marcadores; desplazamiento automático | texto, hexadecimal, tablas con filtro SQL y Markdown renderizado, con la búsqueda de ZTreeWin (F, B, /, \\, Space, + y -), ajuste de línea (W), números de línea (#), ir a línea (g / :), filtro de líneas con regex (&); un archivo en disco de cualquier tamaño, leído a medida que avanza la pantalla; sin edición hexadecimal, por decisión propia (consulta "Lo que Xylem deja a otros programas") |
+| Visor | modos Alpha, Dump, Hex, Junk y Wrap; juegos de caracteres; edición hexadecimal; marcadores; desplazamiento automático | texto, hexadecimal, volcado (D: 64 bytes por línea en una página de códigos de un byte), tablas con filtro SQL y Markdown renderizado, con la búsqueda de ZTreeWin (F, B, /, \\, Space, + y -), ajuste de línea (W), números de línea (#), ir a línea (g / :), filtro de líneas con regex (&); un archivo en disco de cualquier tamaño, leído a medida que avanza la pantalla; sin edición hexadecimal, por decisión propia (consulta "Lo que Xylem deja a otros programas") |
 | Ctrl+S | texto, hexadecimal o Unicode; en archivos ZIP busca solo en el índice | texto o hexadecimal |
 | Atributos | atributos de Windows (R, A, S, H) | permisos Unix en octal (`644`); sin propietario/grupo. En Windows, R, H, S y A, como en ZTreeWin |
 | Ordenar | Name, Ext, Date, Time, Length, Alpha, nuMber, Size, Value, Unsorted; Charset; igual/diferente en pantalla dividida | Name, Ext, Date, Size, ascendente/descendente, Path primero; cada ventana tiene su propio orden |
@@ -153,11 +152,16 @@ Cosas para las que el manual de ZTreeWin v2.2 no tiene equivalente:
   el árbol; un `cd` en la shell lleva el árbol consigo, y la shell sigue al
   árbol cuando vuelves a ella. Alt+O escribe los archivos marcados en la línea
   de comandos. Consulta [la terminal integrada](terminal.md).
-- **Máquinas remotas por SSH** (`xy usuario@host:`): el árbol, Branch, el visor
-  y Copiar funcionan en otra máquina, que también tiene su propia terminal.
+- **Máquinas remotas por SSH** (`xy usuario@host:`): el árbol, Branch, el visor,
+  Copiar, Edit y eXecute funcionan en otra máquina, que también tiene su propia terminal.
   Consulta [máquinas remotas](remote.md).
 - **Almacenamiento en la nube:** Google Drive, S3 y los demás servicios que admite rclone, montados y mostrados como un árbol. Consulta [almacenamiento en la nube](cloud.md).
 - **SQL sobre la lista de archivos** (`W`): `ext = 'jpg' AND size > 10000000` deja los archivos que cumplen la condición, y `contains()` y `words()` miran dentro de ellos; la caja de búsqueda (`P`) encuentra archivos por las palabras que contienen. Consulta [encontrar archivos](sql.md).
+- **JFC** (J): dos archivos lado a lado, el más antiguo a la izquierda, con las
+  líneas que cambiaron y las palabras cambiadas resaltadas, `}` y `{` para ir de
+  una diferencia a la siguiente, y búsqueda, con límites de tiempo, líneas y
+  memoria. Sin fusión, sin carpetas, sin comparación a tres. Consulta
+  [JFC](jfc.md).
 - **Git** (opcional): letras de estado en la lista de archivos, un menú de Git
   (Ctrl+G) y diffs en el visor. Consulta [Git](git.md).
 - **Uso del disco** (Alt+U): las carpetas y archivos de una rama juntos, los
@@ -221,9 +225,6 @@ dedicado las hace mejor, y Xylem lo integra.
 - **Git:** el propio programa `git`.
 - **Abrir archivos** (O): el programa del escritorio para cada tipo
   (`xdg-open`).
-- **Comparar el contenido de dos archivos** (JFC en ZTreeWin): mientras no esté
-  integrado, marca los dos archivos y ejecuta `diff %t` con eJecutar (X), o usa
-  la terminal.
 - **Imprimir** (P en ZTreeWin): `lp %t` con eJecutar.
 - **Otros formatos de archivo comprimido** (el ZAAP de ZTreeWin): tu compresor,
   con eJecutar o en la terminal.

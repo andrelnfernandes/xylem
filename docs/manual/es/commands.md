@@ -23,6 +23,7 @@ En el orden de los menús. "Árbol" y "Archivos" indican dónde funciona la tecl
 | `E` | Edit | | sí | Abre el archivo en tu editor. [Editar](execute.md) |
 | `F` | Filespec | sí | sí | Define qué archivos muestra la ventana, por nombre, fecha y tamaño. [Filespec](filespec.md) |
 | `I` | Invert | sí | sí | Marca los archivos no marcados y desmarca los marcados: del directorio en el árbol, de la lista en la ventana de archivos. |
+| `J` | Jfc | | sí | Compara dos archivos lado a lado: los dos marcados, el archivo con el del mismo nombre en la otra ventana, o con el que escribas. [JFC](jfc.md) |
 | `L` | Log | sí | | Abre otro directorio, o una máquina remota, como árbol de esta ventana. [Treespec y Log](treespec.md) |
 | `M` | Makedir | sí | | Crea un subdirectorio en el directorio bajo el cursor. |
 | `M` | Move | | sí | Mueve el archivo. [Copiar y mover](copy-move.md) |
@@ -63,7 +64,7 @@ allí no aparecen listados.
 | Contexto | No listados |
 |---|---|
 | Archivo comprimido | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrae archivos. |
-| Máquina remota | Edit, Oops, eXecute. No hay papelera en máquinas remotas. |
+| Máquina remota | Oops. Edit funciona: descarga, edita y reescribe el archivo ([máquinas remotas](remote.md#editar-un-archivo-en-la-máquina-remota)); eXecute ejecuta la línea en el servidor ([máquinas remotas](remote.md#ejecutar-un-comando-en-la-máquina-remota)). No hay papelera en máquinas remotas. |
 
 Consulta [archivos comprimidos](archives.md) y [máquinas remotas](remote.md).
 

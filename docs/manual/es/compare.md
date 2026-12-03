@@ -20,5 +20,8 @@ guardan la hora en pasos de 2 segundos); `compare_ignore_1h` también ignora
 diferencias de exactamente una hora (horario de verano). Ambos ajustes están en
 la página 4 de la [configuración](configuration.md).
 
+Para comparar el contenido de dos archivos, no de carpetas, consulta
+[JFC](jfc.md) (`J`).
+
 Para sincronizar: `C` `B` `A` y luego Alt+C ([copiar con rutas](copy-move.md)),
 que ya sugiere la otra ventana como destino.

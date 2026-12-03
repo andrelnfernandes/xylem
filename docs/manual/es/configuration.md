@@ -9,9 +9,9 @@ ventana y nunca llega a Xylem) abre cinco páginas:
 |---|---|
 | 1. Programas y formatos | editor, abrir el editor dentro del marco de Xylem, tema de Xylem en el editor, editar archivos binarios con E, editor binario, idioma de la ayuda, programa para abrir, formato de fecha, formato numérico, comandos de Git, carpetas Git de confianza |
 | 2. Visualización y orden | archivos ocultos, orden y dirección iniciales, qué hace Enter en la ventana de archivos, modo de visualización inicial, colores de sintaxis, ajuste de línea, números de línea, archivos comprimidos, la codificación de textos antiguos, el límite de tamaño de lo que lee el visor, iconos y glifos (Nerd Fonts), nombres de archivo coloreados por tipo, bordes de las ventanas, colores de la terminal integrada, segundos en el reloj, [el ratón](mouse.md) |
-| 3. Confirmaciones e historial | confirmar al salir, eliminar a la papelera, confirmación de Prune, no guardar entradas con `@`, historial propio de la terminal integrada, [Alt+T en la búsqueda aproximada marca todas las coincidencias](#tagging-every-match-of-the-fuzzy-find), [buscar una versión nueva](#new-versions) |
+| 3. Confirmaciones e historial | confirmar al salir, eliminar a la papelera, confirmación de Prune, no guardar entradas con `@`, historial propio de la terminal integrada, [Alt+T en la búsqueda aproximada marca todas las coincidencias](#marcar-todas-las-coincidencias-de-la-búsqueda-aproximada), [buscar una versión nueva](#versiones-nuevas) |
 | 4. Copiar, comparar y actualizar | ignorar 2 s, ignorar 1 h, actualización automática, dónde empiezan las rutas de Alt+C/Alt+M, archivos y carpetas que quedan fuera del índice |
-| 5. Lectura (libros electrónicos) | el ancho de la columna de texto, párrafos como en un libro o en bloques, texto justificado, la velocidad de lectura para el tiempo restante, [el tiempo dedicado a leer](#reading-time), los minutos sin pulsar una tecla antes de que su reloj se detenga, los títulos guardados para una lista de los libros |
+| 5. Lectura (libros electrónicos) | el ancho de la columna de texto, párrafos como en un libro o en bloques, texto justificado, la velocidad de lectura para el tiempo restante, [el tiempo dedicado a leer](#tiempo-de-lectura), los minutos sin pulsar una tecla antes de que su reloj se detenga, los títulos guardados para una lista de los libros |
 
 El límite de tamaño del visor (**L** en la página 2) cuesta memoria y tiempo: con `1024` MiB, abrir un archivo de texto normal de ese tamaño ocupa unos 2,5 GiB de RAM y tarda unos 5 s, y los archivos de líneas muy cortas cuestan más por byte (consulta [el visor](viewer.md)).
 
@@ -83,7 +83,7 @@ pregunta, ni comprobación, ni opción.
 
 ### Tiempo de lectura
 
-El visor lee [libros electrónicos](viewer.md#ebooks) EPUB y FB2. La página 5
+El visor lee [libros electrónicos](viewer.md#libros-electrónicos) EPUB y FB2. La página 5
 define cómo se dispone el texto, y si Xylem guarda el tiempo que pasas leyendo.
 
 **Guardar el tiempo dedicado a leer** (**E**, `reading_stats = true` en el
@@ -134,7 +134,7 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   pantalla). F4 los muestra todos con vista previa.
 - `[options]`: las opciones de la pantalla de configuración, y algunas que
   solo están en el archivo: `scan_max_files` (10000), el máximo de archivos
-  cuyo contenido lee el [Escaneo](views.md#scan).
+  cuyo contenido lee el [Escaneo](views.md#escaneo).
 - `[colors]`: colores individuales sobre el tema, como nombres (`"yellow"`),
   `"#rrggbb"` o índices de 0 a 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: reasignan teclas en ambas

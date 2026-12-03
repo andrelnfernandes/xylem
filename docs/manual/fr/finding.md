@@ -12,7 +12,7 @@ liste, et regarder dans les fichiers.
 | Le nom suivant qui commence par une lettre | Shift+lettre | le curseur y va ([La fenêtre d'arborescence](tree.md)) |
 | Les fichiers de ce nom, cette date ou cette taille | `F` | la liste ne montre qu'eux, jusqu'à ce que ce soit changé ([Filespec](filespec.md)) |
 | Les fichiers qui remplissent une condition | `W` | la liste ne montre qu'eux, jusqu'à ce que ce soit changé ([SQL](sql.md)) |
-| Les fichiers qui contiennent ces mots | `P` | une liste de résultats, le meilleur en premier ([La boîte de recherche](sql.md#the-search-box-p)) |
+| Les fichiers qui contiennent ces mots | `P` | une liste de résultats, le meilleur en premier ([La boîte de recherche](sql.md#la-boîte-de-recherche-p)) |
 | Les fichiers marqués qui contiennent ce texte | Ctrl+S | les autres sont démarqués ([Rechercher dans les fichiers marqués](search.md)) |
 
 ## Aller à un endroit

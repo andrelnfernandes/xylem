@@ -14,6 +14,11 @@ et d'interface assorties au thème actif lorsque l'éditeur est `vi`, `vim` ou
 l'éditeur, ou `editor_theme = false` pour conserver le jeu de couleurs propre à
 l'éditeur.
 
+**Sur une machine distante**, `E` sur un fichier d'une fenêtre distante (SSH ou
+`docker://`) télécharge une copie, ouvre l'éditeur dessus et, quand l'éditeur
+se ferme, réécrit le fichier sur le serveur. L'éditeur doit attendre que vous
+fermiez le fichier (`code --wait`). Fichiers jusqu'à 1 Mio. Tout est décrit dans [Machines distantes](remote.md#modifier-un-fichier-sur-la-machine-distante).
+
 ### Fichiers binaires et éditeurs par type de fichier
 
 Un éditeur de texte ne ferait qu'endommager une image ou un programme ; c'est
@@ -87,6 +92,9 @@ Tous sont automatiquement protégés par des guillemets : `tar czf backup.tgz %t
 À la fin, Xylem attend que vous appuyiez sur Enter pour vous laisser lire la
 sortie, puis relit les répertoires ouverts. Une commande commençant par `@`
 n'est pas enregistrée dans l'historique (avec `history_skip_at`).
+
+Dans une fenêtre distante, la ligne s'exécute sur la machine distante, dans le
+dossier de la fenêtre : voir [Exécuter une commande sur la machine distante](remote.md#exécuter-une-commande-sur-la-machine-distante).
 
 Pour les sessions longues, le [terminal intégré](terminal.md) (Alt+X) est
 souvent plus pratique.
