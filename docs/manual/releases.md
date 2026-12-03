@@ -5,15 +5,22 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
-## 0.11.0 (in development)
+## 0.10.0
 
 **New.**
 
+- `E` edits a file on a remote machine (SSH or `docker://`): Xylem downloads a
+  copy, opens your editor, and when it closes rewrites the file on the server
+  itself (owner, mode, SELinux label and hard links kept), then reads it back to
+  check. Files up to 1 MiB. If the file changed on the server meanwhile, it asks
+  before overwriting; if the send fails, the copy is kept and `E` offers to send
+  it again. `O` on a remote machine now says it opened a copy and that changes
+  stay here. [Remote machines](remote.md#editing-a-file-on-the-remote-machine),
+  [how to](howto-ssh-edit.md)
 - `X` in a remote window (ssh or `docker://`) runs the line on that machine,
   in the window's folder, with `%f`, `%t` and `%d` as the machine's paths.
   When it ends, the windows on that machine read their folders again.
   [Remote machines](remote.md#running-a-command-on-the-remote-machine)
-
 - `J` compares the contents of two files side by side, with what changed
   highlighted inside each line: the two tagged files, the file and the one of
   the same name in the other window, or the one you type (F2 opens a picker).
@@ -26,28 +33,10 @@ of each version are on
   and owner, and what was and was not read. Nothing is installed, extracted or
   run. The Scan (Alt+V) has a new category, Packages, for those with install
   scripts or strong warnings. [The viewer](viewer.md#linux-packages)
-- `E` edits a file on a remote machine (SSH or `docker://`): Xylem downloads a
-  copy, opens your editor, and when it closes rewrites the file on the server
-  itself (owner, mode, SELinux label and hard links kept), then reads it back to
-  check. Files up to 1 MiB. If the file changed on the server meanwhile, it asks
-  before overwriting; if the send fails, the copy is kept and `E` offers to send
-  it again. `O` on a remote machine now says it opened a copy and that changes
-  stay here. [Remote machines](remote.md#editing-a-file-on-the-remote-machine),
-  [how to](howto-ssh-edit.md)
 - `D` in the viewer shows the file as a dump: 64 bytes a row, each one a
   character, after its offset. `O` picks the codepage (CP437, CP850, 1252,
   1251, KOI8-R), search and `g` go by byte, and `H` and `D` keep the place
   when switching with hex. Thanks to zoomosis. [The viewer](viewer.md)
-
-**Changed.**
-
-- The Git diff in the viewer moved from `D` to Ctrl+D, since `D` is now the
-  dump. [Git](git.md)
-
-## 0.10.0 (in development)
-
-**New.**
-
 - Xylem says when it runs as root (`ROOT`; `ADMIN` on Windows, as
   Administrator) or inside an SSH session (`SSH machine`): badges at the left
   end of the header, red window borders as root, and the root badge on the
@@ -65,6 +54,8 @@ of each version are on
 
 **Changed.**
 
+- The Git diff in the viewer moved from `D` to Ctrl+D, since `D` is now the
+  dump. [Git](git.md)
 - F4 shows the Ctrl and Alt menus, as in ZTreeWin, and the footer says so; F9
   still does the same, until it gets a command of its own. Thanks to zoomosis,
   who pointed it out. [The menus](menus.md)

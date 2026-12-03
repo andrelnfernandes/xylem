@@ -78,17 +78,19 @@ Em mais detalhe:
   em grupo.
 - **Operações com arquivos:** copiar e mover (com ou sem os caminhos, com
   progresso e detalhes dos conflitos), apagar para a lixeira com Oops para
-  restaurar, Prune, renomear com máscaras, permissões e datas, Compare entre
-  duas janelas.
-- **Achar coisas:** Filespec por nome, data e tamanho, Treespec para digitar um
-  caminho, a busca aproximada (`|`) por pedaços do nome de uma pasta ou
+  restaurar, Prune, renomear com máscaras ou expressões regulares, permissões e
+  datas, Compare entre duas janelas, e `J` para comparar dois arquivos lado a
+  lado.
+- **Achar coisas:** Filespec por nome (globs ou expressões regulares), data e
+  tamanho, Treespec para digitar um caminho, a busca aproximada (`|`) por pedaços do nome de uma pasta ou
   arquivo, uma condição SQL (`W`) sobre a lista, por nome, data, tamanho ou
-  conteúdo, bookmarks, e Ctrl+S para buscar texto nos arquivos marcados.
+  conteúdo, bookmarks, e Ctrl+S para buscar texto nos arquivos marcados, em
+  UTF-8, UTF-16 e Windows-1252 ao mesmo tempo, com `AND`, `OR` e `NOT`.
 - **Visões da lista (Alt+V):** a Varredura aponta o que numa pasta merece um
   olhar (caracteres escondidos nos nomes, arquivos setuid, executáveis sem
   proteções, documentos do Office com macros), a Linha do tempo mostra os
   arquivos por data, e a Tabela abre a lista no visualizador de tabelas.
-- **Olhar dentro:** um visualizador de texto e hex com busca, filtro de linhas
+- **Olhar dentro:** um visualizador de texto, hex e dump com busca, filtro de linhas
   com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB e
   FB2 para ler como livro, Norton Guides, pacotes Linux (`.deb`, `.rpm`,
   Arch), um modo tabela com filtro SQL
@@ -104,7 +106,9 @@ Em mais detalhe:
   árvore.
 - **E mais:** um terminal embutido cuja árvore acompanha o shell,
   máquinas remotas via SSH e containers via `docker exec` (copiar, mover,
-  renomear, apagar, permissões e datas lá, com o terminal de lá), Google Drive,
+  renomear, apagar, permissões e datas lá, Edit que reescreve o próprio
+  arquivo, eXecute que roda uma linha lá, e o terminal de lá), selos que avisam
+  quando o Xylem roda como root ou dentro de uma sessão SSH, Google Drive,
   S3 e outros armazenamentos na nuvem via rclone, compartilhamentos de rede lidos
   em segundo plano, favoritos com nome, um menu Git
   opcional, a área de transferência, uma tela de configuração e temas.
@@ -191,8 +195,8 @@ ARM64 (estático, roda em qualquer distribuição) ou Windows x86_64. Extraia e
 coloque o `xy` (`xy.exe`) numa pasta do `PATH`, por exemplo:
 
 ```bash
-tar xzf xy-v0.9.0-x86_64-unknown-linux-musl.tar.gz
-install -m 755 xy-v0.9.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
+tar xzf xy-v0.10.0-x86_64-unknown-linux-musl.tar.gz
+install -m 755 xy-v0.10.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
 ```
 
 Cada arquivo tem um `.sha256` ao lado, para conferir com `sha256sum -c`.
@@ -335,7 +339,8 @@ Encontrou um problema? Relate-o de forma privada [pelos avisos de segurança do 
   configuração, temas, teclas configuráveis, a ajuda e o histórico
   persistente.
 - Além dele: o terminal integrado, máquinas remotas via SSH e containers
-  (navegar, escrever lá, o terminal deles), armazenamento em nuvem via rclone,
+  (navegar, escrever lá, editar arquivos no lugar, rodar comandos, o terminal
+  deles), armazenamento em nuvem via rclone,
   com um Drive grande abrindo na hora, Git, a visão Usage e suas ações,
   favoritos com nome, Oops, arquivos binários num editor hexadecimal à sua
   escolha, ícones Nerd Fonts, a ajuda em seis línguas e uma versão
@@ -352,13 +357,11 @@ Encontrou um problema? Relate-o de forma privada [pelos avisos de segurança do 
   que o rclone fornece.
 - Busca: a condição SQL (`W`) com um índice do conteúdo, a caixa de busca (P) e
   a busca aproximada (`|`); as visões da lista (Alt+V).
+- Comparar dois arquivos lado a lado (`J`), e pacotes Linux no visualizador.
 
 ### Próximos passos
 
-- **Máquinas remotas (SSH):** Edit e Abrir (por uma cópia temporária que volta
-  ao salvar), eXecute e Git via ssh, e atualização periódica.
-- **Arquivos:** comparar o conteúdo de dois arquivos (JFC), e salvar o log para
-  abrir a árvore de um disco na hora da próxima vez.
+- **Máquinas remotas (SSH):** Git via ssh, e atualização periódica.
 - **Endurecimento:** as sobras da revisão de segurança, listadas no
   [BACKLOG.md](BACKLOG.md) (em inglês).
 

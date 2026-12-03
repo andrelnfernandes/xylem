@@ -51,9 +51,10 @@ remote side.
   with Esc and press → on it. Step 3 does this.
 - **Ctrl+C asks for a destination with nothing suggested.** The screen is
   not split. Type a local path, or press F8 first.
-- **eXecute is not in the menu.** It does not work on a remote machine.
-  Alt+X opens a shell there. Edit does: see
-  [Edit a config file on a server](howto-ssh-edit.md).
+- **To change a file or run a command there,** use `E`
+  ([Edit a config file on a server](howto-ssh-edit.md)) or `X`
+  ([running a command on the remote machine](remote.md#running-a-command-on-the-remote-machine)).
+  Alt+X opens a shell there.
 - **There is no trash.** Delete on a remote machine is permanent, and the
   question says so.
 

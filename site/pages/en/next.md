@@ -6,12 +6,7 @@
 <div class="feature">
 <p class="badge">Planned</p>
 <h3>The rest of remote machines</h3>
-<p>Edit and open their files through a temporary copy that goes back when saved, run commands and Git over ssh, and refresh on its own.</p>
-</div>
-<div class="feature">
-<p class="badge">Planned</p>
-<h3>More from ZTreeWin</h3>
-<p>Comparing the contents of two files (JFC), and saving the log to open a disk's tree at once next time.</p>
+<p>Git over ssh, and refreshing on its own.</p>
 </div>
 <div class="feature">
 <p class="badge">Ongoing</p>

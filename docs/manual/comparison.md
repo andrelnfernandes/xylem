@@ -125,7 +125,7 @@ other programs", below.
 | Feature | In ZTreeWin | In Xylem |
 |---|---|---|
 | Filespec | name with its own name and extension rules, date, size, attribute, inverted filespec (Ctrl+I), labels | glob for names, date and size as in ZTreeWin (with K/M/G); no attributes, inversion or labels |
-| Viewer | Alpha, Dump, Hex, Junk and Wrap modes; character sets; hex editing; bookmarks; auto-scroll | text, hex, tables with a SQL filter and rendered Markdown, with ZTreeWin's search (F, B, /, \\, Space, + and -), soft wrap (W), line numbers (#), goto line (g / :), line filter with regex (&); a file on disk of any size, read as the screen moves; no hex editing, by choice (see "What Xylem leaves to other programs") |
+| Viewer | Alpha, Dump, Hex, Junk and Wrap modes; character sets; hex editing; bookmarks; auto-scroll | text, hex, dump (D: 64 bytes a row in a one-byte codepage), tables with a SQL filter and rendered Markdown, with ZTreeWin's search (F, B, /, \\, Space, + and -), soft wrap (W), line numbers (#), goto line (g / :), line filter with regex (&); a file on disk of any size, read as the screen moves; no hex editing, by choice (see "What Xylem leaves to other programs") |
 | Ctrl+S | text, hex or Unicode; searches only the ZIP index | text or hex |
 | Attributes | Windows attributes (R, A, S, H) | Unix permissions in octal (`644`); no owner/group. On Windows, R, H, S and A, as in ZTreeWin |
 | Sort | Name, Ext, Date, Time, Length, Alpha, nuMber, Size, Value, Unsorted; Charset; same/diff in split screen | Name, Ext, Date, Size, ascending/descending, Path first; each window has its own order |
@@ -150,8 +150,8 @@ Things the ZTreeWin v2.2 manual has no counterpart for:
   tree; a `cd` in the shell takes the tree along, and the shell follows the
   tree when you come back to it. Alt+O types the tagged files at the prompt.
   See [the built-in terminal](terminal.md).
-- **Remote machines over SSH** (`xy user@host:`): the tree, Branch, the viewer
-  and Copy work on another machine, which has its own terminal too. See
+- **Remote machines over SSH** (`xy user@host:`): the tree, Branch, the viewer,
+  Copy, Edit and eXecute work on another machine, which has its own terminal too. See
   [remote machines](remote.md).
 - **Cloud storage:** Google Drive, S3 and the other services rclone supports, mounted and shown as a tree. See [cloud storage](cloud.md).
 - **SQL on the file list** (`W`): `ext = 'jpg' AND size > 10000000` keeps the files that meet it, and `contains()` and `words()` look inside them; the search box (`P`) finds files by the words in them. See [finding files](sql.md).

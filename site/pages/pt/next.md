@@ -6,12 +6,7 @@
 <div class="feature">
 <p class="badge">Planejado</p>
 <h3>O resto das máquinas remotas</h3>
-<p>Editar e abrir os arquivos de lá por uma cópia temporária que volta ao salvar, rodar comandos e o Git via ssh, e atualizar sozinho.</p>
-</div>
-<div class="feature">
-<p class="badge">Planejado</p>
-<h3>Mais do ZTreeWin</h3>
-<p>Comparar o conteúdo de dois arquivos (JFC), e salvar o log para abrir a árvore de um disco na hora da próxima vez.</p>
+<p>O Git via ssh, e atualizar sozinho.</p>
 </div>
 <div class="feature">
 <p class="badge">Contínuo</p>
