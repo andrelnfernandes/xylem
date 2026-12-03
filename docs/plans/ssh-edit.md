@@ -1,6 +1,6 @@
 # Editar arquivos na máquina remota (`E` por SSH e `docker://`)
 
-Estado: implementado em 2026-12-02 (branch `ssh-edit`; manual em `remote.md` e `howto-ssh-edit.md`); aprovado pelo autor em 2026-12-02; plano em [ssh-edit-plan.md](ssh-edit-plan.md). Parte da fase 4 do SSH ([ssh-write.md](ssh-write.md);
+Estado: feito na 0.10.0 (PR #156, 2026-12-03; manual em `remote.md` e `howto-ssh-edit.md`); aprovado pelo autor em 2026-12-02; plano em [ssh-edit-plan.md](ssh-edit-plan.md). Parte da fase 4 do SSH ([ssh-write.md](ssh-write.md);
 BACKLOG, "Remote machines, phase 4"). O resto da fase 4 (eXecute e Git por ssh,
 refresh periódico) fica para depois, com desenho próprio.
 

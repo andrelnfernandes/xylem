@@ -1,6 +1,6 @@
 # eXecute na máquina remota (`X` por SSH e `docker://`)
 
-Estado: implementado em 2026-12-02 (branch `ssh-execute`; manual em `remote.md`). Aprovado pelo autor em 2026-12-02; plano em [ssh-execute-plan.md](ssh-execute-plan.md). O passo "valide com X" do `howto-ssh-edit.md` entra com o merge da branch `ssh-edit` (o arquivo não existe nesta branch). Parte da fase 4 do SSH
+Estado: feito na 0.10.0 (PR #157, 2026-12-03; manual em `remote.md`, e o passo "valide com X" no `howto-ssh-edit.md`). Aprovado pelo autor em 2026-12-02; plano em [ssh-execute-plan.md](ssh-execute-plan.md). Parte da fase 4 do SSH
 ([ssh-write.md](ssh-write.md); BACKLOG, "Remote machines, phases 3 and 4"), depois do
 `E` remoto ([ssh-edit.md](ssh-edit.md)). Git por ssh e refresh periódico ficam para
 depois, com desenho próprio.

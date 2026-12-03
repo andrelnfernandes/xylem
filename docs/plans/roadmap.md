@@ -51,8 +51,8 @@ do viewer ainda será conferido nesses specs.
 | 6 | 0.7.0 | **SSH 3b:** enviar para o remoto (copiar) (feito) | |
 | 7 | 0.7.0 | **SSH 3c:** apagar e mover no remoto (feito) | |
 | 8 | 0.7.0 | **SSH 3d:** permissões e datas; Duplicados por SSH passa a fazer sentido (feito) | |
-| 9 | | **SSH 4a:** Edit por cópia temporária que volta ao salvar (feito, 0.11.0); Open abre uma cópia e nada volta | [ssh-edit.md](ssh-edit.md) |
-| 10 | | **SSH 4b:** atualização periódica no lugar do inotify. eXecute por ssh: feito (2026-12-02) | [ssh-execute.md](ssh-execute.md) |
+| 9 | 0.10.0 | **SSH 4a:** Edit por cópia temporária que volta ao salvar (feito); Open abre uma cópia e nada volta | [ssh-edit.md](ssh-edit.md) |
+| 10 | 0.10.0 | **SSH 4b:** atualização periódica no lugar do inotify. eXecute por ssh: feito (2026-12-02) | [ssh-execute.md](ssh-execute.md) |
 | 11 | | **SSH 4c:** Git por ssh | |
 | 12 a 14 | 0.8.0 | **Viewer em janelas (subprojeto 3):** índice de linhas em segundo plano, leitura sob demanda, Esc cancela. É o coração do viewer: fica em branch até busca, quebra de linha, "ir para a linha" e cores funcionarem (feito) | [viewers.md](viewers.md) |
 | 15 | 0.8.0 | **Logs (subprojeto 4):** follow, ir para o fim, cor por nível, ANSI só SGR (feito) | [viewers.md](viewers.md) |
@@ -67,6 +67,13 @@ A **0.8.0** traz o viewer em janelas (texto e tabelas sem limite de linhas) e os
 (linhas 12 a 15), e fora da tabela: as teclas Alt como no ZTreeWin, todo comando num menu,
 os filtros por SQL (W, Alt+N) e a caixa de busca (P), o mouse, mais seis viewers (árvore
 JSON/YAML/TOML, patches, Jupyter, Office, executáveis, certificados) e o build no macOS.
+
+A **0.10.0** traz o Edit e o eXecute em máquinas remotas (linhas 9 e 10), e fora da
+tabela: o JFC (`J`), os pacotes Linux no viewer, o modo Dump (PR #153, de zoomosis),
+os selos de root e SSH, expressões regulares no Filespec e no Rename, o Ctrl+S em
+UTF-8, UTF-16 e Windows-1252 com `AND`, `OR` e `NOT`, e as correções do macOS e do
+FreeBSD. A 0.11.0, que chegou a ter seção nas notas, foi juntada a ela antes do
+lançamento.
 
 Decisões já tomadas:
 
@@ -87,7 +94,7 @@ decisão".
 **Mouse** ([mouse.md](mouse.md)), aprovado em 2026-11-18 (antes estava em "Fora, por
 decisão"): desligado por padrão, ligado no F12. Quatro etapas, cerca de 3 semanas, na
 branch `mouse`, com um PR só no fim; como fica em branch até terminar, não segura os
-releases. As quatro etapas estão feitas (2026-11-19), à espera do PR.
+releases. Feito: PR #124, na 0.8.0.
 
 **Favoritos com nome, e de máquinas remotas** ([named-bookmarks.md](named-bookmarks.md)),
 aprovados em 2026-11-12: feitos, na 0.7.0.

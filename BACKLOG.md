@@ -265,7 +265,7 @@ as a link is what `cp -a` and `rsync -l` do).
   [docs/plans/fuzzy-find.md](docs/plans/fuzzy-find.md), whose stages are done
   (0.9.0).
 - **New formats** for the viewer: `.deb`, `.rpm` and Arch packages, with their
-  install scripts, are done (PR #154, merged on 2026-12-02, not released yet;
+  install scripts, are done (PR #154, in 0.10.0;
   see [docs/plans/viewer-linux-packages.md](docs/plans/viewer-linux-packages.md)).
   What remains are container images, the systemd journal, EVTX, Arrow and
   Avro, pcap and Firebird: proposals, nothing approved.
