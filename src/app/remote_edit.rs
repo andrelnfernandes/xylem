@@ -232,7 +232,7 @@ impl App {
     }
 
     /// Whether some edit holds data for a send that goes on later.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn holds_a_send(&self) -> bool {
         self.remote_edits.iter().any(|e| e.waiting.is_some())
     }
@@ -425,6 +425,7 @@ impl App {
             // folder already deleted is not used again either.
             let n = EDIT_COPIES.fetch_add(1, Ordering::Relaxed) + 1;
             let dir = run.join(format!("edit-{n}"));
+            #[allow(unused_mut)] // only Unix sets the mode
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
