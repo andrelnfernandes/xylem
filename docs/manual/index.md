@@ -93,6 +93,7 @@ native speakers. Corrections: `https://github.com/andrelnfernandes/xylem/issues`
 - [Find what fills the disk](howto-disk-space.md)
 - [Filter a CSV file or a spreadsheet with SQL](howto-table-sql.md)
 - [Copy files from another machine over SSH](howto-ssh-copy.md)
+- [Edit a config file on a server](howto-ssh-edit.md)
 - [Use the tagged files in a shell command](howto-terminal-tagged.md)
 
 ## Reference

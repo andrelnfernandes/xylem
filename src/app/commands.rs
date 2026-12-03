@@ -82,6 +82,15 @@ impl App {
             return;
         }
 
+        if self.downloading_remote_edit()
+            && self.prompt.is_none()
+            && self.confirm.is_none()
+            && key.code == KeyCode::Esc
+        {
+            self.cancel_remote_download();
+            return;
+        }
+
         if let Some(confirm) = self.confirm.take() {
             if let KeyCode::Char(c) = key.code {
                 let c = c.to_ascii_lowercase();
@@ -92,8 +101,10 @@ impl App {
                 });
                 if chosen {
                     self.confirmed(confirm.kind, c);
+                    return;
                 }
             }
+            self.dropped_question(&confirm.kind);
             return;
         }
         if let Some(settings) = &mut self.settings {
@@ -490,7 +501,6 @@ impl App {
         let remote_writes = matches!(
             cmd,
             Command::Oops
-                | Command::Edit
                 | Command::TerminalTagged
                 | Command::CreateArchive { .. }
                 | Command::Batch
@@ -504,7 +514,6 @@ impl App {
         if remote_writes && self.remote.is_some() {
             return Some(match cmd {
                 Command::Oops => "There is no trash on a remote machine to restore from".into(),
-                Command::Edit => "Not yet on a remote machine: Edit comes later".into(),
                 _ => "Not yet on a remote machine: archives and Batch come later".into(),
             });
         }
@@ -521,6 +530,18 @@ impl App {
             return;
         }
         match cmd {
+            Command::Quit if self.remote_send().is_some() => self.quit_while_sending(None),
+            Command::QuitChangeDir if self.remote_send().is_some() => {
+                let base = self.outer.as_deref().unwrap_or(self);
+                let dir = base.current_path();
+                self.quit_while_sending(Some(dir));
+            }
+            Command::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),
+            Command::QuitChangeDir if self.unsent_copies() > 0 => {
+                let base = self.outer.as_deref().unwrap_or(self);
+                let dir = base.current_path();
+                self.ask_quit_unsent(Some(dir));
+            }
             Command::Quit => match self.terminal_program() {
                 Some(prog) => {
                     let q = format!("The terminal is running {prog}. Quit Xylem anyway?");
@@ -662,6 +683,9 @@ impl App {
             Command::Edit => {
                 if let Some(f) = self.selected_file() {
                     let file = self.file_path(f);
+                    if self.remote.is_some() {
+                        return self.edit_remote(file);
+                    }
                     let cwd = self.current_path();
                     match self.editor_for(&file, &cwd) {
                         Ok(external) => self.external = Some(external),

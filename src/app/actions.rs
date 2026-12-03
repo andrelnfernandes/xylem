@@ -849,9 +849,22 @@ impl App {
                 Err(e) => errors.push(format!("{}: {e}", path.display())),
             }
         }
+        // On a remote machine these are copies: says where an edit goes.
+        let what = match (&self.remote, opened) {
+            (Some(remote), n) => {
+                let dest = remote.address.destination();
+                let copies = if n == 1 {
+                    "a copy".to_string()
+                } else {
+                    format!("{n} copies")
+                };
+                format!("Opened {copies}; changes stay here (use E to edit on {dest})")
+            }
+            (None, n) => format!("Opened {n} file(s)"),
+        };
         self.message = Some(match errors.first() {
-            None => format!("Opened {opened} file(s)"),
-            Some(e) => format!("Opened {opened} file(s). Error: {e}"),
+            None => what,
+            Some(e) => format!("{what}. Error: {e}"),
         });
     }
 

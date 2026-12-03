@@ -4326,7 +4326,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         .tagged_view
         .as_ref()
         .map(|tv| (tv.index + 1, tv.items.len()));
-    // D: diff of a changed file (Git on), or back from the diff.
+    // Ctrl+D: diff of a changed file (Git on), or back from the diff.
     let diff = app
         .viewer
         .as_ref()
@@ -4499,6 +4499,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     let mode = match v.mode {
         ViewMode::Text => " TEXT ".to_string(),
         ViewMode::Hex => " HEX ".to_string(),
+        ViewMode::Dump => " DUMP ".to_string(),
         ViewMode::Rendered => " RENDERED ".to_string(),
         ViewMode::Tree => v.tree.as_ref().map_or(" TREE ".to_string(), |t| {
             format!(" TREE: {} ", t.format.name())
@@ -4575,6 +4576,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             fmt_num(v.total_lines().max(1) as u64)
         ),
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
+        ViewMode::Dump => format!("Offset {:06X}", v.top * viewer::DUMP_WIDTH),
         ViewMode::Tree => {
             let rows = v.tree.as_ref().map_or(0, |t| t.rows().len());
             format!(
@@ -4731,82 +4733,78 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         // backward) works as before, but F3 in Find turns the direction.
         let table = v.mode == ViewMode::Table;
         let mut words = if table {
-            vec!["Hex", "Goto", "Edit"]
+            vec!["Hex", "Dump", "Goto", "Edit"]
         } else {
             vec![
-                "Find", "Hex", "Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage",
+                "Find", "Hex", "Dump", "Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage",
             ]
         };
         if !table && v.can_render() {
             words.insert(2, "Text");
         }
-        if diff {
-            words.push("Diff");
-        }
         if tagged.is_some() {
             words.extend(["Next", "Prev", "Untag"]);
         }
         let mut first = menu_words("VIEW", &words);
-        first.spans.extend(
-            menu_line(
-                "",
-                &if (v.mode == ViewMode::Table
-                    && v.table.as_ref().is_some_and(TableGrid::file_changed))
-                    || (v.mode != ViewMode::Table && v.text_changed())
-                {
-                    vec![("R", "reload"), ("Esc", "close")]
-                } else if v.mode == ViewMode::Tree {
-                    vec![
-                        ("← →", "fold"),
-                        ("*", "open all"),
-                        ("k", "copy path"),
-                        ("Space", "next hit"),
-                        ("Esc", "close"),
-                    ]
-                } else if v.follows_links() && v.is_book() {
-                    vec![
-                        ("] [", "chapter"),
-                        ("Tab", "link"),
-                        ("Enter", "follow"),
-                        ("Backspace", "back"),
-                        ("Esc", "close"),
-                    ]
-                } else if v.follows_links() {
-                    vec![
-                        ("Tab", "link"),
-                        ("Enter", "follow"),
-                        ("Backspace", "back"),
-                        ("Esc", "close"),
-                    ]
-                } else if v.patch_summary().is_some() && v.mode == ViewMode::Text {
-                    vec![
-                        ("] [", "file"),
-                        ("} {", "hunk"),
-                        ("Tab", "files"),
-                        ("Esc", "close"),
-                    ]
-                } else if v.mode == ViewMode::Table {
-                    vec![
-                        ("Enter", "record"),
-                        ("&", "SQL"),
-                        ("i", "structure"),
-                        ("m", "mark"),
-                        ("Ctrl+B", "batch"),
-                        ("Esc", "close"),
-                    ]
-                } else {
-                    vec![
-                        ("&", "grep"),
-                        ("/ \\", "find here"),
-                        ("Space", "next hit"),
-                        ("Esc", "close"),
-                    ]
-                },
-            )
+        let mut keys = if (v.mode == ViewMode::Table
+            && v.table.as_ref().is_some_and(TableGrid::file_changed))
+            || (v.mode != ViewMode::Table && v.text_changed())
+        {
+            vec![("R", "reload"), ("Esc", "close")]
+        } else if v.mode == ViewMode::Tree {
+            vec![
+                ("← →", "fold"),
+                ("*", "open all"),
+                ("k", "copy path"),
+                ("Space", "next hit"),
+                ("Esc", "close"),
+            ]
+        } else if v.follows_links() && v.is_book() {
+            vec![
+                ("] [", "chapter"),
+                ("Tab", "link"),
+                ("Enter", "follow"),
+                ("Backspace", "back"),
+                ("Esc", "close"),
+            ]
+        } else if v.follows_links() {
+            vec![
+                ("Tab", "link"),
+                ("Enter", "follow"),
+                ("Backspace", "back"),
+                ("Esc", "close"),
+            ]
+        } else if v.patch_summary().is_some() && v.mode == ViewMode::Text {
+            vec![
+                ("] [", "file"),
+                ("} {", "hunk"),
+                ("Tab", "files"),
+                ("Esc", "close"),
+            ]
+        } else if v.mode == ViewMode::Table {
+            vec![
+                ("Enter", "record"),
+                ("&", "SQL"),
+                ("i", "structure"),
+                ("m", "mark"),
+                ("Ctrl+B", "batch"),
+                ("Esc", "close"),
+            ]
+        } else {
+            vec![
+                ("&", "grep"),
+                ("/ \\", "find here"),
+                ("Space", "next hit"),
+                ("Esc", "close"),
+            ]
+        };
+        // Ctrl+D: D is Dump, so the diff key is spelled out.
+        if diff {
+            keys.insert(0, ("Ctrl+D", "diff"));
+        }
+        first
             .spans
-            .into_iter()
-            .skip(1),
-        );
+            .extend(menu_line("", &keys).spans.into_iter().skip(1));
         let second = match note {
             Some(n) => Line::styled(
                 format!("{:9}{n}", ""),

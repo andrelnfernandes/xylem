@@ -9,6 +9,7 @@
 //! joined with `/`, whatever the local system (as with archive entries).
 
 pub mod askpass;
+pub mod edit;
 pub mod sftp;
 
 use std::ffi::{OsStr, OsString};
@@ -428,6 +429,20 @@ fn file_entry(name: Vec<u8>, a: &Attrs) -> FileEntry {
 impl Remote {
     fn sftp(&self) -> MutexGuard<'_, Sftp<ChildStdout, ChildStdin>> {
         self.sftp.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether the `ssh` (or `docker`) process is still running.
+    pub fn alive(&self) -> bool {
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        matches!(child.try_wait(), Ok(None))
+    }
+
+    /// Kills the connection's process, to simulate it dropping.
+    #[cfg(all(test, unix))]
+    pub fn kill_for_tests(&self) {
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
     /// The remote path of `path`, a path of the window's tree.

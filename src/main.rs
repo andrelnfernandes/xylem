@@ -485,6 +485,8 @@ fn run(
         // process a chunk and redraw the progress.
         if app.busy() && !event::poll(Duration::ZERO)? {
             app.tick(Duration::from_millis(50));
+            // A remote edit's file came: its editor.
+            start_external(terminal, app, keyboard, mouse);
             continue;
         }
         // Idle, wait for a key for up to half a second; in the meantime,
@@ -533,18 +535,35 @@ fn run(
             Event::Mouse(m) => app.handle_mouse(m, Instant::now()),
             _ => {}
         }
-        if let Some(ext) = app.external.take() {
-            let backgrounded = ext.line.to_string_lossy().trim_end().ends_with('&');
-            if ext.file.is_some() && app.options.editor_in_frame && !backgrounded {
-                if let Err(e) = app.start_framed_editor(ext) {
-                    app.message = Some(format!("Cannot start editor: {e}"));
-                }
-            } else {
-                let result =
-                    run_external(terminal, keyboard, mouse, &ext, app.options.editor_theme);
-                app.after_external(result);
-            }
-        }
+        start_external(terminal, app, keyboard, mouse);
     }
     Ok(())
+}
+
+/// Runs the program a key asked for (or a remote edit, once its file is
+/// here), framed or with the whole terminal.
+fn start_external(
+    terminal: &mut DefaultTerminal,
+    app: &mut App,
+    keyboard: &mut Keyboard,
+    mouse: &mut Mouse,
+) {
+    // Starting a program over a framed editor would kill it: it waits.
+    if app.editor_pty.is_some() {
+        return;
+    }
+    let Some(ext) = app.external.take() else {
+        return;
+    };
+    let backgrounded = ext.line.to_string_lossy().trim_end().ends_with('&');
+    if ext.file.is_some() && app.options.editor_in_frame && !backgrounded {
+        if let Err(e) = app.start_framed_editor(ext) {
+            // A remote edit's copy, unchanged, goes.
+            app.after_remote_edit();
+            app.message = Some(format!("Cannot start editor: {e}"));
+        }
+    } else {
+        let result = run_external(terminal, keyboard, mouse, &ext, app.options.editor_theme);
+        app.after_external(result);
+    }
 }

@@ -893,6 +893,7 @@ impl Keymap {
              N / P, Alt+Home/End     next / previous / first / last tagged file\n  \
              U                       untag the file being viewed\n  \
              H                       hex / text\n  \
+             D                       dump: 64 bytes a row, as characters (O: codepage)\n  \
              E                       edit the file in the configured editor\n  \
              Y, Ctrl+Insert          copy file path to clipboard\n\n\
              NAVIGATION\n  \
@@ -904,7 +905,7 @@ impl Keymap {
                  S / L / D / B           status / log / diff against HEAD / blame, in the viewer\n  \
                  A / U                   add / unstage\n  \
                  C                       commit (git's own editor)\n  \
-                 D (in the viewer)       diff of a changed file since the last commit / back\n  \
+                 Ctrl+D (in the viewer)  diff of a changed file since the last commit / back\n  \
                  File list               two-letter status before the name, as in git status --short\n",
             );
         }

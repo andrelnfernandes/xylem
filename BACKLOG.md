@@ -95,8 +95,10 @@ as a link is what `cp -a` and `rsync -l` do).
      symbolic links (OpenSSH's SYMLINK takes its paths in the other order),
      nor copy between two remote machines; downloads still wait for each
      32 KiB block;
-  4. finishing: Edit and Open via temporary download and upload (Edit is on
-     its own branch); eXecute over ssh is done
+  4. finishing: Edit done (`E` downloads a copy, opens the editor and rewrites
+     the file itself on the server, up to 1 MiB; see
+     [docs/plans/ssh-edit.md](docs/plans/ssh-edit.md)). Open stays a copy
+     that does not go back (the message says so). eXecute over ssh is done
      ([docs/plans/ssh-execute.md](docs/plans/ssh-execute.md)). Still to do:
      Git over ssh, periodic refresh instead of inotify.
 
@@ -124,8 +126,69 @@ as a link is what `cp -a` and `rsync -l` do).
   condition, by name, by contents (`contains`, read with no index) or through a
   `tantivy` index per branch, and the search box. Still open: stage 3, the result
   as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
-- **From ZTreeWin, next:** saving and loading the log (Zlist), so that the tree
-  of a disk or a Drive opens at once.
+- **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
+  for the whole branch) that ignores dates and tells files apart by what they
+  hold: different sizes are different without reading; equal sizes are read
+  side by side and stop at the first byte that differs. Then `A` or `D` tags
+  what differs and Alt+C copies only that (the sync Compare already does, by
+  whole files, not by blocks inside a file as `rsync` does). Local against
+  local first; against a remote machine it means reading the remote files
+  through SFTP (no hash on the server without running a command, which waits
+  for eXecute over ssh), and in the cloud the service's hashes through rclone,
+  as Duplicates does. Mirroring (removing on the other side what this side
+  lacks) only with a clear question, since it deletes. Both trees are hostile:
+  reads bounded and stoppable with Esc.
+- **Regular expressions in W** (asked on 2026-12-02): an operator in the SQL
+  condition of W (and so of Ctrl+W and the table filter, which share it), such
+  as `name REGEXP '^log-[0-9]{4}'`, next to `LIKE` and `ILIKE`. Names are
+  hostile: the `regex` crate matches in linear time, and the pattern needs a
+  size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
+  memory. A bad pattern is refused with the crate's message, as a bad column is.
+- **Regular expressions in the viewer's search** (asked on 2026-12-02): today
+  `F`, `B` and `/` look for plain text, and a regex works only in the line
+  filter (`&`, F4). A regex mode at the search prompt (F4, as in `&`) would
+  find `INV-\d{6}` or `ERROR .* timeout` in a log and highlight every match on
+  the screen, in text and in hex, then `+`/`-` and Space walk them as now.
+  Same rules as the line filter: the `regex` crate (linear time), a size
+  limit on the pattern, a bad pattern refused with the crate's message. To
+  decide: whether Ctrl+V's Space (the term shared with Ctrl+S) takes the
+  regex too, and what a regex does over a windowed text bigger than 16 MiB.
+- **Links to the tagged files** (asked on 2026-12-02): no command makes a
+  link today. One that makes a symbolic link (or, by choice, a hard link) to
+  the file under the cursor or to each tagged file, in a folder typed or
+  picked with F2, under the file's own name, as Copy would place it: for
+  `sites-enabled`, `/usr/local/bin` and the like. A directory gets only a
+  symbolic link. Never over an existing name (refused, not asked); the target
+  written as typed, absolute or relative to the link (to decide which is the
+  default). A hard link across file systems is refused with the reason. On a
+  remote machine, SFTP's SYMLINK takes its paths in the other order in
+  OpenSSH (see phase 3 above): the target first.
+- **Time left in Copy and Move** (asked on 2026-12-02): the progress shows the
+  percent and the bytes, with no estimate of how long is left. An estimate from
+  the rate of the last seconds, counting a cost per file so that many small
+  files after a large one do not bring it to 00:00 early, and the rate itself
+  (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
+  the other long jobs with a byte count (Duplicates, Usage), if it fits there.
+- **Images in the viewer** (asked on 2026-12-02): PNG, JPEG, GIF and WebP shown
+  in V (and Autoview), drawn with the terminal's graphics (Kitty, which Ghostty
+  speaks, Sixel, iTerm2) through `ratatui-image`, and in half blocks where the
+  terminal has none. Decoded in Rust by the `image` crate, never by C or an
+  outside program, with its `Limits` on width, height and memory set low: a
+  file of 1 KiB can declare 100,000 by 100,000 pixels. Same rules as the other
+  readers of hostile files (time, size, Esc). To look at: tmux (graphics need
+  passthrough), a viewer over ssh, and what an image inside an EPUB or a
+  notebook does then. PDF pages and video frames stay out (they need C
+  libraries or outside converters).
+- **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,
+  read-only, like the other archives (navigation, View, search, Compare, Copy
+  to extract). ISO 9660 with Joliet and Rock Ridge for long names; a hostile
+  format like the others: entries with `..` or absolute paths ignored, links
+  never followed out, limits on entries and on the directory depth.
+- **Linux packages as a folder** (asked on 2026-12-02): today `.deb`, `.rpm` and
+  Arch packages open in V as a report; Alt+F5 would open the files they carry
+  as a tree. The `.deb` (its `data.tar.*`) and Arch packages are tar inside and
+  reuse the TAR reader; `.rpm` needs a reader for its cpio payload. Read-only,
+  the same rules as the other archives.
 - Postponed by choice: macros, chown, Graft. macOS: to look at again when there
   is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
@@ -135,7 +198,16 @@ as a link is what `cp -a` and `rsync -l` do).
   `watch.rs` would have to map back.
 - Left out by decision: Xylem in its own window, external converters, HTML in the
   viewer, a treemap, and what of ZTreeWin serves parity more than use
-  (Wash, Volume, Hide, video commands).
+  (Wash, Volume, Hide, video commands). A feature goes in only when it is useful
+  to the people using Xylem (the author's rule, 2026-12-02): so also Zlist, saving and loading the log
+  (reading a disk is already fast, and a saved tree of a Drive would be stale
+  when opened). Also left out (2026-12-02), from the
+  "mount anything as a folder" of Far Manager and Midnight Commander: SQLite as a
+  folder (V already opens it as tables with the SQL filter, which is better),
+  the Windows registry (Windows is not a priority), and processes as a folder
+  with Delete killing one (the key that deletes files would kill processes, and
+  as root a Delete in the wrong place brings the system down). FTP, S3 and the
+  other services stay with rclone mounts.
 - **The mouse** ([docs/plans/mouse.md](docs/plans/mouse.md)): approved by the
   author on 2026-11-18, after being left out before. Off by default, turned on in
   F12; the wheel, clicks on the tree, the lists and the footer, double click, tagging
@@ -246,6 +318,18 @@ Nothing is behind now.
   `XY_TABLE_N=2000000 cargo test --release table_measure -- --ignored --nocapture`
   and, for the sort alone in every mode,
   `XY_SORT_N=2000000 cargo test --release sort_measure -- --ignored --nocapture`.
+
+- **Reading the tree with several threads on local disks** (asked on
+  2026-12-02). A log of a whole branch (`*`, and what logs a branch before
+  showing it: Branch, Compare with `B`) goes through
+  `Tree::run_job`, one directory at a time on the main thread, within a time
+  budget per frame. The four readers of `Reads` (`src/model/tree.rs`) serve only
+  mounts that read slowly. Reading several directories at once on a local disk
+  (or NFS, SMB) could cut a full log several times over. Measure first: a log of
+  `/` and of a big home, cold and warm cache, on SSD and on NFS, against
+  `fd`/`find`. If it pays: the readers return the entries and the main thread
+  only puts them in the arena, keeping the order of the tree, the device limit,
+  Esc and the progress as they are.
 
 - **The memory of a big tree (JSON, YAML, TOML):** the tree stops at 2,000,000
   nodes, which take about 170 MiB; a JSON of 4 MiB such as `[0,0,0,...]` reaches

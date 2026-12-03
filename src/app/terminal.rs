@@ -214,6 +214,10 @@ impl App {
         let over_ssh = remote
             .as_ref()
             .is_some_and(|r| r.address.via == crate::remote::Via::Ssh);
+        let failed = match &result {
+            Ok(status) if !status.success() => Some(status.to_string()),
+            _ => None,
+        };
         self.message = match result {
             Ok(status) if status.success() => None,
             Ok(status) if over_ssh && status.code() == Some(255) => Some(
@@ -227,6 +231,7 @@ impl App {
         if let Some(remote) = remote {
             self.reread_remote(&remote.address);
         }
+        self.after_remote_editor(failed);
     }
 
     /// Rereads, through SFTP, the folders open in the windows on the machine
@@ -317,8 +322,11 @@ impl App {
             return false;
         };
         if ed.term.exited() {
+            // An editor quitting with an error (Vim's :cq) sends nothing.
+            let failed = ed.term.failure();
             self.editor_pty = None;
             self.reload_after_edit();
+            self.after_remote_editor(failed);
             return true;
         }
         ed.term.take_dirty()

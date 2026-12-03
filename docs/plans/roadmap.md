@@ -51,7 +51,7 @@ do viewer ainda será conferido nesses specs.
 | 6 | 0.7.0 | **SSH 3b:** enviar para o remoto (copiar) (feito) | |
 | 7 | 0.7.0 | **SSH 3c:** apagar e mover no remoto (feito) | |
 | 8 | 0.7.0 | **SSH 3d:** permissões e datas; Duplicados por SSH passa a fazer sentido (feito) | |
-| 9 | | **SSH 4a:** Edit e Open por cópia temporária que volta ao salvar | |
+| 9 | | **SSH 4a:** Edit por cópia temporária que volta ao salvar (feito, 0.11.0); Open abre uma cópia e nada volta | [ssh-edit.md](ssh-edit.md) |
 | 10 | | **SSH 4b:** atualização periódica no lugar do inotify. eXecute por ssh: feito (2026-12-02) | [ssh-execute.md](ssh-execute.md) |
 | 11 | | **SSH 4c:** Git por ssh | |
 | 12 a 14 | 0.8.0 | **Viewer em janelas (subprojeto 3):** índice de linhas em segundo plano, leitura sob demanda, Esc cancela. É o coração do viewer: fica em branch até busca, quebra de linha, "ir para a linha" e cores funcionarem (feito) | [viewers.md](viewers.md) |
@@ -79,9 +79,10 @@ Decisões já tomadas:
 
 Depois da Parte 1, nesta ordem:
 
-1. **JFC (feito, branch `jfc`, 2026-12-02; PR pendente):** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute. [jfc.md](jfc.md)
-2. **Salvar e recarregar o log (Zlist):** a árvore de um disco ou Drive abre na hora e é
-   atualizada depois. O arquivo salvo também é lido como hostil.
+1. **JFC (feito, 2026-12-02, PR #155):** comparar o conteúdo de dois arquivos, sem depender de `diff %t` no eXecute. [jfc.md](jfc.md)
+
+O Zlist (salvar e recarregar o log), que era o item 2, saiu em 2026-12-02: ver "Fora, por
+decisão".
 
 **Mouse** ([mouse.md](mouse.md)), aprovado em 2026-11-18 (antes estava em "Fora, por
 decisão"): desligado por padrão, ligado no F12. Quatro etapas, cerca de 3 semanas, na
@@ -125,9 +126,24 @@ Não concorre com as frentes acima, e cada item é pequeno:
 
 ## Fora, por decisão
 
+**Regra do autor (2026-12-02):** um recurso só entra quando tem utilidade para quem usa o
+Xylem.
+
+**Zlist, desde 2026-12-02:** salvar e recarregar o log da árvore. Com SSD e o log sob
+demanda em segundo plano, ler um disco já é rápido; no Drive a árvore salva estaria velha
+ao abrir, e marcar ou apagar olhando para ela é perigoso; e seria mais um formato hostil
+para ler.
+
 Conversores externos (o mais arriscado, e `O` e `X` já cobrem o uso), Xylem em janela
 própria, HTML no viewer, treemap e o resto da lista do ZTreeWin que serve mais à
 paridade do que ao uso (Wash, Volume, Hide, comandos de vídeo).
+
+**Do "montar qualquer coisa como pasta" (Far Manager, Midnight Commander), desde
+2026-12-02:** SQLite como pasta (o `V` já abre como tabelas, com o filtro SQL, o que é
+melhor), o Registro do Windows (Windows não é prioridade) e processos como pasta com
+Delete matando um processo (a tecla que apaga arquivos mataria processos, e como root um
+Delete no lugar errado derruba o sistema). FTP, S3 e os outros serviços ficam com o
+rclone. Entraram no BACKLOG: ISO e pacotes Linux como pasta.
 
 **Arquivos posicionais e multi-registro (SDF, CNAB, SPED, COBOL), desde 2026-11-11:**
 chegaram ao `main` pelo PR #103 e foram retirados antes de qualquer release. Vão para um

@@ -49,6 +49,7 @@ const ATTR_EXTENDED: u32 = 0x8000_0000;
 const OPEN_READ: u32 = 0x1;
 const OPEN_WRITE: u32 = 0x2;
 const OPEN_CREAT: u32 = 0x8;
+const OPEN_TRUNC: u32 = 0x10;
 const OPEN_EXCL: u32 = 0x20;
 
 /// Largest packet accepted from the server (data replies are far smaller).
@@ -510,6 +511,16 @@ impl<R: Read, W: Write> Sftp<R, W> {
                 .u32(OPEN_WRITE | OPEN_CREAT | OPEN_EXCL)
                 .u32(ATTR_PERMISSIONS)
                 .u32(0o600);
+        })?;
+        Ok(Handle(In(&body).string()?))
+    }
+
+    /// Opens an existing `path` for writing from scratch: truncated, never
+    /// created (so a missing file is an error), and with no attributes, so
+    /// its owner, group and mode stay as they are.
+    pub fn open_rewrite(&mut self, path: &[u8]) -> io::Result<Handle> {
+        let body = self.expect(OPEN, HANDLE, |o| {
+            o.string(path).u32(OPEN_WRITE | OPEN_TRUNC).u32(0);
         })?;
         Ok(Handle(In(&body).string()?))
     }

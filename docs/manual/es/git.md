@@ -47,9 +47,9 @@ por el estado, y avisa cuando todavía se está leyendo.
 
 ## Diff en el visor
 
-En el visor, **D** muestra qué ha cambiado en el archivo desde el último commit
-(su `git diff HEAD`, con colores) y **D** de nuevo vuelve al archivo, en el
-mismo punto. "Diff" aparece en el pie de página solo en los archivos con
+En el visor, **Ctrl+D** muestra qué ha cambiado en el archivo desde el último commit
+(su `git diff HEAD`, con colores) y **Ctrl+D** de nuevo vuelve al archivo, en el
+mismo punto. "Ctrl+D diff" aparece en el pie de página solo en los archivos con
 cambios; **E** sigue editando el archivo y el diff se actualiza al volver.
 
 ## Repositorios que no creaste

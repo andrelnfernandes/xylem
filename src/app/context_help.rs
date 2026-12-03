@@ -14,7 +14,10 @@ impl App {
     pub(crate) fn help_topic(&self) -> &'static str {
         if let Some(confirm) = &self.confirm {
             return match confirm.kind {
-                ConfirmKind::Quit | ConfirmKind::QuitChangeDir(_) => "quit",
+                ConfirmKind::Quit
+                | ConfirmKind::QuitChangeDir(_)
+                | ConfirmKind::QuitUnsent { .. }
+                | ConfirmKind::QuitSending { .. } => "quit",
                 ConfirmKind::DeleteFiles { .. }
                 | ConfirmKind::DeleteDir { .. }
                 | ConfirmKind::RestoreTrash(_) => "delete",
@@ -23,6 +26,9 @@ impl App {
                 ConfirmKind::Sort(_) => "sort",
                 ConfirmKind::Kbyte(_) => "info",
                 ConfirmKind::OpenHidden { .. } => "files",
+                ConfirmKind::EmptyRemoteFile { .. }
+                | ConfirmKind::RemoteChanged { .. }
+                | ConfirmKind::UnsentCopy { .. } => "remote",
                 ConfirmKind::KeepListing => "cloud",
                 ConfirmKind::DeleteReadingTime(_) => "configuration#reading-time",
                 ConfirmKind::CheckUpdates => "configuration#new-versions",
