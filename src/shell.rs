@@ -17,11 +17,21 @@ pub struct External {
     pub wait: bool,
     /// The file the line opens, given to it in [`FILE_VAR`] (see [`file_ref`]).
     pub file: Option<PathBuf>,
+    /// A program run with these arguments instead of `line` through the
+    /// shell (the `ssh` or `docker` of eXecute on a remote machine).
+    pub program: Option<(OsString, Vec<OsString>)>,
 }
 
 impl External {
     /// The program the line runs, by its name, to tell who has the screen.
     pub fn program_name(&self) -> String {
+        if let Some((program, _)) = &self.program {
+            let name = Path::new(program)
+                .file_name()
+                .unwrap_or(program)
+                .to_string_lossy();
+            return name.strip_suffix(".exe").unwrap_or(&name).to_string();
+        }
         let line = self.line.to_string_lossy();
         let first = line.split_whitespace().next().unwrap_or_default();
         let first = first.trim_matches(['"', '\'']);
@@ -38,6 +48,11 @@ impl External {
     /// Like [`Self::command`], passing `vim_theme` (`-S`) when the editor is
     /// `vi`, `vim` or `nvim`.
     pub fn command_with_theme(&self, vim_theme: Option<&Path>) -> Command {
+        if let Some((program, args)) = &self.program {
+            let mut cmd = Command::new(program);
+            cmd.args(args).current_dir(&self.cwd);
+            return cmd;
+        }
         let line = match vim_theme {
             Some(_) => line_with_vim_theme(&self.line),
             None => self.line.clone(),
@@ -175,6 +190,7 @@ pub fn editor(file: &Path, cwd: &Path, configured: &str) -> External {
         cwd: cwd.to_path_buf(),
         wait: false,
         file: Some(file.to_path_buf()),
+        program: None,
     }
 }
 
@@ -191,6 +207,7 @@ pub fn editor_command(command: &str, file: &Path, cwd: &Path) -> External {
         cwd: cwd.to_path_buf(),
         wait: false,
         file: Some(file.to_path_buf()),
+        program: None,
     }
 }
 
@@ -233,6 +250,20 @@ pub fn command(line: OsString, cwd: &Path) -> External {
         cwd: cwd.to_path_buf(),
         wait: true,
         file: None,
+        program: None,
+    }
+}
+
+/// Runs `program` with `args` (no shell), waiting for Enter at the end:
+/// eXecute on a remote machine. It runs in Xylem's own folder, since the
+/// window's folder is not on this machine.
+pub fn remote_command(program: OsString, args: Vec<OsString>) -> External {
+    External {
+        line: OsString::new(),
+        cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        wait: true,
+        file: None,
+        program: Some((program, args)),
     }
 }
 
@@ -252,10 +283,67 @@ fn from_bytes(bytes: Vec<u8>) -> OsString {
     unsafe { OsString::from_encoded_bytes_unchecked(bytes) }
 }
 
+/// `sh` single quoting on any system: `it's` → `'it'\\''s'`.
+pub fn sh_quote(s: &[u8]) -> Vec<u8> {
+    let mut out = vec![b'\''];
+    for &b in s {
+        if b == b'\'' {
+            out.extend_from_slice(b"'\\''");
+        } else {
+            out.push(b);
+        }
+    }
+    out.push(b'\'');
+    out
+}
+
 /// Replaces, in the command line, `%f` with the file under the cursor, `%t` with the
 /// tagged files and `%d` with the current directory, all quoted.
 /// `%%` becomes `%`.
 pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Path) -> OsString {
+    let tagged: Vec<&[u8]> = tagged
+        .iter()
+        .map(|p| p.as_os_str().as_encoded_bytes())
+        .collect();
+    let out = expand_with(
+        template,
+        file.map(|f| f.as_os_str().as_encoded_bytes()),
+        &tagged,
+        dir.as_os_str().as_encoded_bytes(),
+        &|s| Ok(quote(s)),
+    )
+    .expect("local quoting cannot fail");
+    from_bytes(out)
+}
+
+/// Like `expand`, for a command that runs on a remote machine: paths are
+/// raw server bytes quoted for the remote `sh`, on any local system. A path
+/// used by the line with a NUL byte refuses the command.
+pub fn expand_remote(
+    template: &str,
+    file: Option<&[u8]>,
+    tagged: &[Vec<u8>],
+    dir: &[u8],
+) -> Result<Vec<u8>, String> {
+    let tagged: Vec<&[u8]> = tagged.iter().map(Vec::as_slice).collect();
+    expand_with(template, file, &tagged, dir, &|s| {
+        if s.contains(&0) {
+            Err("A name with a NUL byte cannot go into a command".to_string())
+        } else {
+            Ok(sh_quote(s))
+        }
+    })
+}
+
+type Quoter = dyn Fn(&[u8]) -> Result<Vec<u8>, String>;
+
+fn expand_with(
+    template: &str,
+    file: Option<&[u8]>,
+    tagged: &[&[u8]],
+    dir: &[u8],
+    quote: &Quoter,
+) -> Result<Vec<u8>, String> {
     let mut out: Vec<u8> = Vec::new();
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
@@ -268,20 +356,20 @@ pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Pat
             Some('f') => {
                 chars.next();
                 if let Some(f) = file {
-                    out.extend(quote(f.as_os_str().as_encoded_bytes()));
+                    out.extend(quote(f)?);
                 }
             }
             Some('t') => {
                 chars.next();
-                let quoted: Vec<Vec<u8>> = tagged
+                let quoted = tagged
                     .iter()
-                    .map(|p| quote(p.as_os_str().as_encoded_bytes()))
-                    .collect();
+                    .map(|p| quote(p))
+                    .collect::<Result<Vec<_>, _>>()?;
                 out.extend(quoted.join(&b' '));
             }
             Some('d') => {
                 chars.next();
-                out.extend(quote(dir.as_os_str().as_encoded_bytes()));
+                out.extend(quote(dir)?);
             }
             Some('%') => {
                 chars.next();
@@ -290,7 +378,7 @@ pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Pat
             _ => out.push(b'%'),
         }
     }
-    from_bytes(out)
+    Ok(out)
 }
 
 /// A Batch (Ctrl+B) line for `file`: `%f` path, `%d` directory,
@@ -386,19 +474,9 @@ fn shell(line: &OsStr) -> Command {
     cmd
 }
 
-/// Shell single quoting: `it's` → `'it'\''s'`.
 #[cfg(unix)]
 fn quote(s: &[u8]) -> Vec<u8> {
-    let mut out = vec![b'\''];
-    for &b in s {
-        if b == b'\'' {
-            out.extend_from_slice(b"'\\''");
-        } else {
-            out.push(b);
-        }
-    }
-    out.push(b'\'');
-    out
+    sh_quote(s)
 }
 
 #[cfg(unix)]
@@ -597,5 +675,38 @@ mod windows_tests {
                 "{ext:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+
+    #[test]
+    fn sh_quote_is_the_same_on_every_system() {
+        assert_eq!(sh_quote(b"it's"), b"'it'\\''s'".to_vec());
+        assert_eq!(sh_quote(b""), b"''".to_vec());
+    }
+
+    #[test]
+    fn remote_expansion_quotes_server_paths() {
+        let line = expand_remote(
+            "ls %f %t %d 100%%",
+            Some(b"/etc/a b"),
+            &[b"/x/it's".to_vec(), b"/x/\xff$y".to_vec()],
+            b"/etc",
+        )
+        .unwrap();
+        assert_eq!(
+            line,
+            b"ls '/etc/a b' '/x/it'\\''s' '/x/\xff$y' '/etc' 100%".to_vec()
+        );
+    }
+
+    #[test]
+    fn a_nul_in_a_server_name_refuses_the_command() {
+        let err = expand_remote("cat %f", Some(b"/etc/a\0b"), &[], b"/etc").unwrap_err();
+        assert_eq!(err, "A name with a NUL byte cannot go into a command");
+        assert!(expand_remote("uptime", Some(b"/etc/a\0b"), &[], b"/etc").is_ok());
     }
 }

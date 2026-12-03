@@ -76,7 +76,8 @@ from Windows; **New date** sets the date, to the second. Neither goes through
 a symbolic link. [Duplicates](duplicates.md) works there too.
 
 **Edit** (`E`) works too: see [Editing a file on the remote
-machine](#editing-a-file-on-the-remote-machine). eXecute is not there yet.
+machine](#editing-a-file-on-the-remote-machine). So does **eXecute**: see
+[Running a command on the remote machine](#running-a-command-on-the-remote-machine).
 F3 rereads a directory; there is no automatic refresh.
 
 **F8** in a remote window opens a window on this machine (the folder Xylem
@@ -291,6 +292,44 @@ rewritten there, and is this machine's file.
 | `Not sent. Your copy stays at <copy>` | you chose Do not send |
 | `<name> has a copy not sent to <dest>. Send it, or download again?` | `E` on a file with a kept copy |
 | `Opened a copy; changes stay here (use E to edit on <dest>)` | `O` on a remote machine |
+
+## Running a command on the remote machine
+
+**X** in a remote window asks for a line, as it does here, and runs it **on
+the remote machine**, in the window's folder, as the user you logged in as
+(root, if you logged in as root). For example:
+
+```
+nginx -t && systemctl reload nginx
+sshd -t
+systemctl restart %f        (with the cursor on a .service file)
+chmod 640 %t
+```
+
+`%f`, `%t` and `%d` become the machine's paths, each in single quotes, and
+`%%` a `%`. The line runs with `sh`, not with the login shell. A name with a
+NUL byte refuses the command: "A name with a NUL byte cannot go into a
+command". If the window's folder is gone, nothing runs and the exit status is
+1.
+
+At the end Xylem says "Press Enter to return to Xylem", as with a local `X`.
+A line starting with `@` stays out of the history, and the history works as
+before. Exit status 255 over ssh shows "Command finished with exit status:
+255 (also ssh's own code: the connection may have failed)". After it, the
+windows on that machine read their folders again.
+
+A very long line (for example `%t` with many hundreds of tagged files) can be
+refused by the system as "Argument list too long"; tag fewer files, or use a
+pattern on the server.
+
+On Linux and macOS the command reuses the connection already open, so no
+password is asked again; on Windows, ssh asks for it in the terminal. In a
+`docker://` window the line runs in the container, as the `exec` user (the
+one in the address, if any).
+
+A Windows server is refused: "eXecute needs a Unix shell on the remote
+machine". Batch, Alt+O and the archives are not there yet: "Not yet on a
+remote machine: archives and Batch come later".
 
 ## The terminal on the remote machine
 

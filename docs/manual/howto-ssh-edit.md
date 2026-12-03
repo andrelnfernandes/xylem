@@ -14,9 +14,11 @@ your own editor, and checks the result on the server.
    editor.
 4. Read the footer: `Saved nginx.conf on root@webserver`. The file on the
    server was rewritten and read back, and it holds exactly what you saved.
-5. Test the new configuration on the server: press Alt+X for a shell there,
-   run `nginx -t` and, if it says the syntax is ok, `systemctl reload nginx`.
-   Alt+X again brings you back.
+5. Test the new configuration on the server: press `X` and type
+   `nginx -t && systemctl reload nginx`. The line runs on the server, in the
+   window's folder, and the reload happens only if the test passes. (Alt+X
+   opens a shell there instead, for more than one line; Alt+X again brings
+   you back.)
 
 Xylem never reloads or restarts anything: it only writes the file.
 
@@ -58,4 +60,5 @@ Xylem never reloads or restarts anything: it only writes the file.
   sending (Esc cancels, and the copy stays).
 
 See also: [remote machines](remote.md#editing-a-file-on-the-remote-machine),
-[Edit](execute.md), [copy files over SSH](howto-ssh-copy.md).
+[Edit](execute.md), [running a command on the server](remote.md#running-a-command-on-the-remote-machine),
+[copy files over SSH](howto-ssh-copy.md).

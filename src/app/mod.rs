@@ -264,6 +264,9 @@ pub struct App {
     /// External program (editor, command) to be run by the main loop,
     /// which hands the terminal over to it.
     pub external: Option<External>,
+    /// The remote machine `external` runs on (eXecute in a remote window),
+    /// for `after_external` to word ssh's 255 and reread its folders.
+    pub(crate) external_remote: Option<std::sync::Arc<crate::remote::Remote>>,
     /// Options from the configuration file.
     pub options: Options,
     /// Root and/or an SSH session: the screen says so. Detected by `main`
@@ -416,6 +419,7 @@ impl App {
             remote_edit_job: None,
             edit_ids: 0,
             external: None,
+            external_remote: None,
             options: Options::default(),
             session: crate::session::Session::default(),
             viewer_limit: ViewerMaxSize::default().bytes(platform::memory().map(|m| m.total)),

@@ -84,6 +84,9 @@ Xylem waits for Enter so you can read the output, and the open directories are
 reread. A command starting with `@` is not kept in the history (with
 `history_skip_at`).
 
+In a remote window the line runs on the remote machine, in the window's
+folder: see [Running a command on the remote machine](remote.md#running-a-command-on-the-remote-machine).
+
 For long sessions, the [built-in terminal](terminal.md) (Alt+X) is often
 handier.
 

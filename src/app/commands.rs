@@ -501,7 +501,6 @@ impl App {
         let remote_writes = matches!(
             cmd,
             Command::Oops
-                | Command::Execute
                 | Command::TerminalTagged
                 | Command::CreateArchive { .. }
                 | Command::Batch
@@ -515,8 +514,11 @@ impl App {
         if remote_writes && self.remote.is_some() {
             return Some(match cmd {
                 Command::Oops => "There is no trash on a remote machine to restore from".into(),
-                _ => "Not yet on a remote machine: eXecute, archives and Batch come later".into(),
+                _ => "Not yet on a remote machine: archives and Batch come later".into(),
             });
+        }
+        if cmd == Command::Execute && self.remote.as_ref().is_some_and(|r| r.is_windows()) {
+            return Some("eXecute needs a Unix shell on the remote machine".into());
         }
         None
     }

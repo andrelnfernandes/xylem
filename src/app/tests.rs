@@ -3970,6 +3970,226 @@ fn remote_window_lists_views_and_copies_here() {
     );
 }
 
+/// The script inside the last argument of a remote eXecute over ssh: the
+/// `\0NNN` octal escapes of its `printf "%b"` string, decoded.
+#[cfg(all(test, unix))]
+fn decode_script(arg: &str) -> Vec<u8> {
+    let start = arg.find("printf \"%b\" \"").expect("printf") + "printf \"%b\" \"".len();
+    let end = start + arg[start..].find('"').expect("closing quote");
+    let octal = &arg[start..end];
+    assert!(octal.len().is_multiple_of(5), "{octal}");
+    octal
+        .as_bytes()
+        .chunks(5)
+        .map(|c| {
+            assert_eq!(&c[..2], b"\\0", "{octal}");
+            u8::from_str_radix(std::str::from_utf8(&c[2..]).unwrap(), 8).unwrap()
+        })
+        .collect()
+}
+
+/// Runs, here, the script of the remote eXecute that X asked for (the test
+/// server serves a local folder, so its paths are paths here too).
+#[cfg(unix)]
+fn run_remote_execute(app: &mut App) -> std::process::ExitStatus {
+    use std::os::unix::ffi::OsStrExt;
+    let ext = app.external.take().expect("command requested");
+    let (_, args) = ext.program.expect("a program, not a shell line");
+    let script = decode_script(&args.last().unwrap().to_string_lossy());
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg(std::ffi::OsStr::from_bytes(&script))
+        .status()
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn pane_names(pane: &Pane) -> Vec<String> {
+    pane.files
+        .iter()
+        .map(|&f| pane.file(f).name.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn execute_on_a_remote_window_builds_the_remote_command() {
+    let (tmp, mut app) = sample();
+    write(tmp.path().join("a b"), "spaced").unwrap();
+    let Some(remote) = crate::remote::for_tests(tmp.path()) else {
+        return;
+    };
+    let dir = String::from_utf8(remote.remote_path(&remote.root)).unwrap();
+    app.panes[0] = Pane::from_remote(remote);
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == "a b").unwrap();
+    app.file_state.select(Some(i));
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "cat %f");
+    assert_eq!(app.message, None);
+    let ext = app.external.clone().expect("command requested");
+    assert!(ext.wait);
+    assert_eq!(ext.program_name(), "ssh");
+    let (program, args) = ext.program.expect("a program, not a shell line");
+    assert_eq!(program, "ssh");
+    assert_eq!(
+        String::from_utf8(decode_script(&args.last().unwrap().to_string_lossy())).unwrap(),
+        format!("cd '{dir}' || exit 1; cat '{dir}/a b'")
+    );
+    app.external = None;
+
+    // A NUL byte typed into the line is refused, and nothing runs.
+    app.submit(PromptKind::Execute, "echo \0".into());
+    assert!(app.external.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("A name with a NUL byte cannot go into a command")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn after_a_remote_execute_the_window_shows_what_it_made() {
+    let Some((tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "touch new");
+    let status = run_remote_execute(&mut app);
+    assert!(status.success());
+    app.after_external(Ok(status));
+    assert!(tmp.path().join("new").exists());
+    assert!(
+        names(&app).contains(&"new".to_string()),
+        "{:?}",
+        names(&app)
+    );
+    assert_eq!(app.message, None);
+
+    // A command that fails shows its code.
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "false");
+    let status = run_remote_execute(&mut app);
+    app.after_external(Ok(status));
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Command finished with exit status: 1")
+    );
+
+    // A folder that is gone runs nothing (not in another folder).
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "touch elsewhere");
+    let renamed = tmp.path().with_extension("moved");
+    fs::rename(tmp.path(), &renamed).unwrap();
+    let status = run_remote_execute(&mut app);
+    fs::rename(&renamed, tmp.path()).unwrap();
+    assert!(!status.success());
+    assert!(!tmp.path().join("elsewhere").exists());
+    assert!(!std::env::current_dir().unwrap().join("elsewhere").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_split_screen_rereads_both_remote_windows_and_leaves_the_local_one() {
+    let (tmp, mut app) = sample();
+    let p = tmp.path();
+    // Two connections to the same machine, one window in "sub".
+    let (Some(one), Some(two)) = (crate::remote::for_tests(p), crate::remote::for_tests(p)) else {
+        return;
+    };
+    app.panes[0] = Pane::from_remote(one);
+    let mut other = Pane::from_remote(two.clone());
+    assert!(other.goto(&two.root.join("sub")));
+    app.panes.push(other);
+    // A local window beside them, in "sub/deep".
+    let mut local = app.new_pane(p.to_path_buf());
+    assert!(local.goto(&p.join("sub/deep")));
+    app.panes.push(local);
+    let local_top = |app: &App| {
+        let tree = &app.panes[2].tree;
+        let id = tree.find(p).unwrap();
+        tree.node(id)
+            .files
+            .iter()
+            .map(|f| f.name.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    let before = local_top(&app);
+
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "touch top sub/below");
+    let status = run_remote_execute(&mut app);
+    assert!(status.success());
+    app.after_external(Ok(status));
+    assert!(pane_names(&app.panes[0]).contains(&"top".to_string()));
+    assert!(pane_names(&app.panes[1]).contains(&"below".to_string()));
+    // The local window rereads only its own folder, as after any command.
+    assert_eq!(local_top(&app), before);
+    assert_eq!(app.panes[2].current_path(), p.join("sub/deep"));
+}
+
+#[cfg(unix)]
+#[test]
+fn exit_255_on_a_remote_window_says_ssh_failed() {
+    use std::os::unix::process::ExitStatusExt;
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    press(&mut app, KeyCode::Char('x'));
+    answer_prompt(&mut app, "true");
+    app.external = None;
+    app.after_external(Ok(std::process::ExitStatus::from_raw(255 << 8)));
+    assert_eq!(
+        app.message.as_deref(),
+        Some(
+            "Command finished with exit status: 255 (also ssh's own code: the connection may have failed)"
+        )
+    );
+    // Locally, 255 is just the command's code.
+    app.after_external(Ok(std::process::ExitStatus::from_raw(255 << 8)));
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Command finished with exit status: 255")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn execute_is_refused_up_front_on_a_windows_server() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    // A fresh Windows-looking machine (the app's own is shared with its panes).
+    let Some(windows) = crate::remote::for_tests(_tmp.path()) else {
+        return;
+    };
+    app.remote = Some(crate::remote::as_windows_for_tests(windows));
+    assert_eq!(
+        app.refusal(Command::Execute).as_deref(),
+        Some("eXecute needs a Unix shell on the remote machine")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn batch_and_alt_o_stay_refused_on_a_remote_window() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    let later = "Not yet on a remote machine: archives and Batch come later";
+    for cmd in [
+        Command::Batch,
+        Command::TerminalTagged,
+        Command::CreateArchive { tagged: false },
+    ] {
+        assert_eq!(app.refusal(cmd).as_deref(), Some(later), "{cmd:?}");
+    }
+    assert_eq!(app.refusal(Command::Execute), None);
+    press(&mut app, KeyCode::Char('x'));
+    assert!(app.prompt.is_some());
+}
+
 #[cfg(unix)]
 #[test]
 fn copies_from_here_to_the_remote_window() {

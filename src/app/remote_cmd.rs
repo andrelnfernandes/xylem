@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::remote::{Address, Connecting, askpass};
+use crate::remote::{Address, Connecting, Remote, askpass};
 
 /// What a connection being made is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,5 +121,27 @@ impl App {
             }
             None => {}
         }
+    }
+
+    /// eXecute in a remote window: `%f`, `%t` and `%d` become the server's
+    /// paths, and the line runs there, in the window's folder.
+    pub(crate) fn execute_remote(&mut self, remote: Arc<Remote>, text: &str) -> Result<(), String> {
+        const NUL: &str = "A name with a NUL byte cannot go into a command";
+        if text.contains('\0') {
+            return Err(NUL.into());
+        }
+        let file = self.selected_file().filter(|_| self.focus == Focus::Files);
+        let file = file.map(|f| remote.remote_path(&self.file_path(f)));
+        let tagged: Vec<Vec<u8>> = self
+            .sources(true)
+            .iter()
+            .map(|s| remote.remote_path(&s.path))
+            .collect();
+        let dir = self.current_path();
+        let line = shell::expand_remote(text, file.as_deref(), &tagged, &remote.remote_path(&dir))?;
+        let (program, args) = remote.execute_command(&dir, &line)?;
+        self.external = Some(shell::remote_command(program, args));
+        self.external_remote = Some(remote);
+        Ok(())
     }
 }

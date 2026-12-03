@@ -209,17 +209,49 @@ impl App {
     }
 
     pub fn after_external(&mut self, result: std::io::Result<std::process::ExitStatus>) {
+        let remote = self.external_remote.take();
+        // 255 is ssh's own code (not the container's, through docker).
+        let over_ssh = remote
+            .as_ref()
+            .is_some_and(|r| r.address.via == crate::remote::Via::Ssh);
         let failed = match &result {
             Ok(status) if !status.success() => Some(status.to_string()),
             _ => None,
         };
         self.message = match result {
             Ok(status) if status.success() => None,
+            Ok(status) if over_ssh && status.code() == Some(255) => Some(
+                "Command finished with exit status: 255 (also ssh's own code: the connection may have failed)"
+                    .into(),
+            ),
             Ok(status) => Some(format!("Command finished with {status}")),
             Err(e) => Some(format!("Cannot run command: {e}")),
         };
         self.reload_after_edit();
+        if let Some(remote) = remote {
+            self.reread_remote(&remote.address);
+        }
         self.after_remote_editor(failed);
+    }
+
+    /// Rereads, through SFTP, the folders open in the windows on the machine
+    /// at `address` (inotify does not see the server). Local windows are left
+    /// as they are.
+    fn reread_remote(&mut self, address: &crate::remote::Address) {
+        let same = |p: &Pane| {
+            p.remote
+                .as_ref()
+                .is_some_and(|r| r.address.same_machine(address))
+        };
+        let dirs: Vec<PathBuf> = self
+            .panes
+            .iter()
+            .filter(|p| same(p))
+            .map(Pane::current_path)
+            .collect();
+        for pane in self.panes.iter_mut().filter(|p| same(p)) {
+            pane.rescan_paths(&dirs);
+        }
     }
 
     /// Rescans watched directories and reloads the open viewer (or diff) after
