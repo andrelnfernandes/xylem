@@ -192,6 +192,10 @@ impl Address {
     }
 }
 
+/// Runs a line in a container: the folder is `$1`, the line `$2`.
+#[allow(dead_code)] // Task 3 uses it through execute_command.
+const DOCKER_EXECUTE: &str = "cd \"$1\" || exit 1; eval \"$2\"";
+
 /// The ssh program: `ssh`, or `$XY_SSH` (the tests point it at a wrapper
 /// with a configuration of their own, away from the user's `~/.ssh`).
 fn ssh_program() -> OsString {
@@ -665,27 +669,7 @@ impl Remote {
             let args = cmd.get_args().map(|a| a.to_string_lossy().into_owned());
             return (docker_program(), args.collect());
         }
-        let mut args: Vec<String> = Vec::new();
-        args.extend(
-            [
-                "-o",
-                "ServerAliveInterval=15",
-                "-o",
-                "ServerAliveCountMax=3",
-            ]
-            .map(String::from),
-        );
-        if let Some(port) = self.address.port {
-            args.extend(["-p".into(), port.to_string()]);
-        }
-        if let Some(control) = &self.control {
-            args.extend([
-                "-o".into(),
-                "ControlMaster=no".into(),
-                "-o".into(),
-                format!("ControlPath={}", control.display()),
-            ]);
-        }
+        let mut args = self.ssh_args();
         args.push("-t".into());
         args.push(self.address.destination());
         // A Unix shell starts in the directory, with XY_TERMINAL=1 as in the
@@ -698,6 +682,95 @@ impl Remote {
             ));
         }
         (ssh_program(), args)
+    }
+
+    /// The ssh options a terminal or a command shares: the keep-alive, the
+    /// port, and the control socket of the login.
+    fn ssh_args(&self) -> Vec<String> {
+        let mut args: Vec<String> = [
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+        ]
+        .map(String::from)
+        .to_vec();
+        if let Some(port) = self.address.port {
+            args.extend(["-p".into(), port.to_string()]);
+        }
+        if let Some(control) = &self.control {
+            args.extend([
+                "-o".into(),
+                "ControlMaster=no".into(),
+                "-o".into(),
+                format!("ControlPath={}", control.display()),
+            ]);
+        }
+        args
+    }
+
+    /// The command that runs `line` (already expanded) in `dir` (a path of
+    /// the window's tree) on this machine: `ssh -t`, or `docker exec -it`
+    /// for a container. A folder that is gone runs nothing.
+    // Task 3 wires this into the X key.
+    #[allow(dead_code)]
+    pub fn execute_command(
+        &self,
+        dir: &Path,
+        line: &[u8],
+    ) -> Result<(OsString, Vec<OsString>), String> {
+        if self.is_windows() {
+            return Err("eXecute needs a Unix shell on the remote machine".into());
+        }
+        let folder = self.remote_path(dir);
+        if folder.contains(&0) {
+            return Err("A name with a NUL byte cannot go into a command".into());
+        }
+        if self.address.via == Via::Docker {
+            let mut cmd = self
+                .address
+                .docker(&["-it"], &["sh", "-c", DOCKER_EXECUTE, "sh"]);
+            cmd.arg(bytes_arg(&folder)).arg(bytes_arg(line));
+            let args = cmd.get_args().map(OsStr::to_os_string).collect();
+            return Ok((docker_program(), args));
+        }
+        let mut script = b"cd ".to_vec();
+        script.extend(crate::shell::sh_quote(&folder));
+        script.extend_from_slice(b" || exit 1; ");
+        script.extend_from_slice(line);
+        let mut args: Vec<OsString> = self.ssh_args().into_iter().map(Into::into).collect();
+        args.push("-t".into());
+        args.push(self.address.destination().into());
+        args.push(encoded_script(&script).into());
+        Ok((ssh_program(), args))
+    }
+}
+
+/// A script as one ASCII argument that any login shell passes on as it is:
+/// `printf %b` turns the `\0NNN` octal escapes back into the bytes, and `sh`
+/// runs them.
+// Task 3 reaches it through execute_command.
+#[allow(dead_code)]
+pub(crate) fn encoded_script(script: &[u8]) -> String {
+    let mut out = String::from("exec sh -c 'eval \"$(printf \"%b\" \"");
+    for b in script {
+        out.push_str(&format!("\\0{b:03o}"));
+    }
+    out.push_str("\")\"'");
+    out
+}
+
+/// Bytes as a program argument: as they are on Unix, lossy on Windows.
+#[allow(dead_code)]
+fn bytes_arg(bytes: &[u8]) -> OsString {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        OsStr::from_bytes(bytes).to_os_string()
+    }
+    #[cfg(not(unix))]
+    {
+        String::from_utf8_lossy(bytes).into_owned().into()
     }
 }
 
@@ -867,6 +940,125 @@ mod tests {
             "{command}"
         );
         assert!(command.contains("XY_TERMINAL=1 exec"), "{command}");
+    }
+
+    #[test]
+    fn execute_over_ssh_sends_one_encoded_argument() {
+        let tmp = crate::testing::tempdir();
+        let Some(remote) = for_tests(tmp.path()) else {
+            return;
+        };
+        let (program, args) = remote
+            .execute_command(&remote.root.join("sub"), b"nginx -t")
+            .unwrap();
+        assert_eq!(program, ssh_program());
+        assert!(args.iter().any(|a| a == "-t"));
+        let last = args.last().unwrap().to_str().unwrap();
+        assert!(
+            last.starts_with("exec sh -c 'eval \"$(printf \"%b\" \"\\0"),
+            "{last}"
+        );
+        assert!(last.is_ascii() && !last.contains("nginx"));
+    }
+
+    #[test]
+    fn the_encoded_script_has_the_octal_of_every_byte() {
+        assert_eq!(
+            encoded_script(b"c\n"),
+            "exec sh -c 'eval \"$(printf \"%b\" \"\\0143\\0012\")\"'"
+        );
+    }
+
+    #[cfg(unix)]
+    fn run_encoded(shell: &str, script: &[u8], cwd: &Path) -> Option<std::process::ExitStatus> {
+        let mut cmd = Command::new(shell);
+        cmd.arg("-c").arg(encoded_script(script)).current_dir(cwd);
+        // A shell that is not installed is skipped.
+        cmd.status().ok()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_encoded_script_runs_the_same_in_every_login_shell() {
+        let tmp = crate::testing::tempdir();
+        let folder = tmp.path().join("it's $x; `y` \\ z\nw");
+        std::fs::create_dir(&folder).unwrap();
+        let mut script = b"cd ".to_vec();
+        script.extend(crate::shell::sh_quote(
+            folder.as_os_str().as_encoded_bytes(),
+        ));
+        script.extend_from_slice(b" || exit 1; printf '%s\\n' \"$PWD\" > out");
+        for sh in ["sh", "bash", "dash", "zsh", "fish"] {
+            let _ = std::fs::remove_file(folder.join("out"));
+            match run_encoded(sh, &script, tmp.path()) {
+                None => continue,
+                Some(status) => assert!(status.success(), "{sh}"),
+            }
+            let out = std::fs::read(folder.join("out")).unwrap();
+            let want = folder.canonicalize().unwrap();
+            assert_eq!(
+                out,
+                [want.as_os_str().as_encoded_bytes(), b"\n"].concat(),
+                "{sh}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_gone_runs_nothing() {
+        let tmp = crate::testing::tempdir();
+        let mut script = b"cd ".to_vec();
+        script.extend(crate::shell::sh_quote(
+            tmp.path().join("missing").as_os_str().as_encoded_bytes(),
+        ));
+        script.extend_from_slice(b" || exit 1; touch made");
+        let status = run_encoded("sh", &script, tmp.path()).unwrap();
+        assert_eq!(status.code(), Some(1));
+        assert!(!tmp.path().join("made").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn execute_is_refused_on_a_windows_server() {
+        let tmp = crate::testing::tempdir();
+        let Some(remote) = for_tests(tmp.path()) else {
+            return;
+        };
+        let mut remote = Arc::try_unwrap(remote).ok().unwrap();
+        remote.remote_root = b"/C:/Users".to_vec();
+        assert_eq!(
+            remote.execute_command(&remote.root, b"dir").unwrap_err(),
+            "eXecute needs a Unix shell on the remote machine"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn execute_in_a_container_passes_folder_and_line_as_arguments() {
+        let tmp = crate::testing::tempdir();
+        let Some(remote) = for_tests(tmp.path()) else {
+            return;
+        };
+        let mut remote = Arc::try_unwrap(remote).ok().unwrap();
+        remote.address = Address::parse("docker://web").unwrap();
+        let (program, args) = remote
+            .execute_command(&remote.root.join("a b"), b"ls 'x'; echo $HOME")
+            .unwrap();
+        assert_eq!(program, docker_program());
+        let real = tmp.path().canonicalize().unwrap();
+        assert_eq!(&args[..4], ["exec", "-it", "--", "web"]);
+        assert_eq!(
+            &args[4..],
+            [
+                OsString::from("sh"),
+                "-c".into(),
+                "cd \"$1\" || exit 1; eval \"$2\"".into(),
+                "sh".into(),
+                format!("{}/a b", real.display()).into(),
+                "ls 'x'; echo $HOME".into(),
+            ]
+        );
     }
 
     #[cfg(unix)]
