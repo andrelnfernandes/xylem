@@ -860,7 +860,11 @@ impl App {
             PromptKind::Execute => {
                 // The "@" (do not save in history) is not passed to the shell.
                 let text = text.trim_start().strip_prefix('@').unwrap_or(&text);
-                if !text.trim().is_empty() {
+                if text.trim().is_empty() {
+                    Ok(())
+                } else if let Some(remote) = self.remote.clone() {
+                    self.execute_remote(remote, text)
+                } else {
                     let file = self.selected_file().filter(|_| self.focus == Focus::Files);
                     let file = file.map(|f| self.file_path(f));
                     let tagged: Vec<PathBuf> =
@@ -868,8 +872,8 @@ impl App {
                     let dir = self.current_path();
                     let line = shell::expand(text, file.as_deref(), &tagged, &dir);
                     self.external = Some(shell::command(line, &dir));
+                    Ok(())
                 }
-                Ok(())
             }
             PromptKind::Transfer {
                 kind,

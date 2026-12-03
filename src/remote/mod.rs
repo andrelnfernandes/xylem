@@ -193,7 +193,6 @@ impl Address {
 }
 
 /// Runs a line in a container: the folder is `$1`, the line `$2`.
-#[allow(dead_code)] // Task 3 uses it through execute_command.
 const DOCKER_EXECUTE: &str = "cd \"$1\" || exit 1; eval \"$2\"";
 
 /// The ssh program: `ssh`, or `$XY_SSH` (the tests point it at a wrapper
@@ -712,8 +711,6 @@ impl Remote {
     /// The command that runs `line` (already expanded) in `dir` (a path of
     /// the window's tree) on this machine: `ssh -t`, or `docker exec -it`
     /// for a container. A folder that is gone runs nothing.
-    // Task 3 wires this into the X key.
-    #[allow(dead_code)]
     pub fn execute_command(
         &self,
         dir: &Path,
@@ -749,8 +746,6 @@ impl Remote {
 /// A script as one ASCII argument that any login shell passes on as it is:
 /// `printf %b` turns the `\0NNN` octal escapes back into the bytes, and `sh`
 /// runs them.
-// Task 3 reaches it through execute_command.
-#[allow(dead_code)]
 pub(crate) fn encoded_script(script: &[u8]) -> String {
     let mut out = String::from("exec sh -c 'eval \"$(printf \"%b\" \"");
     for b in script {
@@ -761,7 +756,6 @@ pub(crate) fn encoded_script(script: &[u8]) -> String {
 }
 
 /// Bytes as a program argument: as they are on Unix, lossy on Windows.
-#[allow(dead_code)]
 fn bytes_arg(bytes: &[u8]) -> OsString {
     #[cfg(unix)]
     {

@@ -17,11 +17,21 @@ pub struct External {
     pub wait: bool,
     /// The file the line opens, given to it in [`FILE_VAR`] (see [`file_ref`]).
     pub file: Option<PathBuf>,
+    /// A program run with these arguments instead of `line` through the
+    /// shell (the `ssh` or `docker` of eXecute on a remote machine).
+    pub program: Option<(OsString, Vec<OsString>)>,
 }
 
 impl External {
     /// The program the line runs, by its name, to tell who has the screen.
     pub fn program_name(&self) -> String {
+        if let Some((program, _)) = &self.program {
+            let name = Path::new(program)
+                .file_name()
+                .unwrap_or(program)
+                .to_string_lossy();
+            return name.strip_suffix(".exe").unwrap_or(&name).to_string();
+        }
         let line = self.line.to_string_lossy();
         let first = line.split_whitespace().next().unwrap_or_default();
         let first = first.trim_matches(['"', '\'']);
@@ -38,6 +48,11 @@ impl External {
     /// Like [`Self::command`], passing `vim_theme` (`-S`) when the editor is
     /// `vi`, `vim` or `nvim`.
     pub fn command_with_theme(&self, vim_theme: Option<&Path>) -> Command {
+        if let Some((program, args)) = &self.program {
+            let mut cmd = Command::new(program);
+            cmd.args(args).current_dir(&self.cwd);
+            return cmd;
+        }
         let line = match vim_theme {
             Some(_) => line_with_vim_theme(&self.line),
             None => self.line.clone(),
@@ -175,6 +190,7 @@ pub fn editor(file: &Path, cwd: &Path, configured: &str) -> External {
         cwd: cwd.to_path_buf(),
         wait: false,
         file: Some(file.to_path_buf()),
+        program: None,
     }
 }
 
@@ -191,6 +207,7 @@ pub fn editor_command(command: &str, file: &Path, cwd: &Path) -> External {
         cwd: cwd.to_path_buf(),
         wait: false,
         file: Some(file.to_path_buf()),
+        program: None,
     }
 }
 
@@ -233,6 +250,20 @@ pub fn command(line: OsString, cwd: &Path) -> External {
         cwd: cwd.to_path_buf(),
         wait: true,
         file: None,
+        program: None,
+    }
+}
+
+/// Runs `program` with `args` (no shell), waiting for Enter at the end:
+/// eXecute on a remote machine. It runs in Xylem's own folder, since the
+/// window's folder is not on this machine.
+pub fn remote_command(program: OsString, args: Vec<OsString>) -> External {
+    External {
+        line: OsString::new(),
+        cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        wait: true,
+        file: None,
+        program: Some((program, args)),
     }
 }
 
@@ -288,8 +319,6 @@ pub fn expand(template: &str, file: Option<&Path>, tagged: &[PathBuf], dir: &Pat
 /// Like `expand`, for a command that runs on a remote machine: paths are
 /// raw server bytes quoted for the remote `sh`, on any local system. A path
 /// used by the line with a NUL byte refuses the command.
-// Used by the remote eXecute (next tasks).
-#[allow(dead_code)]
 pub fn expand_remote(
     template: &str,
     file: Option<&[u8]>,

@@ -491,7 +491,6 @@ impl App {
             cmd,
             Command::Oops
                 | Command::Edit
-                | Command::Execute
                 | Command::TerminalTagged
                 | Command::CreateArchive { .. }
                 | Command::Batch
@@ -505,8 +504,8 @@ impl App {
         if remote_writes && self.remote.is_some() {
             return Some(match cmd {
                 Command::Oops => "There is no trash on a remote machine to restore from".into(),
-                _ => "Not yet on a remote machine: Edit, eXecute, archives and Batch come later"
-                    .into(),
+                Command::Edit => "Not yet on a remote machine: Edit comes later".into(),
+                _ => "Not yet on a remote machine: archives and Batch come later".into(),
             });
         }
         None
