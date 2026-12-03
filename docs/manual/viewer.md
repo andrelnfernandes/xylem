@@ -17,7 +17,8 @@ Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.
 | `&` | show only the lines that match, plain text or regex ([filtering lines](filter.md)); in table mode, the SQL filter |
 | Ctrl+B | a line of output per record or line shown ([Batch in the viewer](execute.md)) |
 | `E` | edit the file; back in Xylem, the viewer shows the new contents at the same place (binary files only with an editor in [`[editors]`](execute.md)) |
-| `D` | with Git on: what changed since the last commit, and back ([Git](git.md)) |
+| `D` | dump: 64 bytes a row, each one a character of a one-byte codepage (`O` picks CP437, CP850, 1252, 1251 or KOI8-R); `D` again goes back |
+| Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
 | `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
@@ -223,7 +224,7 @@ A log opens as text, with the colors of its levels, and the footer says `Log`. A
 
 ## Patches
 
-A `.patch` or `.diff`, or any text that starts like one (`diff --git`, or `---`, `+++` and `@@`), opens as text with the colors of a patch. The Git diff (`D`) is shown the same way. The header sums it up, as in `[12 files, +340 −98]`, and the footer says where the top of the screen is: `3/12 src/viewer.rs @@ 2/5`.
+A `.patch` or `.diff`, or any text that starts like one (`diff --git`, or `---`, `+++` and `@@`), opens as text with the colors of a patch. The Git diff (Ctrl+D) is shown the same way. The header sums it up, as in `[12 files, +340 −98]`, and the footer says where the top of the screen is: `3/12 src/viewer.rs @@ 2/5`.
 
 | Key | Action |
 |---|---|

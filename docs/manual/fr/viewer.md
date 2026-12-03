@@ -17,7 +17,8 @@ Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [
 | `&` | n'affiche que les lignes qui correspondent, texte simple ou regex ([filtrer les lignes](filter.md)) ; en mode tableau, le filtre SQL |
 | Ctrl+B | une ligne de sortie par enregistrement ou ligne affichée ([Batch dans la visionneuse](execute.md)) |
 | `E` | éditer le fichier ; de retour dans Xylem, la visionneuse affiche le nouveau contenu au même endroit (fichiers binaires uniquement avec un éditeur dans [`[editors]`](execute.md)) |
-| `D` | avec Git activé : ce qui a changé depuis le dernier commit, et retour ([Git](git.md)) |
+| `D` | dump : 64 octets par ligne, chacun comme un caractère d'une page de codes à un octet (`O` choisit CP437, CP850, 1252, 1251 ou KOI8-R) ; `D` à nouveau revient |
+| Ctrl+D | avec Git activé : ce qui a changé depuis le dernier commit, et retour ([Git](git.md)) |
 | `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
@@ -226,7 +227,7 @@ Un journal s'ouvre comme texte, avec les couleurs de ses niveaux, et le pied de 
 
 ## Patchs
 
-Un `.patch` ou un `.diff`, ou tout texte qui commence comme l'un d'eux (`diff --git`, ou `---`, `+++` et `@@`), s'ouvre comme texte avec les couleurs d'un patch. Le Git diff (`D`) s'affiche de la même façon. L'en-tête le résume, comme dans `[12 files, +340 −98]`, et le pied de page dit où se trouve le haut de l'écran : `3/12 src/viewer.rs @@ 2/5`.
+Un `.patch` ou un `.diff`, ou tout texte qui commence comme l'un d'eux (`diff --git`, ou `---`, `+++` et `@@`), s'ouvre comme texte avec les couleurs d'un patch. Le Git diff (Ctrl+D) s'affiche de la même façon. L'en-tête le résume, comme dans `[12 files, +340 −98]`, et le pied de page dit où se trouve le haut de l'écran : `3/12 src/viewer.rs @@ 2/5`.
 
 | Touche | Action |
 |---|---|

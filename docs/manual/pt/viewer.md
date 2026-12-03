@@ -17,7 +17,8 @@ Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.m
 | `&` | mostra só as linhas que combinam, texto simples ou regex ([filtrar linhas](filter.md)); no modo tabela, o filtro SQL |
 | Ctrl+B | uma linha de saída por registro ou linha mostrada ([Batch no visualizador](execute.md)) |
 | `E` | edita o arquivo; de volta ao Xylem, o visualizador mostra o novo conteúdo na mesma posição (arquivos binários somente com um editor em [`[editors]`](execute.md)) |
-| `D` | com Git ativo: mostra o que mudou desde o último commit, e volta ([Git](git.md)) |
+| `D` | dump: 64 bytes por linha, cada um como um caractere de um codepage de um byte (`O` escolhe CP437, CP850, 1252, 1251 ou KOI8-R); `D` de novo volta |
+| Ctrl+D | com Git ativo: mostra o que mudou desde o último commit, e volta ([Git](git.md)) |
 | `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
@@ -224,7 +225,7 @@ Um log abre como texto, com as cores dos seus níveis, e o rodapé diz `Log`. Um
 
 ## Patches
 
-Um `.patch` ou `.diff`, ou qualquer texto que comece como um (`diff --git`, ou `---`, `+++` e `@@`), abre como texto com as cores de um patch. O Git diff (`D`) aparece do mesmo jeito. O cabeçalho resume, como em `[12 files, +340 −98]`, e o rodapé diz onde está o alto da tela: `3/12 src/viewer.rs @@ 2/5`.
+Um `.patch` ou `.diff`, ou qualquer texto que comece como um (`diff --git`, ou `---`, `+++` e `@@`), abre como texto com as cores de um patch. O Git diff (Ctrl+D) aparece do mesmo jeito. O cabeçalho resume, como em `[12 files, +340 −98]`, e o rodapé diz onde está o alto da tela: `3/12 src/viewer.rs @@ 2/5`.
 
 | Tecla | Ação |
 |---|---|

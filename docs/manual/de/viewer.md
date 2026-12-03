@@ -17,7 +17,8 @@ Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (si
 | `&` | zeigt nur passende Zeilen, einfacher Text oder Regex ([Zeilen filtern](filter.md)); im Tabellenmodus der SQL-Filter |
 | Ctrl+B | eine Ausgabezeile pro angezeigtem Datensatz oder Zeile ([Batch im Betrachter](execute.md)) |
 | `E` | Datei bearbeiten; zurück in Xylem zeigt der Betrachter den neuen Inhalt an derselben Stelle (Binärdateien nur mit einem Editor unter [`[editors]`](execute.md)) |
-| `D` | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
+| `D` | Dump: 64 Bytes pro Zeile, jedes als Zeichen einer Ein-Byte-Codepage (`O` wählt CP437, CP850, 1252, 1251 oder KOI8-R); erneutes `D` kehrt zurück |
+| Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
 | `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
@@ -225,7 +226,7 @@ Ein Log öffnet sich als Text, mit den Farben seiner Stufen, und die Fußzeile z
 
 ## Patches
 
-Eine `.patch` oder `.diff`, oder jeder Text, der wie eine beginnt (`diff --git`, oder `---`, `+++` und `@@`), öffnet sich als Text mit den Farben eines Patches. Der Git-Diff (`D`) wird genauso gezeigt. Die Kopfzeile fasst ihn zusammen, etwa `[12 files, +340 −98]`, und die Fußzeile sagt, wo der obere Bildschirmrand steht: `3/12 src/viewer.rs @@ 2/5`.
+Eine `.patch` oder `.diff`, oder jeder Text, der wie eine beginnt (`diff --git`, oder `---`, `+++` und `@@`), öffnet sich als Text mit den Farben eines Patches. Der Git-Diff (Ctrl+D) wird genauso gezeigt. Die Kopfzeile fasst ihn zusammen, etwa `[12 files, +340 −98]`, und die Fußzeile sagt, wo der obere Bildschirmrand steht: `3/12 src/viewer.rs @@ 2/5`.
 
 | Taste | Aktion |
 |---|---|

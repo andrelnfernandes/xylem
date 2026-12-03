@@ -15,6 +15,16 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   non. Rien n'est installé, extrait ni exécuté. Le Scan (Alt+V) a une nouvelle
   catégorie, Paquets, pour ceux qui ont des scripts d'installation ou des
   avertissements graves. [La visionneuse](viewer.md#paquets-linux)
+- `D` dans la visionneuse montre le fichier en dump : 64 octets par ligne,
+  chacun comme un caractère, après son décalage. `O` choisit la page de codes
+  (CP437, CP850, 1252, 1251, KOI8-R), la recherche et `g` vont par octet, et
+  `H` et `D` gardent la position en passant de l'hexadécimal au dump. Merci à
+  zoomosis. [La visionneuse](viewer.md)
+
+**Changements.**
+
+- Le Git diff de la visionneuse passe de `D` à Ctrl+D, car `D` est maintenant
+  le dump. [Git](git.md)
 
 ## 0.9.0
 

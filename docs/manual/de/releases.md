@@ -15,6 +15,15 @@ vollständigen Versionshinweise finden sich unter
   installiert, entpackt oder ausgeführt. Der Scan (Alt+V) hat eine neue
   Kategorie, Packages, für Pakete mit Installationsskripten oder schweren
   Warnungen. [Der Viewer](viewer.md#linux-pakete)
+- `D` im Betrachter zeigt die Datei als Dump: 64 Bytes pro Zeile, jedes als
+  Zeichen, nach seinem Offset. `O` wählt die Codepage (CP437, CP850, 1252,
+  1251, KOI8-R), Suche und `g` gehen nach Bytes, und `H` und `D` behalten die
+  Stelle beim Wechsel mit Hex. Danke an zoomosis. [Der Betrachter](viewer.md)
+
+**Geändert.**
+
+- Der Git-Diff im Betrachter liegt jetzt auf Ctrl+D statt `D`, denn `D` ist
+  nun der Dump. [Git](git.md)
 
 ## 0.9.0
 

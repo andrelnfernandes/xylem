@@ -29,6 +29,15 @@ of each version are on
   it again. `O` on a remote machine now says it opened a copy and that changes
   stay here. [Remote machines](remote.md#editing-a-file-on-the-remote-machine),
   [how to](howto-ssh-edit.md)
+- `D` in the viewer shows the file as a dump: 64 bytes a row, each one a
+  character, after its offset. `O` picks the codepage (CP437, CP850, 1252,
+  1251, KOI8-R), search and `g` go by byte, and `H` and `D` keep the place
+  when switching with hex. Thanks to zoomosis. [The viewer](viewer.md)
+
+**Changed.**
+
+- The Git diff in the viewer moved from `D` to Ctrl+D, since `D` is now the
+  dump. [Git](git.md)
 
 ## 0.10.0 (in development)
 

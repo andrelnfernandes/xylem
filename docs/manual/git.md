@@ -46,9 +46,9 @@ when it is still being read.
 
 ## Diff in the viewer
 
-In the viewer, **D** shows what changed in the file since the last commit (its
-`git diff HEAD`, with colors) and **D** again goes back to the file, at the
-same place. "Diff" appears in the footer only for files with changes; **E**
+In the viewer, **Ctrl+D** shows what changed in the file since the last commit (its
+`git diff HEAD`, with colors) and **Ctrl+D** again goes back to the file, at the
+same place. "Ctrl+D diff" appears in the footer only for files with changes; **E**
 still edits the file, and the diff is updated on return.
 
 ## Repositories you did not create

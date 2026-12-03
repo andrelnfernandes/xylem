@@ -15,6 +15,16 @@ completas de cada versión se encuentran en
   no se extrae ni se ejecuta nada. El Escaneo (Alt+V) tiene una categoría
   nueva, Paquetes, para los que traen scripts de instalación o avisos fuertes.
   [El visor](viewer.md#paquetes-de-linux)
+- `D` en el visor muestra el archivo como volcado: 64 bytes por línea, cada
+  uno como un carácter, tras su desplazamiento. `O` elige la página de códigos
+  (CP437, CP850, 1252, 1251, KOI8-R), la búsqueda y `g` van por byte, y `H` y
+  `D` conservan la posición al alternar con el hexadecimal. Gracias a
+  zoomosis. [El visor](viewer.md)
+
+**Cambios.**
+
+- El Git diff del visor pasó de `D` a Ctrl+D, ya que `D` es ahora el volcado.
+  [Git](git.md)
 
 ## 0.9.0
 
