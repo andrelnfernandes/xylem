@@ -104,8 +104,12 @@ command". If the window's folder is gone, nothing runs and the exit status is
 At the end Xylem says "Press Enter to return to Xylem", as with a local `X`.
 A line starting with `@` stays out of the history, and the history works as
 before. Exit status 255 over ssh shows "Command finished with exit status:
-255 (ssh could not connect, or the connection dropped)". After it, the
+255 (also ssh's own code: the connection may have failed)". After it, the
 windows on that machine read their folders again.
+
+A very long line (for example `%t` with many hundreds of tagged files) can be
+refused by the system as "Argument list too long"; tag fewer files, or use a
+pattern on the server.
 
 On Linux and macOS the command reuses the connection already open, so no
 password is asked again; on Windows, ssh asks for it in the terminal. In a

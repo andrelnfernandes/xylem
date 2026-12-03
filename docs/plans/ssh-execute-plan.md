@@ -22,7 +22,7 @@
   - recusa que sobra: `Not yet on a remote machine: archives and Batch come later`
   - servidor Windows: `eXecute needs a Unix shell on the remote machine`
   - nome com NUL: `A name with a NUL byte cannot go into a command`
-  - código 255 remoto: `Command finished with exit status: 255 (ssh could not connect, or the connection dropped)`
+  - código 255 remoto: `Command finished with exit status: 255 (also ssh's own code: the connection may have failed)`
 - Script ssh: `cd '<pasta>' || exit 1; <linha>`, codificado como `exec sh -c 'eval "$(printf "%b" "<octal>")"'`, onde `<octal>` é cada byte do script como `\0` + três dígitos octais (`c` → `\0143`).
 - Docker: `sh -c 'cd "$1" || exit 1; eval "$2"' sh <pasta> <linha>`, com `-it` e o `-u` da conexão (via `Address::docker`).
 

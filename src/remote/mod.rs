@@ -879,6 +879,14 @@ impl Drop for RemoteWriter {
     }
 }
 
+/// For tests: the same machine, but with a Windows-style root.
+#[cfg(all(test, unix))]
+pub(crate) fn as_windows_for_tests(remote: Arc<Remote>) -> Arc<Remote> {
+    let mut remote = Arc::try_unwrap(remote).ok().unwrap();
+    remote.remote_root = b"/C:/Users".to_vec();
+    Arc::new(remote)
+}
+
 /// For tests: a "remote machine" that is OpenSSH's sftp-server spoken to
 /// directly (no ssh, no network), rooted at `dir`. `None` without it.
 #[cfg(all(test, unix))]
@@ -936,6 +944,7 @@ mod tests {
         assert!(command.contains("XY_TERMINAL=1 exec"), "{command}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn execute_over_ssh_sends_one_encoded_argument() {
         let tmp = crate::testing::tempdir();

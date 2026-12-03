@@ -69,8 +69,8 @@ nada de comando automático depois do `E`.
   'cd "$1" || exit 1; eval "$2"' sh <pasta> <linha>`: a pasta e a linha vão como
   argumentos, sem passar por um shell local.
 - **Na volta:** "Press Enter to return to Xylem", como no local; a barra mostra o
-  código de saída se não foi zero (`255` é o do próprio ssh: conexão caiu, login
-  recusado — a mensagem diz isso). As pastas abertas da janela remota (as duas
+  código de saída se não foi zero (`255` é também o do próprio ssh: a mensagem avisa
+  que a conexão pode ter falhado). As pastas abertas da janela remota (as duas
   janelas, se mostram a mesma máquina) são relidas pelo SFTP, porque o inotify
   não vê o servidor.
 - **Senha:** no Linux e no macOS a conexão aberta é reaproveitada e não se pede

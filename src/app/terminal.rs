@@ -217,7 +217,7 @@ impl App {
         self.message = match result {
             Ok(status) if status.success() => None,
             Ok(status) if over_ssh && status.code() == Some(255) => Some(
-                "Command finished with exit status: 255 (ssh could not connect, or the connection dropped)"
+                "Command finished with exit status: 255 (also ssh's own code: the connection may have failed)"
                     .into(),
             ),
             Ok(status) => Some(format!("Command finished with {status}")),

@@ -4127,7 +4127,7 @@ fn exit_255_on_a_remote_window_says_ssh_failed() {
     assert_eq!(
         app.message.as_deref(),
         Some(
-            "Command finished with exit status: 255 (ssh could not connect, or the connection dropped)"
+            "Command finished with exit status: 255 (also ssh's own code: the connection may have failed)"
         )
     );
     // Locally, 255 is just the command's code.
@@ -4135,6 +4135,23 @@ fn exit_255_on_a_remote_window_says_ssh_failed() {
     assert_eq!(
         app.message.as_deref(),
         Some("Command finished with exit status: 255")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn execute_is_refused_up_front_on_a_windows_server() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    // A fresh Windows-looking machine (the app's own is shared with its panes).
+    let Some(windows) = crate::remote::for_tests(_tmp.path()) else {
+        return;
+    };
+    app.remote = Some(crate::remote::as_windows_for_tests(windows));
+    assert_eq!(
+        app.refusal(Command::Execute).as_deref(),
+        Some("eXecute needs a Unix shell on the remote machine")
     );
 }
 

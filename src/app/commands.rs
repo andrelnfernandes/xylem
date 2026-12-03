@@ -508,6 +508,9 @@ impl App {
                 _ => "Not yet on a remote machine: archives and Batch come later".into(),
             });
         }
+        if cmd == Command::Execute && self.remote.as_ref().is_some_and(|r| r.is_windows()) {
+            return Some("eXecute needs a Unix shell on the remote machine".into());
+        }
         None
     }
 
