@@ -50,9 +50,9 @@ secondes, et indique quand il est encore en cours de lecture.
 
 ## Diff dans la visionneuse
 
-Dans la visionneuse, **D** affiche ce qui a changé dans le fichier depuis le
-dernier commit (son `git diff HEAD`, en couleurs) et **D** à nouveau revient au
-fichier, au même endroit. « Diff » n'apparaît dans le pied de page que pour les
+Dans la visionneuse, **Ctrl+D** affiche ce qui a changé dans le fichier depuis le
+dernier commit (son `git diff HEAD`, en couleurs) et **Ctrl+D** à nouveau revient au
+fichier, au même endroit. « Ctrl+D diff » n'apparaît dans le pied de page que pour les
 fichiers modifiés ; **E** édite toujours le fichier, et le diff est mis à jour
 au retour.
 

@@ -48,9 +48,9 @@ quando ele ainda está sendo lido.
 
 ## Diff no visualizador
 
-No visualizador, **D** mostra o que mudou no arquivo desde o último commit (seu
-`git diff HEAD`, com cores) e **D** novamente volta para o arquivo, na mesma
-posição. "Diff" aparece no rodapé apenas para arquivos com alterações; **E**
+No visualizador, **Ctrl+D** mostra o que mudou no arquivo desde o último commit (seu
+`git diff HEAD`, com cores) e **Ctrl+D** novamente volta para o arquivo, na mesma
+posição. "Ctrl+D diff" aparece no rodapé apenas para arquivos com alterações; **E**
 continua editando o arquivo, e o diff é atualizado ao retornar.
 
 ## Repositórios que você não criou
