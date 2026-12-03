@@ -161,7 +161,7 @@ as a link is what `cp -a` and `rsync -l` do).
   written as typed, absolute or relative to the link (to decide which is the
   default). A hard link across file systems is refused with the reason. On a
   remote machine, SFTP's SYMLINK takes its paths in the other order in
-  OpenSSH (see phase 3 above): local first.
+  OpenSSH (see phase 3 above): the target first.
 - **Time left in Copy and Move** (asked on 2026-12-02): the progress shows the
   percent and the bytes, with no estimate of how long is left. An estimate from
   the rate of the last seconds, counting a cost per file so that many small
