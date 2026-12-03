@@ -191,8 +191,8 @@ as a link is what `cp -a` and `rsync -l` do).
   [docs/plans/fuzzy-find.md](docs/plans/fuzzy-find.md), whose stages are done
   (0.9.0).
 - **New formats** for the viewer: `.deb`, `.rpm` and Arch packages, with their
-  install scripts, are done (branch `linux-packages`, not released yet; see
-  [docs/plans/viewer-linux-packages.md](docs/plans/viewer-linux-packages.md)).
+  install scripts, are done (PR #154, merged on 2026-12-02, not released yet;
+  see [docs/plans/viewer-linux-packages.md](docs/plans/viewer-linux-packages.md)).
   What remains are container images, the systemd journal, EVTX, Arrow and
   Avro, pcap and Firebird: proposals, nothing approved.
 - **More package formats** for the same report, proposals, nothing approved:
@@ -269,3 +269,44 @@ postponed by choice (macros, chown).
   first comment on the r/rust post (2026-11-03), from someone with a home server
   of 8 drives. To decide: a view of its own or a page of `?`, and which mounts to
   leave out (`/proc`, `/sys`, `tmpfs`, snaps).
+
+Ideas from the author (2026-12-02). Nothing here is decided or planned yet.
+
+- **Git, aware of the project.** The list already shows the two letters of
+  `git status --short` when Git is on ([the manual](docs/manual/git.md)). Still
+  missing: ignored files (`!!`, from `git status --ignored`, which costs more on
+  a big `target/` or `node_modules/`), a color or mark per status besides the
+  letters, the status of a directory in the tree (something below it changed),
+  and one key to hide everything `.gitignore` leaves out, in the tree and in the
+  lists. To decide: whether the hiding asks Git (`git check-ignore`,
+  `git ls-files --others --ignored`) or reads the `.gitignore` files itself
+  (the `ignore` crate, not in the tree today), and what it does outside a
+  repository and in repositories that are not trusted.
+- **Jumping by frecency.** Bookmarks are fixed and go stale; Xylem could score
+  the folders logged into most and most recently, as zoxide does, and two or
+  three letters would take the pane there. This meets the zoxide appendix of
+  [docs/plans/fuzzy-find.md](docs/plans/fuzzy-find.md) (`Z`, not done), which
+  chose to call `zoxide` because its database is learned in the shell. To
+  decide: a database of Xylem's own (with no dependency, local folders only,
+  kept with the history), zoxide's, or both in one list.
+- **A file basket.** A list that lasts between directories (and maybe between
+  runs) where files from five or six folders are dropped while looking around,
+  and then one action on the whole basket: archive, copy or move, send over
+  ssh, or pass to a command as `%t`. Tagging plus Ctrl+S (Showall of the tagged
+  files) already gathers files of the logged tree, but the tags live in it and
+  end with it; the basket would keep files from anywhere. To decide: a
+  pane, a view or a list of its own; what happens to an entry whose file is
+  moved or deleted; and remote and archive entries in it.
+- **Hard links and broken symbolic links in the list.** A symbolic link whose
+  target is missing could show in a color of its own, and a file with more than
+  one hard link could show its link count, so it is clear that deleting it
+  frees no space. The info panel already shows the links of one file, and Usage
+  counts hard links once. To decide: a column, a mark or a color; a key or a
+  filespec condition to find broken links; and remote files (SFTP gives no
+  inode or link count).
+- **Shell macros.** Scripts or pipelines run with the context (the file under
+  the cursor, the tagged files, the directory of the other pane) without losing
+  the place in the tree. eXecute (`X`) already has `%f`, `%t` and `%d`;
+  missing are the other pane's directory and files, and saved commands on keys
+  or in a menu. Macros were postponed by choice before (see Features): this
+  item reopens them. Security item 2 (`%` on Windows) applies here too.
