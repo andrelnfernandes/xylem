@@ -139,7 +139,7 @@ As notas de um livro (um `aside` de tipo footnote no EPUB, o corpo `notes` de um
 
 **Lembrar onde você parou.** `R` lembra o livro: quando você o fecha, o Xylem guarda o capítulo e a linha em que você estava, e na próxima vez o livro abre ali, dizendo `Back at chapter 7 (R forgets this book)`. O rodapé de um livro lembrado começa com `[R]`. O livro é reconhecido pelo que ele diz ser (seu identificador) e pelo tamanho, não pelo nome, então um livro movido ou renomeado continua reconhecido, e outro arquivo com o mesmo nome é outro livro. `R` de novo esquece o livro e apaga o que foi guardado dele. Um livro em que você nunca apertou `R` não deixa nada para trás.
 
-**O tempo gasto lendo** é guardado para os livros lembrados com `R`, se você o ligar (**E** na página 5 da [configuração](configuration.md#reading-time)). A folha de rosto e o relatório então dizem há quanto tempo você lê o livro, em quantas sessões, até onde chegou e desde quando; o relatório lista as sessões. O rodapé mostra o tempo desta sessão.
+**O tempo gasto lendo** é guardado para os livros lembrados com `R`, se você o ligar (**E** na página 5 da [configuração](configuration.md#tempo-de-leitura)). A folha de rosto e o relatório então dizem há quanto tempo você lê o livro, em quantas sessões, até onde chegou e desde quando; o relatório lista as sessões. O rodapé mostra o tempo desta sessão.
 
 **O relatório** (`I`) é o que o arquivo é antes do texto: o que o livro diz de si (título, autores, editora, idioma, data, identificador, assuntos, série, o programa que o fez), e o que ele traz além do texto, já que um livro de qualquer lugar é um arquivo de qualquer lugar:
 

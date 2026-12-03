@@ -5,10 +5,31 @@ cambió para quien usaba la versión anterior y las teclas que cambiaron. Las no
 completas de cada versión se encuentran en
 `https://github.com/andrelnfernandes/xylem/releases`.
 
-## 0.11.0 (en desarrollo)
+## 0.10.0
 
 **Novedades.**
 
+- `E` edita un archivo en una máquina remota (SSH o `docker://`): Xylem
+  descarga una copia, abre tu editor y, cuando se cierra, reescribe el propio
+  archivo en el servidor (se conservan propietario, modo, etiqueta SELinux y
+  enlaces duros), y luego lo vuelve a leer para comprobarlo. Archivos de hasta
+  1 MiB. Si el archivo cambió en el servidor entretanto, pregunta antes de
+  sobrescribirlo; si el envío falla, la copia se conserva y `E` ofrece enviarla
+  de nuevo. `O` en una máquina remota ahora dice que abrió una copia y que los
+  cambios se quedan aquí.
+  [Máquinas remotas](remote.md#editar-un-archivo-en-la-máquina-remota),
+  [paso a paso](howto-ssh-edit.md)
+- `X` en una ventana remota (ssh o `docker://`) ejecuta la línea en esa
+  máquina, en la carpeta de la ventana, con `%f`, `%t` y `%d` como rutas de la
+  máquina. Al terminar, las ventanas de esa máquina vuelven a leer sus
+  carpetas. [Máquinas remotas](remote.md#ejecutar-un-comando-en-la-máquina-remota)
+- `J` compara el contenido de dos archivos lado a lado, con lo que cambió
+  resaltado dentro de cada línea: los dos archivos marcados, el archivo y el
+  del mismo nombre en la otra ventana, o el que escribas (F2 abre un selector).
+  `}` y `{` van de una diferencia a la siguiente, y `S`, `Tab`, `O`, `W` y las
+  teclas de búsqueda funcionan como en el visor. Los archivos binarios se
+  comparan byte a byte. Todo tiene límites: el tamaño que lee el visor, 3
+  segundos para el diff, 1 000 000 de líneas por lado. [JFC](jfc.md)
 - Los paquetes de Linux (`.deb`, `.rpm` y `.pkg.tar.*` de Arch) se abren en el
   visor como un informe: de qué avisan, sus scripts de instalación, los
   archivos con modo y propietario, y lo que se leyó y lo que no. No se instala,
@@ -20,11 +41,48 @@ completas de cada versión se encuentran en
   (CP437, CP850, 1252, 1251, KOI8-R), la búsqueda y `g` van por byte, y `H` y
   `D` conservan la posición al alternar con el hexadecimal. Gracias a
   zoomosis. [El visor](viewer.md)
+- Xylem indica cuándo se ejecuta como root (`ROOT`; `ADMIN` en Windows, como
+  Administrador) o dentro de una sesión SSH (`SSH machine`): insignias en el
+  extremo izquierdo del encabezado, bordes de ventana rojos como root, y la
+  insignia de root en las preguntas que modifican archivos de esta máquina.
+  [La pantalla](screen.md)
+- El Filespec admite expresiones regulares entre barras, mezcladas con globs,
+  fechas y tamaños: `/^report-\d{4}/`, `/\.jpe?g$/i`. [Filespec](filespec.md)
+- El renombrado por lotes (Ctrl+R) admite expresiones regulares con la marca
+  `r`: `s/(\d+)-(\w+)/$2-$1/r`, con grupos `${name}` y `\U`, `\L`, `\u`, `\l`
+  para mayúsculas y minúsculas. Sin `r`, `s/from/to/` sigue siendo literal.
+  Dos archivos que acabarían con el mismo nombre se nombran en el mensaje.
+  [Renombrar](rename.md)
+- Ctrl+S busca cada término en UTF-8, UTF-16 y Windows-1252 a la vez (F4:
+  text+Unicode, text, hex), y admite `AND`, `OR`, `NOT`, paréntesis, comillas
+  y `x'4D5A'`, como el `contains()` de W: `invoice AND NOT draft`.
+  [Buscar](search.md)
 
 **Cambios.**
 
 - El Git diff del visor pasó de `D` a Ctrl+D, ya que `D` es ahora el volcado.
   [Git](git.md)
+- F4 muestra los menús Ctrl y Alt, como en ZTreeWin, y el pie lo indica; F9
+  sigue haciendo lo mismo, hasta tener un comando propio. Gracias a zoomosis,
+  que lo señaló. [Los menús](menus.md)
+
+**Correcciones.**
+
+- En macOS, O abre un archivo con `open` cuando no hay `opener` configurado.
+  Antes llamaba a `xdg-open`, que macOS no tiene, y no pasaba nada. Gracias a
+  zoomosis, que probó Xylem en un Mac. [La ventana de archivos](files.md)
+- En macOS y FreeBSD, las estadísticas (`?`) muestran el sistema, el kernel, la
+  CPU, el tiempo encendido, la carga y la memoria, leídos con `sysctl`; antes
+  mostraban poco más que el número de hilos. [Información](info.md)
+- Showall (y Branch) de un árbol con millones de archivos congelaba la pantalla
+  durante segundos mientras ordenaba la lista: unos 5 s con 2 000 000 de
+  archivos. Ahora tarda mucho menos de un segundo (0,66 s en la misma
+  máquina), en cualquier orden, y el orden de los archivos es el mismo que
+  antes.
+- La biblioteca que lee hojas de cálculo (calamine 0.39) se actualizó por un
+  aviso: un `.xls`, `.xlsb` u `.ods` manipulado podía hacer caer Xylem o
+  hacerle ocupar memoria sin límite
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 
@@ -49,12 +107,12 @@ completas de cada versión se encuentran en
   para el índice, Enter para las notas llamadas en la página, `g 40%` para una
   parte del libro, y cuánto queda del capítulo y del libro. `I` muestra el
   informe sobre el archivo: lo que el libro dice de sí mismo, y si lleva
-  scripts, cosas descargadas de fuera o DRM. [El visor](viewer.md#ebooks)
+  scripts, cosas descargadas de fuera o DRM. [El visor](viewer.md#libros-electrónicos)
 - `R` en un libro recuerda dónde te quedaste, y el libro se abre ahí la
   próxima vez. Si lo activas (página 5 de F12), Xylem también guarda el tiempo
   que pasaste leyendo cada libro recordado, tus sesiones y tu velocidad de
   lectura, solo en tu ordenador. [Tiempo de
-  lectura](configuration.md#reading-time)
+  lectura](configuration.md#tiempo-de-lectura)
 - F1 abre la ayuda en la sección de lo que estás haciendo: en el Batch del
   visor (Ctrl+B), en "Batch en el visor", no al principio de la página. Los
   enlaces a una sección de una página de la ayuda llevan ahora a ella.
@@ -62,7 +120,7 @@ completas de cada versión se encuentran en
   pregunta si puede buscarla una vez al día; con un sí, solo descarga del
   sitio web el número de la última versión, y la línea superior dice cuándo
   hay una más nueva. No se descarga ni se instala nada. [Versiones
-  nuevas](configuration.md#new-versions)
+  nuevas](configuration.md#versiones-nuevas)
 - Vistas (Alt+V): otras formas de mirar la lista. El Escaneo (`S`) señala lo
   que en una carpeta merece una mirada antes de abrirlo: nombres con
   caracteres ocultos o una doble extensión (`fatura.pdf.exe`), archivos

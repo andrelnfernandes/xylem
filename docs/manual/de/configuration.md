@@ -9,9 +9,9 @@ Fenster und erreicht Xylem nicht) öffnet fünf Seiten:
 |---|---|
 | 1. Programme und Formate | Editor, Editor im Xylem-Rahmen öffnen, Xylem-Thema im Editor, Binärdateien mit E bearbeiten, Binäreditor, Hilfesprache, Programm zum Öffnen (Opener), Datumsformat, Zahlenformat, Git-Befehle, vertrauenswürdige Git-Ordner |
 | 2. Anzeige und Sortierung | versteckte Dateien, anfängliches Sortierkriterium und Richtung, Verhalten von Enter im Dateifenster, anfänglicher Anzeigemodus, Syntaxfarben, Zeilenumbruch, Zeilennummern, komprimierte Dateien, die Kodierung alter Texte, das Größenlimit dessen, was der Betrachter liest, Icons und Symbole (Nerd Fonts), Dateinamen nach Typ gefärbt, Fensterrahmen, Farben des integrierten Terminals, Sekunden in der Uhr, [die Maus](mouse.md) |
-| 3. Bestätigungen und Verlauf | beim Beenden nachfragen, in den Papierkorb löschen, Prune-Bestätigung, Einträge mit `@` nicht speichern, eigener Verlauf des integrierten Terminals, [Alt+T in der unscharfen Suche markiert jeden Treffer](#tagging-every-match-of-the-fuzzy-find), [nach einer neuen Version suchen](#new-versions) |
+| 3. Bestätigungen und Verlauf | beim Beenden nachfragen, in den Papierkorb löschen, Prune-Bestätigung, Einträge mit `@` nicht speichern, eigener Verlauf des integrierten Terminals, [Alt+T in der unscharfen Suche markiert jeden Treffer](#jeden-treffer-der-unscharfen-suche-markieren), [nach einer neuen Version suchen](#neue-versionen) |
 | 4. Kopieren, Vergleichen und Aktualisieren | 2 s ignorieren, 1 Std. ignorieren, automatische Aktualisierung, Startpunkt der Pfade bei Alt+C/Alt+M, vom Index ausgenommene Dateien und Ordner |
-| 5. Lesen (E-Books) | die Breite der Textspalte, Absätze wie in einem Buch oder in Blöcken, Blocksatz, die Lesegeschwindigkeit für die verbleibende Zeit, [die Lesezeit](#reading-time), die Minuten ohne Taste, bevor ihre Uhr anhält, die für eine Liste der Bücher behaltenen Titel |
+| 5. Lesen (E-Books) | die Breite der Textspalte, Absätze wie in einem Buch oder in Blöcken, Blocksatz, die Lesegeschwindigkeit für die verbleibende Zeit, [die Lesezeit](#lesezeit), die Minuten ohne Taste, bevor ihre Uhr anhält, die für eine Liste der Bücher behaltenen Titel |
 
 Das Größenlimit des Betrachters (**L** auf Seite 2) kostet Speicher und Zeit: Mit `1024` MiB belegt das Öffnen einer gewöhnlichen Textdatei dieser Größe etwa 2,5 GiB RAM und dauert rund 5 s, und Dateien mit sehr kurzen Zeilen kosten mehr pro Byte (siehe [den Betrachter](viewer.md)).
 
@@ -87,7 +87,7 @@ Prüfung und keine Option.
 
 ### Lesezeit
 
-Der Betrachter liest [E-Books](viewer.md#ebooks) im Format EPUB und FB2.
+Der Betrachter liest [E-Books](viewer.md#e-books) im Format EPUB und FB2.
 Seite 5 legt fest, wie der Text angeordnet wird und ob Xylem die Zeit
 speichert, die Sie mit Lesen verbringen.
 

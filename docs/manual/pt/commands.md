@@ -22,6 +22,7 @@ Na ordem dos menus. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | `E` | Edit | | sim | Abre o arquivo no seu editor. [Edit](execute.md) |
 | `F` | Filespec | sim | sim | Define quais arquivos a janela exibe, por nome, data e tamanho. [Filespec](filespec.md) |
 | `I` | Invert | sim | sim | Marca os desmarcados e desmarca os marcados: do diretório na árvore, da lista na janela de arquivos. |
+| `J` | Jfc | | sim | Compara dois arquivos lado a lado: os dois marcados, o arquivo com o de mesmo nome na outra janela, ou com o que você digitar. [JFC](jfc.md) |
 | `L` | Log | sim | | Abre outro diretório, ou máquina remota, como a árvore desta janela. [Log](treespec.md) |
 | `M` | Makedir | sim | | Cria um subdiretório no diretório sob o cursor. |
 | `M` | Move | | sim | Move o arquivo. [Copiar e Mover](copy-move.md) |
@@ -62,7 +63,7 @@ não são listados.
 | Onde | Não listados |
 |---|---|
 | Arquivo compactado | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrai. |
-| Máquina remota | Edit, Oops, eXecute. Não há lixeira em máquina remota. |
+| Máquina remota | Oops. O Edit funciona: baixa, edita e regrava o arquivo ([máquinas remotas](remote.md#editar-um-arquivo-na-máquina-remota)); o eXecute roda a linha no servidor ([máquinas remotas](remote.md#executar-um-comando-na-máquina-remota)). Não há lixeira em máquina remota. |
 
 Veja [arquivos compactados](archives.md) e [máquinas remotas](remote.md).
 

@@ -21,5 +21,7 @@ exFAT enregistrent l'heure par pas de 2 secondes) ; `compare_ignore_1h` ignore
 aussi les écarts d'exactement une heure (passage à l'heure d'été/hiver). Ces
 deux options se trouvent à la page 4 de la [configuration](configuration.md).
 
+Pour comparer le contenu de deux fichiers, et non de dossiers, voir [JFC](jfc.md) (`J`).
+
 Pour synchroniser : `C` `B` `A` puis Alt+C ([copier avec les
 chemins](copy-move.md)), qui propose déjà l'autre fenêtre comme destination.

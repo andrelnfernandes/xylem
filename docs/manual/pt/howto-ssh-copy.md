@@ -52,8 +52,10 @@ também funcionam no lado remoto.
   com Esc e pressione → sobre ele. O passo 3 realiza essa leitura.
 - **Ctrl+C solicita destino sem sugestão preenchida.** A tela não está dividida.
   Digite o caminho local manualmente ou pressione F8 antes de copiar.
-- **Edit e eXecute não aparecem no menu.** Eles não funcionam em máquinas
-  remotas. Alt+X abre um shell diretamente naquele servidor.
+- **Para mudar um arquivo ou rodar um comando lá,** use `E`
+  ([Editar um arquivo de configuração num servidor](howto-ssh-edit.md)) ou `X`
+  ([executar um comando na máquina remota](remote.md#executar-um-comando-na-máquina-remota)).
+  Alt+X abre um shell lá.
 - **Não há lixeira.** A exclusão em máquinas remotas é definitiva, e o prompt
   alerta sobre isso.
 

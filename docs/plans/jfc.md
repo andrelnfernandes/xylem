@@ -1,6 +1,6 @@
 # JFC: comparar o conteúdo de dois arquivos, lado a lado
 
-Estado: implementado na branch `jfc` (2026-12-02), PR pendente.
+Estado: feito na 0.10.0 (PR #155, 2026-12-02).
 
 ## Objetivo
 

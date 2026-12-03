@@ -76,16 +76,19 @@ In more detail:
   everything logged, and tags that group operations act on.
 - **File operations:** copy and move (with or without the paths, with progress
   and conflict details), delete to the trash with Oops to restore, Prune,
-  rename with masks, permissions and dates, Compare between two windows.
-- **Finding things:** Filespec by name, date and size, Treespec to type a path,
+  rename with masks or regular expressions, permissions and dates, Compare
+  between two windows, and `J` to compare two files side by side.
+- **Finding things:** Filespec by name (globs or regular expressions), date and
+  size, Treespec to type a path,
   the fuzzy find (`|`) for a folder or file by pieces of its name, a SQL
   condition (`W`) over the list, by name, date, size or contents, bookmarks,
-  and Ctrl+S to search the tagged files for text.
+  and Ctrl+S to search the tagged files for text, in UTF-8, UTF-16 and
+  Windows-1252 at once, with `AND`, `OR` and `NOT`.
 - **Views of the list (Alt+V):** the Scan points at what in a folder deserves
   a look (hidden characters in names, setuid files, executables without
   protections, Office documents with macros), the Timeline shows the files by
   date, and the Table opens the list in the table viewer.
-- **Looking inside:** a text and hex viewer with search, a line filter with
+- **Looking inside:** a text, hex and dump viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB and FB2
   ebooks to read as a book, Norton Guides, Linux packages (`.deb`, `.rpm`,
   Arch), a table mode with a SQL filter for
@@ -101,7 +104,9 @@ In more detail:
   disk; Alt+K Percent shows each folder's share right in the tree.
 - **And more:** a built-in terminal whose tree follows the shell, remote
   machines over SSH and containers through `docker exec` (copy, move, rename,
-  delete, permissions and dates there, with their own terminal), Google Drive,
+  delete, permissions and dates there, Edit that rewrites the file in place,
+  eXecute that runs a line there, and their own terminal), badges that say
+  when Xylem runs as root or inside an SSH session, Google Drive,
   S3 and other cloud storage through rclone, network shares read in the
   background, bookmarks with names, an optional Git menu, the clipboard, a
   configuration screen and themes.
@@ -187,8 +192,8 @@ x86_64 or ARM64 (static, runs on any distribution) or Windows x86_64.
 Extract it and put `xy` (`xy.exe`) somewhere on your `PATH`, e.g.:
 
 ```bash
-tar xzf xy-v0.9.0-x86_64-unknown-linux-musl.tar.gz
-install -m 755 xy-v0.9.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
+tar xzf xy-v0.10.0-x86_64-unknown-linux-musl.tar.gz
+install -m 755 xy-v0.10.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
 ```
 
 Each archive has a `.sha256` next to it, to check with `sha256sum -c`.
@@ -326,7 +331,8 @@ Found a problem? Please report it privately [via GitHub Security Advisories](htt
   window, Compare, archives, Edit and eXecute, configuration, themes,
   configurable keys, the help and persistent history.
 - Beyond it: the built-in terminal, remote machines over SSH and containers
-  (browsing, writing there, their terminal), cloud storage through rclone, with
+  (browsing, writing there, editing files in place, running commands, their
+  terminal), cloud storage through rclone, with
   a large Drive opening at once, Git, the Usage view and its actions, bookmarks
   with names, Oops, binary files in a hex editor of your choice,
   Nerd Fonts icons, the help in six languages and an experimental Windows
@@ -343,11 +349,11 @@ Found a problem? Please report it privately [via GitHub Security Advisories](htt
   hashes rclone gives.
 - Finding: the SQL condition (`W`) with an index of the contents, the search
   box (P) and the fuzzy find (`|`); the views of the list (Alt+V).
+- Comparing two files side by side (`J`), and Linux packages in the viewer.
 
 ### Next
 
 - **Remote machines (SSH):** Git over ssh, and periodic refresh.
-- **Files:** saving the log to open a disk's tree at once next time.
 - **Hardening:** the leftovers of the security pass, listed in
   [BACKLOG.md](BACKLOG.md).
 

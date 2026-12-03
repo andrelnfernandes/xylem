@@ -74,7 +74,7 @@ wurden nicht von Muttersprachlern geprüft. Korrekturen:
 - [Treespec und Log](treespec.md)
 - [Unscharfe Suche](fuzzy.md): ein Ordner oder eine Datei nach Teilen des Namens (`|`)
 - [Vergleichen](compare.md) und [Sortieren](sort.md)
-- [JFC](jfc.md) (`J`)
+- [JFC](jfc.md): zwei Dateien nebeneinander (`J`)
 - [Bearbeiten, Ausführen und Batch](execute.md)
 - [Archive](archives.md): ZIP, 7z und TAR
 

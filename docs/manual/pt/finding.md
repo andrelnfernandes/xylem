@@ -12,7 +12,7 @@ lista e olhar dentro dos arquivos.
 | O próximo nome que começa com uma letra | Shift+letra | o cursor vai até ele ([A janela da árvore](tree.md)) |
 | Os arquivos com este nome, data ou tamanho | `F` | a lista mostra só eles, até ser mudada ([Filespec](filespec.md)) |
 | Os arquivos que atendem a uma condição | `W` | a lista mostra só eles, até ser mudada ([SQL](sql.md)) |
-| Os arquivos com estas palavras | `P` | uma lista de resultados, o melhor primeiro ([A caixa de busca](sql.md#the-search-box-p)) |
+| Os arquivos com estas palavras | `P` | uma lista de resultados, o melhor primeiro ([A caixa de busca](sql.md#a-caixa-de-busca-p)) |
 | Os arquivos marcados com este texto | Ctrl+S | os outros são desmarcados ([Busca nos arquivos marcados](search.md)) |
 
 ## Ir a um lugar

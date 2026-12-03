@@ -22,7 +22,7 @@ memória. Se isso ocorrer, trata-se de uma falha a ser relatada.
 
 O Xylem se conecta à rede por conta própria para uma coisa só: se você disse
 sim na primeira vez, ele pergunta ao site, uma vez por dia, o número da versão
-mais recente ([Versões novas](configuration.md#new-versions)). Todo o resto
+mais recente ([Versões novas](configuration.md#versões-novas)). Todo o resto
 que usa a rede é algo que você pediu: uma máquina remota (`ssh`), a nuvem
 (`rclone`), um container (`docker`), um compartilhamento de rede e os
 programas que você mesmo executa (`X`, o terminal integrado).

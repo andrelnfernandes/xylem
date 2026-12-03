@@ -34,7 +34,7 @@ alt="O Xylem em uso: o terminal embutido com a árvore acompanhando um cd, arqui
 </div>
 <div class="feature">
 <h3>Funciona em outras máquinas</h3>
-<p>Servidores via SSH e contêineres pelo <code>docker exec</code> aparecem como uma árvore, com cópia, movimentação, renomeação e exclusão. Google Drive, S3 e outros armazenamentos vêm pelo rclone. <a href="howto-ssh-copy.md">Como fazer</a></p>
+<p>Servidores via SSH e contêineres pelo <code>docker exec</code> aparecem como uma árvore, com cópia, movimentação, renomeação e exclusão; <code>E</code> edita um arquivo lá no próprio lugar, e <code>X</code> roda um comando lá. Google Drive, S3 e outros armazenamentos vêm pelo rclone. <a href="howto-ssh-copy.md">Como fazer</a></p>
 </div>
 <div class="feature">
 <h3>Descobre o que ocupa espaço</h3>

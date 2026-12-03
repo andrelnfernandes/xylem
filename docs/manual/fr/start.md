@@ -47,7 +47,7 @@ ouvre le répertoire courant. `xy ~/projects` ouvre un autre répertoire, et
 [La ligne de commande](cli.md) présente les autres options.
 
 La première fois, Xylem demande s'il peut chercher une nouvelle version une fois
-par jour : **Y** ou **N** (voir [Nouvelles versions](configuration.md#new-versions)).
+par jour : **Y** ou **N** (voir [Nouvelles versions](configuration.md#nouvelles-versions)).
 
 ## Se déplacer dans l'arborescence
 

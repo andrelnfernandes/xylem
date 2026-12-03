@@ -107,5 +107,5 @@ Markierung: Ctrl+C, Ctrl+M, Ctrl+D und Batch wirken dann auf sie. Siehe
 Jeden Treffer zu markieren, nicht nur die 500 der Liste, ist eine Option,
 standardmäßig aus: Alt+T könnte dann tausende Dateien markieren, die Sie
 nicht gesehen haben. Lesen Sie [Jeden Treffer der unscharfen Suche
-markieren](configuration.md#tagging-every-match-of-the-fuzzy-find), bevor
+markieren](configuration.md#jeden-treffer-der-unscharfen-suche-markieren), bevor
 Sie sie einschalten.

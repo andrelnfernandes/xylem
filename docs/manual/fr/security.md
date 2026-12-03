@@ -22,7 +22,7 @@ mémoire. Si cela se produit, il s'agit d'une anomalie à signaler.
 
 Xylem ne se connecte au réseau de lui-même que pour une seule chose : si vous
 avez dit oui au premier démarrage, il demande au site web une fois par jour le
-numéro de la dernière version ([Nouvelles versions](configuration.md#new-versions)).
+numéro de la dernière version ([Nouvelles versions](configuration.md#nouvelles-versions)).
 Tout le reste qui utilise le réseau est quelque chose que vous avez demandé :
 une machine distante (`ssh`), le cloud (`rclone`), un conteneur (`docker`), un
 partage réseau, et les programmes que vous lancez vous-même (`X`, le terminal

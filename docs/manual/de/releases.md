@@ -5,10 +5,34 @@ sich für bisherige Nutzer geändert hat und welche Tasten umbelegt wurden. Die
 vollständigen Versionshinweise finden sich unter
 `https://github.com/andrelnfernandes/xylem/releases`.
 
-## 0.11.0 (in Entwicklung)
+## 0.10.0
 
 **Neu.**
 
+- `E` bearbeitet eine Datei auf einem entfernten Rechner (SSH oder
+  `docker://`): Xylem lädt eine Kopie herunter, öffnet Ihren Editor und
+  überschreibt nach dessen Schließen die Datei auf dem Server selbst
+  (Eigentümer, Modus, SELinux-Label und harte Links bleiben erhalten), dann
+  liest es sie zur Prüfung zurück. Dateien bis 1 MiB. Hat sich die Datei auf
+  dem Server inzwischen geändert, fragt es vor dem Überschreiben; schlägt das
+  Senden fehl, bleibt die Kopie erhalten, und `E` bietet an, sie erneut zu
+  senden. `O` auf einem entfernten Rechner sagt jetzt, dass es eine Kopie
+  geöffnet hat und Änderungen hier bleiben.
+  [Entfernte Rechner](remote.md#eine-datei-auf-dem-entfernten-rechner-bearbeiten),
+  [Anleitung](howto-ssh-edit.md)
+- `X` in einem entfernten Fenster (ssh oder `docker://`) führt die Zeile auf
+  diesem Rechner aus, im Ordner des Fensters, mit `%f`, `%t` und `%d` als
+  Pfaden des Rechners. Danach lesen die Fenster auf diesem Rechner ihre Ordner
+  neu ein.
+  [Entfernte Rechner](remote.md#einen-befehl-auf-dem-entfernten-rechner-ausführen)
+- `J` vergleicht den Inhalt zweier Dateien nebeneinander, mit dem
+  Geänderten innerhalb jeder Zeile hervorgehoben: die beiden markierten
+  Dateien, die Datei und die gleichnamige im anderen Fenster oder die, die Sie
+  eingeben (F2 öffnet eine Auswahl). `}` und `{` springen von einem
+  Unterschied zum nächsten, und `S`, `Tab`, `O`, `W` und die Suchtasten
+  funktionieren wie im Betrachter. Binärdateien werden Byte für Byte
+  verglichen. Alles ist begrenzt: die Größe, die der Betrachter liest,
+  3 Sekunden für den Diff, 1.000.000 Zeilen je Seite. [JFC](jfc.md)
 - Linux-Pakete (`.deb`, `.rpm` und Arch-`.pkg.tar.*`) öffnen sich im Viewer
   als Bericht: wovor sie warnen, ihre Installationsskripte, die Dateien mit
   Modus und Besitzer und was gelesen wurde und was nicht. Nichts wird
@@ -19,11 +43,50 @@ vollständigen Versionshinweise finden sich unter
   Zeichen, nach seinem Offset. `O` wählt die Codepage (CP437, CP850, 1252,
   1251, KOI8-R), Suche und `g` gehen nach Bytes, und `H` und `D` behalten die
   Stelle beim Wechsel mit Hex. Danke an zoomosis. [Der Betrachter](viewer.md)
+- Xylem zeigt an, wenn es als root läuft (`ROOT`; `ADMIN` unter Windows, als
+  Administrator) oder in einer SSH-Sitzung (`SSH machine`): Abzeichen am
+  linken Ende der Kopfzeile, rote Fensterrahmen als root und das
+  Root-Abzeichen an den Fragen, die Dateien auf diesem Rechner ändern.
+  [Der Bildschirm](screen.md)
+- Der Filespec nimmt reguläre Ausdrücke zwischen Schrägstrichen an, gemischt
+  mit Globs, Datumsangaben und Größen: `/^report-\d{4}/`, `/\.jpe?g$/i`.
+  [Filespec](filespec.md)
+- Die Stapelumbenennung (Ctrl+R) nimmt reguläre Ausdrücke mit dem Flag `r` an:
+  `s/(\d+)-(\w+)/$2-$1/r`, mit `${name}`-Gruppen und `\U`, `\L`, `\u`, `\l`
+  für die Groß-/Kleinschreibung. Ohne `r` bleibt `s/from/to/` wörtlich. Zwei
+  Dateien, die am Ende denselben Namen hätten, werden in der Meldung genannt.
+  [Umbenennen](rename.md)
+- Ctrl+S sucht jeden Begriff zugleich in UTF-8, UTF-16 und Windows-1252 (F4:
+  text+Unicode, text, hex) und nimmt `AND`, `OR`, `NOT`, Klammern,
+  Anführungszeichen und `x'4D5A'` an, wie `contains()` von W:
+  `invoice AND NOT draft`. [Suche](search.md)
 
 **Geändert.**
 
 - Der Git-Diff im Betrachter liegt jetzt auf Ctrl+D statt `D`, denn `D` ist
   nun der Dump. [Git](git.md)
+- F4 zeigt die Ctrl- und Alt-Menüs, wie in ZTreeWin, und die Fußzeile sagt
+  es; F9 tut weiterhin dasselbe, bis es einen eigenen Befehl bekommt. Danke an
+  zoomosis, der darauf hingewiesen hat. [Die Menüs](menus.md)
+
+**Behoben.**
+
+- Unter macOS öffnet O eine Datei mit `open`, wenn kein `opener` eingestellt
+  ist. Zuvor wurde `xdg-open` aufgerufen, das macOS nicht hat, und nichts
+  geschah. Danke an zoomosis, der Xylem auf einem Mac getestet hat.
+  [Das Dateifenster](files.md)
+- Unter macOS und FreeBSD zeigen die Statistiken (`?`) System, Kernel, CPU,
+  Laufzeit, Last und Speicher, gelesen aus `sysctl`; zuvor zeigten sie kaum
+  mehr als die Anzahl der Threads. [Informationen](info.md)
+- Showall (und Branch) eines Baums mit Millionen von Dateien ließ den
+  Bildschirm sekundenlang stehen, während die Liste sortiert wurde: etwa 5 s
+  bei 2.000.000 Dateien. Jetzt dauert es deutlich unter einer Sekunde (0,66 s
+  auf demselben Rechner), in jeder Sortierung, und die Reihenfolge der Dateien
+  ist dieselbe wie zuvor.
+- Die Bibliothek, die Tabellen liest (calamine 0.39), ist wegen einer
+  Sicherheitsmeldung aktualisiert: eine präparierte `.xls`, `.xlsb` oder `.ods`
+  konnte Xylem abstürzen lassen oder unbegrenzt Speicher belegen lassen
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 
@@ -49,12 +112,12 @@ vollständigen Versionshinweise finden sich unter
   `g 40%` für eine Stelle im Buch, und wie viel vom Kapitel und vom Buch
   bleibt. `I` zeigt den Bericht über die Datei: was das Buch über sich sagt
   und ob es Skripte, von außen Geladenes oder DRM enthält. [Der
-  Betrachter](viewer.md#ebooks)
+  Betrachter](viewer.md#e-books)
 - `R` in einem Buch merkt sich, wo Sie aufgehört haben, und das Buch öffnet
   sich beim nächsten Mal dort. Wenn Sie es einschalten (Seite 5 von F12),
   speichert Xylem auch die Zeit, die Sie mit jedem gemerkten Buch verbracht
   haben, Ihre Sitzungen und Ihre Lesegeschwindigkeit, nur auf Ihrem Rechner.
-  [Lesezeit](configuration.md#reading-time)
+  [Lesezeit](configuration.md#lesezeit)
 - F1 öffnet die Hilfe beim Abschnitt dessen, was Sie gerade tun: im Batch
   des Betrachters (Ctrl+B) bei „Batch im Betrachter“, nicht am Anfang der
   Seite. Links auf einen Abschnitt einer Hilfeseite führen jetzt dorthin.
@@ -62,7 +125,7 @@ vollständigen Versionshinweise finden sich unter
   Start fragt es, ob es einmal am Tag nachsehen darf; bei Ja lädt es von der
   Website nur die Nummer der neuesten Version, und die oberste Zeile sagt,
   wenn eine neuere erschienen ist. Nichts wird heruntergeladen oder
-  installiert. [Neue Versionen](configuration.md#new-versions)
+  installiert. [Neue Versionen](configuration.md#neue-versionen)
 - Ansichten (Alt+V): andere Arten, die Liste anzusehen. Der Scan (`S`) zeigt,
   was in einem Ordner einen Blick verdient, bevor Sie ihn öffnen: Namen mit
   versteckten Zeichen oder doppelter Endung (`fatura.pdf.exe`),

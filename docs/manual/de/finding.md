@@ -12,7 +12,7 @@ den Dateien suchen.
 | Den nächsten Namen, der mit einem Buchstaben beginnt | Shift+Buchstabe | der Cursor geht dorthin ([Das Baumfenster](tree.md)) |
 | Die Dateien mit diesem Namen, Datum oder dieser Größe | `F` | die Liste zeigt nur sie, bis zur nächsten Änderung ([Filespec](filespec.md)) |
 | Die Dateien, die eine Bedingung erfüllen | `W` | die Liste zeigt nur sie, bis zur nächsten Änderung ([SQL](sql.md)) |
-| Die Dateien mit diesen Wörtern darin | `P` | eine Liste von Ergebnissen, die besten zuerst ([Das Suchfeld](sql.md#the-search-box-p)) |
+| Die Dateien mit diesen Wörtern darin | `P` | eine Liste von Ergebnissen, die besten zuerst ([Das Suchfeld](sql.md#das-suchfeld-p)) |
 | Die markierten Dateien mit diesem Text darin | Ctrl+S | die anderen verlieren ihre Markierung ([Markierte Dateien durchsuchen](search.md)) |
 
 ## An einen Ort gehen

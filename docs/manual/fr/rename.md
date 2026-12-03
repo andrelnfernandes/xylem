@@ -12,7 +12,19 @@ de la liste :
   (garde ce nombre de caractères). `*.*` conserve les noms tels quels ; `*.`
   supprime l'extension.
 - **Rechercher et remplacer :** `s/foo/bar/` remplace chaque `foo` par `bar` ;
-  `s/foo/bar/i` ignore la casse.
+  `s/foo/bar/i` ignore la casse. Sans le drapeau `r`, le texte est littéral :
+  `s/./_/` remplace les points.
+- **Expressions régulières :** le drapeau `r` fait de la première partie une
+  expression régulière et remplace chaque correspondance :
+  `s/(\d+)-(\w+)/$2-$1/r` transforme `2026-report.txt` en `report-2026.txt`.
+  Dans le remplacement, `$1` ou `${1}` est un groupe, `$0` toute la
+  correspondance, `${name}` un groupe nommé (`(?<name>...)`), et `$$` un signe
+  dollar. `\U` et `\L` mettent ce qui suit en majuscules ou en minuscules
+  jusqu'à `\E` ; `\u` et `\l` seulement le caractère suivant :
+  `s/^(\w+)/\U$1/r` donne `PHOTO.jpg`. `ri` ignore aussi la casse.
+  Les barres obliques séparent les parties, donc aucune partie ne peut
+  contenir de `/`. Une expression invalide, ou un groupe qu'elle n'a pas, est
+  refusé avant tout renommage, avec la colonne où l'expression se trompe.
 - **Compteurs :** `%d`, `%02d`, `%03d`, `%04d`, `<#>`, `<01>`, `<001>`, `<0001>`
   numérotent les fichiers (1, 01, 001...) : `photo_<001>.*` donne
   `photo_001.jpg`, `photo_002.jpg`...
@@ -20,8 +32,10 @@ de la liste :
   extension : `*.<lower>`), ou **F2** à l'invite pour faire défiler minuscules,
   MAJUSCULES et Casse De Titre sur le résultat.
 
-Si le masque donnait le même nom à deux fichiers, rien n'est renommé. Lorsqu'un
-nouveau nom appartient à un fichier qui doit encore être renommé, Xylem demande
+Si le masque donnait le même nom à deux fichiers (ou à un fichier le nom d'un
+autre fichier marqué qui garde le sien), rien n'est renommé, et le message
+nomme les deux fichiers. Un résultat vide ou qui n'est pas un nom valide est
+refusé aussi. Lorsqu'un nouveau nom appartient à un fichier qui doit encore être renommé, Xylem demande
 confirmation avant d'écraser un fichier existant, comme dans [Copier et
 Déplacer](copy-move.md).
 

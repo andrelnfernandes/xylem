@@ -4,10 +4,30 @@ A versão mais recente primeiro. Cada seção lista o que há de novo, o que mud
 para quem usava a versão anterior e as teclas que mudaram. As notas completas
 de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
-## 0.11.0 (em desenvolvimento)
+## 0.10.0
 
 **Novidades.**
 
+- `E` edita um arquivo numa máquina remota (SSH ou `docker://`): o Xylem baixa
+  uma cópia, abre o seu editor e, quando ele fecha, regrava o próprio arquivo
+  no servidor (dono, modo, rótulo do SELinux e hard links mantidos), e depois
+  o lê de volta para conferir. Arquivos de até 1 MiB. Se o arquivo mudou no
+  servidor nesse meio-tempo, ele pergunta antes de sobrescrever; se o envio
+  falha, a cópia é guardada e o `E` oferece enviá-la de novo. O `O` numa
+  máquina remota agora diz que abriu uma cópia e que as alterações ficam aqui.
+  [Máquinas remotas](remote.md#editar-um-arquivo-na-máquina-remota),
+  [passo a passo](howto-ssh-edit.md)
+- `X` numa janela remota (ssh ou `docker://`) roda a linha naquela máquina,
+  na pasta da janela, com `%f`, `%t` e `%d` como os caminhos da máquina.
+  Quando termina, as janelas daquela máquina releem suas pastas.
+  [Máquinas remotas](remote.md#executar-um-comando-na-máquina-remota)
+- `J` compara o conteúdo de dois arquivos lado a lado, com o que mudou
+  destacado dentro de cada linha: os dois arquivos marcados, o arquivo e o de
+  mesmo nome na outra janela, ou o que você digitar (F2 abre um seletor). `}`
+  e `{` vão de uma diferença à seguinte, e `S`, `Tab`, `O`, `W` e as teclas de
+  busca funcionam como no visualizador. Arquivos binários são comparados byte
+  a byte. Tudo tem limite: o tamanho que o visualizador lê, 3 segundos para o
+  diff, 1.000.000 de linhas por lado. [JFC](jfc.md)
 - Pacotes do Linux (`.deb`, `.rpm` e `.pkg.tar.*` do Arch) abrem no
   visualizador como um relatório: do que eles avisam, seus scripts de
   instalação, os arquivos com modo e dono, e o que foi e o que não foi lido.
@@ -19,11 +39,48 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   (CP437, CP850, 1252, 1251, KOI8-R), a busca e o `g` andam por byte, e `H` e
   `D` mantêm a posição ao alternar com o hexadecimal. Obrigado a zoomosis.
   [O visualizador](viewer.md)
+- O Xylem avisa quando roda como root (`ROOT`; `ADMIN` no Windows, como
+  Administrador) ou dentro de uma sessão SSH (`SSH machine`): selos na ponta
+  esquerda do cabeçalho, bordas vermelhas nas janelas como root, e o selo de
+  root nas perguntas que alteram arquivos desta máquina. [A tela](screen.md)
+- O Filespec aceita expressões regulares entre barras, misturadas com globs,
+  datas e tamanhos: `/^relatorio-\d{4}/`, `/\.jpe?g$/i`.
+  [Filespec](filespec.md)
+- A renomeação em lote (Ctrl+R) aceita expressões regulares com a flag `r`:
+  `s/(\d+)-(\w+)/$2-$1/r`, com grupos `${nome}` e `\U`, `\L`, `\u`, `\l` para
+  maiúsculas e minúsculas. Sem o `r`, `s/de/para/` continua literal. Dois
+  arquivos que terminariam com o mesmo nome são citados na mensagem.
+  [Renomear](rename.md)
+- O Ctrl+S procura cada termo em UTF-8, UTF-16 e Windows-1252 ao mesmo tempo
+  (F4: text+Unicode, text, hex), e aceita `AND`, `OR`, `NOT`, parênteses, aspas
+  e `x'4D5A'`, como o `contains()` do W: `fatura AND NOT rascunho`.
+  [Busca](search.md)
 
 **Mudanças.**
 
 - O Git diff no visualizador passou de `D` para Ctrl+D, já que `D` agora é o
   dump. [Git](git.md)
+- O F4 exibe os menus Ctrl e Alt, como no ZTreeWin, e o rodapé diz isso; o F9
+  continua fazendo o mesmo, até ganhar um comando próprio. Obrigado a
+  zoomosis, que apontou isso. [Os menus](menus.md)
+
+**Correções.**
+
+- No macOS, o O abre um arquivo com `open` quando nenhum `opener` está
+  definido. Antes ele chamava o `xdg-open`, que o macOS não tem, e nada
+  acontecia. Obrigado a zoomosis, que testou o Xylem num Mac.
+  [A janela de arquivos](files.md)
+- No macOS e no FreeBSD, as estatísticas (`?`) mostram o sistema, o kernel, a
+  CPU, o tempo de atividade, a carga e a memória, lidos do `sysctl`; antes
+  mostravam pouco mais que o número de threads. [Informações](info.md)
+- O Showall (e o Branch) de uma árvore com milhões de arquivos congelava a
+  tela por segundos enquanto ordenava a lista: cerca de 5 s com 2.000.000 de
+  arquivos. Agora leva bem menos de um segundo (0,66 s na mesma máquina), em
+  qualquer ordenação, e a ordem dos arquivos é a mesma de antes.
+- A biblioteca que lê planilhas (calamine 0.39) foi atualizada por causa de
+  um alerta: um `.xls`, `.xlsb` ou `.ods` montado de propósito podia derrubar
+  o Xylem ou fazê-lo ocupar memória sem limite
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 
@@ -52,7 +109,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - `R` num livro lembra onde você parou, e o livro abre ali na próxima vez. Se
   você ligar (página 5 do F12), o Xylem também guarda o tempo que você passou
   lendo cada livro lembrado, as suas sessões e a sua velocidade de leitura,
-  só no seu computador. [Tempo de leitura](configuration.md#reading-time)
+  só no seu computador. [Tempo de leitura](configuration.md#tempo-de-leitura)
 - O F1 abre a ajuda na seção do que você está fazendo: no Batch do
   visualizador (Ctrl+B), em "Batch no visualizador", não no topo da página.
   Links para uma seção de uma página da ajuda agora levam até ela.
@@ -60,7 +117,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   pergunta se pode procurar uma vez por dia; com um sim, busca no site só o
   número da versão mais recente, e a linha do topo diz quando sai uma mais
   nova. Nada é baixado ou instalado. [Versões
-  novas](configuration.md#new-versions)
+  novas](configuration.md#versões-novas)
 - Visões (Alt+V): outras formas de olhar a lista. A Varredura (`S`) aponta o
   que numa pasta merece um olhar antes de você abri-la: nomes com caracteres
   ocultos ou extensão dupla (`fatura.pdf.exe`), arquivos setuid e o que

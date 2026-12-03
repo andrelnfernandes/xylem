@@ -36,7 +36,7 @@ alt="Xylem in use: the built-in terminal with the tree following a cd, tagging f
 </div>
 <div class="feature">
 <h3>Works on other machines</h3>
-<p>Servers over SSH and containers through <code>docker exec</code> appear as a tree, with copy, move, rename and delete. Google Drive, S3 and other storage come through rclone. <a href="howto-ssh-copy.md">How to</a></p>
+<p>Servers over SSH and containers through <code>docker exec</code> appear as a tree, with copy, move, rename and delete; <code>E</code> edits a file there in place, and <code>X</code> runs a command there. Google Drive, S3 and other storage come through rclone. <a href="howto-ssh-copy.md">How to</a></p>
 </div>
 <div class="feature">
 <h3>Finds what takes space</h3>

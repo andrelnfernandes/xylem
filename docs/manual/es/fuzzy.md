@@ -103,5 +103,5 @@ Ctrl+C, Ctrl+M, Ctrl+D y Batch actúan entonces sobre ellas. Consulta
 Marcar todas las coincidencias, no solo las 500 de la lista, es una opción,
 desactivada por defecto: Alt+T podría entonces marcar miles de archivos que no
 has visto. Lee
-[Marcar todas las coincidencias de la búsqueda aproximada](configuration.md#tagging-every-match-of-the-fuzzy-find)
+[Marcar todas las coincidencias de la búsqueda aproximada](configuration.md#marcar-todas-las-coincidencias-de-la-búsqueda-aproximada)
 antes de activarla.

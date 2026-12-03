@@ -105,5 +105,5 @@ Ctrl+M, Ctrl+D et Batch agissent ensuite sur elles. Voir [Marquage](tagging.md).
 Marquer toutes les correspondances, pas seulement les 500 de la liste, est une
 option, désactivée par défaut : Alt+T pourrait alors marquer des milliers de
 fichiers que vous n'avez pas vus. Lisez [Marquer toutes les correspondances de
-la recherche approximative](configuration.md#tagging-every-match-of-the-fuzzy-find)
+la recherche approximative](configuration.md#marquer-toutes-les-correspondances-de-la-recherche-approximative)
 avant de l'activer.

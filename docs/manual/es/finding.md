@@ -12,7 +12,7 @@ dentro de los archivos.
 | El siguiente nombre que empieza por una letra | Shift+letra | el cursor va allí ([La ventana del árbol](tree.md)) |
 | Los archivos con este nombre, fecha o tamaño | `F` | la lista muestra solo esos, hasta que se cambie ([Filespec](filespec.md)) |
 | Los archivos que cumplen una condición | `W` | la lista muestra solo esos, hasta que se cambie ([SQL](sql.md)) |
-| Los archivos que contienen estas palabras | `P` | una lista de resultados, el mejor primero ([La caja de búsqueda](sql.md#the-search-box-p)) |
+| Los archivos que contienen estas palabras | `P` | una lista de resultados, el mejor primero ([La caja de búsqueda](sql.md#la-caja-de-búsqueda-p)) |
 | Los archivos marcados que contienen este texto | Ctrl+S | los demás se desmarcan ([Buscar en archivos marcados](search.md)) |
 
 ## Ir a un sitio

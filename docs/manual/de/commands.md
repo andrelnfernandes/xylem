@@ -24,6 +24,7 @@ funktioniert.
 | `E` | Edit | | ja | Öffnet die Datei im Editor. [Bearbeiten](execute.md) |
 | `F` | Filespec | ja | ja | Legt fest, welche Dateien das Fenster anzeigt, nach Name, Datum und Größe. [Filespec](filespec.md) |
 | `I` | Invert | ja | ja | Markiert nicht markierte Dateien und hebt Markierungen markierter Dateien auf: für das Verzeichnis im Baum, für die Liste im Dateifenster. |
+| `J` | Jfc | | ja | Vergleicht zwei Dateien nebeneinander: die beiden markierten, die Datei mit der gleichnamigen im anderen Fenster oder mit der, die Sie eingeben. [JFC](jfc.md) |
 | `L` | Log | ja | | Öffnet ein anderes Verzeichnis oder einen entfernten Rechner als Baum dieses Fensters. [Treespec und Log](treespec.md) |
 | `M` | Makedir | ja | | Erstellt ein Unterverzeichnis im Verzeichnis unter dem Cursor. |
 | `M` | Move | | ja | Verschiebt die Datei. [Kopieren und Verschieben](copy-move.md) |
@@ -64,7 +65,7 @@ werden können, werden nicht aufgeführt.
 | Ort | Nicht aufgeführt |
 |---|---|
 | Archiv | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy entpackt. |
-| Entfernter Rechner | Edit, Oops, eXecute. Auf entfernten Rechnern gibt es keinen Papierkorb. |
+| Entfernter Rechner | Oops. Edit funktioniert: Es lädt die Datei herunter, bearbeitet sie und schreibt sie zurück ([entfernte Rechner](remote.md#eine-datei-auf-dem-entfernten-rechner-bearbeiten)); eXecute führt die Zeile auf dem Server aus ([entfernte Rechner](remote.md#einen-befehl-auf-dem-entfernten-rechner-ausführen)). Auf entfernten Rechnern gibt es keinen Papierkorb. |
 
 Siehe [Archive](archives.md) und [entfernte Rechner](remote.md).
 

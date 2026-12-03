@@ -13,6 +13,11 @@ editor é `vi`, `vim` ou `nvim`. Defina `editor_in_frame = false` para entregar
 todo o terminal ao editor, ou `editor_theme = false` para manter o esquema de
 cores próprio do editor.
 
+**Numa máquina remota**, `E` sobre um arquivo de uma janela remota (SSH ou
+`docker://`) baixa uma cópia, abre o editor nela e, quando o editor fecha,
+regrava o arquivo no servidor. O editor precisa esperar você fechar o arquivo
+(`code --wait`). Arquivos de até 1 MiB. Tudo isso está em [Máquinas remotas](remote.md#editar-um-arquivo-na-máquina-remota).
+
 ### Arquivos binários e editores por tipo de arquivo
 
 Um editor de texto só estraga uma imagem ou um programa, por isso o `E` nunca
@@ -82,6 +87,9 @@ Todos eles já saem entre aspas: `tar czf backup.tgz %t`. Ao final, o Xylem
 aguarda Enter para que você possa ler a saída, e os diretórios abertos são
 relidos. Um comando começando com `@` não é guardado no histórico (com
 `history_skip_at`).
+
+Numa janela remota a linha roda na máquina remota, na pasta da janela: veja
+[Executar um comando na máquina remota](remote.md#executar-um-comando-na-máquina-remota).
 
 Para sessões longas, o [terminal integrado](terminal.md) (Alt+X) costuma ser
 mais prático.

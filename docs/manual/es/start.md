@@ -46,7 +46,7 @@ abre el directorio actual. `xy ~/projects` abre otro directorio, y
 [La línea de comandos](cli.md) describe las demás formas de invocación.
 
 La primera vez, Xylem pregunta si puede buscar una versión nueva una vez al
-día: **Y** o **N** (consulta [Versiones nuevas](configuration.md#new-versions)).
+día: **Y** o **N** (consulta [Versiones nuevas](configuration.md#versiones-nuevas)).
 
 ## Moverse en el árbol
 

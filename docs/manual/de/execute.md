@@ -14,6 +14,12 @@ und Oberflächenfarben zum aktiven Thema, wenn der Editor `vi`, `vim` oder
 gesamte Terminal zu überlassen, oder `editor_theme = false`, um das eigene
 Farbschema des Editors beizubehalten.
 
+**Auf einem entfernten Rechner** lädt `E` auf einer Datei eines entfernten
+Fensters (SSH oder `docker://`) eine Kopie herunter, öffnet den Editor darauf
+und schreibt die Datei nach dem Schließen des Editors auf dem Server neu. Der
+Editor muss warten, bis Sie die Datei schließen (`code --wait`). Dateien bis
+1 MiB. Alles Weitere unter [Entfernte Rechner](remote.md#eine-datei-auf-dem-entfernten-rechner-bearbeiten).
+
 ### Binärdateien und Editoren nach Dateityp
 
 Ein Texteditor beschädigt ein Bild oder ein Programm nur, daher öffnet `E`
@@ -86,6 +92,10 @@ Alle Platzhalter werden bereits in Anführungszeichen eingesetzt:
 lesen können, und liest die geöffneten Verzeichnisse neu ein. Ein mit `@`
 beginnender Befehl wird nicht im Verlauf gespeichert (bei aktiviertem
 `history_skip_at`).
+
+In einem entfernten Fenster läuft die Zeile auf dem entfernten Rechner, im
+Ordner des Fensters: siehe [Einen Befehl auf dem entfernten Rechner
+ausführen](remote.md#einen-befehl-auf-dem-entfernten-rechner-ausführen).
 
 Für längere Sitzungen ist das [integrierte Terminal](terminal.md) (Alt+X) oft
 praktischer.

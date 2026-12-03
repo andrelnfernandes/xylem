@@ -21,6 +21,8 @@ speichern Zeiten in 2-Sekunden-Schritten); `compare_ignore_1h` ignoriert
 außerdem Unterschiede von genau einer Stunde (Sommerzeit). Beide Optionen
 befinden sich auf Seite 4 der [Konfiguration](configuration.md).
 
+Um den Inhalt zweier Dateien statt Ordnern zu vergleichen, siehe [JFC](jfc.md) (`J`).
+
 Zum Synchronisieren: `C` `B` `A` und anschließend Alt+C ([Kopieren mit
 Pfaden](copy-move.md)), wobei das andere Fenster bereits als Ziel
 vorgeschlagen wird.
