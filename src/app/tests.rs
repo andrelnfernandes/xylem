@@ -2348,6 +2348,7 @@ fn git_menu() {
 
 #[test]
 fn d_in_viewer_shows_the_git_diff() {
+    use ratatui::{Terminal, backend::TestBackend};
     let (tmp, mut app) = sample();
     let config = Config {
         options: Options {
@@ -2389,6 +2390,17 @@ fn d_in_viewer_shows_the_git_diff() {
     let v = app.viewer.as_ref().unwrap();
     assert!(v.on_disk && v.behind.is_none());
     assert_eq!(v.top, 1);
+    // The footer spells the key out, since D alone is Dump.
+    let mut term = Terminal::new(TestBackend::new(160, 24)).unwrap();
+    term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+    let screen: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(screen.contains("Ctrl+D diff"), "{screen}");
 
     // E in the diff edits the file; on return, the diff is new.
     ctrl(&mut app, 'd');
