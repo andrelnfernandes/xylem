@@ -56,6 +56,15 @@ use text_window::{FilterState, Text, TextSearch, TextWindow};
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const HEX_WIDTH: usize = 16;
 pub const DUMP_WIDTH: usize = 64;
+
+/// The bytes on a row of hex or dump.
+fn row_bytes(mode: ViewMode) -> usize {
+    if mode == ViewMode::Dump {
+        DUMP_WIDTH
+    } else {
+        HEX_WIDTH
+    }
+}
 const TAB_WIDTH: usize = 8;
 pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
@@ -1027,11 +1036,7 @@ impl Viewer {
                     });
                 }
                 Some((_, start, end)) => {
-                    let width = if mode == ViewMode::Dump {
-                        DUMP_WIDTH
-                    } else {
-                        HEX_WIDTH
-                    };
+                    let width = row_bytes(mode);
                     self.show(Hit {
                         mode,
                         line: start / width,
@@ -3201,11 +3206,7 @@ impl Viewer {
             self.left = 0;
             self.note = Some(format!("Line {line} of {max_line}"));
         } else {
-            let width = if self.mode == ViewMode::Dump {
-                DUMP_WIDTH
-            } else {
-                HEX_WIDTH
-            };
+            let width = row_bytes(self.mode);
             let max_offset = self.hex_len();
             let offset = target_1_indexed.min(max_offset);
             self.top = (offset / width).min(self.line_count().saturating_sub(1));
@@ -4754,6 +4755,7 @@ impl Viewer {
     }
 
     fn toggle_mode(&mut self) {
+        let from = self.mode;
         match self.mode {
             ViewMode::Rendered => return self.rendered_to_text(),
             ViewMode::Tree => return self.tree_to_text(),
@@ -4772,13 +4774,14 @@ impl Viewer {
             }
             ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => ViewMode::Text,
         };
-        self.top = 0;
+        self.keep_offset(from);
         self.sub_top = 0;
         self.left = 0;
     }
 
     /// Switches between Dump mode and the file's primary view.
     fn toggle_dump(&mut self) {
+        let from = self.mode;
         self.mode = if self.mode == ViewMode::Dump {
             if self.table.is_some() {
                 ViewMode::Table
@@ -4794,9 +4797,20 @@ impl Viewer {
         } else {
             ViewMode::Dump
         };
-        self.top = 0;
+        self.keep_offset(from);
         self.sub_top = 0;
         self.left = 0;
+    }
+
+    /// From hex to dump and back, the byte at the top of the screen stays
+    /// there; any other change of mode starts at the top of the file.
+    fn keep_offset(&mut self, from: ViewMode) {
+        let bytes = |m| matches!(m, ViewMode::Hex | ViewMode::Dump);
+        self.top = if bytes(from) && bytes(self.mode) {
+            self.top * row_bytes(from) / row_bytes(self.mode)
+        } else {
+            0
+        };
     }
 
     /// New search, from the start/end of the file or the current page.
@@ -4867,11 +4881,7 @@ impl Viewer {
         let hit = match self.mode {
             ViewMode::Text => self.find_text(pattern, forward, line, col),
             ViewMode::Hex | ViewMode::Dump => {
-                let width = if self.mode == ViewMode::Dump {
-                    DUMP_WIDTH
-                } else {
-                    HEX_WIDTH
-                };
+                let width = row_bytes(self.mode);
                 let byte = match self.hit.filter(|h| h.mode == self.mode) {
                     Some(h) if line == h.line && col == h.start + 1 => h.start + 1,
                     Some(h) if line == h.line && col == h.start => h.start,
@@ -4923,11 +4933,7 @@ impl Viewer {
                 w.search_text(search);
             }
         } else {
-            let width = if mode == ViewMode::Dump {
-                DUMP_WIDTH
-            } else {
-                HEX_WIDTH
-            };
+            let width = row_bytes(mode);
             let byte = match self.hit.filter(|h| h.mode == mode) {
                 Some(h) if row == h.line && col == h.start + 1 => h.start + 1,
                 Some(h) if row == h.line && col == h.start => h.start,
@@ -9359,5 +9365,20 @@ new mode 100755
 
         v.goto_line(0x80);
         assert_eq!(v.top, 2);
+    }
+
+    #[test]
+    fn hex_and_dump_keep_the_offset_at_the_top() {
+        let data: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
+        let mut v = viewer(&data);
+        assert_eq!(v.mode, ViewMode::Hex);
+        v.top = 0x830 / HEX_WIDTH;
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!((v.mode, v.top), (ViewMode::Dump, 0x800 / DUMP_WIDTH));
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x800 / HEX_WIDTH));
+        press(&mut v, KeyCode::Char('d'));
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x800 / HEX_WIDTH));
     }
 }
