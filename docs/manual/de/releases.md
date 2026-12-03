@@ -83,6 +83,10 @@ vollständigen Versionshinweise finden sich unter
   bei 2.000.000 Dateien. Jetzt dauert es deutlich unter einer Sekunde (0,66 s
   auf demselben Rechner), in jeder Sortierung, und die Reihenfolge der Dateien
   ist dieselbe wie zuvor.
+- Die Bibliothek, die Tabellen liest (calamine 0.39), ist wegen einer
+  Sicherheitsmeldung aktualisiert: eine präparierte `.xls`, `.xlsb` oder `.ods`
+  konnte Xylem abstürzen lassen oder unbegrenzt Speicher belegen lassen
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 

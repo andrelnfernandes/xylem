@@ -79,6 +79,10 @@ completas de cada versión se encuentran en
   archivos. Ahora tarda mucho menos de un segundo (0,66 s en la misma
   máquina), en cualquier orden, y el orden de los archivos es el mismo que
   antes.
+- La biblioteca que lee hojas de cálculo (calamine 0.39) se actualizó por un
+  aviso: un `.xls`, `.xlsb` u `.ods` manipulado podía hacer caer Xylem o
+  hacerle ocupar memoria sin límite
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 

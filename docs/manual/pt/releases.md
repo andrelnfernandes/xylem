@@ -77,6 +77,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   tela por segundos enquanto ordenava a lista: cerca de 5 s com 2.000.000 de
   arquivos. Agora leva bem menos de um segundo (0,66 s na mesma máquina), em
   qualquer ordenação, e a ordem dos arquivos é a mesma de antes.
+- A biblioteca que lê planilhas (calamine 0.39) foi atualizada por causa de
+  um alerta: um `.xls`, `.xlsb` ou `.ods` montado de propósito podia derrubar
+  o Xylem ou fazê-lo ocupar memória sem limite
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 

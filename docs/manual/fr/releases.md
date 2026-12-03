@@ -83,6 +83,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   2 000 000 de fichiers. Cela prend maintenant bien moins d'une seconde
   (0,66 s sur la même machine), dans tous les ordres de tri, et l'ordre des
   fichiers est le même qu'avant.
+- La bibliothèque qui lit les tableurs (calamine 0.39) est mise à jour pour
+  une alerte : un `.xls`, `.xlsb` ou `.ods` forgé pouvait faire planter Xylem
+  ou lui faire prendre de la mémoire sans limite
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 

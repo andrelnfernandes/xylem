@@ -27,6 +27,7 @@
 - 在 macOS 上，未设置 `opener` 时，O 使用 `open` 打开文件。以前它调用 macOS 上没有的 `xdg-open`，结果什么也不会发生。感谢 zoomosis 在 Mac 上测试 Xylem。[文件窗口](files.md)
 - 在 macOS 和 FreeBSD 上，统计信息（`?`）会显示从 `sysctl` 读取的系统、内核、CPU、运行时间、负载和内存；以前几乎只显示线程数。[信息](info.md)
 - 对包含数百万个文件的目录树执行 Showall（以及 Branch）时，排序列表会让屏幕冻结数秒：2,000,000 个文件约需 5 秒。现在无论哪种排序方式都远不到一秒（同一台机器上为 0.66 秒），文件的顺序与以前相同。
+- 读取电子表格的库（calamine 0.39）已因安全公告而更新：特意构造的 `.xls`、`.xlsb` 或 `.ods` 可能使 Xylem 崩溃，或让它无限制地占用内存（[RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)）。
 
 ## 0.9.0
 

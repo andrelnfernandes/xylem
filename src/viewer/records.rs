@@ -2776,9 +2776,16 @@ mod tests {
         let (sink, end) = collect_sheet(
             r#"<dimension ref="B1:B1"/><row r="1"><c r="B1"><v>2</v></c><c r="ZZ1"><v>3</v></c></row><row r="2000000"><c r="B2000000"><v>4</v></c></row>"#,
         );
-        assert_eq!(end, Ok(End::Complete));
-        assert_eq!(sink.rows, [[Owned::Null, Owned::Float(2.0)]]);
-        assert!(sink.cut);
+        // Since calamine 0.39 the row past the format is refused by the
+        // library ("row number overflow"); before, the reader stopped there.
+        // Either way, nothing past the columns kept or the format's rows.
+        match end {
+            Ok(End::Complete) => assert!(sink.cut),
+            Err(e) => assert!(e.contains("row number overflow"), "{e}"),
+            other => panic!("{other:?}"),
+        }
+        assert!(sink.rows.len() <= 1, "{:?}", sink.rows);
+        assert!(sink.rows.iter().all(|r| r.len() <= 2), "{:?}", sink.rows);
     }
 
     #[test]
@@ -2822,7 +2829,11 @@ mod tests {
         assert!(check_unpacked(&path, 1 << 20).is_ok());
         let mut sink = Collect::default();
         let error = read_spreadsheet(&path, 0, Budget::unlimited(), &mut sink).unwrap_err();
-        assert!(error.contains("declared"), "{error}");
+        // Our check of the read size, or (zip 9.9 on) the zip reader itself.
+        assert!(
+            error.contains("declared") || error.contains("size mismatch"),
+            "{error}"
+        );
         assert!(sink.rows.is_empty());
     }
 

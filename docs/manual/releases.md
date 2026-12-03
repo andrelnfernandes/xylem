@@ -72,6 +72,10 @@ of each version are on
   seconds while it sorted the list: about 5 s with 2,000,000 files. It now
   takes well under a second (0.66 s on the same machine), in every sort order,
   and the order of the files is the same as before.
+- The library that reads spreadsheets (calamine 0.39) is updated for an
+  advisory: a crafted `.xls`, `.xlsb` or `.ods` could crash Xylem or make it
+  take memory without limit
+  ([RUSTSEC-2026-0628](https://rustsec.org/advisories/RUSTSEC-2026-0628)).
 
 ## 0.9.0
 
