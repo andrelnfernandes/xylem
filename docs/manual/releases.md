@@ -9,6 +9,11 @@ of each version are on
 
 **New.**
 
+- `X` in a remote window (ssh or `docker://`) runs the line on that machine,
+  in the window's folder, with `%f`, `%t` and `%d` as the machine's paths.
+  When it ends, the windows on that machine read their folders again.
+  [Remote machines](remote.md#running-a-command-on-the-remote-machine)
+
 - `J` compares the contents of two files side by side, with what changed
   highlighted inside each line: the two tagged files, the file and the one of
   the same name in the other window, or the one you type (F2 opens a picker).

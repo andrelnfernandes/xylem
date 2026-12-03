@@ -63,7 +63,7 @@ there are not listed.
 | Where | Not listed |
 |---|---|
 | Archive | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extracts. |
-| Remote machine | Edit, Oops, eXecute. There is no trash on a remote machine. |
+| Remote machine | Edit, Oops. There is no trash on a remote machine. |
 
 See [archives](archives.md) and [remote machines](remote.md).
 

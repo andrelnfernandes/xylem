@@ -75,11 +75,46 @@ OpenSSH; on a server without it, Prune is refused.
 from Windows; **New date** sets the date, to the second. Neither goes through
 a symbolic link. [Duplicates](duplicates.md) works there too.
 
-Edit and eXecute are not there yet. F3 rereads a directory; there is
-no automatic refresh.
+Edit is not there yet. F3 rereads a directory; there is no automatic
+refresh. **eXecute** works: see
+[Running a command on the remote machine](#running-a-command-on-the-remote-machine).
 
 **F8** in a remote window opens a window on this machine (the folder Xylem
 started in), so you have both side by side.
+
+## Running a command on the remote machine
+
+**X** in a remote window asks for a line, as it does here, and runs it **on
+the remote machine**, in the window's folder, as the user you logged in as
+(root, if you logged in as root). For example:
+
+```
+nginx -t && systemctl reload nginx
+sshd -t
+systemctl restart %f        (with the cursor on a .service file)
+chmod 640 %t
+```
+
+`%f`, `%t` and `%d` become the machine's paths, each in single quotes, and
+`%%` a `%`. The line runs with `sh`, not with the login shell. A name with a
+NUL byte refuses the command: "A name with a NUL byte cannot go into a
+command". If the window's folder is gone, nothing runs and the exit status is
+1.
+
+At the end Xylem says "Press Enter to return to Xylem", as with a local `X`.
+A line starting with `@` stays out of the history, and the history works as
+before. Exit status 255 over ssh shows "Command finished with exit status:
+255 (ssh could not connect, or the connection dropped)". After it, the
+windows on that machine read their folders again.
+
+On Linux and macOS the command reuses the connection already open, so no
+password is asked again; on Windows, ssh asks for it in the terminal. In a
+`docker://` window the line runs in the container, as the `exec` user (the
+one in the address, if any).
+
+A Windows server is refused: "eXecute needs a Unix shell on the remote
+machine". Batch, Alt+O and the archives are not there yet: "Not yet on a
+remote machine: archives and Batch come later".
 
 ## The terminal on the remote machine
 
