@@ -363,6 +363,16 @@ pub(crate) enum ConfirmKind {
     Quit,
     /// Alt+Q: quit and leave this directory for the shell.
     QuitChangeDir(PathBuf),
+    /// Quitting with edited copies of remote files not sent (and so lost);
+    /// `change_dir` is Alt+Q's directory.
+    QuitUnsent {
+        change_dir: Option<PathBuf>,
+    },
+    /// Quitting again while a remote edit is being sent, which may never
+    /// end; `change_dir` is Alt+Q's directory.
+    QuitSending {
+        change_dir: Option<PathBuf>,
+    },
     DeleteFiles {
         sources: Vec<Source>,
         to_trash: bool,
@@ -411,6 +421,23 @@ pub(crate) enum ConfirmKind {
     DeleteReadingTime(usize),
     /// At the first start: may Xylem look for new versions?
     CheckUpdates,
+    /// The copy of a remote edit (by its id) came back empty: empty the
+    /// file on the server? (No keeps the copy.)
+    EmptyRemoteFile {
+        edit: usize,
+        resend: bool,
+    },
+    /// The file of a remote edit changed on the server since it was brought:
+    /// overwrite it? (`resend`: the copy was sent before, or kept.)
+    RemoteChanged {
+        edit: usize,
+        resend: bool,
+    },
+    /// `E` on a remote file whose copy was not sent: send it, or bring the
+    /// file again?
+    UnsentCopy {
+        edit: usize,
+    },
 }
 
 const KBYTE_OPTIONS: &[&str] = &[
@@ -1168,6 +1195,13 @@ impl App {
                 }
             }
             ConfirmKind::CheckUpdates => self.answer_update_question(yes),
+            ConfirmKind::EmptyRemoteFile { edit, resend } => {
+                self.answer_empty_remote(edit, resend, yes)
+            }
+            ConfirmKind::RemoteChanged { edit, resend } => {
+                self.answer_changed(edit, resend, choice)
+            }
+            ConfirmKind::UnsentCopy { edit } => self.answer_unsent(edit, choice),
             ConfirmKind::KeepListing => {
                 if choice == 's' {
                     self.cloud_log = None;
@@ -1184,6 +1218,32 @@ impl App {
                         | ConfirmKind::DeleteDir { .. }
                         | ConfirmKind::DeleteFolders { .. }
                 ) => {}
+            // Quitting anyway: the send may be cut on the server.
+            ConfirmKind::QuitSending { change_dir } if self.remote_send().is_some() => {
+                self.quit_dir = change_dir;
+                self.should_quit = true;
+            }
+            // The send ended meanwhile: as Quit would now.
+            ConfirmKind::QuitSending { change_dir } => match change_dir {
+                Some(dir) => self.confirmed(ConfirmKind::QuitChangeDir(dir), 'y'),
+                None => self.confirmed(ConfirmKind::Quit, 'y'),
+            },
+            ConfirmKind::Quit if self.remote_send().is_some() => self.quit_while_sending(None),
+            ConfirmKind::QuitChangeDir(dir) if self.remote_send().is_some() => {
+                self.quit_while_sending(Some(dir))
+            }
+            ConfirmKind::QuitUnsent { change_dir } if self.remote_send().is_some() => {
+                self.quit_while_sending(change_dir)
+            }
+            // A copy may have been left since this was asked.
+            ConfirmKind::Quit if self.unsent_copies() > 0 => self.ask_quit_unsent(None),
+            ConfirmKind::QuitChangeDir(dir) if self.unsent_copies() > 0 => {
+                self.ask_quit_unsent(Some(dir))
+            }
+            ConfirmKind::QuitUnsent { change_dir } => {
+                self.quit_dir = change_dir;
+                self.should_quit = true;
+            }
             ConfirmKind::Quit => self.should_quit = true,
             ConfirmKind::OpenHidden { sources } => self.open_sources(sources),
             ConfirmKind::QuitChangeDir(dir) => {

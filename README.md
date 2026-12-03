@@ -346,9 +346,7 @@ Found a problem? Please report it privately [via GitHub Security Advisories](htt
 
 ### Next
 
-- **Remote machines (SSH):** Edit and Open (through a temporary copy that goes
-  back when saved), eXecute and Git over ssh, and periodic refresh.
-- **Files:** saving the log to open a disk's tree at once next time.
+- **Remote machines (SSH):** eXecute and Git over ssh, and periodic refresh.
 - **Hardening:** the leftovers of the security pass, listed in
   [BACKLOG.md](BACKLOG.md).
 

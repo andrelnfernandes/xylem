@@ -95,6 +95,7 @@ revisadas por falantes nativos. Correções:
 - [Achar o que enche o disco](howto-disk-space.md)
 - [Filtrar um CSV ou uma planilha com SQL](howto-table-sql.md)
 - [Copiar arquivos de outra máquina por SSH](howto-ssh-copy.md)
+- [Editar um arquivo de configuração num servidor](howto-ssh-edit.md)
 - [Usar os arquivos marcados num comando do shell](howto-terminal-tagged.md)
 
 ## Referência

@@ -322,6 +322,7 @@ impl App {
             ViewerAction::Diff => self.toggle_diff(),
             ViewerAction::Edit => {
                 let current = self.current_path();
+                let remote = self.remote.is_some();
                 let Some(v) = &mut self.viewer else {
                     return;
                 };
@@ -331,7 +332,12 @@ impl App {
                     None => v,
                 };
                 if !v.on_disk {
-                    v.note = Some("Only files on disk can be edited".into());
+                    if remote {
+                        let path = v.path.clone();
+                        self.edit_remote(path);
+                    } else {
+                        v.note = Some("Only files on disk can be edited".into());
+                    }
                     return;
                 }
                 let cwd = v.path.parent().map_or(current, Path::to_path_buf);

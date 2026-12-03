@@ -6,20 +6,40 @@ use std::sync::Arc;
 use super::*;
 use crate::remote::{Address, Connecting, askpass};
 
+/// What a connection being made is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectFor {
+    /// The window at this index goes to the remote machine.
+    Pane(usize),
+    /// The remote edit with this id is sent over it, its own connection
+    /// having dropped.
+    Edit(usize),
+}
+
 impl App {
     /// `L` (or the command line) with a remote address: connects in the
     /// background; the window changes when the connection is made.
     pub(crate) fn connect(&mut self, address: Address) -> Result<(), String> {
-        let run = platform::run_dir().map_err(|e| format!("Cannot connect: {e}"))?;
-        self.connections += 1;
-        let connecting = Connecting::start(address, &run, self.connections)
+        // Replacing it would drop an edit's send halfway.
+        if matches!(self.connecting, Some((ConnectFor::Edit(_), _))) {
+            return Err("Cannot connect: another connection is being made".into());
+        }
+        let connecting = self
+            .start_connecting(address)
             .map_err(|e| format!("Cannot connect: {e}"))?;
         self.message = Some(format!(
             "Connecting to {}... (Esc cancels)",
             connecting.address.destination()
         ));
-        self.connecting = Some((self.active, connecting));
+        self.connecting = Some((ConnectFor::Pane(self.active), connecting));
         Ok(())
+    }
+
+    /// Starts ssh (or docker) towards `address`, with a folder of its own.
+    pub(crate) fn start_connecting(&mut self, address: Address) -> std::io::Result<Connecting> {
+        let run = platform::run_dir()?;
+        self.connections += 1;
+        Connecting::start(address, &run, self.connections)
     }
 
     /// Called on every pass of the main loop while connecting: asks ssh's questions and
@@ -48,7 +68,7 @@ impl App {
             }
             return;
         };
-        let (pane, connecting) = self.connecting.take().unwrap();
+        let (purpose, connecting) = self.connecting.take().unwrap();
         let destination = connecting.address.destination();
         if matches!(
             self.prompt.as_ref().map(|p| &p.kind),
@@ -56,6 +76,10 @@ impl App {
         ) {
             self.prompt = None;
         }
+        let pane = match purpose {
+            ConnectFor::Pane(pane) => pane,
+            ConnectFor::Edit(edit) => return self.reconnected(edit, result.map(Arc::new)),
+        };
         match result {
             Ok(remote) => {
                 let old = &self.panes[pane];
@@ -85,11 +109,17 @@ impl App {
 
     /// Esc while connecting: kills ssh.
     pub(crate) fn cancel_connection(&mut self) {
-        if let Some((_, connecting)) = self.connecting.take() {
-            self.message = Some(format!(
-                "Connection to {} cancelled",
-                connecting.address.destination()
-            ));
+        match self.connecting.take() {
+            Some((ConnectFor::Pane(_), connecting)) => {
+                self.message = Some(format!(
+                    "Connection to {} cancelled",
+                    connecting.address.destination()
+                ));
+            }
+            Some((ConnectFor::Edit(edit), _)) => {
+                self.reconnected(edit, Err(std::io::Error::other("cancelled")));
+            }
+            None => {}
         }
     }
 }

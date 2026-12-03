@@ -209,12 +209,17 @@ impl App {
     }
 
     pub fn after_external(&mut self, result: std::io::Result<std::process::ExitStatus>) {
+        let failed = match &result {
+            Ok(status) if !status.success() => Some(status.to_string()),
+            _ => None,
+        };
         self.message = match result {
             Ok(status) if status.success() => None,
             Ok(status) => Some(format!("Command finished with {status}")),
             Err(e) => Some(format!("Cannot run command: {e}")),
         };
         self.reload_after_edit();
+        self.after_remote_editor(failed);
     }
 
     /// Rescans watched directories and reloads the open viewer (or diff) after
@@ -285,8 +290,11 @@ impl App {
             return false;
         };
         if ed.term.exited() {
+            // An editor quitting with an error (Vim's :cq) sends nothing.
+            let failed = ed.term.failure();
             self.editor_pty = None;
             self.reload_after_edit();
+            self.after_remote_editor(failed);
             return true;
         }
         ed.term.take_dirty()
