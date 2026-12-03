@@ -143,6 +143,31 @@ as a link is what `cp -a` and `rsync -l` do).
   hostile: the `regex` crate matches in linear time, and the pattern needs a
   size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
   memory. A bad pattern is refused with the crate's message, as a bad column is.
+- **Regular expressions in the viewer's search** (asked on 2026-12-02): today
+  `F`, `B` and `/` look for plain text, and a regex works only in the line
+  filter (`&`, F4). A regex mode at the search prompt (F4, as in `&`) would
+  find `INV-\d{6}` or `ERROR .* timeout` in a log and highlight every match on
+  the screen, in text and in hex, then `+`/`-` and Space walk them as now.
+  Same rules as the line filter: the `regex` crate (linear time), a size
+  limit on the pattern, a bad pattern refused with the crate's message. To
+  decide: whether Ctrl+V's Space (the term shared with Ctrl+S) takes the
+  regex too, and what a regex does over a windowed text bigger than 16 MiB.
+- **Links to the tagged files** (asked on 2026-12-02): no command makes a
+  link today. One that makes a symbolic link (or, by choice, a hard link) to
+  the file under the cursor or to each tagged file, in a folder typed or
+  picked with F2, under the file's own name, as Copy would place it: for
+  `sites-enabled`, `/usr/local/bin` and the like. A directory gets only a
+  symbolic link. Never over an existing name (refused, not asked); the target
+  written as typed, absolute or relative to the link (to decide which is the
+  default). A hard link across file systems is refused with the reason. On a
+  remote machine, SFTP's SYMLINK takes its paths in the other order in
+  OpenSSH (see phase 3 above): local first.
+- **Time left in Copy and Move** (asked on 2026-12-02): the progress shows the
+  percent and the bytes, with no estimate of how long is left. An estimate from
+  the rate of the last seconds, counting a cost per file so that many small
+  files after a large one do not bring it to 00:00 early, and the rate itself
+  (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
+  the other long jobs with a byte count (Duplicates, Usage), if it fits there.
 - **Images in the viewer** (asked on 2026-12-02): PNG, JPEG, GIF and WebP shown
   in V (and Autoview), drawn with the terminal's graphics (Kitty, which Ghostty
   speaks, Sixel, iTerm2) through `ratatui-image`, and in half blocks where the
@@ -292,6 +317,18 @@ Nothing is behind now.
   `XY_TABLE_N=2000000 cargo test --release table_measure -- --ignored --nocapture`
   and, for the sort alone in every mode,
   `XY_SORT_N=2000000 cargo test --release sort_measure -- --ignored --nocapture`.
+
+- **Reading the tree with several threads on local disks** (asked on
+  2026-12-02). A log of a whole branch (`*`, and what logs a branch before
+  showing it: Branch, Compare with `B`) goes through
+  `Tree::run_job`, one directory at a time on the main thread, within a time
+  budget per frame. The four readers of `Reads` (`src/model/tree.rs`) serve only
+  mounts that read slowly. Reading several directories at once on a local disk
+  (or NFS, SMB) could cut a full log several times over. Measure first: a log of
+  `/` and of a big home, cold and warm cache, on SSD and on NFS, against
+  `fd`/`find`. If it pays: the readers return the entries and the main thread
+  only puts them in the arena, keeping the order of the tree, the device limit,
+  Esc and the progress as they are.
 
 - **The memory of a big tree (JSON, YAML, TOML):** the tree stops at 2,000,000
   nodes, which take about 170 MiB; a JSON of 4 MiB such as `[0,0,0,...]` reaches
