@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="{{html_lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{page_title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="author" content="André Fernandes">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Xylem File Manager">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{site_url}}assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>document.documentElement.classList.add("js")</script>
+<link rel="icon" href="{{assets}}xylem.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{assets}}home/home.css">
+<script defer src="{{assets}}home/home.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="top">
+<a class="brand" href="index.html"><span aria-hidden="true">├ </span>xylem</a>
+<nav class="links">
+<a href="manual.html">{{manual}}</a>
+<a href="screenshots.html">{{screenshots}}</a>
+<a href="https://github.com/andrelnfernandes/xylem">{{github}}</a>
+</nav>
+<nav class="languages" aria-label="{{language}}">
+<ul>
+{{languages}}
+</ul>
+</nav>
+</header>
+<main id="main">
+<div class="hero">
+<section class="frame intro">
+<h2 class="frame-title">xylem</h2>
+<h1>{{title}}</h1>
+<p class="lead">{{lead}}</p>
+<div class="command"><code>cargo install xylem-fm</code><button type="button" class="copy" data-copy="cargo install xylem-fm" data-copied="{{copied}}" hidden>{{copy}}</button></div>
+<p class="platforms">{{platforms}}</p>
+<p class="install-more">{{install_more}}</p>
+</section>
+<section class="frame demo">
+<h2 class="frame-title">{{demo}}</h2>
+<div class="tablist" role="tablist" aria-label="{{demo}}">
+{{tablist}}
+</div>
+<div class="tabs">
+{{tabs}}
+</div>
+</section>
+</div>
+{{bands}}
+<section class="frame more">
+<h2 class="frame-title">{{more_title}}</h2>
+<ul>
+{{more}}
+</ul>
+</section>
+<section class="frame install" id="install">
+<h2 class="frame-title">{{install}}</h2>
+<dl>
+{{install_items}}
+</dl>
+</section>
+</main>
+<footer class="bottom"><p>{{footer}}</p></footer>
+</body>
+</html>

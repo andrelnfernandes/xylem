@@ -1,0 +1,126 @@
+# The texts of the home page in English (site/home.py). Each value is plain
+# text with three marks: `code`, *emphasis* and [a link](topic.md) to a
+# topic of the manual or to an https:// address. Nothing else becomes HTML.
+# The languages without a file of their own get these texts.
+
+page_title = "Xylem File Manager"
+title = "Your whole disk, *one tree*"
+lead = "A file manager for the terminal, driven by the keyboard. It reads folders into memory, so one list can hold files from many of them, and one command acts on all the files you tagged."
+platforms = "Free and open source (MIT) · Linux x86_64 and ARM64 · macOS · Windows (experimental)"
+install_more = "[Every way to install it](start.md)"
+footer = "Xylem is free software under the MIT license. [Source and releases on GitHub](https://github.com/andrelnfernandes/xylem)."
+
+[nav]
+manual = "Manual"
+screenshots = "Screenshots"
+github = "GitHub"
+language = "Language"
+copy = "Copy"
+copied = "Copied"
+demo = "demo"
+install = "install"
+skip = "Skip to the content"
+
+[[tab]]
+id = "branch"
+label = "Branch"
+gif = "demo-branch"
+alt = "Every photo of the projects, from all their folders, in one list, all tagged at once"
+
+[[tab]]
+id = "remote"
+label = "Remote"
+gif = "demo-remote"
+alt = "A server reached over SSH: its tree, three backups copied to this machine, and its shell with the tree following the cd"
+
+[[tab]]
+id = "viewer"
+label = "Viewer"
+gif = "demo-formats"
+alt = "The same data as a spreadsheet with two sheets, Parquet, JSON and DBF, then a web log filtered by a regular expression"
+
+[[tab]]
+id = "sql"
+label = "SQL"
+gif = "demo-sqlite"
+alt = "A SQLite database: the list of tables, a filter on orders, a query joining two tables, and a DELETE refused"
+
+[[band]]
+title = "Lists files across folders"
+points = [
+  "Branch lists a folder with everything below it; Showall lists everything read so far.",
+  "A filespec such as `*.jpg` keeps the files you want, wherever they are.",
+  "Tag them, then copy, move, delete or rename them all in one go.",
+]
+shot = "branch-tagged"
+alt = "A Branch list of photos from several folders, three of them tagged"
+howto = "[How to copy the photos of a whole branch](howto-copy-with-paths.md)"
+
+[[band]]
+title = "Works on other machines"
+points = [
+  "Servers over SSH and containers through `docker exec` open as a tree.",
+  "Copy, move, rename and delete there; `E` edits a file in place and `X` runs a command there.",
+  "Google Drive, S3 and other storage come through rclone.",
+]
+shot = "remote"
+alt = "Split window: three backups tagged on a server reached over SSH, on the left, about to be copied into a folder of this machine, on the right"
+howto = "[How to copy files from a server](howto-ssh-copy.md)"
+
+[[band]]
+title = "Opens almost any file"
+points = [
+  "Markdown rendered, JSON with colors, Office documents, ebooks, certificates and Linux packages.",
+  "Any file in hex or as a dump, and logs filtered by a regular expression.",
+  "Viewing a file runs nothing from it, and every reader stops at a size limit.",
+]
+shot = "viewer"
+alt = "The viewer showing Rust code with syntax colors"
+howto = "[The viewer](viewer.md)"
+
+[[band]]
+title = "Tables and SQL"
+points = [
+  "SQLite, spreadsheets, CSV, JSON Lines, DBF and Parquet open as rows and columns.",
+  "A SQL `WHERE` condition filters them; SQLite also takes whole queries with `JOIN`.",
+  "The file list takes a condition too: `ext = 'jpg' AND size > 1000000`.",
+]
+shot = "sql-filter"
+alt = "The file list keeping the twelve photos larger than 1 MB, filtered by a SQL condition"
+howto = "[How to filter the file list with SQL](howto-sql-filter.md)"
+
+[[band]]
+title = "A terminal inside"
+points = [
+  "Alt+X opens a shell under the tree, in the folder you are in.",
+  "The tree follows the shell's `cd`.",
+  "Alt+O types the tagged files into the command line.",
+]
+shot = "terminal-tagged"
+alt = "Three tagged photos typed into wc -c with Alt+O in the built-in terminal"
+howto = "[How to use the tagged files in a command](howto-terminal-tagged.md)"
+
+[more]
+title = "more"
+items = [
+  "Usage sorts the folders of a branch by size, and Duplicates finds equal files and folders. [How to free space](howto-disk-space.md)",
+  "Every file is read as hostile: extracting an archive writes nothing outside the destination. [Security](security.md)",
+  "Git status in the file list, with log, diff and blame. [Git](git.md)",
+  "Twelve themes, keys set in a configuration file, and help in six languages. [Configuration](configuration.md)",
+]
+
+[[install]]
+name = "Cargo"
+text = "`cargo install xylem-fm` on Linux, macOS and Windows; it needs Rust and a C compiler. [Install](start.md)"
+
+[[install]]
+name = ".deb"
+text = "`sudo apt install ./xylem-fm_*_amd64.deb` on Debian and Ubuntu, with the man page and the menu entry. [Releases](https://github.com/andrelnfernandes/xylem/releases)"
+
+[[install]]
+name = ".rpm"
+text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` on Fedora and other RPM systems. [Releases](https://github.com/andrelnfernandes/xylem/releases)"
+
+[[install]]
+name = "Static binary"
+text = "One file for Linux x86_64 or ARM64 that runs on any distribution. [Releases](https://github.com/andrelnfernandes/xylem/releases)"

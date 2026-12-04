@@ -50,7 +50,7 @@ for theme in classic dark light mono norton solarized gruvbox nord slate graphit
     name=$theme
     [ $git = false ] || { [ $theme = classic ] && name=git || name=git-$theme; }
     mkdir -p "$out/config/$name/xylem"
-    printf 'theme = "%s"\n[options]\nconfirm_quit = false\nshow_hidden = false\nsplash = false\ngit = %s\n' \
+    printf 'theme = "%s"\n[options]\nconfirm_quit = false\nshow_hidden = false\nsplash = false\ncheck_updates = false\ngit = %s\nicons = "nerd-fonts"\n' \
       $theme $git > "$out/config/$name/xylem/config.toml"
   done
 done
@@ -60,7 +60,7 @@ done
 H="$out/home/user"
 mkdir -p "$H/Videos" "$H/Downloads" "$H/Documents" "$H/Templates" \
          "$H/.cache/pip" "$H/.cache/thumbnails" "$H/.cache/browser" "$H/.local/share/Trash"
-mk "$H/vm-backup-2023.tar" 75497472 "2023-03-18 22:10"
+mk "$H/vm-backup-2023.tar" 104857600 "2023-03-18 22:10"
 mk "$H/Videos/trip-2025.mp4" 18874368 "2025-08-02 19:30"
 mk "$H/Videos/birthday.mp4" 10485760 "2024-11-10 15:12"
 mk "$H/Downloads/ubuntu-26.04-desktop.iso" 15728640 "2026-04-23 09:40"

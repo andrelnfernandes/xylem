@@ -25,9 +25,10 @@ MANUAL = REPO / "docs" / "manual"
 SCREENSHOTS = REPO / "docs" / "screenshots"
 LANGUAGES = ["en", "pt", "es", "fr", "de", "zh"]
 # The pages of the site, in the order of the side menu (index.md first).
-PAGES = ["index.md", "in-action.md", "screenshots.md", "next.md", "about.md"]
-# Pages of the site that became topics of the manual: old address, new one.
-MOVED = {"features": "overview", "install": "start"}
+PAGES = ["index.md", "screenshots.md", "next.md", "about.md"]
+# Pages of the site that became topics of the manual, or that the home took
+# in: old address, new one.
+MOVED = {"features": "overview", "install": "start", "in-action": "index"}
 # Not a topic of the manual.
 SKIP = {"TRANSLATING.md"}
 LINK = re.compile(r"\[[^\]]*\]\(([a-z0-9-]+\.md)(?:#[^)]*)?\)")
@@ -149,7 +150,7 @@ def main():
         encoding="utf-8",
     )
     # English has all the addresses of before; the other books, the pages
-    # that became topics.
+    # that became topics or went into the home.
     moved = redirects() if lang == "en" else {f"/{old}.html": f"{new}.html" for old, new in MOVED.items()}
     redirect = "\n[output.html.redirect]\n" + "".join(
         f'"{old}" = "{new}"\n' for old, new in sorted(moved.items())

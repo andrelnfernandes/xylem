@@ -139,6 +139,16 @@ jobs:
             exit 1
           fi
 
+  # The website's own scripts (site/*.py): the home page and the link check.
+  # The system's Python; nothing is installed.
+  site:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tests
+        run: python3 -I -m unittest discover -s site/tests
+
   audit:
     runs-on: ubuntu-latest
     steps:

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Regenerates the README screenshots (Linux): runs Xylem in an emulated
 # 120x34 terminal (pyte) on a sample tree and saves each screen as a PNG,
-# with Windows Terminal's "Campbell" colors and DejaVu Sans Mono.
+# with Windows Terminal's "Campbell" colors, JetBrains Mono and the Nerd
+# Fonts icons on.
 #
 # The sample tree is mounted at /home, so that paths read
 # /home/user/projects, only inside a private namespace (unshare): nothing
@@ -9,8 +10,10 @@
 # deploy@webserver (/home/deploy in the sample) through fake_ssh.py, which
 # stands in for ssh: no SSH server is needed.
 #
-# Needs: unshare (util-linux), git, DejaVu Sans Mono and a Python with pyte
-# and Pillow, e.g.
+# Needs: unshare (util-linux), git, the font JetBrainsMono Nerd Font Mono
+# (https://www.nerdfonts.com/font-downloads; found with fc-match, or given
+# as SHOT_FONT and SHOT_FONT_BOLD, the paths of its Regular and Bold) and a
+# Python with pyte and Pillow, e.g.
 #   python3 -m venv ~/.cache/xylem-screenshots/venv
 #   ~/.cache/xylem-screenshots/venv/bin/pip install pyte pillow
 #   PYTHON=~/.cache/xylem-screenshots/venv/bin/python docs/screenshots/tools/run.sh
@@ -23,19 +26,35 @@ REPO=$(cd "$TOOLS/../../.." && pwd)
 WORK="${XDG_CACHE_HOME:-$HOME/.cache}/xylem-screenshots"
 PYTHON=$(command -v "${PYTHON:-python3}")
 mkdir -p "$WORK"
+# The font: the icons are in the Nerd Font's own edition only.
+font() { fc-match -f '%{file}' "JetBrainsMono Nerd Font Mono:style=$1" 2>/dev/null; }
+SHOT_FONT=${SHOT_FONT:-$(font Regular)}
+SHOT_FONT_BOLD=${SHOT_FONT_BOLD:-$(font Bold)}
+for f in "$SHOT_FONT" "$SHOT_FONT_BOLD"; do
+  case $(basename "$f") in *NerdFontMono*) [ -f "$f" ] && continue;; esac
+  echo "run.sh: needs JetBrainsMono Nerd Font Mono (https://www.nerdfonts.com/font-downloads), or SHOT_FONT and SHOT_FONT_BOLD" >&2
+  exit 1
+done
+export SHOT_FONT SHOT_FONT_BOLD
 (cd "$REPO" && cargo build --release -q)
 "$TOOLS/fixture.sh" "$WORK/root" "$REPO/src"
 exec unshare -rm sh -c '
 set -e
-real="$1"; TOOLS="$2"; REPO="$3"; WORK="$4"; PYTHON="$5"; shift 5
+real="$1"; TOOLS="$2"; REPO="$3"; WORK="$4"; PYTHON="$5"; uid="$6"; gid="$7"; shift 7
+# Root is needed here only for the mounts: Xylem itself runs as you again
+# (a nested namespace), or it would show its ROOT badge.
 # Paths under the home directory, seen from inside (where /home is the
 # sample tree): the home directory is also mounted at /mnt/real.
 inside() { case "$1" in "$real"/*) echo "/mnt/real${1#$real}";; *) echo "$1";; esac; }
 mount -t tmpfs none /mnt
 mkdir /mnt/real /mnt/tmp
 mount --rbind "$real" /mnt/real
-mount --bind "$WORK/root/home" /home
+# A copy of the sample tree on a local file system: on a network home Xylem
+# would ask before comparing or measuring it.
+mount -t tmpfs none /home
+cp -a "$(inside "$WORK")/root/home/." /home/
 T=$(inside "$TOOLS"); X=$(inside "$REPO"); W=$(inside "$WORK"); PY=$(inside "$PYTHON")
+export SHOT_FONT=$(inside "$SHOT_FONT") SHOT_FONT_BOLD=$(inside "$SHOT_FONT_BOLD")
 # The remote shots reach deploy@webserver through fake_ssh.py, not ssh.
 printf "#!/bin/sh\nexec \"%s\" -I \"%s/fake_ssh.py\" \"\$@\"\n" "$PY" "$T" > /mnt/tmp/ssh
 chmod +x /mnt/tmp/ssh
@@ -49,7 +68,7 @@ run() { name=$1; cfg=$2; shift 2
   HOME=/home/user SHELL=/bin/bash XDG_CONFIG_HOME=$W/root/config/$cfg \
   XDG_STATE_HOME=/mnt/tmp/state XDG_CACHE_HOME=/mnt/tmp/cache \
   SHOT_DUMP=$SHOT_DUMP XY_SSH=/mnt/tmp/ssh FAKE_SSH_HOME=/home/deploy FAKE_SSH_ASK=$ask SHOT_CWD=/home/user/projects SHOT_KITTY=$kitty \
-  "$PY" -I "$T/shot.py" "$X/$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
+  unshare --map-user="$uid" --map-group="$gid" "$PY" -I "$T/shot.py" "$X/$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
   echo "$file"; }
 # The theme gallery of the website: the same screen in each theme.
 run theme-classic classic "*" sleep:1 "$(down 12)"
@@ -84,15 +103,21 @@ run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:
   "\033x" hold:1 "$(up 9)" hold:.8 b hold:1.2 "$D" hold:.4 t hold:.5 "$D" hold:.3 "$D" hold:.4 \
   t hold:.5 t hold:1.5 "send:\033x" "\014" hold:.6 "type:wc -c " hold:.4 "\033o" hold:1 \
   "\r" hold:2.5 "\033x" hold:3
+# The first video of the home page: every photo of the projects, from all their
+# folders, in one list (Branch, then a filespec), all tagged.
+run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
+  "\024" hold:1 cover hold:3 "$(down 6)" hold:2.5
+# The file list filtered by a SQL condition, for the home page.
+run sql-filter dark b sleep:1 w "type:ext = '\''jpg'\'' AND size > 1000000" "\r" sleep:1
 # The short videos on the website, with the demo files.
 root=/home/user/showcase
 # A database: the list of tables, a filter, a query with a join, and what it refuses.
 run demo-sqlite dark hold:.8 "\r" hold:.5 "$D$D" hold:.6 v hold:2.5 "\t" hold:2 "type:ord" hold:.8 "\r" hold:2 \
   "&" hold:.5 "send:\025" "type:price > 100" hold:.5 "\r" hold:2.5 \
-  "&" hold:.5 "send:\025" "type:SELECT c.name, count(*) AS orders, sum(o.price) AS total FROM customers c JOIN orders o ON o.customer = c.id GROUP BY c.name ORDER BY total DESC" hold:.8 "\r" hold:4.5 \
+  "&" hold:.5 "send:\025" "type:SELECT c.name, count(*) AS orders, sum(o.price) AS total FROM customers c JOIN orders o ON o.customer = c.id GROUP BY c.name ORDER BY total DESC" hold:.8 "\r" hold:4.5 cover \
   "&" hold:.3 "send:\025" "type:DELETE FROM orders" hold:.4 "\r" hold:4
 # A tour of the formats, all with the same data, and a log filtered by a regular expression.
-run demo-formats dark hold:.8 "\r" hold:.5 "$(down 8)" hold:.6 v hold:2.5 "]" hold:2.5 "\033" hold:.4 \
+run demo-formats dark hold:.8 "\r" hold:.5 "$(down 8)" hold:.6 v hold:2.5 "]" hold:2.5 cover "\033" hold:.4 \
   "$(up 2)" hold:.3 v hold:2.5 "\033" hold:.4 "$(up 2)" hold:.3 v hold:3 "\033" hold:.4 "$(up 1)" hold:.3 v hold:2.5 "\033" hold:.4 \
   "$(up 3)" hold:.4 v hold:2 "&" hold:.4 "\033OS" hold:.6 "type:\" [45][0-9][0-9] " hold:.6 "\r" hold:4
 # Markdown shown rendered, and its source.
@@ -125,7 +150,7 @@ run howto-rename-mask dark hold:1 "*" hold:.8 "step:cursor on trip  Enter" "$(do
 run howto-sql-filter dark hold:1 "step:B" b hold:1.5 \
   "step:W" w hold:1 \
   "step:ext = 'jpg' AND size > 1000000  Enter" "type:ext = '\''jpg'\'' AND size > 1000000" hold:.8 "\r" hold:2 "expect:12 files meet the condition" \
-  "step:Ctrl+T" "\024" hold:1 "expect:■ IMG_20240201.jpg" hold:4
+  "step:Ctrl+T" "\024" hold:1 "expect:■ " "expect:IMG_20240201.jpg" hold:4
 # How-to: use the tagged files in a command of the built-in terminal.
 run howto-terminal-tagged dark hold:1 "step:cursor on notes  →  Enter" "$D$D" hold:.6 "\033[C" hold:.6 "\r" hold:1.2 \
   "step:Ctrl+T" "\024" hold:1.5 \
@@ -164,9 +189,14 @@ copy() { run "$1" "$2" sleep:2 "*" sleep:1 "\033[19~" sleep:1 "\t" "$D" "\t" "$D
 # The terminal there (Alt+X), the tree following its cd.
 terminal() { run "$1" "$2" sleep:2 "*" sleep:1 "\033x" sleep:1.5 "cd logs && du -h *\r" sleep:1; }
 copy remote dark
+# The video of a server on the home page: its tree, three backups copied here, and
+# its shell with the tree following the cd.
+run demo-remote dark hold:1 sleep:2 "*" hold:1.2 "\033[19~" hold:1.2 "\t" "$D" "\t" "$D" hold:.8 "\r" hold:1.5 \
+  t hold:.4 t hold:.4 t hold:1 cover hold:2 "\003" hold:2 "\r" sleep:2 "expect:Copied 3 of 3 files" hold:3 \
+  "\033x" sleep:1.5 hold:1 "type:cd logs && du -h *" hold:.4 "\r" sleep:1 hold:4
 terminal remote-terminal dark
 # ssh asking for the password, in the footer.
 ask=1; run remote-password dark sleep:2 "send:s3cr3t"; ask=
 # The password shot leaves ssh and xy --askpass waiting for an answer.
 pkill -f "$T/fake_ssh.py|$X/target/release/xy --askpass" || true
-' sh "$HOME" "$TOOLS" "$REPO" "$WORK" "$PYTHON" "$@"
+' sh "$HOME" "$TOOLS" "$REPO" "$WORK" "$PYTHON" "$(id -u)" "$(id -g)" "$@"
