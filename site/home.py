@@ -83,7 +83,7 @@ def render(texts, template, lang):
             f'aria-selected="{"true" if i == 0 else "false"}" hidden>{t(tab["label"])}</button>'
         )
         tabs.append(
-            f'<a class="tab" id="panel-{name}" role="tabpanel" aria-labelledby="tab-{name}" '
+            f'<a class="tab{" active" if i == 0 else ""}" id="panel-{name}" role="tabpanel" aria-labelledby="tab-{name}" '
             f'href="{gif}" data-gif="{gif}"><img src="{attr(shots + tab["gif"])}-cover.png" '
             f'width="1104" height="772" alt="{attr(tab["alt"])}">'
             f'<span class="caption">{t(tab["label"])}</span></a>'

@@ -194,4 +194,7 @@ h1 em { font-style: normal; color: var(--yellow); }
   main { padding: 0 12px 16px; }
   .frame { padding: 1.5em 1em 1.1em; }
   .tabs { grid-template-columns: minmax(0, 1fr); }
+  /* The command alone on its line, and Copy under it, never cut off. */
+  .command { flex-wrap: wrap; row-gap: 0.4em; }
+  .copy { margin-left: 0; }
 }

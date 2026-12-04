@@ -3,7 +3,7 @@
 // covers are links to the videos.
 (function () {
   "use strict";
-  document.documentElement.classList.add("js");
+  // The page itself sets the "js" class in its <head>, before the first paint.
 
   // Tabs: only the active one plays its video; the others show their cover,
   // so the page loads one video, not four.
