@@ -1,0 +1,124 @@
+# The texts of the home page in Portuguese (site/home.py); the same keys as
+# en.toml, with the same three marks: `code`, *emphasis* and [a link](topic.md).
+
+page_title = "Xylem File Manager"
+title = "O disco inteiro, *uma só árvore*"
+lead = "Um gerenciador de arquivos para o terminal, guiado pelo teclado. Ele lê as pastas para a memória, então uma só lista reúne arquivos de muitas delas, e um único comando age sobre todos os arquivos marcados."
+platforms = "Livre e de código aberto (MIT) · Linux x86_64 e ARM64 · macOS · Windows (experimental)"
+install_more = "[Todas as formas de instalar](start.md)"
+footer = "O Xylem é software livre, sob a licença MIT. [Código e versões no GitHub](https://github.com/andrelnfernandes/xylem)."
+
+[nav]
+manual = "Manual"
+screenshots = "Telas"
+github = "GitHub"
+language = "Língua"
+copy = "Copiar"
+copied = "Copiado"
+demo = "demonstração"
+install = "instalar"
+skip = "Pular para o conteúdo"
+
+[[tab]]
+id = "branch"
+label = "Branch"
+gif = "demo-branch"
+alt = "Todas as fotos dos projetos, de todas as pastas, numa só lista, marcadas de uma vez"
+
+[[tab]]
+id = "remote"
+label = "Remoto"
+gif = "demo-remote"
+alt = "Um servidor acessado por SSH: a árvore dele, três backups copiados para esta máquina e o shell dele, com a árvore seguindo o cd"
+
+[[tab]]
+id = "viewer"
+label = "Visualizador"
+gif = "demo-formats"
+alt = "Os mesmos dados como planilha com duas abas, Parquet, JSON e DBF, e depois um log da web filtrado por expressão regular"
+
+[[tab]]
+id = "sql"
+label = "SQL"
+gif = "demo-sqlite"
+alt = "Um banco SQLite: a lista de tabelas, um filtro nos pedidos, uma consulta que junta duas tabelas e um DELETE recusado"
+
+[[band]]
+title = "Lista arquivos de várias pastas"
+points = [
+  "Branch lista uma pasta com tudo o que está abaixo dela; Showall lista tudo o que já foi lido.",
+  "Um filtro como `*.jpg` fica só com os arquivos que você quer, onde quer que estejam.",
+  "Marque-os e copie, mova, apague ou renomeie todos de uma vez.",
+]
+shot = "branch-tagged"
+alt = "Uma lista Branch de fotos de várias pastas, três delas marcadas"
+howto = "[Como copiar as fotos de um ramo inteiro](howto-copy-with-paths.md)"
+
+[[band]]
+title = "Trabalha em outras máquinas"
+points = [
+  "Servidores por SSH e contêineres pelo `docker exec` abrem como uma árvore.",
+  "Copie, mova, renomeie e apague lá; `E` edita um arquivo no lugar e `X` roda um comando lá.",
+  "Google Drive, S3 e outros armazenamentos chegam pelo rclone.",
+]
+shot = "remote"
+alt = "Janela dividida: três backups marcados num servidor acessado por SSH, à esquerda, prestes a ser copiados para uma pasta desta máquina, à direita"
+howto = "[Como copiar arquivos de um servidor](howto-ssh-copy.md)"
+
+[[band]]
+title = "Abre quase qualquer arquivo"
+points = [
+  "Markdown formatado, JSON colorido, documentos do Office, ebooks, certificados e pacotes Linux.",
+  "Qualquer arquivo em hexadecimal ou como dump, e logs filtrados por expressão regular.",
+  "Ver um arquivo não executa nada dele, e cada leitor para num limite de tamanho.",
+]
+shot = "viewer"
+alt = "O visualizador mostrando código Rust com cores de sintaxe"
+howto = "[O visualizador](viewer.md)"
+
+[[band]]
+title = "Tabelas e SQL"
+points = [
+  "SQLite, planilhas, CSV, JSON Lines, DBF e Parquet abrem em linhas e colunas.",
+  "Uma condição SQL `WHERE` filtra as linhas; o SQLite aceita também consultas inteiras com `JOIN`.",
+  "A lista de arquivos também aceita uma condição: `ext = 'jpg' AND size > 1000000`.",
+]
+shot = "sql-filter"
+alt = "A lista de arquivos com as doze fotos maiores que 1 MB, filtrada por uma condição SQL"
+howto = "[Como filtrar a lista de arquivos com SQL](howto-sql-filter.md)"
+
+[[band]]
+title = "Um terminal dentro"
+points = [
+  "Alt+X abre um shell embaixo da árvore, na pasta em que você está.",
+  "A árvore acompanha o `cd` do shell.",
+  "Alt+O digita os arquivos marcados na linha de comando.",
+]
+shot = "terminal-tagged"
+alt = "Três fotos marcadas digitadas no wc -c com Alt+O, no terminal embutido"
+howto = "[Como usar os arquivos marcados num comando](howto-terminal-tagged.md)"
+
+[more]
+title = "mais"
+items = [
+  "Usage ordena as pastas de um ramo por tamanho, e Duplicates acha arquivos e pastas iguais. [Como liberar espaço](howto-disk-space.md)",
+  "Todo arquivo é lido como hostil: extrair um arquivo compactado não grava nada fora do destino. [Segurança](security.md)",
+  "Status do Git na lista de arquivos, com log, diff e blame. [Git](git.md)",
+  "Doze temas, teclas definidas num arquivo de configuração e ajuda em seis línguas. [Configuração](configuration.md)",
+]
+
+[[install]]
+name = "Cargo"
+text = "`cargo install xylem-fm` no Linux, no macOS e no Windows; precisa do Rust e de um compilador C. [Instalação](start.md)"
+
+[[install]]
+name = ".deb"
+text = "`sudo apt install ./xylem-fm_*_amd64.deb` no Debian e no Ubuntu, com a página de manual e a entrada no menu. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
+
+[[install]]
+name = ".rpm"
+text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` no Fedora e em outros sistemas RPM. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
+
+[[install]]
+name = "Binário estático"
+text = "Um só arquivo para Linux x86_64 ou ARM64, que roda em qualquer distribuição. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
