@@ -25,7 +25,7 @@
 </figure>
 <figure class="shot">
 <a href="ASSETS/screenshots/demo-menus.gif"><div class="window"><img src="ASSETS/screenshots/demo-menus.gif" width="1104" height="772" loading="lazy" alt="Holding Ctrl and then Alt changes the menu at the bottom, in the tree and in the file window; then Ctrl+G shows the Git menu"></div></a>
-<figcaption><strong>Menus on Ctrl and Alt:</strong> as in XTree, holding <kbd>Ctrl</kbd> or <kbd>Alt</kbd> shows what each letter does with it, and letting go brings the menu back. It needs a terminal with the kitty keyboard protocol (kitty, WezTerm, foot, Ghostty); elsewhere <kbd>F9</kbd> switches the menus.</figcaption>
+<figcaption><strong>Menus on Ctrl and Alt:</strong> holding <kbd>Ctrl</kbd> or <kbd>Alt</kbd> shows what each letter does with it, and letting go brings the menu back. It needs a terminal with the kitty keyboard protocol (kitty, WezTerm, foot, Ghostty); elsewhere <kbd>F4</kbd> switches the menus.</figcaption>
 </figure>
 </div>
 

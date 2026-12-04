@@ -2,9 +2,8 @@
 
 <div>
 <p class="xylem-lead">Where it comes from</p>
-<p>Xylem's keys and way of working follow XTree and ZTreeWin whenever possible; the
-differences are in the
-<a href="comparison.md">comparison with ZTreeWin</a>.</p>
+<p>Xylem's keys and way of working come from XTree, the file manager of the DOS years,
+which ZTreeWin carries on.</p>
 <p>More about XTree: <a href="https://www.xtreefanpage.org/">The XTree Fan Page</a>, kept by
 its fans for over twenty years; and <a href="https://www.ztree.com/">ZTreeWin</a>, which
 carries it on in Windows and, since 2026, also on Linux and macOS (in beta).</p>

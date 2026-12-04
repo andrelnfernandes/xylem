@@ -67,7 +67,19 @@
   padding: 0.15em 0.3em;
 }
 
-/* Opening */
+/* Opening. The home page is wider than the text of the manual, and its
+   heading, the book's title again, is kept for screen readers only. */
+
+.content main:has(.xylem-hero) { max-width: min(920px, 100%); }
+
+.content main h1:has(+ .xylem-hero) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .xylem-hero { text-align: center; margin: 1.5em 0 2.5em; }
 
@@ -151,7 +163,7 @@
 
 .features, .install {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 14px;
   margin: 1em 0;
 }
@@ -237,3 +249,10 @@ dialog.lightbox img { display: block; max-width: 100%; border-radius: 12px; curs
 .xylem-author .role { font-weight: 600; }
 
 .xylem-author .buttons { clear: both; }
+
+/* Tables of keys in the manual (site.js marks them by their first heading):
+   the keys in one type, whether the text wrote them as code or not. */
+
+.content table.keys td:first-child { font-family: var(--mono-font, monospace); font-size: 0.875em; font-weight: 600; }
+
+.content table.keys td:first-child code { padding: 0; background: none; font-size: inherit; }

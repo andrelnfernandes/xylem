@@ -368,8 +368,9 @@ Encontrou um problema? Relate-o de forma privada [pelos avisos de segurança do 
 ### Para depois
 
 - Windows: compila e passa nos testes (veja
-  [Windows](docs/manual/pt/windows.md)), mas não é prioridade. macOS: compila, e
-  o CI confere, mas ainda não foi testado num Mac.
+  [Windows](docs/manual/pt/windows.md)), mas não é prioridade. macOS: compila, o
+  CI confere e já foi testado num Mac; instala-se pelo Cargo, ainda sem binário
+  pronto.
 - Adiados por opção: macros, chown e Graft.
 
 A lista completa do que falta, com as notas de desenvolvimento, está em

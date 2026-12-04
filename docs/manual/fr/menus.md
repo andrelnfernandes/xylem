@@ -68,7 +68,7 @@ troisième revient au menu initial. Pendant qu'un de ces menus est visible, la
 lettre suivante est prise avec ce modificateur : `F4` `C` équivaut à Ctrl+C.
 Esc annule sans rien lancer.
 
-F4 est la touche de ZTreeWin. F9, qui le faisait avant dans Xylem, fait
+F9, qui le faisait avant dans Xylem, fait
 toujours la même chose, jusqu'à ce qu'il reçoive une commande à lui.
 
 Sous kitty, Ghostty, WezTerm, foot et Alacritty récent, maintenir Ctrl ou Alt

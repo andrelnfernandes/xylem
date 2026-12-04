@@ -361,7 +361,8 @@ Found a problem? Please report it privately [via GitHub Security Advisories](htt
 
 - Windows: it builds and passes the tests (see
   [Windows](docs/manual/windows.md)), but it is not a priority. macOS: it
-  builds, and CI checks it, but it has not been tested on a Mac.
+  builds, CI checks it, and it has been tested on a Mac; it installs with
+  Cargo, with no ready-made binary yet.
 - Postponed by choice: macros, chown and Graft.
 
 The full list of what is left, including the developers' notes, is in
