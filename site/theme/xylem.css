@@ -67,35 +67,7 @@
   padding: 0.15em 0.3em;
 }
 
-/* Opening. The home page is wider than the text of the manual, and its
-   heading, the book's title again, is kept for screen readers only. */
-
-.content main:has(.xylem-hero) { max-width: min(920px, 100%); }
-
-.content main h1:has(+ .xylem-hero) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.xylem-hero { text-align: center; margin: 1.5em 0 2.5em; }
-
-.xylem-hero-title {
-  margin: 0 auto 0.4em;
-  font-size: 2.6em;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-.xylem-hero-title em { font-style: normal; color: var(--x-highlight); }
-
-.xylem-hero .lead { max-width: 60ch; margin: 0 auto 1.6em; color: var(--x-muted); font-size: 1.1em; }
-
-.xylem-hero .note { color: var(--x-muted); font-size: 0.9em; }
+/* Sections of a page: a lead line under the heading. */
 
 .xylem-lead { font-size: 1.35em; font-weight: 600; margin: 0 0 0.4em; }
 
@@ -126,10 +98,6 @@
 
 .content a.button:hover { box-shadow: var(--x-shadow); }
 
-.content a.button.primary { background: var(--x-accent); border-color: var(--x-accent); color: var(--x-accent-text); }
-
-.button svg { width: 18px; height: 18px; fill: currentColor; }
-
 /* Terminal-like frame around the screenshots */
 
 .window {
@@ -141,23 +109,6 @@
 }
 
 .window img { display: block; width: 100%; height: auto; }
-
-.window .bar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
-  background: var(--x-surface);
-  border-bottom: 1px solid var(--x-border);
-  font: 0.8em var(--mono-font, monospace);
-  color: var(--x-muted);
-}
-
-.window .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--x-border); }
-
-.window .bar span { margin-left: 8px; }
-
-.demo { margin-top: 2em; }
 
 /* Cards */
 
