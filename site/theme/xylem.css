@@ -29,6 +29,39 @@
 
 .menu-title { font-weight: 600; }
 
+/* The light theme in the colors of the home: the top bar in classic blue
+   with the title in yellow, the headings and the heads of the tables in the
+   same blue, monospaced. The dark themes stay as mdBook has them. */
+
+.light #mdbook-menu-bar {
+  --icons: #d9e2ff;
+  --icons-hover: #f5c542;
+  background-color: #13235c;
+  border-block-end-color: #13235c;
+}
+
+.light .menu-title {
+  color: #f5c542;
+  font-family: var(--mono-font, monospace);
+  font-weight: 700;
+}
+
+.light .content :is(h1, h2, h3),
+.light .content :is(h1, h2, h3) a.header:is(:link, :visited) {
+  color: #13235c;
+  font-family: var(--mono-font, monospace);
+}
+
+.light .content th {
+  background: #13235c;
+  color: #ffffff;
+}
+
+.light .chapter li a.active {
+  box-shadow: inset 3px 0 0 #f5c542;
+  padding-left: 0.4em;
+}
+
 /* Side menu: each group of the manual reads as a heading with its topics
    under it, on a rail. "Manual", the first part, stands above the groups. */
 
