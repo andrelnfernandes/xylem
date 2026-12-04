@@ -17,6 +17,11 @@ a remote address (user@host:, then Xylem starts in $SHOT_CWD) and a step is:
   expect:TEXT     stop with an error, printing the screen, unless TEXT is on
                   it now: a how-to whose keys no longer do what its page says
                   fails here
+  cover           saves the screen as it is now as OUT-cover.png, the still
+                  a page shows before the animation (GIF)
+
+SHOT_FONT and SHOT_FONT_BOLD are the font files (run.sh finds them): a
+Nerd Font, whose icons are drawn two cells wide, as Ghostty does.
 
 SHOT_DUMP=1 prints the last screen as text, to write a how-to.
 
@@ -47,8 +52,7 @@ CAMPBELL += ["bright" + c for c in CAMPBELL]
 for tone, name in zip(XTERM, CAMPBELL):
     NAMED[tone] = NAMED[name]
 DEFAULT_FG, DEFAULT_BG = "cccccc", "0c0c0c"
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+FONT, BOLD = os.environ["SHOT_FONT"], os.environ["SHOT_FONT_BOLD"]
 
 out, xy, root, steps = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 KITTY = os.environ.get("SHOT_KITTY") == "1"
@@ -87,8 +91,11 @@ def pump(seconds):
             stream.feed(KEYBOARD_PROTOCOL.sub(b"", data))
             # kitty: the protocol is there, with no flags pushed yet; then the
             # device attributes, which crossterm waits for.
-            if KITTY and b"\x1b[?u" in data:
-                os.write(fd, b"\x1b[?0u\x1b[?62c")
+            # Otherwise only the device attributes: no protocol. Unanswered,
+            # crossterm waits about two seconds and the keys sent meanwhile
+            # are lost.
+            if b"\x1b[?u" in data:
+                os.write(fd, b"\x1b[?0u\x1b[?62c" if KITTY else b"\x1b[?62c")
             if b"\x1b[6n" in data:
                 os.write(fd, f"\x1b[{screen.cursor.y + 1};{screen.cursor.x + 1}R".encode())
 
@@ -113,6 +120,32 @@ BOX = {
 ROUND = {"╭": (1, 1, 180, 270), "╮": (-1, 1, 270, 360), "╰": (1, -1, 90, 180), "╯": (-1, -1, 0, 90)}
 
 
+def is_icon(text):
+    """A Nerd Fonts icon: the Private Use Areas."""
+    c = ord(text[0])
+    return 0xE000 <= c <= 0xF8FF or c >= 0xF0000
+
+
+ICONS = {}
+
+
+def icon(text):
+    """The icon as a mask filling two cells (the icon and the space after
+    it), as Ghostty draws it, instead of squeezed into one."""
+    if text not in ICONS:
+        big = ImageFont.truetype(FONT, 64)
+        mask = Image.new("L", (128, 128))
+        ImageDraw.Draw(mask).text((16, 16), text, font=big, fill=255)
+        box = mask.getbbox()
+        if box:
+            mask = mask.crop(box)
+            scale = min((2 * CW - 6) / mask.width, (CH - 8) / mask.height)
+            mask = mask.resize((max(1, round(mask.width * scale)), max(1, round(mask.height * scale))),
+                               Image.LANCZOS)
+        ICONS[text] = mask
+    return ICONS[text]
+
+
 def render():
     """The screen as it is now."""
     img = Image.new("RGB", (COLS * CW + 2 * PAD, ROWS * CH + 2 * PAD + BAND))
@@ -121,6 +154,8 @@ def render():
     corner = screen.buffer[0][0]
     draw.rectangle([0, 0, img.width, img.height], fill=color(corner.bg, DEFAULT_BG))
     cursor = None if screen.cursor.hidden else (screen.cursor.x, screen.cursor.y)
+    # Drawn last, since they cover part of the next cell.
+    icons = []
     for y in range(ROWS):
         row = screen.buffer[y]
         for x in range(COLS):
@@ -157,7 +192,14 @@ def render():
                 edge_y = py + CH - 1 if dy > 0 else py
                 draw.line([cx, ay, cx, edge_y], fill=fg)
                 continue
+            if is_icon(text):
+                icons.append((px, py, text, fg))
+                continue
             draw.text((px, py + 3), text, font=FONT_BOLD if ch.bold else FONT_REGULAR, fill=fg)
+    for px, py, text, fg in icons:
+        mask = icon(text)
+        x, y = px + 1 + (2 * CW - 6 - mask.width) // 2, py + (CH - mask.height) // 2
+        img.paste(Image.new("RGB", mask.size, fg), (x, y), mask)
     if BAND:
         band(draw, img.width, img.height - BAND)
     return img
@@ -211,6 +253,9 @@ for step in steps:
         if step[7:] not in "\n".join(screen.display):
             os.kill(pid, 9)
             sys.exit(f"{out}: expected {step[7:]!r} on the screen:\n" + "\n".join(screen.display))
+    elif step == "cover":
+        if animate:
+            render().save(out[:-4] + "-cover.png")
     elif step.startswith("send:"):
         send(step[5:])
         pump(0.8)

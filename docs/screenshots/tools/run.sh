@@ -1,7 +1,8 @@
 #!/bin/sh
 # Regenerates the README screenshots (Linux): runs Xylem in an emulated
 # 120x34 terminal (pyte) on a sample tree and saves each screen as a PNG,
-# with Windows Terminal's "Campbell" colors and DejaVu Sans Mono.
+# with Windows Terminal's "Campbell" colors, JetBrains Mono and the Nerd
+# Fonts icons on.
 #
 # The sample tree is mounted at /home, so that paths read
 # /home/user/projects, only inside a private namespace (unshare): nothing
@@ -9,8 +10,10 @@
 # deploy@webserver (/home/deploy in the sample) through fake_ssh.py, which
 # stands in for ssh: no SSH server is needed.
 #
-# Needs: unshare (util-linux), git, DejaVu Sans Mono and a Python with pyte
-# and Pillow, e.g.
+# Needs: unshare (util-linux), git, the font JetBrainsMono Nerd Font Mono
+# (https://www.nerdfonts.com/font-downloads; found with fc-match, or given
+# as SHOT_FONT and SHOT_FONT_BOLD, the paths of its Regular and Bold) and a
+# Python with pyte and Pillow, e.g.
 #   python3 -m venv ~/.cache/xylem-screenshots/venv
 #   ~/.cache/xylem-screenshots/venv/bin/pip install pyte pillow
 #   PYTHON=~/.cache/xylem-screenshots/venv/bin/python docs/screenshots/tools/run.sh
@@ -23,11 +26,23 @@ REPO=$(cd "$TOOLS/../../.." && pwd)
 WORK="${XDG_CACHE_HOME:-$HOME/.cache}/xylem-screenshots"
 PYTHON=$(command -v "${PYTHON:-python3}")
 mkdir -p "$WORK"
+# The font: the icons are in the Nerd Font's own edition only.
+font() { fc-match -f '%{file}' "JetBrainsMono Nerd Font Mono:style=$1" 2>/dev/null; }
+SHOT_FONT=${SHOT_FONT:-$(font Regular)}
+SHOT_FONT_BOLD=${SHOT_FONT_BOLD:-$(font Bold)}
+for f in "$SHOT_FONT" "$SHOT_FONT_BOLD"; do
+  case $(basename "$f") in *NerdFontMono*) [ -f "$f" ] && continue;; esac
+  echo "run.sh: needs JetBrainsMono Nerd Font Mono (https://www.nerdfonts.com/font-downloads), or SHOT_FONT and SHOT_FONT_BOLD" >&2
+  exit 1
+done
+export SHOT_FONT SHOT_FONT_BOLD
 (cd "$REPO" && cargo build --release -q)
 "$TOOLS/fixture.sh" "$WORK/root" "$REPO/src"
 exec unshare -rm sh -c '
 set -e
-real="$1"; TOOLS="$2"; REPO="$3"; WORK="$4"; PYTHON="$5"; shift 5
+real="$1"; TOOLS="$2"; REPO="$3"; WORK="$4"; PYTHON="$5"; uid="$6"; gid="$7"; shift 7
+# Root is needed here only for the mounts: Xylem itself runs as you again
+# (a nested namespace), or it would show its ROOT badge.
 # Paths under the home directory, seen from inside (where /home is the
 # sample tree): the home directory is also mounted at /mnt/real.
 inside() { case "$1" in "$real"/*) echo "/mnt/real${1#$real}";; *) echo "$1";; esac; }
@@ -36,6 +51,7 @@ mkdir /mnt/real /mnt/tmp
 mount --rbind "$real" /mnt/real
 mount --bind "$WORK/root/home" /home
 T=$(inside "$TOOLS"); X=$(inside "$REPO"); W=$(inside "$WORK"); PY=$(inside "$PYTHON")
+export SHOT_FONT=$(inside "$SHOT_FONT") SHOT_FONT_BOLD=$(inside "$SHOT_FONT_BOLD")
 # The remote shots reach deploy@webserver through fake_ssh.py, not ssh.
 printf "#!/bin/sh\nexec \"%s\" -I \"%s/fake_ssh.py\" \"\$@\"\n" "$PY" "$T" > /mnt/tmp/ssh
 chmod +x /mnt/tmp/ssh
@@ -49,7 +65,7 @@ run() { name=$1; cfg=$2; shift 2
   HOME=/home/user SHELL=/bin/bash XDG_CONFIG_HOME=$W/root/config/$cfg \
   XDG_STATE_HOME=/mnt/tmp/state XDG_CACHE_HOME=/mnt/tmp/cache \
   SHOT_DUMP=$SHOT_DUMP XY_SSH=/mnt/tmp/ssh FAKE_SSH_HOME=/home/deploy FAKE_SSH_ASK=$ask SHOT_CWD=/home/user/projects SHOT_KITTY=$kitty \
-  "$PY" -I "$T/shot.py" "$X/$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
+  unshare --map-user="$uid" --map-group="$gid" "$PY" -I "$T/shot.py" "$X/$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
   echo "$file"; }
 # The theme gallery of the website: the same screen in each theme.
 run theme-classic classic "*" sleep:1 "$(down 12)"
@@ -169,4 +185,4 @@ terminal remote-terminal dark
 ask=1; run remote-password dark sleep:2 "send:s3cr3t"; ask=
 # The password shot leaves ssh and xy --askpass waiting for an answer.
 pkill -f "$T/fake_ssh.py|$X/target/release/xy --askpass" || true
-' sh "$HOME" "$TOOLS" "$REPO" "$WORK" "$PYTHON" "$@"
+' sh "$HOME" "$TOOLS" "$REPO" "$WORK" "$PYTHON" "$(id -u)" "$(id -g)" "$@"
