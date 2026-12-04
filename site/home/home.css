@@ -1,0 +1,197 @@
+/* The home page (site/home.py): every section in a frame with its title on
+   the top border, as Xylem's windows have, in the classic blue of the DOS
+   file managers. No font is downloaded: the monospaced titles use the
+   system's own. */
+
+:root {
+  --bg: #13235c;
+  --panel: #182b6e;
+  --code: #0f1c4a;
+  --text: #d9e2ff;
+  --muted: #aebbe8;
+  --heading: #ffffff;
+  --cyan: #5fd7d7;
+  --frame: #5f7fd9;
+  --line: #2e4396;
+  --yellow: #f5c542;
+  --on-yellow: #13235c;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--bg); }
+
+body {
+  margin: 0;
+  color: var(--text);
+  font: 17px/1.6 var(--sans);
+}
+
+a { color: var(--cyan); text-underline-offset: 3px; }
+a:hover { color: var(--yellow); }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--heading);
+  background: var(--code);
+  padding: 0.05em 0.35em;
+  border-radius: 3px;
+}
+
+img { display: block; max-width: 100%; height: auto; }
+
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--yellow);
+  color: var(--on-yellow);
+  padding: 0.4em 0.8em;
+}
+.skip:focus { left: 8px; top: 8px; }
+
+/* The top bar. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em 1.6em;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+}
+.brand { color: var(--yellow); font-weight: 700; text-decoration: none; font-size: 1.1em; }
+.brand span { color: var(--frame); }
+.links { display: flex; flex-wrap: wrap; gap: 0.4em 1.4em; }
+.links a { color: var(--heading); text-decoration: none; }
+.links a:hover { color: var(--yellow); }
+.languages { margin-left: auto; font-size: 0.85em; }
+.languages ul { display: flex; flex-wrap: wrap; gap: 0.2em 0.9em; margin: 0; padding: 0; list-style: none; }
+.languages a { color: var(--muted); text-decoration: none; }
+.languages a[aria-current] { color: var(--on-yellow); background: var(--yellow); padding: 0 0.35em; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 8px 20px 24px; }
+
+/* A frame: the title cuts the top border, on the left. */
+.frame {
+  position: relative;
+  margin: 44px 0 0;
+  padding: 1.7em 1.5em 1.4em;
+  background: var(--panel);
+  border: 1px solid var(--frame);
+}
+.frame-title {
+  position: absolute;
+  top: -0.8em;
+  left: 0.9em;
+  margin: 0;
+  padding: 0 0.5em;
+  font: 700 1rem/1.6 var(--mono);
+  color: var(--cyan);
+  background: linear-gradient(var(--bg) 50%, var(--panel) 50%);
+}
+
+/* The top: what it is and the command on the left, the demo on the right. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 28px;
+  align-items: stretch;
+}
+h1 {
+  margin: 0.2em 0 0.5em;
+  font: 700 clamp(1.9rem, 3.6vw, 2.7rem)/1.15 var(--mono);
+  color: var(--heading);
+}
+h1 em { font-style: normal; color: var(--yellow); }
+.lead { margin: 0 0 1.3em; }
+.command {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.55em 0.6em 0.55em 0.9em;
+  background: var(--code);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+}
+.command::before { content: "$"; font-family: var(--mono); color: var(--cyan); }
+.command code { padding: 0; background: none; font-size: 1em; white-space: nowrap; }
+.copy {
+  margin-left: auto;
+  padding: 0.3em 0.9em;
+  border: 0;
+  background: var(--yellow);
+  color: var(--on-yellow);
+  font: 700 0.85rem var(--mono);
+  cursor: pointer;
+}
+.platforms, .install-more { font-size: 0.9em; color: var(--muted); margin: 0.9em 0 0; }
+
+/* The demo: tabs over the videos. Without the script the four covers come
+   one after the other, each a link to its video. */
+.tablist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+[role="tab"] {
+  padding: 0.25em 0.9em;
+  border: 1px solid var(--frame);
+  background: transparent;
+  color: var(--text);
+  font: 0.9rem var(--mono);
+  cursor: pointer;
+}
+[role="tab"][aria-selected="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); font-weight: 700; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tab { display: block; text-decoration: none; }
+.tab img { border: 1px solid var(--line); }
+.caption { display: block; margin-top: 4px; font: 0.85rem var(--mono); }
+.js .tabs { display: block; }
+.js .tab:not(.active) { display: none; }
+.js .caption { display: none; }
+
+/* The bands: three numbered points and a screen, changing sides. */
+.band { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: center; }
+.band:nth-of-type(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.band:nth-of-type(even) .band-text { order: 2; }
+.band-shot img { border: 1px solid var(--line); }
+.points { margin: 0; padding: 0; list-style: none; counter-reset: point; }
+.points li { counter-increment: point; position: relative; padding-left: 2.6em; margin: 0 0 0.9em; }
+.points li::before {
+  content: counter(point, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  font: 700 1rem/1.7 var(--mono);
+  color: var(--cyan);
+}
+.howto { margin: 1.1em 0 0; font-family: var(--mono); font-size: 0.9em; }
+.howto a::after { content: " →"; }
+
+/* More, in short lines; then every way to install it. */
+.more ul { margin: 0; padding: 0; list-style: none; }
+.more li { padding: 0.35em 0 0.35em 1.6em; position: relative; }
+.more li::before { content: "├─"; position: absolute; left: 0; font-family: var(--mono); color: var(--frame); }
+.more li:last-child::before { content: "└─"; }
+.install dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.7em 1.4em; margin: 0; }
+.install dt { font-family: var(--mono); font-weight: 700; color: var(--yellow); }
+.install dd { margin: 0; overflow-wrap: anywhere; }
+
+.bottom { max-width: 1200px; margin: 0 auto; padding: 24px 20px 40px; color: var(--muted); font-size: 0.85em; }
+
+@media (max-width: 860px) {
+  .hero, .band, .band:nth-of-type(even) { grid-template-columns: minmax(0, 1fr); }
+  .band:nth-of-type(even) .band-text { order: 0; }
+  .languages { margin-left: 0; }
+  .install dl { grid-template-columns: minmax(0, 1fr); }
+  .install dd { margin-bottom: 0.6em; }
+}
+
+@media (max-width: 520px) {
+  body { font-size: 16px; }
+  main { padding: 0 12px 16px; }
+  .frame { padding: 1.5em 1em 1.1em; }
+  .tabs { grid-template-columns: minmax(0, 1fr); }
+}
