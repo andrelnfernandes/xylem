@@ -49,7 +49,10 @@ inside() { case "$1" in "$real"/*) echo "/mnt/real${1#$real}";; *) echo "$1";; e
 mount -t tmpfs none /mnt
 mkdir /mnt/real /mnt/tmp
 mount --rbind "$real" /mnt/real
-mount --bind "$WORK/root/home" /home
+# A copy of the sample tree on a local file system: on a network home Xylem
+# would ask before comparing or measuring it.
+mount -t tmpfs none /home
+cp -a "$(inside "$WORK")/root/home/." /home/
 T=$(inside "$TOOLS"); X=$(inside "$REPO"); W=$(inside "$WORK"); PY=$(inside "$PYTHON")
 export SHOT_FONT=$(inside "$SHOT_FONT") SHOT_FONT_BOLD=$(inside "$SHOT_FONT_BOLD")
 # The remote shots reach deploy@webserver through fake_ssh.py, not ssh.
@@ -100,15 +103,21 @@ run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:
   "\033x" hold:1 "$(up 9)" hold:.8 b hold:1.2 "$D" hold:.4 t hold:.5 "$D" hold:.3 "$D" hold:.4 \
   t hold:.5 t hold:1.5 "send:\033x" "\014" hold:.6 "type:wc -c " hold:.4 "\033o" hold:1 \
   "\r" hold:2.5 "\033x" hold:3
+# The first video of the home page: every photo of the projects, from all their
+# folders, in one list (Branch, then a filespec), all tagged.
+run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
+  "\024" hold:1 cover hold:3 "$(down 6)" hold:2.5
+# The file list filtered by a SQL condition, for the home page.
+run sql-filter dark b sleep:1 w "type:ext = '\''jpg'\'' AND size > 1000000" "\r" sleep:1
 # The short videos on the website, with the demo files.
 root=/home/user/showcase
 # A database: the list of tables, a filter, a query with a join, and what it refuses.
 run demo-sqlite dark hold:.8 "\r" hold:.5 "$D$D" hold:.6 v hold:2.5 "\t" hold:2 "type:ord" hold:.8 "\r" hold:2 \
   "&" hold:.5 "send:\025" "type:price > 100" hold:.5 "\r" hold:2.5 \
-  "&" hold:.5 "send:\025" "type:SELECT c.name, count(*) AS orders, sum(o.price) AS total FROM customers c JOIN orders o ON o.customer = c.id GROUP BY c.name ORDER BY total DESC" hold:.8 "\r" hold:4.5 \
+  "&" hold:.5 "send:\025" "type:SELECT c.name, count(*) AS orders, sum(o.price) AS total FROM customers c JOIN orders o ON o.customer = c.id GROUP BY c.name ORDER BY total DESC" hold:.8 "\r" hold:4.5 cover \
   "&" hold:.3 "send:\025" "type:DELETE FROM orders" hold:.4 "\r" hold:4
 # A tour of the formats, all with the same data, and a log filtered by a regular expression.
-run demo-formats dark hold:.8 "\r" hold:.5 "$(down 8)" hold:.6 v hold:2.5 "]" hold:2.5 "\033" hold:.4 \
+run demo-formats dark hold:.8 "\r" hold:.5 "$(down 8)" hold:.6 v hold:2.5 "]" hold:2.5 cover "\033" hold:.4 \
   "$(up 2)" hold:.3 v hold:2.5 "\033" hold:.4 "$(up 2)" hold:.3 v hold:3 "\033" hold:.4 "$(up 1)" hold:.3 v hold:2.5 "\033" hold:.4 \
   "$(up 3)" hold:.4 v hold:2 "&" hold:.4 "\033OS" hold:.6 "type:\" [45][0-9][0-9] " hold:.6 "\r" hold:4
 # Markdown shown rendered, and its source.
@@ -141,7 +150,7 @@ run howto-rename-mask dark hold:1 "*" hold:.8 "step:cursor on trip  Enter" "$(do
 run howto-sql-filter dark hold:1 "step:B" b hold:1.5 \
   "step:W" w hold:1 \
   "step:ext = 'jpg' AND size > 1000000  Enter" "type:ext = '\''jpg'\'' AND size > 1000000" hold:.8 "\r" hold:2 "expect:12 files meet the condition" \
-  "step:Ctrl+T" "\024" hold:1 "expect:■ IMG_20240201.jpg" hold:4
+  "step:Ctrl+T" "\024" hold:1 "expect:■ " "expect:IMG_20240201.jpg" hold:4
 # How-to: use the tagged files in a command of the built-in terminal.
 run howto-terminal-tagged dark hold:1 "step:cursor on notes  →  Enter" "$D$D" hold:.6 "\033[C" hold:.6 "\r" hold:1.2 \
   "step:Ctrl+T" "\024" hold:1.5 \
@@ -180,6 +189,11 @@ copy() { run "$1" "$2" sleep:2 "*" sleep:1 "\033[19~" sleep:1 "\t" "$D" "\t" "$D
 # The terminal there (Alt+X), the tree following its cd.
 terminal() { run "$1" "$2" sleep:2 "*" sleep:1 "\033x" sleep:1.5 "cd logs && du -h *\r" sleep:1; }
 copy remote dark
+# The video of a server on the home page: its tree, three backups copied here, and
+# its shell with the tree following the cd.
+run demo-remote dark hold:1 sleep:2 "*" hold:1.2 "\033[19~" hold:1.2 "\t" "$D" "\t" "$D" hold:.8 "\r" hold:1.5 \
+  t hold:.4 t hold:.4 t hold:1 cover hold:2 "\003" hold:2 "\r" sleep:2 "expect:Copied 3 of 3 files" hold:3 \
+  "\033x" sleep:1.5 hold:1 "type:cd logs && du -h *" hold:.4 "\r" sleep:1 hold:4
 terminal remote-terminal dark
 # ssh asking for the password, in the footer.
 ask=1; run remote-password dark sleep:2 "send:s3cr3t"; ask=
