@@ -170,6 +170,38 @@ h1 em { font-style: normal; color: var(--yellow); }
 .howto { margin: 1.1em 0 0; font-family: var(--mono); font-size: 0.9em; }
 .howto a::after { content: " →"; }
 
+/* A screen or video enlarged in the page (home.js): Esc, Close or a click closes
+   it. Without the script the links open the file itself. */
+.js .tab, .js .band-shot { cursor: zoom-in; }
+.zoom {
+  padding: 0;
+  border: 1px solid var(--frame);
+  background: var(--code);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: visible;
+  cursor: zoom-out;
+}
+.zoom::backdrop { background: rgb(5 10 30 / 0.85); }
+.zoom img {
+  display: block;
+  width: min(1104px, calc(100vw - 34px));
+  height: auto;
+  max-height: calc(100vh - 72px);
+  object-fit: contain;
+}
+/* In a bar above the screen, so it hides nothing of it. */
+.zoom-close {
+  display: block;
+  margin: 6px 6px 6px auto;
+  padding: 0.2em 0.8em;
+  border: 0;
+  background: var(--yellow);
+  color: var(--on-yellow);
+  font: 700 0.85rem var(--mono);
+  cursor: pointer;
+}
+
 /* More, in short lines; then every way to install it. */
 .more ul { margin: 0; padding: 0; list-style: none; }
 .more li { padding: 0.35em 0 0.35em 1.6em; position: relative; }

@@ -8,6 +8,8 @@ a remote address (user@host:, then Xylem starts in $SHOT_CWD) and a step is:
   send:KEYS       keys sent without a frame
   sleep:SECONDS   wait without a frame
   hold:SECONDS    how long the last frame stays on screen (GIF)
+  snap            a frame of the screen as it is now, with no key: what a
+                  long task shows after a sleep, such as its progress or its end
   press:ctrl, press:alt, release:ctrl, release:alt
                   Ctrl or Alt alone, held down and let go, as kitty reports them
   step:KEYS       the next step of a how-to: a band under the screen shows its
@@ -253,6 +255,9 @@ for step in steps:
         if step[7:] not in "\n".join(screen.display):
             os.kill(pid, 9)
             sys.exit(f"{out}: expected {step[7:]!r} on the screen:\n" + "\n".join(screen.display))
+    elif step == "snap":
+        pump(0.1)
+        frame(700)
     elif step == "cover":
         if animate:
             render().save(out[:-4] + "-cover.png")

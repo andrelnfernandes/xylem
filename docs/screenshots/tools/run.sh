@@ -62,8 +62,9 @@ D="\033[B"; U="\033[A"
 down() { n=$1; s=""; while [ $n -gt 0 ]; do s="$s$D"; n=$((n-1)); done; printf %s "$s"; }
 up() { n=$1; s=""; while [ $n -gt 0 ]; do s="$s$U"; n=$((n-1)); done; printf %s "$s"; }
 WANT="$*"
+wanted() { [ -z "$WANT" ] || case " $WANT " in *" $1 "*) ;; *) return 1;; esac; }
 run() { name=$1; cfg=$2; shift 2
-  [ -z "$WANT" ] || case " $WANT " in *" $name "*) ;; *) return 0;; esac
+  wanted "$name" || return 0
   case $name in demo-*|howto-*) file=docs/screenshots/$name.gif;; *) file=docs/screenshots/$name.png;; esac
   HOME=/home/user SHELL=/bin/bash XDG_CONFIG_HOME=$W/root/config/$cfg \
   XDG_STATE_HOME=/mnt/tmp/state XDG_CACHE_HOME=/mnt/tmp/cache \
@@ -102,7 +103,7 @@ kitty=
 run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:.4 "\r" hold:2.5 \
   "\033x" hold:1 "$(up 9)" hold:.8 b hold:1.2 "$D" hold:.4 t hold:.5 "$D" hold:.3 "$D" hold:.4 \
   t hold:.5 t hold:1.5 "send:\033x" "\014" hold:.6 "type:wc -c " hold:.4 "\033o" hold:1 \
-  "\r" hold:2.5 "\033x" hold:3
+  "\r" hold:2.5 cover "\033x" hold:3
 # The first video of the home page: every photo of the projects, from all their
 # folders, in one list (Branch, then a filespec), all tagged.
 run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
@@ -182,6 +183,23 @@ run howto-disk-space dark hold:1 "step:Alt+U" "\033u" sleep:2 hold:2.5 \
   "step:↓  Del" "$D" hold:.8 "\033[3~" "expect:DELETE projects-2026-09.tar.gz?" hold:2.5 \
   "step:T  Y" t "expect:to trash?" hold:2 y hold:1 "expect:Trashed 1 of 1 files" hold:4
 root=
+# A file of ten million lines in the viewer, its line numbers on (N), filtered by a
+# name, then by a regular expression: the gaps in the numbers show what was left
+# out. It is made here, only for this scene, and removed after it: the other
+# scenes, and the Usage view, never see it.
+if wanted demo-bigfile; then
+  mkdir /home/user/sales
+  "$PY" -I "$T/sales.py" /home/user/sales/transactions.txt
+  root=/home/user/sales
+  run demo-bigfile dark hold:1 "\r" hold:.6 v sleep:2 "expect:of 10,000,000" hold:1.5 n hold:2.5 \
+    "&" hold:.6 "type:Aiko Lee" hold:.6 "\r" hold:.5 sleep:1 snap hold:.5 sleep:1 snap hold:.5 \
+    sleep:6 "expect:Filter: 49,721 of 10,000,000 lines" snap hold:3.5 cover \
+    "&" hold:.5 "send:\025" "\033OS" hold:.6 "type:Aiko Lee[|]P2M[|]1[0-9]{8}$" hold:.8 \
+    "\r" hold:.5 sleep:1 snap hold:.5 sleep:1 snap hold:.5 \
+    sleep:6 "expect:Filter: 8,301 of 10,000,000 lines" snap hold:5
+  root=
+  rm -r /home/user/sales
+fi
 # A remote machine: xy deploy@webserver:
 root=deploy@webserver:
 # Three backups copied here (Ctrl+C), into the folder picked on the right.
