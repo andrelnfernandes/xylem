@@ -1,10 +1,17 @@
 """Runs Xylem in a pseudo-terminal, sends keys and saves the screen as a PNG,
-or, for OUT.gif, every step as a frame of an animation.
+or, for OUT.gif or OUT.mp4, every step as a frame of an animation.
 
-Usage: shot.py OUT.png|OUT.gif XY ROOT [STEP...], where ROOT is a folder or
+OUT.mp4 is a 1920x1080 video at 30 frames a second, with larger cells; ffmpeg
+encodes it, and no frame is written to the disk. Under the screen it has a
+band for the keys pressed (key:), where a player also puts its captions. The
+how-to band (step:) is for the GIFs only.
+
+Usage: shot.py OUT.png|OUT.gif|OUT.mp4 XY ROOT [STEP...], where ROOT is a folder or
 a remote address (user@host:, then Xylem starts in $SHOT_CWD) and a step is:
   KEYS            keys to send, with escapes (e.g. '\\x1bx' for Alt+X)
   type:TEXT       TEXT typed one character at a time (one frame each)
+  pace:MS         how long each character of the next type: steps stays on
+                  screen (90 by default): a long line typed faster
   send:KEYS       keys sent without a frame
   sleep:SECONDS   wait without a frame
   hold:SECONDS    how long the last frame stays on screen (GIF)
@@ -19,8 +26,12 @@ a remote address (user@host:, then Xylem starts in $SHOT_CWD) and a step is:
   expect:TEXT     stop with an error, printing the screen, unless TEXT is on
                   it now: a how-to whose keys no longer do what its page says
                   fails here
+  key:LABEL       the keys shown under the screen from the next frame on, in a
+                  video: 'B', or 'F  *.pdf  Enter' (two spaces between keys,
+                  each in its own badge); key: alone takes them away. Ignored
+                  in a PNG or a GIF, so one scene serves both
   cover           saves the screen as it is now as OUT-cover.png, the still
-                  a page shows before the animation (GIF)
+                  a page shows before the animation (GIF, video)
 
 SHOT_FONT and SHOT_FONT_BOLD are the font files (run.sh finds them): a
 Nerd Font, whose icons are drawn two cells wide, as Ghostty does.
@@ -30,11 +41,20 @@ SHOT_DUMP=1 prints the last screen as text, to write a how-to.
 SHOT_COLS sets the width (120 by default). With SHOT_KITTY=1 the terminal
 answers like kitty that it has the keyboard protocol, so Xylem shows the
 Ctrl and Alt menus while those keys are held."""
-import fcntl, os, pty, re, select, struct, sys, termios, time
+import fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 
+out, xy, root, steps = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+VIDEO = out.endswith(".mp4")
 COLS, ROWS, CW, CH, PAD = 120, 34, 9, 22, 12
+# The font's size, how far down a cell its text starts, and the lines' width.
+SIZE, DROP, LINE = 15, 3, 1
+# The video's frame, and its cells: 120 columns of 14 leave a margin at the
+# sides, 34 rows of 28 the band for the keys below.
+WIDTH, HEIGHT, FPS, TOP = 1920, 1080, 30, 16
+if VIDEO:
+    CW, CH, SIZE, DROP, LINE = 14, 28, 22, 0, 2
 # Another width, to check how the screens fit (SHOT_COLS=80).
 COLS = int(os.environ.get("SHOT_COLS", COLS))
 # Windows Terminal's "Campbell", as in the first screenshots.
@@ -56,12 +76,19 @@ for tone, name in zip(XTERM, CAMPBELL):
 DEFAULT_FG, DEFAULT_BG = "cccccc", "0c0c0c"
 FONT, BOLD = os.environ["SHOT_FONT"], os.environ["SHOT_FONT_BOLD"]
 
-out, xy, root, steps = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 KITTY = os.environ.get("SHOT_KITTY") == "1"
 # The how-to band: only in an animation that has steps, so the other images
 # keep their size.
 STEPS = sum(s.startswith("step:") for s in steps)
 BAND = 44 if STEPS else 0
+if VIDEO and STEPS:
+    sys.exit(f"{out}: the how-to band (step:) is for the GIFs only")
+# Where the screen starts in the image: at the margin, or centered across
+# the video's frame.
+OX, OY = ((WIDTH - COLS * CW) // 2, TOP) if VIDEO else (PAD, PAD)
+key_label, pace = "", 90
+if OX < 0:
+    sys.exit(f"{out}: {COLS} columns do not fit in the video's frame")
 step_number, step_keys = 0, ""
 KEYBOARD_PROTOCOL = re.compile(rb"\x1b\[[<>=?][0-9;]*u")
 # Ctrl and Alt alone as kitty sends them: the left key's code, its modifier
@@ -108,8 +135,9 @@ def color(name, default):
     return "#" + NAMED.get(name, name)
 
 
-FONT_REGULAR, FONT_BOLD = ImageFont.truetype(FONT, 15), ImageFont.truetype(BOLD, 15)
+FONT_REGULAR, FONT_BOLD = ImageFont.truetype(FONT, SIZE), ImageFont.truetype(BOLD, SIZE)
 FONT_STEP = ImageFont.truetype(BOLD, 18)
+FONT_KEY = ImageFont.truetype(BOLD, 34)
 # Box-drawing characters as lines, so that they join across cells:
 # (up, down, left, right).
 BOX = {
@@ -150,7 +178,8 @@ def icon(text):
 
 def render():
     """The screen as it is now."""
-    img = Image.new("RGB", (COLS * CW + 2 * PAD, ROWS * CH + 2 * PAD + BAND))
+    size = (WIDTH, HEIGHT) if VIDEO else (COLS * CW + 2 * PAD, ROWS * CH + 2 * PAD + BAND)
+    img = Image.new("RGB", size)
     draw = ImageDraw.Draw(img)
     # The margin takes the color of the screen's corner.
     corner = screen.buffer[0][0]
@@ -165,7 +194,7 @@ def render():
             fg, bg = color(ch.fg, DEFAULT_FG), color(ch.bg, DEFAULT_BG)
             if ch.reverse or (x, y) == cursor:
                 fg, bg = bg, fg
-            px, py = PAD + x * CW, PAD + y * CH
+            px, py = OX + x * CW, OY + y * CH
             draw.rectangle([px, py, px + CW - 1, py + CH - 1], fill=bg)
             text = ch.data
             if not text.strip():
@@ -174,37 +203,49 @@ def render():
                 up, down, left, right = BOX[text]
                 cx, cy = px + CW // 2, py + CH // 2
                 if left:
-                    draw.line([px, cy, cx, cy], fill=fg)
+                    draw.line([px, cy, cx, cy], fill=fg, width=LINE)
                 if right:
-                    draw.line([cx, cy, px + CW - 1, cy], fill=fg)
+                    draw.line([cx, cy, px + CW - 1, cy], fill=fg, width=LINE)
                 if up:
-                    draw.line([cx, py, cx, cy], fill=fg)
+                    draw.line([cx, py, cx, cy], fill=fg, width=LINE)
                 if down:
-                    draw.line([cx, cy, cx, py + CH - 1], fill=fg)
+                    draw.line([cx, cy, cx, py + CH - 1], fill=fg, width=LINE)
                 continue
             if text in ROUND:
                 dx, dy, start, end = ROUND[text]
                 r = CW // 2
                 cx, cy = px + CW // 2, py + CH // 2
                 ax, ay = cx + dx * r, cy + dy * r
-                draw.arc([ax - r, ay - r, ax + r, ay + r], start, end, fill=fg)
+                draw.arc([ax - r, ay - r, ax + r, ay + r], start, end, fill=fg, width=LINE)
                 # From the arc's ends to the cell's edges.
                 edge_x = px + CW - 1 if dx > 0 else px
-                draw.line([ax, cy, edge_x, cy], fill=fg)
+                draw.line([ax, cy, edge_x, cy], fill=fg, width=LINE)
                 edge_y = py + CH - 1 if dy > 0 else py
-                draw.line([cx, ay, cx, edge_y], fill=fg)
+                draw.line([cx, ay, cx, edge_y], fill=fg, width=LINE)
                 continue
             if is_icon(text):
                 icons.append((px, py, text, fg))
                 continue
-            draw.text((px, py + 3), text, font=FONT_BOLD if ch.bold else FONT_REGULAR, fill=fg)
+            draw.text((px, py + DROP), text, font=FONT_BOLD if ch.bold else FONT_REGULAR, fill=fg)
     for px, py, text, fg in icons:
         mask = icon(text)
         x, y = px + 1 + (2 * CW - 6 - mask.width) // 2, py + (CH - mask.height) // 2
         img.paste(Image.new("RGB", mask.size, fg), (x, y), mask)
     if BAND:
         band(draw, img.width, img.height - BAND)
+    if VIDEO and key_label:
+        keys(draw, OY + ROWS * CH)
     return img
+
+
+def keys(draw, top):
+    """The keys pressed, each in a badge, in the band under the screen."""
+    x, y = OX, top + (HEIGHT - top - 64) // 2
+    for key in key_label.split("  "):
+        w = int(draw.textlength(key, font=FONT_KEY))
+        draw.rounded_rectangle([x, y, x + w + 36, y + 64], radius=10, fill="#f5c542")
+        draw.text((x + 18, y + 10), key, font=FONT_KEY, fill="#13235c")
+        x += w + 36 + 16
 
 
 def band(draw, width, top):
@@ -224,7 +265,7 @@ def send(keys):
     os.write(fd, keys.encode().decode("unicode_escape").encode("utf-8"))
 
 
-animate = out.endswith(".gif")
+animate = out.endswith(".gif") or VIDEO
 frames = []  # [image, milliseconds]
 
 
@@ -255,6 +296,10 @@ for step in steps:
         if step[7:] not in "\n".join(screen.display):
             os.kill(pid, 9)
             sys.exit(f"{out}: expected {step[7:]!r} on the screen:\n" + "\n".join(screen.display))
+    elif step.startswith("pace:"):
+        pace = int(step[5:])
+    elif step.startswith("key:"):
+        key_label = step[4:]
     elif step == "snap":
         pump(0.1)
         frame(700)
@@ -268,7 +313,7 @@ for step in steps:
         for ch in step[5:]:
             send(ch)
             pump(0.08 if animate else 0.02)
-            frame(90)
+            frame(pace)
         pump(0.3)
     else:
         send(MODIFIERS.get(step, step))
@@ -278,14 +323,32 @@ pump(0.5)
 if os.environ.get("SHOT_DUMP") == "1":
     print("\n".join(l.rstrip() for l in screen.display), file=sys.stderr)
 
-if animate:
-    # Equal frames in a row become one, shown for their total time.
-    merged = []
-    for img, ms in frames:
-        if merged and img.tobytes() == merged[-1][0].tobytes():
-            merged[-1][1] += ms
-        else:
-            merged.append([img, ms])
+# Equal frames in a row become one, shown for their total time.
+merged = []
+for img, ms in frames:
+    if merged and img.tobytes() == merged[-1][0].tobytes():
+        merged[-1][1] += ms
+    else:
+        merged.append([img, ms])
+if VIDEO:
+    # Each frame goes to ffmpeg as many times as its time asks; the time is
+    # counted from the start, so that rounding does not add up.
+    ffmpeg = subprocess.Popen(
+        ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+         "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-",
+         "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
+        stdin=subprocess.PIPE)
+    sent = elapsed = 0
+    for img, ms in merged:
+        elapsed += ms
+        data = img.tobytes()
+        while sent < round(elapsed * FPS / 1000):
+            ffmpeg.stdin.write(data)
+            sent += 1
+    ffmpeg.stdin.close()
+    if ffmpeg.wait():
+        sys.exit(f"{out}: ffmpeg failed")
+elif animate:
     images = [img.convert("P", palette=Image.ADAPTIVE, colors=128) for img, _ in merged]
     images[0].save(out, save_all=True, append_images=images[1:], loop=0,
                    duration=[ms for _, ms in merged], optimize=True, disposal=1)
