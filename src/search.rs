@@ -613,8 +613,11 @@ mod tests {
         );
         assert_eq!(pat("b").rfind_in_line(&line, usize::MAX), None);
         assert_eq!(pat("a").rfind_in_line(&line, 10), Some((9, 10)));
+        // Linear takes under a second in a debug build; quadratic over three
+        // million characters would take hours. The margin is for a machine
+        // loaded by the whole suite running in parallel.
         assert!(
-            start.elapsed() < Duration::from_secs(2),
+            start.elapsed() < Duration::from_secs(20),
             "{:?}",
             start.elapsed()
         );

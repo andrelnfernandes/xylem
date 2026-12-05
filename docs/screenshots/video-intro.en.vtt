@@ -1,0 +1,97 @@
+WEBVTT
+
+00:00.500 --> 00:04.001
+Ten million lines, in one file.
+
+00:04.001 --> 00:07.954
+I filter it inside my file manager.
+
+00:14.600 --> 00:19.387
+Meet Xylem: a file manager for the terminal.
+
+00:19.387 --> 00:22.433
+It reads your data with SQL.
+
+00:22.433 --> 00:28.091
+It opens files you don't trust, and never runs them.
+
+00:31.700 --> 00:36.465
+Your disk is one tree, kept in memory.
+
+00:36.465 --> 00:41.731
+The keys you can use are always on screen.
+
+00:43.031 --> 00:48.465
+Press B: all the files of a branch, in one list.
+
+00:48.465 --> 00:51.635
+Press F: keep only the PDFs.
+
+00:51.635 --> 00:53.107
+Tag them all.
+
+00:53.107 --> 00:57.862
+Now one key can copy, move or delete them.
+
+00:57.862 --> 01:03.522
+You don't search first: you always work like this.
+
+01:03.522 --> 01:05.787
+It is the XTree way.
+
+01:07.087 --> 01:12.225
+Open a CSV, an Excel file, Parquet or SQLite.
+
+01:12.225 --> 01:15.879
+You get a grid and a SQL filter.
+
+01:15.879 --> 01:17.821
+Xylem only reads.
+
+01:17.821 --> 01:20.447
+It says no to a DELETE.
+
+01:20.447 --> 01:26.842
+Batch turns a table into a page, a script or a database.
+
+01:26.842 --> 01:30.724
+You see a preview before it saves.
+
+01:37.720 --> 01:43.809
+Files from outside are not safe, so Xylem never runs them.
+
+01:43.809 --> 01:47.168
+An Office file shows its macros.
+
+01:47.168 --> 01:51.998
+A program shows which protections are missing.
+
+01:51.998 --> 01:55.042
+And every reader has a limit.
+
+01:59.420 --> 02:02.039
+See what fills your disk.
+
+02:02.039 --> 02:07.277
+Find duplicates on Google Drive, with no download.
+
+02:07.277 --> 02:11.676
+Open a server over SSH, like a local disk.
+
+02:11.676 --> 02:17.648
+And a terminal inside: you type cd, and the tree follows.
+
+02:23.020 --> 02:26.851
+It is open source, made in Rust.
+
+02:26.851 --> 02:31.999
+It is not 1.0 yet, so some keys may change.
+
+02:33.299 --> 02:38.806
+To install: cargo install xylem-fm.
+
+02:38.806 --> 02:40.851
+Then type xy.
+
+02:40.851 --> 02:43.841
+For help, press F1.

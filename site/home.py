@@ -91,12 +91,19 @@ def render(texts, template, lang):
     bands = []
     for band in texts["band"]:
         points = "".join(f"<li>{t(p)}</li>" for p in band["points"])
-        shot = attr(shots + band["shot"] + ".png")
+        # A band with a `gif` shows its cover, and home.js plays the animation once
+        # the band comes into view; without JS the cover is a link to it.
+        if "gif" in band:
+            gif = attr(shots + band["gif"] + ".gif")
+            shot, link = attr(shots + band["gif"] + "-cover.png"), f'href="{gif}" data-gif="{gif}"'
+        else:
+            shot = attr(shots + band["shot"] + ".png")
+            link = f'href="{shot}"'
         bands.append(
             f'<section class="frame band">\n<h2 class="frame-title">{t(band["title"])}</h2>\n'
             f'<div class="band-text"><ol class="points">{points}</ol>'
             f'<p class="howto">{t(band["howto"])}</p></div>\n'
-            f'<a class="band-shot" href="{shot}"><img src="{shot}" width="1104" height="772" '
+            f'<a class="band-shot" {link}><img src="{shot}" width="1104" height="772" '
             f'loading="lazy" alt="{attr(band["alt"])}"></a>\n</section>'
         )
     values = {

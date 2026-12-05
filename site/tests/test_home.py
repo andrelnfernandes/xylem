@@ -77,11 +77,35 @@ class Page(unittest.TestCase):
     def test_page_works_without_js(self):
         page = home.render(load("en"), TEMPLATE, "en")
         self.assertIn("<code>cargo install xylem-fm</code>", page)
-        for gif in ("demo-branch", "demo-remote", "demo-formats", "demo-sqlite"):
+        for gif in ("demo-branch", "demo-remote", "demo-formats", "demo-sqlite", "demo-intro"):
             self.assertIn(f'href="assets/screenshots/{gif}.gif"', page)
             self.assertIn(f'src="assets/screenshots/{gif}-cover.png"', page)
+        # A band with an animation: its cover, a link to the animation.
+        self.assertIn('<a class="band-shot" href="assets/screenshots/demo-bigfile.gif" '
+                      'data-gif="assets/screenshots/demo-bigfile.gif">'
+                      '<img src="assets/screenshots/demo-bigfile-cover.png"', page)
         self.assertRegex(page, r'<button[^>]*class="copy"[^>]*hidden')
         self.assertRegex(page, r'<button[^>]*class="copy"[^>]*data-copied="Copied')
+
+    def test_the_video_is_local_and_loads_nothing_until_played(self):
+        page = home.render(load("pt"), TEMPLATE, "pt")
+        video = re.search(r"<video.*?</video>", page, re.S).group(0)
+        self.assertIn('preload="none"', video)
+        self.assertNotIn("autoplay", video)
+        self.assertIn('poster="../assets/screenshots/video-intro-cover.png"', video)
+        self.assertIn('<source src="../assets/screenshots/video-intro.mp4" type="video/mp4">', video)
+        self.assertIn('<track kind="captions" srclang="en"', video)
+        # Without <video>, the link to the file.
+        self.assertIn('<a href="../assets/screenshots/video-intro.mp4">O Xylem em três minutos</a>', video)
+        # A div: one more section would change the side of every band.
+        self.assertIn('<div class="frame film">', page)
+
+    def test_the_zoom_dialog_is_closed_and_labelled(self):
+        # Closed (no `open`), so without home.js it never shows: the links open the file.
+        page = home.render(load("pt"), TEMPLATE, "pt")
+        self.assertIn('<dialog class="zoom" aria-label="Imagem ampliada">'
+                      '<button type="button" class="zoom-close">Fechar</button>', page)
+        self.assertNotRegex(page, r"<dialog[^>]*\bopen\b")
 
     def test_the_js_class_is_set_before_the_first_paint(self):
         # The demo shows one panel with the script and four covers without:

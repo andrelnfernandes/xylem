@@ -20,6 +20,11 @@ copied = "Copied"
 demo = "demo"
 install = "install"
 skip = "Skip to the content"
+zoom = "Enlarged image"
+close = "Close"
+video = "video"
+video_label = "Xylem in three minutes"
+video_note = "Three minutes: what Xylem is and what it does. Narrated in English, with captions."
 
 [[tab]]
 id = "branch"
@@ -68,14 +73,14 @@ alt = "Split window: three backups tagged on a server reached over SSH, on the l
 howto = "[How to copy files from a server](howto-ssh-copy.md)"
 
 [[band]]
-title = "Opens almost any file"
+title = "Opens any file"
 points = [
-  "Markdown rendered, JSON with colors, Office documents, ebooks, certificates and Linux packages.",
-  "Any file in hex or as a dump, and logs filtered by a regular expression.",
+  "Formats Markdown, JSON with colors, Office documents, ebooks, certificates and Linux packages; anything else opens as text or in hex.",
+  "A text of millions of lines, such as a log, filtered by text or a regular expression: only the lines that match, and how many.",
   "Viewing a file runs nothing from it, and every reader stops at a size limit.",
 ]
-shot = "viewer"
-alt = "The viewer showing Rust code with syntax colors"
+gif = "demo-bigfile"
+alt = "A file of ten million sales in the viewer, filtered by a name down to 49,721 lines, then by a regular expression down to 8,301"
 howto = "[The viewer](viewer.md)"
 
 [[band]]
@@ -96,8 +101,8 @@ points = [
   "The tree follows the shell's `cd`.",
   "Alt+O types the tagged files into the command line.",
 ]
-shot = "terminal-tagged"
-alt = "Three tagged photos typed into wc -c with Alt+O in the built-in terminal"
+gif = "demo-intro"
+alt = "The built-in terminal: the tree follows a cd, then three tagged photos are typed into wc -c with Alt+O"
 howto = "[How to use the tagged files in a command](howto-terminal-tagged.md)"
 
 [more]

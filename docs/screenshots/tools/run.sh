@@ -20,6 +20,12 @@
 #
 # Usage: run.sh [shot...]   (default: all; e.g. run.sh tree terminal demo-intro)
 # The PNGs and the animations (demo-*, howto-*) go to docs/screenshots/.
+#
+# SHOT_VIDEO=1 run.sh demo-sqlite ... makes the demo-* and video-* scenes
+# named as videos (1920x1080, needs ffmpeg) in
+# ~/.cache/xylem-screenshots/video/ instead, and nothing in docs/screenshots/
+# changes. SHOT_THEME=classic picks their theme (dark by default). The
+# video-* scenes are made only this way.
 set -e
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$TOOLS/../../.." && pwd)
@@ -62,14 +68,20 @@ D="\033[B"; U="\033[A"
 down() { n=$1; s=""; while [ $n -gt 0 ]; do s="$s$D"; n=$((n-1)); done; printf %s "$s"; }
 up() { n=$1; s=""; while [ $n -gt 0 ]; do s="$s$U"; n=$((n-1)); done; printf %s "$s"; }
 WANT="$*"
+wanted() { [ -z "$WANT" ] || case " $WANT " in *" $1 "*) ;; *) return 1;; esac; }
 run() { name=$1; cfg=$2; shift 2
-  [ -z "$WANT" ] || case " $WANT " in *" $name "*) ;; *) return 0;; esac
-  case $name in demo-*|howto-*) file=docs/screenshots/$name.gif;; *) file=docs/screenshots/$name.png;; esac
+  wanted "$name" || return 0
+  case $name in demo-*|howto-*) file=$X/docs/screenshots/$name.gif;; *) file=$X/docs/screenshots/$name.png;; esac
+  case $name in video-*) [ -n "$SHOT_VIDEO" ] || return 0;; esac
+  if [ -n "$SHOT_VIDEO" ]; then
+    case $name in demo-*|video-*) ;; *) return 0;; esac
+    mkdir -p "$W/video"; file=$W/video/$name.mp4; cfg=${SHOT_THEME:-$cfg}
+  fi
   HOME=/home/user SHELL=/bin/bash XDG_CONFIG_HOME=$W/root/config/$cfg \
   XDG_STATE_HOME=/mnt/tmp/state XDG_CACHE_HOME=/mnt/tmp/cache \
   SHOT_DUMP=$SHOT_DUMP XY_SSH=/mnt/tmp/ssh FAKE_SSH_HOME=/home/deploy FAKE_SSH_ASK=$ask SHOT_CWD=/home/user/projects SHOT_KITTY=$kitty \
-  unshare --map-user="$uid" --map-group="$gid" "$PY" -I "$T/shot.py" "$X/$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
-  echo "$file"; }
+  unshare --map-user="$uid" --map-group="$gid" "$PY" -I "$T/shot.py" "$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
+  case $file in "$W"/*) echo "~/.cache/xylem-screenshots${file#$W}";; *) echo "${file#$X/}";; esac; }
 # The theme gallery of the website: the same screen in each theme.
 run theme-classic classic "*" sleep:1 "$(down 12)"
 for theme in dark light mono norton solarized gruvbox nord slate graphite daylight vivid; do
@@ -102,7 +114,7 @@ kitty=
 run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:.4 "\r" hold:2.5 \
   "\033x" hold:1 "$(up 9)" hold:.8 b hold:1.2 "$D" hold:.4 t hold:.5 "$D" hold:.3 "$D" hold:.4 \
   t hold:.5 t hold:1.5 "send:\033x" "\014" hold:.6 "type:wc -c " hold:.4 "\033o" hold:1 \
-  "\r" hold:2.5 "\033x" hold:3
+  "\r" hold:2.5 cover "\033x" hold:3
 # The first video of the home page: every photo of the projects, from all their
 # folders, in one list (Branch, then a filespec), all tagged.
 run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
@@ -182,6 +194,92 @@ run howto-disk-space dark hold:1 "step:Alt+U" "\033u" sleep:2 hold:2.5 \
   "step:↓  Del" "$D" hold:.8 "\033[3~" "expect:DELETE projects-2026-09.tar.gz?" hold:2.5 \
   "step:T  Y" t "expect:to trash?" hold:2 y hold:1 "expect:Trashed 1 of 1 files" hold:4
 root=
+# A file of ten million lines in the viewer, its line numbers on (N), filtered by a
+# name, then by a regular expression: the gaps in the numbers show what was left
+# out. It is made here, only for this scene, and removed after it: the other
+# scenes, and the Usage view, never see it.
+if wanted demo-bigfile; then
+  mkdir /home/user/sales
+  "$PY" -I "$T/sales.py" /home/user/sales/transactions.txt
+  root=/home/user/sales
+  run demo-bigfile dark hold:1 "\r" hold:.6 v sleep:2 "expect:of 10,000,000" hold:1.5 n hold:2.5 \
+    "&" hold:.6 "type:Aiko Lee" hold:.6 "\r" hold:.5 sleep:1 snap hold:.5 sleep:1 snap hold:.5 \
+    sleep:6 "expect:Filter: 49,721 of 10,000,000 lines" snap hold:3.5 cover \
+    "&" hold:.5 "send:\025" "\033OS" hold:.6 "type:Aiko Lee[|]P2M[|]1[0-9]{8}$" hold:.8 \
+    "\r" hold:.5 sleep:1 snap hold:.5 sleep:1 snap hold:.5 \
+    sleep:6 "expect:Filter: 8,301 of 10,000,000 lines" snap hold:5
+  root=
+  rm -r /home/user/sales
+fi
+# The scenes of the video, in the order of its script (video.py): made
+# only with SHOT_VIDEO=1, each with the keys it presses shown under the screen.
+# The main screen: the tree, opened, and the cursor going down it.
+run video-main dark hold:1.5 "key:*" "*" hold:1.5 key: "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 \
+  "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:.4 "$D" hold:3
+# The opening: ten million lines filtered by a name, then by a regular expression.
+if [ -n "$SHOT_VIDEO" ] && wanted video-hook; then
+  mkdir /home/user/sales
+  "$PY" -I "$T/sales.py" /home/user/sales/transactions.txt
+  root=/home/user/sales
+  run video-hook dark hold:.6 "\r" hold:.4 key:V v sleep:2 "expect:of 10,000,000" hold:1.5 \
+    "key:&" "&" hold:.4 "type:Aiko Lee" hold:.3 "key:&  Enter" "\r" hold:.4 sleep:1 snap hold:.4 \
+    sleep:7 "expect:Filter: 49,721 of 10,000,000 lines" snap hold:2.5 \
+    "key:&  F4" "&" hold:.3 "send:\025" "\033OS" hold:.4 pace:60 "type:Aiko Lee[|]P2M[|]1[0-9]{8}$" hold:.4 \
+    "key:&  F4  Enter" "\r" hold:.4 sleep:1 snap hold:.4 \
+    sleep:7 "expect:Filter: 8,301 of 10,000,000 lines" snap hold:3.5
+  root=
+  rm -r /home/user/sales
+fi
+# The name: a query joining two tables of a SQLite database.
+root=/home/user/showcase
+run video-join dark hold:.6 "\r" hold:.4 "$D$D" hold:.4 key:V v hold:1.5 "\t" hold:.6 "type:ord" hold:.3 "\r" hold:.8 \
+  "key:&" "&" hold:.4 "send:\025" pace:45 "type:SELECT c.name, count(*) AS orders, sum(o.price) AS total FROM customers c JOIN orders o ON o.customer = c.id GROUP BY c.name ORDER BY total DESC" hold:.5 \
+  "key:&  Enter" "\r" "expect:Query gave 4 rows" hold:5
+root=
+# The XTree way: the PDFs of every folder in one list, tagged and copied. The
+# PDFs are made here, for this scene only: no other screen has them.
+if [ -n "$SHOT_VIDEO" ] && wanted video-branch; then
+  P=/home/user/projects
+  mkdir "$P/notes/scans" /home/user/pdfs
+  for f in "backup/restore-guide.pdf 284113" "notes/meeting-2026-10.pdf 91240" "notes/scans/contract.pdf 1204881" \
+           "notes/scans/receipt-0412.pdf 48770" "photos/2025/trip/tickets.pdf 310452" "website/press-kit.pdf 2210406"; do
+    set -- $f; head -c "$2" /dev/zero > "$P/$1"; touch -d "2026-10-09 17:20" "$P/$1"
+  done
+  run video-branch dark hold:1 "*" hold:1 key:B b hold:4 "key:F" f hold:.5 "type:*.pdf" hold:.4 "key:F  Enter" "\r" hold:4 \
+    "key:Ctrl+T" "\024" hold:4 "key:Ctrl+C" "\003" hold:1.5 "send:\025" "type:/home/user/pdfs" hold:.6 "\r" \
+    "expect:Copied 6 of 6 files" hold:5
+  rm -r "$P/notes/scans" /home/user/pdfs "$P/backup/restore-guide.pdf" "$P/notes/meeting-2026-10.pdf" \
+    "$P/photos/2025/trip/tickets.pdf" "$P/website/press-kit.pdf"
+fi
+# Data: a Parquet file as a grid with a SQL filter, a DELETE refused in a
+# database, and a table turned into a page by Batch.
+root=/home/user/showcase
+run video-data dark hold:.6 "\r" hold:.3 "$(down 6)" hold:.5 key:V v sleep:1 hold:2 \
+  "key:&" "&" hold:.4 pace:60 "type:plan = '\''team'\'' OR balance > 1000" hold:.4 "key:&  Enter" "\r" sleep:1 hold:3 \
+  key: "\033" hold:.4 "$(up 4)" hold:.4 key:V v hold:1.2 "\t" hold:.5 "type:ord" hold:.3 "\r" hold:1 \
+  "key:&" "&" hold:.3 "send:\025" "type:DELETE FROM orders" hold:.4 "key:&  Enter" "\r" "expect:Xylem only reads here" hold:3.5 \
+  key: "\t" hold:.5 "type:cus" hold:.3 "\r" hold:1 \
+  "key:Ctrl+B" "\002" hold:.6 "send:\025" "type:report.html" hold:.4 "\r" hold:1 "type::report" hold:.6 "\r" "expect:<table>" hold:4.5 "\r" hold:2.5
+# And also: the Usage view, duplicates, a server over SSH and the built-in terminal.
+run video-duplicates dark hold:.6 "*" hold:.8 "key:Alt+D" "\033d" sleep:1 hold:4.5
+root=/home/user
+run video-usage dark hold:.8 "key:Alt+U" "\033u" sleep:2 hold:4.5
+root=deploy@webserver:
+run video-remote dark hold:.5 sleep:2 "*" hold:4.5
+root=
+run video-terminal dark hold:.6 "*" hold:.6 "key:Alt+X" "\033x" sleep:1.5 hold:.8 "type:cd xylem/src" hold:.4 "\r" hold:4
+# The scenes of the video about the reports on files from outside: a Word document
+# with macros and a remote template, a program without its protections, and
+# the Scan view of the folder. Made here, for these scenes only, as above.
+if [ -n "$SHOT_VIDEO" ] && { wanted video-office || wanted video-program || wanted video-scan; }; then
+  "$PY" -I "$T/suspect.py" /home/user/incoming
+  root=/home/user/incoming
+  run video-office dark hold:1 "\r" hold:.8 key:V v sleep:1 hold:5
+  run video-program dark hold:1 "\r" hold:.6 "\033[F" hold:.8 key:V v sleep:1 hold:5
+  run video-scan dark hold:1 "key:Alt+V" "\033v" hold:1.5 "key:Alt+V  S" s sleep:2 hold:5
+  root=
+  rm -r /home/user/incoming
+fi
 # A remote machine: xy deploy@webserver:
 root=deploy@webserver:
 # Three backups copied here (Ctrl+C), into the folder picked on the right.

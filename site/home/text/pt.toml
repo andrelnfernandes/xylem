@@ -18,6 +18,11 @@ copied = "Copiado"
 demo = "demonstração"
 install = "instalar"
 skip = "Pular para o conteúdo"
+zoom = "Imagem ampliada"
+close = "Fechar"
+video = "vídeo"
+video_label = "O Xylem em três minutos"
+video_note = "Três minutos: o que é o Xylem e o que ele faz. Narrado em inglês, com legendas em inglês."
 
 [[tab]]
 id = "branch"
@@ -66,14 +71,14 @@ alt = "Janela dividida: três backups marcados num servidor acessado por SSH, à
 howto = "[Como copiar arquivos de um servidor](howto-ssh-copy.md)"
 
 [[band]]
-title = "Abre quase qualquer arquivo"
+title = "Abre qualquer arquivo"
 points = [
-  "Markdown formatado, JSON colorido, documentos do Office, ebooks, certificados e pacotes Linux.",
-  "Qualquer arquivo em hexadecimal ou como dump, e logs filtrados por expressão regular.",
+  "Formata Markdown, JSON com cores, documentos do Office, ebooks, certificados e pacotes Linux; o resto abre como texto ou em hexadecimal.",
+  "Um texto de milhões de linhas, como um log, filtrado por texto ou expressão regular: só as linhas que batem, e quantas são.",
   "Ver um arquivo não executa nada dele, e cada leitor para num limite de tamanho.",
 ]
-shot = "viewer"
-alt = "O visualizador mostrando código Rust com cores de sintaxe"
+gif = "demo-bigfile"
+alt = "Um arquivo de dez milhões de vendas no visualizador, filtrado por um nome até 49.721 linhas e depois por uma expressão regular até 8.301"
 howto = "[O visualizador](viewer.md)"
 
 [[band]]
@@ -94,8 +99,8 @@ points = [
   "A árvore acompanha o `cd` do shell.",
   "Alt+O digita os arquivos marcados na linha de comando.",
 ]
-shot = "terminal-tagged"
-alt = "Três fotos marcadas digitadas no wc -c com Alt+O, no terminal embutido"
+gif = "demo-intro"
+alt = "O terminal embutido: a árvore acompanha um cd, e depois três fotos marcadas são digitadas no wc -c com Alt+O"
 howto = "[Como usar os arquivos marcados num comando](howto-terminal-tagged.md)"
 
 [more]
