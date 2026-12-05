@@ -396,11 +396,13 @@ depend = glibc\ndepend = bash>=5\nbackup = etc/demo.conf\n";
         ] {
             // The whole package reads without a cut note.
             assert!(read_head(format, &d, false).is_ok());
-            timed(|| {
-                for cut in 0..=d.len() {
-                    head_and_render(format, &d[..cut], true);
-                }
-            });
+            // Every cut point, each under the bound on its own: a cut that
+            // hangs the reader fails here, while the sum of thousands of cuts
+            // of a millisecond each (the Arch package is several KiB) is free
+            // to stretch when the whole suite loads the machine.
+            for cut in 0..=d.len() {
+                timed(|| head_and_render(format, &d[..cut], true));
+            }
         }
     }
 
