@@ -16,6 +16,8 @@ on:
       - "docs/icons/**"
       - "docs/screenshots/*.png"
       - "docs/screenshots/*.gif"
+      - "docs/screenshots/*.mp4"
+      - "docs/screenshots/*.vtt"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

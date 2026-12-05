@@ -87,6 +87,19 @@ class Page(unittest.TestCase):
         self.assertRegex(page, r'<button[^>]*class="copy"[^>]*hidden')
         self.assertRegex(page, r'<button[^>]*class="copy"[^>]*data-copied="Copied')
 
+    def test_the_video_is_local_and_loads_nothing_until_played(self):
+        page = home.render(load("pt"), TEMPLATE, "pt")
+        video = re.search(r"<video.*?</video>", page, re.S).group(0)
+        self.assertIn('preload="none"', video)
+        self.assertNotIn("autoplay", video)
+        self.assertIn('poster="../assets/screenshots/video-intro-cover.png"', video)
+        self.assertIn('<source src="../assets/screenshots/video-intro.mp4" type="video/mp4">', video)
+        self.assertIn('<track kind="captions" srclang="en"', video)
+        # Without <video>, the link to the file.
+        self.assertIn('<a href="../assets/screenshots/video-intro.mp4">O Xylem em três minutos</a>', video)
+        # A div: one more section would change the side of every band.
+        self.assertIn('<div class="frame film">', page)
+
     def test_the_zoom_dialog_is_closed_and_labelled(self):
         # Closed (no `open`), so without home.js it never shows: the links open the file.
         page = home.render(load("pt"), TEMPLATE, "pt")

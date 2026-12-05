@@ -153,6 +153,11 @@ h1 em { font-style: normal; color: var(--yellow); }
 .js .tab:not(.active) { display: none; }
 .js .caption { display: none; }
 
+/* The video: the browser's own player, with its captions; nothing is loaded
+   until it is played. A div, not a section, so the bands keep their sides. */
+.film video { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: #0c0c0c; }
+.film-note { margin: 0.9em 0 0; font-size: 0.95em; }
+
 /* The bands: three numbered points and a screen, changing sides. */
 .band { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: center; }
 .band:nth-of-type(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }

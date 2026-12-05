@@ -20,6 +20,9 @@ install = "instalar"
 skip = "Pular para o conteúdo"
 zoom = "Imagem ampliada"
 close = "Fechar"
+video = "vídeo"
+video_label = "O Xylem em três minutos"
+video_note = "Três minutos: o que é o Xylem e o que ele faz. Narrado em inglês, com legendas em inglês."
 
 [[tab]]
 id = "branch"

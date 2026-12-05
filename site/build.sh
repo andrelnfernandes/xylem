@@ -24,6 +24,6 @@ done
 rm -r "$books"
 mkdir -p "$out/assets/screenshots"
 cp docs/social-preview.png docs/icons/xylem.svg docs/icons/xylem-32.png "$out/assets/"
-cp docs/screenshots/*.png docs/screenshots/*.gif "$out/assets/screenshots/"
+cp docs/screenshots/*.png docs/screenshots/*.gif docs/screenshots/*.mp4 docs/screenshots/*.vtt "$out/assets/screenshots/"
 python3 -I site/home.py "$out"
 python3 -I site/check_links.py "$out"
