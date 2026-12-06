@@ -1834,25 +1834,42 @@ impl Viewer {
                 self.note = Some(copied(&path, "the path of the node"));
             }
             KeyCode::Char('c' | 'C') => {
-                self.note = Some(match t.copy_text(id?) {
-                    None => format!(
-                        "The node is too big to copy: over {} MiB as JSON",
+                let id = id?;
+                let too_big = |what: &str| {
+                    format!(
+                        "The {what} is too big to copy: over {} MiB",
                         tree::MAX_COPY >> 20
-                    ),
-                    Some(c) => {
-                        let what = match (c.json, c.cut) {
-                            (false, false) => "the value of the node".to_string(),
-                            (false, true) => {
-                                format!("the first {} characters of the value", tree::MAX_VALUE)
+                    )
+                };
+                self.note = Some(match t.copy_text(id) {
+                    None => too_big("node as JSON"),
+                    Some(c) if c.cut && !c.json => {
+                        // The tree has only the start of a long text: the
+                        // file is read again for all of it.
+                        let (format, time) = (t.format, self.load.limits.time);
+                        let text = charset::decode(&self.data, self.charset);
+                        let whole =
+                            crate::panic_guard::catch(|| tree::whole_text(format, &text, id, time));
+                        match whole {
+                            Some(tree::Whole::Text(s)) => {
+                                copied(&tree::for_clipboard(&s), "the value of the node")
                             }
-                            (true, false) => "the node as JSON".to_string(),
-                            (true, true) => format!(
-                                "the node as JSON, its texts cut at {} characters",
-                                tree::MAX_VALUE
+                            Some(tree::Whole::TooBig) => too_big("value"),
+                            _ => copied(
+                                &c.text,
+                                &format!("the first {} characters of the value", tree::MAX_VALUE),
                             ),
-                        };
-                        copied(&c.text, &what)
+                        }
                     }
+                    Some(c) if c.cut => copied(
+                        &c.text,
+                        &format!(
+                            "the node as JSON, its texts cut at {} characters",
+                            tree::MAX_VALUE
+                        ),
+                    ),
+                    Some(c) if c.json => copied(&c.text, "the node as JSON"),
+                    Some(c) => copied(&c.text, "the value of the node"),
                 });
             }
             _ => return None,
@@ -6022,6 +6039,40 @@ mod tests {
         press(&mut v, KeyCode::Char('k'));
         assert_eq!(crate::clipboard::copied().as_deref(), Some(".bad"));
         assert_eq!(press(&mut v, KeyCode::Char('y')), Action::CopyPath);
+    }
+
+    #[test]
+    fn c_copies_a_long_text_whole() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.json");
+        let long = "ab".repeat(tree::MAX_VALUE);
+        std::fs::write(
+            &path,
+            format!(r#"{{"token": "{long}", "in": {{"bad": "{long}\n\u202e"}}}}"#),
+        )
+        .unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        // The tree has the start of it, the clipboard gets all of it.
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Char('c'));
+        assert_eq!(v.note.as_deref(), Some("Copied the value of the node"));
+        assert_eq!(crate::clipboard::copied().as_deref(), Some(long.as_str()));
+        // A long text is escaped as a short one is.
+        press(&mut v, KeyCode::End);
+        press(&mut v, KeyCode::Char('c'));
+        assert_eq!(v.note.as_deref(), Some("Copied the value of the node"));
+        assert_eq!(
+            crate::clipboard::copied(),
+            Some(format!("\"{long}\\n\\u202e\""))
+        );
+        // Inside an object the texts stay cut, and the note says so.
+        press(&mut v, KeyCode::Up);
+        press(&mut v, KeyCode::Char('c'));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Copied the node as JSON, its texts cut at 4096 characters")
+        );
     }
 
     #[test]
