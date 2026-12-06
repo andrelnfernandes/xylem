@@ -13,7 +13,7 @@ use std::io::{Cursor, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ::image::metadata::Orientation;
 use ::image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader};
@@ -78,6 +78,8 @@ pub struct Limits {
     pub pixels: u64,
     /// Bytes the decoder may ask for.
     pub alloc: u64,
+    /// The longest side of the picture kept.
+    pub keep: u32,
 }
 
 /// With V: 64 million pixels is 256 MiB in RGBA, and holds a photo of 50
@@ -86,14 +88,19 @@ pub const VIEW: Limits = Limits {
     file: 256 << 20,
     pixels: 64_000_000,
     alloc: 512 << 20,
+    keep: KEEP,
 };
 
 /// The longest side of an image.
 const MAX_SIDE: u32 = 65_535;
 
-/// The longest side of the picture kept: more than any screen shows in half
-/// blocks, and 4 MiB at most.
+/// The longest side of the picture kept for half blocks: more than any screen
+/// shows in them, and 4 MiB at most.
 const KEEP: u32 = 1024;
+
+/// The longest side of the picture kept for the terminal's graphics, which
+/// show each pixel of the screen: 64 MiB at most, while the viewer is open.
+pub const KEEP_GRAPHICS: u32 = 4096;
 
 /// How many times a small image grows to fill the frame.
 const MAX_GROW: u32 = 16;
@@ -198,6 +205,8 @@ pub struct Picture {
     rgba: Vec<u8>,
     /// The last frame it was fitted to.
     fitted: RefCell<Option<LastFit>>,
+    /// Tells this picture from any other the program made.
+    serial: u64,
 }
 
 impl std::fmt::Debug for Picture {
@@ -231,12 +240,38 @@ impl Fitted {
 
 impl Picture {
     fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         Picture {
             width,
             height,
             rgba,
             fitted: RefCell::new(None),
+            serial: NEXT.fetch_add(1, Ordering::Relaxed),
         }
+    }
+
+    /// A number no other picture has.
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    /// Its size in pixels, as it is kept.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// Its pixels in RGBA at `width` by `height`, for the terminal's
+    /// graphics: as they are at its own size, else resampled.
+    pub fn scaled(&self, width: u32, height: u32) -> Vec<u8> {
+        if (width, height) == (self.width, self.height) {
+            return self.rgba.clone();
+        }
+        let Some(image) = ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
+        else {
+            return vec![0; width as usize * height as usize * 4];
+        };
+        let filter = ::image::imageops::FilterType::CatmullRom;
+        ::image::imageops::resize(&image, width, height, filter).into_raw()
     }
 
     /// One pixel over the background `bg`, by its alpha, and that alpha.
@@ -386,8 +421,8 @@ pub fn decode(data: &[u8], limits: Limits) -> Result<(Info, Picture), String> {
     // How a camera held sideways says which side is up.
     let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let image = DynamicImage::from_decoder(decoder).map_err(wrong)?;
-    let mut small = if width > KEEP || height > KEEP {
-        image.thumbnail(KEEP, KEEP)
+    let mut small = if width > limits.keep || height > limits.keep {
+        image.thumbnail(limits.keep, limits.keep)
     } else {
         image
     };

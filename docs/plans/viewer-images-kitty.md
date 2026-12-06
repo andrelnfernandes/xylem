@@ -202,3 +202,41 @@ No branch `viewer-images`, ainda sem revisão do autor. O módulo é `src/graphi
   que se vê.
 - **Teclas digitadas durante a espera** são perdidas, como previsto nas questões
   abertas; não foi tratado.
+
+## Implementação (2026-12-06, etapa 2: transmissão e células marcadoras)
+
+No branch `viewer-images`, ainda sem revisão do autor. O escritor está em
+`src/graphics.rs`; o desenho, em `draw_picture` (`src/ui.rs`).
+
+- **Os pixels vão sem compressão, e não com zlib** (muda a decisão 5). O fluxo zlib
+  feito pelo `flate2` (com o `zlib-rs`, nível rápido), válido e aberto sem erro pelo
+  zlib do Python, derrubou o Ghostty 1.3.0-dev do autor com falha de segmentação assim
+  que chegou, antes de qualquer célula marcadora. Os mesmos pixels comprimidos pelo
+  zlib do Python, ou sem compressão, não derrubam. Um terminal que cai leva todas as
+  janelas do usuário, então o Xylem não manda `o=z` para terminal nenhum. O fluxo que
+  derruba ficou guardado em `~/.cache/xt-dev/ghostty-crash.zlib`, para relatar ao
+  projeto do Ghostty. Custo: uma área de 1500 × 900 são 7 MiB em base64 por imagem;
+  por ssh isso pesa, e fica nas questões abertas.
+- **A imagem vai dentro de uma tela inteira de células:** a figura, no tamanho em que é
+  mostrada, fica no meio de uma área transparente do tamanho exato das células que
+  ocupa. Assim o terminal mostra cada pixel como um pixel seu, sem reescalar.
+- **Cada célula marcadora diz a linha e a coluna,** e não só a primeira de cada linha:
+  a que um menu descobre não depende da vizinha para saber o seu lugar. A tabela do
+  protocolo tem 297 marcas, então a imagem ocupa no máximo 297 colunas e 297 linhas.
+- **A sequência sai direto para a saída durante o desenho,** antes de o `ratatui`
+  escrever as células daquele quadro: a imagem chega antes das marcadoras.
+- **Enviada uma vez:** de novo só quando a figura ou o lugar dela muda (outra imagem,
+  janela redimensionada).
+- **Limpeza por quadro:** um quadro desenhado sem figura apaga a imagem do terminal
+  (viewer fechado, outro arquivo, hex ou dump). Também na saída e no pânico. Ao rodar um
+  programa de fora a imagem **não** é apagada: fica na memória do terminal, invisível,
+  e reaparece na volta sem ser reenviada. Difere do spec, que pedia apagar antes.
+- **Redução com o filtro Catmull-Rom** da crate `image`, uma vez por tamanho de área.
+- **Figura guardada:** 4096 pixels de lado quando os gráficos estão ligados na hora em
+  que a imagem é lida, 1024 se não. Ligar a opção com uma imagem já aberta mostra a de
+  1024 até ela ser lida de novo.
+- **O tamanho da célula** vem do sistema a cada desenho. Se ele não disser, meios
+  blocos.
+- **Conferido no Ghostty do autor** por uma sessão gravada: a consulta respondida, a
+  transmissão, as 693 células de um diagrama de 1541 × 372 numa janela de 79 × 26, e o
+  terminal de pé depois. Ver como a imagem ficou na tela cabe ao autor.

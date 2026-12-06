@@ -9,10 +9,61 @@
 //! from outside: read within a time and a size, and only compared with the
 //! answer expected.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::io::Write;
 use std::time::Duration;
 
 use crate::config::Pictures;
+use crate::viewer::image::Picture;
+
+/// What the module remembers. One for the whole program; in the tests, one
+/// for each thread, so that a test that turns the graphics on does not turn
+/// them on for the others.
+#[derive(Clone, Copy)]
+struct Memory {
+    state: State,
+    /// The option wants the terminal's graphics.
+    wanted: bool,
+    /// The picture the terminal holds now, and how it is placed.
+    shown: Option<(u64, Plan)>,
+    /// A picture was drawn in the frame being made.
+    drawn: bool,
+}
+
+const EMPTY: Memory = Memory {
+    state: State::Unknown,
+    wanted: false,
+    shown: None,
+    drawn: false,
+};
+
+#[cfg(not(test))]
+static MEMORY: std::sync::Mutex<Memory> = std::sync::Mutex::new(EMPTY);
+
+#[cfg(test)]
+thread_local! {
+    static MEMORY: std::cell::Cell<Memory> = const { std::cell::Cell::new(EMPTY) };
+}
+
+/// Reads or changes what is remembered. `None` only in a panic that found
+/// it held: nothing is done then.
+#[cfg(not(test))]
+fn memory<T>(f: impl FnOnce(&mut Memory) -> T) -> Option<T> {
+    match MEMORY.try_lock() {
+        Ok(mut m) => Some(f(&mut m)),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(f(&mut e.into_inner())),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+#[cfg(test)]
+fn memory<T>(f: impl FnOnce(&mut Memory) -> T) -> Option<T> {
+    MEMORY.with(|cell| {
+        let mut m = cell.get();
+        let out = f(&mut m);
+        cell.set(m);
+        Some(out)
+    })
+}
 
 /// What is known of the terminal's graphics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,27 +94,12 @@ impl Terminal {
     }
 }
 
-static STATE: AtomicU8 = AtomicU8::new(0);
-
 fn store(state: State) {
-    let n = match state {
-        State::Unknown => 0,
-        State::NotKnown => 1,
-        State::NoAnswer => 2,
-        State::Yes(Terminal::Kitty) => 3,
-        State::Yes(Terminal::Ghostty) => 4,
-    };
-    STATE.store(n, Ordering::Relaxed);
+    memory(|m| m.state = state);
 }
 
 pub fn state() -> State {
-    match STATE.load(Ordering::Relaxed) {
-        1 => State::NotKnown,
-        2 => State::NoAnswer,
-        3 => State::Yes(Terminal::Kitty),
-        4 => State::Yes(Terminal::Ghostty),
-        _ => State::Unknown,
-    }
+    memory(|m| m.state).unwrap_or(State::Unknown)
 }
 
 /// How pictures are drawn, for the information page.
@@ -134,6 +170,7 @@ fn ended(answer: &[u8]) -> bool {
 /// is known yet. Called between two readings of the keys, with the terminal
 /// in raw mode: the answer is read here, before the keys are.
 pub fn detect(option: Pictures) {
+    memory(|m| m.wanted = option == Pictures::Auto);
     if option != Pictures::Auto || state() != State::Unknown {
         return;
     }
@@ -148,11 +185,10 @@ pub fn detect(option: Pictures) {
     });
 }
 
-/// Pictures go to the terminal as graphics. The viewer asks this once it
-/// draws them so (the next stage of the plan).
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn on(option: Pictures) -> bool {
-    option == Pictures::Auto && matches!(state(), State::Yes(_))
+/// Pictures go to the terminal as graphics: the option wants it, and the
+/// terminal answered that it draws them.
+pub fn on() -> bool {
+    memory(|m| m.wanted && matches!(m.state, State::Yes(_))).unwrap_or(false)
 }
 
 #[cfg(unix)]
@@ -195,6 +231,263 @@ fn ask() -> bool {
 #[cfg(not(unix))]
 fn ask() -> bool {
     false
+}
+
+/// The number of the one image Xylem keeps in the terminal. It goes in the
+/// color of each placeholder cell, so it fits in 24 bits.
+const IMAGE_ID: u32 = 0x58_59_4c;
+
+/// The color of a placeholder cell: the number of the image.
+pub const IMAGE_COLOR: [u8; 3] = [
+    (IMAGE_ID >> 16) as u8,
+    (IMAGE_ID >> 8) as u8,
+    IMAGE_ID as u8,
+];
+
+/// The character of a placeholder cell.
+const PLACEHOLDER: char = '\u{10EEEE}';
+
+/// The marks that say a row or a column of the image in a placeholder cell,
+/// in order: the table of the protocol (`rowcolumn-diacritics.txt`).
+#[rustfmt::skip]
+const DIACRITICS: [char; 297] = [
+    '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}', '\u{33E}', '\u{33F}', '\u{346}',
+    '\u{34A}', '\u{34B}', '\u{34C}', '\u{350}', '\u{351}', '\u{352}', '\u{357}', '\u{35B}', '\u{363}',
+    '\u{364}', '\u{365}', '\u{366}', '\u{367}', '\u{368}', '\u{369}', '\u{36A}', '\u{36B}', '\u{36C}',
+    '\u{36D}', '\u{36E}', '\u{36F}', '\u{483}', '\u{484}', '\u{485}', '\u{486}', '\u{487}', '\u{592}',
+    '\u{593}', '\u{594}', '\u{595}', '\u{597}', '\u{598}', '\u{599}', '\u{59C}', '\u{59D}', '\u{59E}',
+    '\u{59F}', '\u{5A0}', '\u{5A1}', '\u{5A8}', '\u{5A9}', '\u{5AB}', '\u{5AC}', '\u{5AF}', '\u{5C4}',
+    '\u{610}', '\u{611}', '\u{612}', '\u{613}', '\u{614}', '\u{615}', '\u{616}', '\u{617}', '\u{657}',
+    '\u{658}', '\u{659}', '\u{65A}', '\u{65B}', '\u{65D}', '\u{65E}', '\u{6D6}', '\u{6D7}', '\u{6D8}',
+    '\u{6D9}', '\u{6DA}', '\u{6DB}', '\u{6DC}', '\u{6DF}', '\u{6E0}', '\u{6E1}', '\u{6E2}', '\u{6E4}',
+    '\u{6E7}', '\u{6E8}', '\u{6EB}', '\u{6EC}', '\u{730}', '\u{732}', '\u{733}', '\u{735}', '\u{736}',
+    '\u{73A}', '\u{73D}', '\u{73F}', '\u{740}', '\u{741}', '\u{743}', '\u{745}', '\u{747}', '\u{749}',
+    '\u{74A}', '\u{7EB}', '\u{7EC}', '\u{7ED}', '\u{7EE}', '\u{7EF}', '\u{7F0}', '\u{7F1}', '\u{7F3}',
+    '\u{816}', '\u{817}', '\u{818}', '\u{819}', '\u{81B}', '\u{81C}', '\u{81D}', '\u{81E}', '\u{81F}',
+    '\u{820}', '\u{821}', '\u{822}', '\u{823}', '\u{825}', '\u{826}', '\u{827}', '\u{829}', '\u{82A}',
+    '\u{82B}', '\u{82C}', '\u{82D}', '\u{951}', '\u{953}', '\u{954}', '\u{F82}', '\u{F83}', '\u{F86}',
+    '\u{F87}', '\u{135D}', '\u{135E}', '\u{135F}', '\u{17DD}', '\u{193A}', '\u{1A17}', '\u{1A75}', '\u{1A76}',
+    '\u{1A77}', '\u{1A78}', '\u{1A79}', '\u{1A7A}', '\u{1A7B}', '\u{1A7C}', '\u{1B6B}', '\u{1B6D}', '\u{1B6E}',
+    '\u{1B6F}', '\u{1B70}', '\u{1B71}', '\u{1B72}', '\u{1B73}', '\u{1CD0}', '\u{1CD1}', '\u{1CD2}', '\u{1CDA}',
+    '\u{1CDB}', '\u{1CE0}', '\u{1DC0}', '\u{1DC1}', '\u{1DC3}', '\u{1DC4}', '\u{1DC5}', '\u{1DC6}', '\u{1DC7}',
+    '\u{1DC8}', '\u{1DC9}', '\u{1DCB}', '\u{1DCC}', '\u{1DD1}', '\u{1DD2}', '\u{1DD3}', '\u{1DD4}', '\u{1DD5}',
+    '\u{1DD6}', '\u{1DD7}', '\u{1DD8}', '\u{1DD9}', '\u{1DDA}', '\u{1DDB}', '\u{1DDC}', '\u{1DDD}', '\u{1DDE}',
+    '\u{1DDF}', '\u{1DE0}', '\u{1DE1}', '\u{1DE2}', '\u{1DE3}', '\u{1DE4}', '\u{1DE5}', '\u{1DE6}', '\u{1DFE}',
+    '\u{20D0}', '\u{20D1}', '\u{20D4}', '\u{20D5}', '\u{20D6}', '\u{20D7}', '\u{20DB}', '\u{20DC}', '\u{20E1}',
+    '\u{20E7}', '\u{20E9}', '\u{20F0}', '\u{2CEF}', '\u{2CF0}', '\u{2CF1}', '\u{2DE0}', '\u{2DE1}', '\u{2DE2}',
+    '\u{2DE3}', '\u{2DE4}', '\u{2DE5}', '\u{2DE6}', '\u{2DE7}', '\u{2DE8}', '\u{2DE9}', '\u{2DEA}', '\u{2DEB}',
+    '\u{2DEC}', '\u{2DED}', '\u{2DEE}', '\u{2DEF}', '\u{2DF0}', '\u{2DF1}', '\u{2DF2}', '\u{2DF3}', '\u{2DF4}',
+    '\u{2DF5}', '\u{2DF6}', '\u{2DF7}', '\u{2DF8}', '\u{2DF9}', '\u{2DFA}', '\u{2DFB}', '\u{2DFC}', '\u{2DFD}',
+    '\u{2DFE}', '\u{2DFF}', '\u{A66F}', '\u{A67C}', '\u{A67D}', '\u{A6F0}', '\u{A6F1}', '\u{A8E0}', '\u{A8E1}',
+    '\u{A8E2}', '\u{A8E3}', '\u{A8E4}', '\u{A8E5}', '\u{A8E6}', '\u{A8E7}', '\u{A8E8}', '\u{A8E9}', '\u{A8EA}',
+    '\u{A8EB}', '\u{A8EC}', '\u{A8ED}', '\u{A8EE}', '\u{A8EF}', '\u{A8F0}', '\u{A8F1}', '\u{AAB0}', '\u{AAB2}',
+    '\u{AAB3}', '\u{AAB7}', '\u{AAB8}', '\u{AABE}', '\u{AABF}', '\u{AAC1}', '\u{FE20}', '\u{FE21}', '\u{FE22}',
+    '\u{FE23}', '\u{FE24}', '\u{FE25}', '\u{FE26}', '\u{10A0F}', '\u{10A38}', '\u{1D185}', '\u{1D186}', '\u{1D187}',
+    '\u{1D188}', '\u{1D189}', '\u{1D1AA}', '\u{1D1AB}', '\u{1D1AC}', '\u{1D1AD}', '\u{1D242}', '\u{1D243}', '\u{1D244}',
+];
+
+/// A placeholder cell: the terminal draws in it the part of the image at
+/// this row and column of its placement. Each cell says both, so one that a
+/// menu uncovers needs no neighbor to know its place.
+pub fn placeholder(col: u16, row: u16) -> String {
+    let mark = |n: u16| DIACRITICS[usize::from(n).min(DIACRITICS.len() - 1)];
+    [PLACEHOLDER, mark(row), mark(col)].iter().collect()
+}
+
+/// How a picture is placed in a frame of cells: where, the cells it takes,
+/// the size it is shown at in pixels and the size of those cells in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Plan {
+    pub x: u16,
+    pub y: u16,
+    pub cols: u16,
+    pub rows: u16,
+    /// The picture, made smaller if it must be, never larger.
+    pub width: u32,
+    pub height: u32,
+    /// What is sent: the cells whole, with the picture in the middle.
+    pub canvas: (u32, u32),
+}
+
+/// Places a picture of `size` pixels in a frame of `area` cells of `cell`
+/// pixels each: whole, with its proportions, in the middle, never larger than
+/// it is. `None` with no room or no pixels.
+pub fn plan(size: (u32, u32), area: (u16, u16), cell: (u16, u16)) -> Option<Plan> {
+    let most = DIACRITICS.len() as u16;
+    let (cols, rows) = (area.0.min(most), area.1.min(most));
+    let (cw, ch) = (u32::from(cell.0), u32::from(cell.1));
+    if size.0 == 0 || size.1 == 0 || cols == 0 || rows == 0 || cw == 0 || ch == 0 {
+        return None;
+    }
+    let (room_w, room_h) = (u32::from(cols) * cw, u32::from(rows) * ch);
+    let (width, height) = if size.0 <= room_w && size.1 <= room_h {
+        size
+    } else {
+        let (sw, sh) = (u64::from(size.0), u64::from(size.1));
+        let (rw, rh) = (u64::from(room_w), u64::from(room_h));
+        if sw * rh >= sh * rw {
+            (room_w, ((sh * rw + sw / 2) / sw).clamp(1, rh) as u32)
+        } else {
+            (((sw * rh + sh / 2) / sh).clamp(1, rw) as u32, room_h)
+        }
+    };
+    let (c, r) = (width.div_ceil(cw), height.div_ceil(ch));
+    Some(Plan {
+        x: (area.0 - c as u16) / 2,
+        y: (area.1 - r as u16) / 2,
+        cols: c as u16,
+        rows: r as u16,
+        width,
+        height,
+        canvas: (c * cw, r * ch),
+    })
+}
+
+/// The picture at the size of `plan`, in the middle of a transparent canvas
+/// of whole cells: the terminal then shows each pixel as one of its own.
+fn canvas(picture: &Picture, plan: &Plan) -> Vec<u8> {
+    let (w, h) = (plan.width as usize, plan.height as usize);
+    let (cw, ch) = (plan.canvas.0 as usize, plan.canvas.1 as usize);
+    let scaled = picture.scaled(plan.width, plan.height);
+    let mut out = vec![0u8; cw * ch * 4];
+    let (left, top) = ((cw - w) / 2, (ch - h) / 2);
+    for y in 0..h {
+        let from = y * w * 4;
+        let to = ((top + y) * cw + left) * 4;
+        out[to..to + w * 4].copy_from_slice(&scaled[from..from + w * 4]);
+    }
+    out
+}
+
+/// Bytes of an image in each sequence, before base64: 4096 characters after.
+const CHUNK: usize = 3072;
+
+/// Sends an image of `size` pixels in RGBA to the terminal, in the sequence
+/// itself (never as the path of a file), and makes a virtual placement of it
+/// over `cols` by `rows` cells, which the placeholder cells then show. An
+/// image sent before under the same number is replaced.
+///
+/// The pixels go as they are, not compressed (`o=z`): a valid zlib stream
+/// made here brought down Ghostty 1.3.0-dev on 2026-12-06 as soon as it
+/// arrived, and a terminal that dies takes every window of the user with it.
+fn transmit(
+    out: &mut impl Write,
+    rgba: &[u8],
+    size: (u32, u32),
+    (cols, rows): (u16, u16),
+) -> std::io::Result<()> {
+    let mut chunks = rgba.chunks(CHUNK).peekable();
+    let mut first = true;
+    while let Some(chunk) = chunks.next() {
+        let more = u8::from(chunks.peek().is_some());
+        if first {
+            write!(
+                out,
+                "\x1b_Gq=2,i={IMAGE_ID},a=T,U=1,f=32,t=d,s={},v={},c={cols},r={rows},m={more};",
+                size.0, size.1
+            )?;
+            first = false;
+        } else {
+            write!(out, "\x1b_Gq=2,m={more};")?;
+        }
+        out.write_all(data_encoding::BASE64.encode(chunk).as_bytes())?;
+        out.write_all(b"\x1b\\")?;
+    }
+    out.flush()
+}
+
+/// Takes the image, and its placements, out of the terminal.
+fn delete(out: &mut impl Write) -> std::io::Result<()> {
+    write!(out, "\x1b_Gq=2,a=d,d=I,i={IMAGE_ID}\x1b\\")?;
+    out.flush()
+}
+
+/// The size of a cell in pixels, as the system says it; `None` when it does
+/// not say, and the proportions of a picture cannot be kept then.
+#[cfg_attr(test, allow(dead_code))]
+fn cell_size() -> Option<(u16, u16)> {
+    let w = ratatui::crossterm::terminal::window_size().ok()?;
+    if w.columns == 0 || w.rows == 0 {
+        return None;
+    }
+    let cell = (w.width / w.columns, w.height / w.rows);
+    (cell.0 > 0 && cell.1 > 0).then_some(cell)
+}
+
+/// Shows `picture` with the terminal's graphics in a frame of `area` cells:
+/// sends it when the terminal does not hold it placed so already, and gives
+/// the cells to fill with placeholders. `None` when the picture goes in half
+/// blocks: the graphics are off, or the size of a cell is not known.
+pub fn show(picture: &Picture, area: (u16, u16)) -> Option<Plan> {
+    if !on() {
+        return None;
+    }
+    #[cfg(not(test))]
+    return show_with(&mut std::io::stdout(), picture, area, cell_size()?);
+    // A test has no terminal: the cells are of the size it says, and what
+    // would be sent goes nowhere.
+    #[cfg(test)]
+    show_with(&mut std::io::sink(), picture, area, TEST_CELL.get()?)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_CELL: std::cell::Cell<Option<(u16, u16)>> = const { std::cell::Cell::new(None) };
+}
+
+/// For a test of the screen: the graphics on in this thread, with cells of
+/// `cell` pixels.
+#[cfg(test)]
+pub(crate) fn on_for_test(cell: (u16, u16)) {
+    memory(|m| {
+        m.state = State::Yes(Terminal::Ghostty);
+        m.wanted = true;
+    });
+    TEST_CELL.set(Some(cell));
+}
+
+fn show_with(
+    out: &mut impl Write,
+    picture: &Picture,
+    area: (u16, u16),
+    cell: (u16, u16),
+) -> Option<Plan> {
+    let plan = plan(picture.size(), area, cell)?;
+    let wanted = (picture.serial(), plan);
+    if memory(|m| m.shown) != Some(Some(wanted)) {
+        let rgba = canvas(picture, &plan);
+        transmit(out, &rgba, plan.canvas, (plan.cols, plan.rows)).ok()?;
+    }
+    memory(|m| {
+        m.shown = Some(wanted);
+        m.drawn = true;
+    });
+    Some(plan)
+}
+
+/// Before a frame is drawn: no picture in it yet.
+pub fn begin_frame() {
+    memory(|m| m.drawn = false);
+}
+
+/// After a frame is drawn: if no picture was in it, the terminal lets go of
+/// the one it holds (the viewer closed, went to another file or to the
+/// bytes).
+pub fn end_frame() {
+    if memory(|m| !m.drawn && m.shown.is_some()) == Some(true) {
+        forget_to(&mut std::io::stdout());
+    }
+}
+
+/// On the way out, and in a panic: the terminal lets go of the picture.
+pub fn forget() {
+    forget_to(&mut std::io::stdout());
+}
+
+fn forget_to(out: &mut impl Write) {
+    if memory(|m| m.shown.take().is_some()) == Some(true) {
+        let _ = delete(out);
+    }
 }
 
 #[cfg(test)]
@@ -290,22 +583,21 @@ mod tests {
 
     #[test]
     fn the_information_page_says_how_pictures_are_drawn() {
-        // The state is one for the whole program: this test alone sets it.
-        store(State::Unknown);
-        assert!(!on(Pictures::Auto));
+        assert!(!on());
         assert_eq!(
             describe(Pictures::Auto),
             "half blocks (no graphics known in this terminal)"
         );
         store(State::NoAnswer);
-        assert!(!on(Pictures::Auto));
+        detect(Pictures::Auto);
+        assert!(!on());
         assert_eq!(
             describe(Pictures::Auto),
             "half blocks (the terminal did not answer for its graphics)"
         );
         store(State::Yes(Terminal::Ghostty));
         assert_eq!(state(), State::Yes(Terminal::Ghostty));
-        assert!(on(Pictures::Auto) && !on(Pictures::Blocks));
+        assert!(on());
         assert_eq!(
             describe(Pictures::Auto),
             "the terminal's graphics (Ghostty)"
@@ -314,11 +606,187 @@ mod tests {
             describe(Pictures::Blocks),
             "half blocks (the option says so)"
         );
-        // Asked once: what is known stays, and `blocks` never asks.
-        detect(Pictures::Auto);
+        // The option turned off: no graphics, and nothing asked again.
+        detect(Pictures::Blocks);
+        assert!(!on());
         assert_eq!(state(), State::Yes(Terminal::Ghostty));
+        detect(Pictures::Auto);
+        assert!(on());
         store(State::Unknown);
         detect(Pictures::Blocks);
         assert_eq!(state(), State::Unknown);
+    }
+
+    use crate::viewer::image::{self as pictures, Format};
+
+    fn picture(w: u32, h: u32) -> Picture {
+        let data = pictures::tests::encoded(Format::Png, w, h, |x, y| {
+            [x as u8, y as u8, 7, if (x, y) == (0, 0) { 0 } else { 255 }]
+        });
+        let limits = pictures::Limits {
+            keep: pictures::KEEP_GRAPHICS,
+            ..pictures::VIEW
+        };
+        pictures::decode(&data, limits).unwrap().1
+    }
+
+    /// The sequences in `sent`: the keys of each and its data.
+    fn sequences(sent: &[u8]) -> Vec<(String, String)> {
+        let text = std::str::from_utf8(sent).unwrap();
+        text.split("\x1b_G")
+            .skip(1)
+            .map(|part| {
+                let part = part.strip_suffix("\x1b\\").expect("each one ends");
+                let (keys, data) = part.split_once(';').unwrap_or((part, ""));
+                (keys.to_string(), data.to_string())
+            })
+            .collect()
+    }
+
+    /// The pixels a transmission carries.
+    fn pixels(sent: &[u8]) -> Vec<u8> {
+        sequences(sent)
+            .iter()
+            .flat_map(|(_, data)| data_encoding::BASE64.decode(data.as_bytes()).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_placeholder_cell_says_its_row_and_its_column() {
+        assert_eq!(placeholder(0, 0), "\u{10EEEE}\u{305}\u{305}");
+        assert_eq!(placeholder(2, 1), "\u{10EEEE}\u{30D}\u{30E}");
+        assert_eq!(placeholder(296, 0), "\u{10EEEE}\u{305}\u{1D244}");
+        // The table of the protocol: 297 marks, in order, none twice.
+        assert!(DIACRITICS.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(IMAGE_COLOR, [0x58, 0x59, 0x4c]);
+    }
+
+    #[test]
+    fn a_picture_is_placed_whole_in_the_middle_and_never_made_larger() {
+        // Cells of 10 by 20 pixels, a frame of 100 by 30 cells: 1000 by 600.
+        let at = |size| plan(size, (100, 30), (10, 20)).unwrap();
+        // Small: its own size, in the cells it touches.
+        let p = at((95, 50));
+        assert_eq!((p.width, p.height, p.cols, p.rows), (95, 50, 10, 3));
+        assert_eq!((p.x, p.y, p.canvas), (45, 13, (100, 60)));
+        // Wide: the whole width, the height by the proportion.
+        let p = at((4000, 1000));
+        assert_eq!((p.width, p.height, p.cols, p.rows), (1000, 250, 100, 13));
+        assert_eq!((p.x, p.y, p.canvas), (0, 8, (1000, 260)));
+        // Tall: the whole height.
+        let p = at((600, 1200));
+        assert_eq!((p.width, p.height, p.cols, p.rows), (300, 600, 30, 30));
+        assert_eq!((p.x, p.y), (35, 0));
+        // Exactly the room.
+        let p = at((1000, 600));
+        assert_eq!((p.cols, p.rows, p.x, p.y), (100, 30, 0, 0));
+        // No more cells than the protocol can number.
+        let p = plan((9000, 10), (400, 5), (10, 20)).unwrap();
+        assert_eq!((p.cols, p.width, p.x), (297, 2970, 51));
+        for (size, area, cell) in [
+            ((0, 5), (10, 10), (8, 16)),
+            ((5, 5), (0, 10), (8, 16)),
+            ((5, 5), (10, 0), (8, 16)),
+            ((5, 5), (10, 10), (0, 16)),
+        ] {
+            assert_eq!(plan(size, area, cell), None);
+        }
+    }
+
+    #[test]
+    fn the_image_goes_in_the_sequence_itself_in_pieces_and_never_compressed() {
+        // 5 by 3 pixels in cells of 4 by 4: two cells by one, a canvas of 8
+        // by 4 with the picture in the middle, transparent around it.
+        let picture = picture(5, 3);
+        let mut sent = Vec::new();
+        let plan = show_with(&mut sent, &picture, (10, 5), (4, 4)).unwrap();
+        assert_eq!((plan.cols, plan.rows, plan.canvas), (2, 1, (8, 4)));
+        let seqs = sequences(&sent);
+        assert_eq!(seqs.len(), 1);
+        assert_eq!(
+            seqs[0].0,
+            "q=2,i=5790028,a=T,U=1,f=32,t=d,s=8,v=4,c=2,r=1,m=0"
+        );
+        let got = pixels(&sent);
+        assert_eq!(got.len(), 8 * 4 * 4);
+        let at = |x: usize, y: usize| &got[(y * 8 + x) * 4..(y * 8 + x) * 4 + 4];
+        // One pixel of margin on the left, none above (4 - 3 = 1, halved).
+        assert_eq!(at(0, 0), [0, 0, 0, 0]);
+        assert_eq!(at(2, 0), [1, 0, 7, 255]);
+        assert_eq!(at(5, 2), [4, 2, 7, 255]);
+        assert_eq!(at(6, 0), [0, 0, 0, 0]);
+        assert_eq!(at(3, 3), [0, 0, 0, 0]);
+
+        // A larger one: several pieces of 4096 characters, all but the last
+        // saying that more comes, and only the first with the keys.
+        let picture = self::picture(300, 200);
+        let mut sent = Vec::new();
+        show_with(&mut sent, &picture, (200, 100), (10, 20)).unwrap();
+        let seqs = sequences(&sent);
+        assert!(seqs.len() > 2, "{}", seqs.len());
+        assert!(
+            seqs[0]
+                .0
+                .starts_with("q=2,i=5790028,a=T,U=1,f=32,t=d,s=300,v=200,")
+        );
+        assert!(seqs[0].0.ends_with(",m=1"));
+        for (keys, data) in &seqs[1..seqs.len() - 1] {
+            assert_eq!((keys.as_str(), data.len()), ("q=2,m=1", 4096));
+        }
+        assert_eq!(seqs.last().unwrap().0, "q=2,m=0");
+        assert_eq!(pixels(&sent), picture.scaled(300, 200));
+        // Never compressed: a zlib stream made here brought Ghostty down.
+        assert!(seqs.iter().all(|(keys, _)| !keys.contains("o=")));
+        // Nothing in what is sent but the keys and base64.
+        let allowed = |b: &u8| b.is_ascii_alphanumeric() || b"+/=,;_\\\x1b".contains(b);
+        assert!(sent.iter().all(allowed));
+    }
+
+    #[test]
+    fn a_picture_is_sent_once_and_again_only_when_its_place_changes() {
+        let one = picture(40, 20);
+        let mut sent = Vec::new();
+        let first = show_with(&mut sent, &one, (20, 10), (8, 16)).unwrap();
+        assert!(!sent.is_empty());
+        // The same frame drawn again: nothing sent.
+        let mut again = Vec::new();
+        assert_eq!(show_with(&mut again, &one, (20, 10), (8, 16)), Some(first));
+        assert!(again.is_empty());
+        // A frame too small for it: sent again, smaller.
+        show_with(&mut again, &one, (3, 10), (8, 16)).unwrap();
+        assert!(sequences(&again)[0].0.contains("s=24,v=16,c=3,r=1"));
+        // Another picture in the same place: sent.
+        let two = picture(40, 20);
+        let mut other = Vec::new();
+        show_with(&mut other, &two, (3, 10), (8, 16)).unwrap();
+        assert!(!other.is_empty());
+    }
+
+    #[test]
+    fn a_frame_with_no_picture_takes_it_out_of_the_terminal() {
+        let one = picture(8, 8);
+        begin_frame();
+        show_with(&mut Vec::new(), &one, (20, 10), (8, 16)).unwrap();
+        // Drawn in this frame: it stays.
+        assert_eq!(memory(|m| !m.drawn && m.shown.is_some()), Some(false));
+        // The next frame has none: deleted, by its number, once.
+        begin_frame();
+        assert_eq!(memory(|m| !m.drawn && m.shown.is_some()), Some(true));
+        let mut out = Vec::new();
+        forget_to(&mut out);
+        assert_eq!(out, b"\x1b_Gq=2,a=d,d=I,i=5790028\x1b\\");
+        let mut out = Vec::new();
+        forget_to(&mut out);
+        assert!(out.is_empty());
+        // Shown again after that: sent again.
+        let mut sent = Vec::new();
+        show_with(&mut sent, &one, (20, 10), (8, 16)).unwrap();
+        assert!(!sent.is_empty());
+    }
+
+    #[test]
+    fn with_the_graphics_off_nothing_is_shown_through_them() {
+        assert!(!on());
+        assert_eq!(show(&picture(8, 8), (20, 10)), None);
     }
 }

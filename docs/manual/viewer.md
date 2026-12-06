@@ -177,7 +177,11 @@ The format is known thanks to Dave Pearson, who worked it out in the 1990s and h
 
 `V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture, whole and with its proportions, in the middle of the screen. The header says the format, the size in pixels and the kind of color: `PNG 800 x 600, RGBA`.
 
-The picture is drawn with half-block characters, two pixels to a cell, so it works in any terminal with 24-bit color, in tmux and over ssh. A screen of 200 by 60 cells shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
+In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you.
+
+In any other terminal, in tmux and in the terminal inside Xylem, the picture is drawn with half-block characters, two pixels to a cell. A screen of 200 by 60 cells then shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
+
+**Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a fifth of a second for the answer.
 
 - **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
 - **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
@@ -187,7 +191,7 @@ The picture is drawn with half-block characters, two pixels to a cell, so it wor
 - **Transparent parts** show the screen behind the picture.
 - **Inside an archive or on a remote machine** it works the same.
 
-The image is read by Xylem itself, with no outside program. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes.
+The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes.
 
 Autoview still shows the bytes of an image. SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 

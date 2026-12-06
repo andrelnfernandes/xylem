@@ -1780,11 +1780,21 @@ impl Viewer {
             });
             return;
         };
+        // The terminal's graphics show every pixel of the screen: a larger
+        // picture is kept for them than for half blocks.
+        let limits = image::Limits {
+            keep: if crate::graphics::on() {
+                image::KEEP_GRAPHICS
+            } else {
+                image::VIEW.keep
+            },
+            ..image::VIEW
+        };
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(image::read(source, image::VIEW, &flag));
+            let _ = tx.send(image::read(source, limits, &flag));
         });
         self.note = Some(READING_IMAGE.into());
         self.image_task = Some(ImageTask {

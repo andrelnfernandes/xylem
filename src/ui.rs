@@ -6192,7 +6192,8 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     }
 }
 
-/// A picture in half blocks: each cell shows two pixels, the upper one in the
+/// A picture, with the terminal's graphics where it has them (see
+/// `graphics`), else in half blocks: each cell shows two pixels, the upper one in the
 /// color of the character and the lower one in the color behind it. Where the
 /// picture is transparent, or ends in half a row, the screen behind shows,
 /// whatever its color is. Only the characters and the colors go to the
@@ -6206,8 +6207,25 @@ fn draw_picture(
         Color::Rgb(r, g, b) => [r, g, b],
         _ => [0, 0, 0],
     };
-    let fitted = picture.fit(area.width, area.height, bg);
     let rgb = |[r, g, b]: [u8; 3]| Color::Rgb(r, g, b);
+    // With the terminal's graphics: the image is in the terminal, and each
+    // cell says which part of it to draw there. The cells are text like any
+    // other, so a menu drawn over them hides only those.
+    if let Some(plan) = crate::graphics::show(picture, (area.width, area.height)) {
+        let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+        for row in 0..plan.rows {
+            for col in 0..plan.cols {
+                let at = (area.x + plan.x + col, area.y + plan.y + row);
+                if let Some(cell) = buf.cell_mut(at) {
+                    cell.set_symbol(&crate::graphics::placeholder(col, row))
+                        .set_fg(rgb(crate::graphics::IMAGE_COLOR))
+                        .set_diff_option(one);
+                }
+            }
+        }
+        return;
+    }
+    let fitted = picture.fit(area.width, area.height, bg);
     for row in 0..fitted.rows {
         for col in 0..fitted.cols {
             let at = (area.x + fitted.x + col, area.y + fitted.y + row);
@@ -8974,6 +8992,35 @@ mod tests {
         assert!(screen.contains("Hex Dump Edit"), "{screen}");
         for absent in ["Find", "Wrap", "cOdepage", "grep", "bidirectional", "%)"] {
             assert!(!screen.contains(absent), "{absent}: {screen}");
+        }
+    }
+
+    #[test]
+    fn with_the_terminals_graphics_a_picture_is_placeholder_cells() {
+        use crate::viewer::image::{self as pictures, Format};
+        crate::graphics::on_for_test((10, 20));
+        // 40 by 40 pixels in cells of 10 by 20: four cells by two.
+        let data = pictures::tests::encoded(Format::Png, 40, 40, |_, _| [255, 0, 0, 255]);
+        let (_, picture) = pictures::decode(&data, pictures::VIEW).unwrap();
+        let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 12, 6));
+        draw_picture(&mut buf, &picture, Rect::new(2, 1, 8, 4));
+        // In the middle of the frame: from (4, 2).
+        let id = Color::Rgb(0x58, 0x59, 0x4c);
+        for row in 0..2u16 {
+            for col in 0..4u16 {
+                let cell = &buf[(4 + col, 2 + row)];
+                assert_eq!(cell.symbol(), crate::graphics::placeholder(col, row));
+                assert_eq!((cell.fg, cell.bg), (id, Color::Reset));
+            }
+        }
+        assert_eq!(buf[(4, 2)].symbol(), "\u{10EEEE}\u{305}\u{305}");
+        assert_eq!(buf[(7, 3)].symbol(), "\u{10EEEE}\u{30D}\u{310}");
+        // No half block anywhere, and nothing around the picture.
+        for y in 0..6 {
+            for x in 0..12 {
+                let inside = (4..8).contains(&x) && (2..4).contains(&y);
+                assert_eq!(buf[(x, y)].symbol() == " ", !inside, "{x},{y}");
+            }
         }
     }
 }

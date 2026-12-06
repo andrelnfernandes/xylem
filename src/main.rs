@@ -253,10 +253,12 @@ fn main() -> anyhow::Result<()> {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if !panic_guard::active() {
+            graphics::forget();
             previous(info);
         }
     }));
     let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
+    graphics::forget();
     mouse.restore();
     keyboard.restore();
     ratatui::restore();
@@ -482,7 +484,9 @@ fn run(
         redraw |= app.editor_tick();
         redraw |= app.table_tick();
         if redraw {
+            graphics::begin_frame();
             terminal.draw(|frame| ui::draw(frame, app))?;
+            graphics::end_frame();
         }
         redraw = true;
         // With work in progress (log, copy...), don't block waiting for a key:
