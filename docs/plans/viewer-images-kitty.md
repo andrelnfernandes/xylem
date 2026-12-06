@@ -240,3 +240,14 @@ No branch `viewer-images`, ainda sem revisão do autor. O escritor está em
 - **Conferido no Ghostty do autor** por uma sessão gravada: a consulta respondida, a
   transmissão, as 693 células de um diagrama de 1541 × 372 numa janela de 79 × 26, e o
   terminal de pé depois. Ver como a imagem ficou na tela cabe ao autor.
+
+## O defeito do Ghostty, depois do relato (2026-12-06)
+
+O autor relatou o defeito ao projeto do Ghostty no mesmo dia, com um reprodutor de 1,3
+KB (uma imagem branca de 256 × 65 pixels). A resposta de um colaborador: já estava
+corrigido na 1.4.0, pelo pull request 14422, que trocou o descompressor `std.compress.flate`
+do Zig pelo do `wuffs`; o reprodutor vai entrar como teste de regressão (15516).
+
+O Xylem continua sem comprimir: a série 1.3 ainda está em uso, e a consulta de suporte
+não diz a versão do terminal. Para depois, se o peso por ssh incomodar: perguntar a
+versão ao terminal (`XTVERSION`) e comprimir só no Kitty e no Ghostty 1.4.0 ou mais novo.

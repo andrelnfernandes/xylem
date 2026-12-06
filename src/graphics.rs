@@ -377,6 +377,9 @@ const CHUNK: usize = 3072;
 /// The pixels go as they are, not compressed (`o=z`): a valid zlib stream
 /// made here brought down Ghostty 1.3.0-dev on 2026-12-06 as soon as it
 /// arrived, and a terminal that dies takes every window of the user with it.
+/// Ghostty fixed it in 1.4.0 (its pull request 14422 changed the zlib
+/// decoder), but the 1.3 series is still in use and the query does not tell
+/// the version.
 fn transmit(
     out: &mut impl Write,
     rgba: &[u8],
