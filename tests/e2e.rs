@@ -698,7 +698,7 @@ fn markdown_opens_rendered_and_the_keys_reach_the_source() {
     assert!(screen.contains("A·[31mB"), "{screen}");
     assert!(!screen.contains("**bold**"), "{screen}");
 
-    // A search, then the source, then hex, and back to the document.
+    // A search, then the source, then hex and dump, and back to the document.
     xy.press("f");
     xy.press("safe\r");
     xy.wait_for("RENDERED");
@@ -707,6 +707,8 @@ fn markdown_opens_rendered_and_the_keys_reach_the_source() {
     xy.wait_for("**bold**");
     xy.press("h");
     xy.wait_for(" HEX ");
+    xy.press("h");
+    xy.wait_for(" DUMP ");
     xy.press("h");
     xy.wait_for("RENDERED");
     xy.press("\x1b");

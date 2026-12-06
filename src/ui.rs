@@ -3514,8 +3514,11 @@ fn conflict_facts(c: &Conflict) -> Line<'static> {
     ])
 }
 
+/// Before a word of `menu_words` that has no key: it is only named.
+const NO_KEY: char = '~';
+
 /// XTree-style menu line: the key of each word is the first uppercase
-/// letter ("Copy" → C, "eXecute" → X).
+/// letter ("Copy" → C, "eXecute" → X). A word after [`NO_KEY`] has none.
 fn menu_words(title: &str, words: &[&str]) -> Line<'static> {
     let mut spans = vec![Span::styled(
         format!("{title:<9}"),
@@ -3523,6 +3526,11 @@ fn menu_words(title: &str, words: &[&str]) -> Line<'static> {
     )];
     spans.push(entry_end());
     for word in words {
+        if let Some(plain) = word.strip_prefix(NO_KEY) {
+            spans.push(Span::raw(format!("{plain} ")));
+            spans.push(word_end());
+            continue;
+        }
         let (at, c) = word
             .char_indices()
             .find(|(_, c)| c.is_uppercase())
@@ -4732,15 +4740,22 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         // nothing in the grid, so a table goes without them. B (Find
         // backward) works as before, but F3 in Find turns the direction.
         let table = v.mode == ViewMode::Table;
-        let mut words = if table {
-            vec!["Hex", "Dump", "Goto", "Edit"]
+        // The other views of the file, each with its key; one that no key
+        // reaches straight from here is listed in lower case, with none.
+        let views: Vec<String> = v
+            .other_views()
+            .iter()
+            .map(|o| match o.key {
+                Some(_) => o.word.to_string(),
+                None => format!("{NO_KEY}{}", o.word.to_lowercase()),
+            })
+            .collect();
+        let mut words: Vec<&str> = if table { vec![] } else { vec!["Find"] };
+        words.extend(views.iter().map(String::as_str));
+        if table {
+            words.extend(["Goto", "Edit"]);
         } else {
-            vec![
-                "Find", "Hex", "Dump", "Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage",
-            ]
-        };
-        if !table && v.can_render() {
-            words.insert(2, "Text");
+            words.extend(["Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage"]);
         }
         if tagged.is_some() {
             words.extend(["Next", "Prev", "Untag"]);
@@ -4755,8 +4770,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             vec![
                 ("← →", "fold"),
                 ("*", "open all"),
-                ("k", "copy path"),
-                ("c", "copy value"),
+                ("k c", "copy"),
                 ("Space", "next hit"),
                 ("Esc", "close"),
             ]

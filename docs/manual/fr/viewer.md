@@ -8,7 +8,7 @@ Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | faire défiler |
 | ← → | faire défiler horizontalement |
-| `H` | mode suivant : texte et hexadécimal ; dans un fichier Markdown, rendu, texte et hexadécimal |
+| `H` | hexadécimal, depuis n'importe quelle autre vue ; `H` à nouveau passe au dump, et encore une fois revient à la vue dans laquelle le fichier s'est ouvert. La ligne de menu nomme les autres vues du fichier, chacune avec sa touche (dans un arbre : `Hex Dump Text`) ; une vue qu'aucune touche n'atteint directement d'où vous êtes est en minuscules |
 | `O` | encodage suivant (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | activer ou désactiver la coloration syntaxique |
 | `W` | activer ou désactiver le retour à la ligne automatique |
@@ -17,9 +17,9 @@ Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [
 | `&` | n'affiche que les lignes qui correspondent, texte simple ou regex ([filtrer les lignes](filter.md)) ; en mode tableau, le filtre SQL |
 | Ctrl+B | une ligne de sortie par enregistrement ou ligne affichée ([Batch dans la visionneuse](execute.md)) |
 | `E` | éditer le fichier ; de retour dans Xylem, la visionneuse affiche le nouveau contenu au même endroit (fichiers binaires uniquement avec un éditeur dans [`[editors]`](execute.md)) |
-| `D` | dump : 64 octets par ligne, chacun comme un caractère d'une page de codes à un octet (`O` choisit CP437, CP850, 1252, 1251 ou KOI8-R) ; `D` à nouveau revient |
+| `D` | dump : 64 octets par ligne, chacun comme un caractère d'une page de codes à un octet (`O` choisit CP437, CP850, 1252, 1251 ou KOI8-R) ; `D` à nouveau revient. `H` atteint aussi le dump, après l'hexadécimal |
 | Ctrl+D | avec Git activé : ce qui a changé depuis le dernier commit, et retour ([Git](git.md)) |
-| `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown |
+| `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown. Depuis l'hexadécimal ou le dump, retour au tableau, à l'arbre ou au document ; dans un fichier sans aucun d'eux, au texte |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
 | Esc | fermer |
@@ -51,7 +51,7 @@ ralentissent jamais la visionneuse.
 
 ## Markdown rendu
 
-Les fichiers `.md` et `.markdown` s'ouvrent rendus, aussi dans Autoview, dans les archives et compressés (`x.md.gz`), et le cadre indique `RENDERED`. `T` montre la source au même endroit, et revient ; `H` passe par le rendu, le texte et l'hexadécimal.
+Les fichiers `.md` et `.markdown` s'ouvrent rendus, aussi dans Autoview, dans les archives et compressés (`x.md.gz`), et le cadre indique `RENDERED`. `T` montre la source au même endroit, et revient ; `H` passe par le rendu, l'hexadécimal et le dump.
 
 Vous voyez les titres, le gras, l'italique, le barré, le code, les blocs de code avec coloration syntaxique (`C` la coupe), les listes imbriquées et numérotées, les listes de tâches (`[x]`), les citations, les lignes horizontales et les tableaux. Rien n'est jamais téléchargé, et aucun lien n'ouvre quoi que ce soit :
 
@@ -81,7 +81,7 @@ Un `.json` (aussi `.geojson`, `.har`, `.webmanifest`, et `.jsonc` et `.json5`, a
 | `k` | copie le chemin du nœud : `.servers[2].name` en JSON, `servers.2.name` en YAML et TOML. Une clé avec une fin de ligne, un caractère de contrôle ou de direction du texte est mise entre guillemets, ces caractères échappés (`\n`, `\u202e`), pour que coller le chemin dans un shell n'en exécute jamais une ligne |
 | `c` | copie la valeur du nœud. Un texte, un nombre ou une autre valeur simple est copié tel quel, le texte sans ses guillemets. Un objet ou une liste est copié en JSON, quel que soit le format du fichier : en YAML et TOML, une valeur que JSON ne sait pas écrire (une date, `1_000`, un alias) devient un texte, et les ancres et les tags sont laissés de côté. Un texte avec une fin de ligne, un caractère de contrôle ou de direction du texte est copié entre guillemets, ces caractères échappés. Un texte long est copié en entier : l'arbre garde ses 4 096 premiers caractères, et le fichier est relu pour le reste. Dans un objet ou une liste copiés en JSON, un texte reste coupé à 4 096 caractères, et la note le dit. Une valeur ou un nœud de plus de 1 Mio n'est pas copié |
 
-Le pied de page montre le chemin du nœud sous le curseur. Une recherche (`F`, `B`, `/`) regarde les clés et les valeurs, y compris dans les nœuds repliés, et ouvre le chemin jusqu'à ce qu'elle trouve. Elle trouve aussi une clé avec sa valeur telles que la ligne les montre : `voted: false`, `label: "1"`. `T` montre le texte à la ligne du nœud, et revient ; `H` passe par l'arbre, le texte et l'hexadécimal. `&`, `g`, `#` et Ctrl+B agissent sur les lignes du texte.
+Le pied de page montre le chemin du nœud sous le curseur. Une recherche (`F`, `B`, `/`) regarde les clés et les valeurs, y compris dans les nœuds repliés, et ouvre le chemin jusqu'à ce qu'elle trouve. Elle trouve aussi une clé avec sa valeur telles que la ligne les montre : `voted: false`, `label: "1"`. `T` montre le texte à la ligne du nœud, et revient ; `H` passe par l'arbre, l'hexadécimal et le dump. `&`, `g`, `#` et Ctrl+B agissent sur les lignes du texte.
 
 - Un nœud replié dit ce qu'il contient : `{12 keys}`, `[340 items]`.
 - Un nombre est montré tel que le fichier l'écrit : `12345678901234567890` reste ainsi, et `1_000` en TOML aussi.

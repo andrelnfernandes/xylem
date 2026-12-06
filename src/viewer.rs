@@ -312,6 +312,22 @@ const FILTERING_TEXT: &str = "Filtering...";
 /// How much of a file that opens as a table is read for its text at first.
 const TABLE_PEEK: u64 = 64 << 10;
 
+/// A view of the file that is not the one on screen, as the menus offer it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OtherView {
+    /// Its word in the menu line, the key in upper case (`formaTted`).
+    pub word: &'static str,
+    pub name: &'static str,
+    /// The key that goes straight to it, when there is one.
+    pub key: Option<char>,
+}
+
+impl OtherView {
+    fn new(word: &'static str, name: &'static str, key: Option<char>) -> Self {
+        OtherView { word, name, key }
+    }
+}
+
 /// Copies text that is already safe for a terminal, and says how it went.
 fn copied(text: &str, what: &str) -> String {
     match crate::clipboard::set_clipboard(text) {
@@ -3580,6 +3596,7 @@ impl Viewer {
     }
 
     /// The file has a rendered mode.
+    #[cfg(test)]
     pub fn can_render(&self) -> bool {
         self.md.is_some() || self.tree.is_some()
     }
@@ -4501,7 +4518,14 @@ impl Viewer {
                         _ => self.mode = ViewMode::Tree,
                     }
                 } else if self.md.is_some() && self.no_source() {
-                    self.note = Some("This document has no text source: H shows its bytes".into());
+                    if self.mode == ViewMode::Rendered {
+                        self.note =
+                            Some("This document has no text source: H shows its bytes".into());
+                    } else {
+                        self.mode = ViewMode::Rendered;
+                        self.top = 0;
+                        self.left = 0;
+                    }
                 } else if self.md.is_some() {
                     match self.mode {
                         ViewMode::Rendered => self.rendered_to_text(),
@@ -4512,6 +4536,12 @@ impl Viewer {
                             self.left = 0;
                         }
                     }
+                } else if matches!(self.mode, ViewMode::Hex | ViewMode::Dump) {
+                    // A file with no formatted view: from its bytes to its text.
+                    self.mode = ViewMode::Text;
+                    self.top = 0;
+                    self.sub_top = 0;
+                    self.left = 0;
                 }
                 Action::None
             }
@@ -4794,46 +4824,78 @@ impl Viewer {
         self.left = 0;
     }
 
+    /// H: straight to hex from any other view; from hex on to the dump, and
+    /// from the dump back to the view the file opened in.
     fn toggle_mode(&mut self) {
         let from = self.mode;
-        match self.mode {
-            ViewMode::Rendered => return self.rendered_to_text(),
-            ViewMode::Tree => return self.tree_to_text(),
-            ViewMode::Text | ViewMode::Hex | ViewMode::Dump | ViewMode::Table => {}
-        }
         self.mode = match self.mode {
-            ViewMode::Hex if self.tree.is_some() => ViewMode::Tree,
-            ViewMode::Hex if self.md.is_some() => ViewMode::Rendered,
-            ViewMode::Text | ViewMode::Dump => ViewMode::Hex,
-            ViewMode::Hex => {
-                if self.table.is_some() {
-                    ViewMode::Table
-                } else {
-                    ViewMode::Text
-                }
-            }
-            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => ViewMode::Text,
+            ViewMode::Hex => ViewMode::Dump,
+            ViewMode::Dump => self.home_mode(),
+            _ => ViewMode::Hex,
         };
         self.keep_offset(from);
         self.sub_top = 0;
         self.left = 0;
     }
 
-    /// Switches between Dump mode and the file's primary view.
+    /// The views of this file other than the one on screen, in the order of
+    /// the menu: the formatted one (table, tree or document), hex, dump and
+    /// text.
+    pub fn other_views(&self) -> Vec<OtherView> {
+        let formatted = if self.table.is_some() {
+            Some((ViewMode::Table, "Table", "Table"))
+        } else if self.tree.is_some() {
+            Some((ViewMode::Tree, "Tree", "Tree"))
+        } else if self.md.is_some() {
+            Some((ViewMode::Rendered, "formaTted", "Formatted"))
+        } else {
+            None
+        };
+        let bytes = matches!(self.mode, ViewMode::Hex | ViewMode::Dump);
+        let mut views = Vec::new();
+        if let Some((mode, word, name)) = formatted
+            && mode != self.mode
+        {
+            // T goes to it from the text and from the bytes.
+            views.push(OtherView::new(word, name, Some('t')));
+        }
+        if self.mode != ViewMode::Hex {
+            // From the dump, H goes on to the view the file opened in.
+            let direct = self.mode != ViewMode::Dump || self.home_mode() == ViewMode::Hex;
+            views.push(OtherView::new("Hex", "Hex", direct.then_some('h')));
+        }
+        if self.mode != ViewMode::Dump {
+            views.push(OtherView::new("Dump", "Dump", Some('d')));
+        }
+        if self.mode != ViewMode::Text && !(self.md.is_some() && self.no_source()) {
+            // From the bytes of a file with a formatted view, T goes to that
+            // view first: the text is one more T away.
+            let direct = !(bytes && formatted.is_some());
+            views.push(OtherView::new("Text", "Text", direct.then_some('t')));
+        }
+        views
+    }
+
+    /// The mode a file opens in, where the dump goes back to: its table, tree
+    /// or rendered page, its text, or its bytes when it has no text.
+    fn home_mode(&self) -> ViewMode {
+        if self.table.is_some() {
+            ViewMode::Table
+        } else if self.tree.is_some() {
+            ViewMode::Tree
+        } else if self.md.is_some() {
+            ViewMode::Rendered
+        } else if self.no_source() || looks_binary(&self.data) {
+            ViewMode::Hex
+        } else {
+            ViewMode::Text
+        }
+    }
+
     fn toggle_dump(&mut self) {
         let from = self.mode;
         self.mode = if self.mode == ViewMode::Dump {
-            if self.table.is_some() {
-                ViewMode::Table
-            } else if self.tree.is_some() {
-                ViewMode::Tree
-            } else if self.md.is_some() {
-                ViewMode::Rendered
-            } else if self.no_source() || looks_binary(&self.data) {
-                ViewMode::Hex
-            } else {
-                ViewMode::Text
-            }
+            self.home_mode()
         } else {
             ViewMode::Dump
         };
@@ -6003,6 +6065,115 @@ mod tests {
         press(&mut v, KeyCode::Char('i'));
         let view = v.structure_view.as_ref().unwrap();
         assert_eq!(view.structure.columns, [["name", "TEXT"]]);
+    }
+
+    #[test]
+    fn h_goes_through_text_hex_and_dump() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.txt");
+        std::fs::write(&path, "one\ntwo\n").unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        let mut modes = vec![v.mode];
+        for _ in 0..4 {
+            press(&mut v, KeyCode::Char('h'));
+            modes.push(v.mode);
+        }
+        use ViewMode::{Dump, Hex, Text};
+        assert_eq!(modes, [Text, Hex, Dump, Text, Hex]);
+        // D is still the short way to the dump, and out of it.
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, Dump);
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, Text);
+        // From the bytes, T goes to the text of a file with no other view.
+        press(&mut v, KeyCode::Char('h'));
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, Text);
+        // A file with no text goes between its two views of the bytes.
+        let path = tmp.path().join("a.bin");
+        std::fs::write(&path, [0u8, 159, 146, 150, 0, 1, 2, 255].repeat(64)).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        assert_eq!(v.mode, Hex);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, Dump);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, Hex);
+    }
+
+    #[test]
+    fn the_menu_offers_the_other_views_of_the_file() {
+        // Each view as the menu line writes it: in lower case when no key
+        // goes straight to it from here.
+        fn offered(v: &Viewer) -> String {
+            let words: Vec<String> = v
+                .other_views()
+                .iter()
+                .map(|o| match o.key {
+                    Some(_) => o.word.to_string(),
+                    None => o.word.to_lowercase(),
+                })
+                .collect();
+            words.join(" ")
+        }
+        let tmp = crate::testing::tempdir();
+        let open = |name: &str, data: &[u8]| {
+            let path = tmp.path().join(name);
+            std::fs::write(&path, data).unwrap();
+            let mut v = Viewer::open(path, LOAD).unwrap();
+            v.page = 10;
+            v
+        };
+        // A tree: T is tree and text, H the hex, then the dump, then the tree.
+        let mut v = open("a.json", br#"{"a": 1}"#);
+        assert_eq!(
+            (v.mode, offered(&v).as_str()),
+            (ViewMode::Tree, "Hex Dump Text")
+        );
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(
+            (v.mode, offered(&v).as_str()),
+            (ViewMode::Text, "Tree Hex Dump")
+        );
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(
+            (v.mode, offered(&v).as_str()),
+            (ViewMode::Hex, "Tree Dump text")
+        );
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(
+            (v.mode, offered(&v).as_str()),
+            (ViewMode::Dump, "Tree hex text")
+        );
+        // Every word with a key goes where it says.
+        for (mode, key) in [
+            (ViewMode::Tree, 't'),
+            (ViewMode::Hex, 'h'),
+            (ViewMode::Dump, 'd'),
+            (ViewMode::Tree, 't'),
+            (ViewMode::Text, 't'),
+            (ViewMode::Dump, 'd'),
+        ] {
+            press(&mut v, KeyCode::Char(key));
+            assert_eq!(v.mode, mode, "after {key}");
+        }
+        // A text with no other view, and a file with no text to read.
+        let mut v = open("a.txt", b"one\ntwo\n");
+        assert_eq!(offered(&v), "Hex Dump");
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(offered(&v), "Dump Text");
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(offered(&v), "hex Text");
+        let mut v = open("a.md", b"# Title\n\ntext\n");
+        assert_eq!(
+            (v.mode, offered(&v).as_str()),
+            (ViewMode::Rendered, "Hex Dump Text")
+        );
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(offered(&v), "formaTted hex text");
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Rendered);
     }
 
     #[test]
@@ -7409,10 +7580,11 @@ mod tests {
         let mut v = md(DOC);
         v.page = 3;
         shown(&mut v, 3);
-        press(&mut v, KeyCode::Char('h'));
-        assert_eq!(v.mode, ViewMode::Text);
+        // H: straight to hex, on to the dump, and back to the document.
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Dump);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
 
@@ -8294,7 +8466,7 @@ mod tests {
         drop(v);
         let mut v = view_big(&path);
         press(&mut v, KeyCode::Char('h'));
-        assert_eq!(v.mode, ViewMode::Text);
+        assert_eq!(v.mode, ViewMode::Hex);
         assert_eq!(v.data_len(), size);
     }
 
@@ -8540,9 +8712,11 @@ new mode 100755
             .collect();
         assert!(lines.iter().any(|l| l == "Small guide"), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains("§2 One()")), "{lines:?}");
-        // No text source: H goes to the bytes and back.
+        // No text source: H goes to the bytes, hex then dump, and back.
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Dump);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // In Autoview too, being small.
@@ -8932,6 +9106,8 @@ new mode 100755
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
         press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Dump);
+        press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // In Autoview too, being small.
         let v = Viewer::open(path, LoadOptions::autoview()).unwrap();
@@ -8996,11 +9172,11 @@ new mode 100755
         assert_eq!(v.mode, ViewMode::Text);
         press(&mut v, KeyCode::Char('t'));
         assert_eq!(v.mode, ViewMode::Tree);
-        // H: tree, text, hex, tree.
-        press(&mut v, KeyCode::Char('h'));
-        assert_eq!(v.mode, ViewMode::Text);
+        // H: tree, hex, dump, tree.
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Dump);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Tree);
         // Esc still closes.
@@ -9038,6 +9214,8 @@ new mode 100755
         );
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Dump);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // A few bytes that only start like one stay in hex.

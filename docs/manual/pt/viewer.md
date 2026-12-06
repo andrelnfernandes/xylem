@@ -8,7 +8,7 @@ Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.m
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | rola verticalmente |
 | ← → | rola horizontalmente |
-| `H` | próximo modo: texto e hexadecimal; num arquivo Markdown, renderizado, texto e hexadecimal |
+| `H` | hexadecimal, a partir de qualquer outra visão; `H` de novo segue para o dump, e mais uma vez volta à visão em que o arquivo abriu. A linha de menu lista as outras visões do arquivo, cada uma com a sua tecla (numa árvore: `Hex Dump Text`); uma visão a que nenhuma tecla leva direto de onde você está aparece em minúsculas |
 | `O` | próxima codificação (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | ativa ou desativa as cores de sintaxe |
 | `W` | ativa ou desativa a quebra de linha automática |
@@ -17,9 +17,9 @@ Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.m
 | `&` | mostra só as linhas que combinam, texto simples ou regex ([filtrar linhas](filter.md)); no modo tabela, o filtro SQL |
 | Ctrl+B | uma linha de saída por registro ou linha mostrada ([Batch no visualizador](execute.md)) |
 | `E` | edita o arquivo; de volta ao Xylem, o visualizador mostra o novo conteúdo na mesma posição (arquivos binários somente com um editor em [`[editors]`](execute.md)) |
-| `D` | dump: 64 bytes por linha, cada um como um caractere de um codepage de um byte (`O` escolhe CP437, CP850, 1252, 1251 ou KOI8-R); `D` de novo volta |
+| `D` | dump: 64 bytes por linha, cada um como um caractere de um codepage de um byte (`O` escolhe CP437, CP850, 1252, 1251 ou KOI8-R); `D` de novo volta. O `H` também chega ao dump, depois do hexadecimal |
 | Ctrl+D | com Git ativo: mostra o que mudou desde o último commit, e volta ([Git](git.md)) |
-| `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown |
+| `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown. Do hexadecimal ou do dump, volta à tabela, à árvore ou ao documento; num arquivo sem nenhum desses, vai ao texto |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
 | Esc | fecha |
@@ -49,7 +49,7 @@ arquivos enormes nunca deixem o visualizador lento.
 
 ## Markdown renderizado
 
-Arquivos `.md` e `.markdown` abrem renderizados, também no Autoview, dentro de arquivos compactados e comprimidos (`x.md.gz`), e a moldura diz `RENDERED`. `T` mostra a fonte no mesmo lugar, e volta; `H` passa por renderizado, texto e hexadecimal.
+Arquivos `.md` e `.markdown` abrem renderizados, também no Autoview, dentro de arquivos compactados e comprimidos (`x.md.gz`), e a moldura diz `RENDERED`. `T` mostra a fonte no mesmo lugar, e volta; `H` passa por renderizado, hexadecimal e dump.
 
 Você vê títulos, negrito, itálico, riscado, código, blocos de código com cores de sintaxe (`C` as desliga), listas aninhadas e numeradas, listas de tarefas (`[x]`), citações, linhas horizontais e tabelas. Nada é baixado, e nenhum link abre coisa alguma:
 
@@ -79,7 +79,7 @@ Um `.json` (também `.geojson`, `.har`, `.webmanifest`, e `.jsonc` e `.json5`, c
 | `k` | copia o caminho do nó: `.servers[2].name` em JSON, `servers.2.name` em YAML e TOML. Uma chave com fim de linha, caractere de controle ou de direção do texto vai entre aspas, com esses caracteres escapados (`\n`, `\u202e`), para que colar o caminho num shell nunca execute uma linha dele |
 | `c` | copia o valor do nó. Um texto, um número ou outro valor simples é copiado como está, o texto sem as aspas. Um objeto ou uma lista é copiado como JSON, qualquer que seja o formato do arquivo: em YAML e TOML, um valor que o JSON não sabe escrever (uma data, `1_000`, um alias) vira texto, e âncoras e tags ficam de fora. Um texto com fim de linha, caractere de controle ou de direção do texto é copiado entre aspas, com esses caracteres escapados. Um texto longo é copiado inteiro: a árvore guarda os primeiros 4.096 caracteres, e o arquivo é lido de novo para o resto. Dentro de um objeto ou de uma lista copiados como JSON, um texto continua cortado em 4.096 caracteres, e a nota avisa. Um valor ou um nó com mais de 1 MiB não é copiado |
 
-O rodapé mostra o caminho do nó sob o cursor. A busca (`F`, `B`, `/`) olha chaves e valores, também dentro de nós fechados, e abre o caminho até o que achou. Ela também acha uma chave com o seu valor como a linha os mostra: `voted: false`, `label: "1"`. `T` mostra o texto na linha do nó, e volta; `H` passa por árvore, texto e hexadecimal. `&`, `g`, `#` e Ctrl+B agem sobre as linhas do texto.
+O rodapé mostra o caminho do nó sob o cursor. A busca (`F`, `B`, `/`) olha chaves e valores, também dentro de nós fechados, e abre o caminho até o que achou. Ela também acha uma chave com o seu valor como a linha os mostra: `voted: false`, `label: "1"`. `T` mostra o texto na linha do nó, e volta; `H` passa por árvore, hexadecimal e dump. `&`, `g`, `#` e Ctrl+B agem sobre as linhas do texto.
 
 - Um nó fechado diz o que tem: `{12 keys}`, `[340 items]`.
 - Um número aparece como o arquivo o escreve: `12345678901234567890` continua assim, e `1_000` no TOML também.

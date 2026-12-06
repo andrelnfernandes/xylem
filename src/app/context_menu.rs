@@ -287,6 +287,15 @@ impl App {
             key: shown.to_string(),
             action: MenuAction::Key(KeyEvent::new(code, KeyModifiers::NONE)),
         };
+        // The other views of the file that a key reaches from here.
+        let views = |lines: &mut Vec<MenuLine>| {
+            for o in v.other_views() {
+                if let Some(c) = o.key {
+                    let shown = c.to_ascii_uppercase().to_string();
+                    lines.push(key(o.name, &shown, KeyCode::Char(c)));
+                }
+            }
+        };
         let mut lines = vec![
             key("Search", "/", KeyCode::Char('/')),
             key("Next match", "N", KeyCode::Char('n')),
@@ -301,19 +310,17 @@ impl App {
                 lines.push(MenuLine::Separator);
                 lines.push(key("Wrap", "W", KeyCode::Char('w')));
                 lines.push(key("Line numbers", "#", KeyCode::Char('#')));
-                lines.push(key("Hex", "H", KeyCode::Char('h')));
-                lines.push(key("Dump", "D", KeyCode::Char('d')));
+                views(&mut lines);
                 lines.push(key("Charset", "O", KeyCode::Char('o')));
                 lines.push(key("Colors", "C", KeyCode::Char('c')));
             }
             viewer::ViewMode::Hex => {
                 lines.push(MenuLine::Separator);
-                lines.push(key("Text", "H", KeyCode::Char('h')));
-                lines.push(key("Dump", "D", KeyCode::Char('d')));
+                views(&mut lines);
             }
             viewer::ViewMode::Dump => {
                 lines.push(MenuLine::Separator);
-                lines.push(key("Hex", "H", KeyCode::Char('h')));
+                views(&mut lines);
                 lines.push(key("Charset", "O", KeyCode::Char('o')));
             }
             viewer::ViewMode::Rendered => {
