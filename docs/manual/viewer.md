@@ -8,7 +8,7 @@ Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | scroll |
 | ← → | scroll sideways |
-| `H` | next mode: text and hex; in a Markdown file, rendered, text and hex |
+| `H` | hex, from any other view; `H` again goes on to the dump, and once more back to the view the file opened in. The menu line names the other views of the file, each with its key (in a tree: `Hex Dump Text`); a view that no key reaches straight from where you are is in lower case |
 | `O` | next encoding (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | syntax colors on or off |
 | `W` | soft wrap on or off |
@@ -17,9 +17,9 @@ Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.
 | `&` | show only the lines that match, plain text or regex ([filtering lines](filter.md)); in table mode, the SQL filter |
 | Ctrl+B | a line of output per record or line shown ([Batch in the viewer](execute.md)) |
 | `E` | edit the file; back in Xylem, the viewer shows the new contents at the same place (binary files only with an editor in [`[editors]`](execute.md)) |
-| `D` | dump: 64 bytes a row, each one a character of a one-byte codepage (`O` picks CP437, CP850, 1252, 1251 or KOI8-R); `D` again goes back |
+| `D` | dump: 64 bytes a row, each one a character of a one-byte codepage (`O` picks CP437, CP850, 1252, 1251 or KOI8-R); `D` again goes back. `H` reaches the dump too, after hex |
 | Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
-| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file |
+| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree or the document; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
 | Esc | close |
@@ -48,7 +48,7 @@ never slow the viewer down.
 
 ## Rendered Markdown
 
-`.md` and `.markdown` files open rendered, also in Autoview, inside archives and compressed (`x.md.gz`), and the frame says `RENDERED`. `T` shows the source at the same place, and comes back; `H` goes through rendered, text and hex.
+`.md` and `.markdown` files open rendered, also in Autoview, inside archives and compressed (`x.md.gz`), and the frame says `RENDERED`. `T` shows the source at the same place, and comes back; `H` goes through rendered, hex and dump.
 
 You see headings, bold, italic, strikethrough, code, code blocks with syntax colors (`C` turns them off), nested and numbered lists, task lists (`[x]`), quotes, rules and tables. Nothing is ever fetched, and no link opens anything:
 
@@ -76,8 +76,9 @@ A `.json` (also `.geojson`, `.har`, `.webmanifest`, and `.jsonc` and `.json5` wi
 | `Enter` | open or close the node |
 | `*` | open everything under the node |
 | `k` | copy the path of the node: `.servers[2].name` in JSON, `servers.2.name` in YAML and TOML. A key with a line end, a control or a text direction character is put between quotes with those escaped (`\n`, `\u202e`), so pasting the path in a shell never runs a line of it |
+| `c` | copy the value of the node. A text, a number or another single value is copied as it is, a text without its quotes. An object or a list is copied as JSON, whatever the format of the file: in YAML and TOML, a value JSON has no word for (a date, `1_000`, an alias) becomes a text, and anchors and tags are left out. A text with a line end, a control or a text direction character is copied between quotes with those escaped. A long text is copied whole: the tree keeps its first 4,096 characters, and the file is read again for the rest. Inside an object or a list copied as JSON, a text stays cut at 4,096 characters, and the note says so. A value or a node of more than 1 MiB is not copied |
 
-The footer shows the path of the node under the cursor. A search (`F`, `B`, `/`) looks at keys and values, also inside closed nodes, and opens the way to what it finds. `T` shows the text at the node's line, and comes back; `H` goes through tree, text and hex. `&`, `g`, `#` and Ctrl+B work on the lines of the text.
+The footer shows the path of the node under the cursor. A search (`F`, `B`, `/`) looks at keys and values, also inside closed nodes, and opens the way to what it finds. It also finds a key with its value as the row shows them: `voted: false`, `label: "1"`. `T` shows the text at the node's line, and comes back; `H` goes through tree, hex and dump. `&`, `g`, `#` and Ctrl+B work on the lines of the text.
 
 - A closed node shows what it holds: `{12 keys}`, `[340 items]`.
 - A number is shown as the file writes it: `12345678901234567890` stays so, and `1_000` in TOML too.

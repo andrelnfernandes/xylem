@@ -211,6 +211,28 @@ if wanted demo-bigfile; then
   root=
   rm -r /home/user/sales
 fi
+# A JSON file as a tree that folds: icon-families.json of Font Awesome Free
+# (5 MB, CC BY 4.0), which is not in this repository. SHOT_ICONS is its path
+# (metadata/icon-families.json in the npm package @fortawesome/fontawesome-free).
+# Without it the scene is left out.
+icons=$(inside "$SHOT_ICONS")
+if wanted demo-json && [ -f "$icons" ]; then
+  mkdir /home/user/icons
+  cp "$icons" /home/user/icons/icon-families.json
+  root=/home/user/icons
+  R="\033[C"; L="\033[D"
+  run demo-json dark hold:1 "\r" hold:.6 v sleep:2 "expect:TREE: JSON" hold:2 \
+    "/" hold:.5 "type:label: \"Rocket\"" hold:.6 "\r" sleep:1 "expect:label: \"Rocket\"" hold:2 \
+    c "expect:Copied the value of the node" hold:2 k "expect:Copied the path of the node" hold:2 \
+    "$U" hold:.3 "$U" hold:.6 "$R" hold:1 "$R" hold:.5 "$R" hold:2.5 "$L" hold:.5 "$L" hold:.8 \
+    c "expect:Copied the node as JSON" hold:2.5 "$L" hold:.8 \
+    "$D" hold:.3 "$D" hold:.3 "$D" hold:.3 "$D" hold:.6 "*" hold:3.5 \
+    "$L" hold:.8 "$L" hold:.6 "$L" hold:3
+  root=
+  rm -r /home/user/icons
+elif wanted demo-json; then
+  echo "run.sh: demo-json left out: SHOT_ICONS is not the path of icon-families.json" >&2
+fi
 # The scenes of the video, in the order of its script (video.py): made
 # only with SHOT_VIDEO=1, each with the keys it presses shown under the screen.
 # The main screen: the tree, opened, and the cursor going down it.

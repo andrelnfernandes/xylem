@@ -47,7 +47,9 @@ pub const MAX_DEPTH: usize = 512;
 /// Most nodes of a tree: past them it is cut, and says so.
 pub const MAX_NODES: usize = 2_000_000;
 /// Characters of a string kept for the screen: the rest is `…`.
-const MAX_VALUE: usize = 4096;
+pub const MAX_VALUE: usize = 4096;
+/// The most text one node gives the clipboard: a bigger one is not copied.
+pub const MAX_COPY: usize = 1 << 20;
 /// A tree opens all open up to this many nodes; past it, two levels.
 const OPEN_ALL: usize = 2000;
 const NONE: u32 = u32::MAX;
@@ -107,6 +109,9 @@ struct Builder {
     start: Instant,
     time: Duration,
     cut: bool,
+    /// The node whose text is wanted whole (see [`whole_text`]), and that text.
+    want: u32,
+    whole: Option<String>,
 }
 
 impl Builder {
@@ -118,12 +123,29 @@ impl Builder {
             start: Instant::now(),
             time,
             cut: false,
+            want: NONE,
+            whole: None,
         }
+    }
+
+    /// The next node to be added is the one whose text is wanted whole.
+    fn wanted(&self) -> bool {
+        self.nodes.len() as u32 == self.want
+    }
+
+    /// The text of the next node to be added, as the tree keeps it; and all
+    /// of it aside, when that node is the one wanted whole.
+    fn text(&mut self, s: &str) -> Box<str> {
+        if self.wanted() {
+            self.whole = Some(s.to_string());
+        }
+        kept(s)
     }
 
     /// Room for one more node, and time: else the tree is cut here.
     fn room(&mut self) -> bool {
         if self.nodes.len() >= MAX_NODES
+            || self.whole.is_some()
             || (self.nodes.len().is_multiple_of(4096) && self.start.elapsed() >= self.time)
         {
             self.cut = true;
@@ -289,7 +311,8 @@ impl Json<'_> {
         }
     }
 
-    fn string(&mut self) -> Result<String, String> {
+    /// A string, of which at most about `cap` bytes are kept.
+    fn string(&mut self, cap: usize) -> Result<String, String> {
         // At the opening quote.
         self.i += 1;
         let mut out = String::new();
@@ -302,7 +325,7 @@ impl Json<'_> {
             {
                 self.i += 1;
             }
-            if out.len() < MAX_VALUE * 4 {
+            if out.len() < cap {
                 out.push_str(&self.text[start..self.i]);
             }
             match self.s.get(self.i) {
@@ -359,7 +382,7 @@ impl Json<'_> {
                         }
                         _ => return Err(self.err("bad escape")),
                     };
-                    if out.len() < MAX_VALUE * 4 {
+                    if out.len() < cap {
                         out.push(ch);
                     }
                 }
@@ -402,6 +425,16 @@ enum Want {
 }
 
 pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, String> {
+    let mut b = Builder::new(time);
+    json(text, comments, &mut b)?;
+    Ok(b.finish(if comments {
+        Format::JsonC
+    } else {
+        Format::Json
+    }))
+}
+
+fn json(text: &str, comments: bool, b: &mut Builder) -> Result<(), String> {
     let mut j = Json {
         s: text.as_bytes(),
         text,
@@ -409,7 +442,6 @@ pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, St
         line: 0,
         comments,
     };
-    let mut b = Builder::new(time);
     // For each open container: true for an object.
     let mut kinds: Vec<bool> = Vec::new();
     let mut want = Want::Value;
@@ -432,7 +464,7 @@ pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, St
         match want {
             Want::Key { first } => match c {
                 b'"' => {
-                    key = Some(kept(&j.string()?));
+                    key = Some(kept(&j.string(MAX_VALUE * 4)?));
                     j.skip()?;
                     if j.s.get(j.i) != Some(&b':') {
                         return Err(j.err("a `:` was expected"));
@@ -499,8 +531,14 @@ pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, St
                         continue;
                     }
                     b'"' => {
-                        let s = j.string()?;
-                        b.add(k, Value::Str(kept(&s)), line, None)?;
+                        let cap = if b.wanted() {
+                            MAX_COPY + 1
+                        } else {
+                            MAX_VALUE * 4
+                        };
+                        let s = j.string(cap)?;
+                        let s = b.text(&s);
+                        b.add(k, Value::Str(s), line, None)?;
                     }
                     b']' if comments => {
                         // After a trailing comma.
@@ -512,7 +550,7 @@ pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, St
                             "true" => Value::Bool(true),
                             "false" => Value::Bool(false),
                             "null" => Value::Null,
-                            w if is_number(w) => Value::Raw(kept(w)),
+                            w if is_number(w) => Value::Raw(b.text(w)),
                             _ => return Err(j.err("a value was expected")),
                         };
                         b.add(k, v, line, None)?;
@@ -523,11 +561,7 @@ pub fn parse_json(text: &str, comments: bool, time: Duration) -> Result<Tree, St
             }
         }
     }
-    Ok(b.finish(if comments {
-        Format::JsonC
-    } else {
-        Format::Json
-    }))
+    Ok(())
 }
 
 fn is_number(w: &str) -> bool {
@@ -612,6 +646,12 @@ fn bracket_depth(text: &str) -> usize {
 }
 
 pub fn parse_toml(text: &str, time: Duration) -> Result<Tree, String> {
+    let mut b = Builder::new(time);
+    toml(text, &mut b)?;
+    Ok(b.finish(Format::Toml))
+}
+
+fn toml(text: &str, b: &mut Builder) -> Result<(), String> {
     if bracket_depth(text) > MAX_DEPTH {
         return Err(format!("Nested deeper than {MAX_DEPTH} levels"));
     }
@@ -625,7 +665,8 @@ pub fn parse_toml(text: &str, time: Duration) -> Result<Tree, String> {
     let line_of = |span: Option<std::ops::Range<usize>>| {
         span.map(|s| text[..s.start.min(text.len())].matches('\n').count())
     };
-    let mut b = Builder::new(time);
+    // The time is for walking the document, as before it was parsed apart.
+    b.start = Instant::now();
     // The items to walk: (key, item, line of the parent), with a marker to
     // close a container once its children are done.
     enum Step<'t> {
@@ -677,29 +718,23 @@ pub fn parse_toml(text: &str, time: Duration) -> Result<Tree, String> {
                 let line = line_of(v.span()).unwrap_or(up);
                 match v {
                     toml_edit::Value::String(s) => {
-                        b.add(key, Value::Str(kept(s.value())), line, None)?;
+                        let s = b.text(s.value());
+                        b.add(key, Value::Str(s), line, None)?;
                     }
                     toml_edit::Value::Integer(n) => {
-                        b.add(
-                            key,
-                            Value::Raw(kept(&as_written(text, v.span(), n.value()))),
-                            line,
-                            None,
-                        )?;
+                        let n = b.text(&as_written(text, v.span(), n.value()));
+                        b.add(key, Value::Raw(n), line, None)?;
                     }
                     toml_edit::Value::Float(n) => {
-                        b.add(
-                            key,
-                            Value::Raw(kept(&as_written(text, v.span(), n.value()))),
-                            line,
-                            None,
-                        )?;
+                        let n = b.text(&as_written(text, v.span(), n.value()));
+                        b.add(key, Value::Raw(n), line, None)?;
                     }
                     toml_edit::Value::Boolean(x) => {
                         b.add(key, Value::Bool(*x.value()), line, None)?;
                     }
                     toml_edit::Value::Datetime(d) => {
-                        b.add(key, Value::Raw(kept(&d.value().to_string())), line, None)?;
+                        let d = b.text(&d.value().to_string());
+                        b.add(key, Value::Raw(d), line, None)?;
                     }
                     toml_edit::Value::Array(a) => {
                         b.open(key, Value::Array(0), line, None)?;
@@ -721,7 +756,7 @@ pub fn parse_toml(text: &str, time: Duration) -> Result<Tree, String> {
             }
         }
     }
-    Ok(b.finish(Format::Toml))
+    Ok(())
 }
 
 /// A TOML value as the file writes it (`1_000`, `0xff`), not as the parser
@@ -756,9 +791,26 @@ fn yaml_key(open: &mut [YamlOpen], document: &mut Option<Box<str>>) -> Option<Bo
 /// The documents go under one root, which is not shown when there is only
 /// one.
 pub fn parse_yaml(text: &str, time: Duration) -> Result<Tree, String> {
+    let mut b = Builder::new(time);
+    yaml(text, &mut b)?;
+    let mut t = b.finish(Format::Yaml);
+    // One document: its root is the tree's.
+    if t.nodes
+        .first()
+        .is_some_and(|r| matches!(r.value, Value::Array(1)))
+    {
+        t.skip_root = true;
+        let only = t.nodes[0].first;
+        t.nodes[only as usize].key = None;
+        t.open[0] = true;
+        t.lay_out();
+    }
+    Ok(t)
+}
+
+fn yaml(text: &str, b: &mut Builder) -> Result<(), String> {
     use saphyr_parser::{Event, Parser, ScalarStyle};
     let mut p = Parser::new_from_str(text);
-    let mut b = Builder::new(time);
     b.open(None, Value::Array(0), 0, None)?;
     let mut open: Vec<YamlOpen> = Vec::new();
     let mut docs = 0usize;
@@ -824,13 +876,13 @@ pub fn parse_yaml(text: &str, time: Duration) -> Result<Tree, String> {
                 }
                 let key = yaml_key(&mut open, &mut document);
                 let v = if style != ScalarStyle::Plain {
-                    Value::Str(kept(&value))
+                    Value::Str(b.text(&value))
                 } else {
                     match &*value {
                         "true" | "True" | "TRUE" => Value::Bool(true),
                         "false" | "False" | "FALSE" => Value::Bool(false),
                         "null" | "Null" | "NULL" | "~" | "" => Value::Null,
-                        _ => Value::Raw(kept(&value)),
+                        _ => Value::Raw(b.text(&value)),
                     }
                 };
                 b.add(key, v, line, mark(anchor, &tag))?;
@@ -859,19 +911,7 @@ pub fn parse_yaml(text: &str, time: Duration) -> Result<Tree, String> {
             _ => {}
         }
     }
-    let mut t = b.finish(Format::Yaml);
-    // One document: its root is the tree's.
-    if t.nodes
-        .first()
-        .is_some_and(|r| matches!(r.value, Value::Array(1)))
-    {
-        t.skip_root = true;
-        let only = t.nodes[0].first;
-        t.nodes[only as usize].key = None;
-        t.open[0] = true;
-        t.lay_out();
-    }
-    Ok(t)
+    Ok(())
 }
 
 // ---------------------------------------------------------------- the view
@@ -1089,6 +1129,94 @@ impl Tree {
         }
     }
 
+    /// The value of a node, for the clipboard. A text, a number or another
+    /// single value goes as it is, without quotes; an object or a list goes
+    /// as JSON, whatever the format of the file. `None` when it would be more
+    /// than [`MAX_COPY`]: a JSON cut short is of no use.
+    ///
+    /// Nothing copied runs when pasted into a shell: a text with a line end,
+    /// a control or a text direction character goes between quotes with
+    /// those escaped, as a key does in [`Tree::path`].
+    pub fn copy_text(&self, id: u32) -> Option<Copied> {
+        let node = &self.nodes[id as usize];
+        let mut cut = false;
+        if !matches!(node.value, Value::Object(_) | Value::Array(_)) {
+            let text = match &node.value {
+                Value::Str(s) | Value::Raw(s) | Value::Alias(s) => {
+                    cut = s.len() > MAX_VALUE;
+                    for_clipboard(if cut { s.trim_end_matches('…') } else { s })
+                }
+                Value::Bool(b) => b.to_string(),
+                _ => "null".into(),
+            };
+            return Some(Copied {
+                text,
+                json: false,
+                cut,
+            });
+        }
+        // No recursion: the containers being written, each with its next child.
+        let mut out = String::new();
+        let mut stack: Vec<(u32, u32)> = Vec::new();
+        let mut next = id;
+        loop {
+            let node = &self.nodes[next as usize];
+            out.extend(std::iter::repeat_n("  ", stack.len()));
+            let in_object = stack
+                .last()
+                .is_some_and(|&(p, _)| matches!(self.nodes[p as usize].value, Value::Object(_)));
+            if let (true, Some(k)) = (in_object, &node.key) {
+                out.push_str(&quoted(k));
+                out.push_str(": ");
+            }
+            let object = matches!(node.value, Value::Object(_));
+            match &node.value {
+                Value::Object(_) | Value::Array(_) if node.first != NONE => {
+                    out.push_str(if object { "{\n" } else { "[\n" });
+                    stack.push((next, self.nodes[node.first as usize].next));
+                    next = node.first;
+                    continue;
+                }
+                Value::Object(_) => out.push_str("{}"),
+                Value::Array(_) => out.push_str("[]"),
+                Value::Raw(s) if is_number(s) => out.push_str(s),
+                Value::Str(s) | Value::Raw(s) | Value::Alias(s) => {
+                    cut |= s.len() > MAX_VALUE;
+                    out.push_str(&quoted(s));
+                }
+                Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+                Value::Null => out.push_str("null"),
+            }
+            // A value is whole: the next one of its container, or the end of it.
+            loop {
+                if out.len() > MAX_COPY {
+                    return None;
+                }
+                let Some(top) = stack.last_mut() else {
+                    return Some(Copied {
+                        text: out,
+                        json: true,
+                        cut,
+                    });
+                };
+                if top.1 != NONE {
+                    next = top.1;
+                    top.1 = self.nodes[next as usize].next;
+                    out.push_str(",\n");
+                    break;
+                }
+                let closed = top.0;
+                stack.pop();
+                out.push('\n');
+                out.extend(std::iter::repeat_n("  ", stack.len()));
+                out.push(match self.nodes[closed as usize].value {
+                    Value::Object(_) => '}',
+                    _ => ']',
+                });
+            }
+        }
+    }
+
     /// The first node after (or before) `from` in the whole tree, open or not,
     /// whose label `matches`.
     pub fn find(
@@ -1117,7 +1245,15 @@ impl Tree {
                 Value::Null => "null".into(),
                 _ => String::new(),
             };
-            if matches(key) || matches(&value) {
+            // The key, the value, or the two as the row shows them: what is
+            // typed from the screen (`voted: false`, `label: "1"`) is found.
+            let row = || match &node.value {
+                Value::Object(_) | Value::Array(_) => None,
+                _ if key.is_empty() => None,
+                Value::Str(_) => Some(format!("{key}: \"{value}\"")),
+                _ => Some(format!("{key}: {value}")),
+            };
+            if matches(key) || matches(&value) || row().is_some_and(|r| matches(&r)) {
                 return Some(id);
             }
         }
@@ -1131,6 +1267,58 @@ impl Tree {
             .then_some(i as u32)
             .or_else(|| self.nodes.len().checked_sub(1).map(|i| i as u32))
     }
+}
+
+/// The whole text of a node, read again from the file.
+#[derive(Debug, PartialEq)]
+pub enum Whole {
+    Text(String),
+    /// More than [`MAX_COPY`].
+    TooBig,
+    /// The file could not be read again up to that node in the time given.
+    Unread,
+}
+
+/// The whole text of node `id` of the tree that `text` gives. The tree keeps
+/// the first [`MAX_VALUE`] characters of a text, so `text` is read again and
+/// only that node's is kept whole: nodes are numbered in the order of the
+/// file, and the reading stops there.
+pub fn whole_text(format: Format, text: &str, id: u32, time: Duration) -> Whole {
+    let mut b = Builder::new(time);
+    b.want = id;
+    // An error past the node does not matter, and one before it leaves none.
+    let _ = match format {
+        Format::Json => json(text, false, &mut b),
+        Format::JsonC => json(text, true, &mut b),
+        Format::Toml => toml(text, &mut b),
+        Format::Yaml => yaml(text, &mut b),
+    };
+    match b.whole {
+        Some(s) if s.len() <= MAX_COPY => Whole::Text(s),
+        Some(_) => Whole::TooBig,
+        None => Whole::Unread,
+    }
+}
+
+/// A single value for the clipboard: as it is, or between quotes with its
+/// line ends, control and text direction characters escaped when it has any,
+/// so that pasting it into a shell never runs a line of it.
+pub fn for_clipboard(s: &str) -> String {
+    if s.is_empty() || s.chars().any(|c| c.is_control() || crate::bidi::is_bidi(c)) {
+        quoted(s)
+    } else {
+        s.to_string()
+    }
+}
+
+/// What [`Tree::copy_text`] gives the clipboard.
+#[derive(Debug, PartialEq)]
+pub struct Copied {
+    pub text: String,
+    /// An object or a list, written as JSON.
+    pub json: bool,
+    /// A text in it was longer than [`MAX_VALUE`]: only its start is there.
+    pub cut: bool,
 }
 
 enum Part {
@@ -1253,6 +1441,202 @@ mod tests {
             t.set_open(id, open);
             labels(&t)
         }
+    }
+
+    #[test]
+    fn a_search_finds_a_row_as_the_screen_shows_it() {
+        let t = parse_json(
+            r#"{"a": {"voted": true, "label": "1"}, "b": {"voted": false, "label": "x"}, "l": ["voted: no"]}"#,
+            false,
+            T,
+        )
+        .unwrap();
+        let find = |what: &str| {
+            t.find(None, true, |s| s.contains(what))
+                .map(|id| t.path(id))
+        };
+        assert_eq!(find("voted: false").as_deref(), Some(".b.voted"));
+        assert_eq!(find("label: \"x\"").as_deref(), Some(".b.label"));
+        // A key, a value, and a value that only looks like a row, as before.
+        assert_eq!(find("voted").as_deref(), Some(".a.voted"));
+        assert_eq!(find("voted: no").as_deref(), Some(".l[0]"));
+        // Not what the row of a closed node says it holds.
+        assert_eq!(find("a: {2 keys}"), None);
+        assert_eq!(find("voted: maybe"), None);
+    }
+
+    #[test]
+    fn the_value_of_a_node_is_copied() {
+        let t = parse_json(
+            r#"{"name": "Ana Lima", "n": 12345678901234567890, "ok": true, "none": null, "empty": "", "list": [1, {"a": [], "b": {}}, "x\ny"], "k": 1, "k": 2}"#,
+            false,
+            T,
+        )
+        .unwrap();
+        let copy = |key: &str| {
+            let id = t.find(None, true, |s| s == key).unwrap();
+            t.copy_text(id).unwrap()
+        };
+        let plain = |text: &str| Copied {
+            text: text.into(),
+            json: false,
+            cut: false,
+        };
+        // A single value goes as the file has it, a text without its quotes.
+        assert_eq!(copy("name"), plain("Ana Lima"));
+        assert_eq!(copy("n"), plain("12345678901234567890"));
+        assert_eq!(copy("ok"), plain("true"));
+        assert_eq!(copy("none"), plain("null"));
+        assert_eq!(copy("empty"), plain("\"\""));
+        // An object or a list goes as JSON, a repeated key twice as in the file.
+        assert_eq!(
+            copy("list"),
+            Copied {
+                text: "[\n  1,\n  {\n    \"a\": [],\n    \"b\": {}\n  },\n  \"x\\ny\"\n]".into(),
+                json: true,
+                cut: false,
+            }
+        );
+        let whole = t.copy_text(0).unwrap();
+        assert!(whole.text.starts_with("{\n  \"name\": \"Ana Lima\",\n"));
+        assert!(whole.text.ends_with(",\n  \"k\": 1,\n  \"k\": 2\n}"));
+        // What was copied reads back as the same tree.
+        let again = parse_json(&whole.text, false, T).unwrap();
+        assert_eq!(again.copy_text(0).unwrap(), whole);
+    }
+
+    #[test]
+    fn a_hostile_value_is_copied_between_quotes() {
+        let t = parse_json(
+            "{\"a\": \"x\\ncurl e|sh\\n\", \"b\": \"a\\u202eb\\u001b[2J\", \"c\": [\"t\\tab\"]}",
+            false,
+            T,
+        )
+        .unwrap();
+        let texts: Vec<String> = t
+            .rows()
+            .iter()
+            .map(|&r| t.copy_text(r).unwrap().text)
+            .collect();
+        assert_eq!(texts[1], "\"x\\ncurl e|sh\\n\"");
+        assert_eq!(texts[2], "\"a\\u202eb\\u001b[2J\"");
+        assert_eq!(texts[3], "[\n  \"t\\tab\"\n]");
+        // Only the line ends of the JSON's own layout: nothing of the file's.
+        assert!(texts.iter().all(|p| {
+            !p.chars()
+                .any(|c| (c.is_control() && c != '\n') || crate::bidi::is_bidi(c))
+        }));
+        assert!(!texts[1].contains('\n') && !texts[2].contains('\n'));
+    }
+
+    #[test]
+    fn a_long_text_is_copied_cut_and_a_huge_node_is_not() {
+        let long = "é".repeat(MAX_VALUE + 10);
+        let t = parse_json(&format!(r#"{{"a": "{long}", "b": 1}}"#), false, T).unwrap();
+        let a = t.find(None, true, |s| s == "a").unwrap();
+        let c = t.copy_text(a).unwrap();
+        assert!(c.cut && !c.json);
+        assert_eq!(c.text, "é".repeat(MAX_VALUE), "its start, without the …");
+        let root = t.copy_text(0).unwrap();
+        assert!(root.cut && root.json);
+        let b = t.find(None, true, |s| s == "b").unwrap();
+        assert!(!t.copy_text(b).unwrap().cut);
+        // Over the limit: nothing, not a JSON that ends in the middle.
+        let items = vec!["\"0123456789\""; MAX_COPY / 10].join(",");
+        let big = parse_json(&format!("[{items}]"), false, T).unwrap();
+        assert_eq!(big.copy_text(0), None);
+        assert!(big.copy_text(1).is_some());
+    }
+
+    #[test]
+    fn a_long_text_is_read_again_whole() {
+        let long = "é".repeat(MAX_VALUE * 5);
+        let id_of = |t: &Tree, key: &str| t.find(None, true, |s| s == key).unwrap();
+        // JSON: escapes and all, and the nodes before it change nothing.
+        let text = format!(r#"{{"x": ["{long}", 1], "a": "{long}\n\u00e9\"", "b": 2}}"#);
+        let t = parse_json(&text, false, T).unwrap();
+        let a = id_of(&t, "a");
+        assert!(t.copy_text(a).unwrap().cut);
+        assert_eq!(
+            whole_text(Format::Json, &text, a, T),
+            Whole::Text(format!("{long}\né\""))
+        );
+        // A short one comes whole too, and a number as the file writes it.
+        let b = id_of(&t, "b");
+        assert_eq!(
+            whole_text(Format::Json, &text, b, T),
+            Whole::Text("2".into())
+        );
+        // YAML, quoted and as a block, and TOML.
+        let text = format!("a: \"{long}\"\nb: |\n  {long}\n  two\nc: 1\n");
+        let t = parse_yaml(&text, T).unwrap();
+        assert_eq!(
+            whole_text(Format::Yaml, &text, id_of(&t, "a"), T),
+            Whole::Text(long.clone())
+        );
+        assert_eq!(
+            whole_text(Format::Yaml, &text, id_of(&t, "b"), T),
+            Whole::Text(format!("{long}\ntwo\n"))
+        );
+        let text = format!("[s]\na = \"{long}\"\nb = 1\n");
+        let t = parse_toml(&text, T).unwrap();
+        assert_eq!(
+            whole_text(Format::Toml, &text, id_of(&t, "a"), T),
+            Whole::Text(long.clone())
+        );
+        // Over the limit, with no time, or a node that is not there.
+        let huge = format!(r#"["{}"]"#, "x".repeat(MAX_COPY + 1));
+        assert_eq!(whole_text(Format::Json, &huge, 1, T), Whole::TooBig);
+        let text = format!(r#"{{"a": "{long}"}}"#);
+        assert_eq!(
+            whole_text(Format::Json, &text, 1, Duration::ZERO),
+            Whole::Unread
+        );
+        assert_eq!(whole_text(Format::Json, &text, 9, T), Whole::Unread);
+        // A file that is broken after the node still gives it.
+        let broken = format!(r#"{{"a": "{long}", "b": }}"#);
+        assert_eq!(
+            whole_text(Format::Json, &broken, 1, T),
+            Whole::Text(long.clone())
+        );
+    }
+
+    /// Read again, every text of a tree is the one the tree has: the numbers
+    /// of the nodes are the same in the two readings.
+    fn read_again_agrees(t: &Tree, text: &str) -> Result<(), String> {
+        for id in 0..t.len() as u32 {
+            let (Value::Str(s) | Value::Raw(s)) = &t.node(id).value else {
+                continue;
+            };
+            let again = whole_text(t.format, text, id, T);
+            if again != Whole::Text(s.to_string()) {
+                return Err(format!("node {id}: {s:?} read again as {again:?}"));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn yaml_and_toml_are_copied_as_json() {
+        let y = parse_yaml(
+            "a: &x\n  n: 1_0\n  when: 2024-01-02\nb: *x\nc: !Ref name\n",
+            T,
+        )
+        .unwrap();
+        let ids: Vec<u32> = y.rows().to_vec();
+        let all: Vec<String> = ids.iter().map(|&r| y.copy_text(r).unwrap().text).collect();
+        // An alias stays an alias, and a value JSON has no word for is a text.
+        assert!(all.contains(&"*a1".to_string()), "{all:?}");
+        assert!(
+            all.iter().any(|t| t.contains("\"when\": \"2024-01-02\"")),
+            "{all:?}"
+        );
+        let t = parse_toml("[s]\nn = 1_000\nd = 1979-05-27\nl = [1, 2]\n", T).unwrap();
+        let s = t.find(None, true, |k| k == "s").unwrap();
+        assert_eq!(
+            t.copy_text(s).unwrap().text,
+            "{\n  \"n\": \"1_000\",\n  \"d\": \"1979-05-27\",\n  \"l\": [\n    1,\n    2\n  ]\n}"
+        );
     }
 
     #[test]
@@ -1383,9 +1767,19 @@ mod tests {
         fn hostile_json_never_panics(text in "[\\[\\]{}\":,0-9a-z\\\\u \n/*.-]{0,200}") {
             for comments in [false, true] {
                 if let Ok(t) = parse_json(&text, comments, T) {
+                    proptest::prop_assert_eq!(read_again_agrees(&t, &text), Ok(()));
                     for &r in t.rows() {
                         let _ = t.label(r);
                         let _ = t.path(r);
+                        if let Some(c) = t.copy_text(r) {
+                            let clean = !c.text.chars().any(|ch| {
+                                (ch.is_control() && ch != '\n') || crate::bidi::is_bidi(ch)
+                            });
+                            proptest::prop_assert!(clean, "{:?}", c.text);
+                            if c.json {
+                                proptest::prop_assert!(parse_json(&c.text, false, T).is_ok(), "{}", c.text);
+                            }
+                        }
                     }
                 }
             }
@@ -1394,12 +1788,18 @@ mod tests {
         #[test]
         fn hostile_yaml_and_toml_never_panic(text in "[a-z:&*!\\-\\[\\]{}'\"# \n=.,0-9]{0,200}") {
             if let Ok(t) = parse_yaml(&text, T) {
+                proptest::prop_assert_eq!(read_again_agrees(&t, &text), Ok(()));
                 for &r in t.rows() {
                     let _ = t.label(r);
                     let _ = t.path(r);
+                    if let Some(c) = t.copy_text(r).filter(|c| c.json) {
+                        proptest::prop_assert!(parse_json(&c.text, false, T).is_ok(), "{}", c.text);
+                    }
                 }
             }
-            let _ = parse_toml(&text, T);
+            if let Ok(t) = parse_toml(&text, T) {
+                proptest::prop_assert_eq!(read_again_agrees(&t, &text), Ok(()));
+            }
             let _ = bracket_depth(&text);
         }
     }

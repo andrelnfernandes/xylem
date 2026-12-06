@@ -8,7 +8,7 @@ Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (si
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | scrollen |
 | ← → | seitlich scrollen |
-| `H` | nächster Modus: Text und Hex; bei einer Markdown-Datei gerendert, Text und Hex |
+| `H` | Hex, aus jeder anderen Ansicht; erneutes `H` geht weiter zum Dump und noch einmal zurück zu der Ansicht, in der sich die Datei geöffnet hat. Die Menüzeile nennt die anderen Ansichten der Datei, jede mit ihrer Taste (in einem Baum: `Hex Dump Text`); eine Ansicht, zu der von hier aus keine Taste direkt führt, steht in Kleinbuchstaben |
 | `O` | nächste Kodierung (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | Syntaxfarben ein oder aus |
 | `W` | Zeilenumbruch ein oder aus |
@@ -17,9 +17,9 @@ Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (si
 | `&` | zeigt nur passende Zeilen, einfacher Text oder Regex ([Zeilen filtern](filter.md)); im Tabellenmodus der SQL-Filter |
 | Ctrl+B | eine Ausgabezeile pro angezeigtem Datensatz oder Zeile ([Batch im Betrachter](execute.md)) |
 | `E` | Datei bearbeiten; zurück in Xylem zeigt der Betrachter den neuen Inhalt an derselben Stelle (Binärdateien nur mit einem Editor unter [`[editors]`](execute.md)) |
-| `D` | Dump: 64 Bytes pro Zeile, jedes als Zeichen einer Ein-Byte-Codepage (`O` wählt CP437, CP850, 1252, 1251 oder KOI8-R); erneutes `D` kehrt zurück |
+| `D` | Dump: 64 Bytes pro Zeile, jedes als Zeichen einer Ein-Byte-Codepage (`O` wählt CP437, CP850, 1252, 1251 oder KOI8-R); erneutes `D` kehrt zurück. Auch `H` erreicht den Dump, nach Hex |
 | Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
-| `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei |
+| `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum oder zum Dokument; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
 | Esc | schließen |
@@ -50,7 +50,7 @@ Dateien den Betrachter niemals ausbremsen.
 
 ## Gerendertes Markdown
 
-`.md`- und `.markdown`-Dateien öffnen sich gerendert, auch in Autoview, in Archiven und komprimiert (`x.md.gz`), und der Rahmen zeigt `RENDERED`. `T` zeigt den Quelltext an derselben Stelle und wechselt zurück; `H` geht durch gerendert, Text und Hex.
+`.md`- und `.markdown`-Dateien öffnen sich gerendert, auch in Autoview, in Archiven und komprimiert (`x.md.gz`), und der Rahmen zeigt `RENDERED`. `T` zeigt den Quelltext an derselben Stelle und wechselt zurück; `H` geht durch gerendert, Hex und Dump.
 
 Zu sehen sind Überschriften, Fett, Kursiv, Durchgestrichen, Code, Codeblöcke mit Syntaxfarben (`C` schaltet sie aus), verschachtelte und nummerierte Listen, Aufgabenlisten (`[x]`), Zitate, Trennlinien und Tabellen. Nichts wird je heruntergeladen, und kein Link öffnet etwas:
 
@@ -78,8 +78,9 @@ Eine `.json` (auch `.geojson`, `.har`, `.webmanifest`, sowie `.jsonc` und `.json
 | `Enter` | klappt den Knoten auf oder zu |
 | `*` | klappt alles unter dem Knoten auf |
 | `k` | kopiert den Pfad des Knotens: `.servers[2].name` in JSON, `servers.2.name` in YAML und TOML. Ein Schlüssel mit einem Zeilenende, einem Steuerzeichen oder einem Zeichen der Textrichtung wird in Anführungszeichen gesetzt, mit diesen Zeichen maskiert (`\n`, `\u202e`), damit das Einfügen des Pfads in eine Shell nie eine Zeile davon ausführt |
+| `c` | kopiert den Wert des Knotens. Ein Text, eine Zahl oder ein anderer einzelner Wert wird so kopiert, wie er ist, ein Text ohne seine Anführungszeichen. Ein Objekt oder eine Liste wird als JSON kopiert, gleich in welchem Format die Datei ist: In YAML und TOML wird ein Wert, den JSON nicht schreiben kann (ein Datum, `1_000`, ein Alias), zu einem Text, und Anker und Tags bleiben weg. Ein Text mit einem Zeilenende, einem Steuerzeichen oder einem Zeichen der Textrichtung wird in Anführungszeichen kopiert, mit diesen Zeichen maskiert. Ein langer Text wird ganz kopiert: Der Baum behält seine ersten 4.096 Zeichen, und für den Rest wird die Datei noch einmal gelesen. In einem Objekt oder einer Liste, die als JSON kopiert werden, bleibt ein Text bei 4.096 Zeichen gekürzt, und die Meldung sagt es. Ein Wert oder ein Knoten mit mehr als 1 MiB wird nicht kopiert |
 
-Die Fußzeile zeigt den Pfad des Knotens unter dem Cursor. Eine Suche (`F`, `B`, `/`) durchsucht Schlüssel und Werte, auch in zugeklappten Knoten, und öffnet den Weg zum Fund. `T` zeigt den Text in der Zeile des Knotens und kehrt zurück; `H` wechselt zwischen Baum, Text und Hex. `&`, `g`, `#` und Strg+B arbeiten mit den Zeilen des Textes.
+Die Fußzeile zeigt den Pfad des Knotens unter dem Cursor. Eine Suche (`F`, `B`, `/`) durchsucht Schlüssel und Werte, auch in zugeklappten Knoten, und öffnet den Weg zum Fund. Sie findet auch einen Schlüssel mit seinem Wert, so wie die Zeile sie zeigt: `voted: false`, `label: "1"`. `T` zeigt den Text in der Zeile des Knotens und kehrt zurück; `H` wechselt zwischen Baum, Hex und Dump. `&`, `g`, `#` und Strg+B arbeiten mit den Zeilen des Textes.
 
 - Ein zugeklappter Knoten zeigt, was er enthält: `{12 keys}`, `[340 items]`.
 - Eine Zahl erscheint so, wie die Datei sie schreibt: `12345678901234567890` bleibt so, und `1_000` in TOML ebenfalls.
