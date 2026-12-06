@@ -169,16 +169,19 @@ as a link is what `cp -a` and `rsync -l` do).
   files after a large one do not bring it to 00:00 early, and the rate itself
   (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
   the other long jobs with a byte count (Duplicates, Usage), if it fits there.
-- **Images in the viewer** (asked on 2026-12-02): PNG, JPEG, GIF and WebP shown
-  in V (and Autoview), drawn with the terminal's graphics (Kitty, which Ghostty
-  speaks, Sixel, iTerm2) through `ratatui-image`, and in half blocks where the
-  terminal has none. Decoded in Rust by the `image` crate, never by C or an
-  outside program, with its `Limits` on width, height and memory set low: a
-  file of 1 KiB can declare 100,000 by 100,000 pixels. Same rules as the other
-  readers of hostile files (time, size, Esc). To look at: tmux (graphics need
-  passthrough), a viewer over ssh, and what an image inside an EPUB or a
-  notebook does then. PDF pages and video frames stay out (they need C
-  libraries or outside converters).
+- **Images in the viewer** (asked on 2026-12-02; approved on 2026-12-06,
+  [docs/plans/viewer-images.md](docs/plans/viewer-images.md); nothing done
+  yet): PNG, JPEG, GIF, WebP and BMP shown in V (and Autoview). First in half
+  blocks, with code of Xylem's own, which works in any terminal, in tmux and
+  over ssh; the terminal's graphics (Kitty, which Ghostty speaks, Sixel,
+  iTerm2) in a later stage, where `ratatui-image` is weighed against a writer
+  of our own. Decoded in Rust by the `image` crate, never by C or an outside
+  program, on a thread, with the header read first and limits on pixels and
+  memory set before any decoding: a file of 1 KiB can declare 100,000 by
+  100,000 pixels. Same rules as the other readers of hostile files (time,
+  size, Esc). For later: EXIF, images inside an EPUB or a notebook, animation.
+  PDF pages and video frames stay out (they need C libraries or outside
+  converters).
 - **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,
   read-only, like the other archives (navigation, View, search, Compare, Copy
   to extract). ISO 9660 with Joliet and Rock Ridge for long names; a hostile
