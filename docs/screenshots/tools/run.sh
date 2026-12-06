@@ -233,6 +233,27 @@ if wanted demo-json && [ -f "$icons" ]; then
 elif wanted demo-json; then
   echo "run.sh: demo-json left out: SHOT_ICONS is not the path of icon-families.json" >&2
 fi
+# Pictures in Autoview and in the viewer: three images of the author, which
+# are not in this repository. SHOT_PICTURES is the folder that holds them
+# (avatar1.jpeg, avatar2.webp and avatar3.webp). Without it the scene is left
+# out. The terminal of the shots has no graphics, so they show in half blocks.
+pictures=$(inside "$SHOT_PICTURES")
+if wanted demo-images && [ -f "$pictures/avatar3.webp" ]; then
+  mkdir /home/user/pictures
+  cp "$pictures/avatar1.jpeg" "$pictures/avatar2.webp" "$pictures/avatar3.webp" /home/user/pictures/
+  root=/home/user/pictures
+  R="\033[C"; L="\033[D"
+  run demo-images dark hold:1 "\r" hold:.8 "\033[18~" sleep:1 "expect:JPEG 460 x 460" hold:2.5 \
+    "$D" sleep:1 "expect:WebP 1024 x 1024" hold:2.5 \
+    "$D" sleep:1 "expect:WebP 1344 x 756" hold:3 cover \
+    v sleep:1.5 "expect:PICTURE" hold:2.5 \
+    "+" hold:1 "+" hold:1 "+" hold:2 "$R" hold:.7 "$R" hold:.7 "$R" hold:.7 "$R" hold:2 \
+    "$D" hold:.7 "$D" hold:2 "$L" hold:.7 "$L" hold:2 0 hold:2.5 "\033" hold:2
+  root=
+  rm -r /home/user/pictures
+elif wanted demo-images; then
+  echo "run.sh: demo-images left out: SHOT_PICTURES is not the folder of the three images" >&2
+fi
 # The scenes of the video, in the order of its script (video.py): made
 # only with SHOT_VIDEO=1, each with the keys it presses shown under the screen.
 # The main screen: the tree, opened, and the cursor going down it.

@@ -3,6 +3,7 @@
 `V` öffnet die Datei im Betrachter (Autoview, F7, zeigt sie neben der Liste
 an). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
 Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (siehe [Tabellen](tables.md)).
+Ein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild öffnet sich als Bild (siehe [Bilder](#bilder)).
 
 | Taste | Funktion |
 |---|---|
@@ -19,7 +20,7 @@ Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (si
 | `E` | Datei bearbeiten; zurück in Xylem zeigt der Betrachter den neuen Inhalt an derselben Stelle (Binärdateien nur mit einem Editor unter [`[editors]`](execute.md)) |
 | `D` | Dump: 64 Bytes pro Zeile, jedes als Zeichen einer Ein-Byte-Codepage (`O` wählt CP437, CP850, 1252, 1251 oder KOI8-R); erneutes `D` kehrt zurück. Auch `H` erreicht den Dump, nach Hex |
 | Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
-| `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum oder zum Dokument; bei einer Datei ohne diese zum Text |
+| `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum, zum Dokument oder zum Bild; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
 | Esc | schließen |
@@ -173,6 +174,34 @@ Fett, Unterstrichen und Invers erscheinen in den Stilen des Themas; die DOS-Farb
 Ein Guide ist ein Geflecht von Offsets, die lügen könnten: Jeder wird gegen die Datei geprüft, jede Anzahl gegen ihren eigenen Datensatz, und die Leerzeichen, zu denen eine Zeile sich ausdehnt, haben ein Limit. Was an einem Guide falsch ist, wird oben unter „Problems in this guide“ aufgelistet, und der Rest wird trotzdem gezeigt. Ein Guide wird ganz gelesen, bis 64 MiB; `H` zeigt die Bytes.
 
 Das Format ist dank Dave Pearson bekannt, der es in den 1990er-Jahren entschlüsselt hat und Norton Guides seitdem lesbar hält: <https://www.davep.org/norton-guides/>. Der Leser von Xylem ist eigener Code, geschrieben nach seiner Beschreibung des Formats; er enthält keinen Code aus seinen Readern.
+
+## Bilder
+
+`V` auf einem PNG-, JPEG-, GIF-, WebP- oder BMP-Bild zeigt das Bild, ganz und in seinen Proportionen, in der Mitte des Bildschirms. Die Kopfzeile nennt das Format, die Größe in Pixeln und die Art der Farbe: `PNG 800 x 600, RGBA`.
+
+In Kitty und Ghostty zeichnet das Terminal selbst das Bild, mit den Pixeln des Bildschirms: Ein Diagramm oder ein Bildschirmfoto ist so scharf wie in einem Bildbetrachter, und der Text darin lässt sich lesen. Ein Bild, das größer als der Betrachter ist, wird passend verkleinert; ein kleineres erscheint in seiner eigenen Größe, nie vergrößert. Das funktioniert auch über ssh, denn es zeichnet das Terminal, das vor Ihnen steht.
+
+In jedem anderen Terminal, in tmux und im Terminal innerhalb von Xylem wird das Bild mit Halbblockzeichen gezeichnet, zwei Pixel je Zelle. Ein Bildschirm von 200 mal 60 Zellen zeigt dann 200 mal 120 Pixel: genug, um zu erkennen, was das Bild ist, nicht für seine Einzelheiten. Ein Bild, das kleiner als der Bildschirm ist, wächst um ein ganzzahliges Vielfaches, jedes Pixel ein Quadrat.
+
+**Bilder im Betrachter** (**S** auf Seite 2 von F12, `pictures` in der Datei) wählt: `auto` nutzt die Grafik des Terminals, wo es sie hat, `blocks` zeichnet immer Halbblöcke und fragt das Terminal nie, was es kann. Die Informationsseite (`?`) sagt unter Pictures, was in Gebrauch ist und warum. Xylem fragt das Terminal einmal, beim Start, und wartet höchstens eine Fünftelsekunde auf die Antwort.
+
+- **Woran ein Bild erkannt wird:** an seinen ersten Bytes, nie am Namen. Ein Bild mit falscher Endung öffnet sich als Bild, und eine `.png`, die keine ist, öffnet sich als das, was sie ist.
+- **`+` und `-`** vergrößern und verkleinern das Bild, mit jedem Druck um die Hälfte; `-` hält bei der Größe an, die es ganz zeigt. **`1`** zeigt es in Originalgröße, ein Pixel des Bildes je Pixel des Bildschirms (in Halbblöcken je halbe Zelle); so liest man den Text eines großen Diagramms. **`0`** passt es wieder ganz ein. Die Fußzeile nennt die Größe in Prozent.
+- **Die Pfeiltasten** bewegen sich über ein Bild, das nicht hineinpasst, jeweils um ein Viertel dessen, was zu sehen ist, Bild↑ und Bild↓ um fast einen ganzen Bildschirm. An den Rändern halten sie an.
+- **Ein großes Bild vergrößert:** Der Betrachter behält von einem Bild, das größer als der Bildschirm ist, eine kleinere Kopie. Beim ersten Vergrößern erscheint die Kopie sofort, währenddessen wird das ganze Bild gelesen und nimmt dann scharf ihren Platz ein. Es bleibt im Speicher, solange der Betrachter offen ist.
+- **`H`** zeigt die Bytes, `H` noch einmal den Dump und ein weiteres Mal das Bild. `D` geht zum Dump und zurück. Ein Bild hat keinen Text, daher führt `T` nur von den Bytes zu ihm zurück.
+- **Während es gelesen wird:** Das Bild wird im Hintergrund dekodiert, und so lange sind seine Bytes zu sehen (in Autoview ein leerer Rahmen). Alle Tasten funktionieren, und Esc schließt den Betrachter sofort.
+- **Animierte GIF und WebP:** nur das erste Einzelbild, und die Kopfzeile sagt es (`frame 1 of 12`).
+- **Ein Foto, das mit gedrehter Kamera aufgenommen wurde,** erscheint richtig herum, nach dem, was die Kamera hineingeschrieben hat.
+- **Durchsichtige Stellen** zeigen den Bildschirm hinter dem Bild.
+- **In einem Archiv oder auf einem entfernten Rechner** funktioniert es genauso.
+
+Das Bild liest Xylem selbst, ohne fremdes Programm. Zum Terminal gehen die Pixel, die Xylem dekodiert hat, nie die Datei oder ihr Pfad. Zuerst wird die Größe gelesen: Ein Bild mit mehr als 64 Millionen Pixeln oder eine Datei über 256 MiB wird nicht dekodiert, und der Hinweis sagt, warum. Ein Bild, das sich nicht lesen lässt, bleibt bei seinen Bytes. Ein PNG, das wie Text konvertiert wurde (jedes CR LF darin wurde zu LF, wie es ein Git-Checkout oder -Commit mit falschen Attributen tut, oder umgekehrt), wird an seiner Signatur erkannt, die dafür da ist: Der Hinweis sagt es, und der Dateityp in der Liste ebenfalls. Eine solche Datei ist durchgehend beschädigt, und kein Programm liest sie; der Weg zurück ist die Kopie von vor der Konvertierung.
+
+- **Autoview** (F7) zeigt das Bild jeder Bilddatei, über die der Cursor geht, und sein Rahmen nennt Format und Größe. Es dekodiert weniger als `V`: Ein Bild mit mehr als 8 Millionen Pixeln oder eine Datei über 16 MiB zeigt dort ihre Bytes, und der Hinweis sagt, warum; `V` zeigt es.
+- **Unter den markierten Dateien** (Ctrl+V) geht die Leertaste zur nächsten Datei, wie `N`, und `P` zur vorigen: In einem Bild gibt es nichts zu suchen, und `+` und `-` sind sein Zoom.
+
+SVG-, HEIC-, AVIF-, TIFF- und Kamera-RAW-Dateien werden nicht gelesen.
 
 ## Ausführbare Dateien
 

@@ -3,6 +3,7 @@
 `V` abre el archivo en el visor (Autoview, F7, lo muestra junto a la lista). Los
 archivos binarios se abren en hexadecimal. Un archivo grande en disco no se lee entero: el visor lee lo que muestra la pantalla a medida que avanza (consulta [Archivos grandes](#archivos-grandes)). Lo que no se puede leer así muestra solo el principio, hasta el límite de tamaño.
 Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta [Tablas](tables.md)).
+Una imagen PNG, JPEG, GIF, WebP o BMP se abre como imagen (consulta [Imágenes](#imágenes)).
 
 | Tecla | Qué hace |
 |---|---|
@@ -19,7 +20,7 @@ Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta 
 | `E` | editar el archivo; al volver a Xylem, el visor muestra el contenido nuevo en el mismo lugar (archivos binarios solo con un editor en [`[editors]`](execute.md)) |
 | `D` | volcado: 64 bytes por línea, cada uno como un carácter de una página de códigos de un byte (`O` elige CP437, CP850, 1252, 1251 o KOI8-R); `D` de nuevo vuelve. `H` también llega al volcado, después del hexadecimal |
 | Ctrl+D | con Git activado: qué cambió desde el último commit, y volver ([Git](git.md)) |
-| `T` | tabla o texto, en un archivo que se abrió como tabla; renderizado o fuente, en un archivo Markdown. Desde el hexadecimal o el volcado, vuelve a la tabla, al árbol o al documento; en un archivo sin ninguno de ellos, va al texto |
+| `T` | tabla o texto, en un archivo que se abrió como tabla; renderizado o fuente, en un archivo Markdown. Desde el hexadecimal o el volcado, vuelve a la tabla, al árbol, al documento o a la imagen; en un archivo sin ninguno de ellos, va al texto |
 | `U` | en la vista de los archivos marcados (Ctrl+V): desmarcar el archivo |
 | `y` o Ctrl+Insert | copiar la ruta del archivo al portapapeles |
 | Esc | cerrar |
@@ -173,6 +174,34 @@ La negrita, el subrayado y el vídeo inverso salen con los estilos del tema; los
 Una guía es una red de desplazamientos que podrían mentir: cada uno se comprueba contra el archivo, cada recuento contra su propio registro, y los espacios en que se expande una línea tienen un límite. Lo que está mal en una guía se lista arriba, bajo "Problems in this guide", y el resto se sigue mostrando. Una guía se lee entera, hasta 64 MiB; `H` muestra los bytes.
 
 El formato se conoce gracias a Dave Pearson, que lo descifró en los años 90 y ha mantenido legibles las Norton Guides desde entonces: <https://www.davep.org/norton-guides/>. El lector de Xylem es código propio, escrito a partir de su descripción del formato; no incluye código de sus lectores.
+
+## Imágenes
+
+`V` sobre una imagen PNG, JPEG, GIF, WebP o BMP muestra la imagen, entera y con sus proporciones, en el centro de la pantalla. La cabecera dice el formato, el tamaño en píxeles y el tipo de color: `PNG 800 x 600, RGBA`.
+
+En Kitty y Ghostty la imagen la dibuja el propio terminal, con los píxeles de la pantalla: un diagrama o una captura de pantalla se ve tan nítido como en un visor de imágenes, y el texto que contiene se puede leer. Una imagen más grande que el visor se reduce para que quepa; una más pequeña se muestra en su propio tamaño, nunca ampliada. También funciona por ssh, porque el terminal que dibuja es el que tienes delante.
+
+En cualquier otro terminal, en tmux y en el terminal de dentro de Xylem, la imagen se dibuja con caracteres de medio bloque, dos píxeles por celda. Una pantalla de 200 por 60 celdas muestra entonces 200 por 120 píxeles: lo bastante para saber qué es la imagen, no para ver sus detalles. Una imagen más pequeña que la pantalla crece un número entero de veces, cada píxel un cuadrado.
+
+**Imágenes en el visor** (**S** en la página 2 de F12, `pictures` en el archivo) elige: `auto` usa los gráficos del terminal donde los tiene, `blocks` dibuja siempre con medios bloques y nunca pregunta al terminal qué tiene. La página de información (`?`) dice, en Pictures, cuál está en uso y por qué. Xylem pregunta al terminal una vez, al arrancar, y espera como mucho un quinto de segundo por la respuesta.
+
+- **Lo que identifica una imagen:** sus primeros bytes, nunca su nombre. Una imagen con la extensión equivocada se abre como imagen, y un `.png` que no lo es se abre como lo que sea.
+- **`+` y `-`** amplían y reducen la imagen, una vez y media en cada pulsación; `-` se detiene en el tamaño que la muestra entera. **`1`** la muestra en su tamaño real, un píxel de la imagen por cada píxel de la pantalla (con medios bloques, por cada mitad de una celda), que es como se lee el texto de un diagrama grande. **`0`** vuelve a ajustarla entera. El pie dice el tamaño en porcentaje.
+- **Las flechas** recorren una imagen que no cabe, un cuarto de lo que se ve cada vez, y RePág y AvPág casi una pantalla entera. Se detienen en los bordes.
+- **Una imagen grande ampliada:** el visor guarda una copia más pequeña de una imagen más grande que la pantalla. La primera vez que se amplía, la copia aparece al instante, la imagen entera se lee mientras tanto y después ocupa su lugar, nítida. Permanece en memoria mientras el visor está abierto.
+- **`H`** muestra los bytes, `H` otra vez el volcado, y una vez más la imagen. `D` va al volcado y vuelve. Una imagen no tiene texto, así que `T` solo vuelve a ella desde los bytes.
+- **Mientras se lee:** la imagen se decodifica en segundo plano y entretanto se ven sus bytes (en Autoview, un marco vacío). Todas las teclas funcionan, y Esc cierra el visor al instante.
+- **GIF y WebP animados:** solo el primer fotograma, y la cabecera lo dice (`frame 1 of 12`).
+- **Una foto tomada con la cámara girada** se muestra al derecho, por lo que la cámara escribió en ella.
+- **Las partes transparentes** muestran la pantalla que hay detrás de la imagen.
+- **Dentro de un archivo comprimido o en una máquina remota** funciona igual.
+
+La imagen la lee el propio Xylem, sin ningún programa externo. Lo que va al terminal son los píxeles que Xylem decodificó, nunca el archivo ni su ruta. Su tamaño se lee primero: una imagen de más de 64 millones de píxeles, o un archivo de más de 256 MiB, no se decodifica, y la nota dice por qué. Una imagen que no se puede leer se queda como sus bytes. Un PNG que se convirtió como si fuera texto (cada CR LF pasó a LF, como hace un checkout o un commit de Git con los atributos equivocados, o al revés) se reconoce por su firma, que existe para eso: la nota lo dice, y también el tipo del archivo en la lista. Un archivo así está dañado por completo y ningún programa lo lee; el camino de vuelta es la copia de antes de la conversión.
+
+- **Autoview** (F7) muestra la imagen de cada archivo por el que pasa el cursor, y su marco dice el formato y el tamaño. Decodifica menos que `V`: una imagen de más de 8 millones de píxeles, o un archivo de más de 16 MiB, muestra allí sus bytes, y la nota dice por qué; `V` la muestra.
+- **Entre los archivos marcados** (Ctrl+V), Espacio va al archivo siguiente, como `N`, y `P` al anterior: una imagen no tiene nada que buscar, y `+` y `-` son su zoom.
+
+Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 
 ## Ejecutables
 

@@ -76,7 +76,9 @@ anderen in einem einzigen Programm:
 - Dateien von außen werden überall als feindlich behandelt, mit einer Grenze
   für alles, was gelesen wird ([Sicherheit](security.md)).
 
-**Wo die anderen voraus sind.** Bildvorschau (yazi, superfile, ranger). Ein
+**Wo die anderen voraus sind.** Bildvorschau in mehr Terminals und für mehr Formate (yazi, superfile, ranger):
+Xylem zeichnet PNG, JPEG, GIF, WebP und BMP nur in Kitty und Ghostty mit der
+Grafik des Terminals, sonst in Halbblöcken. Ein
 Plugin-System und die bereits dafür geschriebenen Plugins (yazi, nnn, ranger,
 lf, far2l): Xylem hat keines, nur eXecute und Batch. vi-Tasten von Anfang an
 (ranger, lf, yazi, vifm), wo Xylem eigene Ein-Buchstaben-Befehle hat. Jahre der
