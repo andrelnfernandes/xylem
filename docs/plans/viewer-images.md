@@ -220,3 +220,20 @@ O que ficou diferente do plano, ou foi decidido ao fazer:
 Testes: detecção, os cinco formatos, o limite de pixels, redução e ampliação, alfa,
 GIF, leitura do arquivo, e um fuzz com cada imagem cortada em todo comprimento e com
 cada um dos primeiros 200 bytes trocado por quatro valores.
+
+## Implementação (2026-12-06, etapa 2: Autoview e `Ctrl+V`)
+
+- **Autoview decodifica** com os limites menores: arquivo de 16 MiB, 8 milhões de
+  pixels, 64 MiB de memória pedida. Acima disso mostra os bytes e a nota diz por quê.
+- **Quadro vazio enquanto lê,** e não os bytes: passando o cursor por várias imagens, o
+  hex piscava entre uma e outra. No `V` continuam os bytes.
+- **O título do Autoview diz o formato e o tamanho,** porque ele não tem rodapé próprio.
+- **Sem acúmulo:** cada arquivo novo solta a leitura do anterior, que não começa se
+  ainda esperava a vez (o `Mutex` da etapa 1).
+- **O laço principal consulta o Autoview** só pela imagem (`poll_picture`), sem o resto
+  do que o `V` lê em segundo plano.
+- **Espaço numa figura:** não há o que procurar nela, então no `Ctrl+V` o Espaço e o `+`
+  vão para o próximo arquivo marcado e o `-` para o anterior; fora dele, e com `/` ou
+  `F`, uma nota diz que uma figura não tem o que procurar, e nenhum prompt abre.
+- **Com os gráficos do terminal** o Autoview usa o mesmo caminho do `V`: a imagem é
+  enviada a cada arquivo, no tamanho do quadro.

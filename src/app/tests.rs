@@ -7721,3 +7721,114 @@ fn keymap_maps_j_in_files_only() {
     assert_eq!(app.keymap.lookup(j, Focus::Files), Some(Command::Jfc));
     assert_eq!(app.keymap.lookup(j, Focus::Tree), None);
 }
+
+/// Waits for the image the viewer or Autoview decodes.
+fn wait_for_the_picture(app: &mut App) {
+    let started = std::time::Instant::now();
+    while app.reading_table() {
+        app.table_tick();
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "still decoding"
+        );
+    }
+}
+
+fn png(red: bool) -> Vec<u8> {
+    use crate::viewer::image::{Format, tests::encoded};
+    encoded(Format::Png, 8, 6, move |_, _| {
+        if red {
+            [255, 0, 0, 255]
+        } else {
+            [0, 0, 255, 255]
+        }
+    })
+}
+
+#[test]
+fn autoview_shows_each_image_the_cursor_passes_over() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.png"), png(true)).unwrap();
+    write(tmp.path().join("b.png"), png(false)).unwrap();
+    write(tmp.path().join("c.txt"), "text").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::F(7));
+    let name = |app: &App| {
+        let v = app.autoview.as_ref().unwrap();
+        v.path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    assert_eq!(name(&app), "a.png");
+    // Being decoded: the screen is asked to look again soon.
+    assert!(app.reading_table());
+    wait_for_the_picture(&mut app);
+    let v = app.autoview.as_ref().unwrap();
+    assert_eq!(v.mode, viewer::ViewMode::Image);
+    assert!(v.picture().is_some());
+    // The next one, and then a text: the picture is gone with its file.
+    press(&mut app, KeyCode::Down);
+    app.sync_autoview();
+    assert_eq!(name(&app), "b.png");
+    wait_for_the_picture(&mut app);
+    assert!(app.autoview.as_ref().unwrap().picture().is_some());
+    press(&mut app, KeyCode::Down);
+    app.sync_autoview();
+    assert_eq!(name(&app), "c.txt");
+    let v = app.autoview.as_ref().unwrap();
+    assert_eq!(v.mode, viewer::ViewMode::Text);
+    assert!(v.picture().is_none() && !app.reading_table());
+}
+
+#[test]
+fn ctrl_v_goes_from_one_tagged_image_to_the_next() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.png"), png(true)).unwrap();
+    write(tmp.path().join("b.png"), png(false)).unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    ctrl(&mut app, 't');
+    ctrl(&mut app, 'v');
+    assert_eq!(app.tagged_view.as_ref().unwrap().items.len(), 2);
+    let shown = |app: &App| {
+        let v = app.viewer.as_ref().unwrap();
+        let name = v.path.file_name().unwrap().to_string_lossy().into_owned();
+        (name, v.mode)
+    };
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("a.png".into(), viewer::ViewMode::Image));
+    press(&mut app, KeyCode::Char('n'));
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("b.png".into(), viewer::ViewMode::Image));
+    press(&mut app, KeyCode::Char('p'));
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("a.png".into(), viewer::ViewMode::Image));
+    // A picture has nothing to search: Space goes on to the next file, `-`
+    // back, and no prompt opens.
+    press(&mut app, KeyCode::Char(' '));
+    assert!(app.prompt.is_none());
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("b.png".into(), viewer::ViewMode::Image));
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("Last tagged file")
+    );
+    press(&mut app, KeyCode::Char('-'));
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("a.png".into(), viewer::ViewMode::Image));
+    // With one file in the viewer, there is nowhere to go and nothing to
+    // look for.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('v'));
+    wait_for_the_picture(&mut app);
+    for key in [' ', '/', 'f'] {
+        press(&mut app, KeyCode::Char(key));
+        assert!(app.prompt.is_none(), "{key}");
+        assert_eq!(
+            app.viewer.as_ref().unwrap().note.as_deref(),
+            Some("A picture has nothing to search"),
+            "{key}"
+        );
+    }
+}

@@ -185,7 +185,7 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 
 - **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
 - **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
-- **While it is read:** the image is decoded in the background and its bytes show meanwhile. Every key works then, and Esc closes the viewer at once.
+- **While it is read:** the image is decoded in the background and its bytes show meanwhile (in Autoview, an empty frame). Every key works then, and Esc closes the viewer at once.
 - **Animated GIF and WebP:** only the first frame, and the header says so (`frame 1 of 12`).
 - **A photo taken with the camera turned** is shown the right way up, by what the camera wrote in it.
 - **Transparent parts** show the screen behind the picture.
@@ -193,7 +193,10 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 
 The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes.
 
-Autoview still shows the bytes of an image. SVG, HEIC, AVIF, TIFF and camera raw files are not read.
+- **Autoview** (F7) shows the picture of each image the cursor passes over, and its frame says the format and the size. It decodes less than `V`: an image of more than 8 million pixels, or a file over 16 MiB, shows its bytes there, and the note says why; `V` shows it.
+- **Among the tagged files** (Ctrl+V), Space and `+` go to the next file and `-` to the one before, as `N` and `P` do: a picture has nothing to search.
+
+SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 
 ## Executables
 

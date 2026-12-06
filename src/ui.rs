@@ -209,9 +209,12 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            let title = match &v.note {
-                Some(note) => format!(" Autoview: {name} — {note} "),
-                None => format!(" Autoview: {name} "),
+            // With no footer of its own, the frame says what the picture is.
+            let picture = v.image_info().filter(|_| v.mode == ViewMode::Image);
+            let title = match (&v.note, picture) {
+                (Some(note), _) => format!(" Autoview: {name} — {note} "),
+                (None, Some(info)) => format!(" Autoview: {name} — {} ", info.describe()),
+                (None, None) => format!(" Autoview: {name} "),
             };
             draw_viewer_body(frame, v, title, view);
         }
@@ -4780,6 +4783,8 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             || (v.mode != ViewMode::Table && v.text_changed())
         {
             vec![("R", "reload"), ("Esc", "close")]
+        } else if picture && tagged.is_some() {
+            vec![("Space", "next"), ("Esc", "close")]
         } else if picture {
             vec![("Esc", "close")]
         } else if v.mode == ViewMode::Tree {

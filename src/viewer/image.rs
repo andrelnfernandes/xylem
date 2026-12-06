@@ -91,6 +91,15 @@ pub const VIEW: Limits = Limits {
     keep: KEEP,
 };
 
+/// In Autoview, which reads whatever the cursor passes over: 8 million pixels
+/// is 32 MiB in RGBA.
+pub const AUTOVIEW: Limits = Limits {
+    file: 16 << 20,
+    pixels: 8_000_000,
+    alloc: 64 << 20,
+    keep: KEEP,
+};
+
 /// The longest side of an image.
 const MAX_SIDE: u32 = 65_535;
 

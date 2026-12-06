@@ -1760,14 +1760,15 @@ impl Viewer {
         v
     }
 
-    /// Starts decoding the image in another thread, with V: from the bytes
-    /// read when they are all of it, else from the file on disk. The picture
-    /// arrives by itself (`poll_image`); until then, and if it never does,
-    /// the bytes are what is shown.
+    /// Starts decoding the image in another thread: from the bytes read when
+    /// they are all of it, else from the file on disk. The picture arrives by
+    /// itself (`poll_image`). Until then V shows the bytes, and Autoview an
+    /// empty frame, so that the bytes do not flash by as the cursor passes
+    /// over one image after another; if the picture never comes, the bytes
+    /// are what is shown. Autoview decodes within smaller limits.
     fn start_image(&mut self) {
-        // Autoview does not decode yet (docs/plans/viewer-images.md, stage 2).
         let autoview = !self.load.c_parsers;
-        if self.image.is_none() || autoview || self.picture.is_some() || self.image_task.is_some() {
+        if self.image.is_none() || self.picture.is_some() || self.image_task.is_some() {
             return;
         }
         let source = if !self.cut {
@@ -1780,15 +1781,20 @@ impl Viewer {
             });
             return;
         };
+        let within = if autoview {
+            image::AUTOVIEW
+        } else {
+            image::VIEW
+        };
         // The terminal's graphics show every pixel of the screen: a larger
         // picture is kept for them than for half blocks.
         let limits = image::Limits {
             keep: if crate::graphics::on() {
                 image::KEEP_GRAPHICS
             } else {
-                image::VIEW.keep
+                within.keep
             },
-            ..image::VIEW
+            ..within
         };
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -1797,6 +1803,9 @@ impl Viewer {
             let _ = tx.send(image::read(source, limits, &flag));
         });
         self.note = Some(READING_IMAGE.into());
+        if autoview {
+            self.mode = ViewMode::Image;
+        }
         self.image_task = Some(ImageTask {
             rx,
             _stop: StopOnDrop(stop),
@@ -1840,7 +1849,22 @@ impl Viewer {
             Some(Err(why)) => self.note = Some(format!("{why}: showing its bytes")),
             None => self.note = Some("Could not read this image: showing its bytes".into()),
         }
+        // Autoview was waiting on an empty frame: back to the bytes.
+        if self.picture.is_none() && self.mode == ViewMode::Image {
+            self.mode = ViewMode::Hex;
+        }
         true
+    }
+
+    /// Autoview's part of `poll_table`: only the image being decoded. True if
+    /// there is something new to show.
+    pub fn poll_picture(&mut self) -> bool {
+        self.poll_image()
+    }
+
+    /// An image is being decoded: the screen should look again soon.
+    pub fn reading_picture(&self) -> bool {
+        self.image_task.is_some()
     }
 
     /// The picture of an image file, once decoded.
@@ -9948,16 +9972,68 @@ new mode 100755
         assert_eq!(v.home_mode(), ViewMode::Hex);
     }
 
+    /// Waits for the image Autoview decodes.
+    fn wait_picture(v: &mut Viewer) {
+        let started = std::time::Instant::now();
+        while v.reading_picture() {
+            v.poll_picture();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "still decoding"
+            );
+        }
+    }
+
     #[test]
-    fn autoview_does_not_decode_an_image() {
+    fn autoview_shows_an_image_on_an_empty_frame_then_the_picture() {
         let tmp = crate::testing::tempdir();
         let path = tmp.path().join("a.png");
         let data = image::tests::encoded(image::Format::Png, 8, 6, two_colors);
         std::fs::write(&path, &data).unwrap();
-        let v = Viewer::open(path, LoadOptions::autoview()).unwrap();
-        assert_eq!(v.mode, ViewMode::Hex);
-        assert!(!v.reading_table());
+        let mut v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        // No bytes flash by while it is decoded: an empty picture.
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_none() && v.reading_picture());
+        assert_eq!(v.note.as_deref(), Some(READING_IMAGE));
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_some());
         assert_eq!(v.note, None);
+        assert_eq!(v.image_info().unwrap().describe(), "PNG 8 x 6, RGBA");
+    }
+
+    #[test]
+    fn autoview_reads_a_larger_image_from_the_file_within_its_own_limits() {
+        // 700 by 700 in BMP is 1.4 MiB: over what Autoview reads of a file,
+        // so the picture comes from the file itself.
+        let data = image::tests::encoded(image::Format::Bmp, 700, 700, two_colors);
+        assert!(data.len() > 1 << 20);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("b.bmp");
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        assert!(v.cut);
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.image_info().unwrap().describe(), "BMP 700 x 700, RGB");
+
+        // 3000 by 3000 is 9 million pixels: over Autoview's 8 million, and
+        // V's 64 million hold it. Its bytes show, and the note says why.
+        let data = image::tests::encoded(image::Format::Gif, 3000, 3000, |_, _| [9, 9, 9, 255]);
+        let path = tmp.path().join("c.gif");
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.picture().is_none());
+        assert_eq!(
+            v.note.as_deref(),
+            Some("GIF image of 3000 x 3000 pixels, over the limit of 8 million: showing its bytes")
+        );
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
     }
 
     #[test]

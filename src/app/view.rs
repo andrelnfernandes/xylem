@@ -75,13 +75,17 @@ impl App {
     /// true if there is something new to show.
     pub fn table_tick(&mut self) -> bool {
         let table = self.viewer.as_mut().is_some_and(Viewer::poll_table);
-        self.poll_compare() || table
+        // Autoview reads nothing in the background but an image.
+        let picture = self.autoview.as_mut().is_some_and(Viewer::poll_picture);
+        self.poll_compare() || table || picture
     }
 
     /// The viewer reads a table, or a comparison is worked out: the screen
     /// wakes up often to show what arrives.
     pub fn reading_table(&self) -> bool {
-        self.viewer.as_ref().is_some_and(Viewer::table_busy) || self.comparing()
+        self.viewer.as_ref().is_some_and(Viewer::table_busy)
+            || self.autoview.as_ref().is_some_and(Viewer::reading_picture)
+            || self.comparing()
     }
 
     pub(crate) fn open_viewer(&mut self) {
@@ -306,6 +310,28 @@ impl App {
             .tagged_view
             .as_ref()
             .map(|tv| (tv.index, tv.items.len()));
+        // A picture has nothing to search: among the tagged files, Space,
+        // `+` and `-` go to the next or the previous one instead.
+        let picture = self
+            .viewer
+            .as_ref()
+            .is_some_and(|v| v.mode == ViewMode::Image);
+        let action = match action {
+            ViewerAction::Continue { forward } if picture && position.is_some() => {
+                if forward.unwrap_or(true) {
+                    ViewerAction::Next
+                } else {
+                    ViewerAction::Prev
+                }
+            }
+            ViewerAction::Continue { .. } | ViewerAction::Search { .. } if picture => {
+                if let Some(v) = &mut self.viewer {
+                    v.note = Some("A picture has nothing to search".into());
+                }
+                return;
+            }
+            action => action,
+        };
         match action {
             ViewerAction::None => {}
             ViewerAction::Close => {
