@@ -153,7 +153,9 @@ existem.
    título, `H`/`D`, testes e fuzz. Manual em inglês.
 2. **Autoview e `Ctrl+V`:** limites menores, descarte da decodificação atrasada.
 3. **Zoom e deslocamento.**
-4. **Gráficos do terminal (etapa 2 do desenho),** com spec próprio antes.
+4. **Gráficos do terminal (etapa 2 do desenho),** com spec próprio antes:
+   [viewer-images-kitty.md](viewer-images-kitty.md), proposto em 2026-12-06 para vir
+   antes das etapas 2 e 3, depois que um diagrama se mostrou ilegível em meios blocos.
 
 As traduções do manual e a página do site entram no fim, numa tarefa só.
 
