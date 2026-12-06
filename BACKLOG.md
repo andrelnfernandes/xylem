@@ -396,3 +396,66 @@ Ideas from the author (2026-12-02). Nothing here is decided or planned yet.
   missing are the other pane's directory and files, and saved commands on keys
   or in a menu. Macros were postponed by choice before (see Features): this
   item reopens them. Security item 2 (`%` on Windows) applies here too.
+
+Ideas from a review of the plans (2026-12-06). Nothing here is decided or
+planned yet; each one needs a spec and a threat model before any code.
+
+- **What changed here.** A manifest of a branch (path, size, date; a hash by
+  choice) saved on request, and later compared with the disk by the Compare
+  that already exists: what a package upgrade or an `npm install` touched, what
+  was added or removed since yesterday. In Usage, what grew since the manifest.
+  Zlist was left out because a saved tree goes stale; here the old tree is the
+  point, and nothing is tagged or deleted by looking at it alone. The manifest
+  is one more file to read as hostile, even written by Xylem. To decide: where
+  manifests live, how many are kept, and remote and cloud branches.
+- **The versions of this file.** One key lists the other versions of the file
+  under the cursor: the commits of Git that changed it, snapshots of btrfs, ZFS
+  or snapper, the trash, the copies an editor leaves (`~`, `.bak`) and
+  duplicates of the same name. Enter opens JFC between that version and the
+  file. A step further: a commit opened as a read-only folder, as an archive
+  is, so Compare works between it and the working tree. To decide: reading
+  Git objects without running `git` on a repository that is not trusted, and
+  how snapshots are found without running a command.
+- **A lens on suspicious files.** What the readers already know, as columns of
+  W: an extension that does not agree with the first bytes of the file, a
+  double extension, names with bidi or control characters or letters of
+  another alphabet that look alike, setuid and world-writable files, archives
+  with `..` in their entries or an absurd compression ratio, a private key
+  with no passphrase that others can read, a certificate about to expire. To
+  decide: one column per sign or one `suspicious` with the reasons, what is
+  read from inside each file (bounded, and stoppable with Esc), and the words
+  used, so a mark is never read as a verdict that a file is safe or is not.
+- **Why can I not open this.** For a file and a user, which part of the path
+  bars the way: the permissions of each directory down to the file, ACLs, the
+  immutable attribute, a read-only mount. What `namei -l` shows, with the
+  answer worked out. Most useful over SSH and in containers. To decide: where
+  it shows (the info panel or a page of its own), which user is asked about,
+  and what SFTP can tell without running a command there.
+- **Space held by deleted files, and files in use.** In Usage, the space of
+  files that were deleted while a process still holds them open, read from
+  `/proc` with nothing run: a disk that is full with nothing to show for it.
+  In the lists, a mark on a file some process has open. Linux only; other
+  users' processes show only to root. To decide: a line in Usage or a view of
+  its own, and the cost of reading `/proc` on a machine with many processes.
+- **Where a file came from.** In the info panel and as a column of W: the
+  address a browser or `wget` writes in the extended attributes of a download
+  (`user.xdg.origin.url`), and the package that owns a file, read from the
+  lists of dpkg with nothing run. With packages opened as a folder (see
+  Features), Compare between a `.deb` and the system shows what was changed
+  after it was installed. The attributes are text from outside, shown as any
+  hostile text. To decide: rpm and Arch, whose databases are harder to read.
+- **Checksum files as a table.** A `SHA256SUMS`, `.sha256`, `.md5` or `.sfv`
+  opened with V shows each line with its state: equal, different or missing,
+  worked out in the background, with progress and Esc. The other way round, a
+  command writes such a file for the tagged files. The names in the file are
+  hostile: none with `..` or an absolute path is followed out of the folder.
+  To decide: which hashes (those Duplicates already has), and remote files.
+- **The readers of hostile files shut in by the system.** Landlock and seccomp
+  on the process or thread that reads a file for the viewer, so that a bug in
+  a reader can neither write to the disk nor open the network. It makes the
+  promise that looking runs nothing one that can be checked, and it would let
+  SQLite and Parquet's zstd (Security, item 5) go back to Autoview before a
+  Rust replacement exists. Linux only, and the largest of these: the readers
+  would have to run in a process of their own. Mentioned in passing in
+  [docs/plans/viewers.md](docs/plans/viewers.md) and
+  [docs/plans/query-metadata.md](docs/plans/query-metadata.md).
