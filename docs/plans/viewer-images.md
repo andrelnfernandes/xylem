@@ -250,3 +250,30 @@ dizer nada, porque a assinatura deles já não batia e nem eram reconhecidos com
 - **Nada é consertado:** desfazer a conversão seria adivinhar quais LF eram CR LF. O
   manual diz que o caminho de volta é a cópia de antes.
 - **JPEG não tem como ser denunciado assim:** fica a nota do decodificador.
+
+## Implementação (2026-12-06, etapa 3: zoom e deslocamento)
+
+- **Teclas:** `+` (e `=`) amplia e `-` reduz, uma vez e meia por toque; `-` para no
+  tamanho que mostra a imagem inteira. `1` mostra no tamanho real (um pixel da imagem
+  para cada pixel da tela; em meios blocos, para cada meia célula). `0` volta ao ajuste:
+  é a tecla que estava em aberto. As setas deslocam um quarto do que aparece, PgUp e
+  PgDn quase uma tela, e param nas bordas.
+- **`+` e `-` deixam de andar entre os arquivos marcados numa figura** (etapa 2): são o
+  zoom. No `Ctrl+V`, Espaço e `N` avançam e `P` volta.
+- **O estado é uma escala e um ponto central** (`image::View`), e a geometria é uma
+  função pura (`image::layout`): que parte aparece, de que tamanho, sem sair da figura.
+  A tela devolve ao viewer o que desenhou, e as teclas partem disso.
+- **Ampliação máxima de 16 vezes** o tamanho real.
+- **A imagem inteira é lida ao ampliar,** uma vez, quando a figura guardada é uma cópia
+  menor (1024 ou 4096 de lado): a cópia aparece ampliada na hora, e a inteira toma o
+  lugar dela quando chega. Fica na memória enquanto o viewer está aberto, dentro do
+  limite de 64 milhões de pixels (256 MiB), como o plano previa.
+- **Amostragem da parte:** pela média ao reduzir e pixel a pixel ao ampliar, de modo
+  que uma imagem ampliada mostra os pixels como são. A cor é pesada pela transparência,
+  para um pixel transparente não escurecer os vizinhos. A figura inteira sem zoom
+  continua com o filtro que mantém o texto nítido.
+- **Nos gráficos do terminal** só a parte que aparece é enviada, de novo a cada
+  deslocamento ou mudança de escala. O recorte do próprio protocolo, cogitado no plano,
+  não foi usado: pediria mandar a imagem inteira ao terminal.
+- **O rodapé** mostra as teclas da figura e, com zoom, a porcentagem.
+- **No Autoview** não há zoom: as teclas dele são outras.

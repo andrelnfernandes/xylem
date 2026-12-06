@@ -114,8 +114,8 @@ pub const AUTOVIEW: Limits = Limits {
     keep: KEEP,
 };
 
-/// The longest side of an image.
-const MAX_SIDE: u32 = 65_535;
+/// The longest side of an image; as `keep`, the whole image is kept.
+pub const MAX_SIDE: u32 = 65_535;
 
 /// The longest side of the picture kept for half blocks: more than any screen
 /// shows in them, and 4 MiB at most.
@@ -217,8 +217,112 @@ fn webp_animated(data: &[u8]) -> bool {
     data.get(12..16) == Some(b"VP8X") && data.get(20).is_some_and(|flags| flags & 0x02 != 0)
 }
 
-/// A frame (its cells and the background) and the picture fitted to it.
-type LastFit = (u16, u16, [u8; 3], Arc<Fitted>);
+/// A part of a picture, in its own pixels: left, top, width and height.
+pub type Part = (u32, u32, u32, u32);
+
+/// A frame (its cells and the background), the part of the picture shown in
+/// it and at what size (`None`: the whole picture, fitted), and the result.
+type LastFit = (u16, u16, [u8; 3], Option<(Part, (u32, u32))>, Arc<Fitted>);
+
+/// What of a picture the viewer shows: how large, and around which point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// Pixels of the screen for each pixel of the image; `None` fits the
+    /// whole picture to the frame.
+    pub scale: Option<f64>,
+    /// The point of the picture in the middle of the frame, each from 0 to 1.
+    pub center: (f64, f64),
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View {
+            scale: None,
+            center: (0.5, 0.5),
+        }
+    }
+}
+
+/// The scale that fits a whole picture of `original` pixels in a frame of
+/// half blocks of `frame` pixels: a picture smaller than the frame grows by a
+/// whole number of times, a larger one shrinks by its proportion.
+pub fn blocks_fit(original: (u32, u32), frame: (u32, u32)) -> f64 {
+    if original.0 == 0 || original.1 == 0 {
+        return 1.0;
+    }
+    if original.0 <= frame.0 && original.1 <= frame.1 {
+        let grow = (frame.0 / original.0).min(frame.1 / original.1);
+        return f64::from(grow.clamp(1, MAX_GROW));
+    }
+    (f64::from(frame.0) / f64::from(original.0)).min(f64::from(frame.1) / f64::from(original.1))
+}
+
+/// The most a picture is enlarged: pixels of the screen for one of the image.
+pub const MAX_SCALE: f64 = 16.0;
+
+/// What a frame shows of a picture under a [`View`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shown {
+    /// The part of the picture kept that shows, in its pixels.
+    pub part: Part,
+    /// Its size on the frame, in pixels of the frame.
+    pub out: (u32, u32),
+    /// Pixels of the frame for each pixel of the image as it was in the file.
+    pub scale: f64,
+    /// The scale that fits the whole picture in the frame.
+    pub fit: f64,
+    /// The point in the middle, kept inside the picture.
+    pub center: (f64, f64),
+    /// How much of the width and of the height shows, from 0 to 1.
+    pub span: (f64, f64),
+}
+
+/// Places a picture in a frame of `frame` pixels. `original` is its size in
+/// the file and `kept` the size of the picture kept, which may be smaller;
+/// `fit` is the scale that shows it whole. The part that shows never leaves
+/// the picture: at an edge, the point in the middle moves back in.
+pub fn layout(
+    original: (u32, u32),
+    kept: (u32, u32),
+    frame: (u32, u32),
+    fit: f64,
+    view: View,
+) -> Option<Shown> {
+    if original.0 == 0 || original.1 == 0 || kept.0 == 0 || kept.1 == 0 {
+        return None;
+    }
+    if frame.0 == 0 || frame.1 == 0 || !fit.is_finite() || fit <= 0.0 {
+        return None;
+    }
+    let scale = match view.scale {
+        Some(s) if s.is_finite() && s > 0.0 => s.min(MAX_SCALE),
+        _ => fit,
+    };
+    let axis = |size: u32, kept: u32, room: u32, center: f64| {
+        let size_f = f64::from(size);
+        // Pixels of the image that fit across the frame at this scale.
+        let seen = (f64::from(room) / scale).min(size_f);
+        let center = if center.is_finite() { center } else { 0.5 };
+        let start = (center * size_f - seen / 2.0).clamp(0.0, size_f - seen);
+        let out = ((seen * scale).round() as u32).clamp(1, room);
+        // The same part, in the pixels of the picture kept.
+        let k = f64::from(kept) / size_f;
+        let from = ((start * k).floor() as u32).min(kept - 1);
+        let len = ((seen * k).ceil() as u32).clamp(1, kept - from);
+        let middle = (start + seen / 2.0) / size_f;
+        (from, len, out, middle, seen / size_f)
+    };
+    let (x, w, out_w, cx, span_x) = axis(original.0, kept.0, frame.0, view.center.0);
+    let (y, h, out_h, cy, span_y) = axis(original.1, kept.1, frame.1, view.center.1);
+    Some(Shown {
+        part: (x, y, w, h),
+        out: (out_w, out_h),
+        scale,
+        fit,
+        center: (cx, cy),
+        span: (span_x, span_y),
+    })
+}
 
 /// An image made small enough for any screen, kept to be drawn.
 pub struct Picture {
@@ -230,6 +334,9 @@ pub struct Picture {
     fitted: RefCell<Option<LastFit>>,
     /// Tells this picture from any other the program made.
     serial: u64,
+    /// The size of the image in the file, the right way up: this picture may
+    /// be a smaller copy of it.
+    original: (u32, u32),
 }
 
 impl std::fmt::Debug for Picture {
@@ -262,7 +369,7 @@ impl Fitted {
 }
 
 impl Picture {
-    fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
+    fn new(width: u32, height: u32, rgba: Vec<u8>, original: (u32, u32)) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Picture {
             width,
@@ -270,7 +377,115 @@ impl Picture {
             rgba,
             fitted: RefCell::new(None),
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
+            original,
         }
+    }
+
+    /// The size of the image in the file, the right way up.
+    pub fn original(&self) -> (u32, u32) {
+        self.original
+    }
+
+    /// This picture is a smaller copy of the image in the file.
+    pub fn reduced(&self) -> bool {
+        self.width < self.original.0 || self.height < self.original.1
+    }
+
+    /// The pixels of `part` in RGBA at `out` pixels: each one the mean of
+    /// those it stands for when the part is made smaller, and a square of
+    /// one pixel when it is made larger, so an enlarged image shows its
+    /// pixels as they are.
+    pub fn sample(&self, part: Part, out: (u32, u32)) -> Vec<u8> {
+        let (px, py, pw, ph) = part;
+        let (ow, oh) = (out.0 as usize, out.1 as usize);
+        let mut pixels = vec![0u8; ow * oh * 4];
+        let inside = pw > 0
+            && ph > 0
+            && u64::from(px) + u64::from(pw) <= u64::from(self.width)
+            && u64::from(py) + u64::from(ph) <= u64::from(self.height);
+        if !inside || ow == 0 || oh == 0 {
+            return pixels;
+        }
+        // The columns of the part each column of the result stands for.
+        let spans = |len: u32, out: usize| -> Vec<(u32, u32)> {
+            (0..out as u64)
+                .map(|i| {
+                    let from = (i * u64::from(len) / out as u64) as u32;
+                    let to = ((i + 1) * u64::from(len)).div_ceil(out as u64) as u32;
+                    (from, to.clamp(from + 1, len))
+                })
+                .collect()
+        };
+        let (cols, rows) = (spans(pw, ow), spans(ph, oh));
+        let width = self.width as usize;
+        for (y, &(y0, y1)) in rows.iter().enumerate() {
+            for (x, &(x0, x1)) in cols.iter().enumerate() {
+                // Colors weighed by their alpha, so that a transparent pixel
+                // does not darken its neighbors.
+                let (mut sum, mut alpha) = ([0u64; 3], 0u64);
+                for sy in y0..y1 {
+                    let row = (py + sy) as usize * width;
+                    for sx in x0..x1 {
+                        let at = (row + (px + sx) as usize) * 4;
+                        let a = u64::from(self.rgba[at + 3]);
+                        for (i, total) in sum.iter_mut().enumerate() {
+                            *total += u64::from(self.rgba[at + i]) * a;
+                        }
+                        alpha += a;
+                    }
+                }
+                let n = u64::from(y1 - y0) * u64::from(x1 - x0);
+                let to = (y * ow + x) * 4;
+                // All transparent: nothing to weigh, and the pixel stays so.
+                for (i, total) in sum.iter().enumerate() {
+                    let mean = (total + alpha / 2).checked_div(alpha);
+                    pixels[to + i] = mean.unwrap_or(0) as u8;
+                }
+                pixels[to + 3] = ((alpha + n / 2) / n) as u8;
+            }
+        }
+        pixels
+    }
+
+    /// A part of the picture in a frame of `cols` by `rows` cells, in half
+    /// blocks: `out` pixels of it (two to a cell, one over the other), in the
+    /// middle of the frame. What is transparent is left out; what is partly
+    /// so is mixed with `bg`.
+    pub fn fit_part(
+        &self,
+        cols: u16,
+        rows: u16,
+        bg: [u8; 3],
+        part: Part,
+        out: (u32, u32),
+    ) -> Arc<Fitted> {
+        let key = Some((part, out));
+        if let Some((c, r, b, k, fitted)) = &*self.fitted.borrow()
+            && (*c, *r, *b, *k) == (cols, rows, bg, key)
+        {
+            return fitted.clone();
+        }
+        let (w, h) = (out.0.min(u32::from(cols)), out.1.min(u32::from(rows) * 2));
+        let rgba = self.sample(part, (w, h));
+        let out_rows = h.div_ceil(2);
+        let mut pixels = vec![None; (w * out_rows * 2) as usize];
+        for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
+            let a = u32::from(p[3]);
+            if a > 0 {
+                pixels[i] = Some([0, 1, 2].map(|c| {
+                    ((u32::from(p[c]) * a + u32::from(bg[c]) * (255 - a) + 127) / 255) as u8
+                }));
+            }
+        }
+        let fitted = Arc::new(Fitted {
+            x: ((u32::from(cols) - w) / 2) as u16,
+            y: ((u32::from(rows) - out_rows) / 2) as u16,
+            cols: w as u16,
+            rows: out_rows as u16,
+            pixels,
+        });
+        *self.fitted.borrow_mut() = Some((cols, rows, bg, key, fitted.clone()));
+        fitted
     }
 
     /// A number no other picture has.
@@ -315,13 +530,13 @@ impl Picture {
     /// partly so is mixed with `bg`, the color of that screen when it is
     /// known.
     pub fn fit(&self, cols: u16, rows: u16, bg: [u8; 3]) -> Arc<Fitted> {
-        if let Some((c, r, b, fitted)) = &*self.fitted.borrow()
+        if let Some((c, r, b, None, fitted)) = &*self.fitted.borrow()
             && (*c, *r, *b) == (cols, rows, bg)
         {
             return fitted.clone();
         }
         let fitted = Arc::new(self.fit_now(cols, rows, bg));
-        *self.fitted.borrow_mut() = Some((cols, rows, bg, fitted.clone()));
+        *self.fitted.borrow_mut() = Some((cols, rows, bg, None, fitted.clone()));
         fitted
     }
 
@@ -452,7 +667,14 @@ pub fn decode(data: &[u8], limits: Limits) -> Result<(Info, Picture), String> {
     small.apply_orientation(turned);
     let rgba = small.into_rgba8();
     let (w, h) = rgba.dimensions();
-    Ok((info, Picture::new(w, h, rgba.into_raw())))
+    // Turned on its side, the image in the file is as tall as it was wide.
+    let lying = (w > h) != (width > height) && width != height;
+    let original = if lying {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    Ok((info, Picture::new(w, h, rgba.into_raw(), original)))
 }
 
 /// One image is decoded at a time in the whole program: a reading left behind
@@ -579,6 +801,148 @@ pub(crate) mod tests {
         ] {
             assert_eq!(converted_as_text(other), None, "{other:?}");
         }
+    }
+
+    #[test]
+    fn a_view_shows_the_whole_picture_or_a_part_that_never_leaves_it() {
+        let whole = View::default();
+        // 400 by 200 in a frame of 100 by 100: fitted by the width.
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, whole).unwrap();
+        assert_eq!((s.part, s.out), ((0, 0, 400, 200), (100, 50)));
+        assert_eq!((s.scale, s.center, s.span), (0.25, (0.5, 0.5), (1.0, 1.0)));
+        // At one pixel for one: 100 by 100 pixels of it show, from the middle.
+        let actual = View {
+            scale: Some(1.0),
+            center: (0.5, 0.5),
+        };
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, actual).unwrap();
+        assert_eq!((s.part, s.out), ((150, 50, 100, 100), (100, 100)));
+        assert_eq!(s.span, (0.25, 0.5));
+        // Past an edge: the part stays inside, and the middle comes back.
+        let corner = View {
+            scale: Some(1.0),
+            center: (2.0, -1.0),
+        };
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, corner).unwrap();
+        assert_eq!(s.part, (300, 0, 100, 100));
+        assert_eq!(s.center, (0.875, 0.25));
+        // Twice as large: half as many pixels, each two of the frame.
+        let twice = View {
+            scale: Some(2.0),
+            center: (0.5, 0.5),
+        };
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, twice).unwrap();
+        assert_eq!((s.part, s.out), ((175, 75, 50, 50), (100, 100)));
+        // The picture kept is a quarter of the image: the same part of it.
+        let s = layout((400, 200), (100, 50), (100, 100), 0.25, actual).unwrap();
+        assert_eq!((s.part, s.out), ((37, 12, 25, 25), (100, 100)));
+        // Smaller than the frame at that scale: all of it, at its size.
+        let s = layout((40, 20), (40, 20), (100, 100), 2.0, twice).unwrap();
+        assert_eq!((s.part, s.out), ((0, 0, 40, 20), (80, 40)));
+        // Never more than the largest scale, whatever is asked.
+        let huge = View {
+            scale: Some(1e9),
+            center: (0.5, 0.5),
+        };
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, huge).unwrap();
+        assert_eq!(s.scale, MAX_SCALE);
+        // Nothing to place.
+        for (original, kept, frame, fit) in [
+            ((0, 5), (1, 1), (9, 9), 1.0),
+            ((5, 5), (0, 1), (9, 9), 1.0),
+            ((5, 5), (5, 5), (0, 9), 1.0),
+            ((5, 5), (5, 5), (9, 9), 0.0),
+            ((5, 5), (5, 5), (9, 9), f64::NAN),
+        ] {
+            assert_eq!(layout(original, kept, frame, fit, whole), None);
+        }
+        // A view with no sense in it is the whole picture, in the middle.
+        let nonsense = View {
+            scale: Some(f64::NAN),
+            center: (f64::NAN, f64::INFINITY),
+        };
+        let s = layout((400, 200), (400, 200), (100, 100), 0.25, nonsense).unwrap();
+        assert_eq!(s.part, (0, 0, 400, 200));
+    }
+
+    #[test]
+    fn half_blocks_fit_a_small_picture_by_whole_times_and_a_large_one_by_its_proportion() {
+        assert_eq!(blocks_fit((2, 2), (10, 8)), 4.0);
+        assert_eq!(blocks_fit((2, 2), (200, 200)), 16.0);
+        assert_eq!(blocks_fit((10, 8), (10, 8)), 1.0);
+        assert_eq!(blocks_fit((400, 200), (100, 100)), 0.25);
+        assert_eq!(blocks_fit((0, 0), (100, 100)), 1.0);
+    }
+
+    #[test]
+    fn a_part_is_sampled_by_the_mean_when_smaller_and_pixel_by_pixel_when_larger() {
+        // Four columns: black, white, red, and a transparent one.
+        let data = encoded(Format::Png, 4, 2, |x, _| match x {
+            0 => [0, 0, 0, 255],
+            1 => [255, 255, 255, 255],
+            2 => [255, 0, 0, 255],
+            _ => [0, 255, 0, 0],
+        });
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        assert_eq!((picture.original(), picture.reduced()), ((4, 2), false));
+        // As it is.
+        let same = picture.sample((0, 0, 4, 2), (4, 2));
+        assert_eq!(
+            &same[..16],
+            [0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 0, 0]
+        );
+        // Half the width: black with white is gray; red with nothing stays
+        // red, half there.
+        let half = picture.sample((0, 0, 4, 2), (2, 1));
+        assert_eq!(half, [128, 128, 128, 255, 255, 0, 0, 128]);
+        // The two middle columns, three times as large: each pixel a square.
+        let large = picture.sample((1, 0, 2, 1), (6, 3));
+        for y in 0..3 {
+            for x in 0..6 {
+                let p = &large[(y * 6 + x) * 4..(y * 6 + x) * 4 + 4];
+                let want = if x < 3 {
+                    [255, 255, 255, 255]
+                } else {
+                    [255, 0, 0, 255]
+                };
+                assert_eq!(p, want, "{x},{y}");
+            }
+        }
+        // A part that is not in the picture, or no room: nothing, no panic.
+        assert_eq!(picture.sample((3, 0, 5, 1), (2, 2)), vec![0; 16]);
+        assert_eq!(picture.sample((0, 0, 0, 0), (2, 2)), vec![0; 16]);
+        assert!(picture.sample((0, 0, 4, 2), (0, 5)).is_empty());
+
+        // In half blocks: the part in the middle of the frame, the
+        // transparent column left out.
+        let fitted = picture.fit_part(6, 2, [0, 0, 0], (2, 0, 2, 2), (4, 4));
+        assert_eq!((fitted.cols, fitted.rows, fitted.x, fitted.y), (4, 2, 1, 0));
+        assert_eq!(fitted.cell(0, 0), (Some([255, 0, 0]), Some([255, 0, 0])));
+        assert_eq!(fitted.cell(3, 1), (None, None));
+        // The same again is the same fitting; the whole picture is another.
+        assert!(Arc::ptr_eq(
+            &fitted,
+            &picture.fit_part(6, 2, [0, 0, 0], (2, 0, 2, 2), (4, 4))
+        ));
+        assert!(!Arc::ptr_eq(&fitted, &picture.fit(6, 2, [0, 0, 0])));
+    }
+
+    #[test]
+    fn a_picture_kept_smaller_knows_the_size_of_the_image() {
+        let data = encoded(Format::Png, 3000, 1500, |_, _| [5, 5, 5, 255]);
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        assert_eq!(picture.size(), (1024, 512));
+        assert_eq!(
+            (picture.original(), picture.reduced()),
+            ((3000, 1500), true)
+        );
+        let whole = Limits {
+            keep: MAX_SIDE,
+            ..VIEW
+        };
+        let (_, picture) = decode(&data, whole).unwrap();
+        assert_eq!(picture.size(), (3000, 1500));
+        assert!(!picture.reduced());
     }
 
     #[test]

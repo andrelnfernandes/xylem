@@ -184,6 +184,9 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 **Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a fifth of a second for the answer.
 
 - **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
+- **`+` and `-`** make the picture larger and smaller, half as large again at each press; `-` stops at the size that shows it whole. **`1`** shows it at its actual size, a pixel of the image for each one of the screen (in half blocks, for each half of a cell), which is how the text of a large diagram is read. **`0`** fits it whole again. The footer says the size in percent.
+- **The arrows** move over a picture that does not fit, a quarter of what shows at a time, and PgUp and PgDn almost a whole screen. They stop at the edges.
+- **A large image enlarged:** the viewer keeps a smaller copy of an image larger than the screen. The first time it is enlarged the copy shows at once and the whole image is read meanwhile, then takes its place, sharp. It stays in memory while the viewer is open.
 - **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
 - **While it is read:** the image is decoded in the background and its bytes show meanwhile (in Autoview, an empty frame). Every key works then, and Esc closes the viewer at once.
 - **Animated GIF and WebP:** only the first frame, and the header says so (`frame 1 of 12`).
@@ -194,7 +197,7 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes. A PNG that was converted as if it were text (each CR LF in it made LF, as a Git checkout or commit with the wrong attributes does, or the other way round) is told by its signature, which exists for that: the note says so, and the list's file type too. Such a file is damaged all through and no program reads it; the copy from before the conversion is the way back.
 
 - **Autoview** (F7) shows the picture of each image the cursor passes over, and its frame says the format and the size. It decodes less than `V`: an image of more than 8 million pixels, or a file over 16 MiB, shows its bytes there, and the note says why; `V` shows it.
-- **Among the tagged files** (Ctrl+V), Space and `+` go to the next file and `-` to the one before, as `N` and `P` do: a picture has nothing to search.
+- **Among the tagged files** (Ctrl+V), Space goes to the next file, as `N` does, and `P` to the one before: a picture has nothing to search, and `+` and `-` are its zoom.
 
 SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 

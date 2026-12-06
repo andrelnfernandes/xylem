@@ -310,8 +310,8 @@ impl App {
             .tagged_view
             .as_ref()
             .map(|tv| (tv.index, tv.items.len()));
-        // A picture has nothing to search: among the tagged files, Space,
-        // `+` and `-` go to the next or the previous one instead.
+        // A picture has nothing to search: among the tagged files, Space
+        // goes to the next one instead (`+` and `-` are its zoom).
         let picture = self
             .viewer
             .as_ref()

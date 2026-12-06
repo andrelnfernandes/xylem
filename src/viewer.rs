@@ -474,6 +474,12 @@ pub struct Viewer {
     image_info: Option<image::Info>,
     picture: Option<image::Picture>,
     image_task: Option<ImageTask>,
+    /// What of the picture shows (`+`, `-`, the arrows), and what the last
+    /// frame drawn showed of it, which the keys start from.
+    picture_view: image::View,
+    picture_shown: Option<image::Shown>,
+    /// The whole image was asked for, to enlarge it: asked once.
+    whole_image_asked: bool,
     /// A Linux package (see `linux_pkg`): its format, the report of its
     /// first phase (kept to render it again), and its second phase being read
     /// in another thread.
@@ -1776,10 +1782,19 @@ impl Viewer {
     /// over one image after another; if the picture never comes, the bytes
     /// are what is shown. Autoview decodes within smaller limits.
     fn start_image(&mut self) {
-        let autoview = !self.load.c_parsers;
         if self.image.is_none() || self.picture.is_some() || self.image_task.is_some() {
             return;
         }
+        // The terminal's graphics show every pixel of the screen: a larger
+        // picture is kept for them than for half blocks.
+        let keep = crate::graphics::on().then_some(image::KEEP_GRAPHICS);
+        self.read_image(keep);
+    }
+
+    /// Reads the image in another thread, keeping a picture of at most
+    /// `keep` pixels a side (`None`: what the limits of V or Autoview say).
+    fn read_image(&mut self, keep: Option<u32>) {
+        let autoview = !self.load.c_parsers;
         let source = if !self.cut {
             image::Source::Bytes(self.data.clone())
         } else if self.on_disk && self.compression.is_none() {
@@ -1795,14 +1810,8 @@ impl Viewer {
         } else {
             image::VIEW
         };
-        // The terminal's graphics show every pixel of the screen: a larger
-        // picture is kept for them than for half blocks.
         let limits = image::Limits {
-            keep: if crate::graphics::on() {
-                image::KEEP_GRAPHICS
-            } else {
-                within.keep
-            },
+            keep: keep.unwrap_or(within.keep),
             ..within
         };
         let (tx, rx) = mpsc::channel();
@@ -1874,6 +1883,95 @@ impl Viewer {
     /// An image is being decoded: the screen should look again soon.
     pub fn reading_picture(&self) -> bool {
         self.image_task.is_some()
+    }
+
+    /// What of the picture shows, for the screen to draw.
+    pub fn picture_view(&self) -> image::View {
+        self.picture_view
+    }
+
+    /// What the frame just drawn shows of the picture. The point in the
+    /// middle comes back kept inside the picture, so the arrows never leave
+    /// it and never need more presses to come back.
+    pub fn set_picture_shown(&mut self, shown: Option<image::Shown>) {
+        if let Some(s) = shown {
+            self.picture_view.center = s.center;
+        }
+        self.picture_shown = shown;
+    }
+
+    /// How large the picture is on the screen when it is not fitted whole:
+    /// pixels of the screen (half a cell, in half blocks) for each of the
+    /// image, in percent.
+    pub fn picture_zoom(&self) -> Option<u32> {
+        self.picture_view.scale?;
+        self.picture_shown.map(|s| (s.scale * 100.0).round() as u32)
+    }
+
+    /// To enlarge a picture that is a smaller copy of the image, the whole
+    /// image is read, once: it arrives by itself and takes its place.
+    fn want_whole_image(&mut self) {
+        let reduced = self.picture.as_ref().is_some_and(image::Picture::reduced);
+        if reduced && !self.whole_image_asked && self.image_task.is_none() {
+            self.whole_image_asked = true;
+            self.read_image(Some(image::MAX_SIDE));
+        }
+    }
+
+    /// A key of the picture's own: `+` and `-` enlarge and reduce, `0` fits
+    /// it whole, `1` shows a pixel of the image in each of the screen, the
+    /// arrows move over an enlarged one. `None` for the keys left to the
+    /// viewer.
+    fn picture_key(&mut self, key: KeyEvent) -> Option<Action> {
+        const STEP: f64 = 1.5;
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return None;
+        }
+        self.picture.as_ref()?;
+        let shown = self.picture_shown?;
+        let view = &mut self.picture_view;
+        match key.code {
+            KeyCode::Char('+' | '=') => {
+                if shown.scale >= image::MAX_SCALE {
+                    self.note = Some("As large as a picture is shown".into());
+                } else {
+                    view.scale = Some((shown.scale * STEP).min(image::MAX_SCALE));
+                    self.want_whole_image();
+                }
+            }
+            KeyCode::Char('-') => match view.scale {
+                None => self.note = Some("The whole picture shows already".into()),
+                // Down to the size that fits it whole, never smaller.
+                Some(scale) if scale / STEP <= shown.fit * 1.0001 => *view = image::View::default(),
+                Some(scale) => view.scale = Some(scale / STEP),
+            },
+            KeyCode::Char('0') => *view = image::View::default(),
+            KeyCode::Char('1') => {
+                view.scale = Some(1.0);
+                self.want_whole_image();
+            }
+            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
+                if view.scale.is_some() =>
+            {
+                // A quarter of what shows, each way.
+                let (dx, dy) = (shown.span.0 / 4.0, shown.span.1 / 4.0);
+                match key.code {
+                    KeyCode::Left => view.center.0 -= dx,
+                    KeyCode::Right => view.center.0 += dx,
+                    KeyCode::Up => view.center.1 -= dy,
+                    _ => view.center.1 += dy,
+                }
+            }
+            KeyCode::PageUp | KeyCode::PageDown if view.scale.is_some() => {
+                let dy = shown.span.1 * 0.9;
+                view.center.1 += if key.code == KeyCode::PageUp { -dy } else { dy };
+            }
+            _ => return None,
+        }
+        Some(Action::None)
     }
 
     /// The picture of an image file, once decoded.
@@ -3611,6 +3709,9 @@ impl Viewer {
             image_info: None,
             picture: None,
             image_task: None,
+            picture_view: image::View::default(),
+            picture_shown: None,
+            whole_image_asked: false,
             cert_der: false,
             linux_pkg: None,
             pkg: None,
@@ -4523,6 +4624,11 @@ impl Viewer {
         }
         if self.mode == ViewMode::Tree
             && let Some(action) = self.tree_key(key)
+        {
+            return action;
+        }
+        if self.mode == ViewMode::Image
+            && let Some(action) = self.picture_key(key)
         {
             return action;
         }
@@ -10065,6 +10171,128 @@ new mode 100755
         let mut v = Viewer::open(path, LOAD).unwrap();
         wait_image(&mut v);
         assert_eq!(v.note, None);
+    }
+
+    /// What a frame of 100 by 50 cells in half blocks would show: the
+    /// screen tells the viewer after each drawing.
+    fn drawn(v: &mut Viewer) -> image::Shown {
+        let p = v.picture().unwrap();
+        let frame = (100, 100);
+        let fit = image::blocks_fit(p.original(), frame);
+        let shown = image::layout(p.original(), p.size(), frame, fit, v.picture_view()).unwrap();
+        v.set_picture_shown(Some(shown));
+        shown
+    }
+
+    #[test]
+    fn plus_and_minus_zoom_a_picture_and_the_arrows_move_over_it() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("wide.png");
+        let data = image::tests::encoded(image::Format::Png, 400, 200, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        wait_image(&mut v);
+        // Before the screen has drawn it, the keys have nothing to start from.
+        press(&mut v, KeyCode::Char('+'));
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // Fitted: a quarter of its size, and no zoom to speak of.
+        let s = drawn(&mut v);
+        assert_eq!((s.scale, s.part), (0.25, (0, 0, 400, 200)));
+        assert_eq!(v.picture_zoom(), None);
+        // `-` has nowhere to go, and the arrows are not the picture's.
+        assert_eq!(press(&mut v, KeyCode::Char('-')), Action::None);
+        assert_eq!(v.note.as_deref(), Some("The whole picture shows already"));
+        press(&mut v, KeyCode::Right);
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // `+`: half as large again each time, and never a search.
+        assert_eq!(press(&mut v, KeyCode::Char('+')), Action::None);
+        assert_eq!(drawn(&mut v).scale, 0.375);
+        assert_eq!(v.picture_zoom(), Some(38));
+        press(&mut v, KeyCode::Char('='));
+        assert_eq!(drawn(&mut v).scale, 0.5625);
+        // `-` back, and at the size that fits it is fitted again.
+        press(&mut v, KeyCode::Char('-'));
+        assert_eq!(drawn(&mut v).scale, 0.375);
+        press(&mut v, KeyCode::Char('-'));
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // `1`: a pixel of the image for each of the screen; 100 by 100 of
+        // its 400 by 200 show, from the middle.
+        press(&mut v, KeyCode::Char('1'));
+        let s = drawn(&mut v);
+        assert_eq!((s.scale, s.part), (1.0, (150, 50, 100, 100)));
+        assert_eq!(v.picture_zoom(), Some(100));
+        // The arrows: a quarter of what shows.
+        press(&mut v, KeyCode::Right);
+        assert_eq!(drawn(&mut v).part, (175, 50, 100, 100));
+        press(&mut v, KeyCode::Down);
+        assert_eq!(drawn(&mut v).part, (175, 75, 100, 100));
+        // At an edge it stops, and one press the other way leaves it.
+        for _ in 0..40 {
+            press(&mut v, KeyCode::Left);
+            drawn(&mut v);
+        }
+        assert_eq!(drawn(&mut v).part.0, 0);
+        press(&mut v, KeyCode::Right);
+        assert_eq!(drawn(&mut v).part.0, 25);
+        press(&mut v, KeyCode::PageUp);
+        assert_eq!(drawn(&mut v).part.1, 0);
+        press(&mut v, KeyCode::PageDown);
+        assert_eq!(drawn(&mut v).part.1, 90);
+
+        // As large as it goes, and no larger.
+        for _ in 0..20 {
+            press(&mut v, KeyCode::Char('+'));
+            drawn(&mut v);
+        }
+        assert_eq!(drawn(&mut v).scale, image::MAX_SCALE);
+        assert_eq!(v.note.as_deref(), Some("As large as a picture is shown"));
+        // `0`: whole again, in the middle.
+        press(&mut v, KeyCode::Char('0'));
+        assert_eq!(v.picture_view(), image::View::default());
+        // H still goes to the bytes, where `+` is the search again.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            press(&mut v, KeyCode::Char('+')),
+            Action::Continue {
+                forward: Some(true)
+            }
+        );
+    }
+
+    #[test]
+    fn enlarging_a_picture_kept_smaller_reads_the_whole_image_once() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("large.png");
+        let data = image::tests::encoded(image::Format::Png, 3000, 1500, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        wait_image(&mut v);
+        let first = v.picture().unwrap().serial();
+        assert_eq!(v.picture().unwrap().size(), (1024, 512));
+        drawn(&mut v);
+        // Enlarged: the picture kept shows at once, and the whole image is
+        // read meanwhile.
+        press(&mut v, KeyCode::Char('+'));
+        assert!(v.reading_table());
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_some());
+        wait_image(&mut v);
+        let p = v.picture().unwrap();
+        assert_eq!((p.size(), p.reduced()), ((3000, 1500), false));
+        assert_ne!(p.serial(), first);
+        assert_eq!(v.mode, ViewMode::Image);
+        // The zoom asked for stands, and nothing is read again.
+        assert!(v.picture_view().scale.is_some());
+        drawn(&mut v);
+        press(&mut v, KeyCode::Char('+'));
+        press(&mut v, KeyCode::Char('1'));
+        assert!(!v.reading_table());
     }
 
     #[test]

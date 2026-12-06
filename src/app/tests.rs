@@ -7803,8 +7803,8 @@ fn ctrl_v_goes_from_one_tagged_image_to_the_next() {
     press(&mut app, KeyCode::Char('p'));
     wait_for_the_picture(&mut app);
     assert_eq!(shown(&app), ("a.png".into(), viewer::ViewMode::Image));
-    // A picture has nothing to search: Space goes on to the next file, `-`
-    // back, and no prompt opens.
+    // A picture has nothing to search: Space goes on to the next file, and
+    // no prompt opens. `+` and `-` are the zoom of the picture.
     press(&mut app, KeyCode::Char(' '));
     assert!(app.prompt.is_none());
     wait_for_the_picture(&mut app);
@@ -7814,7 +7814,7 @@ fn ctrl_v_goes_from_one_tagged_image_to_the_next() {
         app.viewer.as_ref().unwrap().note.as_deref(),
         Some("Last tagged file")
     );
-    press(&mut app, KeyCode::Char('-'));
+    press(&mut app, KeyCode::Char('p'));
     wait_for_the_picture(&mut app);
     assert_eq!(shown(&app), ("a.png".into(), viewer::ViewMode::Image));
     // With one file in the viewer, there is nowhere to go and nothing to

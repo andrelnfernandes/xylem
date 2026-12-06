@@ -4588,10 +4588,18 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             fmt_num(v.rendered_line() as u64 + 1),
             fmt_num(v.total_lines().max(1) as u64)
         ),
-        ViewMode::Image => v
-            .image_info()
-            .map(crate::viewer::image::Info::describe)
-            .unwrap_or_default(),
+        ViewMode::Image => {
+            let what = v
+                .image_info()
+                .map(crate::viewer::image::Info::describe)
+                .unwrap_or_default();
+            // Enlarged: how much, in pixels of the screen for each of the
+            // image.
+            match v.picture_zoom() {
+                Some(percent) => format!("{what}  ·  {percent}%"),
+                None => what,
+            }
+        }
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
         ViewMode::Dump => format!("Offset {:08X}", v.top * viewer::DUMP_WIDTH),
         ViewMode::Tree => {
@@ -4784,9 +4792,20 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         {
             vec![("R", "reload"), ("Esc", "close")]
         } else if picture && tagged.is_some() {
-            vec![("Space", "next"), ("Esc", "close")]
+            vec![
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("1", "actual size"),
+                ("Space", "next"),
+                ("Esc", "close"),
+            ]
         } else if picture {
-            vec![("Esc", "close")]
+            vec![
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("1", "actual size"),
+                ("Esc", "close"),
+            ]
         } else if v.mode == ViewMode::Tree {
             vec![
                 ("← →", "fold"),
@@ -6139,8 +6158,11 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
         if !bare {
             frame.render_widget(panel(title, true), area);
         }
-        if let Some(picture) = v.picture() {
-            draw_picture(frame.buffer_mut(), picture, inner);
+        let shown = v
+            .picture()
+            .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
+        if v.picture().is_some() {
+            v.set_picture_shown(shown);
         }
         return;
     }
@@ -6207,7 +6229,9 @@ fn draw_picture(
     buf: &mut ratatui::buffer::Buffer,
     picture: &crate::viewer::image::Picture,
     area: Rect,
-) {
+    view: crate::viewer::image::View,
+) -> Option<crate::viewer::image::Shown> {
+    use crate::viewer::image;
     let bg = match theme().background {
         Color::Rgb(r, g, b) => [r, g, b],
         _ => [0, 0, 0],
@@ -6216,7 +6240,7 @@ fn draw_picture(
     // With the terminal's graphics: the image is in the terminal, and each
     // cell says which part of it to draw there. The cells are text like any
     // other, so a menu drawn over them hides only those.
-    if let Some(plan) = crate::graphics::show(picture, (area.width, area.height)) {
+    if let Some((plan, shown)) = crate::graphics::show(picture, (area.width, area.height), view) {
         let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
         for row in 0..plan.rows {
             for col in 0..plan.cols {
@@ -6228,9 +6252,17 @@ fn draw_picture(
                 }
             }
         }
-        return;
+        return Some(shown);
     }
-    let fitted = picture.fit(area.width, area.height, bg);
+    // In half blocks: two pixels to a cell.
+    let frame = (u32::from(area.width), u32::from(area.height) * 2);
+    let fit = image::blocks_fit(picture.original(), frame);
+    let shown = image::layout(picture.original(), picture.size(), frame, fit, view)?;
+    let fitted = if view.scale.is_none() {
+        picture.fit(area.width, area.height, bg)
+    } else {
+        picture.fit_part(area.width, area.height, bg, shown.part, shown.out)
+    };
     for row in 0..fitted.rows {
         for col in 0..fitted.cols {
             let at = (area.x + fitted.x + col, area.y + fitted.y + row);
@@ -6250,6 +6282,7 @@ fn draw_picture(
             }
         }
     }
+    Some(shown)
 }
 
 /// How wide a column of the grid is drawn when it starts at `used`: its width,
@@ -8935,7 +8968,7 @@ mod tests {
         // one cell in from the left.
         let area = Rect::new(3, 1, 6, 2);
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 12, 4));
-        draw_picture(&mut buf, &picture, area);
+        draw_picture(&mut buf, &picture, area, pictures::View::default());
         let (red, blue) = (Color::Rgb(255, 0, 0), Color::Rgb(0, 0, 255));
         for x in 4..8 {
             let top = &buf[(x, 1)];
@@ -8957,7 +8990,12 @@ mod tests {
         });
         let (_, picture) = pictures::decode(&data, pictures::VIEW).unwrap();
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 2, 2));
-        draw_picture(&mut buf, &picture, Rect::new(0, 0, 2, 2));
+        draw_picture(
+            &mut buf,
+            &picture,
+            Rect::new(0, 0, 2, 2),
+            pictures::View::default(),
+        );
         let cell = |at: (u16, u16)| (buf[at].symbol().to_string(), buf[at].fg, buf[at].bg);
         assert_eq!(cell((0, 0)), ("▄".to_string(), red, Color::Reset));
         assert_eq!(cell((1, 0)), ("▀".to_string(), red, red));
@@ -8998,6 +9036,21 @@ mod tests {
         for absent in ["Find", "Wrap", "cOdepage", "grep", "bidirectional", "%)"] {
             assert!(!screen.contains(absent), "{absent}: {screen}");
         }
+        // The keys of the picture, and no zoom to speak of while it is fitted.
+        assert!(
+            screen.contains("+ - zoom") && screen.contains("0 fit"),
+            "{screen}"
+        );
+        assert!(!screen.contains('%'), "{screen}");
+        // Enlarged: the footer says how much, and the screen shows a part.
+        let plus = ratatui::crossterm::event::KeyEvent::new(
+            ratatui::crossterm::event::KeyCode::Char('1'),
+            ratatui::crossterm::event::KeyModifiers::NONE,
+        );
+        app.viewer.as_mut().unwrap().handle_key(plus);
+        let screen = draw_text(&mut app);
+        assert!(screen.contains("BMP 40 x 20, RGB  ·  100%"), "{screen}");
+        assert!(screen.contains("▀"), "{screen}");
     }
 
     #[test]
@@ -9008,7 +9061,12 @@ mod tests {
         let data = pictures::tests::encoded(Format::Png, 40, 40, |_, _| [255, 0, 0, 255]);
         let (_, picture) = pictures::decode(&data, pictures::VIEW).unwrap();
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 12, 6));
-        draw_picture(&mut buf, &picture, Rect::new(2, 1, 8, 4));
+        draw_picture(
+            &mut buf,
+            &picture,
+            Rect::new(2, 1, 8, 4),
+            pictures::View::default(),
+        );
         // In the middle of the frame: from (4, 2).
         let id = Color::Rgb(0x58, 0x59, 0x4c);
         for row in 0..2u16 {

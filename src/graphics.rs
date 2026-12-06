@@ -13,7 +13,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use crate::config::Pictures;
-use crate::viewer::image::Picture;
+use crate::viewer::image::{self, Part, Picture, Shown, View};
 
 /// What the module remembers. One for the whole program; in the tests, one
 /// for each thread, so that a test that turns the graphics on does not turn
@@ -24,7 +24,7 @@ struct Memory {
     /// The option wants the terminal's graphics.
     wanted: bool,
     /// The picture the terminal holds now, and how it is placed.
-    shown: Option<(u64, Plan)>,
+    shown: Option<(u64, Plan, Part)>,
     /// A picture was drawn in the frame being made.
     drawn: bool,
 }
@@ -345,10 +345,17 @@ pub fn plan(size: (u32, u32), area: (u16, u16), cell: (u16, u16)) -> Option<Plan
 
 /// The picture at the size of `plan`, in the middle of a transparent canvas
 /// of whole cells: the terminal then shows each pixel as one of its own.
-fn canvas(picture: &Picture, plan: &Plan) -> Vec<u8> {
+fn canvas(picture: &Picture, plan: &Plan, part: Part) -> Vec<u8> {
     let (w, h) = (plan.width as usize, plan.height as usize);
     let (cw, ch) = (plan.canvas.0 as usize, plan.canvas.1 as usize);
-    let scaled = picture.scaled(plan.width, plan.height);
+    let (kw, kh) = picture.size();
+    // The whole picture is resampled with a filter that keeps text sharp; a
+    // part of it, by the mean, and enlarged with its pixels as they are.
+    let scaled = if part == (0, 0, kw, kh) {
+        picture.scaled(plan.width, plan.height)
+    } else {
+        picture.sample(part, (plan.width, plan.height))
+    };
     let mut out = vec![0u8; cw * ch * 4];
     let (left, top) = ((cw - w) / 2, (ch - h) / 2);
     for y in 0..h {
@@ -414,20 +421,21 @@ fn cell_size() -> Option<(u16, u16)> {
     (cell.0 > 0 && cell.1 > 0).then_some(cell)
 }
 
-/// Shows `picture` with the terminal's graphics in a frame of `area` cells:
-/// sends it when the terminal does not hold it placed so already, and gives
-/// the cells to fill with placeholders. `None` when the picture goes in half
+/// Shows `picture` with the terminal's graphics in a frame of `area` cells,
+/// whole or the part `view` asks for: sends it when the terminal does not
+/// hold it placed so already, and gives the cells to fill with placeholders
+/// and what of the picture shows. `None` when the picture goes in half
 /// blocks: the graphics are off, or the size of a cell is not known.
-pub fn show(picture: &Picture, area: (u16, u16)) -> Option<Plan> {
+pub fn show(picture: &Picture, area: (u16, u16), view: View) -> Option<(Plan, Shown)> {
     if !on() {
         return None;
     }
     #[cfg(not(test))]
-    return show_with(&mut std::io::stdout(), picture, area, cell_size()?);
+    return show_with(&mut std::io::stdout(), picture, area, cell_size()?, view);
     // A test has no terminal: the cells are of the size it says, and what
     // would be sent goes nowhere.
     #[cfg(test)]
-    show_with(&mut std::io::sink(), picture, area, TEST_CELL.get()?)
+    show_with(&mut std::io::sink(), picture, area, TEST_CELL.get()?, view)
 }
 
 #[cfg(test)]
@@ -451,18 +459,34 @@ fn show_with(
     picture: &Picture,
     area: (u16, u16),
     cell: (u16, u16),
-) -> Option<Plan> {
-    let plan = plan(picture.size(), area, cell)?;
-    let wanted = (picture.serial(), plan);
+    view: View,
+) -> Option<(Plan, Shown)> {
+    // The frame in pixels, of no more cells than the protocol can number.
+    let most = DIACRITICS.len() as u16;
+    let frame = (
+        u32::from(area.0.min(most)) * u32::from(cell.0),
+        u32::from(area.1.min(most)) * u32::from(cell.1),
+    );
+    let original = picture.original();
+    if original.0 == 0 || original.1 == 0 {
+        return None;
+    }
+    // Whole, the picture is never made larger than it is.
+    let fit = (f64::from(frame.0) / f64::from(original.0))
+        .min(f64::from(frame.1) / f64::from(original.1))
+        .min(1.0);
+    let shown = image::layout(original, picture.size(), frame, fit, view)?;
+    let plan = plan(shown.out, area, cell)?;
+    let wanted = (picture.serial(), plan, shown.part);
     if memory(|m| m.shown) != Some(Some(wanted)) {
-        let rgba = canvas(picture, &plan);
+        let rgba = canvas(picture, &plan, shown.part);
         transmit(out, &rgba, plan.canvas, (plan.cols, plan.rows)).ok()?;
     }
     memory(|m| {
         m.shown = Some(wanted);
         m.drawn = true;
     });
-    Some(plan)
+    Some((plan, shown))
 }
 
 /// Before a frame is drawn: no picture in it yet.
@@ -699,7 +723,7 @@ mod tests {
         // by 4 with the picture in the middle, transparent around it.
         let picture = picture(5, 3);
         let mut sent = Vec::new();
-        let plan = show_with(&mut sent, &picture, (10, 5), (4, 4)).unwrap();
+        let (plan, _) = show_with(&mut sent, &picture, (10, 5), (4, 4), View::default()).unwrap();
         assert_eq!((plan.cols, plan.rows, plan.canvas), (2, 1, (8, 4)));
         let seqs = sequences(&sent);
         assert_eq!(seqs.len(), 1);
@@ -721,7 +745,7 @@ mod tests {
         // saying that more comes, and only the first with the keys.
         let picture = self::picture(300, 200);
         let mut sent = Vec::new();
-        show_with(&mut sent, &picture, (200, 100), (10, 20)).unwrap();
+        show_with(&mut sent, &picture, (200, 100), (10, 20), View::default()).unwrap();
         let seqs = sequences(&sent);
         assert!(seqs.len() > 2, "{}", seqs.len());
         assert!(
@@ -746,27 +770,71 @@ mod tests {
     fn a_picture_is_sent_once_and_again_only_when_its_place_changes() {
         let one = picture(40, 20);
         let mut sent = Vec::new();
-        let first = show_with(&mut sent, &one, (20, 10), (8, 16)).unwrap();
+        let (first, _) = show_with(&mut sent, &one, (20, 10), (8, 16), View::default()).unwrap();
         assert!(!sent.is_empty());
         // The same frame drawn again: nothing sent.
         let mut again = Vec::new();
-        assert_eq!(show_with(&mut again, &one, (20, 10), (8, 16)), Some(first));
+        assert_eq!(
+            show_with(&mut again, &one, (20, 10), (8, 16), View::default()).map(|s| s.0),
+            Some(first)
+        );
         assert!(again.is_empty());
         // A frame too small for it: sent again, smaller.
-        show_with(&mut again, &one, (3, 10), (8, 16)).unwrap();
+        show_with(&mut again, &one, (3, 10), (8, 16), View::default()).unwrap();
         assert!(sequences(&again)[0].0.contains("s=24,v=16,c=3,r=1"));
         // Another picture in the same place: sent.
         let two = picture(40, 20);
         let mut other = Vec::new();
-        show_with(&mut other, &two, (3, 10), (8, 16)).unwrap();
+        show_with(&mut other, &two, (3, 10), (8, 16), View::default()).unwrap();
         assert!(!other.is_empty());
+    }
+
+    #[test]
+    fn an_enlarged_picture_sends_only_the_part_that_shows() {
+        // 40 by 20 pixels in a frame of two cells by one, 10 by 20 each: at
+        // one pixel for one, 20 by 20 of it show, from the middle.
+        let one = picture(40, 20);
+        let actual = View {
+            scale: Some(1.0),
+            center: (0.5, 0.5),
+        };
+        let mut sent = Vec::new();
+        let (plan, shown) = show_with(&mut sent, &one, (2, 1), (10, 20), actual).unwrap();
+        assert_eq!(shown.part, (10, 0, 20, 20));
+        assert_eq!((plan.cols, plan.rows, plan.canvas), (2, 1, (20, 20)));
+        assert_eq!(pixels(&sent), one.sample((10, 0, 20, 20), (20, 20)));
+        // The same view again: nothing sent. Moved: sent again.
+        let mut again = Vec::new();
+        show_with(&mut again, &one, (2, 1), (10, 20), actual).unwrap();
+        assert!(again.is_empty());
+        let right = View {
+            scale: Some(1.0),
+            center: (1.0, 0.5),
+        };
+        let (_, shown) = show_with(&mut again, &one, (2, 1), (10, 20), right).unwrap();
+        assert_eq!(shown.part, (20, 0, 20, 20));
+        assert!(!again.is_empty());
+        // Whole, it is never made larger: its own 40 by 20, in four cells.
+        let mut whole = Vec::new();
+        let (plan, shown) =
+            show_with(&mut whole, &one, (20, 10), (10, 20), View::default()).unwrap();
+        assert_eq!((shown.scale, shown.out), (1.0, (40, 20)));
+        assert_eq!((plan.cols, plan.rows), (4, 1));
+        // Enlarged four times, it fills the frame it is given.
+        let large = View {
+            scale: Some(4.0),
+            center: (0.5, 0.5),
+        };
+        let (plan, shown) = show_with(&mut whole, &one, (20, 10), (10, 20), large).unwrap();
+        assert_eq!((shown.part, shown.out), ((0, 0, 40, 20), (160, 80)));
+        assert_eq!((plan.cols, plan.rows), (16, 4));
     }
 
     #[test]
     fn a_frame_with_no_picture_takes_it_out_of_the_terminal() {
         let one = picture(8, 8);
         begin_frame();
-        show_with(&mut Vec::new(), &one, (20, 10), (8, 16)).unwrap();
+        show_with(&mut Vec::new(), &one, (20, 10), (8, 16), View::default()).unwrap();
         // Drawn in this frame: it stays.
         assert_eq!(memory(|m| !m.drawn && m.shown.is_some()), Some(false));
         // The next frame has none: deleted, by its number, once.
@@ -780,13 +848,13 @@ mod tests {
         assert!(out.is_empty());
         // Shown again after that: sent again.
         let mut sent = Vec::new();
-        show_with(&mut sent, &one, (20, 10), (8, 16)).unwrap();
+        show_with(&mut sent, &one, (20, 10), (8, 16), View::default()).unwrap();
         assert!(!sent.is_empty());
     }
 
     #[test]
     fn with_the_graphics_off_nothing_is_shown_through_them() {
         assert!(!on());
-        assert_eq!(show(&picture(8, 8), (20, 10)), None);
+        assert_eq!(show(&picture(8, 8), (20, 10), View::default()), None);
     }
 }
