@@ -237,3 +237,16 @@ cada um dos primeiros 200 bytes trocado por quatro valores.
   `F`, uma nota diz que uma figura não tem o que procurar, e nenhum prompt abre.
 - **Com os gráficos do terminal** o Autoview usa o mesmo caminho do `V`: a imagem é
   enviada a cada arquivo, no tamanho do quadro.
+
+## Implementação (2026-12-06: o PNG convertido como texto)
+
+Achado pelo autor num repositório em que um commit converteu CR LF em LF dentro de 53
+imagens e um PDF. O viewer recusava os JPEG com uma nota, mas abria os PNG em hex sem
+dizer nada, porque a assinatura deles já não batia e nem eram reconhecidos como imagem.
+
+- **A assinatura do PNG denuncia a conversão:** sem o CR (`89 50 4E 47 0A 1A 0A`), ou
+  com um CR a mais. O viewer mostra os bytes com a nota do que aconteceu, no `V` e no
+  Autoview, e o tipo do arquivo na lista diz o mesmo.
+- **Nada é consertado:** desfazer a conversão seria adivinhar quais LF eram CR LF. O
+  manual diz que o caminho de volta é a cópia de antes.
+- **JPEG não tem como ser denunciado assim:** fica a nota do decodificador.

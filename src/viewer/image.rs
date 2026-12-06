@@ -69,6 +69,20 @@ pub fn detect(data: &[u8]) -> Option<Format> {
     }
 }
 
+/// A PNG whose signature shows it went through a conversion of line ends, as
+/// if it were text: what happened to it, in words. The signature holds a CR
+/// LF and a lone LF to tell exactly this, and such a file is damaged all
+/// through, so nothing reads it as an image any more.
+pub fn converted_as_text(data: &[u8]) -> Option<&'static str> {
+    if data.starts_with(b"\x89PNG\n\x1a\n") {
+        Some("A PNG image damaged as text: each CR LF in it became LF")
+    } else if data.starts_with(b"\x89PNG\r\r\n\x1a\r\n") {
+        Some("A PNG image damaged as text: each LF in it became CR LF")
+    } else {
+        None
+    }
+}
+
 /// What a reading may take.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -534,6 +548,36 @@ pub(crate) mod tests {
             // JPEG is not exact.
             assert!(left[0] > 200 && left[2] < 60, "{format:?} {left:?}");
             assert!(right[2] > 200 && right[0] < 60, "{format:?} {right:?}");
+        }
+    }
+
+    #[test]
+    fn a_png_converted_as_text_is_told_by_its_signature() {
+        let good = encoded(Format::Png, 4, 4, |_, _| [1, 2, 3, 255]);
+        assert_eq!(converted_as_text(&good), None);
+        // CR LF to LF, as a checkout or a commit with the wrong attributes
+        // does: the signature loses its CR.
+        let to_lf = [&b"\x89PNG\n\x1a\n"[..], &good[8..]].concat();
+        assert_eq!(detect(&to_lf), None);
+        assert_eq!(
+            converted_as_text(&to_lf),
+            Some("A PNG image damaged as text: each CR LF in it became LF")
+        );
+        // LF to CR LF, the other way.
+        let to_crlf = [&b"\x89PNG\r\r\n\x1a\r\n"[..], &good[8..]].concat();
+        assert_eq!(detect(&to_crlf), None);
+        assert_eq!(
+            converted_as_text(&to_crlf),
+            Some("A PNG image damaged as text: each LF in it became CR LF")
+        );
+        for other in [
+            &b""[..],
+            b"\x89PNG",
+            b"\x89PNG\n",
+            b"PNG\n\x1a\n",
+            b"\xff\xd8\xff",
+        ] {
+            assert_eq!(converted_as_text(other), None, "{other:?}");
         }
     }
 

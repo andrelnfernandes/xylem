@@ -191,7 +191,7 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 - **Transparent parts** show the screen behind the picture.
 - **Inside an archive or on a remote machine** it works the same.
 
-The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes.
+The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes. A PNG that was converted as if it were text (each CR LF in it made LF, as a Git checkout or commit with the wrong attributes does, or the other way round) is told by its signature, which exists for that: the note says so, and the list's file type too. Such a file is damaged all through and no program reads it; the copy from before the conversion is the way back.
 
 - **Autoview** (F7) shows the picture of each image the cursor passes over, and its frame says the format and the size. It decodes less than `V`: an image of more than 8 million pixels, or a file over 16 MiB, shows its bytes there, and the note says why; `V` shows it.
 - **Among the tagged files** (Ctrl+V), Space and `+` go to the next file and `-` to the one before, as `N` and `P` do: a picture has nothing to search.

@@ -1739,6 +1739,15 @@ impl Viewer {
         v.compression = compression;
         v.cut = cut;
         v.note = note;
+        // A PNG that a conversion of line ends broke opens as its bytes: the
+        // note says what happened to it, which the bytes alone do not.
+        if v.image.is_none()
+            && !failed
+            && let Some(why) = image::converted_as_text(&v.data)
+        {
+            v.note
+                .get_or_insert_with(|| format!("{why}: showing its bytes"));
+        }
         v.problem = problem;
         if v.render_markdown() {
             v.mode = ViewMode::Rendered;
@@ -10034,6 +10043,28 @@ new mode 100755
         let mut v = Viewer::open(path, LOAD).unwrap();
         wait_image(&mut v);
         assert_eq!(v.mode, ViewMode::Image);
+    }
+
+    #[test]
+    fn a_png_damaged_as_text_shows_its_bytes_and_the_note_says_why() {
+        let good = image::tests::encoded(image::Format::Png, 8, 6, two_colors);
+        let bad = [&b"\x89PNG\n\x1a\n"[..], &good[8..]].concat();
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("logo.png");
+        std::fs::write(&path, &bad).unwrap();
+        const WHY: &str =
+            "A PNG image damaged as text: each CR LF in it became LF: showing its bytes";
+        for load in [LOAD, LoadOptions::autoview()] {
+            let v = Viewer::open(path.clone(), load).unwrap();
+            assert_eq!(v.mode, ViewMode::Hex);
+            assert!(!v.reading_table() && !v.reading_picture());
+            assert_eq!(v.note.as_deref(), Some(WHY));
+        }
+        // A good one says nothing.
+        std::fs::write(&path, &good).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.note, None);
     }
 
     #[test]
