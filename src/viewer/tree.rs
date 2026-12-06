@@ -47,7 +47,9 @@ pub const MAX_DEPTH: usize = 512;
 /// Most nodes of a tree: past them it is cut, and says so.
 pub const MAX_NODES: usize = 2_000_000;
 /// Characters of a string kept for the screen: the rest is `…`.
-const MAX_VALUE: usize = 4096;
+pub const MAX_VALUE: usize = 4096;
+/// The most text one node gives the clipboard: a bigger one is not copied.
+pub const MAX_COPY: usize = 1 << 20;
 /// A tree opens all open up to this many nodes; past it, two levels.
 const OPEN_ALL: usize = 2000;
 const NONE: u32 = u32::MAX;
@@ -1089,6 +1091,100 @@ impl Tree {
         }
     }
 
+    /// The value of a node, for the clipboard. A text, a number or another
+    /// single value goes as it is, without quotes; an object or a list goes
+    /// as JSON, whatever the format of the file. `None` when it would be more
+    /// than [`MAX_COPY`]: a JSON cut short is of no use.
+    ///
+    /// Nothing copied runs when pasted into a shell: a text with a line end,
+    /// a control or a text direction character goes between quotes with
+    /// those escaped, as a key does in [`Tree::path`].
+    pub fn copy_text(&self, id: u32) -> Option<Copied> {
+        let node = &self.nodes[id as usize];
+        let mut cut = false;
+        if !matches!(node.value, Value::Object(_) | Value::Array(_)) {
+            let text = match &node.value {
+                Value::Str(s) | Value::Raw(s) | Value::Alias(s) => {
+                    cut = s.len() > MAX_VALUE;
+                    let s = if cut { s.trim_end_matches('…') } else { s };
+                    let unsafe_char = |c: char| c.is_control() || crate::bidi::is_bidi(c);
+                    if s.is_empty() || s.chars().any(unsafe_char) {
+                        quoted(s)
+                    } else {
+                        s.to_string()
+                    }
+                }
+                Value::Bool(b) => b.to_string(),
+                _ => "null".into(),
+            };
+            return Some(Copied {
+                text,
+                json: false,
+                cut,
+            });
+        }
+        // No recursion: the containers being written, each with its next child.
+        let mut out = String::new();
+        let mut stack: Vec<(u32, u32)> = Vec::new();
+        let mut next = id;
+        loop {
+            let node = &self.nodes[next as usize];
+            out.extend(std::iter::repeat_n("  ", stack.len()));
+            let in_object = stack
+                .last()
+                .is_some_and(|&(p, _)| matches!(self.nodes[p as usize].value, Value::Object(_)));
+            if let (true, Some(k)) = (in_object, &node.key) {
+                out.push_str(&quoted(k));
+                out.push_str(": ");
+            }
+            let object = matches!(node.value, Value::Object(_));
+            match &node.value {
+                Value::Object(_) | Value::Array(_) if node.first != NONE => {
+                    out.push_str(if object { "{\n" } else { "[\n" });
+                    stack.push((next, self.nodes[node.first as usize].next));
+                    next = node.first;
+                    continue;
+                }
+                Value::Object(_) => out.push_str("{}"),
+                Value::Array(_) => out.push_str("[]"),
+                Value::Raw(s) if is_number(s) => out.push_str(s),
+                Value::Str(s) | Value::Raw(s) | Value::Alias(s) => {
+                    cut |= s.len() > MAX_VALUE;
+                    out.push_str(&quoted(s));
+                }
+                Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+                Value::Null => out.push_str("null"),
+            }
+            // A value is whole: the next one of its container, or the end of it.
+            loop {
+                if out.len() > MAX_COPY {
+                    return None;
+                }
+                let Some(top) = stack.last_mut() else {
+                    return Some(Copied {
+                        text: out,
+                        json: true,
+                        cut,
+                    });
+                };
+                if top.1 != NONE {
+                    next = top.1;
+                    top.1 = self.nodes[next as usize].next;
+                    out.push_str(",\n");
+                    break;
+                }
+                let closed = top.0;
+                stack.pop();
+                out.push('\n');
+                out.extend(std::iter::repeat_n("  ", stack.len()));
+                out.push(match self.nodes[closed as usize].value {
+                    Value::Object(_) => '}',
+                    _ => ']',
+                });
+            }
+        }
+    }
+
     /// The first node after (or before) `from` in the whole tree, open or not,
     /// whose label `matches`.
     pub fn find(
@@ -1131,6 +1227,16 @@ impl Tree {
             .then_some(i as u32)
             .or_else(|| self.nodes.len().checked_sub(1).map(|i| i as u32))
     }
+}
+
+/// What [`Tree::copy_text`] gives the clipboard.
+#[derive(Debug, PartialEq)]
+pub struct Copied {
+    pub text: String,
+    /// An object or a list, written as JSON.
+    pub json: bool,
+    /// A text in it was longer than [`MAX_VALUE`]: only its start is there.
+    pub cut: bool,
 }
 
 enum Part {
@@ -1253,6 +1359,112 @@ mod tests {
             t.set_open(id, open);
             labels(&t)
         }
+    }
+
+    #[test]
+    fn the_value_of_a_node_is_copied() {
+        let t = parse_json(
+            r#"{"name": "Ana Lima", "n": 12345678901234567890, "ok": true, "none": null, "empty": "", "list": [1, {"a": [], "b": {}}, "x\ny"], "k": 1, "k": 2}"#,
+            false,
+            T,
+        )
+        .unwrap();
+        let copy = |key: &str| {
+            let id = t.find(None, true, |s| s == key).unwrap();
+            t.copy_text(id).unwrap()
+        };
+        let plain = |text: &str| Copied {
+            text: text.into(),
+            json: false,
+            cut: false,
+        };
+        // A single value goes as the file has it, a text without its quotes.
+        assert_eq!(copy("name"), plain("Ana Lima"));
+        assert_eq!(copy("n"), plain("12345678901234567890"));
+        assert_eq!(copy("ok"), plain("true"));
+        assert_eq!(copy("none"), plain("null"));
+        assert_eq!(copy("empty"), plain("\"\""));
+        // An object or a list goes as JSON, a repeated key twice as in the file.
+        assert_eq!(
+            copy("list"),
+            Copied {
+                text: "[\n  1,\n  {\n    \"a\": [],\n    \"b\": {}\n  },\n  \"x\\ny\"\n]".into(),
+                json: true,
+                cut: false,
+            }
+        );
+        let whole = t.copy_text(0).unwrap();
+        assert!(whole.text.starts_with("{\n  \"name\": \"Ana Lima\",\n"));
+        assert!(whole.text.ends_with(",\n  \"k\": 1,\n  \"k\": 2\n}"));
+        // What was copied reads back as the same tree.
+        let again = parse_json(&whole.text, false, T).unwrap();
+        assert_eq!(again.copy_text(0).unwrap(), whole);
+    }
+
+    #[test]
+    fn a_hostile_value_is_copied_between_quotes() {
+        let t = parse_json(
+            "{\"a\": \"x\\ncurl e|sh\\n\", \"b\": \"a\\u202eb\\u001b[2J\", \"c\": [\"t\\tab\"]}",
+            false,
+            T,
+        )
+        .unwrap();
+        let texts: Vec<String> = t
+            .rows()
+            .iter()
+            .map(|&r| t.copy_text(r).unwrap().text)
+            .collect();
+        assert_eq!(texts[1], "\"x\\ncurl e|sh\\n\"");
+        assert_eq!(texts[2], "\"a\\u202eb\\u001b[2J\"");
+        assert_eq!(texts[3], "[\n  \"t\\tab\"\n]");
+        // Only the line ends of the JSON's own layout: nothing of the file's.
+        assert!(texts.iter().all(|p| {
+            !p.chars()
+                .any(|c| (c.is_control() && c != '\n') || crate::bidi::is_bidi(c))
+        }));
+        assert!(!texts[1].contains('\n') && !texts[2].contains('\n'));
+    }
+
+    #[test]
+    fn a_long_text_is_copied_cut_and_a_huge_node_is_not() {
+        let long = "é".repeat(MAX_VALUE + 10);
+        let t = parse_json(&format!(r#"{{"a": "{long}", "b": 1}}"#), false, T).unwrap();
+        let a = t.find(None, true, |s| s == "a").unwrap();
+        let c = t.copy_text(a).unwrap();
+        assert!(c.cut && !c.json);
+        assert_eq!(c.text, "é".repeat(MAX_VALUE), "its start, without the …");
+        let root = t.copy_text(0).unwrap();
+        assert!(root.cut && root.json);
+        let b = t.find(None, true, |s| s == "b").unwrap();
+        assert!(!t.copy_text(b).unwrap().cut);
+        // Over the limit: nothing, not a JSON that ends in the middle.
+        let items = vec!["\"0123456789\""; MAX_COPY / 10].join(",");
+        let big = parse_json(&format!("[{items}]"), false, T).unwrap();
+        assert_eq!(big.copy_text(0), None);
+        assert!(big.copy_text(1).is_some());
+    }
+
+    #[test]
+    fn yaml_and_toml_are_copied_as_json() {
+        let y = parse_yaml(
+            "a: &x\n  n: 1_0\n  when: 2024-01-02\nb: *x\nc: !Ref name\n",
+            T,
+        )
+        .unwrap();
+        let ids: Vec<u32> = y.rows().to_vec();
+        let all: Vec<String> = ids.iter().map(|&r| y.copy_text(r).unwrap().text).collect();
+        // An alias stays an alias, and a value JSON has no word for is a text.
+        assert!(all.contains(&"*a1".to_string()), "{all:?}");
+        assert!(
+            all.iter().any(|t| t.contains("\"when\": \"2024-01-02\"")),
+            "{all:?}"
+        );
+        let t = parse_toml("[s]\nn = 1_000\nd = 1979-05-27\nl = [1, 2]\n", T).unwrap();
+        let s = t.find(None, true, |k| k == "s").unwrap();
+        assert_eq!(
+            t.copy_text(s).unwrap().text,
+            "{\n  \"n\": \"1_000\",\n  \"d\": \"1979-05-27\",\n  \"l\": [\n    1,\n    2\n  ]\n}"
+        );
     }
 
     #[test]
@@ -1386,6 +1598,15 @@ mod tests {
                     for &r in t.rows() {
                         let _ = t.label(r);
                         let _ = t.path(r);
+                        if let Some(c) = t.copy_text(r) {
+                            let clean = !c.text.chars().any(|ch| {
+                                (ch.is_control() && ch != '\n') || crate::bidi::is_bidi(ch)
+                            });
+                            proptest::prop_assert!(clean, "{:?}", c.text);
+                            if c.json {
+                                proptest::prop_assert!(parse_json(&c.text, false, T).is_ok(), "{}", c.text);
+                            }
+                        }
                     }
                 }
             }
@@ -1397,6 +1618,9 @@ mod tests {
                 for &r in t.rows() {
                     let _ = t.label(r);
                     let _ = t.path(r);
+                    if let Some(c) = t.copy_text(r).filter(|c| c.json) {
+                        proptest::prop_assert!(parse_json(&c.text, false, T).is_ok(), "{}", c.text);
+                    }
                 }
             }
             let _ = parse_toml(&text, T);

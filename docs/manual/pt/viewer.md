@@ -77,6 +77,7 @@ Um `.json` (também `.geojson`, `.har`, `.webmanifest`, e `.jsonc` e `.json5`, c
 | `Enter` | abre ou fecha o nó |
 | `*` | abre tudo abaixo do nó |
 | `k` | copia o caminho do nó: `.servers[2].name` em JSON, `servers.2.name` em YAML e TOML. Uma chave com fim de linha, caractere de controle ou de direção do texto vai entre aspas, com esses caracteres escapados (`\n`, `\u202e`), para que colar o caminho num shell nunca execute uma linha dele |
+| `c` | copia o valor do nó. Um texto, um número ou outro valor simples é copiado como está, o texto sem as aspas. Um objeto ou uma lista é copiado como JSON, qualquer que seja o formato do arquivo: em YAML e TOML, um valor que o JSON não sabe escrever (uma data, `1_000`, um alias) vira texto, e âncoras e tags ficam de fora. Um texto com fim de linha, caractere de controle ou de direção do texto é copiado entre aspas, com esses caracteres escapados. Um texto com mais de 4.096 caracteres é copiado cortado, e a nota avisa; um nó com mais de 1 MiB como JSON não é copiado |
 
 O rodapé mostra o caminho do nó sob o cursor. A busca (`F`, `B`, `/`) olha chaves e valores, também dentro de nós fechados, e abre o caminho até o que achou. `T` mostra o texto na linha do nó, e volta; `H` passa por árvore, texto e hexadecimal. `&`, `g`, `#` e Ctrl+B agem sobre as linhas do texto.
 

@@ -4756,6 +4756,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("← →", "fold"),
                 ("*", "open all"),
                 ("k", "copy path"),
+                ("c", "copy value"),
                 ("Space", "next hit"),
                 ("Esc", "close"),
             ]

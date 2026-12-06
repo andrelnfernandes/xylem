@@ -1833,6 +1833,28 @@ impl Viewer {
                 let path = t.path(id?);
                 self.note = Some(copied(&path, "the path of the node"));
             }
+            KeyCode::Char('c' | 'C') => {
+                self.note = Some(match t.copy_text(id?) {
+                    None => format!(
+                        "The node is too big to copy: over {} MiB as JSON",
+                        tree::MAX_COPY >> 20
+                    ),
+                    Some(c) => {
+                        let what = match (c.json, c.cut) {
+                            (false, false) => "the value of the node".to_string(),
+                            (false, true) => {
+                                format!("the first {} characters of the value", tree::MAX_VALUE)
+                            }
+                            (true, false) => "the node as JSON".to_string(),
+                            (true, true) => format!(
+                                "the node as JSON, its texts cut at {} characters",
+                                tree::MAX_VALUE
+                            ),
+                        };
+                        copied(&c.text, &what)
+                    }
+                });
+            }
             _ => return None,
         }
         self.tree_settle();
@@ -5964,6 +5986,42 @@ mod tests {
         press(&mut v, KeyCode::Char('i'));
         let view = v.structure_view.as_ref().unwrap();
         assert_eq!(view.structure.columns, [["name", "TEXT"]]);
+    }
+
+    #[test]
+    fn c_copies_the_value_of_a_tree_node() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.json");
+        std::fs::write(
+            &path,
+            r#"{"name": "Ana", "list": [1, 2], "bad": "rm -rf\n\u202e"}"#,
+        )
+        .unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        assert_eq!(v.mode, ViewMode::Tree);
+        press(&mut v, KeyCode::Down);
+        assert_eq!(press(&mut v, KeyCode::Char('c')), Action::None);
+        assert_eq!(v.note.as_deref(), Some("Copied the value of the node"));
+        assert_eq!(crate::clipboard::copied().as_deref(), Some("Ana"));
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Char('C'));
+        assert_eq!(v.note.as_deref(), Some("Copied the node as JSON"));
+        assert_eq!(
+            crate::clipboard::copied().as_deref(),
+            Some("[\n  1,\n  2\n]")
+        );
+        press(&mut v, KeyCode::End);
+        press(&mut v, KeyCode::Char('c'));
+        assert_eq!(
+            crate::clipboard::copied().as_deref(),
+            Some("\"rm -rf\\n\\u202e\""),
+            "no line end, no direction mark: nothing runs when pasted in a terminal"
+        );
+        // `k` still copies the path, and `y` the path of the file.
+        press(&mut v, KeyCode::Char('k'));
+        assert_eq!(crate::clipboard::copied().as_deref(), Some(".bad"));
+        assert_eq!(press(&mut v, KeyCode::Char('y')), Action::CopyPath);
     }
 
     #[test]

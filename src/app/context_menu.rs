@@ -326,6 +326,7 @@ impl App {
                 lines.push(key("Open or close", "Enter", KeyCode::Enter));
                 lines.push(key("Open everything under it", "*", KeyCode::Char('*')));
                 lines.push(key("Copy the path of the node", "K", KeyCode::Char('k')));
+                lines.push(key("Copy the value of the node", "C", KeyCode::Char('c')));
                 lines.push(key("Text at this node", "T", KeyCode::Char('t')));
             }
         }
