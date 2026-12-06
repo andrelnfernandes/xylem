@@ -685,7 +685,7 @@ impl App {
         );
         text.push_str(&info::disk(&self.current_path()));
         text.push('\n');
-        text.push_str(&info::system());
+        text.push_str(&info::system(self.options.pictures));
         text
     }
 

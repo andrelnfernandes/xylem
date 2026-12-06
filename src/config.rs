@@ -111,6 +111,10 @@ clock_seconds = false
 # newer one is out (only the version number is fetched, through curl; nothing
 # about you is sent). With no value, Xylem asks at the first start.
 # check_updates = true
+# Pictures in the viewer: "auto" draws them with the graphics of the terminal
+# where it has them (Kitty, Ghostty) and in half blocks elsewhere; "blocks"
+# always in half blocks, and the terminal is never asked what it has.
+pictures = "auto"
 # The mouse: the wheel, clicks on the tree, the lists and the footer's keys.
 # With it on, the terminal selects text with Shift+drag (Option+drag in iTerm2).
 mouse = false
@@ -308,6 +312,8 @@ pub struct Options {
     pub clock_seconds: bool,
     /// The mouse (docs/plans/mouse.md).
     pub mouse: bool,
+    /// How the viewer draws a picture (docs/plans/viewer-images-kitty.md).
+    pub pictures: Pictures,
     /// Look for a new version once a day; `None`: not asked yet
     /// (docs/plans/update-check.md).
     pub check_updates: Option<bool>,
@@ -379,6 +385,7 @@ impl Default for Options {
             splash: true,
             clock_seconds: false,
             mouse: false,
+            pictures: Pictures::Auto,
             check_updates: None,
             file_display: FileDisplay::Details,
             sort: SortKey::Name,
@@ -454,6 +461,7 @@ impl Options {
             ("splash", Value::from(self.splash)),
             ("clock_seconds", Value::from(self.clock_seconds)),
             ("mouse", Value::from(self.mouse)),
+            ("pictures", s(self.pictures.as_str())),
             ("file_display", s(self.file_display.as_str())),
             ("sort", s(self.sort.as_str())),
             ("sort_descending", Value::from(self.sort_descending)),
@@ -884,6 +892,28 @@ impl Choice for Borders {
             Borders::Theme => "theme",
             Borders::Plain => "plain",
             Borders::Rounded => "rounded",
+        }
+    }
+}
+
+/// How the viewer draws a picture.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub enum Pictures {
+    /// With the terminal's graphics where it has them, else in half blocks.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// Always in half blocks; the terminal is never asked what it has.
+    #[serde(rename = "blocks")]
+    Blocks,
+}
+
+impl Choice for Pictures {
+    const ALL: &'static [Self] = &[Pictures::Auto, Pictures::Blocks];
+    fn as_str(self) -> &'static str {
+        match self {
+            Pictures::Auto => "auto",
+            Pictures::Blocks => "blocks",
         }
     }
 }
@@ -1746,6 +1776,16 @@ mod tests {
                 .mouse
         );
         assert!(!Config::parse("").unwrap().options.mouse);
+    }
+
+    #[test]
+    fn pictures_are_auto_unless_the_file_says_blocks() {
+        assert_eq!(Config::parse("").unwrap().options.pictures, Pictures::Auto);
+        let c = Config::parse("[options]\npictures = \"blocks\"").unwrap();
+        assert_eq!(c.options.pictures, Pictures::Blocks);
+        assert!(Config::parse("[options]\npictures = \"sixel\"").is_err());
+        assert_eq!(Pictures::Auto.next(), Pictures::Blocks);
+        assert_eq!(Pictures::Blocks.next(), Pictures::Auto);
     }
 
     #[test]

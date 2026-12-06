@@ -89,7 +89,7 @@ data-encoding = "2.11.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31.3", features = ["fs", "hostname", "net", "process", "user"] }
+nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "user"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [

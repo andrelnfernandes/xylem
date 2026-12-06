@@ -180,3 +180,25 @@ usa o recorte do próprio protocolo.
 - Sixel e iTerm2, se alguém pedir.
 - tmux, com passagem direta (`allow-passthrough`).
 - WezTerm e Konsole, quando alguém testar as células marcadoras neles.
+
+## Implementação (2026-12-06, etapa 1: detecção e opção)
+
+No branch `viewer-images`, ainda sem revisão do autor. O módulo é `src/graphics.rs`.
+
+- **A consulta roda no laço principal,** entre duas leituras de teclas, uma vez: na
+  partida e, se a opção estava em `blocks`, quando ela passa a `auto` no F12. Assim não
+  é preciso reiniciar para ligar.
+- **A resposta é lida direto do descritor da entrada,** com `poll` (recurso `poll` da
+  crate `nix`, que já era dependência), até a resposta dos atributos, 200 ms ou 256
+  bytes.
+- **Conferido no Ghostty do autor:** a resposta foi
+  `ESC _ G i=31;OK ESC \` seguida de `ESC [ ? 62;22;52 c`, com `TERM=xterm-ghostty`.
+  Está nos testes, byte a byte.
+- **Opção `pictures`** no `config.toml` e na página 2 do F12 (letra `S`).
+- **Página de informações (`?`):** a linha "Pictures" diz como as figuras são
+  desenhadas e por quê.
+- **No Windows** a consulta não é feita.
+- **O manual** ganha o texto da opção junto com a etapa 2, quando ela passa a mudar o
+  que se vê.
+- **Teclas digitadas durante a espera** são perdidas, como previsto nas questões
+  abertas; não foi tratado.

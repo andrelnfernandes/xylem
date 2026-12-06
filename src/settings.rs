@@ -33,6 +33,7 @@ pub enum Opt {
     Splash,
     ClockSeconds,
     Mouse,
+    Pictures,
     #[cfg_attr(not(feature = "update-check"), allow(dead_code))]
     CheckUpdates,
     Sort,
@@ -198,6 +199,7 @@ pub const PAGES: &[Page] = &[
                 "Mouse (clicks, wheel, right-click menu; Shift+drag selects text)",
                 Opt::Mouse,
             ),
+            ('S', "Pictures in the viewer", Opt::Pictures),
         ],
     ),
     ("Confirmations and history", CONFIRMATIONS),
@@ -334,6 +336,10 @@ impl Opt {
             Opt::Splash => yes_no(o.splash),
             Opt::ClockSeconds => yes_no(o.clock_seconds),
             Opt::Mouse => yes_no(o.mouse),
+            Opt::Pictures => match o.pictures {
+                crate::config::Pictures::Auto => "The terminal's graphics, or half blocks".into(),
+                crate::config::Pictures::Blocks => "Half blocks".into(),
+            },
             Opt::CheckUpdates => match o.check_updates {
                 Some(check) => yes_no(check),
                 None => "(not asked yet)".into(),
@@ -451,6 +457,7 @@ impl Opt {
             Opt::Splash => o.splash = !o.splash,
             Opt::ClockSeconds => o.clock_seconds = !o.clock_seconds,
             Opt::Mouse => o.mouse = !o.mouse,
+            Opt::Pictures => o.pictures = o.pictures.next(),
             Opt::CheckUpdates => o.check_updates = Some(o.check_updates != Some(true)),
             Opt::FileDisplay => o.file_display = o.file_display.next(),
             Opt::Sort => o.sort = o.sort.next(),

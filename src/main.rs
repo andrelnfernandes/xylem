@@ -15,6 +15,7 @@ mod editors;
 mod filetype;
 mod fuzzy;
 mod git;
+mod graphics;
 mod help;
 mod highlight;
 mod icons;
@@ -459,6 +460,9 @@ fn run(
     while !app.should_quit {
         keyboard.sync(app)?;
         mouse.sync(app)?;
+        // Once, and again if the option is turned on later: no key is being
+        // read here, so the terminal's answer is.
+        graphics::detect(app.options.pictures);
         if let Some(w) = &mut watcher {
             let dirs = if app.options.auto_refresh {
                 app.watched_dirs()
