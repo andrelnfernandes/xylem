@@ -1245,7 +1245,15 @@ impl Tree {
                 Value::Null => "null".into(),
                 _ => String::new(),
             };
-            if matches(key) || matches(&value) {
+            // The key, the value, or the two as the row shows them: what is
+            // typed from the screen (`voted: false`, `label: "1"`) is found.
+            let row = || match &node.value {
+                Value::Object(_) | Value::Array(_) => None,
+                _ if key.is_empty() => None,
+                Value::Str(_) => Some(format!("{key}: \"{value}\"")),
+                _ => Some(format!("{key}: {value}")),
+            };
+            if matches(key) || matches(&value) || row().is_some_and(|r| matches(&r)) {
                 return Some(id);
             }
         }
@@ -1433,6 +1441,28 @@ mod tests {
             t.set_open(id, open);
             labels(&t)
         }
+    }
+
+    #[test]
+    fn a_search_finds_a_row_as_the_screen_shows_it() {
+        let t = parse_json(
+            r#"{"a": {"voted": true, "label": "1"}, "b": {"voted": false, "label": "x"}, "l": ["voted: no"]}"#,
+            false,
+            T,
+        )
+        .unwrap();
+        let find = |what: &str| {
+            t.find(None, true, |s| s.contains(what))
+                .map(|id| t.path(id))
+        };
+        assert_eq!(find("voted: false").as_deref(), Some(".b.voted"));
+        assert_eq!(find("label: \"x\"").as_deref(), Some(".b.label"));
+        // A key, a value, and a value that only looks like a row, as before.
+        assert_eq!(find("voted").as_deref(), Some(".a.voted"));
+        assert_eq!(find("voted: no").as_deref(), Some(".l[0]"));
+        // Not what the row of a closed node says it holds.
+        assert_eq!(find("a: {2 keys}"), None);
+        assert_eq!(find("voted: maybe"), None);
     }
 
     #[test]
