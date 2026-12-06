@@ -71,6 +71,10 @@
 <figcaption><strong>Markdown</strong> abre renderizado, com tabelas, código e o endereço real de cada link. <kbd>T</kbd> mostra o fonte no mesmo ponto.</figcaption>
 </figure>
 <figure class="shot">
+<a href="ASSETS/screenshots/demo-json.gif"><div class="window"><img src="ASSETS/screenshots/demo-json.gif" width="1104" height="772" loading="lazy" alt="Um arquivo JSON de 5 MB como árvore: uma busca abre o caminho até um valor, que é copiado, e depois o seu caminho; nós são abertos e fechados, e um objeto é copiado como JSON"></div></a>
+<figcaption><strong>JSON, YAML e TOML</strong> abrem como uma árvore que dobra. A busca acha uma chave, um valor ou uma linha como a tela a mostra, mesmo dentro de nós fechados. <kbd>K</kbd> copia o caminho do nó e <kbd>C</kbd> o seu valor, um objeto ou uma lista como JSON. O arquivo aqui é a lista de ícones do Font Awesome Free (CC BY 4.0).</figcaption>
+</figure>
+<figure class="shot">
 <a href="ASSETS/screenshots/demo-duplicates.gif"><div class="window"><img src="ASSETS/screenshots/demo-duplicates.gif" width="1104" height="772" loading="lazy" alt="Grupos de arquivos duplicados, marcando todas as cópias menos uma de cada, e depois duas pastas inteiras iguais"></div></a>
 <figcaption><strong>Duplicados</strong> (<kbd>Alt+D</kbd>) acha arquivos iguais e pastas inteiras iguais. <kbd>A</kbd> marca todas as cópias menos uma de cada grupo, e nada é apagado até você mandar.</figcaption>
 </figure>

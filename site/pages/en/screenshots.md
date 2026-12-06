@@ -71,6 +71,10 @@
 <figcaption><strong>Markdown</strong> opens rendered, with tables, code and each link showing its real address. <kbd>T</kbd> shows the source at the same place.</figcaption>
 </figure>
 <figure class="shot">
+<a href="ASSETS/screenshots/demo-json.gif"><div class="window"><img src="ASSETS/screenshots/demo-json.gif" width="1104" height="772" loading="lazy" alt="A JSON file of 5 MB as a tree: a search opens the way to a value, which is copied, then its path; nodes are opened and closed, and an object is copied as JSON"></div></a>
+<figcaption><strong>JSON, YAML and TOML</strong> open as a tree that folds. A search finds a key, a value or a row as the screen shows it, even inside closed nodes. <kbd>K</kbd> copies the path of the node and <kbd>C</kbd> its value, an object or a list as JSON. The file here is the icon list of Font Awesome Free (CC BY 4.0).</figcaption>
+</figure>
+<figure class="shot">
 <a href="ASSETS/screenshots/demo-duplicates.gif"><div class="window"><img src="ASSETS/screenshots/demo-duplicates.gif" width="1104" height="772" loading="lazy" alt="Groups of duplicate files, tagging all but one copy of each, and then two whole folders found to be equal"></div></a>
 <figcaption><strong>Duplicates</strong> (<kbd>Alt+D</kbd>) finds equal files and whole equal folders. <kbd>A</kbd> tags all but one copy of each group, and nothing is deleted until you say so.</figcaption>
 </figure>
