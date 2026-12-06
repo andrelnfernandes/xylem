@@ -4436,7 +4436,8 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             Style::new().fg(theme().error),
         ));
     }
-    if v.bidi_count() > 0 && v.mode != ViewMode::Table {
+    // A picture shows no text for such a character to be in.
+    if v.bidi_count() > 0 && !matches!(v.mode, ViewMode::Table | ViewMode::Image) {
         title.push(Span::styled(
             format!(
                 "  {} bidirectional control character{} (shown as ·)",
@@ -4509,6 +4510,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         ViewMode::Hex => " HEX ".to_string(),
         ViewMode::Dump => " DUMP ".to_string(),
         ViewMode::Rendered => " RENDERED ".to_string(),
+        ViewMode::Image => " PICTURE ".to_string(),
         ViewMode::Tree => v.tree.as_ref().map_or(" TREE ".to_string(), |t| {
             format!(" TREE: {} ", t.format.name())
         }),
@@ -4583,6 +4585,10 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             fmt_num(v.rendered_line() as u64 + 1),
             fmt_num(v.total_lines().max(1) as u64)
         ),
+        ViewMode::Image => v
+            .image_info()
+            .map(crate::viewer::image::Info::describe)
+            .unwrap_or_default(),
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
         ViewMode::Dump => format!("Offset {:08X}", v.top * viewer::DUMP_WIDTH),
         ViewMode::Tree => {
@@ -4750,10 +4756,18 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 None => format!("{NO_KEY}{}", o.word.to_lowercase()),
             })
             .collect();
-        let mut words: Vec<&str> = if table { vec![] } else { vec!["Find"] };
+        // Nor does a picture have lines to find, color, wrap or number.
+        let picture = v.mode == ViewMode::Image;
+        let mut words: Vec<&str> = if table || picture {
+            vec![]
+        } else {
+            vec!["Find"]
+        };
         words.extend(views.iter().map(String::as_str));
         if table {
             words.extend(["Goto", "Edit"]);
+        } else if picture {
+            words.push("Edit");
         } else {
             words.extend(["Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage"]);
         }
@@ -4766,6 +4780,8 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             || (v.mode != ViewMode::Table && v.text_changed())
         {
             vec![("R", "reload"), ("Esc", "close")]
+        } else if picture {
+            vec![("Esc", "close")]
         } else if v.mode == ViewMode::Tree {
             vec![
                 ("← →", "fold"),
@@ -4849,10 +4865,14 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                     (ViewMode::Table, Some(t)) => format!("{TABLE_ENDS}{}", sheet_keys(t, &v.path)),
                     _ => String::new(),
                 };
-                Line::from(format!(
-                    "{:9}{wrap_badge}{num_badge}{language}{position}  ({percent}%){sheets}",
-                    ""
-                ))
+                if picture {
+                    Line::from(format!("{:9}{position}", ""))
+                } else {
+                    Line::from(format!(
+                        "{:9}{wrap_badge}{num_badge}{language}{position}  ({percent}%){sheets}",
+                        ""
+                    ))
+                }
             }
         };
         vec![first, second]
@@ -6110,6 +6130,15 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
         draw_table_grid(frame, t, title, area);
         return;
     }
+    if v.mode == ViewMode::Image {
+        if !bare {
+            frame.render_widget(panel(title, true), area);
+        }
+        if let Some(picture) = v.picture() {
+            draw_picture(frame.buffer_mut(), picture, inner);
+        }
+        return;
+    }
     let mark = highlight(true).add_modifier(Modifier::BOLD);
     let digits = v.total_lines().to_string().len().max(1);
     let show_numbers =
@@ -6160,6 +6189,43 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
         frame.render_widget(Paragraph::new(lines), area);
     } else {
         frame.render_widget(Paragraph::new(lines).block(panel(title, true)), area);
+    }
+}
+
+/// A picture in half blocks: each cell shows two pixels, the upper one in the
+/// color of the character and the lower one in the color behind it. Where the
+/// picture is transparent, or ends in half a row, the screen behind shows,
+/// whatever its color is. Only the characters and the colors go to the
+/// terminal, never a byte of the file.
+fn draw_picture(
+    buf: &mut ratatui::buffer::Buffer,
+    picture: &crate::viewer::image::Picture,
+    area: Rect,
+) {
+    let bg = match theme().background {
+        Color::Rgb(r, g, b) => [r, g, b],
+        _ => [0, 0, 0],
+    };
+    let fitted = picture.fit(area.width, area.height, bg);
+    let rgb = |[r, g, b]: [u8; 3]| Color::Rgb(r, g, b);
+    for row in 0..fitted.rows {
+        for col in 0..fitted.cols {
+            let at = (area.x + fitted.x + col, area.y + fitted.y + row);
+            if let Some(cell) = buf.cell_mut(at) {
+                match fitted.cell(col, row) {
+                    (Some(upper), Some(lower)) => {
+                        cell.set_symbol("▀").set_fg(rgb(upper)).set_bg(rgb(lower));
+                    }
+                    (Some(upper), None) => {
+                        cell.set_symbol("▀").set_fg(rgb(upper));
+                    }
+                    (None, Some(lower)) => {
+                        cell.set_symbol("▄").set_fg(rgb(lower));
+                    }
+                    (None, None) => {}
+                }
+            }
+        }
     }
 }
 
@@ -8829,5 +8895,85 @@ mod tests {
         app.message = Some("Something to say".into());
         let text = screen_text(&compare_screen(&mut app, 80, 10));
         assert!(text.contains("Something to say"), "{text}");
+    }
+
+    #[test]
+    fn a_picture_is_drawn_in_half_blocks_in_the_middle_of_its_frame() {
+        use crate::viewer::image::{self as pictures, Format};
+        let data = pictures::tests::encoded(Format::Png, 4, 4, |_, y| {
+            if y < 2 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            }
+        });
+        let (_, picture) = pictures::decode(&data, pictures::VIEW).unwrap();
+        // A frame of 6 by 2 cells at (3, 1): 4 by 4 pixels take 4 by 2 cells,
+        // one cell in from the left.
+        let area = Rect::new(3, 1, 6, 2);
+        let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 12, 4));
+        draw_picture(&mut buf, &picture, area);
+        let (red, blue) = (Color::Rgb(255, 0, 0), Color::Rgb(0, 0, 255));
+        for x in 4..8 {
+            let top = &buf[(x, 1)];
+            assert_eq!((top.symbol(), top.fg, top.bg), ("▀", red, red));
+            let bottom = &buf[(x, 2)];
+            assert_eq!((bottom.symbol(), bottom.fg, bottom.bg), ("▀", blue, blue));
+        }
+        // Nothing drawn around it.
+        for at in [(3, 1), (8, 1), (4, 0), (4, 3)] {
+            assert_eq!(buf[at].symbol(), " ", "{at:?}");
+        }
+
+        // Three rows of pixels, the first column transparent above: the last
+        // row is half a cell, and what is transparent is not painted, so the
+        // screen behind shows in its own color.
+        let data = pictures::tests::encoded(Format::Png, 2, 3, |x, y| match (x, y) {
+            (0, 0) => [0, 0, 0, 0],
+            _ => [255, 0, 0, 255],
+        });
+        let (_, picture) = pictures::decode(&data, pictures::VIEW).unwrap();
+        let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 2, 2));
+        draw_picture(&mut buf, &picture, Rect::new(0, 0, 2, 2));
+        let cell = |at: (u16, u16)| (buf[at].symbol().to_string(), buf[at].fg, buf[at].bg);
+        assert_eq!(cell((0, 0)), ("▄".to_string(), red, Color::Reset));
+        assert_eq!(cell((1, 0)), ("▀".to_string(), red, red));
+        assert_eq!(cell((0, 1)), ("▀".to_string(), red, Color::Reset));
+        assert_eq!(cell((1, 1)), ("▀".to_string(), red, Color::Reset));
+    }
+
+    #[test]
+    fn the_viewer_of_a_picture_names_it_and_offers_only_what_it_has() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, ViewMode, Viewer};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        // Bytes that hold a bidi control as text would: a picture has none.
+        let data = pictures::tests::encoded(Format::Bmp, 40, 20, |x, _| {
+            if x < 20 {
+                // BMP keeps blue first: the bytes are E2 80 AE.
+                [0xae, 0x80, 0xe2, 255]
+            } else {
+                [0, 0, 255, 255]
+            }
+        });
+        let n = data.len() as u64;
+        let mut v = Viewer::from_file("a.bmp".into(), n, data, LoadOptions::view(1 << 20));
+        let started = std::time::Instant::now();
+        while v.reading_table() {
+            v.poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.bidi_count() > 0);
+        app.viewer = Some(v);
+        let screen = draw_text(&mut app);
+        assert!(screen.contains(" PICTURE "), "{screen}");
+        assert!(screen.contains("BMP 40 x 20, RGB"), "{screen}");
+        assert!(screen.contains("▀"), "{screen}");
+        assert!(screen.contains("Hex Dump Edit"), "{screen}");
+        for absent in ["Find", "Wrap", "cOdepage", "grep", "bidirectional", "%)"] {
+            assert!(!screen.contains(absent), "{absent}: {screen}");
+        }
     }
 }

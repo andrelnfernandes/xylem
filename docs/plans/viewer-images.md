@@ -55,8 +55,8 @@ Decodificadores que entram: `png` (com `fdeflate` e `miniz_oxide`), `zune-jpeg`,
    altura são limites estritos; `max_alloc` depende de cada decodificador. Por isso o
    limite de pixels do passo 1 é conferido pelo Xylem, não deixado só à crate.
 3. **Numa thread.** A decodificação não tem ponto de parada. Ela roda fora da thread
-   principal: a tela fica livre, o título mostra que está lendo, e o Esc abandona o
-   resultado. A thread termina sozinha, porque o tamanho do arquivo e o número de
+   principal: a tela fica livre, a nota diz que está lendo, e o Esc fecha o viewer na
+   hora, abandonando o resultado. A thread termina sozinha, porque o tamanho do arquivo e o número de
    pixels são limitados. Uma por vez: pedir outra imagem enquanto uma decodifica
    descarta o resultado da primeira ao chegar.
 4. **Redução.** A imagem decodificada é reduzida para o tamanho do quadro e a original
@@ -181,3 +181,40 @@ As traduções do manual e a página do site entram no fim, numa tarefa só.
 - **Imagens dentro de EPUB, notebook Jupyter e Markdown,** com o leitor já testado.
 - **Animação.**
 - **Miniaturas na lista** (uma grade de imagens do diretório).
+
+## Implementação (2026-12-06, etapa 1)
+
+No branch `viewer-images`, ainda sem revisão do autor. O leitor é `src/viewer/image.rs`;
+o modo novo do viewer é `ViewMode::Image`, com o rótulo `PICTURE` na tela.
+
+O que ficou diferente do plano, ou foi decidido ao fazer:
+
+- **Esc fecha o viewer** enquanto a imagem é decodificada, em vez de só parar a
+  leitura: a decodificação costuma levar milissegundos, e um Esc preso por ela pediria
+  dois toques para sair. A thread abandonada confere um aviso antes de começar e não
+  decodifica; a que já começou termina sozinha.
+- **Uma decodificação por vez no programa inteiro,** por um `Mutex`: a que foi
+  abandonada termina antes de a próxima ocupar memória.
+- **Fica na memória uma figura de no máximo 1024 pixels de lado** (4 MiB), reduzida
+  logo depois de decodificar. É dela que sai o ajuste a cada tamanho de tela, guardado
+  até o quadro mudar. O zoom da etapa 3 vai precisar da original.
+- **A orientação do EXIF é aplicada** (estava em "Para depois"): duas linhas com a
+  crate, e sem ela a foto de celular aparece deitada.
+- **O GIF conta os quadros** andando pelos blocos, sem decodificar nenhum; um WebP
+  animado só diz `first frame`.
+- **Redução pela média** dos pixels que cada ponto representa; ampliação por número
+  inteiro de vezes, até 16, com pixels quadrados.
+- **O transparente não é pintado:** a célula fica com o fundo do terminal, qualquer
+  que seja a cor dele. O mesmo vale para a meia linha que sobra numa altura ímpar. Na
+  primeira versão ela saía preta nos temas cujo fundo não é uma cor fixa (achado pelo
+  autor num diagrama de 1541 × 372).
+- **Sem aproximação para 256 cores:** o Xylem já desenha os temas em 24 bits.
+- **Rodapé e cabeçalho próprios:** só `Hex Dump Edit` e Esc, sem Find, Wrap, cores,
+  codepage nem a porcentagem; o aviso de caracteres bidi não aparece numa figura.
+- **Limites do `V`:** arquivo de 256 MiB, 64 milhões de pixels, 512 MiB de memória
+  pedida pelo decodificador, lado de 65.535.
+- **Autoview** continua mostrando os bytes (etapa 2).
+
+Testes: detecção, os cinco formatos, o limite de pixels, redução e ampliação, alfa,
+GIF, leitura do arquivo, e um fuzz com cada imagem cortada em todo comprimento e com
+cada um dos primeiros 200 bytes trocado por quatro valores.

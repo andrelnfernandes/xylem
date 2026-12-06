@@ -380,6 +380,12 @@ impl App {
             ViewerAction::GotoLine => {
                 let Some(v) = &self.viewer else { return };
                 let label = match v.mode {
+                    ViewMode::Image => {
+                        if let Some(v) = &mut self.viewer {
+                            v.note = Some("A picture has no lines to go to".into());
+                        }
+                        return;
+                    }
                     ViewMode::Rendered if v.is_book() => {
                         let total = v.total_lines().max(1);
                         format!("GOTO line (1-{total}), or a part of the book (40%): ")

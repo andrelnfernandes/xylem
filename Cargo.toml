@@ -84,6 +84,9 @@ saphyr-parser = "0.3.4"
 object = { version = "0.39.1", default-features = false, features = ["read_core", "elf", "pe", "macho", "coff", "std"] }
 x509-parser = { version = "0.18.1", default-features = false }
 data-encoding = "2.11.1"
+# Images in the viewer (docs/plans/viewer-images.md): only these decoders, all in
+# Rust; the default features bring rayon, the AVIF encoder, EXR and TIFF.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "process", "user"] }

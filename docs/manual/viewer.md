@@ -3,6 +3,7 @@
 `V` opens the file in the viewer (Autoview, F7, shows it next to the list).
 Binary files open in hex. A big file on disk is not read whole: the viewer reads what the screen shows as it moves (see [Big files](#big-files)). What cannot be read that way shows only its beginning, up to the size limit.
 Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.md)).
+A PNG, JPEG, GIF, WebP or BMP image opens as a picture (see [Images](#images)).
 
 | Key | What it does |
 |---|---|
@@ -19,7 +20,7 @@ Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.
 | `E` | edit the file; back in Xylem, the viewer shows the new contents at the same place (binary files only with an editor in [`[editors]`](execute.md)) |
 | `D` | dump: 64 bytes a row, each one a character of a one-byte codepage (`O` picks CP437, CP850, 1252, 1251 or KOI8-R); `D` again goes back. `H` reaches the dump too, after hex |
 | Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
-| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree or the document; in a file with none of these, to its text |
+| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
 | Esc | close |
@@ -171,6 +172,24 @@ Bold, underline and reverse come out in the theme's styles; a guide's DOS colors
 A guide is a web of offsets that could lie: each one is checked against the file, each count against its own record, and the spaces a line expands to have a limit. What is wrong with a guide is listed at the top, under "Problems in this guide", and the rest still shows. A guide is read whole, up to 64 MiB; `H` shows the bytes.
 
 The format is known thanks to Dave Pearson, who worked it out in the 1990s and has kept Norton Guides readable ever since: <https://www.davep.org/norton-guides/>. Xylem's reader is its own code, written from his description of the format; it includes no code from his readers.
+
+## Images
+
+`V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture, whole and with its proportions, in the middle of the screen. The header says the format, the size in pixels and the kind of color: `PNG 800 x 600, RGBA`.
+
+The picture is drawn with half-block characters, two pixels to a cell, so it works in any terminal with 24-bit color, in tmux and over ssh. A screen of 200 by 60 cells shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
+
+- **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
+- **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
+- **While it is read:** the image is decoded in the background and its bytes show meanwhile. Every key works then, and Esc closes the viewer at once.
+- **Animated GIF and WebP:** only the first frame, and the header says so (`frame 1 of 12`).
+- **A photo taken with the camera turned** is shown the right way up, by what the camera wrote in it.
+- **Transparent parts** show the screen behind the picture.
+- **Inside an archive or on a remote machine** it works the same.
+
+The image is read by Xylem itself, with no outside program. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes.
+
+Autoview still shows the bytes of an image. SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 
 ## Executables
 
