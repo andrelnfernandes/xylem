@@ -75,7 +75,7 @@
 <figcaption><strong>JSON, YAML and TOML</strong> open as a tree that folds. A search finds a key, a value or a row as the screen shows it, even inside closed nodes. <kbd>K</kbd> copies the path of the node and <kbd>C</kbd> its value, an object or a list as JSON. The file here is the icon list of Font Awesome Free (CC BY 4.0).</figcaption>
 </figure>
 <figure class="shot">
-<a href="ASSETS/screenshots/demo-images.gif"><div class="window"><img src="ASSETS/screenshots/demo-images.gif" width="1104" height="772" loading="lazy" alt="Autoview shows a JPEG and two WebP images as the cursor passes over them; then the viewer enlarges one and moves over it"></div></a>
+<a href="ASSETS/screenshots/demo-images.gif"><div class="window"><img src="ASSETS/screenshots/demo-images.gif" width="1104" height="772" loading="lazy" alt="Autoview shows two JPEG images and a WebP as the cursor passes over them; then the viewer enlarges one and moves over it"></div></a>
 <figcaption><strong>Images</strong> (PNG, JPEG, GIF, WebP and BMP) show as pictures: in Autoview (<kbd>F7</kbd>) as the cursor passes over them, and in the viewer, where <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>1</kbd> shows the actual size and the arrows move over the picture. Here they are drawn in half blocks, which any terminal shows; in Kitty and Ghostty the terminal draws them with the pixels of the screen, sharp enough to read a diagram.</figcaption>
 </figure>
 <figure class="shot">

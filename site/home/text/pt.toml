@@ -52,7 +52,7 @@ alt = "Um banco SQLite: a lista de tabelas, um filtro nos pedidos, uma consulta 
 id = "pictures"
 label = "Imagens"
 gif = "demo-images"
-alt = "O Autoview mostra um JPEG e duas imagens WebP conforme o cursor passa por elas; depois o visualizador amplia uma e percorre a imagem"
+alt = "O Autoview mostra duas imagens JPEG e uma WebP conforme o cursor passa por elas; depois o visualizador amplia uma e percorre a imagem"
 
 [[band]]
 title = "Lista arquivos de várias pastas"
