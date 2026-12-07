@@ -184,7 +184,13 @@ as a link is what `cp -a` and `rsync -l` do).
   ([docs/plans/viewer-ebook-pictures.md](docs/plans/viewer-ebook-pictures.md)):
   in an EPUB and in a FictionBook, `A` opens the image on the page as a
   picture, and `]` `[` walk the images of the book (stages 1 and 2, done).
-  Still to do: the manual in the other languages (stage 3). Out of that plan, with no date: the cover on the title
+  Still to do: the manual in the other languages (stage 3). The images
+  inside the page
+  ([docs/plans/viewer-ebook-pictures-inline.md](docs/plans/viewer-ebook-pictures-inline.md)):
+  in Kitty and Ghostty the small images of an EPUB show inside their lines
+  (stage 1, done). Still to do there: figures as blocks between the
+  paragraphs, the formulas in the color of the text, FB2, an option to turn
+  it off, and the manual. Out of that plan, with no date: the cover on the title
   page and in Autoview, images in the middle of the text, and the same key in
   Office documents.
 - **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,

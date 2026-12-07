@@ -173,6 +173,9 @@ pub struct Reader {
     pub notes: HashMap<Box<str>, String>,
     /// Where each image of the book is, in the order of the text.
     pub pictures: Vec<super::epub::PictureAt>,
+    /// The cells each one takes inside its line of the book; `None` for one
+    /// that is a line of text.
+    pub picture_cells: Vec<Option<u16>>,
     /// Tab: the contents over the text.
     pub contents: Option<SheetList>,
     /// Enter: the notes called on the screen, and how far they are scrolled.
@@ -220,6 +223,7 @@ impl Reader {
             toc: book.toc,
             notes: book.notes,
             pictures: book.pictures,
+            picture_cells: book.picture_cells,
             contents: None,
             notes_view: None,
             focus: false,

@@ -43,8 +43,9 @@ answers like kitty that it has the keyboard protocol, so Xylem shows the
 Ctrl and Alt menus while those keys are held.
 
 With SHOT_GRAPHICS=1 the terminal says it is kitty and has its graphics
-protocol, as far as Xylem uses it: one image sent in the sequence itself and
-placed with Unicode placeholder cells. A picture then shows in the pixels of
+protocol, as far as Xylem uses it: images sent in the sequence itself, each
+with its number, and placed with Unicode placeholder cells, whose color says
+which image they are of. A picture then shows in the pixels of
 the image, not in half blocks."""
 import base64, fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
 import pyte
@@ -112,8 +113,9 @@ MARKS = """305 30D 30E 310 312 33D 33E 33F 346 34A 34B 34C 350 351 352 357 35B 3
 6E0 6E1 6E2 6E4 6E7 6E8 6EB 6EC 730 732 733 735 736 73A 73D 73F 740 741 743 745 747 749 74A 7EB 7EC 7ED 7EE
 7EF 7F0 7F1 7F3 816 817 818 819 81B 81C 81D 81E 81F 820 821 822 823 825 826 827 829 82A 82B 82C 82D 951"""
 MARK = {chr(int(code, 16)): n for n, code in enumerate(MARKS.split())}
-# The image the terminal holds: its pixels, and the cells its placement takes.
-picture = None  # (image, columns, rows)
+# The images the terminal holds, by their number: the pixels of each, and
+# the cells its placement takes.
+pictures = {}  # number: (image, columns, rows)
 graphics_left, graphics_data, graphics_keys = b"", b"", {}
 screen = pyte.Screen(COLS, ROWS)
 stream = pyte.ByteStream(screen)
@@ -131,7 +133,7 @@ def graphics(data):
     """Takes the graphics sequences (ESC _ G ... ESC \\) out of `data`, which
     pyte would print, and does what they ask. One cut by the end of a read
     waits for the next."""
-    global picture, graphics_left, graphics_data, graphics_keys
+    global graphics_left, graphics_data, graphics_keys
     data, text = graphics_left + data, b""
     graphics_left = b""
     while True:
@@ -150,7 +152,7 @@ def graphics(data):
             # The query, which comes with the one for the device attributes.
             os.write(fd, f"\x1b_Gi={keys['i']};OK\x1b\\\x1b[?62c".encode())
         elif keys.get("a") == "d":
-            picture = None
+            pictures.pop(int(keys.get("i", 0)), None)
         else:
             # An image, in pieces: the first one says what it is.
             if "a" in keys:
@@ -160,7 +162,7 @@ def graphics(data):
                 k = graphics_keys
                 size = (int(k["s"]), int(k["v"]))
                 image = Image.frombytes("RGBA", size, base64.b64decode(graphics_data))
-                picture = (image, int(k["c"]), int(k["r"]))
+                pictures[int(k["i"])] = (image, int(k["c"]), int(k["r"]))
     # The start of a sequence may be cut too.
     for cut in (b"\x1b_", b"\x1b"):
         if data.endswith(cut) and not graphics_left:
@@ -264,8 +266,10 @@ def render():
                 continue
             if text[0] == PLACEHOLDER:
                 # The part of the image at this row and column of its placement.
-                if picture and len(text) == 3:
-                    image, cols, rows = picture
+                # The color of the cell is the number of the image.
+                number = int(ch.fg, 16) if re.fullmatch("[0-9a-f]{6}", ch.fg) else 0
+                if number in pictures and len(text) == 3:
+                    image, cols, rows = pictures[number]
                     r, c = MARK[text[1]], MARK[text[2]]
                     w, h = image.width / cols, image.height / rows
                     part = image.resize((CW, CH), Image.LANCZOS, box=(c * w, r * h, (c + 1) * w, (r + 1) * h))

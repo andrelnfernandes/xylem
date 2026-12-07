@@ -260,6 +260,73 @@ struct BookPictureRead {
     whole: bool,
 }
 
+/// Where the bytes of a book are, to read one image of it again: its file,
+/// or the bytes the viewer read (kept once, for every image).
+#[derive(Clone)]
+enum BookSource {
+    File(PathBuf),
+    Bytes(Arc<Vec<u8>>),
+}
+
+/// The bytes of one image of a book: the part of an EPUB, or the file
+/// embedded in a FictionBook (`embedded`), and nothing else of the book.
+fn book_picture_bytes(
+    book: &BookSource,
+    limits: epub::Limits,
+    part: &str,
+    embedded: bool,
+) -> Result<Vec<u8>, String> {
+    let read = || match book {
+        // A FictionBook is one XML, read again whole.
+        BookSource::File(path) if embedded => read_bounded(path, limits.total)
+            .and_then(|data| epub::fb2::picture_bytes(&data, limits, part)),
+        BookSource::Bytes(data) if embedded => epub::fb2::picture_bytes(data, limits, part),
+        BookSource::File(path) => open_regular(path)
+            .map_err(|e| format!("Cannot read the book: {e}"))
+            .and_then(|file| epub::picture_bytes(std::io::BufReader::new(file), limits, part)),
+        BookSource::Bytes(data) => {
+            epub::picture_bytes(std::io::Cursor::new(data.as_slice()), limits, part)
+        }
+    };
+    crate::panic_guard::catch(read)
+        .unwrap_or_else(|| Err("This picture of the book cannot be read".into()))
+}
+
+/// How many bytes of the images inside the lines of a book are kept
+/// decoded, and how many are asked for at a time.
+const INLINE_BYTES: usize = 64 << 20;
+const INLINE_WANTED: usize = 256;
+/// The most pixels of an image shown inside a line: its header said it was
+/// small, and one that is not is not shown.
+const INLINE_PIXELS: u64 = 1_000_000;
+
+/// An image of a book as it shows inside a line: its pixels on a canvas of
+/// whole cells, and a number of its own for the terminal.
+pub struct InlinePicture {
+    pub key: u64,
+    pub rgba: Vec<u8>,
+    pub size: (u32, u32),
+    /// When it was last drawn, by the count of the frames.
+    used: u64,
+}
+
+/// The images that show inside the lines of a book (see
+/// docs/plans/viewer-ebook-pictures-inline.md): those decoded, those that
+/// cannot be, those the screen asked for and the one being read.
+#[derive(Default)]
+struct InlinePictures {
+    /// The size of a cell the book was laid out for.
+    cell: Option<(u16, u16)>,
+    ready: std::collections::HashMap<usize, InlinePicture>,
+    failed: std::collections::HashSet<usize>,
+    bytes: usize,
+    frame: u64,
+    wanted: Vec<usize>,
+    task: Option<(usize, Receiver<Option<InlinePicture>>, StopOnDrop)>,
+    /// The bytes of a book that is not a file on disk.
+    book: Option<Arc<Vec<u8>>>,
+}
+
 /// The second phase of a Linux package (its data tar) being read in another
 /// thread. Dropping it stops the reading.
 struct PkgTask {
@@ -503,6 +570,7 @@ pub struct Viewer {
     /// on the screen, and the one being read.
     book_picture: Option<BookPicture>,
     book_picture_read: Option<BookPictureRead>,
+    inline: InlinePictures,
     /// A Linux package (see `linux_pkg`): its format, the report of its
     /// first phase (kept to render it again), and its second phase being read
     /// in another thread.
@@ -1390,7 +1458,8 @@ impl Viewer {
         let follow = self.follow_tick();
         let pkg = self.poll_pkg();
         let image = self.poll_image();
-        self.poll_grid() || text || follow || pkg || image
+        let inline = self.poll_inline();
+        self.poll_grid() || text || follow || pkg || image || inline
     }
 
     fn poll_grid(&mut self) -> bool {
@@ -1442,6 +1511,8 @@ impl Viewer {
     /// look again soon.
     pub fn table_busy(&self) -> bool {
         self.reading_table()
+            || self.inline.task.is_some()
+            || !self.inline.wanted.is_empty()
             || self.table.as_ref().is_some_and(TableGrid::window_working)
             || self.lines.window().is_some_and(TextWindow::working)
     }
@@ -1998,13 +2069,7 @@ impl Viewer {
                 return self.book_picture_refused(index, walk, why);
             }
         };
-        // The file when it is at hand, with no copy of the book; else the
-        // bytes read, when they are all of it.
-        let book = if self.on_disk && self.compression.is_none() {
-            Ok(self.path.clone())
-        } else if !self.cut {
-            Err(self.data.clone())
-        } else {
+        let Some(book) = self.book_source() else {
             self.note = Some("Too big to read its pictures here".into());
             return;
         };
@@ -2025,25 +2090,10 @@ impl Viewer {
         let flag = stop.clone();
         let name = part.clone();
         std::thread::spawn(move || {
-            let bytes = crate::panic_guard::catch(|| match book {
-                // A FictionBook is one XML, read again whole.
-                Ok(path) if embedded => read_bounded(&path, limits.total)
-                    .and_then(|data| epub::fb2::picture_bytes(&data, limits, &part)),
-                Err(data) if embedded => epub::fb2::picture_bytes(&data, limits, &part),
-                Ok(path) => open_regular(&path)
-                    .map_err(|e| format!("Cannot read the book: {e}"))
-                    .and_then(|file| {
-                        epub::picture_bytes(std::io::BufReader::new(file), limits, &part)
-                    }),
-                Err(data) => epub::picture_bytes(std::io::Cursor::new(data), limits, &part),
-            });
-            let result = match bytes {
-                Some(Ok(bytes)) if image::detect(&bytes).is_none() => {
-                    Some(Err(not_a_picture(&bytes)))
-                }
-                Some(Ok(bytes)) => image::read(image::Source::Bytes(bytes), image_limits, &flag),
-                Some(Err(why)) => Some(Err(why)),
-                None => Some(Err("This picture of the book cannot be read".into())),
+            let result = match book_picture_bytes(&book, limits, &part, embedded) {
+                Ok(bytes) if image::detect(&bytes).is_none() => Some(Err(not_a_picture(&bytes))),
+                Ok(bytes) => image::read(image::Source::Bytes(bytes), image_limits, &flag),
+                Err(why) => Some(Err(why)),
             };
             let _ = tx.send(result);
         });
@@ -2058,6 +2108,176 @@ impl Viewer {
             walk,
             whole,
         });
+    }
+
+    /// Where the bytes of the book are, to read an image of it: the file
+    /// when it is at hand, with no copy of the book; else the bytes read,
+    /// when they are all of it, kept once. `None` for a book only partly here.
+    fn book_source(&mut self) -> Option<BookSource> {
+        if self.on_disk && self.compression.is_none() {
+            return Some(BookSource::File(self.path.clone()));
+        }
+        if self.cut {
+            return None;
+        }
+        let data = &self.data;
+        let bytes = self
+            .inline
+            .book
+            .get_or_insert_with(|| Arc::new(data.clone()));
+        Some(BookSource::Bytes(bytes.clone()))
+    }
+
+    /// The images inside the lines of the book that are on the screen: for
+    /// each, its row of the screen, the column where it starts (from the
+    /// left edge of the text, the margin of the book counted), the cells it
+    /// takes and its number. Only in the book to read, laid out for a
+    /// terminal that draws pictures.
+    pub fn inline_pictures_on_screen(&self) -> Vec<(usize, usize, u16, usize)> {
+        let (Some(md), Some(r)) = (&self.md, &self.reader) else {
+            return Vec::new();
+        };
+        if !self.reading() || self.inline.cell.is_none() {
+            return Vec::new();
+        }
+        let (top, end) = (self.top, self.top + self.page.max(1));
+        let margin = self.doc_margin();
+        let jumps = md.jumps();
+        let first = jumps.partition_point(|j| md.row_of(j.line, j.start) < top);
+        jumps[first..]
+            .iter()
+            .map(|j| (j, md.row_of(j.line, j.start)))
+            .take_while(|&(_, row)| row < end)
+            .filter_map(|(j, row)| {
+                let index = epub::picture_index(&j.to)?;
+                let cells = r.picture_cells.get(index).copied().flatten()?;
+                // Not one scrolled sideways out of its place.
+                let col = (margin + md.column_of(row, j.line, j.start)).checked_sub(self.left)?;
+                (j.end - j.start == usize::from(cells)).then_some((row - top, col, cells, index))
+            })
+            .collect()
+    }
+
+    /// Image `index` of the book as it shows inside its line, if it is
+    /// decoded. One that is not is asked for, and arrives by itself
+    /// (`poll_inline`); one that cannot be shown is never there.
+    pub fn inline_picture(&mut self, index: usize) -> Option<&InlinePicture> {
+        let inline = &mut self.inline;
+        if !inline.ready.contains_key(&index) {
+            let reading = inline.task.as_ref().is_some_and(|t| t.0 == index);
+            if !reading
+                && !inline.failed.contains(&index)
+                && !inline.wanted.contains(&index)
+                && inline.wanted.len() < INLINE_WANTED
+            {
+                inline.wanted.push(index);
+            }
+            return None;
+        }
+        inline.frame += 1;
+        let frame = inline.frame;
+        let picture = inline.ready.get_mut(&index)?;
+        picture.used = frame;
+        Some(picture)
+    }
+
+    /// Looks at the image of a line being read, keeps it, and starts on the
+    /// next one the screen asked for. True if there is something new to show.
+    fn poll_inline(&mut self) -> bool {
+        let mut new = false;
+        if let Some((index, rx, _)) = &self.inline.task {
+            let index = *index;
+            match rx.try_recv() {
+                Err(TryRecvError::Empty) => return false,
+                Ok(Some(picture)) => {
+                    self.keep_inline(index, picture);
+                    new = true;
+                }
+                Ok(None) | Err(TryRecvError::Disconnected) => {
+                    self.inline.failed.insert(index);
+                    new = true;
+                }
+            }
+            self.inline.task = None;
+        }
+        while self.inline.task.is_none() && !self.inline.wanted.is_empty() {
+            let index = self.inline.wanted.remove(0);
+            self.read_inline(index);
+        }
+        new
+    }
+
+    /// Keeps a decoded image of a line, letting go of those not drawn for
+    /// the longest when they are too many bytes.
+    fn keep_inline(&mut self, index: usize, mut picture: InlinePicture) {
+        let inline = &mut self.inline;
+        inline.frame += 1;
+        picture.used = inline.frame;
+        inline.bytes += picture.rgba.len();
+        if let Some(old) = inline.ready.insert(index, picture) {
+            inline.bytes -= old.rgba.len();
+        }
+        while inline.bytes > INLINE_BYTES && inline.ready.len() > 1 {
+            let Some(oldest) = inline
+                .ready
+                .iter()
+                .filter(|(i, _)| **i != index)
+                .min_by_key(|(_, p)| p.used)
+                .map(|(i, _)| *i)
+            else {
+                break;
+            };
+            if let Some(old) = inline.ready.remove(&oldest) {
+                inline.bytes -= old.rgba.len();
+            }
+        }
+    }
+
+    /// Reads image `index` of the book in another thread, for its place
+    /// inside a line: the cells the page reserved for it, in pixels.
+    fn read_inline(&mut self, index: usize) {
+        let at = self.reader.as_ref().and_then(|r| {
+            Some((
+                r.pictures.get(index)?.clone(),
+                (*r.picture_cells.get(index)?)?,
+            ))
+        });
+        let (part, embedded, cells) = match at {
+            Some((epub::PictureAt::Part(part), cells)) => (part, false, cells),
+            Some((epub::PictureAt::Binary(id), cells)) => (id, true, cells),
+            _ => {
+                self.inline.failed.insert(index);
+                return;
+            }
+        };
+        let (Some(cell), Some(book)) = (self.inline.cell, self.book_source()) else {
+            self.inline.failed.insert(index);
+            return;
+        };
+        let limits = self.book_limits();
+        let frame = (u32::from(cells) * u32::from(cell.0), u32::from(cell.1));
+        let image_limits = image::Limits {
+            pixels: INLINE_PIXELS,
+            keep: frame.0.max(frame.1),
+            ..image::VIEW
+        };
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        std::thread::spawn(move || {
+            let picture = book_picture_bytes(&book, limits, &part, embedded)
+                .ok()
+                .and_then(|bytes| image::read(image::Source::Bytes(bytes), image_limits, &flag))
+                .and_then(Result::ok)
+                .map(|(_, picture)| InlinePicture {
+                    key: picture.serial().max(1),
+                    rgba: picture.boxed(frame, 2.0),
+                    size: frame,
+                    used: 0,
+                });
+            let _ = tx.send(picture);
+        });
+        self.inline.task = Some((index, rx, StopOnDrop(stop)));
     }
 
     /// The image of a book that was being read: it takes the screen, or the
@@ -2983,6 +3203,13 @@ impl Viewer {
         let autoview = !self.load.c_parsers;
         let limits = self.book_limits();
         let width = self.reader_options.column(self.content_width());
+        // With the terminal's graphics, and not in Autoview: the small
+        // images of the book go inside its lines, in cells of this size.
+        let cell = crate::graphics::cell().filter(|_| !autoview);
+        self.inline = InlinePictures {
+            cell,
+            ..InlinePictures::default()
+        };
         // What is kept of the books read, and who this one is: asked while
         // the book is read, for its title page and report.
         let store = crate::reading::load();
@@ -3038,10 +3265,11 @@ impl Viewer {
             })
         } else if !self.cut {
             crate::panic_guard::catch(|| {
-                epub::render_with(
+                epub::render_pictured(
                     std::io::Cursor::new(data.as_slice()),
                     limits,
                     width,
+                    cell,
                     &lookup,
                 )
             })
@@ -3049,7 +3277,7 @@ impl Viewer {
             let path = self.path.clone();
             crate::panic_guard::catch(|| {
                 let file = File::open(&path).map_err(|e| format!("Cannot read the file: {e}"))?;
-                epub::render_with(std::io::BufReader::new(file), limits, width, &lookup)
+                epub::render_pictured(std::io::BufReader::new(file), limits, width, cell, &lookup)
             })
         } else {
             if self.note.is_none() {
@@ -3975,6 +4203,7 @@ impl Viewer {
             whole_image_asked: false,
             book_picture: None,
             book_picture_read: None,
+            inline: InlinePictures::default(),
             cert_der: false,
             linux_pkg: None,
             pkg: None,
@@ -10589,6 +10818,119 @@ new mode 100755
             press(&mut v, KeyCode::Esc);
             assert!(v.reading());
         }
+    }
+
+    /// A book with a small image inside a sentence, one whose header says
+    /// it is small and whose pixels are missing, and one too tall for a line.
+    fn book_with_small_pictures(dir: &Path) -> PathBuf {
+        use super::image::Format;
+        let eq = image::tests::encoded(Format::Png, 13, 30, two_colors);
+        let tall = image::tests::encoded(Format::Png, 60, 90, two_colors);
+        let body = r#"<p>The inverse <img src="../Images/eq.png"/> of a number
+<img src="../Images/cut.png"/> shown <img src="../Images/tall.png"/> here.</p>"#;
+        let book = epub::test_books::picture_book(
+            body,
+            &[
+                ("OEBPS/Images/eq.png", &eq),
+                ("OEBPS/Images/cut.png", &eq[..eq.len() - 30]),
+                ("OEBPS/Images/tall.png", &tall),
+            ],
+        );
+        let path = dir.join("small.epub");
+        std::fs::write(&path, book).unwrap();
+        path
+    }
+
+    fn wait_inline(v: &mut Viewer) {
+        let started = std::time::Instant::now();
+        while v.table_busy() {
+            v.poll_table();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "still decoding"
+            );
+        }
+    }
+
+    #[test]
+    fn the_small_images_of_a_book_are_read_for_their_place_in_the_line() {
+        let tmp = crate::testing::tempdir();
+        let path = book_with_small_pictures(tmp.path());
+        crate::graphics::on_for_test((9, 22));
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        v.styled(12);
+        // Two images have cells in the line; the tall one is a line of text.
+        let on_screen = v.inline_pictures_on_screen();
+        let places: Vec<(u16, usize)> = on_screen.iter().map(|p| (p.2, p.3)).collect();
+        assert_eq!(places, [(2, 0), (2, 1)]);
+        let (row, col, ..) = on_screen[0];
+        let text: String = v.styled(12)[row]
+            .segments
+            .iter()
+            .map(|s| s.0.as_str())
+            .collect();
+        let before: String = text.chars().take(col).collect();
+        assert!(before.ends_with("The inverse "), "{before:?}");
+        assert!(text.contains("[image: ../Images/tall.png]"), "{text}");
+        // Not decoded yet: asked for, and they arrive by themselves.
+        assert!(v.inline_picture(0).is_none() && v.inline_picture(1).is_none());
+        assert!(v.table_busy());
+        wait_inline(&mut v);
+        let picture = v.inline_picture(0).expect("decoded");
+        // Two cells of 9 by 22 pixels, whole.
+        assert_eq!(picture.size, (18, 22));
+        assert_eq!(picture.rgba.len(), 18 * 22 * 4);
+        assert_ne!(picture.key, 0);
+        // The one with no pixels never comes, and is not asked for again.
+        assert!(v.inline_picture(1).is_none());
+        assert!(!v.table_busy());
+        // A still opens the image by itself.
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture(), Some((1, 3, "OEBPS/Images/eq.png")));
+        assert!(v.inline_pictures_on_screen().is_empty(), "the image alone");
+        press(&mut v, KeyCode::Esc);
+        assert_eq!(v.inline_pictures_on_screen().len(), 2);
+        // In the report every image is a line of text.
+        press(&mut v, KeyCode::Char('i'));
+        assert!(v.inline_pictures_on_screen().is_empty());
+    }
+
+    #[test]
+    fn with_no_graphics_or_in_autoview_the_images_of_a_book_stay_lines_of_text() {
+        let tmp = crate::testing::tempdir();
+        let path = book_with_small_pictures(tmp.path());
+        let text_of = |v: &mut Viewer| -> String {
+            v.page = 12;
+            v.width = 100;
+            press(v, KeyCode::Char(']'));
+            let rows = v.styled(12);
+            rows.iter()
+                .flat_map(|r| r.segments.iter().map(|s| s.0.clone()))
+                .collect()
+        };
+        // The terminal draws no pictures.
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        let text = text_of(&mut v);
+        assert!(text.contains("[image: ../Images/eq.png]"), "{text}");
+        assert!(v.inline_pictures_on_screen().is_empty());
+        assert!(!v.table_busy());
+        // It does, but Autoview opens nothing of a book.
+        crate::graphics::on_for_test((9, 22));
+        let auto = LoadOptions {
+            c_parsers: false,
+            ..LOAD
+        };
+        let data = std::fs::read(&path).unwrap();
+        let mut v = Viewer::from_file(path, data.len() as u64, data, auto);
+        v.page = 12;
+        v.width = 100;
+        assert!(v.inline_pictures_on_screen().is_empty());
+        assert!(!v.table_busy());
     }
 
     #[test]

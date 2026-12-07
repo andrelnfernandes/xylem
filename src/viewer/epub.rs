@@ -40,6 +40,15 @@ const MAX_CAPTURED: usize = 8 << 20;
 const MAX_TEXTS: usize = 50_000;
 /// Most images of a book that can be opened; the others stay a line of text.
 const MAX_PICTURES: usize = 10_000;
+/// How much of the start of an image is read for its size.
+const PICTURE_HEAD: u64 = 64 * 1024;
+/// The tallest image, in its own pixels, shown inside a line of text.
+const INLINE_HEIGHT: u32 = 48;
+/// How many times larger than it is an image inside a line may be shown.
+const INLINE_GROW: f64 = 2.0;
+/// What stands in a line for each cell of an image shown inside it: a
+/// blank that is no space, so the line never breaks in the image.
+pub const PICTURE_CELL: char = '\u{2800}';
 
 /// Events of a document, with where each stands in the source.
 type Events = Vec<(Event<'static>, std::ops::Range<usize>)>;
@@ -123,6 +132,9 @@ pub struct Book {
     /// The images, in the order of the text: the link of each one leads to
     /// [`picture_place`] of its number here.
     pub pictures: Vec<PictureAt>,
+    /// For each image, the cells it takes inside its line of the book to
+    /// read; `None` for one that stays a line of text (`[image: ...]`).
+    pub picture_cells: Vec<Option<u16>>,
     /// What the report warns about, in a line, when there is anything.
     pub warning: Option<String>,
     /// Where the reading stopped, when the book is remembered: the chapter
@@ -165,10 +177,25 @@ pub fn render<R: Read + Seek>(reader: R, limits: Limits, width: usize) -> Result
 /// As [`render`], with what is kept of the reading of the book: `reading`
 /// is asked with the identifier the book gives (`dc:identifier`), and what
 /// it answers goes on the title page and in the report.
+#[cfg(test)]
 pub fn render_with<R: Read + Seek>(
     reader: R,
     limits: Limits,
     width: usize,
+    reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
+) -> Result<Book, String> {
+    render_pictured(reader, limits, width, None, reading)
+}
+
+/// As [`render_with`], for a screen that draws pictures in cells of `cell`
+/// pixels: the small images of the book take their place inside the lines
+/// (see docs/plans/viewer-ebook-pictures-inline.md). With `None`, each image
+/// is a line of text.
+pub fn render_pictured<R: Read + Seek>(
+    reader: R,
+    limits: Limits,
+    width: usize,
+    cell: Option<(u16, u16)>,
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
     let mut pkg = Package::open(reader, limits)
@@ -208,6 +235,9 @@ pub fn render_with<R: Read + Seek>(
 
     let mut w = Writer::new();
     w.pictures_open = true;
+    // An image inside a line stands where the book has it, with the spaces
+    // the book has around it and no others.
+    w.pictures_tight = cell.is_some();
     let mut late = false;
     let mut book_chapters = Vec::new();
     for (i, (path, media)) in chapters.iter().enumerate() {
@@ -256,6 +286,29 @@ pub fn render_with<R: Read + Seek>(
             words,
         });
     }
+    // The size of each image, from its first bytes: what its line reserves.
+    let picture_cells = match cell {
+        Some(cell) => {
+            let mut sizes: HashMap<&str, Option<(u32, u32)>> = HashMap::new();
+            w.pictures
+                .iter()
+                .map(|at| {
+                    let PictureAt::Part(part) = at else {
+                        return None;
+                    };
+                    let size = *sizes.entry(part.as_str()).or_insert_with(|| {
+                        if pkg.late() {
+                            return None;
+                        }
+                        let head = pkg.head(part, PICTURE_HEAD)?;
+                        super::image::size_of(&head)
+                    });
+                    inline_cells(size?, cell, width)
+                })
+                .collect()
+        }
+        None => Vec::new(),
+    };
     late |= pkg.late();
     found.merge(&w.found);
     found.images_open = true;
@@ -270,6 +323,7 @@ pub fn render_with<R: Read + Seek>(
             w,
             chapters: book_chapters,
             cut,
+            picture_cells,
         },
         limits,
         width,
@@ -289,6 +343,61 @@ struct Front {
     chapters: Vec<Chapter>,
     /// Only the start was read.
     cut: bool,
+    /// The cells each image takes inside its line (see [`Book`]); empty
+    /// when every image is a line of text.
+    picture_cells: Vec<Option<u16>>,
+}
+
+/// The cells an image of `size` pixels takes inside a line of text, in a
+/// column `width` cells wide of cells of `cell` pixels: as tall as the line,
+/// never more than [`INLINE_GROW`] times its size, never wider than the
+/// column. `None` for one too tall for a line.
+fn inline_cells(size: (u32, u32), cell: (u16, u16), width: usize) -> Option<u16> {
+    let (w, h) = size;
+    if w == 0 || h == 0 || h > INLINE_HEIGHT || cell.0 == 0 || cell.1 == 0 || width == 0 {
+        return None;
+    }
+    let scale = (f64::from(cell.1) / f64::from(h)).min(INLINE_GROW);
+    let cells = (f64::from(w) * scale / f64::from(cell.0)).ceil();
+    let most = width.min(crate::graphics::MOST_CELLS) as f64;
+    Some(cells.clamp(1.0, most) as u16)
+}
+
+/// In the events of the book to read, the text of each image that has cells
+/// of its own (`[image: ...]`) becomes that many [`PICTURE_CELL`].
+fn reserve_pictures(events: &mut Events, cells: &[Option<u16>]) {
+    if cells.iter().all(Option::is_none) {
+        return;
+    }
+    // The image whose link is open, and whether its cells are written.
+    let mut open: Option<(u16, bool)> = None;
+    // Links inside it, which end before it does.
+    let mut depth = 0usize;
+    for (ev, _) in events.iter_mut() {
+        match ev {
+            Event::Start(Tag::Link { dest_url, .. }) if open.is_none() => {
+                let n = picture_index(dest_url.trim_start_matches('#'));
+                open = n
+                    .and_then(|n| cells.get(n).copied().flatten())
+                    .map(|c| (c, false));
+            }
+            Event::Start(Tag::Link { .. }) => depth += 1,
+            Event::End(TagEnd::Link) if depth > 0 => depth -= 1,
+            Event::End(TagEnd::Link) => open = None,
+            Event::Text(text) => {
+                if let Some((n, written)) = &mut open {
+                    let filler: String = if *written {
+                        String::new()
+                    } else {
+                        std::iter::repeat_n(PICTURE_CELL, usize::from(*n)).collect()
+                    };
+                    *written = true;
+                    *text = filler.into();
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The two views of a book read: the report (the panel, the contents, the
@@ -307,6 +416,7 @@ fn assemble(
         mut w,
         chapters: book_chapters,
         cut,
+        picture_cells,
     } = front;
     let identifier = opf
         .meta
@@ -354,6 +464,7 @@ fn assemble(
         }
         reading_events.push(ev.clone());
     }
+    reserve_pictures(&mut reading_events, &picture_cells);
     let (reading_events, notes) = w.resolve_links(reading_events, true);
 
     let mut events = head.events;
@@ -386,6 +497,7 @@ fn assemble(
         toc,
         notes,
         pictures: std::mem::take(&mut w.pictures),
+        picture_cells,
         warning: warning(&found),
         at: summary.at,
         title: meta_of(&opf, &["Title"]),
@@ -1496,6 +1608,9 @@ struct Writer {
     /// where the next image is, when what reads the book knows it (a
     /// FictionBook); and where each one met so far is.
     pictures_open: bool,
+    /// The line of an image gets no spaces of its own around it: for a book
+    /// whose small images go inside the lines.
+    pictures_tight: bool,
     next_picture: Option<PictureAt>,
     pictures: Vec<PictureAt>,
 }
@@ -1538,6 +1653,7 @@ impl Writer {
             in_title: false,
             title: String::new(),
             pictures_open: false,
+            pictures_tight: false,
             next_picture: None,
             pictures: Vec::new(),
         }
@@ -2182,7 +2298,8 @@ impl Writer {
             return;
         }
         self.ensure_block();
-        if !self.fresh {
+        let tight = self.pictures_tight && place.is_some();
+        if !self.fresh && !tight {
             self.space = true;
         }
         self.flush_space();
@@ -2198,7 +2315,7 @@ impl Writer {
         if place.is_some() {
             self.d.end(TagEnd::Link);
         }
-        self.space = true;
+        self.space = !tight;
         self.fresh = false;
         self.seen_text = true;
     }
@@ -2727,6 +2844,96 @@ mod tests {
         for place in ["c1", "h3", "n12", "k4", "i", "ix", "i-1", ""] {
             assert_eq!(picture_index(place), None, "{place}");
         }
+    }
+
+    #[test]
+    fn a_small_image_takes_cells_of_its_line_by_the_size_its_header_says() {
+        // 13 by 30 pixels in cells of 9 by 22: 22 high, 9.5 wide, two cells.
+        assert_eq!(inline_cells((13, 30), (9, 22), 70), Some(2));
+        assert_eq!(inline_cells((75, 30), (9, 22), 70), Some(7));
+        // Larger cells: the same cells, more or less, and sharper.
+        assert_eq!(inline_cells((13, 30), (18, 44), 70), Some(2));
+        assert_eq!(inline_cells((75, 30), (18, 44), 70), Some(7));
+        // Never more than twice its size, never none, never past the column.
+        assert_eq!(inline_cells((5, 5), (9, 22), 70), Some(2));
+        assert_eq!(inline_cells((1, 48), (9, 22), 70), Some(1));
+        assert_eq!(inline_cells((4000, 30), (9, 22), 70), Some(70));
+        assert_eq!(inline_cells((60_000, 30), (1, 22), 5000), Some(297));
+        // Too tall for a line, or nothing to measure with.
+        assert_eq!(inline_cells((13, 49), (9, 22), 70), None);
+        assert_eq!(inline_cells((0, 30), (9, 22), 70), None);
+        assert_eq!(inline_cells((13, 30), (0, 22), 70), None);
+        assert_eq!(inline_cells((13, 30), (9, 22), 0), None);
+    }
+
+    #[test]
+    fn a_book_for_a_screen_of_pictures_reserves_the_cells_of_its_small_images() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        let wide = encoded(Format::Jpeg, 75, 30, |_, _| [0, 0, 0, 255]);
+        let tall = encoded(Format::Png, 100, 100, |_, _| [0, 0, 0, 255]);
+        // The page lies about the sizes: only the header of each image counts.
+        let body = r#"<p>The inverse <img src="../Images/eq.png" width="900" height="900"/> of
+a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
+<p><img src="../Images/tall.png" width="5" height="5"/></p>
+<p><img src="../Images/gone.png"/> <img src="https://t.example/p.png"/>
+<img src="../Images/words.png"/> <img src="../Images/cut.png"/></p>"#;
+        let book = picture_book(
+            body,
+            &[
+                ("OEBPS/Images/eq.png", &small),
+                ("OEBPS/Images/wide.jpg", &wide),
+                ("OEBPS/Images/tall.png", &tall),
+                ("OEBPS/Images/words.png", b"only words"),
+                ("OEBPS/Images/cut.png", &small[..12]),
+            ],
+        );
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let read = |cell| render_pictured(Cursor::new(&book), LIMITS, 70, cell, &none).unwrap();
+        let pictured = read(Some((9, 22)));
+        assert_eq!(
+            pictured.picture_cells,
+            [Some(2), Some(7), Some(2), None, None, None, None, None]
+        );
+        // In the book to read, the cells in place of the words; each link
+        // still leads to its image, and is as long as its cells.
+        let text = lines(&pictured.reading).join("\n");
+        let cell = PICTURE_CELL.to_string();
+        assert!(
+            text.contains(&format!(
+                "The inverse {} of a number {} and {}.",
+                cell.repeat(2),
+                cell.repeat(7),
+                cell.repeat(2)
+            )),
+            "{text}"
+        );
+        assert!(
+            !text.contains("eq.png") && !text.contains("wide.jpg"),
+            "{text}"
+        );
+        for name in ["tall.png", "gone.png", "p.png", "words.png", "cut.png"] {
+            assert!(text.contains(name), "{name}: {text}");
+        }
+        let spans: Vec<(usize, usize)> = pictured
+            .reading
+            .jumps()
+            .iter()
+            .filter_map(|j| Some((picture_index(&j.to)?, j.end - j.start)))
+            .take(3)
+            .collect();
+        assert_eq!(spans, [(0, 2), (1, 7), (2, 2)]);
+        // The report lists what the book carries: every image a line.
+        let report = lines(&pictured.report).join("\n");
+        assert!(report.contains("[image: ../Images/eq.png]"), "{report}");
+        assert!(!report.contains(PICTURE_CELL), "{report}");
+        // With no pictures on the screen, the book as before.
+        let plain = read(None);
+        assert!(plain.picture_cells.is_empty());
+        let text = lines(&plain.reading).join("\n");
+        assert!(text.contains("[image: ../Images/eq.png]"), "{text}");
+        assert!(!text.contains(PICTURE_CELL));
+        assert_eq!(plain.pictures, pictured.pictures);
     }
 
     #[test]

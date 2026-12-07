@@ -6251,6 +6251,32 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     } else {
         frame.render_widget(Paragraph::new(lines).block(panel(title, true)), area);
     }
+    // The images inside the lines of a book: the terminal holds each one,
+    // and the cells its line reserved say which part of it to draw. One not
+    // decoded yet leaves its cells empty, and is asked for.
+    let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+    for (row, col, cells, index) in v.inline_pictures_on_screen() {
+        let x = usize::from(inner.x) + usize::from(gutter) + col;
+        let y = inner.y + row as u16;
+        if x + usize::from(cells) > usize::from(inner.right()) || y >= inner.bottom() {
+            continue;
+        }
+        let Some(picture) = v.inline_picture(index) else {
+            continue;
+        };
+        let Some([r, g, b]) =
+            crate::graphics::show_small(picture.key, &picture.rgba, picture.size, (cells, 1))
+        else {
+            continue;
+        };
+        for k in 0..cells {
+            if let Some(cell) = frame.buffer_mut().cell_mut((x as u16 + k, y)) {
+                cell.set_symbol(&crate::graphics::placeholder(k, 0))
+                    .set_fg(Color::Rgb(r, g, b))
+                    .set_diff_option(one);
+            }
+        }
+    }
 }
 
 /// A picture, with the terminal's graphics where it has them (see
@@ -9035,6 +9061,48 @@ mod tests {
         assert_eq!(cell((1, 0)), ("▀".to_string(), red, red));
         assert_eq!(cell((0, 1)), ("▀".to_string(), red, Color::Reset));
         assert_eq!(cell((1, 1)), ("▀".to_string(), red, Color::Reset));
+    }
+
+    #[test]
+    fn a_small_image_of_a_book_is_drawn_inside_its_line() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let eq = pictures::tests::encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p>The inverse <img src=\"../Images/eq.png\"/> of a number.</p>",
+            &[("OEBPS/Images/eq.png", &eq)],
+        );
+        let n = book.len() as u64;
+        crate::graphics::on_for_test((9, 22));
+        let v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        let key = KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE);
+        app.viewer.as_mut().unwrap().handle_key(key);
+        // The first frame asks for the image: its cells are empty.
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        assert!(screen.contains("The inverse"), "{screen}");
+        assert!(!screen.contains("[image:"), "{screen}");
+        assert!(!screen.contains('\u{10EEEE}'), "{screen}");
+        let started = std::time::Instant::now();
+        while app.viewer.as_ref().unwrap().table_busy() {
+            app.viewer.as_mut().unwrap().poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        // Then it is in the terminal, and its two cells say which part of it
+        // each one draws.
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        let row = screen
+            .lines()
+            .find(|l| l.contains("The inverse"))
+            .unwrap_or_else(|| panic!("{screen}"));
+        let cells = row.matches('\u{10EEEE}').count();
+        assert_eq!(cells, 2, "{row:?}");
+        assert!(row.contains("of a number."), "{row:?}");
     }
 
     #[test]

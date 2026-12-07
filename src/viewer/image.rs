@@ -488,6 +488,31 @@ impl Picture {
         fitted
     }
 
+    /// Its pixels in RGBA on a canvas of `frame` pixels, for a place of
+    /// whole cells: the picture in the middle, as large as fits with its
+    /// proportions, never more than `grow` times its size; around it, nothing.
+    pub fn boxed(&self, frame: (u32, u32), grow: f64) -> Vec<u8> {
+        let (fw, fh) = (frame.0 as usize, frame.1 as usize);
+        let mut canvas = vec![0u8; fw * fh * 4];
+        if self.width == 0 || self.height == 0 || fw == 0 || fh == 0 {
+            return canvas;
+        }
+        let scale = (f64::from(frame.0) / f64::from(self.width))
+            .min(f64::from(frame.1) / f64::from(self.height))
+            .min(grow.max(0.0));
+        let w = ((f64::from(self.width) * scale).round() as u32).clamp(1, frame.0);
+        let h = ((f64::from(self.height) * scale).round() as u32).clamp(1, frame.1);
+        let pixels = self.scaled(w, h);
+        let (w, h) = (w as usize, h as usize);
+        let (x, y) = ((fw - w) / 2, (fh - h) / 2);
+        for row in 0..h {
+            let from = row * w * 4;
+            let to = ((y + row) * fw + x) * 4;
+            canvas[to..to + w * 4].copy_from_slice(&pixels[from..from + w * 4]);
+        }
+        canvas
+    }
+
     /// A number no other picture has.
     pub fn serial(&self) -> u64 {
         self.serial
@@ -620,6 +645,18 @@ fn plain(e: impl std::fmt::Display) -> String {
 
 /// Decodes `data`: its header first, and its pixels only if they are within
 /// `limits`.
+/// The size in pixels the header of an image says, from the first bytes of
+/// the file (`head`): nothing of the image is decoded. `None` when the bytes
+/// are of no image known, the header does not end in them, or it says no
+/// pixels or a side over [`MAX_SIDE`].
+pub fn size_of(head: &[u8]) -> Option<(u32, u32)> {
+    let format = detect(head)?;
+    let reader = ImageReader::with_format(Cursor::new(head), format.decoder());
+    let (width, height) = reader.into_dimensions().ok()?;
+    let fits = |side: u32| (1..=MAX_SIDE).contains(&side);
+    (fits(width) && fits(height)).then_some((width, height))
+}
+
 pub fn decode(data: &[u8], limits: Limits) -> Result<(Info, Picture), String> {
     let format = detect(data).ok_or("Not an image that can be shown")?;
     let name = format.name();
@@ -752,6 +789,67 @@ pub(crate) mod tests {
         } else {
             [0, 0, 255, 255]
         }
+    }
+
+    #[test]
+    fn the_size_of_an_image_comes_from_its_first_bytes_alone() {
+        for format in [
+            Format::Png,
+            Format::Jpeg,
+            Format::Gif,
+            Format::WebP,
+            Format::Bmp,
+        ] {
+            let data = encoded(format, 13, 30, |_, _| [10, 20, 30, 255]);
+            assert_eq!(size_of(&data), Some((13, 30)), "{format:?}");
+            // The start of the file is enough (a JPEG says its size after
+            // its tables), and the first bytes alone are not.
+            let head = if format == Format::Jpeg {
+                data.len() - 4
+            } else {
+                64
+            };
+            assert_eq!(
+                size_of(&data[..head.min(data.len())]),
+                Some((13, 30)),
+                "{format:?}"
+            );
+            assert_eq!(size_of(&data[..10]), None, "{format:?}");
+        }
+        assert_eq!(size_of(b"<svg width='13' height='30'/>"), None);
+        assert_eq!(size_of(b""), None);
+        // A header that says more than a picture may have.
+        let mut png = encoded(Format::Png, 4, 4, |_, _| [0, 0, 0, 255]);
+        png[16..20].copy_from_slice(&70_000u32.to_be_bytes());
+        assert_eq!(size_of(&png), None);
+        png[16..20].copy_from_slice(&0u32.to_be_bytes());
+        assert_eq!(size_of(&png), None);
+    }
+
+    #[test]
+    fn a_picture_is_boxed_in_the_middle_with_its_proportions() {
+        let data = encoded(Format::Png, 4, 2, |_, _| [200, 100, 50, 255]);
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        // A frame of 10 by 10: twice its size at most, so 8 by 4, centered.
+        let canvas = picture.boxed((10, 10), 2.0);
+        assert_eq!(canvas.len(), 10 * 10 * 4);
+        let alpha = |x: usize, y: usize| canvas[(y * 10 + x) * 4 + 3];
+        assert_eq!(
+            (alpha(0, 0), alpha(1, 3), alpha(8, 6), alpha(9, 9)),
+            (0, 255, 255, 0)
+        );
+        assert_eq!(
+            (alpha(1, 2), alpha(1, 7), alpha(0, 5), alpha(9, 5)),
+            (0, 0, 0, 0)
+        );
+        // A frame smaller than it: made smaller, whole, 2 by 1 in the middle.
+        let small = picture.boxed((2, 4), 2.0);
+        let alpha = |x: usize, y: usize| small[(y * 2 + x) * 4 + 3];
+        assert_eq!(
+            (alpha(0, 0), alpha(0, 1), alpha(1, 1), alpha(0, 2)),
+            (0, 255, 255, 0)
+        );
+        assert!(picture.boxed((0, 5), 2.0).is_empty());
     }
 
     #[test]
