@@ -131,6 +131,10 @@ fn signature(path: &Path, h: &[u8]) -> Option<String> {
             _ => "PNG image".into(),
         });
     }
+    // Its signature without the CR, or with one more: converted as text.
+    if starts(b"\x89PNG\n\x1a\n") || starts(b"\x89PNG\r\r\n\x1a\r\n") {
+        return fixed("PNG image, damaged as text (line ends converted)");
+    }
     if starts(b"GIF87a") || starts(b"GIF89a") {
         return Some(match (le16(h, 6), le16(h, 8)) {
             (Some(w), Some(hgt)) => format!("GIF image, {w} x {hgt}"),
@@ -399,6 +403,13 @@ mod tests {
         png.extend(800u32.to_be_bytes());
         png.extend(600u32.to_be_bytes());
         assert_eq!(of("pic", &png), "PNG image, 800 x 600");
+        // Converted as text: the signature lost its CR.
+        let mut bad = b"\x89PNG\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bad.extend(800u32.to_be_bytes());
+        assert_eq!(
+            of("pic.png", &bad),
+            "PNG image, damaged as text (line ends converted)"
+        );
         assert_eq!(of("doc.bin", b"%PDF-1.7\n..."), "PDF document, version 1.7");
         assert_eq!(of("clipper.NG", b"NG\0\0rest"), "Norton Guide");
         assert_eq!(of("help.ng", b"EH\0\0rest"), "Expert Help guide");

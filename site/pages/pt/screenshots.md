@@ -75,6 +75,10 @@
 <figcaption><strong>JSON, YAML e TOML</strong> abrem como uma árvore que dobra. A busca acha uma chave, um valor ou uma linha como a tela a mostra, mesmo dentro de nós fechados. <kbd>K</kbd> copia o caminho do nó e <kbd>C</kbd> o seu valor, um objeto ou uma lista como JSON. O arquivo aqui é a lista de ícones do Font Awesome Free (CC BY 4.0).</figcaption>
 </figure>
 <figure class="shot">
+<a href="ASSETS/screenshots/demo-images.gif"><div class="window"><img src="ASSETS/screenshots/demo-images.gif" width="1104" height="772" loading="lazy" alt="O Autoview mostra um JPEG e duas imagens WebP conforme o cursor passa por elas; depois o visualizador amplia uma e percorre a imagem"></div></a>
+<figcaption><strong>Imagens</strong> (PNG, JPEG, GIF, WebP e BMP) aparecem como figuras: no Autoview (<kbd>F7</kbd>) conforme o cursor passa por elas, e no visualizador, onde <kbd>+</kbd> e <kbd>-</kbd> ampliam e reduzem, <kbd>1</kbd> mostra o tamanho real e as setas percorrem a figura. Aqui elas são desenhadas em meios blocos, que qualquer terminal mostra; no Kitty e no Ghostty o próprio terminal as desenha com os pixels da tela, com nitidez para ler um diagrama.</figcaption>
+</figure>
+<figure class="shot">
 <a href="ASSETS/screenshots/demo-duplicates.gif"><div class="window"><img src="ASSETS/screenshots/demo-duplicates.gif" width="1104" height="772" loading="lazy" alt="Grupos de arquivos duplicados, marcando todas as cópias menos uma de cada, e depois duas pastas inteiras iguais"></div></a>
 <figcaption><strong>Duplicados</strong> (<kbd>Alt+D</kbd>) acha arquivos iguais e pastas inteiras iguais. <kbd>A</kbd> marca todas as cópias menos uma de cada grupo, e nada é apagado até você mandar.</figcaption>
 </figure>

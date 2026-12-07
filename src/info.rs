@@ -142,7 +142,7 @@ pub fn avail() -> String {
 }
 
 /// The SYSTEM and XYLEM sections of the statistics screen (`?`).
-pub fn system() -> String {
+pub fn system(pictures: crate::config::Pictures) -> String {
     let s = platform::system();
     let mut out = String::from("SYSTEM\n");
     let mut opt = |k: &str, v: Option<String>| {
@@ -171,6 +171,7 @@ pub fn system() -> String {
     opt("Swap", s.swap.map(|m| memory(m, "free")));
     opt("Shell", env("SHELL").or_else(|| env("COMSPEC")));
     opt("Terminal", env("TERM_PROGRAM").or_else(|| env("TERM")));
+    opt("Pictures", Some(crate::graphics::describe(pictures)));
 
     out.push_str("\nNETWORK\n");
     network(&mut out, &platform::network());

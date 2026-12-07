@@ -73,8 +73,9 @@ búsqueda. Además, ninguno de los demás reúne en un mismo programa:
 - los archivos de fuera tratados como hostiles en todas partes, con un límite
   para todo lo que se lee ([Seguridad](security.md)).
 
-**Donde los demás van por delante.** Vista previa de imágenes (yazi,
-superfile, ranger). Un sistema de plugins y los plugins ya escritos para él
+**Donde los demás van por delante.** Vista previa de imágenes en más terminales y de más formatos (yazi,
+superfile, ranger): Xylem dibuja PNG, JPEG, GIF, WebP y BMP con los gráficos
+del terminal solo en Kitty y Ghostty, y con medios bloques en los demás. Un sistema de plugins y los plugins ya escritos para él
 (yazi, nnn, ranger, lf, far2l): Xylem no tiene, solo eXecute y Batch. Teclas
 de vi desde el principio (ranger, lf, yazi, vifm), donde Xylem tiene sus
 propios comandos de una letra. Años de uso por mucha gente, y versiones para

@@ -70,7 +70,9 @@ here has in the same program:
 - files from outside treated as hostile everywhere, with a limit on
   everything read ([Security](security.md)).
 
-**Where the others are ahead.** Image previews (yazi, superfile, ranger). A
+**Where the others are ahead.** Image previews in more terminals and of more formats (yazi, superfile,
+ranger): Xylem draws PNG, JPEG, GIF, WebP and BMP with the terminal's graphics
+only in Kitty and Ghostty, and in half blocks elsewhere. A
 plugin system and the plugins already written for it (yazi, nnn, ranger, lf,
 far2l): Xylem has none, only eXecute and Batch. vi keys from the start
 (ranger, lf, yazi, vifm), where Xylem has its own one-letter commands. Years of

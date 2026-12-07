@@ -3,6 +3,7 @@
 `V` opens the file in the viewer (Autoview, F7, shows it next to the list).
 Binary files open in hex. A big file on disk is not read whole: the viewer reads what the screen shows as it moves (see [Big files](#big-files)). What cannot be read that way shows only its beginning, up to the size limit.
 Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.md)).
+A PNG, JPEG, GIF, WebP or BMP image opens as a picture (see [Images](#images)).
 
 | Key | What it does |
 |---|---|
@@ -19,7 +20,7 @@ Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.
 | `E` | edit the file; back in Xylem, the viewer shows the new contents at the same place (binary files only with an editor in [`[editors]`](execute.md)) |
 | `D` | dump: 64 bytes a row, each one a character of a one-byte codepage (`O` picks CP437, CP850, 1252, 1251 or KOI8-R); `D` again goes back. `H` reaches the dump too, after hex |
 | Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
-| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree or the document; in a file with none of these, to its text |
+| `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
 | Esc | close |
@@ -171,6 +172,34 @@ Bold, underline and reverse come out in the theme's styles; a guide's DOS colors
 A guide is a web of offsets that could lie: each one is checked against the file, each count against its own record, and the spaces a line expands to have a limit. What is wrong with a guide is listed at the top, under "Problems in this guide", and the rest still shows. A guide is read whole, up to 64 MiB; `H` shows the bytes.
 
 The format is known thanks to Dave Pearson, who worked it out in the 1990s and has kept Norton Guides readable ever since: <https://www.davep.org/norton-guides/>. Xylem's reader is its own code, written from his description of the format; it includes no code from his readers.
+
+## Images
+
+`V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture, whole and with its proportions, in the middle of the screen. The header says the format, the size in pixels and the kind of color: `PNG 800 x 600, RGBA`.
+
+In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you.
+
+In any other terminal, in tmux and in the terminal inside Xylem, the picture is drawn with half-block characters, two pixels to a cell. A screen of 200 by 60 cells then shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
+
+**Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a fifth of a second for the answer.
+
+- **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
+- **`+` and `-`** make the picture larger and smaller, half as large again at each press; `-` stops at the size that shows it whole. **`1`** shows it at its actual size, a pixel of the image for each one of the screen (in half blocks, for each half of a cell), which is how the text of a large diagram is read. **`0`** fits it whole again. The footer says the size in percent.
+- **The arrows** move over a picture that does not fit, a quarter of what shows at a time, and PgUp and PgDn almost a whole screen. They stop at the edges.
+- **A large image enlarged:** the viewer keeps a smaller copy of an image larger than the screen. The first time it is enlarged the copy shows at once and the whole image is read meanwhile, then takes its place, sharp. It stays in memory while the viewer is open.
+- **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
+- **While it is read:** the image is decoded in the background and its bytes show meanwhile (in Autoview, an empty frame). Every key works then, and Esc closes the viewer at once.
+- **Animated GIF and WebP:** only the first frame, and the header says so (`frame 1 of 12`).
+- **A photo taken with the camera turned** is shown the right way up, by what the camera wrote in it.
+- **Transparent parts** show the screen behind the picture.
+- **Inside an archive or on a remote machine** it works the same.
+
+The image is read by Xylem itself, with no outside program. What goes to the terminal is the pixels Xylem decoded, never the file or its path. Its size is read first: an image of more than 64 million pixels, or a file over 256 MiB, is not decoded, and the note says why. An image that cannot be read stays as its bytes. A PNG that was converted as if it were text (each CR LF in it made LF, as a Git checkout or commit with the wrong attributes does, or the other way round) is told by its signature, which exists for that: the note says so, and the list's file type too. Such a file is damaged all through and no program reads it; the copy from before the conversion is the way back.
+
+- **Autoview** (F7) shows the picture of each image the cursor passes over, and its frame says the format and the size. It decodes less than `V`: an image of more than 8 million pixels, or a file over 16 MiB, shows its bytes there, and the note says why; `V` shows it.
+- **Among the tagged files** (Ctrl+V), Space goes to the next file, as `N` does, and `P` to the one before: a picture has nothing to search, and `+` and `-` are its zoom.
+
+SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 
 ## Executables
 

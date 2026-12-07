@@ -15,6 +15,7 @@ mod editors;
 mod filetype;
 mod fuzzy;
 mod git;
+mod graphics;
 mod help;
 mod highlight;
 mod icons;
@@ -252,10 +253,12 @@ fn main() -> anyhow::Result<()> {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if !panic_guard::active() {
+            graphics::forget();
             previous(info);
         }
     }));
     let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
+    graphics::forget();
     mouse.restore();
     keyboard.restore();
     ratatui::restore();
@@ -459,6 +462,9 @@ fn run(
     while !app.should_quit {
         keyboard.sync(app)?;
         mouse.sync(app)?;
+        // Once, and again if the option is turned on later: no key is being
+        // read here, so the terminal's answer is.
+        graphics::detect(app.options.pictures);
         if let Some(w) = &mut watcher {
             let dirs = if app.options.auto_refresh {
                 app.watched_dirs()
@@ -478,7 +484,9 @@ fn run(
         redraw |= app.editor_tick();
         redraw |= app.table_tick();
         if redraw {
+            graphics::begin_frame();
             terminal.draw(|frame| ui::draw(frame, app))?;
+            graphics::end_frame();
         }
         redraw = true;
         // With work in progress (log, copy...), don't block waiting for a key:

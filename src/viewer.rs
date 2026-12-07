@@ -6,6 +6,7 @@ pub mod binaries;
 pub mod certs;
 pub mod doc_events;
 pub mod epub;
+pub mod image;
 pub mod jupyter;
 pub mod line_filter;
 pub mod lines;
@@ -83,6 +84,8 @@ pub enum ViewMode {
     Rendered,
     /// JSON, YAML or TOML as a tree that folds (see `tree`).
     Tree,
+    /// A picture, in half blocks (see `image`).
+    Image,
 }
 
 /// Where a new search starts.
@@ -229,6 +232,15 @@ struct TableTask {
     purpose: TableRead,
 }
 
+/// An image being decoded in another thread. Dropping it (the viewer closes,
+/// or reads the file again) leaves the decoding behind: it has no point where
+/// it can stop, and ends on its own.
+struct ImageTask {
+    rx: Receiver<Option<Result<(image::Info, image::Picture), String>>>,
+    /// Tells a decoding that has not begun yet not to begin.
+    _stop: StopOnDrop,
+}
+
 /// The second phase of a Linux package (its data tar) being read in another
 /// thread. Dropping it stops the reading.
 struct PkgTask {
@@ -302,6 +314,7 @@ const READING_TABLE: &str = "Reading the table... Esc stops";
 const TABLE_STOPPED: &str = "Table reading stopped";
 const TABLE_BUSY: &str = "A table left behind is still being read: try again soon";
 const FILTERING: &str = "Filtering the whole table... Esc stops";
+const READING_IMAGE: &str = "Reading the image…";
 const READING_PACKAGE: &str = "Reading the package's files… (Esc stops)";
 const PACKAGE_STOPPED: &str = "Reading the package's files stopped";
 const PACKAGE_UNSHOWN: &str = "Could not show the package's files";
@@ -455,6 +468,18 @@ pub struct Viewer {
     /// text of its own.
     cert: bool,
     cert_der: bool,
+    /// The file is an image (see `image`): its format, what its header says
+    /// and its picture once decoded, and the decoding in another thread.
+    image: Option<image::Format>,
+    image_info: Option<image::Info>,
+    picture: Option<image::Picture>,
+    image_task: Option<ImageTask>,
+    /// What of the picture shows (`+`, `-`, the arrows), and what the last
+    /// frame drawn showed of it, which the keys start from.
+    picture_view: image::View,
+    picture_shown: Option<image::Shown>,
+    /// The whole image was asked for, to enlarge it: asked once.
+    whole_image_asked: bool,
     /// A Linux package (see `linux_pkg`): its format, the report of its
     /// first phase (kept to render it again), and its second phase being read
     /// in another thread.
@@ -607,7 +632,9 @@ impl Viewer {
         // (the control part, the RPM header): up to the size of a window, and
         // its second phase reads the file itself.
         let package = windowed && linux_pkg::detect(&raw).is_some();
-        if windowed && !compressed && !package {
+        // An image is a picture, not text: decoded from the file itself.
+        let picture = windowed && image::detect(&raw).is_some();
+        if windowed && !compressed && !package && !picture {
             return Ok(Self::open_window(path, size, raw, load));
         }
         let rest = if package {
@@ -641,6 +668,7 @@ impl Viewer {
             v.md = Some(doc);
         }
         v.start_pkg_tail();
+        v.start_image();
         v.load_table();
         v.settle_text();
         Ok(v)
@@ -1008,7 +1036,7 @@ impl Viewer {
                     .window_mut()
                     .is_some_and(|w| w.want_hex(start..end))
             }
-            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => false,
+            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree | ViewMode::Image => false,
         };
         if changed {
             self.take_bidi();
@@ -1338,7 +1366,8 @@ impl Viewer {
         let text = self.poll_text();
         let follow = self.follow_tick();
         let pkg = self.poll_pkg();
-        self.poll_grid() || text || follow || pkg
+        let image = self.poll_image();
+        self.poll_grid() || text || follow || pkg || image
     }
 
     fn poll_grid(&mut self) -> bool {
@@ -1383,7 +1412,7 @@ impl Viewer {
 
     /// A table, or the files of a package, being read in another thread.
     pub fn reading_table(&self) -> bool {
-        self.table_task.is_some() || self.pkg_task.is_some()
+        self.table_task.is_some() || self.pkg_task.is_some() || self.image_task.is_some()
     }
 
     /// A table is being read, or its window is reading rows: the screen should
@@ -1533,6 +1562,7 @@ impl Viewer {
                     cut,
                 })
             }
+            ViewMode::Image => Err("A picture has no lines or records for a Batch".into()),
             // The source's lines; the line filter is for the text mode.
             ViewMode::Rendered | ViewMode::Tree => Ok(batch::Source::Text {
                 text: charset::decode(&self.data, self.charset).into_owned(),
@@ -1696,6 +1726,9 @@ impl Viewer {
             note = None;
         }
         v.cert_der = v.cert && found.binary;
+        v.image = (!failed && found.binary && !v.exe && v.linux_pkg.is_none() && !v.cert)
+            .then(|| image::detect(&v.data))
+            .flatten();
         v.md_file = !failed && !found.binary && (markdown::is_markdown(shown_name) || v.notebook);
         if let Some(name) = &name {
             v = v.colored_as(name);
@@ -1712,6 +1745,15 @@ impl Viewer {
         v.compression = compression;
         v.cut = cut;
         v.note = note;
+        // A PNG that a conversion of line ends broke opens as its bytes: the
+        // note says what happened to it, which the bytes alone do not.
+        if v.image.is_none()
+            && !failed
+            && let Some(why) = image::converted_as_text(&v.data)
+        {
+            v.note
+                .get_or_insert_with(|| format!("{why}: showing its bytes"));
+        }
         v.problem = problem;
         if v.render_markdown() {
             v.mode = ViewMode::Rendered;
@@ -1725,7 +1767,221 @@ impl Viewer {
         if v.build_tree() {
             v.mode = ViewMode::Tree;
         }
+        // An image all here is decoded from these bytes; one on disk with
+        // only its start read, from the file (`open`).
+        if !v.cut {
+            v.start_image();
+        }
         v
+    }
+
+    /// Starts decoding the image in another thread: from the bytes read when
+    /// they are all of it, else from the file on disk. The picture arrives by
+    /// itself (`poll_image`). Until then V shows the bytes, and Autoview an
+    /// empty frame, so that the bytes do not flash by as the cursor passes
+    /// over one image after another; if the picture never comes, the bytes
+    /// are what is shown. Autoview decodes within smaller limits.
+    fn start_image(&mut self) {
+        if self.image.is_none() || self.picture.is_some() || self.image_task.is_some() {
+            return;
+        }
+        // The terminal's graphics show every pixel of the screen: a larger
+        // picture is kept for them than for half blocks.
+        let keep = crate::graphics::on().then_some(image::KEEP_GRAPHICS);
+        self.read_image(keep);
+    }
+
+    /// Reads the image in another thread, keeping a picture of at most
+    /// `keep` pixels a side (`None`: what the limits of V or Autoview say).
+    fn read_image(&mut self, keep: Option<u32>) {
+        let autoview = !self.load.c_parsers;
+        let source = if !self.cut {
+            image::Source::Bytes(self.data.clone())
+        } else if self.on_disk && self.compression.is_none() {
+            image::Source::File(self.path.clone())
+        } else {
+            self.note.get_or_insert_with(|| {
+                "Too big to read as an image here: showing its bytes".into()
+            });
+            return;
+        };
+        let within = if autoview {
+            image::AUTOVIEW
+        } else {
+            image::VIEW
+        };
+        let limits = image::Limits {
+            keep: keep.unwrap_or(within.keep),
+            ..within
+        };
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(image::read(source, limits, &flag));
+        });
+        self.note = Some(READING_IMAGE.into());
+        if autoview {
+            self.mode = ViewMode::Image;
+        }
+        self.image_task = Some(ImageTask {
+            rx,
+            _stop: StopOnDrop(stop),
+        });
+    }
+
+    /// Looks at the image being decoded. True if there is something new to
+    /// show.
+    fn poll_image(&mut self) -> bool {
+        let Some(task) = &self.image_task else {
+            return false;
+        };
+        let result = match task.rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => {
+                // A key may have cleared the note.
+                let again = self.note.is_none();
+                if again {
+                    self.note = Some(READING_IMAGE.into());
+                }
+                return again;
+            }
+            Err(TryRecvError::Disconnected) => None,
+        };
+        self.image_task = None;
+        if self.note.as_deref() == Some(READING_IMAGE) {
+            self.note = None;
+        }
+        match result {
+            Some(Ok((info, picture))) => {
+                self.image_info = Some(info);
+                self.picture = Some(picture);
+                // The picture takes the screen only from the bytes it opened
+                // in: a mode chosen meanwhile stays.
+                if self.mode == ViewMode::Hex {
+                    self.mode = ViewMode::Image;
+                    self.top = 0;
+                    self.left = 0;
+                }
+            }
+            Some(Err(why)) => self.note = Some(format!("{why}: showing its bytes")),
+            None => self.note = Some("Could not read this image: showing its bytes".into()),
+        }
+        // Autoview was waiting on an empty frame: back to the bytes.
+        if self.picture.is_none() && self.mode == ViewMode::Image {
+            self.mode = ViewMode::Hex;
+        }
+        true
+    }
+
+    /// Autoview's part of `poll_table`: only the image being decoded. True if
+    /// there is something new to show.
+    pub fn poll_picture(&mut self) -> bool {
+        self.poll_image()
+    }
+
+    /// An image is being decoded: the screen should look again soon.
+    pub fn reading_picture(&self) -> bool {
+        self.image_task.is_some()
+    }
+
+    /// What of the picture shows, for the screen to draw.
+    pub fn picture_view(&self) -> image::View {
+        self.picture_view
+    }
+
+    /// What the frame just drawn shows of the picture. The point in the
+    /// middle comes back kept inside the picture, so the arrows never leave
+    /// it and never need more presses to come back.
+    pub fn set_picture_shown(&mut self, shown: Option<image::Shown>) {
+        if let Some(s) = shown {
+            self.picture_view.center = s.center;
+        }
+        self.picture_shown = shown;
+    }
+
+    /// How large the picture is on the screen when it is not fitted whole:
+    /// pixels of the screen (half a cell, in half blocks) for each of the
+    /// image, in percent.
+    pub fn picture_zoom(&self) -> Option<u32> {
+        self.picture_view.scale?;
+        self.picture_shown.map(|s| (s.scale * 100.0).round() as u32)
+    }
+
+    /// To enlarge a picture that is a smaller copy of the image, the whole
+    /// image is read, once: it arrives by itself and takes its place.
+    fn want_whole_image(&mut self) {
+        let reduced = self.picture.as_ref().is_some_and(image::Picture::reduced);
+        if reduced && !self.whole_image_asked && self.image_task.is_none() {
+            self.whole_image_asked = true;
+            self.read_image(Some(image::MAX_SIDE));
+        }
+    }
+
+    /// A key of the picture's own: `+` and `-` enlarge and reduce, `0` fits
+    /// it whole, `1` shows a pixel of the image in each of the screen, the
+    /// arrows move over an enlarged one. `None` for the keys left to the
+    /// viewer.
+    fn picture_key(&mut self, key: KeyEvent) -> Option<Action> {
+        const STEP: f64 = 1.5;
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return None;
+        }
+        self.picture.as_ref()?;
+        let shown = self.picture_shown?;
+        let view = &mut self.picture_view;
+        match key.code {
+            KeyCode::Char('+' | '=') => {
+                if shown.scale >= image::MAX_SCALE {
+                    self.note = Some("As large as a picture is shown".into());
+                } else {
+                    view.scale = Some((shown.scale * STEP).min(image::MAX_SCALE));
+                    self.want_whole_image();
+                }
+            }
+            KeyCode::Char('-') => match view.scale {
+                None => self.note = Some("The whole picture shows already".into()),
+                // Down to the size that fits it whole, never smaller.
+                Some(scale) if scale / STEP <= shown.fit * 1.0001 => *view = image::View::default(),
+                Some(scale) => view.scale = Some(scale / STEP),
+            },
+            KeyCode::Char('0') => *view = image::View::default(),
+            KeyCode::Char('1') => {
+                view.scale = Some(1.0);
+                self.want_whole_image();
+            }
+            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
+                if view.scale.is_some() =>
+            {
+                // A quarter of what shows, each way.
+                let (dx, dy) = (shown.span.0 / 4.0, shown.span.1 / 4.0);
+                match key.code {
+                    KeyCode::Left => view.center.0 -= dx,
+                    KeyCode::Right => view.center.0 += dx,
+                    KeyCode::Up => view.center.1 -= dy,
+                    _ => view.center.1 += dy,
+                }
+            }
+            KeyCode::PageUp | KeyCode::PageDown if view.scale.is_some() => {
+                let dy = shown.span.1 * 0.9;
+                view.center.1 += if key.code == KeyCode::PageUp { -dy } else { dy };
+            }
+            _ => return None,
+        }
+        Some(Action::None)
+    }
+
+    /// The picture of an image file, once decoded.
+    pub fn picture(&self) -> Option<&image::Picture> {
+        self.picture.as_ref()
+    }
+
+    /// What the header of the image says, once decoded.
+    pub fn image_info(&self) -> Option<&image::Info> {
+        self.image_info.as_ref()
     }
 
     /// Reads the text as a tree, if it is JSON, YAML or TOML and all of it is
@@ -2391,6 +2647,7 @@ impl Viewer {
             || self.exe
             || self.cert_der
             || self.linux_pkg.is_some()
+            || self.picture.is_some()
     }
 
     /// A FictionBook that is XML, not in a ZIP: its source is text.
@@ -3448,6 +3705,13 @@ impl Viewer {
             jumps_back: Vec::new(),
             exe: false,
             cert: false,
+            image: None,
+            image_info: None,
+            picture: None,
+            image_task: None,
+            picture_view: image::View::default(),
+            picture_shown: None,
+            whole_image_asked: false,
             cert_der: false,
             linux_pkg: None,
             pkg: None,
@@ -3718,6 +3982,7 @@ impl Viewer {
                 .unwrap_or(0),
             ViewMode::Rendered => self.md.as_ref().map_or(0, markdown::Doc::row_count),
             ViewMode::Tree => self.tree.as_ref().map_or(0, |t| t.rows().len()),
+            ViewMode::Image => 0,
         }
     }
 
@@ -3917,7 +4182,7 @@ impl Viewer {
                     })
                     .collect()
             }
-            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree => Vec::new(),
+            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree | ViewMode::Image => Vec::new(),
         }
     }
 
@@ -4030,7 +4295,7 @@ impl Viewer {
                     })
                     .collect()
             }
-            ViewMode::Table => Vec::new(),
+            ViewMode::Table | ViewMode::Image => Vec::new(),
             ViewMode::Rendered => self.rendered_rows(height),
             ViewMode::Tree => self.tree_rows(height),
         }
@@ -4298,7 +4563,10 @@ impl Viewer {
     }
 
     fn key(&mut self, key: KeyEvent) -> Action {
-        if key.code == KeyCode::Esc && self.reading_table() {
+        // An image being decoded holds no key: Esc closes the viewer, and the
+        // decoding is left behind.
+        let stoppable = self.table_task.is_some() || self.pkg_task.is_some();
+        if key.code == KeyCode::Esc && stoppable {
             self.stop_reading_table();
             return Action::None;
         }
@@ -4356,6 +4624,11 @@ impl Viewer {
         }
         if self.mode == ViewMode::Tree
             && let Some(action) = self.tree_key(key)
+        {
+            return action;
+        }
+        if self.mode == ViewMode::Image
+            && let Some(action) = self.picture_key(key)
         {
             return action;
         }
@@ -4536,6 +4809,14 @@ impl Viewer {
                             self.left = 0;
                         }
                     }
+                } else if self.picture.is_some() {
+                    if self.mode == ViewMode::Image {
+                        self.note = Some("A picture has no text: H shows its bytes".into());
+                    } else {
+                        self.mode = ViewMode::Image;
+                        self.top = 0;
+                        self.left = 0;
+                    }
                 } else if matches!(self.mode, ViewMode::Hex | ViewMode::Dump) {
                     // A file with no formatted view: from its bytes to its text.
                     self.mode = ViewMode::Text;
@@ -4559,6 +4840,10 @@ impl Viewer {
                 ViewMode::Table => Action::FilterSql,
                 ViewMode::Hex | ViewMode::Dump => {
                     self.note = Some("The line filter works in text mode (H)".into());
+                    Action::None
+                }
+                ViewMode::Image => {
+                    self.note = Some("A picture has no lines to filter".into());
                     Action::None
                 }
             },
@@ -4848,6 +5133,8 @@ impl Viewer {
             Some((ViewMode::Tree, "Tree", "Tree"))
         } else if self.md.is_some() {
             Some((ViewMode::Rendered, "formaTted", "Formatted"))
+        } else if self.picture.is_some() {
+            Some((ViewMode::Image, "picTure", "Picture"))
         } else {
             None
         };
@@ -4867,7 +5154,9 @@ impl Viewer {
         if self.mode != ViewMode::Dump {
             views.push(OtherView::new("Dump", "Dump", Some('d')));
         }
-        if self.mode != ViewMode::Text && !(self.md.is_some() && self.no_source()) {
+        if self.mode != ViewMode::Text
+            && !((self.md.is_some() || self.picture.is_some()) && self.no_source())
+        {
             // From the bytes of a file with a formatted view, T goes to that
             // view first: the text is one more T away.
             let direct = !(bytes && formatted.is_some());
@@ -4885,6 +5174,8 @@ impl Viewer {
             ViewMode::Tree
         } else if self.md.is_some() {
             ViewMode::Rendered
+        } else if self.picture.is_some() {
+            ViewMode::Image
         } else if self.no_source() || looks_binary(&self.data) {
             ViewMode::Hex
         } else {
@@ -5002,7 +5293,7 @@ impl Viewer {
                     end: e,
                 })
             }
-            ViewMode::Table | ViewMode::Tree => None,
+            ViewMode::Table | ViewMode::Tree | ViewMode::Image => None,
             ViewMode::Rendered => self.find_rendered(pattern, forward, line, col),
         };
         match hit {
@@ -9676,5 +9967,379 @@ new mode 100755
         press(&mut v, KeyCode::Char('d'));
         press(&mut v, KeyCode::Char('d'));
         assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x800 / HEX_WIDTH));
+    }
+
+    /// Waits for the image being decoded.
+    fn wait_image(v: &mut Viewer) {
+        let started = std::time::Instant::now();
+        while v.reading_table() {
+            v.poll_table();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "still decoding"
+            );
+        }
+    }
+
+    fn two_colors(x: u32, _: u32) -> [u8; 4] {
+        if x < 4 {
+            [255, 0, 0, 255]
+        } else {
+            [0, 0, 255, 255]
+        }
+    }
+
+    #[test]
+    fn v_shows_an_image_as_a_picture_once_it_is_decoded() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        // The name says nothing: the first bytes do.
+        let path = tmp.path().join("notes.txt");
+        let data = image::tests::encoded(Format::Png, 8, 6, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        // Its bytes while it is decoded, and the note says so.
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.reading_table());
+        assert_eq!(v.note.as_deref(), Some(READING_IMAGE));
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.note, None);
+        assert_eq!(v.image_info().unwrap().describe(), "PNG 8 x 6, RGBA");
+        assert!(v.picture().is_some());
+        assert_eq!(v.line_count(), 0);
+
+        let offered = |v: &Viewer| {
+            v.other_views()
+                .iter()
+                .map(|o| o.word.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(offered(&v), "Hex Dump");
+        // H goes round: the bytes, the dump, the picture.
+        let mut modes = Vec::new();
+        for _ in 0..3 {
+            press(&mut v, KeyCode::Char('h'));
+            modes.push(v.mode);
+        }
+        assert_eq!(modes, [ViewMode::Hex, ViewMode::Dump, ViewMode::Image]);
+        // A picture has no text.
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("A picture has no text: H shows its bytes")
+        );
+        // From the bytes, T goes back to it, and the menu says so.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(offered(&v), "picTure Dump");
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Image);
+        // D and back.
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Dump);
+        press(&mut v, KeyCode::Char('d'));
+        assert_eq!(v.mode, ViewMode::Image);
+        // Nothing in a picture for the line filter or a search.
+        press(&mut v, KeyCode::Char('&'));
+        assert_eq!(v.note.as_deref(), Some("A picture has no lines to filter"));
+        assert!(v.batch_source().is_err());
+    }
+
+    #[test]
+    fn an_image_from_bytes_and_one_that_is_compressed_are_decoded_too() {
+        use super::image::Format;
+        // An entry of an archive: bytes, with no file on disk.
+        let data = image::tests::encoded(Format::Jpeg, 8, 6, two_colors);
+        let n = data.len() as u64;
+        let mut v = Viewer::from_file("in.zip/photo.jpg".into(), n, data.clone(), LOAD);
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.image_info().unwrap().format, Format::Jpeg);
+        // Through gzip: what is inside is the image.
+        let gz = crate::decompress::test_util::gz(&data);
+        let mut v = from_gz("photo.jpg.gz", gz, LOAD);
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+    }
+
+    #[test]
+    fn an_image_that_cannot_be_read_stays_as_its_bytes() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("bad.png");
+        let mut data = b"\x89PNG\r\n\x1a\n".to_vec();
+        data.extend([0u8, 1, 2, 3, 255, 254].repeat(40));
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.picture().is_none());
+        let note = v.note.clone().unwrap();
+        assert!(
+            note.starts_with("Cannot read this PNG image: ")
+                && note.ends_with(": showing its bytes"),
+            "{note}"
+        );
+        // With no picture, the views are those of any binary file.
+        assert_eq!(v.home_mode(), ViewMode::Hex);
+    }
+
+    /// Waits for the image Autoview decodes.
+    fn wait_picture(v: &mut Viewer) {
+        let started = std::time::Instant::now();
+        while v.reading_picture() {
+            v.poll_picture();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "still decoding"
+            );
+        }
+    }
+
+    #[test]
+    fn autoview_shows_an_image_on_an_empty_frame_then_the_picture() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.png");
+        let data = image::tests::encoded(image::Format::Png, 8, 6, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        // No bytes flash by while it is decoded: an empty picture.
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_none() && v.reading_picture());
+        assert_eq!(v.note.as_deref(), Some(READING_IMAGE));
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_some());
+        assert_eq!(v.note, None);
+        assert_eq!(v.image_info().unwrap().describe(), "PNG 8 x 6, RGBA");
+    }
+
+    #[test]
+    fn autoview_reads_a_larger_image_from_the_file_within_its_own_limits() {
+        // 700 by 700 in BMP is 1.4 MiB: over what Autoview reads of a file,
+        // so the picture comes from the file itself.
+        let data = image::tests::encoded(image::Format::Bmp, 700, 700, two_colors);
+        assert!(data.len() > 1 << 20);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("b.bmp");
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        assert!(v.cut);
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.image_info().unwrap().describe(), "BMP 700 x 700, RGB");
+
+        // 3000 by 3000 is 9 million pixels: over Autoview's 8 million, and
+        // V's 64 million hold it. Its bytes show, and the note says why.
+        let data = image::tests::encoded(image::Format::Gif, 3000, 3000, |_, _| [9, 9, 9, 255]);
+        let path = tmp.path().join("c.gif");
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(v.picture().is_none());
+        assert_eq!(
+            v.note.as_deref(),
+            Some("GIF image of 3000 x 3000 pixels, over the limit of 8 million: showing its bytes")
+        );
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+    }
+
+    #[test]
+    fn a_png_damaged_as_text_shows_its_bytes_and_the_note_says_why() {
+        let good = image::tests::encoded(image::Format::Png, 8, 6, two_colors);
+        let bad = [&b"\x89PNG\n\x1a\n"[..], &good[8..]].concat();
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("logo.png");
+        std::fs::write(&path, &bad).unwrap();
+        const WHY: &str =
+            "A PNG image damaged as text: each CR LF in it became LF: showing its bytes";
+        for load in [LOAD, LoadOptions::autoview()] {
+            let v = Viewer::open(path.clone(), load).unwrap();
+            assert_eq!(v.mode, ViewMode::Hex);
+            assert!(!v.reading_table() && !v.reading_picture());
+            assert_eq!(v.note.as_deref(), Some(WHY));
+        }
+        // A good one says nothing.
+        std::fs::write(&path, &good).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.note, None);
+    }
+
+    /// What a frame of 100 by 50 cells in half blocks would show: the
+    /// screen tells the viewer after each drawing.
+    fn drawn(v: &mut Viewer) -> image::Shown {
+        let p = v.picture().unwrap();
+        let frame = (100, 100);
+        let fit = image::blocks_fit(p.original(), frame);
+        let shown = image::layout(p.original(), p.size(), frame, fit, v.picture_view()).unwrap();
+        v.set_picture_shown(Some(shown));
+        shown
+    }
+
+    #[test]
+    fn plus_and_minus_zoom_a_picture_and_the_arrows_move_over_it() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("wide.png");
+        let data = image::tests::encoded(image::Format::Png, 400, 200, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        wait_image(&mut v);
+        // Before the screen has drawn it, the keys have nothing to start from.
+        press(&mut v, KeyCode::Char('+'));
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // Fitted: a quarter of its size, and no zoom to speak of.
+        let s = drawn(&mut v);
+        assert_eq!((s.scale, s.part), (0.25, (0, 0, 400, 200)));
+        assert_eq!(v.picture_zoom(), None);
+        // `-` has nowhere to go, and the arrows are not the picture's.
+        assert_eq!(press(&mut v, KeyCode::Char('-')), Action::None);
+        assert_eq!(v.note.as_deref(), Some("The whole picture shows already"));
+        press(&mut v, KeyCode::Right);
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // `+`: half as large again each time, and never a search.
+        assert_eq!(press(&mut v, KeyCode::Char('+')), Action::None);
+        assert_eq!(drawn(&mut v).scale, 0.375);
+        assert_eq!(v.picture_zoom(), Some(38));
+        press(&mut v, KeyCode::Char('='));
+        assert_eq!(drawn(&mut v).scale, 0.5625);
+        // `-` back, and at the size that fits it is fitted again.
+        press(&mut v, KeyCode::Char('-'));
+        assert_eq!(drawn(&mut v).scale, 0.375);
+        press(&mut v, KeyCode::Char('-'));
+        assert_eq!(v.picture_view(), image::View::default());
+
+        // `1`: a pixel of the image for each of the screen; 100 by 100 of
+        // its 400 by 200 show, from the middle.
+        press(&mut v, KeyCode::Char('1'));
+        let s = drawn(&mut v);
+        assert_eq!((s.scale, s.part), (1.0, (150, 50, 100, 100)));
+        assert_eq!(v.picture_zoom(), Some(100));
+        // The arrows: a quarter of what shows.
+        press(&mut v, KeyCode::Right);
+        assert_eq!(drawn(&mut v).part, (175, 50, 100, 100));
+        press(&mut v, KeyCode::Down);
+        assert_eq!(drawn(&mut v).part, (175, 75, 100, 100));
+        // At an edge it stops, and one press the other way leaves it.
+        for _ in 0..40 {
+            press(&mut v, KeyCode::Left);
+            drawn(&mut v);
+        }
+        assert_eq!(drawn(&mut v).part.0, 0);
+        press(&mut v, KeyCode::Right);
+        assert_eq!(drawn(&mut v).part.0, 25);
+        press(&mut v, KeyCode::PageUp);
+        assert_eq!(drawn(&mut v).part.1, 0);
+        press(&mut v, KeyCode::PageDown);
+        assert_eq!(drawn(&mut v).part.1, 90);
+
+        // As large as it goes, and no larger.
+        for _ in 0..20 {
+            press(&mut v, KeyCode::Char('+'));
+            drawn(&mut v);
+        }
+        assert_eq!(drawn(&mut v).scale, image::MAX_SCALE);
+        assert_eq!(v.note.as_deref(), Some("As large as a picture is shown"));
+        // `0`: whole again, in the middle.
+        press(&mut v, KeyCode::Char('0'));
+        assert_eq!(v.picture_view(), image::View::default());
+        // H still goes to the bytes, where `+` is the search again.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            press(&mut v, KeyCode::Char('+')),
+            Action::Continue {
+                forward: Some(true)
+            }
+        );
+    }
+
+    #[test]
+    fn enlarging_a_picture_kept_smaller_reads_the_whole_image_once() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("large.png");
+        let data = image::tests::encoded(image::Format::Png, 3000, 1500, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        wait_image(&mut v);
+        let first = v.picture().unwrap().serial();
+        assert_eq!(v.picture().unwrap().size(), (1024, 512));
+        drawn(&mut v);
+        // Enlarged: the picture kept shows at once, and the whole image is
+        // read meanwhile.
+        press(&mut v, KeyCode::Char('+'));
+        assert!(v.reading_table());
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_some());
+        wait_image(&mut v);
+        let p = v.picture().unwrap();
+        assert_eq!((p.size(), p.reduced()), ((3000, 1500), false));
+        assert_ne!(p.serial(), first);
+        assert_eq!(v.mode, ViewMode::Image);
+        // The zoom asked for stands, and nothing is read again.
+        assert!(v.picture_view().scale.is_some());
+        drawn(&mut v);
+        press(&mut v, KeyCode::Char('+'));
+        press(&mut v, KeyCode::Char('1'));
+        assert!(!v.reading_table());
+    }
+
+    #[test]
+    fn esc_closes_the_viewer_while_an_image_is_decoded() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.png");
+        let data = image::tests::encoded(image::Format::Png, 8, 6, two_colors);
+        std::fs::write(&path, &data).unwrap();
+        // While another image is being decoded, this one waits its turn.
+        let turn = image::DECODING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        assert!(!v.poll_table() && v.reading_table());
+        // A key clears the note, and it comes back while the reading goes on.
+        press(&mut v, KeyCode::Down);
+        assert!(v.poll_table());
+        assert_eq!(v.note.as_deref(), Some(READING_IMAGE));
+        // Esc is not held by the reading: it closes at once.
+        assert!(matches!(press(&mut v, KeyCode::Esc), Action::Close));
+        // The viewer gone, the decoding is told not to begin.
+        drop(v);
+        drop(turn);
+    }
+
+    #[test]
+    fn an_image_bigger_than_a_window_is_decoded_from_the_file() {
+        // 2400 by 2400 in BMP is 17 MiB: over what V reads at once, so only
+        // its start is here and the picture comes from the file.
+        let data = image::tests::encoded(image::Format::Bmp, 2400, 2400, |x, _| {
+            if x < 1200 {
+                [255, 255, 255, 255]
+            } else {
+                [0, 0, 0, 255]
+            }
+        });
+        assert!(data.len() as u64 > text_window::window_over());
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("big.bmp");
+        std::fs::write(&path, &data).unwrap();
+        let load = LoadOptions {
+            in_background: true,
+            ..LoadOptions::view(MAX_BYTES)
+        };
+        let mut v = Viewer::open(path, load).unwrap();
+        assert!(v.cut && !v.windowed());
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.image_info().unwrap().describe(), "BMP 2400 x 2400, RGB");
     }
 }
