@@ -4363,6 +4363,18 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             Style::new().fg(theme().dim),
         ),
     ];
+    // An image of a book: the part of the book it is. The name comes from
+    // the book, so nothing in it goes to the screen as it came.
+    if let Some((_, _, part)) = v.book_picture() {
+        let part: String = part.chars().take(200).collect();
+        title.insert(
+            2,
+            Span::raw(format!(
+                ": {}",
+                crate::viewer::table::TableGrid::sanitize_cell(&part)
+            )),
+        );
+    }
     if let Some((kind, _)) = v.compression {
         title.push(Span::styled(
             format!("  {} → {} bytes", kind.name(), fmt_num(v.data_len())),
@@ -4714,6 +4726,27 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         )]
     } else if v.reader.as_ref().is_some_and(|r| r.notes_view.is_some()) {
         vec![menu_line("NOTES", &[("↑↓", "scroll"), ("Esc", "back")])]
+    } else if let Some((n, of, _)) = v.book_picture() {
+        let first = menu_line(
+            "PICTURE",
+            &[
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("1", "actual size"),
+                ("] [", "picture"),
+                ("Esc", "book"),
+            ],
+        );
+        let second = match note {
+            Some(n) => Line::styled(
+                format!("{:9}{n}", ""),
+                Style::new()
+                    .fg(theme().message)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            None => Line::from(format!("{:9}{position}  ·  {n} of {of}", "")),
+        };
+        vec![first, second]
     } else if v.reading() {
         let first = menu_line(
             "BOOK",
@@ -4722,6 +4755,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("] [", "chapter"),
                 ("Tab", "contents"),
                 ("Enter", "notes"),
+                ("A", "picture"),
                 ("g", "go to %"),
                 ("R", "remember"),
                 ("I", "report"),
@@ -9001,6 +9035,64 @@ mod tests {
         assert_eq!(cell((1, 0)), ("▀".to_string(), red, red));
         assert_eq!(cell((0, 1)), ("▀".to_string(), red, Color::Reset));
         assert_eq!(cell((1, 1)), ("▀".to_string(), red, Color::Reset));
+    }
+
+    #[test]
+    fn an_image_of_a_book_says_its_part_and_its_place_among_the_others() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, ViewMode, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let png = pictures::tests::encoded(Format::Png, 40, 20, |_, _| [0, 0, 255, 255]);
+        // A name with a control and a text direction character in it.
+        let name = "OEBPS/Images/a\u{202e}b\u{7}.png";
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p><img src=\"../Images/a&#x202e;b&#7;.png\"/></p><p><img src=\"x.png\"/></p>",
+            &[(name, &png)],
+        );
+        let n = book.len() as u64;
+        let mut v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        // The book offers the key.
+        let screen = draw_text(&mut app);
+        assert!(screen.contains("A picture"), "{screen}");
+        let press = |app: &mut App, c: char| {
+            let key = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+            app.viewer.as_mut().unwrap().handle_key(key);
+        };
+        press(&mut app, ']');
+        press(&mut app, 'a');
+        let started = std::time::Instant::now();
+        v = app.viewer.take().unwrap();
+        while v.reading_table() {
+            v.poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        assert_eq!(v.mode, ViewMode::Image, "{:?}", v.note);
+        app.viewer = Some(v);
+        let screen = draw_text(&mut app);
+        assert!(screen.contains(" PICTURE "), "{screen}");
+        assert!(
+            screen.contains("book.epub: OEBPS/Images/a·b·.png"),
+            "{screen}"
+        );
+        assert!(screen.contains("PNG 40 x 20, RGBA  ·  1 of 2"), "{screen}");
+        assert!(
+            screen.contains("] [ picture") && screen.contains("Esc book"),
+            "{screen}"
+        );
+        assert!(screen.contains("▀"), "{screen}");
+        for absent in ["Hex", "Dump", "Edit", "Find", "BOOK"] {
+            assert!(!screen.contains(absent), "{absent}: {screen}");
+        }
+        // The zoom is the picture's.
+        press(&mut app, '1');
+        let screen = draw_text(&mut app);
+        assert!(
+            screen.contains("1 of 2") && screen.contains('%'),
+            "{screen}"
+        );
     }
 
     #[test]

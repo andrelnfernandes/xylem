@@ -241,6 +241,25 @@ struct ImageTask {
     _stop: StopOnDrop,
 }
 
+/// An image of a book on the screen, in place of the book: which one, the
+/// part of the book it is, and the view and the place Esc goes back to.
+struct BookPicture {
+    index: usize,
+    name: String,
+    back: (ViewMode, usize, usize),
+}
+
+/// What the image task reads, when it is an image of a book: which one, and
+/// the part it is; the way `]` or `[` was going, to go on past one that
+/// cannot be shown; and whether it is the whole image, read to enlarge the
+/// one on the screen.
+struct BookPictureRead {
+    index: usize,
+    name: String,
+    walk: Option<bool>,
+    whole: bool,
+}
+
 /// The second phase of a Linux package (its data tar) being read in another
 /// thread. Dropping it stops the reading.
 struct PkgTask {
@@ -480,6 +499,10 @@ pub struct Viewer {
     picture_shown: Option<image::Shown>,
     /// The whole image was asked for, to enlarge it: asked once.
     whole_image_asked: bool,
+    /// An image of a book (see docs/plans/viewer-ebook-pictures.md): the one
+    /// on the screen, and the one being read.
+    book_picture: Option<BookPicture>,
+    book_picture_read: Option<BookPictureRead>,
     /// A Linux package (see `linux_pkg`): its format, the report of its
     /// first phase (kept to render it again), and its second phase being read
     /// in another thread.
@@ -1852,6 +1875,10 @@ impl Viewer {
         if self.note.as_deref() == Some(READING_IMAGE) {
             self.note = None;
         }
+        if let Some(read) = self.book_picture_read.take() {
+            self.book_picture_arrived(read, result);
+            return true;
+        }
         match result {
             Some(Ok((info, picture))) => {
                 self.image_info = Some(info);
@@ -1914,7 +1941,225 @@ impl Viewer {
         let reduced = self.picture.as_ref().is_some_and(image::Picture::reduced);
         if reduced && !self.whole_image_asked && self.image_task.is_none() {
             self.whole_image_asked = true;
-            self.read_image(Some(image::MAX_SIDE));
+            match self.book_picture.as_ref().map(|b| b.index) {
+                Some(index) => self.read_book_picture(index, None, true),
+                None => self.read_image(Some(image::MAX_SIDE)),
+            }
+        }
+    }
+
+    /// The image of a book on the screen: its number among the images of
+    /// the book (from 1), how many there are, and the part of the book it is.
+    pub fn book_picture(&self) -> Option<(usize, usize, &str)> {
+        let b = self.book_picture.as_ref()?;
+        let total = self.reader.as_ref().map_or(0, |r| r.pictures.len());
+        Some((b.index + 1, total, &b.name))
+    }
+
+    /// A in a book: the first image whose line is on the screen.
+    fn open_page_picture(&mut self) {
+        let Some(md) = &self.md else { return };
+        let (top, end) = (self.top, self.top + self.page.max(1));
+        let first = md
+            .jumps()
+            .iter()
+            .filter(|j| (top..end).contains(&md.row_of(j.line, j.start)))
+            .find_map(|j| epub::picture_index(&j.to));
+        match first {
+            Some(index) => self.read_book_picture(index, None, false),
+            None => self.note = Some("No pictures on this page".into()),
+        }
+    }
+
+    /// Reads image `index` of the book in another thread: the part of the
+    /// package its address names, and nothing else, within the limits of a
+    /// part of a book and of an image. It arrives by itself (`poll_image`).
+    /// `walk` is the way `]` or `[` was going; `whole` asks for every pixel,
+    /// to enlarge the image already on the screen.
+    fn read_book_picture(&mut self, index: usize, walk: Option<bool>, whole: bool) {
+        let at = self
+            .reader
+            .as_ref()
+            .and_then(|r| r.pictures.get(index).cloned());
+        let part = match at {
+            Some(epub::PictureAt::Part(part)) => part,
+            Some(epub::PictureAt::Outside) => {
+                let why = "This picture is on the internet: not fetched".into();
+                return self.book_picture_refused(index, walk, why);
+            }
+            Some(epub::PictureAt::Inline) => {
+                let why = "This picture is inside the page: not shown".into();
+                return self.book_picture_refused(index, walk, why);
+            }
+            Some(epub::PictureAt::Nowhere) | None => {
+                let why = "The book has no such picture".into();
+                return self.book_picture_refused(index, walk, why);
+            }
+        };
+        // The file when it is at hand, with no copy of the book; else the
+        // bytes read, when they are all of it.
+        let book = if self.on_disk && self.compression.is_none() {
+            Ok(self.path.clone())
+        } else if !self.cut {
+            Err(self.data.clone())
+        } else {
+            self.note = Some("Too big to read its pictures here".into());
+            return;
+        };
+        let limits = self.book_limits();
+        let keep = if whole {
+            image::MAX_SIDE
+        } else if crate::graphics::on() {
+            image::KEEP_GRAPHICS
+        } else {
+            image::VIEW.keep
+        };
+        let image_limits = image::Limits {
+            keep,
+            ..image::VIEW
+        };
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let name = part.clone();
+        std::thread::spawn(move || {
+            let bytes = crate::panic_guard::catch(|| match book {
+                Ok(path) => open_regular(&path)
+                    .map_err(|e| format!("Cannot read the book: {e}"))
+                    .and_then(|file| {
+                        epub::picture_bytes(std::io::BufReader::new(file), limits, &part)
+                    }),
+                Err(data) => epub::picture_bytes(std::io::Cursor::new(data), limits, &part),
+            });
+            let result = match bytes {
+                Some(Ok(bytes)) if image::detect(&bytes).is_none() => {
+                    Some(Err(not_a_picture(&bytes)))
+                }
+                Some(Ok(bytes)) => image::read(image::Source::Bytes(bytes), image_limits, &flag),
+                Some(Err(why)) => Some(Err(why)),
+                None => Some(Err("This picture of the book cannot be read".into())),
+            };
+            let _ = tx.send(result);
+        });
+        self.note = Some(READING_IMAGE.into());
+        self.image_task = Some(ImageTask {
+            rx,
+            _stop: StopOnDrop(stop),
+        });
+        self.book_picture_read = Some(BookPictureRead {
+            index,
+            name,
+            walk,
+            whole,
+        });
+    }
+
+    /// The image of a book that was being read: it takes the screen, or the
+    /// note says why not. The whole image, read to enlarge one, takes its
+    /// place; if it does not come, the smaller one stays.
+    fn book_picture_arrived(
+        &mut self,
+        read: BookPictureRead,
+        result: Option<Result<(image::Info, image::Picture), String>>,
+    ) {
+        match result {
+            Some(Ok((info, picture))) => {
+                if !read.whole {
+                    self.picture_view = image::View::default();
+                    self.picture_shown = None;
+                    self.whole_image_asked = false;
+                }
+                let back = match self.book_picture.take() {
+                    Some(b) => b.back,
+                    None => (self.mode, self.top, self.left),
+                };
+                self.book_picture = Some(BookPicture {
+                    index: read.index,
+                    name: read.name,
+                    back,
+                });
+                self.image_info = Some(info);
+                self.picture = Some(picture);
+                self.mode = ViewMode::Image;
+            }
+            _ if read.whole => {}
+            Some(Err(why)) => self.book_picture_refused(read.index, read.walk, why),
+            None => {
+                let why = "This picture of the book cannot be read".into();
+                self.book_picture_refused(read.index, read.walk, why);
+            }
+        }
+    }
+
+    /// Image `index` of the book cannot be shown: `]` and `[` go on to the
+    /// next one their way; otherwise the note says why.
+    fn book_picture_refused(&mut self, index: usize, walk: Option<bool>, why: String) {
+        match walk {
+            Some(forward) => self.walk_book_pictures(index, forward, Some(why)),
+            None => self.note = Some(why),
+        }
+    }
+
+    /// `]` and `[` on an image of a book: the next or the previous image
+    /// that is a part of the book, from `index`. With none that way, the note
+    /// says why the last one tried did not show (`why`), or that this is the
+    /// last one.
+    fn walk_book_pictures(&mut self, index: usize, forward: bool, why: Option<String>) {
+        let pictures = self.reader.as_ref().map_or(&[][..], |r| &r.pictures);
+        let is_part = |i: &usize| matches!(pictures.get(*i), Some(epub::PictureAt::Part(_)));
+        let next = if forward {
+            (index + 1..pictures.len()).find(is_part)
+        } else {
+            (0..index.min(pictures.len())).rev().find(is_part)
+        };
+        match next {
+            Some(next) => self.read_book_picture(next, Some(forward), false),
+            None => {
+                let edge = if forward {
+                    "The last picture of the book"
+                } else {
+                    "The first picture of the book"
+                };
+                self.note = Some(why.unwrap_or_else(|| edge.into()));
+            }
+        }
+    }
+
+    /// Esc on an image of a book: back to the book, where it was. The image
+    /// is let go, and one being read is left behind.
+    fn close_book_picture(&mut self) {
+        let Some(b) = self.book_picture.take() else {
+            return;
+        };
+        self.image_task = None;
+        self.book_picture_read = None;
+        self.picture = None;
+        self.image_info = None;
+        self.picture_shown = None;
+        self.picture_view = image::View::default();
+        self.whole_image_asked = false;
+        (self.mode, self.top, self.left) = b.back;
+        self.note = None;
+    }
+
+    /// A key on an image of a book: Esc goes back to the book, `]`, `[` and
+    /// Space go to the next and the previous image of the book, and the keys
+    /// of a picture do what they do. No other key does anything: the views
+    /// of the file would show the book, not the image.
+    fn book_picture_key(&mut self, key: KeyEvent) {
+        let plain = !key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        let index = self.book_picture.as_ref().map_or(0, |b| b.index);
+        match key.code {
+            KeyCode::Esc => self.close_book_picture(),
+            KeyCode::Char(']' | ' ') if plain => self.walk_book_pictures(index, true, None),
+            KeyCode::Char('[') if plain => self.walk_book_pictures(index, false, None),
+            _ => {
+                if self.picture_key(key).is_none() && matches!(key.code, KeyCode::Char(_)) {
+                    self.note = Some("Esc goes back to the book".into());
+                }
+            }
         }
     }
 
@@ -2706,21 +2951,26 @@ impl Viewer {
         self.md.is_some()
     }
 
-    /// An EPUB as a document: as an Office document, from the bytes read
-    /// when they are all of it, else (with V) from the file.
-    fn render_epub(&mut self) -> bool {
-        let autoview = !self.load.c_parsers;
-        let (part, total) = if autoview {
-            (4 << 20, 4 << 20)
-        } else {
+    /// How much of a book is read: less in Autoview.
+    fn book_limits(&self) -> epub::Limits {
+        let (part, total) = if self.load.c_parsers {
             (64 << 20, 256 << 20)
+        } else {
+            (4 << 20, 4 << 20)
         };
-        let limits = epub::Limits {
+        epub::Limits {
             part,
             total,
             time: self.load.limits.time,
             budget: self.load.limits.output.saturating_mul(16).max(16 << 20),
-        };
+        }
+    }
+
+    /// An EPUB as a document: as an Office document, from the bytes read
+    /// when they are all of it, else (with V) from the file.
+    fn render_epub(&mut self) -> bool {
+        let autoview = !self.load.c_parsers;
+        let limits = self.book_limits();
         let width = self.reader_options.column(self.content_width());
         // What is kept of the books read, and who this one is: asked while
         // the book is read, for its title page and report.
@@ -3712,6 +3962,8 @@ impl Viewer {
             picture_view: image::View::default(),
             picture_shown: None,
             whole_image_asked: false,
+            book_picture: None,
+            book_picture_read: None,
             cert_der: false,
             linux_pkg: None,
             pkg: None,
@@ -4565,6 +4817,19 @@ impl Viewer {
     fn key(&mut self, key: KeyEvent) -> Action {
         // An image being decoded holds no key: Esc closes the viewer, and the
         // decoding is left behind.
+        if self.book_picture.is_some() {
+            self.book_picture_key(key);
+            return Action::None;
+        }
+        // Esc while the first image of a book is read: the book stays.
+        if key.code == KeyCode::Esc && self.book_picture_read.is_some() {
+            self.image_task = None;
+            self.book_picture_read = None;
+            if self.note.as_deref() == Some(READING_IMAGE) {
+                self.note = None;
+            }
+            return Action::None;
+        }
         let stoppable = self.table_task.is_some() || self.pkg_task.is_some();
         if key.code == KeyCode::Esc && stoppable {
             self.stop_reading_table();
@@ -4620,6 +4885,18 @@ impl Viewer {
                 .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
         {
             self.switch_book_view();
+            return Action::None;
+        }
+        // A in a book, read or as its report: the image on the page. Not in
+        // Autoview, which opens nothing.
+        if self.is_book()
+            && self.load.c_parsers
+            && matches!(key.code, KeyCode::Char('a' | 'A'))
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            self.open_page_picture();
             return Action::None;
         }
         if self.mode == ViewMode::Tree
@@ -5022,6 +5299,14 @@ impl Viewer {
             return;
         };
         let Some(md) = &self.md else { return };
+        // The line of an image of a book: Enter opens the image.
+        if self.epub
+            && self.load.c_parsers
+            && let Some(index) = md.jumps().get(i).and_then(|j| epub::picture_index(&j.to))
+        {
+            self.read_book_picture(index, None, false);
+            return;
+        }
         let Some(line) = md.jumps().get(i).and_then(|j| md.place(&j.to)) else {
             return;
         };
@@ -5720,6 +6005,17 @@ fn segments_of(
 /// The header's lasting word on a decompression `note`: `failed` when
 /// nothing came out (the raw bytes are shown), `cut` when the decoder
 /// stopped on the time limit, which the cut notice already tells.
+/// Why the bytes of a part of a book are not shown as a picture: what they
+/// are, when their start tells.
+fn not_a_picture(bytes: &[u8]) -> String {
+    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_ascii_lowercase();
+    if start.contains("<svg") {
+        "Not a picture Xylem reads: SVG".into()
+    } else {
+        "Not a picture Xylem reads".into()
+    }
+}
+
 fn problem_text(note: &str, failed: bool, cut: bool) -> Option<String> {
     let truncated = note == decompress::TRUNCATED;
     let reason = if truncated {
@@ -10064,6 +10360,255 @@ new mode 100755
         let mut v = from_gz("photo.jpg.gz", gz, LOAD);
         wait_image(&mut v);
         assert_eq!(v.mode, ViewMode::Image);
+    }
+
+    /// A book with five images on its only chapter, far enough apart for
+    /// each to have a page of its own: a PNG, a JPEG, one on the internet,
+    /// a part that is text, and a GIF.
+    fn book_with_pictures(dir: &Path) -> PathBuf {
+        use super::image::Format;
+        let png = image::tests::encoded(Format::Png, 8, 6, two_colors);
+        let jpeg = image::tests::encoded(Format::Jpeg, 10, 4, two_colors);
+        let gif = image::tests::encoded(Format::Gif, 5, 5, two_colors);
+        let gap = "<p>Words of the book.</p>".repeat(40);
+        let body = format!(
+            r#"<p>First <img src="../Images/a.png"/></p>{gap}
+<p><img src="../Images/b.jpg"/></p>
+<p><img src="https://t.example/c.png"/></p>
+<p><img src="../Images/notes.txt"/></p>
+<p><img src="../Images/e.gif"/></p>"#
+        );
+        let book = epub::test_books::picture_book(
+            &body,
+            &[
+                ("OEBPS/Images/a.png", &png),
+                ("OEBPS/Images/b.jpg", &jpeg),
+                ("OEBPS/Images/notes.txt", b"<svg>not for here</svg>"),
+                ("OEBPS/Images/e.gif", &gif),
+            ],
+        );
+        let path = dir.join("book.epub");
+        std::fs::write(&path, book).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_opens_the_image_of_the_page_of_a_book_and_esc_goes_back_to_it() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let mut v = Viewer::open(book_with_pictures(tmp.path()), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        assert!(v.reading());
+        // The title page has no image.
+        press(&mut v, KeyCode::Char('a'));
+        assert_eq!(v.note.as_deref(), Some("No pictures on this page"));
+        assert!(!v.reading_table());
+        // The chapter starts with one.
+        press(&mut v, KeyCode::Char(']'));
+        let top = v.top;
+        assert_eq!(press(&mut v, KeyCode::Char('A')), Action::None);
+        assert!(v.reading(), "the book stays while the image is read");
+        assert_eq!(v.note.as_deref(), Some(READING_IMAGE));
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.book_picture(), Some((1, 5, "OEBPS/Images/a.png")));
+        let info = v.image_info().unwrap();
+        assert_eq!((info.format, info.width, info.height), (Format::Png, 8, 6));
+        assert_eq!(v.note, None);
+        // The views of the file are the book's, not the image's.
+        for key in ['h', 'd', 'e', 't', 'i', 'q', 'r', 'a'] {
+            assert_eq!(press(&mut v, KeyCode::Char(key)), Action::None, "{key}");
+            assert_eq!(v.mode, ViewMode::Image, "{key}");
+            assert_eq!(v.note.as_deref(), Some("Esc goes back to the book"));
+        }
+        // Esc goes back to the book, where it was, and closes nothing.
+        assert_eq!(press(&mut v, KeyCode::Esc), Action::None);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        assert!(v.reading());
+        assert_eq!(v.top, top);
+        assert!(v.picture().is_none() && v.book_picture().is_none());
+        assert_eq!(v.note, None);
+        // And then Esc closes the viewer, as before.
+        assert_eq!(press(&mut v, KeyCode::Esc), Action::Close);
+    }
+
+    #[test]
+    fn brackets_walk_the_images_of_a_book_past_those_that_cannot_be_shown() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let mut v = Viewer::open(book_with_pictures(tmp.path()), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        let top = v.top;
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        let format = |v: &Viewer| v.image_info().map(|i| i.format);
+        // ] to the JPEG; Space as ], past the one on the internet and the
+        // part that is no image, to the GIF.
+        press(&mut v, KeyCode::Char(']'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture(), Some((2, 5, "OEBPS/Images/b.jpg")));
+        assert_eq!(format(&v), Some(Format::Jpeg));
+        press(&mut v, KeyCode::Char(' '));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture(), Some((5, 5, "OEBPS/Images/e.gif")));
+        assert_eq!(format(&v), Some(Format::Gif));
+        // The last one: it stays.
+        press(&mut v, KeyCode::Char(']'));
+        assert!(!v.reading_table());
+        assert_eq!(v.note.as_deref(), Some("The last picture of the book"));
+        assert_eq!(v.book_picture().map(|b| b.0), Some(5));
+        // [ back, past the same two, and to the first.
+        press(&mut v, KeyCode::Char('['));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture().map(|b| b.0), Some(2));
+        press(&mut v, KeyCode::Char('['));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture().map(|b| b.0), Some(1));
+        press(&mut v, KeyCode::Char('['));
+        assert_eq!(v.note.as_deref(), Some("The first picture of the book"));
+        // Esc: the book where A was pressed, however far the images went.
+        press(&mut v, KeyCode::Esc);
+        assert_eq!((v.mode, v.top), (ViewMode::Rendered, top));
+    }
+
+    #[test]
+    fn an_image_of_a_book_that_cannot_be_shown_leaves_the_book_and_says_why() {
+        let tmp = crate::testing::tempdir();
+        let png = image::tests::encoded(super::image::Format::Png, 4, 4, two_colors);
+        let cases = [
+            (
+                r#"<img src="https://t.example/p.png"/>"#,
+                "This picture is on the internet: not fetched",
+            ),
+            (
+                r#"<img src="data:image/png;base64,AAAA"/>"#,
+                "This picture is inside the page: not shown",
+            ),
+            (
+                r#"<img src="file:///etc/passwd"/>"#,
+                "The book has no such picture",
+            ),
+            (
+                r#"<img src="../../../../etc/passwd"/>"#,
+                "The book has no such picture",
+            ),
+            (
+                r#"<img src="../Images/gone.png"/>"#,
+                "The book has no such picture",
+            ),
+            (
+                r#"<img src="../Images/drawing.svg"/>"#,
+                "Not a picture Xylem reads: SVG",
+            ),
+            (
+                r#"<img src="../Images/text.png"/>"#,
+                "Not a picture Xylem reads",
+            ),
+            (r#"<img src="../Images/cut.png"/>"#, ""),
+        ];
+        for (n, (img, why)) in cases.iter().enumerate() {
+            let book = epub::test_books::picture_book(
+                &format!("<p>{img}</p>"),
+                &[
+                    ("OEBPS/Images/drawing.svg", b"<?xml version='1.0'?><SVG/>"),
+                    ("OEBPS/Images/text.png", b"only words"),
+                    ("OEBPS/Images/cut.png", &png[..png.len() / 2]),
+                ],
+            );
+            let path = tmp.path().join(format!("b{n}.epub"));
+            std::fs::write(&path, book).unwrap();
+            let mut v = Viewer::open(path, LOAD).unwrap();
+            v.page = 12;
+            v.width = 100;
+            press(&mut v, KeyCode::Char(']'));
+            press(&mut v, KeyCode::Char('a'));
+            wait_image(&mut v);
+            assert_eq!(v.mode, ViewMode::Rendered, "{img}");
+            assert!(v.reading() && v.book_picture().is_none(), "{img}");
+            let note = v.note.clone().unwrap_or_default();
+            if why.is_empty() {
+                // A damaged image: what its reader says.
+                assert!(!note.is_empty() && note != READING_IMAGE, "{note}");
+            } else {
+                assert_eq!(note, *why, "{img}");
+            }
+        }
+    }
+
+    #[test]
+    fn esc_while_an_image_of_a_book_is_read_stays_in_the_book() {
+        let tmp = crate::testing::tempdir();
+        let mut v = Viewer::open(book_with_pictures(tmp.path()), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        // Held, so that the image cannot arrive before Esc.
+        let held = image::DECODING.lock().unwrap_or_else(|e| e.into_inner());
+        press(&mut v, KeyCode::Char('a'));
+        assert!(v.reading_table());
+        assert_eq!(press(&mut v, KeyCode::Esc), Action::None, "not closed");
+        drop(held);
+        assert!(!v.reading_table());
+        assert_eq!(v.note, None);
+        v.poll_table();
+        assert!(v.reading() && v.picture().is_none());
+    }
+
+    #[test]
+    fn in_the_report_of_a_book_enter_opens_the_image_of_the_link() {
+        let tmp = crate::testing::tempdir();
+        let mut v = Viewer::open(book_with_pictures(tmp.path()), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char('i'));
+        assert!(v.follows_links());
+        // Tab goes through the links; the first of an image is the PNG's.
+        let jumps = v.md.as_ref().unwrap().jumps().len();
+        for _ in 0..jumps {
+            press(&mut v, KeyCode::Tab);
+            let to = v
+                .jump
+                .and_then(|i| epub::picture_index(&v.md.as_ref()?.jumps().get(i)?.to));
+            if to.is_some() {
+                break;
+            }
+        }
+        let top = v.top;
+        assert_eq!(press(&mut v, KeyCode::Enter), Action::None);
+        wait_image(&mut v);
+        assert_eq!(v.book_picture(), Some((1, 5, "OEBPS/Images/a.png")));
+        press(&mut v, KeyCode::Esc);
+        assert_eq!((v.mode, v.top), (ViewMode::Rendered, top));
+        assert!(v.follows_links(), "the report again");
+    }
+
+    #[test]
+    fn a_book_that_is_not_a_file_shows_its_images_from_the_bytes_read() {
+        let tmp = crate::testing::tempdir();
+        let data = std::fs::read(book_with_pictures(tmp.path())).unwrap();
+        let n = data.len() as u64;
+        let mut v = Viewer::from_file("in.zip/book.epub".into(), n, data, LOAD);
+        v.page = 12;
+        v.width = 100;
+        assert!(v.reading());
+        press(&mut v, KeyCode::Char(']'));
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture().map(|b| b.0), Some(1));
+        // Autoview opens no image: A is not a key there.
+        let data = std::fs::read(tmp.path().join("book.epub")).unwrap();
+        let auto = LoadOptions {
+            c_parsers: false,
+            ..LOAD
+        };
+        let mut v = Viewer::from_file("book.epub".into(), n, data, auto);
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char('a'));
+        assert!(!v.reading_table());
     }
 
     #[test]

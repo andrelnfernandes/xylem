@@ -38,12 +38,65 @@ const MAX_TEXT: usize = 64 * 1024;
 const MAX_NOTE: usize = 4096;
 const MAX_CAPTURED: usize = 8 << 20;
 const MAX_TEXTS: usize = 50_000;
+/// Most images of a book that can be opened; the others stay a line of text.
+const MAX_PICTURES: usize = 10_000;
 
 /// Events of a document, with where each stands in the source.
 type Events = Vec<(Event<'static>, std::ops::Range<usize>)>;
 
 /// Where a link leads: a part of the package and a fragment in it.
 type Target = (String, Option<String>);
+
+/// Where an image of the book is, by what its address says: a part of the
+/// package, or why there is nothing to open. Nothing is ever fetched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureAt {
+    /// A part of the package, by its name: it may not be there, or not be an
+    /// image, which only reading it tells.
+    Part(String),
+    /// An address on the internet.
+    Outside,
+    /// The image itself in the address (`data:`).
+    Inline,
+    /// No address, one of a kind not known, or one that climbs out of the
+    /// package.
+    Nowhere,
+}
+
+/// The place the link of image `index` of a book leads to: no heading, note
+/// or chapter has a place of this form.
+pub fn picture_place(index: usize) -> String {
+    format!("i{index}")
+}
+
+/// The image a place is of (see [`picture_place`]), if it is of one.
+pub fn picture_index(place: &str) -> Option<usize> {
+    place.strip_prefix('i')?.parse().ok()
+}
+
+/// The bytes of the part `part` of the book in `reader`, to be read as an
+/// image: only a part of the package, whole, within the limits of one.
+pub fn picture_bytes<R: Read + Seek>(
+    reader: R,
+    limits: Limits,
+    part: &str,
+) -> Result<Vec<u8>, String> {
+    let mut pkg =
+        Package::open(reader, limits).map_err(|_| "The book cannot be read again".to_string())?;
+    if !pkg.has(part) {
+        return Err("The book has no such picture".into());
+    }
+    let bytes = pkg
+        .bytes(part)
+        .ok_or("This picture of the book cannot be read")?;
+    if pkg.cut {
+        return Err(format!(
+            "This picture is over the limit of {} MiB for a part of a book",
+            limits.part >> 20
+        ));
+    }
+    Ok(bytes)
+}
 
 /// Whether the file is named as an EPUB.
 pub fn is_epub(path: &std::path::Path) -> bool {
@@ -65,6 +118,9 @@ pub struct Book {
     pub toc: Vec<TocEntry>,
     /// The text of each note, by the place its call leads to (`n12`).
     pub notes: HashMap<Box<str>, String>,
+    /// The images, in the order of the text: the link of each one leads to
+    /// [`picture_place`] of its number here.
+    pub pictures: Vec<PictureAt>,
     /// What the report warns about, in a line, when there is anything.
     pub warning: Option<String>,
     /// Where the reading stopped, when the book is remembered: the chapter
@@ -149,6 +205,7 @@ pub fn render_with<R: Read + Seek>(
     }
 
     let mut w = Writer::new();
+    w.pictures_open = true;
     let mut late = false;
     let mut book_chapters = Vec::new();
     for (i, (path, media)) in chapters.iter().enumerate() {
@@ -199,6 +256,7 @@ pub fn render_with<R: Read + Seek>(
     }
     late |= pkg.late();
     found.merge(&w.found);
+    found.images_open = true;
     css_findings(&mut pkg, &opf, &mut found);
     let cut = pkg.cut || late || w.d.cut;
     Ok(assemble(
@@ -325,6 +383,7 @@ fn assemble(
         chapters: book_chapters,
         toc,
         notes,
+        pictures: std::mem::take(&mut w.pictures),
         warning: warning(&found),
         at: summary.at,
         title: meta_of(&opf, &["Title"]),
@@ -775,6 +834,11 @@ struct Findings {
     frames: usize,
     objects: usize,
     images: usize,
+    /// The images can be opened (an EPUB); how many of them are on the
+    /// internet; and whether there were more than can be opened.
+    images_open: bool,
+    images_outside: usize,
+    images_cut: bool,
     /// Addresses that climb out of the package.
     outside: Vec<String>,
     /// In the manifest but not in the file.
@@ -811,6 +875,8 @@ impl Findings {
         self.frames += other.frames;
         self.objects += other.objects;
         self.images += other.images;
+        self.images_outside += other.images_outside;
+        self.images_cut |= other.images_cut;
     }
 
     fn scripts_found(&self) -> bool {
@@ -1281,7 +1347,19 @@ fn panel(d: &mut DocEvents, opf: &Opf, found: &Findings, encrypted: usize) {
     if found.fonts > 0 {
         d.field("Obfuscated fonts", &format!("{} (not DRM)", found.fonts));
     }
-    if found.images > 0 {
+    if found.images > 0 && found.images_open {
+        let mut said = found.images.to_string();
+        if found.images_outside > 0 {
+            said.push_str(&format!(
+                " ({} from outside, not fetched)",
+                found.images_outside
+            ));
+        }
+        if found.images_cut {
+            said.push_str(&format!("; only the first {MAX_PICTURES} open"));
+        }
+        d.field("Images", &said);
+    } else if found.images > 0 {
         d.field("Images", &format!("{} (not shown)", found.images));
     }
     if found.binaries > 0 {
@@ -1412,6 +1490,10 @@ struct Writer {
     /// after: its title when the contents do not give one.
     in_title: bool,
     title: String,
+    /// The images are parts of a package, which can be opened; and where
+    /// each one met so far is.
+    pictures_open: bool,
+    pictures: Vec<PictureAt>,
 }
 
 impl Writer {
@@ -1451,6 +1533,8 @@ impl Writer {
             link_texts: Vec::new(),
             in_title: false,
             title: String::new(),
+            pictures_open: false,
+            pictures: Vec::new(),
         }
     }
 
@@ -1886,13 +1970,10 @@ impl Writer {
             }
             "img" | "image" => {
                 self.found.images += 1;
-                let src = attr(a, "src")
-                    .or_else(|| attr(a, "href"))
-                    .unwrap_or("")
-                    .chars()
-                    .take(200)
-                    .collect::<String>();
-                self.inline_text(&format!("[image: {src}]"));
+                let address = attr(a, "src").or_else(|| attr(a, "href")).unwrap_or("");
+                let src = address.chars().take(200).collect::<String>();
+                let place = self.picture(address);
+                self.inline(&format!("[image: {src}]"), place.as_deref());
             }
             "p" | "div" => self.close_block(),
             _ => {}
@@ -2031,8 +2112,47 @@ impl Writer {
         }
     }
 
+    /// Keeps where the image at `address` is, and gives the place its line
+    /// leads to. `None` where a line is only text (a table, code, what is
+    /// skipped), in a book whose images are not parts, and past the most
+    /// images kept.
+    fn picture(&mut self, address: &str) -> Option<String> {
+        if !self.pictures_open || self.skip > 0 || self.in_table() || self.code.is_some() {
+            return None;
+        }
+        if self.pictures.len() >= MAX_PICTURES {
+            self.found.images_cut = true;
+            return None;
+        }
+        let address = address.trim();
+        let at = if external(address) {
+            self.found.images_outside += 1;
+            PictureAt::Outside
+        } else if address
+            .get(..5)
+            .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+        {
+            PictureAt::Inline
+        } else if address.is_empty() || address.starts_with('#') || address.contains(':') {
+            PictureAt::Nowhere
+        } else {
+            match inside(&base(&self.part), address) {
+                Some((part, _)) if !part.is_empty() => PictureAt::Part(part),
+                _ => PictureAt::Nowhere,
+            }
+        };
+        self.pictures.push(at);
+        Some(picture_place(self.pictures.len() - 1))
+    }
+
     /// Text that is not from the book (`[image: ...]`), where the text is.
     fn inline_text(&mut self, s: &str) {
+        self.inline(s, None);
+    }
+
+    /// As [`inline_text`](Self::inline_text); with a `place`, the text is a
+    /// link to it.
+    fn inline(&mut self, s: &str, place: Option<&str>) {
         if self.skip > 0 {
             return;
         }
@@ -2049,7 +2169,18 @@ impl Writer {
             self.space = true;
         }
         self.flush_space();
+        if let Some(place) = place {
+            self.d.start(Tag::Link {
+                link_type: LinkType::Inline,
+                dest_url: format!("#{place}").into(),
+                title: "".into(),
+                id: "".into(),
+            });
+        }
         self.d.styled(s, Look::Emphasis);
+        if place.is_some() {
+            self.d.end(TagEnd::Link);
+        }
         self.space = true;
         self.fresh = false;
         self.seen_text = true;
@@ -2413,6 +2544,41 @@ pub mod test_books {
         )
     }
 
+    /// As [`zip`], with parts that are not text.
+    pub fn zip_bytes(parts: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut out = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut out);
+            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (name, bytes) in parts {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(bytes).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        out.into_inner()
+    }
+
+    /// A book of one chapter, `OEBPS/Text/one.xhtml`, with `body` under its
+    /// heading, and the parts `files` besides (their names from the root of
+    /// the package).
+    pub fn picture_book(body: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+        let manifest =
+            r#"<item id="c1" href="Text/one.xhtml" media-type="application/xhtml+xml"/>"#;
+        let opf = opf("3.0", manifest, r#"<itemref idref="c1"/>"#);
+        let one = page(&format!("<h1>One</h1>{body}"));
+        let mut parts: Vec<(&str, &[u8])> = vec![
+            ("mimetype", b"application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/content.opf", opf.as_bytes()),
+            ("OEBPS/Text/one.xhtml", one.as_bytes()),
+        ];
+        parts.extend_from_slice(files);
+        zip_bytes(&parts)
+    }
+
     /// An EPUB 3 book: a nav, two chapters and a style sheet.
     pub fn book3() -> Vec<u8> {
         book3_titled("The Test Book")
@@ -2485,6 +2651,107 @@ mod tests {
         render(Cursor::new(bytes), LIMITS, 100).unwrap()
     }
 
+    #[test]
+    fn each_image_is_kept_with_where_it_is_and_its_line_leads_to_it() {
+        let body = r##"
+<p><img src="../Images/a.png"/> then <img src="b%20c.png"/></p>
+<p><img src="https://t.example/p.gif"/></p>
+<p><img src="DATA:image/png;base64,AAAA"/></p>
+<p><img src="file:///etc/passwd"/> <img src="../../../out.png"/> <img/> <img src="#top"/></p>
+<p><img src="/cover.jpg"/></p>
+<table><tr><td><img src="../Images/in-a-table.png"/></td></tr></table>"##;
+        let book = read(picture_book(body, &[]));
+        let part = |p: &str| PictureAt::Part(p.to_string());
+        assert_eq!(
+            book.pictures,
+            [
+                part("OEBPS/Images/a.png"),
+                part("OEBPS/Text/b c.png"),
+                PictureAt::Outside,
+                PictureAt::Inline,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                // From the root of the package, never of the disk.
+                part("cover.jpg"),
+            ]
+        );
+        // In the book and in the report, the line of each one leads to it,
+        // in the order of the text; the one in a table is only text.
+        for doc in [&book.reading, &book.report] {
+            let to: Vec<usize> = doc
+                .jumps()
+                .iter()
+                .filter_map(|j| picture_index(&j.to))
+                .collect();
+            assert_eq!(to, (0..9).collect::<Vec<_>>());
+            let first = doc
+                .jumps()
+                .iter()
+                .find(|j| picture_index(&j.to) == Some(0))
+                .unwrap();
+            let text: String = doc
+                .line(first.line)
+                .chars()
+                .skip(first.start)
+                .take(first.end - first.start)
+                .collect();
+            assert_eq!(text, "[image: ../Images/a.png]");
+        }
+        let report = lines(&book.report).join("\n");
+        assert!(
+            report.contains("Images: 10 (1 from outside, not fetched)"),
+            "{report}"
+        );
+        assert!(report.contains("in-a-table.png"), "{report}");
+        // No place of the book is taken for an image, nor the other way.
+        assert_eq!(picture_index("i12"), Some(12));
+        for place in ["c1", "h3", "n12", "k4", "i", "ix", "i-1", ""] {
+            assert_eq!(picture_index(place), None, "{place}");
+        }
+    }
+
+    #[test]
+    fn past_the_most_images_the_rest_are_only_text() {
+        let body = r#"<p><img src="a.png"/></p>"#.repeat(MAX_PICTURES + 3);
+        let book = read(picture_book(&body, &[]));
+        assert_eq!(book.pictures.len(), MAX_PICTURES);
+        let report = lines(&book.report).join("\n");
+        assert!(
+            report.contains(&format!(
+                "Images: {}; only the first {MAX_PICTURES} open",
+                MAX_PICTURES + 3
+            )),
+            "{}",
+            report.lines().find(|l| l.contains("Images")).unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn only_a_part_of_the_book_whole_is_read_as_a_picture() {
+        let big = vec![7u8; 3000];
+        let book = picture_book("", &[("OEBPS/Images/a.png", b"abc"), ("big.bin", &big)]);
+        let get = |part: &str, limits: Limits| picture_bytes(Cursor::new(&book), limits, part);
+        assert_eq!(get("OEBPS/Images/a.png", LIMITS).unwrap(), b"abc");
+        for missing in ["OEBPS/Images/b.png", "../a.png", "/etc/passwd", ""] {
+            assert_eq!(
+                get(missing, LIMITS).unwrap_err(),
+                "The book has no such picture",
+                "{missing}"
+            );
+        }
+        // A part over the limit is not read by halves.
+        let small = Limits {
+            part: 1000,
+            ..LIMITS
+        };
+        let why = get("big.bin", small).unwrap_err();
+        assert!(why.contains("over the limit"), "{why}");
+        // What is not a package at all.
+        assert!(picture_bytes(Cursor::new(b"not a zip"), LIMITS, "a.png").is_err());
+    }
+
     fn lines(doc: &Doc) -> Vec<String> {
         (0..doc.line_count())
             .map(|i| doc.line(i).to_string())
@@ -2520,7 +2787,7 @@ mod tests {
             "Later",
             "The end.",
             "Links to outside: 1",
-            "Images: 1 (not shown)",
+            "Images: 1",
         ] {
             assert!(all.iter().any(|l| l.contains(want)), "{want:?} in\n{text}");
         }
