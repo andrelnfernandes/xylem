@@ -38,12 +38,75 @@ const MAX_TEXT: usize = 64 * 1024;
 const MAX_NOTE: usize = 4096;
 const MAX_CAPTURED: usize = 8 << 20;
 const MAX_TEXTS: usize = 50_000;
+/// Most images of a book that can be opened; the others stay a line of text.
+const MAX_PICTURES: usize = 10_000;
+/// How much of the start of an image is read for its size.
+const PICTURE_HEAD: u64 = 64 * 1024;
+/// The tallest image, in its own pixels, shown inside a line of text.
+const INLINE_HEIGHT: u32 = 48;
+/// How many times larger than it is an image inside a line may be shown.
+const INLINE_GROW: f64 = 2.0;
+use super::markdown::FIGURE_CELLS;
+pub use super::markdown::PICTURE_CELL;
 
 /// Events of a document, with where each stands in the source.
 type Events = Vec<(Event<'static>, std::ops::Range<usize>)>;
 
 /// Where a link leads: a part of the package and a fragment in it.
 type Target = (String, Option<String>);
+
+/// Where an image of the book is, by what its address says: a part of the
+/// package, or why there is nothing to open. Nothing is ever fetched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PictureAt {
+    /// A part of the package, by its name: it may not be there, or not be an
+    /// image, which only reading it tells.
+    Part(String),
+    /// A file embedded in a FictionBook (`binary`), by its id.
+    Binary(String),
+    /// An address on the internet.
+    Outside,
+    /// The image itself in the address (`data:`).
+    Inline,
+    /// No address, one of a kind not known, or one that climbs out of the
+    /// package.
+    Nowhere,
+}
+
+/// The place the link of image `index` of a book leads to: no heading, note
+/// or chapter has a place of this form.
+pub fn picture_place(index: usize) -> String {
+    format!("i{index}")
+}
+
+/// The image a place is of (see [`picture_place`]), if it is of one.
+pub fn picture_index(place: &str) -> Option<usize> {
+    place.strip_prefix('i')?.parse().ok()
+}
+
+/// The bytes of the part `part` of the book in `reader`, to be read as an
+/// image: only a part of the package, whole, within the limits of one.
+pub fn picture_bytes<R: Read + Seek>(
+    reader: R,
+    limits: Limits,
+    part: &str,
+) -> Result<Vec<u8>, String> {
+    let mut pkg =
+        Package::open(reader, limits).map_err(|_| "The book cannot be read again".to_string())?;
+    if !pkg.has(part) {
+        return Err("The book has no such picture".into());
+    }
+    let bytes = pkg
+        .bytes(part)
+        .ok_or("This picture of the book cannot be read")?;
+    if pkg.cut {
+        return Err(format!(
+            "This picture is over the limit of {} MiB for a part of a book",
+            limits.part >> 20
+        ));
+    }
+    Ok(bytes)
+}
 
 /// Whether the file is named as an EPUB.
 pub fn is_epub(path: &std::path::Path) -> bool {
@@ -65,6 +128,18 @@ pub struct Book {
     pub toc: Vec<TocEntry>,
     /// The text of each note, by the place its call leads to (`n12`).
     pub notes: HashMap<Box<str>, String>,
+    /// The images, in the order of the text: the link of each one leads to
+    /// [`picture_place`] of its number here.
+    pub pictures: Vec<PictureAt>,
+    /// For each image, the cells it takes inside its line of the book to
+    /// read; `None` for one that stays a line of text (`[image: ...]`).
+    pub picture_cells: Vec<Option<u16>>,
+    /// For each image, its size in pixels when it is a figure of the book
+    /// to read, with rows of its own between the paragraphs; `None` for
+    /// the others. The layout of the book holds them (see
+    /// [`Doc::figures_placed`]).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub picture_figures: Vec<Option<(u32, u32)>>,
     /// What the report warns about, in a line, when there is anything.
     pub warning: Option<String>,
     /// Where the reading stopped, when the book is remembered: the chapter
@@ -107,12 +182,37 @@ pub fn render<R: Read + Seek>(reader: R, limits: Limits, width: usize) -> Result
 /// As [`render`], with what is kept of the reading of the book: `reading`
 /// is asked with the identifier the book gives (`dc:identifier`), and what
 /// it answers goes on the title page and in the report.
+#[cfg(test)]
 pub fn render_with<R: Read + Seek>(
     reader: R,
     limits: Limits,
     width: usize,
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
+    render_pictured(reader, limits, width, None, reading)
+}
+
+/// A screen that draws pictures: the size of a cell in pixels, and how
+/// many rows of text it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PictureScreen {
+    pub cell: (u16, u16),
+    pub rows: usize,
+}
+
+/// As [`render_with`], for a screen that draws pictures: the small images
+/// of the book take their place inside the lines, and the others are
+/// figures between the paragraphs (see
+/// docs/plans/viewer-ebook-pictures-inline.md). With `None`, each image is a
+/// line of text.
+pub fn render_pictured<R: Read + Seek>(
+    reader: R,
+    limits: Limits,
+    width: usize,
+    screen: Option<PictureScreen>,
+    reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
+) -> Result<Book, String> {
+    let cell = screen.map(|s| s.cell);
     let mut pkg = Package::open(reader, limits)
         .map_err(|_| "Not an EPUB this viewer can read: showing the bytes".to_string())?;
     let container = pkg
@@ -149,6 +249,34 @@ pub fn render_with<R: Read + Seek>(
     }
 
     let mut w = Writer::new();
+    w.pictures_open = true;
+    // For a screen that draws pictures, the size of each image the book
+    // lists, from its first bytes: what tells a figure from an image that
+    // goes inside a line, before the chapters are read.
+    if cell.is_some() {
+        for id in opf.order.iter().take(MAX_PICTURES) {
+            if pkg.late() {
+                break;
+            }
+            let Some(item) = opf
+                .manifest
+                .get(id)
+                .filter(|i| i.media.starts_with("image/"))
+            else {
+                continue;
+            };
+            let Some(path) = &item.path else { continue };
+            if let Some(size) = pkg
+                .head(path, PICTURE_HEAD)
+                .and_then(|head| super::image::size_of(&head))
+            {
+                w.sizes.insert(path.clone(), size);
+            }
+        }
+    }
+    // An image inside a line stands where the book has it, with the spaces
+    // the book has around it and no others.
+    w.pictures_tight = cell.is_some();
     let mut late = false;
     let mut book_chapters = Vec::new();
     for (i, (path, media)) in chapters.iter().enumerate() {
@@ -197,8 +325,49 @@ pub fn render_with<R: Read + Seek>(
             words,
         });
     }
+    // The size of each image, from its first bytes: what its line reserves.
+    let (picture_cells, picture_figures) = match cell {
+        Some(cell) => {
+            // Those the book does not list are measured now.
+            let mut sizes: HashMap<&str, Option<(u32, u32)>> = w
+                .sizes
+                .iter()
+                .map(|(part, size)| (part.as_str(), Some(*size)))
+                .collect();
+            let sizes: Vec<Option<(u32, u32)>> = w
+                .pictures
+                .iter()
+                .map(|at| {
+                    let PictureAt::Part(part) = at else {
+                        return None;
+                    };
+                    *sizes.entry(part.as_str()).or_insert_with(|| {
+                        if pkg.late() {
+                            return None;
+                        }
+                        let head = pkg.head(part, PICTURE_HEAD)?;
+                        super::image::size_of(&head)
+                    })
+                })
+                .collect();
+            // One small enough goes inside its line; the others that have
+            // a size are figures.
+            let cells: Vec<Option<u16>> = sizes
+                .iter()
+                .map(|size| inline_cells((*size)?, cell, width))
+                .collect();
+            let figures = sizes
+                .iter()
+                .zip(&cells)
+                .map(|(size, cells)| size.filter(|_| cells.is_none()))
+                .collect();
+            (cells, figures)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
     late |= pkg.late();
     found.merge(&w.found);
+    found.images_open = true;
     css_findings(&mut pkg, &opf, &mut found);
     let cut = pkg.cut || late || w.d.cut;
     Ok(assemble(
@@ -210,6 +379,9 @@ pub fn render_with<R: Read + Seek>(
             w,
             chapters: book_chapters,
             cut,
+            picture_cells,
+            picture_figures,
+            screen,
         },
         limits,
         width,
@@ -229,6 +401,189 @@ struct Front {
     chapters: Vec<Chapter>,
     /// Only the start was read.
     cut: bool,
+    /// The cells each image takes inside its line (see [`Book`]); empty
+    /// when every image is a line of text.
+    picture_cells: Vec<Option<u16>>,
+    /// The size of each image that is a figure (see [`Book`]).
+    picture_figures: Vec<Option<(u32, u32)>>,
+    /// The screen the figures are laid out for.
+    screen: Option<PictureScreen>,
+}
+
+/// The cells an image of `size` pixels takes inside a line of text, in a
+/// column `width` cells wide of cells of `cell` pixels: as tall as the line,
+/// never more than [`INLINE_GROW`] times its size, never wider than the
+/// column. `None` for one too tall for a line.
+fn inline_cells(size: (u32, u32), cell: (u16, u16), width: usize) -> Option<u16> {
+    let (w, h) = size;
+    if w == 0 || h == 0 || h > INLINE_HEIGHT || cell.0 == 0 || cell.1 == 0 || width == 0 {
+        return None;
+    }
+    let scale = (f64::from(cell.1) / f64::from(h)).min(INLINE_GROW);
+    let cells = (f64::from(w) * scale / f64::from(cell.0)).ceil();
+    let most = width.min(crate::graphics::MOST_CELLS) as f64;
+    Some(cells.clamp(1.0, most) as u16)
+}
+
+/// In the events of the book to read, the text of each image that shows as
+/// a picture (`[image: ...]`) becomes its cells: as many [`PICTURE_CELL`] as
+/// `cells` says, inside its line; or, for a figure, a paragraph of its own
+/// of [`FIGURE_CELLS`] of them, which the layout gives its rows.
+///
+/// A figure right in a paragraph parts it where it stands. One deeper in a
+/// paragraph (in a link, in bold) or in a heading (a chapter whose title is
+/// an image) comes out of it, to a paragraph of its own after it. Anywhere
+/// else (the text of an item, a cell) it stays a line of text, and is taken
+/// out of `figures`.
+fn reserve_pictures(
+    events: Events,
+    cells: &[Option<u16>],
+    figures: &mut [Option<(u32, u32)>],
+) -> Events {
+    /// What an open element is, for where a figure may go.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Open {
+        Paragraph,
+        Heading,
+        /// Emphasis, a link: text inside a block.
+        Inline,
+        Other,
+    }
+    if cells.iter().all(Option::is_none) && figures.iter().all(Option::is_none) {
+        return events;
+    }
+    let fill = |n: usize| -> CowStr<'static> {
+        std::iter::repeat_n(PICTURE_CELL, n)
+            .collect::<String>()
+            .into()
+    };
+    let mut out: Events = Vec::with_capacity(events.len());
+    let mut stack: Vec<Open> = Vec::new();
+    // The image whose link is open: the cells left to write for it, and
+    // whether it is a figure parted from its paragraph here.
+    let mut open: Option<(usize, bool)> = None;
+    // Links inside it, which end before it does.
+    let mut depth = 0usize;
+    // Where the paragraph being written starts in `out`.
+    let mut para_at = 0usize;
+    // A figure being taken out of its block, and those waiting for the
+    // block to end.
+    let mut taken: Option<Events> = None;
+    let mut waiting: Vec<Events> = Vec::new();
+    let mut events = events.into_iter().peekable();
+    while let Some((ev, range)) = events.next() {
+        match &ev {
+            Event::Start(Tag::Link { dest_url, .. }) if open.is_none() => {
+                let n = picture_index(dest_url.trim_start_matches('#'));
+                let inline = n.and_then(|n| cells.get(n).copied().flatten());
+                let figure = n.filter(|&n| figures.get(n).is_some_and(Option::is_some));
+                // The block the link is in, and whether it is right in it.
+                let block = stack.iter().rev().find(|o| **o != Open::Inline).copied();
+                let direct = stack.last() != Some(&Open::Inline);
+                match (inline, figure, block) {
+                    (Some(c), ..) => open = Some((usize::from(c), false)),
+                    (None, Some(_), Some(Open::Paragraph)) if direct => {
+                        // A paragraph of its own: what came before it in
+                        // this one ends here, with no space left hanging.
+                        if out.len() > para_at {
+                            if let Some((Event::Text(t), _)) = out.last_mut() {
+                                *t = t.trim_end().to_string().into();
+                            }
+                            out.push((Event::End(TagEnd::Paragraph), range.clone()));
+                            out.push((Event::Start(Tag::Paragraph), range.clone()));
+                            para_at = out.len();
+                        }
+                        open = Some((FIGURE_CELLS, true));
+                    }
+                    (None, Some(_), Some(Open::Paragraph | Open::Heading)) => {
+                        // Taken out of where it stood, with the space
+                        // that was before it.
+                        if let Some((Event::Text(t), _)) = out.last_mut() {
+                            *t = t.trim_end().to_string().into();
+                        }
+                        open = Some((FIGURE_CELLS, false));
+                        taken = Some(Vec::new());
+                    }
+                    (None, Some(n), _) => figures[n] = None,
+                    (None, None, _) => {}
+                }
+                // A link that is no picture ends as any other element does.
+                if open.is_none() {
+                    stack.push(Open::Inline);
+                }
+                taken.as_mut().unwrap_or(&mut out).push((ev, range));
+            }
+            Event::Start(Tag::Link { .. }) if open.is_some() => {
+                depth += 1;
+                taken.as_mut().unwrap_or(&mut out).push((ev, range));
+            }
+            Event::End(TagEnd::Link) if open.is_some() && depth > 0 => {
+                depth -= 1;
+                taken.as_mut().unwrap_or(&mut out).push((ev, range));
+            }
+            Event::End(TagEnd::Link) if open.is_some() => {
+                let parted = open.take().is_some_and(|(_, parted)| parted);
+                if let Some(mut figure) = taken.take() {
+                    figure.push((ev, range));
+                    waiting.push(figure);
+                    continue;
+                }
+                out.push((ev, range.clone()));
+                // What comes after a figure in its paragraph is another,
+                // with no space before its first word.
+                let ends = matches!(events.peek(), Some((Event::End(TagEnd::Paragraph), _)));
+                if parted && !ends {
+                    out.push((Event::End(TagEnd::Paragraph), range.clone()));
+                    out.push((Event::Start(Tag::Paragraph), range));
+                    para_at = out.len();
+                    if let Some((Event::Text(t), _)) = events.peek_mut() {
+                        *t = t.trim_start().to_string().into();
+                    }
+                }
+            }
+            Event::Text(_) if open.is_some() => {
+                if let Some((n, _)) = &mut open {
+                    let text = Event::Text(fill(std::mem::take(n)));
+                    taken.as_mut().unwrap_or(&mut out).push((text, range));
+                }
+            }
+            // What else the link of a picture holds: the look of its text.
+            Event::Start(_) | Event::End(_) if open.is_some() => {
+                taken.as_mut().unwrap_or(&mut out).push((ev, range));
+            }
+            Event::Start(tag) => {
+                let what = match tag {
+                    Tag::Paragraph => Open::Paragraph,
+                    Tag::Heading { .. } => Open::Heading,
+                    Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } => {
+                        Open::Inline
+                    }
+                    _ => Open::Other,
+                };
+                stack.push(what);
+                out.push((ev, range));
+                if what == Open::Paragraph {
+                    para_at = out.len();
+                }
+            }
+            Event::End(end) => {
+                stack.pop();
+                let block = matches!(end, TagEnd::Paragraph | TagEnd::Heading(_));
+                out.push((ev, range.clone()));
+                // The figures taken out of the block that ends here, each a
+                // paragraph of its own.
+                if block {
+                    for figure in waiting.drain(..) {
+                        out.push((Event::Start(Tag::Paragraph), range.clone()));
+                        out.extend(figure);
+                        out.push((Event::End(TagEnd::Paragraph), range.clone()));
+                    }
+                }
+            }
+            _ => out.push((ev, range)),
+        }
+    }
+    out
 }
 
 /// The two views of a book read: the report (the panel, the contents, the
@@ -247,6 +602,9 @@ fn assemble(
         mut w,
         chapters: book_chapters,
         cut,
+        picture_cells,
+        mut picture_figures,
+        screen,
     } = front;
     let identifier = opf
         .meta
@@ -294,6 +652,7 @@ fn assemble(
         }
         reading_events.push(ev.clone());
     }
+    let reading_events = reserve_pictures(reading_events, &picture_cells, &mut picture_figures);
     let (reading_events, notes) = w.resolve_links(reading_events, true);
 
     let mut events = head.events;
@@ -305,6 +664,22 @@ fn assemble(
     if cut {
         report.mark_cut();
         reading.mark_cut();
+    }
+    // The figures of the book to read, each by the place its line leads to:
+    // none may be taller than the screen, less a row above and one below.
+    if let Some(screen) = screen
+        && picture_figures.iter().any(Option::is_some)
+    {
+        let sizes = picture_figures
+            .iter()
+            .enumerate()
+            .filter_map(|(n, size)| Some((picture_place(n).into(), (*size)?)))
+            .collect();
+        reading.set_figures(Some(markdown::Figures {
+            cell: screen.cell,
+            max_rows: screen.rows.saturating_sub(2).max(4),
+            sizes,
+        }));
     }
     report.layout(width);
     reading.layout(width);
@@ -325,6 +700,9 @@ fn assemble(
         chapters: book_chapters,
         toc,
         notes,
+        pictures: std::mem::take(&mut w.pictures),
+        picture_cells,
+        picture_figures,
         warning: warning(&found),
         at: summary.at,
         title: meta_of(&opf, &["Title"]),
@@ -775,6 +1153,11 @@ struct Findings {
     frames: usize,
     objects: usize,
     images: usize,
+    /// The images can be opened (an EPUB); how many of them are on the
+    /// internet; and whether there were more than can be opened.
+    images_open: bool,
+    images_outside: usize,
+    images_cut: bool,
     /// Addresses that climb out of the package.
     outside: Vec<String>,
     /// In the manifest but not in the file.
@@ -786,7 +1169,7 @@ struct Findings {
     fonts: usize,
     /// The DRM system when chapters are encrypted.
     drm: Option<String>,
-    /// Files embedded in a FictionBook (`binary`), never decoded: how many,
+    /// Files embedded in a FictionBook (`binary`), only measured: how many,
     /// their bytes, and their types.
     binaries: usize,
     binary_bytes: u64,
@@ -811,6 +1194,8 @@ impl Findings {
         self.frames += other.frames;
         self.objects += other.objects;
         self.images += other.images;
+        self.images_outside += other.images_outside;
+        self.images_cut |= other.images_cut;
     }
 
     fn scripts_found(&self) -> bool {
@@ -1281,14 +1666,26 @@ fn panel(d: &mut DocEvents, opf: &Opf, found: &Findings, encrypted: usize) {
     if found.fonts > 0 {
         d.field("Obfuscated fonts", &format!("{} (not DRM)", found.fonts));
     }
-    if found.images > 0 {
+    if found.images > 0 && found.images_open {
+        let mut said = found.images.to_string();
+        if found.images_outside > 0 {
+            said.push_str(&format!(
+                " ({} from outside, not fetched)",
+                found.images_outside
+            ));
+        }
+        if found.images_cut {
+            said.push_str(&format!("; only the first {MAX_PICTURES} open"));
+        }
+        d.field("Images", &said);
+    } else if found.images > 0 {
         d.field("Images", &format!("{} (not shown)", found.images));
     }
     if found.binaries > 0 {
         d.field(
             "Embedded files",
             &format!(
-                "{} ({}), {} (not decoded)",
+                "{} ({}), {}",
                 found.binaries,
                 found.binary_types.join(", "),
                 crate::info::human(found.binary_bytes)
@@ -1334,6 +1731,9 @@ enum Frame {
     Table,
     Row,
     Cell,
+    /// A cell as wide as its table, which holds a page and not a datum: what
+    /// is in it is read as if there were no table.
+    FlowCell,
 }
 
 /// An element open in a chapter, and whether its events were written (a
@@ -1412,6 +1812,22 @@ struct Writer {
     /// after: its title when the contents do not give one.
     in_title: bool,
     title: String,
+    /// The address of an image is that of a part of a package (an EPUB);
+    /// where the next image is, when what reads the book knows it (a
+    /// FictionBook); and where each one met so far is.
+    pictures_open: bool,
+    /// The line of an image gets no spaces of its own around it: for a book
+    /// whose small images go inside the lines.
+    pictures_tight: bool,
+    /// The addresses of the images inside the `svg` being skipped.
+    svg_images: Option<Vec<String>>,
+    /// The size of the images of the book, by part, when the screen draws
+    /// pictures; and the figures met in the cells of the table being read,
+    /// which come out of it: the place of each and its line of text.
+    sizes: HashMap<String, (u32, u32)>,
+    table_figures: Vec<(String, String)>,
+    next_picture: Option<PictureAt>,
+    pictures: Vec<PictureAt>,
 }
 
 impl Writer {
@@ -1451,6 +1867,13 @@ impl Writer {
             link_texts: Vec::new(),
             in_title: false,
             title: String::new(),
+            pictures_open: false,
+            pictures_tight: false,
+            svg_images: None,
+            sizes: HashMap::new(),
+            table_figures: Vec::new(),
+            next_picture: None,
+            pictures: Vec::new(),
         }
     }
 
@@ -1637,6 +2060,14 @@ impl Writer {
     /// What the attributes of any element carry: scripts, things fetched
     /// from outside, links out.
     fn attributes(&mut self, name: &str, a: &[(String, String)]) {
+        // The images inside an `svg`, which is skipped: a few are enough to
+        // tell one from many.
+        if name.eq_ignore_ascii_case("image")
+            && let Some(images) = &mut self.svg_images
+            && images.len() < 2
+        {
+            images.push(attr(a, "href").unwrap_or("").to_string());
+        }
         for (k, v) in a {
             let key = k.trim_end_matches('\u{1}').to_ascii_lowercase();
             if key.starts_with("on") && key.len() > 2 {
@@ -1690,12 +2121,13 @@ impl Writer {
         }
         let frame = match name.as_str() {
             "head" | "script" | "style" | "title" | "template" | "svg" | "math" => {
-                if matches!(name.as_str(), "svg" | "math") {
-                    let what = if name == "svg" { "image" } else { "formula" };
-                    if name == "svg" {
-                        self.found.images += 1;
-                    }
-                    self.inline_text(&format!("[{what}]"));
+                if name == "svg" {
+                    // What it is is said when it ends: the one image it
+                    // wraps (a cover, most often), or a drawing.
+                    self.found.images += 1;
+                    self.svg_images = Some(Vec::new());
+                } else if name == "math" {
+                    self.inline_text("[formula]");
                 }
                 self.skip += 1;
                 Frame::Skip
@@ -1773,12 +2205,29 @@ impl Writer {
                 Frame::Row
             }
             "td" | "th" => {
-                if let Some(row) = self.tables.last_mut().and_then(|t| t.rows.last_mut())
-                    && row.len() < 256
-                {
-                    row.push(String::new());
+                // A table that lays a page out: a cell alone in its row, as
+                // wide as the whole table, holds the text itself (and the
+                // other rows, what goes around it). The rows before it are a
+                // table of their own; what is in it is read as text; those
+                // after it, another table.
+                let spans = attr(a, "colspan")
+                    .and_then(|c| c.trim().parse::<usize>().ok())
+                    .unwrap_or(1);
+                let whole = spans >= 2
+                    && matches!(self.tables.as_slice(), [table]
+                        if table.rows.last().is_some_and(Vec::is_empty)
+                            && spans >= table.rows.iter().map(Vec::len).max().unwrap_or(0));
+                if whole {
+                    self.end_table();
+                    Frame::FlowCell
+                } else {
+                    if let Some(row) = self.tables.last_mut().and_then(|t| t.rows.last_mut())
+                        && row.len() < 256
+                    {
+                        row.push(String::new());
+                    }
+                    Frame::Cell
                 }
-                Frame::Cell
             }
             "em" | "i" | "cite" | "dfn" | "var" => Frame::Inline(Tag::Emphasis),
             "strong" | "b" => Frame::Inline(Tag::Strong),
@@ -1886,13 +2335,33 @@ impl Writer {
             }
             "img" | "image" => {
                 self.found.images += 1;
-                let src = attr(a, "src")
-                    .or_else(|| attr(a, "href"))
-                    .unwrap_or("")
-                    .chars()
-                    .take(200)
-                    .collect::<String>();
-                self.inline_text(&format!("[image: {src}]"));
+                let address = attr(a, "src").or_else(|| attr(a, "href")).unwrap_or("");
+                let src = address.chars().take(200).collect::<String>();
+                let text = format!("[image: {src}]");
+                // A figure in a cell of a table (a drawing beside its
+                // caption) cannot be drawn there: it comes out, to stand
+                // before the table.
+                if self.pictures_open
+                    && self.in_table()
+                    && self.skip == 0
+                    && self.pictures.len() < MAX_PICTURES
+                    && let PictureAt::Part(part) = self.picture_at(address)
+                    && self.sizes.get(&part).is_some_and(|s| s.1 > INLINE_HEIGHT)
+                {
+                    self.pictures.push(PictureAt::Part(part));
+                    let place = picture_place(self.pictures.len() - 1);
+                    self.table_figures.push((place, text));
+                    return;
+                }
+                let place = match self.next_picture.take() {
+                    Some(at) => self.keep_picture(at),
+                    None if self.pictures_open => {
+                        let at = self.picture_at(address);
+                        self.keep_picture(at)
+                    }
+                    None => None,
+                };
+                self.inline(&format!("[image: {src}]"), place.as_deref());
             }
             "p" | "div" => self.close_block(),
             _ => {}
@@ -1904,7 +2373,29 @@ impl Writer {
         let Some(o) = self.open.pop() else { return };
         self.end_captures(self.open.len());
         match o.frame {
-            Frame::Skip => self.skip = self.skip.saturating_sub(1),
+            Frame::Skip => {
+                self.skip = self.skip.saturating_sub(1);
+                if o.name == "svg"
+                    && self.skip == 0
+                    && let Some(images) = self.svg_images.take()
+                {
+                    // An `svg` that only wraps one image of the book is
+                    // that image; any other is a drawing, not shown.
+                    match images.as_slice() {
+                        [address] => {
+                            let src = address.chars().take(200).collect::<String>();
+                            let place = if self.pictures_open {
+                                let at = self.picture_at(address);
+                                self.keep_picture(at)
+                            } else {
+                                None
+                            };
+                            self.inline(&format!("[image: {src}]"), place.as_deref());
+                        }
+                        _ => self.inline_text("[image]"),
+                    }
+                }
+            }
             Frame::Block => self.close_block(),
             Frame::Heading(..) => self.close_block(),
             Frame::List(numbered) => {
@@ -1957,6 +2448,11 @@ impl Writer {
                 if matches!(o.frame, Frame::Cell) {
                     self.cell_text(" ");
                 }
+            }
+            Frame::FlowCell => {
+                // The rows after it are a table again, until theirs ends.
+                self.close_block();
+                self.tables.push(TableAcc::default());
             }
             Frame::Pre => {
                 if let Some(text) = self.pre.take() {
@@ -2011,6 +2507,37 @@ impl Writer {
             })
             .filter(|r: &Vec<String>| !r.is_empty())
             .collect();
+        // The figures that were in its cells, each a paragraph before it.
+        let figures = std::mem::take(&mut self.table_figures);
+        for (place, text) in &figures {
+            self.d.start(Tag::Paragraph);
+            self.d.start(Tag::Link {
+                link_type: LinkType::Inline,
+                dest_url: format!("#{place}").into(),
+                title: "".into(),
+                id: "".into(),
+            });
+            self.d.styled(text, Look::Emphasis);
+            self.d.end(TagEnd::Link);
+            self.d.end(TagEnd::Paragraph);
+            self.seen_text = true;
+        }
+        if !figures.is_empty() {
+            // The columns they left empty go, and a table left with no text
+            // at all is none.
+            let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+            let empty: Vec<bool> = (0..width)
+                .map(|c| rows.iter().all(|r| r.get(c).is_none_or(String::is_empty)))
+                .collect();
+            for row in &mut rows {
+                let mut c = 0;
+                row.retain(|_| {
+                    c += 1;
+                    !empty[c - 1]
+                });
+            }
+            rows.retain(|r| !r.is_empty());
+        }
         if rows.is_empty() {
             return;
         }
@@ -2031,8 +2558,52 @@ impl Writer {
         }
     }
 
+    /// Keeps where an image is, and gives the place its line leads to.
+    /// `None` where a line is only text (a table, code, what is skipped), and
+    /// past the most images kept.
+    fn keep_picture(&mut self, at: PictureAt) -> Option<String> {
+        if self.skip > 0 || self.in_table() || self.code.is_some() {
+            return None;
+        }
+        if self.pictures.len() >= MAX_PICTURES {
+            self.found.images_cut = true;
+            return None;
+        }
+        if at == PictureAt::Outside {
+            self.found.images_outside += 1;
+        }
+        self.pictures.push(at);
+        Some(picture_place(self.pictures.len() - 1))
+    }
+
+    /// Where the image at `address` of a chapter of an EPUB is.
+    fn picture_at(&self, address: &str) -> PictureAt {
+        let address = address.trim();
+        if external(address) {
+            PictureAt::Outside
+        } else if address
+            .get(..5)
+            .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+        {
+            PictureAt::Inline
+        } else if address.is_empty() || address.starts_with('#') || address.contains(':') {
+            PictureAt::Nowhere
+        } else {
+            match inside(&base(&self.part), address) {
+                Some((part, _)) if !part.is_empty() => PictureAt::Part(part),
+                _ => PictureAt::Nowhere,
+            }
+        }
+    }
+
     /// Text that is not from the book (`[image: ...]`), where the text is.
     fn inline_text(&mut self, s: &str) {
+        self.inline(s, None);
+    }
+
+    /// As [`inline_text`](Self::inline_text); with a `place`, the text is a
+    /// link to it.
+    fn inline(&mut self, s: &str, place: Option<&str>) {
         if self.skip > 0 {
             return;
         }
@@ -2045,12 +2616,24 @@ impl Writer {
             return;
         }
         self.ensure_block();
-        if !self.fresh {
+        let tight = self.pictures_tight && place.is_some();
+        if !self.fresh && !tight {
             self.space = true;
         }
         self.flush_space();
+        if let Some(place) = place {
+            self.d.start(Tag::Link {
+                link_type: LinkType::Inline,
+                dest_url: format!("#{place}").into(),
+                title: "".into(),
+                id: "".into(),
+            });
+        }
         self.d.styled(s, Look::Emphasis);
-        self.space = true;
+        if place.is_some() {
+            self.d.end(TagEnd::Link);
+        }
+        self.space = !tight;
         self.fresh = false;
         self.seen_text = true;
     }
@@ -2413,6 +2996,60 @@ pub mod test_books {
         )
     }
 
+    /// As [`zip`], with parts that are not text.
+    pub fn zip_bytes(parts: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut out = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut out);
+            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (name, bytes) in parts {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(bytes).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        out.into_inner()
+    }
+
+    /// A book of one chapter, `OEBPS/Text/one.xhtml`, with `body` under its
+    /// heading, and the parts `files` besides (their names from the root of
+    /// the package).
+    pub fn picture_book(body: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+        // The chapter, and the images among the files, as a book lists them
+        // (one with a name that would break the XML is left unlisted).
+        let mut manifest =
+            r#"<item id="c1" href="Text/one.xhtml" media-type="application/xhtml+xml"/>"#
+                .to_string();
+        for (n, (name, _)) in files.iter().enumerate() {
+            let media = match name.rsplit('.').next() {
+                Some("png") => "image/png",
+                Some("jpg") => "image/jpeg",
+                Some("gif") => "image/gif",
+                _ => continue,
+            };
+            let plain = name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
+            if let Some(href) = name.strip_prefix("OEBPS/").filter(|_| plain) {
+                manifest.push_str(&format!(
+                    r#"<item id="f{n}" href="{href}" media-type="{media}"/>"#
+                ));
+            }
+        }
+        let opf = opf("3.0", &manifest, r#"<itemref idref="c1"/>"#);
+        let one = page(&format!("<h1>One</h1>{body}"));
+        let mut parts: Vec<(&str, &[u8])> = vec![
+            ("mimetype", b"application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/content.opf", opf.as_bytes()),
+            ("OEBPS/Text/one.xhtml", one.as_bytes()),
+        ];
+        parts.extend_from_slice(files);
+        zip_bytes(&parts)
+    }
+
     /// An EPUB 3 book: a nav, two chapters and a style sheet.
     pub fn book3() -> Vec<u8> {
         book3_titled("The Test Book")
@@ -2440,7 +3077,7 @@ pub mod test_books {
    over lines, then <a href="two%20b.xhtml#later">a jump</a> and
    <a href="https://example.com/x">a site</a>.</p>
 <ul><li>first</li><li>second</li></ul>
-<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>30</td></tr></table>
+<table><tr><th>Name</th><th>Age</th></tr><tr><td>Zed</td><td>30</td></tr></table>
 <p><img src="../Images/pic.jpg" alt="pic"/>After the image<br/>a new line.</p>
 <pre>  code
   kept</pre>"#,
@@ -2485,6 +3122,442 @@ mod tests {
         render(Cursor::new(bytes), LIMITS, 100).unwrap()
     }
 
+    #[test]
+    fn each_image_is_kept_with_where_it_is_and_its_line_leads_to_it() {
+        let body = r##"
+<p><img src="../Images/a.png"/> then <img src="b%20c.png"/></p>
+<p><img src="https://t.example/p.gif"/></p>
+<p><img src="DATA:image/png;base64,AAAA"/></p>
+<p><img src="file:///etc/passwd"/> <img src="../../../out.png"/> <img/> <img src="#top"/></p>
+<p><img src="/cover.jpg"/></p>
+<table><tr><td><img src="../Images/in-a-table.png"/></td></tr></table>"##;
+        let book = read(picture_book(body, &[]));
+        let part = |p: &str| PictureAt::Part(p.to_string());
+        assert_eq!(
+            book.pictures,
+            [
+                part("OEBPS/Images/a.png"),
+                part("OEBPS/Text/b c.png"),
+                PictureAt::Outside,
+                PictureAt::Inline,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+                // From the root of the package, never of the disk.
+                part("cover.jpg"),
+            ]
+        );
+        // In the book and in the report, the line of each one leads to it,
+        // in the order of the text; the one in a table is only text.
+        for doc in [&book.reading, &book.report] {
+            let to: Vec<usize> = doc
+                .jumps()
+                .iter()
+                .filter_map(|j| picture_index(&j.to))
+                .collect();
+            assert_eq!(to, (0..9).collect::<Vec<_>>());
+            let first = doc
+                .jumps()
+                .iter()
+                .find(|j| picture_index(&j.to) == Some(0))
+                .unwrap();
+            let text: String = doc
+                .line(first.line)
+                .chars()
+                .skip(first.start)
+                .take(first.end - first.start)
+                .collect();
+            assert_eq!(text, "[image: ../Images/a.png]");
+        }
+        let report = lines(&book.report).join("\n");
+        assert!(
+            report.contains("Images: 10 (1 from outside, not fetched)"),
+            "{report}"
+        );
+        assert!(report.contains("in-a-table.png"), "{report}");
+        // No place of the book is taken for an image, nor the other way.
+        assert_eq!(picture_index("i12"), Some(12));
+        for place in ["c1", "h3", "n12", "k4", "i", "ix", "i-1", ""] {
+            assert_eq!(picture_index(place), None, "{place}");
+        }
+    }
+
+    #[test]
+    fn a_small_image_takes_cells_of_its_line_by_the_size_its_header_says() {
+        // 13 by 30 pixels in cells of 9 by 22: 22 high, 9.5 wide, two cells.
+        assert_eq!(inline_cells((13, 30), (9, 22), 70), Some(2));
+        assert_eq!(inline_cells((75, 30), (9, 22), 70), Some(7));
+        // Larger cells: the same cells, more or less, and sharper.
+        assert_eq!(inline_cells((13, 30), (18, 44), 70), Some(2));
+        assert_eq!(inline_cells((75, 30), (18, 44), 70), Some(7));
+        // Never more than twice its size, never none, never past the column.
+        assert_eq!(inline_cells((5, 5), (9, 22), 70), Some(2));
+        assert_eq!(inline_cells((1, 48), (9, 22), 70), Some(1));
+        assert_eq!(inline_cells((4000, 30), (9, 22), 70), Some(70));
+        assert_eq!(inline_cells((60_000, 30), (1, 22), 5000), Some(297));
+        // Too tall for a line, or nothing to measure with.
+        assert_eq!(inline_cells((13, 49), (9, 22), 70), None);
+        assert_eq!(inline_cells((0, 30), (9, 22), 70), None);
+        assert_eq!(inline_cells((13, 30), (0, 22), 70), None);
+        assert_eq!(inline_cells((13, 30), (9, 22), 0), None);
+    }
+
+    #[test]
+    fn a_book_for_a_screen_of_pictures_reserves_the_cells_of_its_small_images() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        let wide = encoded(Format::Jpeg, 75, 30, |_, _| [0, 0, 0, 255]);
+        let tall = encoded(Format::Png, 100, 100, |_, _| [0, 0, 0, 255]);
+        // The page lies about the sizes: only the header of each image counts.
+        let body = r#"<p>The inverse <img src="../Images/eq.png" width="900" height="900"/> of
+a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
+<p><img src="../Images/tall.png" width="5" height="5"/></p>
+<p><img src="../Images/gone.png"/> <img src="https://t.example/p.png"/>
+<img src="../Images/words.png"/> <img src="../Images/cut.png"/></p>"#;
+        let book = picture_book(
+            body,
+            &[
+                ("OEBPS/Images/eq.png", &small),
+                ("OEBPS/Images/wide.jpg", &wide),
+                ("OEBPS/Images/tall.png", &tall),
+                ("OEBPS/Images/words.png", b"only words"),
+                ("OEBPS/Images/cut.png", &small[..12]),
+            ],
+        );
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let read = |cell: Option<(u16, u16)>| {
+            let screen = cell.map(|cell| PictureScreen { cell, rows: 30 });
+            render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap()
+        };
+        let pictured = read(Some((9, 22)));
+        assert_eq!(
+            pictured.picture_cells,
+            [Some(2), Some(7), Some(2), None, None, None, None, None]
+        );
+        // In the book to read, the cells in place of the words; each link
+        // still leads to its image, and is as long as its cells.
+        let text = lines(&pictured.reading).join("\n");
+        let cell = PICTURE_CELL.to_string();
+        assert!(
+            text.contains(&format!(
+                "The inverse {} of a number {} and {}.",
+                cell.repeat(2),
+                cell.repeat(7),
+                cell.repeat(2)
+            )),
+            "{text}"
+        );
+        assert!(
+            !text.contains("eq.png") && !text.contains("wide.jpg"),
+            "{text}"
+        );
+        for name in ["gone.png", "p.png", "words.png", "cut.png"] {
+            assert!(text.contains(name), "{name}: {text}");
+        }
+        // The one too tall for a line is a figure, with rows of its own.
+        assert!(!text.contains("tall.png"), "{text}");
+        assert_eq!(pictured.picture_figures[3], Some((100, 100)));
+        assert_eq!(&*pictured.reading.figures_placed()[0].to, "i3");
+        let spans: Vec<(usize, usize)> = pictured
+            .reading
+            .jumps()
+            .iter()
+            .filter_map(|j| Some((picture_index(&j.to)?, j.end - j.start)))
+            .take(3)
+            .collect();
+        assert_eq!(spans, [(0, 2), (1, 7), (2, 2)]);
+        // The report lists what the book carries: every image a line.
+        let report = lines(&pictured.report).join("\n");
+        assert!(report.contains("[image: ../Images/eq.png]"), "{report}");
+        assert!(!report.contains(PICTURE_CELL), "{report}");
+        // With no pictures on the screen, the book as before.
+        let plain = read(None);
+        assert!(plain.picture_cells.is_empty());
+        let text = lines(&plain.reading).join("\n");
+        assert!(text.contains("[image: ../Images/eq.png]"), "{text}");
+        assert!(!text.contains(PICTURE_CELL));
+        assert_eq!(plain.pictures, pictured.pictures);
+    }
+
+    #[test]
+    fn the_larger_images_of_a_book_are_figures_between_its_paragraphs() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let figure = encoded(Format::Png, 180, 220, |_, _| [0, 0, 0, 255]);
+        let wide = encoded(Format::Png, 1260, 440, |_, _| [0, 0, 0, 255]);
+        let body = r#"<p>Before the first.</p>
+<p><img src="../Images/figure.png"/></p>
+<p>Words <img src="../Images/wide.png"/> and more words.</p>
+<h2>A title <img src="../Images/figure.png"/></h2>
+<p>In <a href="one.xhtml">a link <img src="../Images/figure.png"/></a> and <strong>bold
+<img src="../Images/figure.png"/></strong> too.</p>
+<ul><li>An item <img src="../Images/figure.png"/></li></ul>
+<p><svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="../Images/figure.png"/></svg></p>
+<p><svg><image href="a.png"/><image href="b.png"/></svg> and <svg><circle r="3"/></svg></p>"#;
+        let book = picture_book(
+            body,
+            &[
+                ("OEBPS/Images/figure.png", &figure),
+                ("OEBPS/Images/wide.png", &wide),
+            ],
+        );
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let screen = Some(PictureScreen {
+            cell: (9, 22),
+            rows: 32,
+        });
+        let book = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        // The image an `svg` wraps is an image of the book as any other.
+        let part = |p: &str| PictureAt::Part(p.to_string());
+        assert_eq!(
+            book.pictures,
+            [
+                part("OEBPS/Images/figure.png"),
+                part("OEBPS/Images/wide.png"),
+                part("OEBPS/Images/figure.png"),
+                part("OEBPS/Images/figure.png"),
+                part("OEBPS/Images/figure.png"),
+                part("OEBPS/Images/figure.png"),
+                part("OEBPS/Images/figure.png"),
+            ]
+        );
+        // All are figures but the one in the text of an item, which stays
+        // a line of text.
+        let size = Some((180, 220));
+        assert_eq!(
+            book.picture_figures,
+            [size, Some((1260, 440)), size, size, size, None, size]
+        );
+        assert!(book.picture_cells.iter().all(Option::is_none));
+        let doc = &book.reading;
+        let placed = doc.figures_placed();
+        let cells: Vec<(&str, usize, usize, usize)> = placed
+            .iter()
+            .map(|p| (&*p.to, p.cols, p.rows, p.col))
+            .collect();
+        // In the middle of a column of 70 cells.
+        assert_eq!(
+            cells,
+            [
+                ("i0", 22, 11, 24),
+                ("i1", 70, 10, 0),
+                ("i2", 22, 11, 24),
+                ("i3", 22, 11, 24),
+                ("i4", 22, 11, 24),
+                ("i6", 22, 11, 24)
+            ]
+        );
+        // Each has its rows, with a blank one before and after; the words
+        // around the second one are paragraphs of their own.
+        let text = lines(doc).join("\n");
+        assert!(text.contains("\nWords\n"), "{text}");
+        assert!(text.contains("\nand more words.\n"), "{text}");
+        // The one in a heading (a chapter whose title is an image) and
+        // those inside a link or in bold come after the block they were in.
+        assert!(text.contains("\nA title\n"), "{text}");
+        assert!(text.contains("In a link and bold too."), "{text}");
+        let row_of = |words: &str| {
+            let line = lines(doc).iter().position(|l| l.contains(words)).unwrap();
+            doc.row_of(line, 0)
+        };
+        assert!(row_of("A title") < placed[2].row && placed[2].row < row_of("In a link"));
+        assert!(row_of("In a link") < placed[3].row && placed[3].row < placed[4].row);
+        assert!(placed[4].row < row_of("An item"));
+        assert!(
+            text.contains("An item [image: ../Images/figure.png]"),
+            "{text}"
+        );
+        assert!(text.contains("[image] and [image]"), "{text}");
+        assert!(placed.windows(2).all(|w| w[0].row + w[0].rows < w[1].row));
+        // Its line leads to its first row.
+        let jump = doc.jumps().iter().find(|j| &*j.to == "i1").unwrap();
+        assert_eq!(doc.row_of(jump.line, jump.start), placed[1].row);
+        // The report lists them as lines of text.
+        let report = lines(&book.report).join("\n");
+        assert!(report.contains("[image: ../Images/wide.png]"), "{report}");
+        assert!(book.report.figures_placed().is_empty());
+    }
+
+    #[test]
+    fn a_cell_as_wide_as_its_table_holds_text_and_not_a_datum() {
+        // A page laid out with a table: a row to go to the other pages, the
+        // page itself in one cell across the three columns, and the row
+        // again. In the page, a table of its own.
+        let body = r#"<table width="100%">
+<tr><td>previous</td><td>page 7</td><td>next</td></tr>
+<tr><td colspan="3"><p>The first paragraph.</p><h3>A heading</h3>
+<p>The second <em>one</em>.</p>
+<table><tr><th>Name</th><th>Age</th></tr><tr><td>Zed</td><td>30</td></tr></table>
+<p>The last.</p></td></tr>
+<tr><td>previous</td><td>page 7</td><td>next</td></tr>
+</table>
+<table><tr><th colspan="2">A title over two columns</th></tr>
+<tr><td>qqx</td><td>qqy</td></tr></table>"#;
+        let book = read(picture_book(body, &[]));
+        let doc = &book.reading;
+        let all = lines(doc);
+        let at = |words: &str| {
+            all.iter()
+                .position(|l| l.contains(words))
+                .unwrap_or_else(|| panic!("{words}: {all:#?}"))
+        };
+        // The page is text: a paragraph, a heading, a paragraph, each a line
+        // of its own, and not the cells of a table joined in one.
+        assert_eq!(all[at("The first paragraph.")], "The first paragraph.");
+        assert_eq!(all[at("A heading")], "A heading");
+        assert_eq!(all[at("The second")], "The second one.");
+        assert_eq!(all[at("The last.")], "The last.");
+        // In the order of the book, with the rows around the page and the
+        // table inside it as tables.
+        let order = [
+            at("The first paragraph."),
+            at("A heading"),
+            at("The second"),
+            at("Zed"),
+            at("The last."),
+        ];
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+        let rows: Vec<usize> = all
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.contains("previous"))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(rows.len(), 2, "{all:#?}");
+        assert!(rows[0] < order[0] && order[4] < rows[1]);
+        // A cell across a whole table of data parts it in two, with its
+        // text between them: nothing is lost.
+        assert!(at("A title over two columns") > rows[1]);
+        assert!(at("A title over two columns") < at("qqx"));
+    }
+
+    #[test]
+    fn a_figure_in_a_cell_of_a_table_comes_out_before_the_table() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let figure = encoded(Format::Png, 180, 220, |_, _| [0, 0, 0, 255]);
+        let small = encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        // A drawing beside its caption; a table that is only a drawing; and
+        // a table with a formula in a cell, which stays where it is.
+        let body = r#"<p>Before.</p>
+<table><tr><td><img src="../Images/figure.png"/></td><td>Its caption.</td></tr></table>
+<table><tr><td><img src="../Images/figure.png"/></td></tr></table>
+<table><tr><td>A</td><td>B <img src="../Images/small.png"/></td></tr><tr><td>1</td><td>2</td></tr></table>
+<p>After.</p>"#;
+        let book = picture_book(
+            body,
+            &[
+                ("OEBPS/Images/figure.png", &figure),
+                ("OEBPS/Images/small.png", &small),
+            ],
+        );
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let screen = Some(PictureScreen {
+            cell: (9, 22),
+            rows: 32,
+        });
+        let pictured = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        // The two figures are images of the book; the formula in a cell is
+        // only text, as every image in a table was.
+        let part = PictureAt::Part("OEBPS/Images/figure.png".to_string());
+        assert_eq!(pictured.pictures, [part.clone(), part]);
+        assert_eq!(pictured.picture_figures, [Some((180, 220)); 2]);
+        let doc = &pictured.reading;
+        let text = lines(doc).join("\n");
+        let placed = doc.figures_placed();
+        assert_eq!(placed.len(), 2);
+        // The caption is all that is left of the first table, and nothing of
+        // the second; the third is as it was.
+        assert!(text.contains("Its caption."), "{text}");
+        assert!(!text.contains("figure.png"), "{text}");
+        assert!(text.contains("B [image: ../Images/small.png]"), "{text}");
+        // In the order of the book: the figure, its caption, the other figure.
+        let row_of = |words: &str| {
+            let line = lines(doc).iter().position(|l| l.contains(words)).unwrap();
+            doc.row_of(line, 0)
+        };
+        assert!(row_of("Before.") < placed[0].row);
+        assert!(placed[0].row < row_of("Its caption.") && row_of("Its caption.") < placed[1].row);
+        assert!(placed[1].row < row_of("After."));
+        // With no pictures on the screen, the tables are as they were.
+        let plain = render_pictured(Cursor::new(&book), LIMITS, 70, None, &none).unwrap();
+        assert!(plain.pictures.is_empty());
+        let text = lines(&plain.reading).join("\n");
+        assert!(text.contains("[image: ../Images/figure.png]"), "{text}");
+        assert!(text.contains("Its caption."), "{text}");
+    }
+
+    #[test]
+    fn a_figure_is_laid_out_again_for_another_width_and_takes_no_room_unplaced() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let wide = encoded(Format::Png, 1260, 440, |_, _| [0, 0, 0, 255]);
+        let book = picture_book(
+            r#"<p>One.</p><p><img src="../Images/wide.png"/></p><p>Two.</p>"#,
+            &[("OEBPS/Images/wide.png", &wide)],
+        );
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let screen = Some(PictureScreen {
+            cell: (9, 22),
+            rows: 32,
+        });
+        let mut book = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        let doc = &mut book.reading;
+        let rows = doc.row_count();
+        assert_eq!(
+            (doc.figures_placed()[0].cols, doc.figures_placed()[0].rows),
+            (70, 10)
+        );
+        // Half the column: half the columns, half the rows.
+        doc.layout(35);
+        let p = doc.figures_placed()[0].clone();
+        assert_eq!((p.cols, p.rows, p.col), (35, 5, 0));
+        assert_eq!(doc.row_count(), rows - 5);
+        // With nothing to place it by, the figure takes no row.
+        doc.set_figures(None);
+        doc.layout(70);
+        assert!(doc.figures_placed().is_empty());
+        assert_eq!(doc.row_count(), rows - 12);
+    }
+
+    #[test]
+    fn past_the_most_images_the_rest_are_only_text() {
+        let body = r#"<p><img src="a.png"/></p>"#.repeat(MAX_PICTURES + 3);
+        let book = read(picture_book(&body, &[]));
+        assert_eq!(book.pictures.len(), MAX_PICTURES);
+        let report = lines(&book.report).join("\n");
+        assert!(
+            report.contains(&format!(
+                "Images: {}; only the first {MAX_PICTURES} open",
+                MAX_PICTURES + 3
+            )),
+            "{}",
+            report.lines().find(|l| l.contains("Images")).unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn only_a_part_of_the_book_whole_is_read_as_a_picture() {
+        let big = vec![7u8; 3000];
+        let book = picture_book("", &[("OEBPS/Images/a.png", b"abc"), ("big.bin", &big)]);
+        let get = |part: &str, limits: Limits| picture_bytes(Cursor::new(&book), limits, part);
+        assert_eq!(get("OEBPS/Images/a.png", LIMITS).unwrap(), b"abc");
+        for missing in ["OEBPS/Images/b.png", "../a.png", "/etc/passwd", ""] {
+            assert_eq!(
+                get(missing, LIMITS).unwrap_err(),
+                "The book has no such picture",
+                "{missing}"
+            );
+        }
+        // A part over the limit is not read by halves.
+        let small = Limits {
+            part: 1000,
+            ..LIMITS
+        };
+        let why = get("big.bin", small).unwrap_err();
+        assert!(why.contains("over the limit"), "{why}");
+        // What is not a package at all.
+        assert!(picture_bytes(Cursor::new(b"not a zip"), LIMITS, "a.png").is_err());
+    }
+
     fn lines(doc: &Doc) -> Vec<String> {
         (0..doc.line_count())
             .map(|i| doc.line(i).to_string())
@@ -2520,7 +3593,7 @@ mod tests {
             "Later",
             "The end.",
             "Links to outside: 1",
-            "Images: 1 (not shown)",
+            "Images: 1",
         ] {
             assert!(all.iter().any(|l| l.contains(want)), "{want:?} in\n{text}");
         }

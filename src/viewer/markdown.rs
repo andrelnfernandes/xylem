@@ -252,6 +252,67 @@ pub struct Doc {
     line_row: Vec<usize>,
     /// The budget stopped the layout.
     rows_cut: bool,
+    /// What places the figures, and where the layout put each one.
+    figures: Option<Figures>,
+    placed: Vec<Placed>,
+}
+
+/// What stands in a line for each cell of a picture drawn over the text: a
+/// blank that is no space, so a line never breaks in it.
+pub const PICTURE_CELL: char = '\u{2800}';
+/// A figure is a line of its own made of this many [`PICTURE_CELL`], all
+/// of them one link to the place of the figure: the layout gives it the
+/// rows and the columns its size asks for (see [`Doc::set_figures`]).
+pub const FIGURE_CELLS: usize = 297;
+/// The height of a cell, in pixels, at which a figure shows at its own size:
+/// in taller cells it grows with them, so it keeps its proportion to the text.
+const FIGURE_CELL_HEIGHT: f64 = 20.0;
+/// How many times its size a figure may grow, at most.
+pub const FIGURE_GROW: f64 = 3.0;
+
+/// What the layout needs to place the figures of a document: the size of a
+/// cell in pixels, the most rows one may take, and the size in pixels of
+/// each figure, by the place its line leads to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Figures {
+    pub cell: (u16, u16),
+    pub max_rows: usize,
+    pub sizes: std::collections::HashMap<Box<str>, (u32, u32)>,
+}
+
+/// A figure as it is laid out: the place its line leads to, its first row,
+/// the rows and the columns it takes, and the column it starts at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub to: Box<str>,
+    pub row: usize,
+    pub rows: usize,
+    pub cols: usize,
+    pub col: usize,
+}
+
+/// The columns and the rows a figure of `size` pixels takes in a column of
+/// `room` cells: at its own size (grown with the cells, see
+/// [`FIGURE_CELL_HEIGHT`]), made smaller to fit the column and `max_rows`,
+/// with its proportions.
+fn figure_cells(
+    size: (u32, u32),
+    cell: (u16, u16),
+    room: usize,
+    max_rows: usize,
+) -> (usize, usize) {
+    let (cw, ch) = (f64::from(cell.0.max(1)), f64::from(cell.1.max(1)));
+    let grow = (ch / FIGURE_CELL_HEIGHT).clamp(1.0, FIGURE_GROW);
+    // In whole pixels, so that a size that fits its cells exactly takes them
+    // and no more.
+    let w = (f64::from(size.0.max(1)) * grow).round().max(1.0);
+    let h = (f64::from(size.1.max(1)) * grow).round().max(1.0);
+    let most_cols = room.clamp(1, FIGURE_CELLS) as f64;
+    let most_rows = max_rows.clamp(1, FIGURE_CELLS) as f64;
+    let scale = (most_cols * cw / w).min(most_rows * ch / h).min(1.0);
+    let cols = ((w * scale).round() / cw).ceil().clamp(1.0, most_cols);
+    let rows = ((h * scale).round() / ch).ceil().clamp(1.0, most_rows);
+    (cols as usize, rows as usize)
 }
 
 /// A link to a place of the same document: the characters `start..end` of
@@ -407,6 +468,8 @@ impl Builder {
                 rows: Vec::new(),
                 line_row: Vec::new(),
                 rows_cut: false,
+                figures: None,
+                placed: Vec::new(),
             },
             line_starts,
             containers: Vec::new(),
@@ -1172,6 +1235,17 @@ impl Doc {
             source: 0,
         };
         let book = self.book.as_ref();
+        // The lines that are figures, by the place each one leads to.
+        self.placed.clear();
+        let figure_of: std::collections::HashMap<usize, &str> = self
+            .jumps
+            .iter()
+            .filter(|j| j.start == 0 && j.end == FIGURE_CELLS)
+            .map(|j| (j.line, &*j.to))
+            .collect();
+        let is_figure = |text: &str| {
+            text.chars().count() == FIGURE_CELLS && text.chars().all(|c| c == PICTURE_CELL)
+        };
         // The last text laid out was a paragraph's: the next one is indented.
         let mut after_para = false;
         for item in &self.items {
@@ -1226,6 +1300,43 @@ impl Doc {
                     role,
                 } => {
                     let text = &self.lines[*line];
+                    if is_figure(text) {
+                        // A figure: rows of its own, in the middle of the
+                        // column, with a blank row before and after. One
+                        // with no size known takes no room at all.
+                        let size = self.figures.as_ref().and_then(|f| {
+                            let to = figure_of.get(line)?;
+                            Some((*to, *f.sizes.get(*to)?, f.cell, f.max_rows))
+                        });
+                        if let Some((to, size, cell, max_rows)) = size {
+                            let room = width.saturating_sub(cells(rest)).max(MIN_TEXT);
+                            let (cols, rows) = figure_cells(size, cell, room, max_rows);
+                            let col = cells(rest) + (room - cols.min(room)) / 2;
+                            out.push(Vec::new(), None);
+                            self.placed.push(Placed {
+                                to: to.into(),
+                                row: out.rows.len(),
+                                rows,
+                                cols,
+                                col,
+                            });
+                            let bytes = cols * PICTURE_CELL.len_utf8();
+                            for _ in 0..rows {
+                                let mut pieces = Vec::with_capacity(3);
+                                deco(rest, Kind::Marker, &mut pieces);
+                                pieces.push(Piece::Pad(col - cells(rest)));
+                                pieces.push(Piece::Text {
+                                    line: *line,
+                                    chars: 0..cols,
+                                    bytes: 0..bytes,
+                                });
+                                out.push(pieces, Some(*source));
+                            }
+                            out.push(Vec::new(), None);
+                        }
+                        after_para = false;
+                        continue;
+                    }
                     if let (Some(b), Role::Heading(level)) = (book, role) {
                         // A book's heading: centered, with no `#`, and an
                         // ornament under a chapter's.
@@ -1312,6 +1423,20 @@ impl Doc {
                 }
             }
         }
+    }
+
+    /// What places the figures of the document (see [`Figures`]); the next
+    /// [`layout`](Self::layout) uses it.
+    pub fn set_figures(&mut self, figures: Option<Figures>) {
+        if self.figures != figures {
+            self.figures = figures;
+            self.width = 0;
+        }
+    }
+
+    /// The figures, where the layout put them, in the order of the rows.
+    pub fn figures_placed(&self) -> &[Placed] {
+        &self.placed
     }
 
     /// Lays the document out as a book, or (`None`) as it was; the next
@@ -2026,6 +2151,25 @@ mod tests {
         assert_eq!(d.source_of(of(7)), 7, "the item");
         assert_eq!(d.source_of(of(11)), 11, "the table row");
         assert_eq!(d.number_of(0), Some(1));
+    }
+
+    #[test]
+    fn a_figure_takes_the_cells_its_size_asks_for_within_the_column_and_the_screen() {
+        // 180 by 220 pixels in cells of 9 by 20, at their own size: 20 by 11.
+        assert_eq!(figure_cells((180, 220), (9, 20), 70, 30), (20, 11));
+        // In cells of 22 it grows with them, by a tenth: 198 by 242.
+        assert_eq!(figure_cells((180, 220), (9, 22), 70, 30), (22, 11));
+        // Never wider than the column: 1260 by 440 in 70 cells is halved.
+        assert_eq!(figure_cells((1260, 440), (9, 22), 70, 30), (70, 10));
+        // Never taller than the screen allows.
+        assert_eq!(figure_cells((90, 2200), (9, 22), 70, 30), (3, 30));
+        // In taller cells it grows with them, up to three times.
+        assert_eq!(figure_cells((180, 220), (18, 44), 70, 30), (22, 11));
+        assert_eq!(figure_cells((90, 100), (40, 100), 70, 30), (7, 3));
+        // The smallest and the largest a header may say.
+        assert_eq!(figure_cells((1, 1), (9, 22), 70, 30), (1, 1));
+        assert_eq!(figure_cells((65_535, 65_535), (9, 22), 70, 30), (70, 29));
+        assert_eq!(figure_cells((65_535, 1), (9, 22), 5000, 5000), (297, 1));
     }
 
     #[test]

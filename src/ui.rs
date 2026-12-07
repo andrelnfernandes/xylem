@@ -4363,6 +4363,18 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             Style::new().fg(theme().dim),
         ),
     ];
+    // An image of a book: the part of the book it is. The name comes from
+    // the book, so nothing in it goes to the screen as it came.
+    if let Some((_, _, part)) = v.book_picture() {
+        let part: String = part.chars().take(200).collect();
+        title.insert(
+            2,
+            Span::raw(format!(
+                ": {}",
+                crate::viewer::table::TableGrid::sanitize_cell(&part)
+            )),
+        );
+    }
     if let Some((kind, _)) = v.compression {
         title.push(Span::styled(
             format!("  {} → {} bytes", kind.name(), fmt_num(v.data_len())),
@@ -4714,6 +4726,27 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         )]
     } else if v.reader.as_ref().is_some_and(|r| r.notes_view.is_some()) {
         vec![menu_line("NOTES", &[("↑↓", "scroll"), ("Esc", "back")])]
+    } else if let Some((n, of, _)) = v.book_picture() {
+        let first = menu_line(
+            "PICTURE",
+            &[
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("1", "actual size"),
+                ("] [", "picture"),
+                ("Esc", "book"),
+            ],
+        );
+        let second = match note {
+            Some(n) => Line::styled(
+                format!("{:9}{n}", ""),
+                Style::new()
+                    .fg(theme().message)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            None => Line::from(format!("{:9}{position}  ·  {n} of {of}", "")),
+        };
+        vec![first, second]
     } else if v.reading() {
         let first = menu_line(
             "BOOK",
@@ -4722,6 +4755,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("] [", "chapter"),
                 ("Tab", "contents"),
                 ("Enter", "notes"),
+                ("A", "picture"),
                 ("g", "go to %"),
                 ("R", "remember"),
                 ("I", "report"),
@@ -6217,6 +6251,99 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     } else {
         frame.render_widget(Paragraph::new(lines).block(panel(title, true)), area);
     }
+    // The images of a book, inside its lines and as figures: the terminal
+    // holds each one, and the cells the page reserved for it say which part
+    // of it to draw. One not decoded yet leaves its cells empty, and is
+    // asked for.
+    let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+    v.set_picture_ink(ink_color(theme().text));
+    for p in v.pictures_on_screen() {
+        let x = usize::from(inner.x) + usize::from(gutter) + p.col;
+        let y = usize::from(inner.y) + p.row;
+        if x + usize::from(p.cols) > usize::from(inner.right()) || y >= usize::from(inner.bottom())
+        {
+            continue;
+        }
+        let Some(picture) = v.page_picture(p.index, (p.cols, p.rows)) else {
+            continue;
+        };
+        let cells = (p.cols, p.rows);
+        let Some([r, g, b]) =
+            crate::graphics::show_small(picture.key, &picture.rgba, picture.size, cells)
+        else {
+            continue;
+        };
+        for row in 0..p.shown {
+            let at_y = y as u16 + row;
+            if at_y >= inner.bottom() {
+                break;
+            }
+            for col in 0..p.cols {
+                if let Some(cell) = frame.buffer_mut().cell_mut((x as u16 + col, at_y)) {
+                    cell.set_symbol(&crate::graphics::placeholder(col, p.first + row))
+                        .set_fg(Color::Rgb(r, g, b))
+                        .set_diff_option(one);
+                }
+            }
+        }
+    }
+}
+
+/// The color a formula of a book is drawn in, for the color of the text: the
+/// color itself when the theme gives it in RGB; for one of the terminal's
+/// own colors, the tone most terminals show for it, since Xylem cannot know
+/// the one this terminal has. It need not be exact: it is the text's color
+/// more or less, on the same background the text is read on. `None` for the
+/// terminal's default color, which may be anything.
+fn ink_color(text: Color) -> Option<[u8; 3]> {
+    const ANSI: [[u8; 3]; 16] = [
+        [0, 0, 0],
+        [205, 49, 49],
+        [13, 188, 121],
+        [229, 229, 16],
+        [36, 114, 200],
+        [188, 63, 188],
+        [17, 168, 205],
+        [204, 204, 204],
+        [118, 118, 118],
+        [241, 76, 76],
+        [35, 209, 139],
+        [245, 245, 67],
+        [59, 142, 234],
+        [214, 112, 214],
+        [41, 184, 219],
+        [242, 242, 242],
+    ];
+    let indexed = |n: u8| match n {
+        0..=15 => ANSI[usize::from(n)],
+        16..=231 => {
+            let n = n - 16;
+            let level = |v: u8| if v == 0 { 0 } else { 55 + 40 * v };
+            [level(n / 36), level(n / 6 % 6), level(n % 6)]
+        }
+        _ => [8 + 10 * (n - 232); 3],
+    };
+    Some(match text {
+        Color::Rgb(r, g, b) => [r, g, b],
+        Color::Indexed(n) => indexed(n),
+        Color::Black => ANSI[0],
+        Color::Red => ANSI[1],
+        Color::Green => ANSI[2],
+        Color::Yellow => ANSI[3],
+        Color::Blue => ANSI[4],
+        Color::Magenta => ANSI[5],
+        Color::Cyan => ANSI[6],
+        Color::Gray => ANSI[7],
+        Color::DarkGray => ANSI[8],
+        Color::LightRed => ANSI[9],
+        Color::LightGreen => ANSI[10],
+        Color::LightYellow => ANSI[11],
+        Color::LightBlue => ANSI[12],
+        Color::LightMagenta => ANSI[13],
+        Color::LightCyan => ANSI[14],
+        Color::White => ANSI[15],
+        Color::Reset => return None,
+    })
 }
 
 /// A picture, with the terminal's graphics where it has them (see
@@ -9001,6 +9128,163 @@ mod tests {
         assert_eq!(cell((1, 0)), ("▀".to_string(), red, red));
         assert_eq!(cell((0, 1)), ("▀".to_string(), red, Color::Reset));
         assert_eq!(cell((1, 1)), ("▀".to_string(), red, Color::Reset));
+    }
+
+    #[test]
+    fn a_small_image_of_a_book_is_drawn_inside_its_line() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let eq = pictures::tests::encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p>The inverse <img src=\"../Images/eq.png\"/> of a number.</p>",
+            &[("OEBPS/Images/eq.png", &eq)],
+        );
+        let n = book.len() as u64;
+        crate::graphics::on_for_test((9, 22));
+        let v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        let key = KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE);
+        app.viewer.as_mut().unwrap().handle_key(key);
+        // The first frame asks for the image: its cells are empty.
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        assert!(screen.contains("The inverse"), "{screen}");
+        assert!(!screen.contains("[image:"), "{screen}");
+        assert!(!screen.contains('\u{10EEEE}'), "{screen}");
+        let started = std::time::Instant::now();
+        while app.viewer.as_ref().unwrap().table_busy() {
+            app.viewer.as_mut().unwrap().poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        // Then it is in the terminal, and its two cells say which part of it
+        // each one draws.
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        let row = screen
+            .lines()
+            .find(|l| l.contains("The inverse"))
+            .unwrap_or_else(|| panic!("{screen}"));
+        let cells = row.matches('\u{10EEEE}').count();
+        assert_eq!(cells, 2, "{row:?}");
+        assert!(row.contains("of a number."), "{row:?}");
+    }
+
+    #[test]
+    fn the_ink_of_a_formula_is_the_color_of_the_text_when_it_can_be_told() {
+        assert_eq!(ink_color(Color::Rgb(1, 2, 3)), Some([1, 2, 3]));
+        // The colors of the terminal: the tone most terminals show.
+        assert_eq!(ink_color(Color::White), Some([242, 242, 242]));
+        assert_eq!(ink_color(Color::Gray), Some([204, 204, 204]));
+        assert_eq!(ink_color(Color::Black), Some([0, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(15)), ink_color(Color::White));
+        assert_eq!(ink_color(Color::Indexed(16)), Some([0, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(231)), Some([255, 255, 255]));
+        assert_eq!(ink_color(Color::Indexed(196)), Some([255, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(232)), Some([8, 8, 8]));
+        assert_eq!(ink_color(Color::Indexed(255)), Some([238, 238, 238]));
+        // The default color of the terminal may be anything.
+        assert_eq!(ink_color(Color::Reset), None);
+        // Every built-in theme but the one of the terminal's own colors
+        // gives a color to draw with.
+        assert!(ink_color(crate::config::Theme::classic().text).is_some());
+        assert!(ink_color(crate::config::Theme::dark().text).is_some());
+    }
+
+    #[test]
+    fn a_figure_of_a_book_is_drawn_between_its_paragraphs() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let figure = pictures::tests::encoded(Format::Png, 90, 66, |_, _| [0, 0, 0, 255]);
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p>Before it.</p><p><img src=\"../Images/f.png\"/></p><p>After it.</p>",
+            &[("OEBPS/Images/f.png", &figure)],
+        );
+        let n = book.len() as u64;
+        crate::graphics::on_for_test((9, 22));
+        let v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        let key = KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE);
+        app.viewer.as_mut().unwrap().handle_key(key);
+        crate::graphics::begin_frame();
+        draw_text(&mut app);
+        let started = std::time::Instant::now();
+        while app.viewer.as_ref().unwrap().table_busy() {
+            app.viewer.as_mut().unwrap().poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        // 90 by 66 pixels grown by a tenth: 99 by 73, eleven cells by four.
+        assert_eq!(screen.matches('\u{10EEEE}').count(), 44, "{screen}");
+        let before = screen.find("Before it.").expect("the text before");
+        let after = screen.find("After it.").expect("the text after");
+        let first = screen.find('\u{10EEEE}').unwrap();
+        assert!(before < first && first < after, "{screen}");
+        assert!(!screen.contains("[image:"), "{screen}");
+    }
+
+    #[test]
+    fn an_image_of_a_book_says_its_part_and_its_place_among_the_others() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, ViewMode, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let png = pictures::tests::encoded(Format::Png, 40, 20, |_, _| [0, 0, 255, 255]);
+        // A name with a control and a text direction character in it.
+        let name = "OEBPS/Images/a\u{202e}b\u{7}.png";
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p><img src=\"../Images/a&#x202e;b&#7;.png\"/></p><p><img src=\"x.png\"/></p>",
+            &[(name, &png)],
+        );
+        let n = book.len() as u64;
+        let mut v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        // The book offers the key.
+        let screen = draw_text(&mut app);
+        assert!(screen.contains("A picture"), "{screen}");
+        let press = |app: &mut App, c: char| {
+            let key = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+            app.viewer.as_mut().unwrap().handle_key(key);
+        };
+        press(&mut app, ']');
+        press(&mut app, 'a');
+        let started = std::time::Instant::now();
+        v = app.viewer.take().unwrap();
+        while v.reading_table() {
+            v.poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        assert_eq!(v.mode, ViewMode::Image, "{:?}", v.note);
+        app.viewer = Some(v);
+        let screen = draw_text(&mut app);
+        assert!(screen.contains(" PICTURE "), "{screen}");
+        assert!(
+            screen.contains("book.epub: OEBPS/Images/a·b·.png"),
+            "{screen}"
+        );
+        assert!(screen.contains("PNG 40 x 20, RGBA  ·  1 of 2"), "{screen}");
+        assert!(
+            screen.contains("] [ picture") && screen.contains("Esc book"),
+            "{screen}"
+        );
+        assert!(screen.contains("▀"), "{screen}");
+        for absent in ["Hex", "Dump", "Edit", "Find", "BOOK"] {
+            assert!(!screen.contains(absent), "{absent}: {screen}");
+        }
+        // The zoom is the picture's.
+        press(&mut app, '1');
+        let screen = draw_text(&mut app);
+        assert!(
+            screen.contains("1 of 2") && screen.contains('%'),
+            "{screen}"
+        );
     }
 
     #[test]

@@ -177,9 +177,24 @@ as a link is what `cp -a` and `rsync -l` do).
   tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
   cells there; compressing what is sent where the terminal is known to take it
   (Kitty, Ghostty from 1.4.0), which matters over ssh; EXIF as a report and as
-  columns of W; images inside an EPUB, a notebook or a Markdown file;
+  columns of W; images inside a notebook or a Markdown file;
   animation; SVG, HEIC, AVIF and TIFF. PDF pages and video frames stay out
   (they need C libraries or outside converters).
+- **The images of an ebook**
+  ([docs/plans/viewer-ebook-pictures.md](docs/plans/viewer-ebook-pictures.md)):
+  in an EPUB and in a FictionBook, `A` opens the image on the page as a
+  picture, and `]` `[` walk the images of the book (stages 1 and 2, done).
+  Still to do: the manual in the other languages (stage 3). The images
+  inside the page
+  ([docs/plans/viewer-ebook-pictures-inline.md](docs/plans/viewer-ebook-pictures-inline.md)):
+  in Kitty and Ghostty the small images of an EPUB show inside their lines
+  and the others as figures between the paragraphs, a formula in the color
+  of the text (stages 1 to 3, done). Still to do there: FB2, an option to
+  turn it off, and the manual. To check: whether
+  an Office document over 16 MiB opens with V (an EPUB did not, and now
+  does). Out of that plan, with no date: the cover on the title
+  page and in Autoview, images in the middle of the text, and the same key in
+  Office documents.
 - **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,
   read-only, like the other archives (navigation, View, search, Compare, Copy
   to extract). ISO 9660 with Joliet and Rock Ridge for long names; a hostile

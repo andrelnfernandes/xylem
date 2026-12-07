@@ -6,8 +6,8 @@
 //! there.
 //!
 //! The file is hostile as an EPUB is: one XML, read with no DTD and within
-//! the limits of a part; the images embedded (`binary`) are never decoded,
-//! only measured; an encoding it declares and this viewer does not know is
+//! the limits of a part; the images embedded (`binary`) are only measured,
+//! and one is decoded when it is asked for ([`picture_bytes`]); an encoding it declares and this viewer does not know is
 //! said, and the text read as UTF-8.
 
 use std::borrow::Cow;
@@ -16,8 +16,8 @@ use std::time::Instant;
 
 use super::Ev;
 use super::{
-    Book, Chapter, Entry, Findings, Front, Limits, MAX_CHAPTERS, MAX_TEXT, Opf, Package, Writer,
-    Xml, assemble, attr, collapse,
+    Book, Chapter, Entry, Findings, Front, Limits, MAX_CHAPTERS, MAX_TEXT, Opf, Package, PictureAt,
+    Writer, Xml, assemble, attr, collapse, external,
 };
 use crate::charset::{self, Charset};
 
@@ -36,17 +36,11 @@ pub fn is_fb2(path: &std::path::Path) -> bool {
     name.ends_with(".fb2") || name.ends_with(".fb2.zip")
 }
 
-/// The book in `bytes` (an FB2, or a ZIP with only one), laid out for
-/// `width`, or why it is not one; `reading` as in [`super::render_with`].
-pub fn render_with(
-    bytes: &[u8],
-    limits: Limits,
-    width: usize,
-    reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
-) -> Result<Book, String> {
-    let deadline = Instant::now() + limits.time;
-    let zipped = bytes.starts_with(b"PK\x03\x04");
-    let (raw, cut): (Cow<[u8]>, bool) = if zipped {
+/// The XML of the book in `bytes`, as it is in the file: `bytes` itself, up
+/// to the limit of a part, or the one FictionBook of a ZIP; and whether only
+/// its start is here.
+fn raw_book(bytes: &[u8], limits: Limits) -> Result<(Cow<'_, [u8]>, bool), String> {
+    if bytes.starts_with(b"PK\x03\x04") {
         let mut pkg = Package::open(std::io::Cursor::new(bytes), limits)
             .map_err(|_| "Not a ZIP this viewer can read: showing the bytes".to_string())?;
         let files: Vec<&String> = pkg.names.iter().filter(|n| !n.ends_with('/')).collect();
@@ -60,15 +54,90 @@ pub fn render_with(
         let data = pkg
             .bytes(&name)
             .ok_or("The FictionBook in the ZIP cannot be read: showing it as a ZIP")?;
-        (Cow::Owned(data), pkg.cut)
+        Ok((Cow::Owned(data), pkg.cut))
     } else {
         let keep = bytes
             .len()
             .min(usize::try_from(limits.part).unwrap_or(usize::MAX));
-        (Cow::Borrowed(&bytes[..keep]), keep < bytes.len())
-    };
+        Ok((Cow::Borrowed(&bytes[..keep]), keep < bytes.len()))
+    }
+}
 
-    let mut found = Findings::default();
+/// The bytes of the file embedded in the book `bytes` under `id` (a
+/// `binary`), to be read as an image: its base64 decoded, whole, within the
+/// limit of a part. The first `binary` with that id is the one.
+pub fn picture_bytes(bytes: &[u8], limits: Limits, id: &str) -> Result<Vec<u8>, String> {
+    let deadline = Instant::now() + limits.time;
+    let (raw, cut) = raw_book(bytes, limits).map_err(|_| "The book cannot be read again")?;
+    let text = decode(&raw, &mut Findings::default());
+    // Four characters of base64 for each three bytes.
+    let most = usize::try_from(limits.part / 3 * 4).unwrap_or(usize::MAX);
+    let mut xml = Xml::html(&text, deadline);
+    let mut base64: Option<Vec<u8>> = None;
+    // The file was read to its end: one cut by the limit is not shown.
+    let mut whole = false;
+    loop {
+        match xml.next() {
+            Ok(Some(Ev::Start(n, a))) if n == "binary" && base64.is_none() => {
+                if attr(&a, "id") == Some(id) {
+                    base64 = Some(Vec::new());
+                }
+            }
+            Ok(Some(Ev::Text(t))) => {
+                if let Some(kept) = &mut base64 {
+                    kept.extend(t.bytes().filter(|b| !b.is_ascii_whitespace()));
+                    if kept.len() > most {
+                        return Err(format!(
+                            "This picture is over the limit of {} MiB for a part of a book",
+                            limits.part >> 20
+                        ));
+                    }
+                }
+            }
+            Ok(Some(Ev::End(n))) if n == "binary" && base64.is_some() => {
+                whole = true;
+                break;
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(_) if Instant::now() >= deadline => {
+                return Err("The book took too long to read again".into());
+            }
+            Err(_) => break,
+        }
+    }
+    let Some(mut base64) = base64.filter(|_| whole || !cut) else {
+        return Err(if cut {
+            "This picture is past the part of the book that is read".into()
+        } else {
+            "The book has no such picture".into()
+        });
+    };
+    // With or without the `=` that fill the end.
+    while base64.last() == Some(&b'=') {
+        base64.pop();
+    }
+    data_encoding::BASE64_NOPAD
+        .decode(&base64)
+        .map_err(|_| "This picture of the book cannot be read".to_string())
+}
+
+/// The book in `bytes` (an FB2, or a ZIP with only one), laid out for
+/// `width`, or why it is not one; `reading` as in [`super::render_with`].
+pub fn render_with(
+    bytes: &[u8],
+    limits: Limits,
+    width: usize,
+    reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
+) -> Result<Book, String> {
+    let deadline = Instant::now() + limits.time;
+    let zipped = bytes.starts_with(b"PK\x03\x04");
+    let (raw, cut) = raw_book(bytes, limits)?;
+
+    let mut found = Findings {
+        images_open: true,
+        ..Findings::default()
+    };
     let text = decode(&raw, &mut found).into_owned();
     drop(raw);
     let start = text.trim_start_matches('\u{FEFF}').trim_start();
@@ -125,6 +194,9 @@ pub fn render_with(
             w,
             chapters,
             cut,
+            picture_cells: Vec::new(),
+            picture_figures: Vec::new(),
+            screen: None,
         },
         limits,
         width,
@@ -782,13 +854,19 @@ impl<'s> Translator<'s> {
     /// An image, as a line: its id, its type and its size.
     fn image(&mut self, a: &[(String, String)]) {
         let href = attr(a, "href").unwrap_or("").trim();
-        let src = match href.strip_prefix('#') {
+        let (src, at) = match href.strip_prefix('#') {
             Some(id) => match self.scan.binaries.get(id) {
-                Some((kind, bytes)) => format!("{id}, {kind}, {}", crate::info::human(*bytes)),
-                None => format!("{id}, not in the file"),
+                Some((kind, bytes)) => (
+                    format!("{id}, {kind}, {}", crate::info::human(*bytes)),
+                    PictureAt::Binary(id.to_string()),
+                ),
+                None => (format!("{id}, not in the file"), PictureAt::Nowhere),
             },
-            None => href.to_string(),
+            None if external(href) => (href.to_string(), PictureAt::Outside),
+            None => (href.to_string(), PictureAt::Nowhere),
         };
+        // Where the image is, for the line the writer makes of it.
+        self.w.next_picture = Some(at);
         let src: String = src.chars().take(200).collect();
         self.w.void_element("img", &[("src".to_string(), src)]);
     }
@@ -975,6 +1053,93 @@ mod tests {
             .map(|i| doc.line(i).to_string())
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn the_images_of_a_fictionbook_are_kept_by_the_id_of_their_file() {
+        let body = r##"<section><title><p>One</p></title>
+<p>Text.</p><image l:href="#cover.jpg"/><image l:href="#gone"/>
+<image l:href="https://t.example/p.png"/><image l:href="file.png"/><image/>
+</section>"##;
+        let book = read(fb2(DESCRIPTION, body, "").as_bytes());
+        assert_eq!(
+            book.pictures,
+            [
+                PictureAt::Binary("cover.jpg".into()),
+                PictureAt::Nowhere,
+                PictureAt::Outside,
+                PictureAt::Nowhere,
+                PictureAt::Nowhere,
+            ]
+        );
+        for doc in [&book.reading, &book.report] {
+            let to: Vec<usize> = doc
+                .jumps()
+                .iter()
+                .filter_map(|j| super::super::picture_index(&j.to))
+                .collect();
+            assert_eq!(to, [0, 1, 2, 3, 4]);
+        }
+        let report = text(&book.report);
+        assert!(
+            report.contains("Images: 5 (1 from outside, not fetched)"),
+            "{report}"
+        );
+        assert!(!report.contains("not decoded"), "{report}");
+    }
+
+    #[test]
+    fn an_embedded_file_is_decoded_whole_or_not_at_all() {
+        let jpeg = [
+            0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1,
+        ];
+        let book = book2();
+        assert_eq!(picture_bytes(&book, limits(), "cover.jpg").unwrap(), jpeg);
+        // In a ZIP too.
+        let name = "b.fb2";
+        let zipped = super::super::test_books::zip_bytes(&[(name, &book)]);
+        assert_eq!(picture_bytes(&zipped, limits(), "cover.jpg").unwrap(), jpeg);
+        for id in ["cover", "Cover.jpg", "", "#cover.jpg"] {
+            assert_eq!(
+                picture_bytes(&book, limits(), id).unwrap_err(),
+                "The book has no such picture",
+                "{id}"
+            );
+        }
+        // Over lines, with no filling at the end; the first with an id wins.
+        let with = |binaries: &str| {
+            fb2(DESCRIPTION, "<section><p>x</p></section>", "")
+                .replace("</FictionBook>", &format!("{binaries}</FictionBook>"))
+                .into_bytes()
+        };
+        let two = with(
+            "<binary id=\"a\" content-type=\"image/png\">\n  YWJj\n  ZA\n</binary>\
+             <binary id=\"a\" content-type=\"image/png\">eHl6</binary>",
+        );
+        assert_eq!(picture_bytes(&two, limits(), "a").unwrap(), b"abcd");
+        // What is not base64.
+        let bad = with("<binary id=\"a\">not base64 at all!</binary>");
+        assert_eq!(
+            picture_bytes(&bad, limits(), "a").unwrap_err(),
+            "This picture of the book cannot be read"
+        );
+        // A book over the limit of a part is read only so far: a file past
+        // it is not read by halves.
+        let large = with(&format!(
+            "<binary id=\"a\">{}</binary>",
+            "QUFB".repeat(2000)
+        ));
+        let small = Limits {
+            part: 3000,
+            ..limits()
+        };
+        assert_eq!(
+            picture_bytes(&large, small, "a").unwrap_err(),
+            "This picture is past the part of the book that is read"
+        );
+        assert_eq!(picture_bytes(&large, limits(), "a").unwrap().len(), 6000);
+        // What is no book.
+        assert!(picture_bytes(b"PK\x03\x04 not a zip", limits(), "a").is_err());
     }
 
     #[test]

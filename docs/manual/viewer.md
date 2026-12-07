@@ -118,7 +118,7 @@ Before the text, a block says what the document has besides it, since much of it
 
 ## Ebooks
 
-EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) open as a book to read. Images are not shown: each one is a line, as `[image: cover.jpg]`.
+EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) open as a book to read. An image is a line of the text, as `[image: cover.jpg]`; `A` opens the image on the page (see [the images of a book](#the-images-of-a-book)).
 
 **The book.** It opens at a title page: the title, the author, who published it and when, how many chapters and words it has, and what the report warns about, if anything. The text is a column in the middle of the window (70 cells by default), with paragraphs indented as in a printed book and each chapter's title centered under an ornament. A break between scenes (`* * *`) is drawn as one. The footer says the chapter you are in, how far you are in the book, and the time left in the chapter and in the book.
 
@@ -128,6 +128,7 @@ EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with on
 | `]` `[` | the next or the previous chapter |
 | Tab | the contents: ↑↓ choose, letters narrow the list, Enter goes, Esc closes; Backspace then goes back to where you were |
 | Enter | the notes called on the page, in a box: ↑↓ scroll it, any other key closes it |
+| `A` | the image on the page, as a picture; Esc comes back to the book |
 | `g` | go to a line, or to a part of the book: `40%` |
 | `R` | remember where the book stopped; `R` again forgets the book |
 | `I` | the report on the file, and back to the book |
@@ -137,6 +138,25 @@ EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with on
 | Esc | close |
 
 The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB2) are not in the text: each call is a superscript (`¹`), and Enter shows the notes called on the page. In the report they are where the book has them.
+
+### The images of a book
+
+`A` opens the first image whose line is on the page. It takes the place of the text and is shown as any [image](#images) is: whole, drawn by the terminal in Kitty and Ghostty and in half blocks elsewhere. The header names the part of the book it is (`book.epub: OEBPS/images/fig1.png`; in a FictionBook, the id of the file embedded in it, as `book.fb2: cover.jpg`), and the footer says its format and size and which image of the book it is: `PNG 800 x 600, RGBA  ·  3 of 12`.
+
+| Key | What it does |
+|---|---|
+| `]` `[`, Space | the next or the previous image of the book, in the order of the text; one that cannot be shown is passed over |
+| `+` `-` `0` `1`, arrows, PgUp, PgDn | enlarge, reduce and move over the picture, as in any image |
+| Esc | back to the book, where it was |
+
+In the report (`I`), Tab stops at the line of each image too, and Enter opens it.
+
+- **Nothing is fetched.** An image whose address is on the internet is never asked for: the note says `This picture is on the internet: not fetched`, and the report counts them (`Images: 12 (2 from outside, not fetched)`). An address is only ever taken as the name of a part of the book itself.
+- **What tells an image** is its first bytes, never its name or what the book says of it. A part that is not a PNG, JPEG, GIF, WebP or BMP image is not shown (`Not a picture Xylem reads`): an SVG drawing, or an image a book with DRM keeps encrypted.
+- **Limits:** a part is read whole or not at all, within the limit of a part of a book (64 MiB), and decoded within the limits of `V` for images (64 million pixels). One image is in memory at a time. A FictionBook keeps its images as text inside its one file (base64): the file is read again for each image, and one past the part of the book that is read is not shown.
+- **While it is read** the book stays on the screen; Esc then stays in the book.
+- An image written inside the page itself (`data:`) stays a line. A book with more than 10,000 images opens only the first 10,000.
+- The bytes (`H`, `D`) are the book's, so they are not offered over an image: Esc first.
 
 **Remembering where you stopped.** `R` remembers the book: when you close it, Xylem keeps the chapter and the line you were at, and the next time the book opens there, saying `Back at chapter 7 (R forgets this book)`. The footer of a remembered book starts with `[R]`. The book is known by what it says it is (its identifier) and its size, not by its name, so a book moved or renamed is still known, and another file with the same name is another book. `R` again forgets the book and deletes what was kept of it. A book you never pressed `R` on leaves nothing behind.
 
@@ -149,7 +169,7 @@ The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB
 - forms, frames and embedded objects, counted, and the number of links to outside;
 - DRM: an EPUB whose chapters are encrypted says by what (Adobe ADEPT, Readium LCP, Apple FairPlay) and cannot be read. Obfuscated fonts, common in books sold without DRM, are only counted;
 - in an EPUB, the parts the package lists but the file does not have, those it has but does not list, and addresses that climb out of the package;
-- in an FB2, the files embedded in it (their number, types and size), never decoded, and an encoding it declares that Xylem does not know.
+- in an FB2, the files embedded in it (their number, types and size), decoded only when `A` opens one as an image, and an encoding it declares that Xylem does not know.
 
 Then come the contents, as links (Tab and Enter follow them), and the whole text, with the notes where the book has them.
 

@@ -27,13 +27,44 @@ struct Memory {
     shown: Option<(u64, Plan, Part)>,
     /// A picture was drawn in the frame being made.
     drawn: bool,
+    /// The small pictures the terminal holds besides that one (the images
+    /// inside the lines of a book), each in a place of its own; the frame
+    /// being made, by its number; and whether one was drawn in it.
+    small: [Small; SMALL],
+    frame: u32,
+    small_drawn: bool,
 }
+
+/// How many small pictures the terminal holds at most, and how many bytes of
+/// pixels in all.
+pub const SMALL: usize = 64;
+const SMALL_BYTES: u64 = 32 << 20;
+/// The number of the image in the first place: the others follow it.
+const SMALL_ID: u32 = 0x58_5a_00;
+
+/// A small picture in the terminal: what it is (`0`: the place is free), how
+/// many bytes of pixels were sent, and the last frame it was drawn in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Small {
+    key: u64,
+    bytes: u32,
+    frame: u32,
+}
+
+const NO_SMALL: Small = Small {
+    key: 0,
+    bytes: 0,
+    frame: 0,
+};
 
 const EMPTY: Memory = Memory {
     state: State::Unknown,
     wanted: false,
     shown: None,
     drawn: false,
+    small: [NO_SMALL; SMALL],
+    frame: 0,
+    small_drawn: false,
 };
 
 #[cfg(not(test))]
@@ -286,6 +317,10 @@ const DIACRITICS: [char; 297] = [
     '\u{1D188}', '\u{1D189}', '\u{1D1AA}', '\u{1D1AB}', '\u{1D1AC}', '\u{1D1AD}', '\u{1D242}', '\u{1D243}', '\u{1D244}',
 ];
 
+/// The most cells a picture takes each way: the rows and columns the
+/// protocol can number.
+pub const MOST_CELLS: usize = DIACRITICS.len();
+
 /// A placeholder cell: the terminal draws in it the part of the image at
 /// this row and column of its placement. Each cell says both, so one that a
 /// menu uncovers needs no neighbor to know its place.
@@ -384,6 +419,17 @@ fn transmit(
     out: &mut impl Write,
     rgba: &[u8],
     size: (u32, u32),
+    cells: (u16, u16),
+) -> std::io::Result<()> {
+    transmit_as(out, IMAGE_ID, rgba, size, cells)
+}
+
+/// As [`transmit`], for the image of number `id`.
+fn transmit_as(
+    out: &mut impl Write,
+    id: u32,
+    rgba: &[u8],
+    size: (u32, u32),
     (cols, rows): (u16, u16),
 ) -> std::io::Result<()> {
     let mut chunks = rgba.chunks(CHUNK).peekable();
@@ -393,7 +439,7 @@ fn transmit(
         if first {
             write!(
                 out,
-                "\x1b_Gq=2,i={IMAGE_ID},a=T,U=1,f=32,t=d,s={},v={},c={cols},r={rows},m={more};",
+                "\x1b_Gq=2,i={id},a=T,U=1,f=32,t=d,s={},v={},c={cols},r={rows},m={more};",
                 size.0, size.1
             )?;
             first = false;
@@ -408,8 +454,103 @@ fn transmit(
 
 /// Takes the image, and its placements, out of the terminal.
 fn delete(out: &mut impl Write) -> std::io::Result<()> {
-    write!(out, "\x1b_Gq=2,a=d,d=I,i={IMAGE_ID}\x1b\\")?;
+    delete_as(out, IMAGE_ID)
+}
+
+/// As [`delete`], for the image of number `id`.
+fn delete_as(out: &mut impl Write, id: u32) -> std::io::Result<()> {
+    write!(out, "\x1b_Gq=2,a=d,d=I,i={id}\x1b\\")?;
     out.flush()
+}
+
+/// The size of a cell in pixels, when pictures go to the terminal as
+/// graphics and the system says it: what a page that reserves cells for
+/// its images needs.
+pub fn cell() -> Option<(u16, u16)> {
+    if !on() {
+        return None;
+    }
+    #[cfg(not(test))]
+    return cell_size();
+    #[cfg(test)]
+    TEST_CELL.get()
+}
+
+/// Shows a small picture with the terminal's graphics, besides the one of
+/// the viewer: `rgba` is its pixels, `size` by `size`, to fill `cells`
+/// whole, and `key` (never 0) tells it from the others. It is sent the
+/// first time, into a place of its own; while it is drawn in each frame the
+/// terminal keeps it. Gives the color of its placeholder cells (see
+/// [`placeholder`]); `None` when the graphics are off, or every place holds
+/// a picture drawn in this frame.
+pub fn show_small(key: u64, rgba: &[u8], size: (u32, u32), cells: (u16, u16)) -> Option<[u8; 3]> {
+    if !on() {
+        return None;
+    }
+    #[cfg(not(test))]
+    return show_small_to(&mut std::io::stdout(), key, rgba, size, cells);
+    #[cfg(test)]
+    show_small_to(&mut std::io::sink(), key, rgba, size, cells)
+}
+
+fn show_small_to(
+    out: &mut impl Write,
+    key: u64,
+    rgba: &[u8],
+    size: (u32, u32),
+    cells: (u16, u16),
+) -> Option<[u8; 3]> {
+    let most = MOST_CELLS as u16;
+    let right = rgba.len() as u64 == u64::from(size.0) * u64::from(size.1) * 4;
+    if key == 0 || !right || rgba.is_empty() || cells.0 == 0 || cells.1 == 0 {
+        return None;
+    }
+    if cells.0 > most || cells.1 > most || rgba.len() as u64 > SMALL_BYTES {
+        return None;
+    }
+    let (mut small, frame) = memory(|m| (m.small, m.frame))?;
+    let color = |place: usize| {
+        let id = SMALL_ID + place as u32;
+        [(id >> 16) as u8, (id >> 8) as u8, id as u8]
+    };
+    let place = match small.iter().position(|s| s.key == key) {
+        Some(place) => place,
+        None => {
+            // Room for it: the ones not drawn for the longest go first.
+            let held =
+                |small: &[Small; SMALL]| small.iter().map(|s| u64::from(s.bytes)).sum::<u64>();
+            while held(&small) + rgba.len() as u64 > SMALL_BYTES {
+                let oldest = (0..SMALL)
+                    .filter(|&i| small[i].key != 0 && small[i].frame != frame)
+                    .min_by_key(|&i| small[i].frame)?;
+                delete_as(out, SMALL_ID + oldest as u32).ok()?;
+                small[oldest] = NO_SMALL;
+            }
+            let place = match small.iter().position(|s| s.key == 0) {
+                Some(free) => free,
+                None => {
+                    let oldest = (0..SMALL)
+                        .filter(|&i| small[i].frame != frame)
+                        .min_by_key(|&i| small[i].frame)?;
+                    delete_as(out, SMALL_ID + oldest as u32).ok()?;
+                    oldest
+                }
+            };
+            transmit_as(out, SMALL_ID + place as u32, rgba, size, cells).ok()?;
+            small[place] = Small {
+                key,
+                bytes: rgba.len() as u32,
+                frame,
+            };
+            place
+        }
+    };
+    small[place].frame = frame;
+    memory(|m| {
+        m.small = small;
+        m.small_drawn = true;
+    });
+    Some(color(place))
 }
 
 /// The size of a cell in pixels, as the system says it; `None` when it does
@@ -494,15 +635,28 @@ fn show_with(
 
 /// Before a frame is drawn: no picture in it yet.
 pub fn begin_frame() {
-    memory(|m| m.drawn = false);
+    memory(|m| {
+        m.drawn = false;
+        m.small_drawn = false;
+        // Never 0: the frame of a place that was never drawn.
+        m.frame = m.frame.wrapping_add(1).max(1);
+    });
 }
 
 /// After a frame is drawn: if no picture was in it, the terminal lets go of
 /// the one it holds (the viewer closed, went to another file or to the
 /// bytes).
 pub fn end_frame() {
+    end_frame_to(&mut std::io::stdout());
+}
+
+fn end_frame_to(out: &mut impl Write) {
     if memory(|m| !m.drawn && m.shown.is_some()) == Some(true) {
-        forget_to(&mut std::io::stdout());
+        forget_shown(out);
+    }
+    // A frame with no small picture: the page that had them is gone.
+    if memory(|m| !m.small_drawn) == Some(true) {
+        forget_small(out);
     }
 }
 
@@ -512,8 +666,24 @@ pub fn forget() {
 }
 
 fn forget_to(out: &mut impl Write) {
+    forget_shown(out);
+    forget_small(out);
+}
+
+fn forget_shown(out: &mut impl Write) {
     if memory(|m| m.shown.take().is_some()) == Some(true) {
         let _ = delete(out);
+    }
+}
+
+fn forget_small(out: &mut impl Write) {
+    let Some(small) = memory(|m| std::mem::replace(&mut m.small, [NO_SMALL; SMALL])) else {
+        return;
+    };
+    for (place, s) in small.iter().enumerate() {
+        if s.key != 0 {
+            let _ = delete_as(out, SMALL_ID + place as u32);
+        }
     }
 }
 
@@ -853,6 +1023,103 @@ mod tests {
         let mut sent = Vec::new();
         show_with(&mut sent, &one, (20, 10), (8, 16), View::default()).unwrap();
         assert!(!sent.is_empty());
+    }
+
+    #[test]
+    fn small_pictures_each_take_a_place_and_are_sent_once() {
+        let rgba = vec![9u8; 2 * 3 * 4];
+        let show = |out: &mut Vec<u8>, key| show_small_to(out, key, &rgba, (2, 3), (1, 1));
+        begin_frame();
+        let mut sent = Vec::new();
+        let first = show(&mut sent, 7).unwrap();
+        // Its number, in the color of its cells: not the one of the viewer.
+        assert_eq!(first, [0x58, 0x5a, 0x00]);
+        assert_ne!(first, IMAGE_COLOR);
+        let seqs = sequences(&sent);
+        assert_eq!(seqs.len(), 1);
+        assert_eq!(
+            seqs[0].0,
+            "q=2,i=5790208,a=T,U=1,f=32,t=d,s=2,v=3,c=1,r=1,m=0"
+        );
+        // The same one again, in this frame and in the next: nothing sent.
+        let mut again = Vec::new();
+        assert_eq!(show(&mut again, 7), Some(first));
+        begin_frame();
+        assert_eq!(show(&mut again, 7), Some(first));
+        assert!(again.is_empty());
+        // Another one: another place.
+        let second = show(&mut again, 8).unwrap();
+        assert_eq!(second, [0x58, 0x5a, 0x01]);
+        assert!(sequences(&again)[0].0.starts_with("q=2,i=5790209,a=T"));
+        // What cannot be a picture is not sent.
+        let mut none = Vec::new();
+        assert_eq!(show_small_to(&mut none, 0, &rgba, (2, 3), (1, 1)), None);
+        assert_eq!(show_small_to(&mut none, 9, &rgba, (2, 2), (1, 1)), None);
+        assert_eq!(show_small_to(&mut none, 9, &rgba, (2, 3), (0, 1)), None);
+        assert_eq!(show_small_to(&mut none, 9, &rgba, (2, 3), (298, 1)), None);
+        assert_eq!(show_small_to(&mut none, 9, &[], (0, 0), (1, 1)), None);
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn past_the_places_the_small_picture_not_drawn_for_longest_goes() {
+        let rgba = vec![1u8; 4];
+        let show = |out: &mut Vec<u8>, key| show_small_to(out, key, &rgba, (1, 1), (1, 1));
+        // A frame with one more than there are places: the last has none.
+        begin_frame();
+        let mut out = Vec::new();
+        for key in 1..=SMALL as u64 {
+            assert!(show(&mut out, key).is_some(), "{key}");
+        }
+        assert_eq!(sequences(&out).len(), SMALL);
+        let mut over = Vec::new();
+        assert_eq!(show(&mut over, 1000), None);
+        assert!(over.is_empty());
+        // In the next frame all but the first are drawn again; a new one
+        // then takes the place of the first, which is deleted.
+        begin_frame();
+        for key in 2..=SMALL as u64 {
+            show(&mut over, key).unwrap();
+        }
+        assert!(over.is_empty());
+        let color = show(&mut over, 1000).unwrap();
+        assert_eq!(color, [0x58, 0x5a, 0x00]);
+        let seqs = sequences(&over);
+        assert_eq!(seqs[0].0, "q=2,a=d,d=I,i=5790208");
+        assert!(seqs[1].0.starts_with("q=2,i=5790208,a=T"));
+        // The first is no longer held: asked for again, it is sent again,
+        // but every place was drawn in this frame.
+        assert_eq!(show(&mut Vec::new(), 1), None);
+    }
+
+    #[test]
+    fn a_frame_with_no_small_picture_takes_them_all_out() {
+        let rgba = vec![1u8; 4];
+        begin_frame();
+        show_small_to(&mut Vec::new(), 5, &rgba, (1, 1), (1, 1)).unwrap();
+        show_small_to(&mut Vec::new(), 6, &rgba, (1, 1), (1, 1)).unwrap();
+        // Drawn in this frame: they stay.
+        let mut out = Vec::new();
+        end_frame_to(&mut out);
+        assert!(out.is_empty());
+        // The next frame has none: both deleted, each by its number.
+        begin_frame();
+        end_frame_to(&mut out);
+        let seqs = sequences(&out);
+        let keys: Vec<&str> = seqs.iter().map(|s| s.0.as_str()).collect();
+        assert_eq!(keys, ["q=2,a=d,d=I,i=5790208", "q=2,a=d,d=I,i=5790209"]);
+        let mut out = Vec::new();
+        end_frame_to(&mut out);
+        forget_to(&mut out);
+        assert!(out.is_empty());
+        // On the way out too.
+        begin_frame();
+        show_small_to(&mut Vec::new(), 5, &rgba, (1, 1), (1, 1)).unwrap();
+        forget_to(&mut out);
+        assert_eq!(sequences(&out).len(), 1);
+        // With the graphics off, nothing.
+        assert_eq!(show_small(5, &rgba, (1, 1), (1, 1)), None);
+        assert_eq!(cell(), None);
     }
 
     #[test]

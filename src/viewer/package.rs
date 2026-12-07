@@ -286,6 +286,21 @@ impl<R: Read + Seek> Package<R> {
         Some(bytes)
     }
 
+    /// The first `most` bytes of a part, decompressed: enough for what its
+    /// start says. They count in what is read of the package, and stop with
+    /// it; `None` if the part is not there or cannot be read.
+    pub(super) fn head(&mut self, name: &str, most: u64) -> Option<Vec<u8>> {
+        if !self.has(name) || self.used >= self.limits.total {
+            return None;
+        }
+        let most = most.min(self.limits.total - self.used);
+        let file = self.zip.by_name(name).ok()?;
+        let mut bytes = Vec::new();
+        file.take(most).read_to_end(&mut bytes).ok()?;
+        self.used += bytes.len() as u64;
+        Some(bytes)
+    }
+
     /// The size the package says a part has (only shown, never trusted).
     pub(super) fn declared_size(&mut self, name: &str) -> u64 {
         self.zip.by_name(name).map(|f| f.size()).unwrap_or(0)
