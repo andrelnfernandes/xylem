@@ -133,7 +133,7 @@ h1 em { font-style: normal; color: var(--yellow); }
 }
 .platforms, .install-more { font-size: 0.9em; color: var(--muted); margin: 0.9em 0 0; }
 
-/* The demo: tabs over the videos. Without the script the four covers come
+/* The demo: tabs over the videos. Without the script the five covers come
    one after the other, each a link to its video. */
 .tablist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 [role="tab"] {

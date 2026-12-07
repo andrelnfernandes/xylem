@@ -40,8 +40,13 @@ SHOT_DUMP=1 prints the last screen as text, to write a how-to.
 
 SHOT_COLS sets the width (120 by default). With SHOT_KITTY=1 the terminal
 answers like kitty that it has the keyboard protocol, so Xylem shows the
-Ctrl and Alt menus while those keys are held."""
-import fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
+Ctrl and Alt menus while those keys are held.
+
+With SHOT_GRAPHICS=1 the terminal says it is kitty and has its graphics
+protocol, as far as Xylem uses it: one image sent in the sequence itself and
+placed with Unicode placeholder cells. A picture then shows in the pixels of
+the image, not in half blocks."""
+import base64, fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 
@@ -97,14 +102,70 @@ MODIFIERS = {
     "press:ctrl": "\\x1b[57442;5u", "release:ctrl": "\\x1b[57442;1:3u",
     "press:alt": "\\x1b[57443;3u", "release:alt": "\\x1b[57443;1:3u",
 }
+GRAPHICS = os.environ.get("SHOT_GRAPHICS") == "1"
+# A placeholder cell is this character and two marks, its row and its column:
+# the first marks of kitty's table, as many as a screen here has columns.
+PLACEHOLDER = "\U0010EEEE"
+MARKS = """305 30D 30E 310 312 33D 33E 33F 346 34A 34B 34C 350 351 352 357 35B 363 364 365 366 367 368
+369 36A 36B 36C 36D 36E 36F 483 484 485 486 487 592 593 594 595 597 598 599 59C 59D 59E 59F 5A0 5A1 5A8 5A9
+5AB 5AC 5AF 5C4 610 611 612 613 614 615 616 617 657 658 659 65A 65B 65D 65E 6D6 6D7 6D8 6D9 6DA 6DB 6DC 6DF
+6E0 6E1 6E2 6E4 6E7 6E8 6EB 6EC 730 732 733 735 736 73A 73D 73F 740 741 743 745 747 749 74A 7EB 7EC 7ED 7EE
+7EF 7F0 7F1 7F3 816 817 818 819 81B 81C 81D 81E 81F 820 821 822 823 825 826 827 829 82A 82B 82C 82D 951"""
+MARK = {chr(int(code, 16)): n for n, code in enumerate(MARKS.split())}
+# The image the terminal holds: its pixels, and the cells its placement takes.
+picture = None  # (image, columns, rows)
+graphics_left, graphics_data, graphics_keys = b"", b"", {}
 screen = pyte.Screen(COLS, ROWS)
 stream = pyte.ByteStream(screen)
 pid, fd = pty.fork()
 if pid == 0:
-    os.environ["TERM"] = "xterm-256color"
+    os.environ["TERM"] = "xterm-kitty" if GRAPHICS else "xterm-256color"
     os.chdir(root if os.path.isdir(root) else os.environ["SHOT_CWD"])
     os.execv(xy, [xy, root])
-fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+# With graphics the size in pixels too: Xylem takes the size of a cell from it.
+PIXELS = (COLS * CW, ROWS * CH) if GRAPHICS else (0, 0)
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, *PIXELS))
+
+
+def graphics(data):
+    """Takes the graphics sequences (ESC _ G ... ESC \\) out of `data`, which
+    pyte would print, and does what they ask. One cut by the end of a read
+    waits for the next."""
+    global picture, graphics_left, graphics_data, graphics_keys
+    data, text = graphics_left + data, b""
+    graphics_left = b""
+    while True:
+        start = data.find(b"\x1b_G")
+        if start < 0:
+            break
+        end = data.find(b"\x1b\\", start)
+        if end < 0:
+            graphics_left, data = data[start:], data[:start]
+            break
+        text += data[:start]
+        control, _, payload = data[start + 3:end].partition(b";")
+        data = data[end + 2:]
+        keys = dict(k.split("=", 1) for k in control.decode().split(",") if "=" in k)
+        if keys.get("a") == "q":
+            # The query, which comes with the one for the device attributes.
+            os.write(fd, f"\x1b_Gi={keys['i']};OK\x1b\\\x1b[?62c".encode())
+        elif keys.get("a") == "d":
+            picture = None
+        else:
+            # An image, in pieces: the first one says what it is.
+            if "a" in keys:
+                graphics_keys, graphics_data = keys, b""
+            graphics_data += payload
+            if keys.get("m", "0") == "0":
+                k = graphics_keys
+                size = (int(k["s"]), int(k["v"]))
+                image = Image.frombytes("RGBA", size, base64.b64decode(graphics_data))
+                picture = (image, int(k["c"]), int(k["r"]))
+    # The start of a sequence may be cut too.
+    for cut in (b"\x1b_", b"\x1b"):
+        if data.endswith(cut) and not graphics_left:
+            graphics_left, data = cut, data[:-len(cut)]
+    return text + data
 
 
 def pump(seconds):
@@ -117,6 +178,8 @@ def pump(seconds):
                 return
             # pyte does not know the keyboard protocol's push and pop
             # (CSI > flags u, CSI < n u) and would print part of them.
+            if GRAPHICS:
+                data = graphics(data)
             stream.feed(KEYBOARD_PROTOCOL.sub(b"", data))
             # kitty: the protocol is there, with no flags pushed yet; then the
             # device attributes, which crossterm waits for.
@@ -198,6 +261,15 @@ def render():
             draw.rectangle([px, py, px + CW - 1, py + CH - 1], fill=bg)
             text = ch.data
             if not text.strip():
+                continue
+            if text[0] == PLACEHOLDER:
+                # The part of the image at this row and column of its placement.
+                if picture and len(text) == 3:
+                    image, cols, rows = picture
+                    r, c = MARK[text[1]], MARK[text[2]]
+                    w, h = image.width / cols, image.height / rows
+                    part = image.resize((CW, CH), Image.LANCZOS, box=(c * w, r * h, (c + 1) * w, (r + 1) * h))
+                    img.paste(part, (px, py), part)
                 continue
             if text in BOX:
                 up, down, left, right = BOX[text]
@@ -349,7 +421,8 @@ if VIDEO:
     if ffmpeg.wait():
         sys.exit(f"{out}: ffmpeg failed")
 elif animate:
-    images = [img.convert("P", palette=Image.ADAPTIVE, colors=128) for img, _ in merged]
+    # A picture in its own pixels has more tones than the screens of text.
+    images = [img.convert("P", palette=Image.ADAPTIVE, colors=256 if GRAPHICS else 128) for img, _ in merged]
     images[0].save(out, save_all=True, append_images=images[1:], loop=0,
                    duration=[ms for _, ms in merged], optimize=True, disposal=1)
 else:

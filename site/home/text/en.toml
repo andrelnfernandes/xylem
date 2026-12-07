@@ -50,6 +50,12 @@ label = "SQL"
 gif = "demo-sqlite"
 alt = "A SQLite database: the list of tables, a filter on orders, a query joining two tables, and a DELETE refused"
 
+[[tab]]
+id = "pictures"
+label = "Pictures"
+gif = "demo-images"
+alt = "Autoview shows two JPEG images and a WebP as the cursor passes over them; then the viewer enlarges one and moves over it"
+
 [[band]]
 title = "Lists files across folders"
 points = [
