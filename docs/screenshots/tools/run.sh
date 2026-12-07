@@ -79,7 +79,7 @@ run() { name=$1; cfg=$2; shift 2
   fi
   HOME=/home/user SHELL=/bin/bash XDG_CONFIG_HOME=$W/root/config/$cfg \
   XDG_STATE_HOME=/mnt/tmp/state XDG_CACHE_HOME=/mnt/tmp/cache \
-  SHOT_DUMP=$SHOT_DUMP XY_SSH=/mnt/tmp/ssh FAKE_SSH_HOME=/home/deploy FAKE_SSH_ASK=$ask SHOT_CWD=/home/user/projects SHOT_KITTY=$kitty \
+  SHOT_DUMP=$SHOT_DUMP XY_SSH=/mnt/tmp/ssh FAKE_SSH_HOME=/home/deploy FAKE_SSH_ASK=$ask SHOT_CWD=/home/user/projects SHOT_KITTY=$kitty SHOT_GRAPHICS=$graphics \
   unshare --map-user="$uid" --map-group="$gid" "$PY" -I "$T/shot.py" "$file" "$X/target/release/xy" "${root:-/home/user/projects}" "$@"
   case $file in "$W"/*) echo "~/.cache/xylem-screenshots${file#$W}";; *) echo "${file#$X/}";; esac; }
 # The theme gallery of the website: the same screen in each theme.
@@ -236,13 +236,15 @@ fi
 # Pictures in Autoview and in the viewer: three images of the author, which
 # are not in this repository. SHOT_PICTURES is the folder that holds them
 # (avatar1.jpeg, avatar2.webp and avatar3.webp). Without it the scene is left
-# out. The terminal of the shots has no graphics, so they show in half blocks.
+# out. The terminal of the shots has the graphics of kitty here, so they show
+# in their own pixels, as in Kitty and Ghostty.
 pictures=$(inside "$SHOT_PICTURES")
 if wanted demo-images && [ -f "$pictures/avatar3.webp" ]; then
   mkdir /home/user/pictures
   cp "$pictures/avatar1.jpeg" "$pictures/avatar2.webp" "$pictures/avatar3.webp" /home/user/pictures/
   root=/home/user/pictures
   R="\033[C"; L="\033[D"
+  graphics=1
   run demo-images dark hold:1 "\r" hold:.8 "\033[18~" sleep:1 "expect:JPEG 460 x 460" hold:2.5 \
     "$D" sleep:1 "expect:WebP 1024 x 1024" hold:2.5 \
     "$D" sleep:1 "expect:WebP 1344 x 756" hold:3 cover \
@@ -250,6 +252,7 @@ if wanted demo-images && [ -f "$pictures/avatar3.webp" ]; then
     "+" hold:1 "+" hold:1 "+" hold:2 "$R" hold:.7 "$R" hold:.7 "$R" hold:.7 "$R" hold:2 \
     "$D" hold:.7 "$D" hold:2 "$L" hold:.7 "$L" hold:2 0 hold:2.5 "\033" hold:2
   root=
+  graphics=
   rm -r /home/user/pictures
 elif wanted demo-images; then
   echo "run.sh: demo-images left out: SHOT_PICTURES is not the folder of the three images" >&2

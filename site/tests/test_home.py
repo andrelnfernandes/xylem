@@ -108,7 +108,7 @@ class Page(unittest.TestCase):
         self.assertNotRegex(page, r"<dialog[^>]*\bopen\b")
 
     def test_the_js_class_is_set_before_the_first_paint(self):
-        # The demo shows one panel with the script and four covers without:
+        # The demo shows one panel with the script and five covers without:
         # the class set by the deferred script would come after the first
         # paint, and the hero would jump.
         page = home.render(load("en"), TEMPLATE, "en")
@@ -116,7 +116,7 @@ class Page(unittest.TestCase):
         self.assertIn('<script>document.documentElement.classList.add("js")</script>', head)
         self.assertLess(head.index('classList.add("js")'), head.index('rel="stylesheet"'))
         # Should home.js not load, the first demo still shows.
-        self.assertEqual(re.findall(r'<a class="([^"]*)" id="panel-', page), ["tab active", "tab", "tab", "tab"])
+        self.assertEqual(re.findall(r'<a class="([^"]*)" id="panel-', page), ["tab active", "tab", "tab", "tab", "tab"])
 
     def test_nothing_from_other_sites(self):
         page = home.render(load("pt"), TEMPLATE, "pt")
