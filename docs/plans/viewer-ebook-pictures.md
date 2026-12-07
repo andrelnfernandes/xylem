@@ -14,7 +14,7 @@ Este plano é o tamanho 1. Os outros dois ficam em "Fora deste plano", com o que
 pede.
 
 **Estado: aprovado pelo autor em 2026-12-07 ("Sim, aprovo"), com as cinco recomendações
-de "Decisões". Etapa 1 (EPUB) implementada em 2026-12-07; ver "Implementação".** As marcas **(?)** ficam como registro de onde havia
+de "Decisões". Etapas 1 (EPUB) e 2 (FB2) implementadas em 2026-12-07; ver "Implementação".** As marcas **(?)** ficam como registro de onde havia
 alternativa; vale a recomendação de cada uma.
 
 ## O que muda para quem usa
@@ -228,3 +228,27 @@ O que ficou diferente do desenho:
 
 Testes: nove novos (três no leitor, cinco no visualizador, um na tela). Manual em inglês
 atualizado ("The images of a book"); as traduções ficam para a etapa 3.
+
+### Etapa 2: FB2 (2026-12-07)
+
+- **`PictureAt::Binary(id)`**: a imagem de um FictionBook é o `<binary>` com esse `id`.
+  O tradutor do FB2 (`Translator::image`) diz ao `Writer` onde a imagem está
+  (`next_picture`), em vez de o `Writer` ler o endereço: `#id` conhecido é `Binary`,
+  `#id` que não está no arquivo é `Nowhere`, endereço da internet é `Outside`.
+- **`fb2::picture_bytes`**: lê o livro de novo (o arquivo, ou o único `.fb2` de um ZIP,
+  por `raw_book`, que a leitura do livro também usa), acha o primeiro `<binary>` com o
+  `id` e decodifica o base64, com ou sem o `=` do fim. Só entrega o arquivo embutido
+  inteiro: um `<binary>` que o limite de uma parte cortou no meio não é mostrado
+  (`This picture is past the part of the book that is read`).
+- **Visualizador**: `read_book_picture` escolhe a leitura pelo tipo; `]` e `[` andam
+  também pelos `Binary`. O cabeçalho mostra o `id` (`book.fb2: cover.jpg`).
+- **Relatório**: `Images: N` também no FB2, e `Embedded files` deixou de dizer
+  `(not decoded)`.
+
+O limite próprio do base64 (`limits.part / 3 * 4` caracteres) fica como defesa: o arquivo
+já é cortado no limite de uma parte antes, então na prática quem age é o corte.
+
+A capa do FB2 (`coverpage`, na descrição) não é uma imagem do texto: só aparece se o
+corpo a usar. Fica com a capa, em "Fora deste plano".
+
+Testes: três novos (dois no leitor de FB2, um no visualizador, por arquivo e por bytes).

@@ -1981,8 +1981,10 @@ impl Viewer {
             .reader
             .as_ref()
             .and_then(|r| r.pictures.get(index).cloned());
-        let part = match at {
-            Some(epub::PictureAt::Part(part)) => part,
+        // The part of an EPUB, or the file embedded in a FictionBook.
+        let (part, embedded) = match at {
+            Some(epub::PictureAt::Part(part)) => (part, false),
+            Some(epub::PictureAt::Binary(id)) => (id, true),
             Some(epub::PictureAt::Outside) => {
                 let why = "This picture is on the internet: not fetched".into();
                 return self.book_picture_refused(index, walk, why);
@@ -2024,6 +2026,10 @@ impl Viewer {
         let name = part.clone();
         std::thread::spawn(move || {
             let bytes = crate::panic_guard::catch(|| match book {
+                // A FictionBook is one XML, read again whole.
+                Ok(path) if embedded => read_bounded(&path, limits.total)
+                    .and_then(|data| epub::fb2::picture_bytes(&data, limits, &part)),
+                Err(data) if embedded => epub::fb2::picture_bytes(&data, limits, &part),
                 Ok(path) => open_regular(&path)
                     .map_err(|e| format!("Cannot read the book: {e}"))
                     .and_then(|file| {
@@ -2106,7 +2112,12 @@ impl Viewer {
     /// last one.
     fn walk_book_pictures(&mut self, index: usize, forward: bool, why: Option<String>) {
         let pictures = self.reader.as_ref().map_or(&[][..], |r| &r.pictures);
-        let is_part = |i: &usize| matches!(pictures.get(*i), Some(epub::PictureAt::Part(_)));
+        let is_part = |i: &usize| {
+            matches!(
+                pictures.get(*i),
+                Some(epub::PictureAt::Part(_) | epub::PictureAt::Binary(_))
+            )
+        };
         let next = if forward {
             (index + 1..pictures.len()).find(is_part)
         } else {
@@ -10535,6 +10546,48 @@ new mode 100755
             } else {
                 assert_eq!(note, *why, "{img}");
             }
+        }
+    }
+
+    #[test]
+    fn a_opens_the_image_embedded_in_a_fictionbook() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let png = image::tests::encoded(Format::Png, 8, 6, two_colors);
+        let body = r##"<section><title><p>One</p></title>
+<p>Text.</p><image l:href="#pic.png"/><image l:href="#cover.jpg"/>
+</section>"##;
+        let binary = format!(
+            r#"<binary id="pic.png" content-type="image/png">{}</binary></FictionBook>"#,
+            data_encoding::BASE64.encode(&png)
+        );
+        let book = epub::fb2::test_books::fb2(epub::fb2::test_books::DESCRIPTION, body, "")
+            .replace("</FictionBook>", &binary);
+        let path = tmp.path().join("book.fb2");
+        std::fs::write(&path, &book).unwrap();
+        for from_file in [true, false] {
+            let mut v = if from_file {
+                Viewer::open(path.clone(), LOAD).unwrap()
+            } else {
+                let data = book.clone().into_bytes();
+                Viewer::from_file("in.zip/book.fb2".into(), data.len() as u64, data, LOAD)
+            };
+            v.page = 12;
+            v.width = 100;
+            assert!(v.reading());
+            press(&mut v, KeyCode::Char(']'));
+            press(&mut v, KeyCode::Char('a'));
+            wait_image(&mut v);
+            assert_eq!(v.mode, ViewMode::Image, "{:?}", v.note);
+            assert_eq!(v.book_picture(), Some((1, 2, "pic.png")));
+            assert_eq!(v.image_info().unwrap().format, Format::Png);
+            // The cover of the fixture is the start of a JPEG and no more.
+            press(&mut v, KeyCode::Char(']'));
+            wait_image(&mut v);
+            assert_eq!(v.book_picture().map(|b| b.0), Some(1), "it stays");
+            assert!(v.note.is_some());
+            press(&mut v, KeyCode::Esc);
+            assert!(v.reading());
         }
     }
 

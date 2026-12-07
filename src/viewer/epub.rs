@@ -54,6 +54,8 @@ pub enum PictureAt {
     /// A part of the package, by its name: it may not be there, or not be an
     /// image, which only reading it tells.
     Part(String),
+    /// A file embedded in a FictionBook (`binary`), by its id.
+    Binary(String),
     /// An address on the internet.
     Outside,
     /// The image itself in the address (`data:`).
@@ -850,7 +852,7 @@ struct Findings {
     fonts: usize,
     /// The DRM system when chapters are encrypted.
     drm: Option<String>,
-    /// Files embedded in a FictionBook (`binary`), never decoded: how many,
+    /// Files embedded in a FictionBook (`binary`), only measured: how many,
     /// their bytes, and their types.
     binaries: usize,
     binary_bytes: u64,
@@ -1366,7 +1368,7 @@ fn panel(d: &mut DocEvents, opf: &Opf, found: &Findings, encrypted: usize) {
         d.field(
             "Embedded files",
             &format!(
-                "{} ({}), {} (not decoded)",
+                "{} ({}), {}",
                 found.binaries,
                 found.binary_types.join(", "),
                 crate::info::human(found.binary_bytes)
@@ -1490,9 +1492,11 @@ struct Writer {
     /// after: its title when the contents do not give one.
     in_title: bool,
     title: String,
-    /// The images are parts of a package, which can be opened; and where
-    /// each one met so far is.
+    /// The address of an image is that of a part of a package (an EPUB);
+    /// where the next image is, when what reads the book knows it (a
+    /// FictionBook); and where each one met so far is.
     pictures_open: bool,
+    next_picture: Option<PictureAt>,
     pictures: Vec<PictureAt>,
 }
 
@@ -1534,6 +1538,7 @@ impl Writer {
             in_title: false,
             title: String::new(),
             pictures_open: false,
+            next_picture: None,
             pictures: Vec::new(),
         }
     }
@@ -1972,7 +1977,14 @@ impl Writer {
                 self.found.images += 1;
                 let address = attr(a, "src").or_else(|| attr(a, "href")).unwrap_or("");
                 let src = address.chars().take(200).collect::<String>();
-                let place = self.picture(address);
+                let place = match self.next_picture.take() {
+                    Some(at) => self.keep_picture(at),
+                    None if self.pictures_open => {
+                        let at = self.picture_at(address);
+                        self.keep_picture(at)
+                    }
+                    None => None,
+                };
                 self.inline(&format!("[image: {src}]"), place.as_deref());
             }
             "p" | "div" => self.close_block(),
@@ -2112,21 +2124,28 @@ impl Writer {
         }
     }
 
-    /// Keeps where the image at `address` is, and gives the place its line
-    /// leads to. `None` where a line is only text (a table, code, what is
-    /// skipped), in a book whose images are not parts, and past the most
-    /// images kept.
-    fn picture(&mut self, address: &str) -> Option<String> {
-        if !self.pictures_open || self.skip > 0 || self.in_table() || self.code.is_some() {
+    /// Keeps where an image is, and gives the place its line leads to.
+    /// `None` where a line is only text (a table, code, what is skipped), and
+    /// past the most images kept.
+    fn keep_picture(&mut self, at: PictureAt) -> Option<String> {
+        if self.skip > 0 || self.in_table() || self.code.is_some() {
             return None;
         }
         if self.pictures.len() >= MAX_PICTURES {
             self.found.images_cut = true;
             return None;
         }
-        let address = address.trim();
-        let at = if external(address) {
+        if at == PictureAt::Outside {
             self.found.images_outside += 1;
+        }
+        self.pictures.push(at);
+        Some(picture_place(self.pictures.len() - 1))
+    }
+
+    /// Where the image at `address` of a chapter of an EPUB is.
+    fn picture_at(&self, address: &str) -> PictureAt {
+        let address = address.trim();
+        if external(address) {
             PictureAt::Outside
         } else if address
             .get(..5)
@@ -2140,9 +2159,7 @@ impl Writer {
                 Some((part, _)) if !part.is_empty() => PictureAt::Part(part),
                 _ => PictureAt::Nowhere,
             }
-        };
-        self.pictures.push(at);
-        Some(picture_place(self.pictures.len() - 1))
+        }
     }
 
     /// Text that is not from the book (`[image: ...]`), where the text is.
