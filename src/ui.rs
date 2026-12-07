@@ -6256,6 +6256,7 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     // of it to draw. One not decoded yet leaves its cells empty, and is
     // asked for.
     let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+    v.set_picture_ink(ink_color(theme().text));
     for p in v.pictures_on_screen() {
         let x = usize::from(inner.x) + usize::from(gutter) + p.col;
         let y = usize::from(inner.y) + p.row;
@@ -6286,6 +6287,63 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
             }
         }
     }
+}
+
+/// The color a formula of a book is drawn in, for the color of the text: the
+/// color itself when the theme gives it in RGB; for one of the terminal's
+/// own colors, the tone most terminals show for it, since Xylem cannot know
+/// the one this terminal has. It need not be exact: it is the text's color
+/// more or less, on the same background the text is read on. `None` for the
+/// terminal's default color, which may be anything.
+fn ink_color(text: Color) -> Option<[u8; 3]> {
+    const ANSI: [[u8; 3]; 16] = [
+        [0, 0, 0],
+        [205, 49, 49],
+        [13, 188, 121],
+        [229, 229, 16],
+        [36, 114, 200],
+        [188, 63, 188],
+        [17, 168, 205],
+        [204, 204, 204],
+        [118, 118, 118],
+        [241, 76, 76],
+        [35, 209, 139],
+        [245, 245, 67],
+        [59, 142, 234],
+        [214, 112, 214],
+        [41, 184, 219],
+        [242, 242, 242],
+    ];
+    let indexed = |n: u8| match n {
+        0..=15 => ANSI[usize::from(n)],
+        16..=231 => {
+            let n = n - 16;
+            let level = |v: u8| if v == 0 { 0 } else { 55 + 40 * v };
+            [level(n / 36), level(n / 6 % 6), level(n % 6)]
+        }
+        _ => [8 + 10 * (n - 232); 3],
+    };
+    Some(match text {
+        Color::Rgb(r, g, b) => [r, g, b],
+        Color::Indexed(n) => indexed(n),
+        Color::Black => ANSI[0],
+        Color::Red => ANSI[1],
+        Color::Green => ANSI[2],
+        Color::Yellow => ANSI[3],
+        Color::Blue => ANSI[4],
+        Color::Magenta => ANSI[5],
+        Color::Cyan => ANSI[6],
+        Color::Gray => ANSI[7],
+        Color::DarkGray => ANSI[8],
+        Color::LightRed => ANSI[9],
+        Color::LightGreen => ANSI[10],
+        Color::LightYellow => ANSI[11],
+        Color::LightBlue => ANSI[12],
+        Color::LightMagenta => ANSI[13],
+        Color::LightCyan => ANSI[14],
+        Color::White => ANSI[15],
+        Color::Reset => return None,
+    })
 }
 
 /// A picture, with the terminal's graphics where it has them (see
@@ -9112,6 +9170,27 @@ mod tests {
         let cells = row.matches('\u{10EEEE}').count();
         assert_eq!(cells, 2, "{row:?}");
         assert!(row.contains("of a number."), "{row:?}");
+    }
+
+    #[test]
+    fn the_ink_of_a_formula_is_the_color_of_the_text_when_it_can_be_told() {
+        assert_eq!(ink_color(Color::Rgb(1, 2, 3)), Some([1, 2, 3]));
+        // The colors of the terminal: the tone most terminals show.
+        assert_eq!(ink_color(Color::White), Some([242, 242, 242]));
+        assert_eq!(ink_color(Color::Gray), Some([204, 204, 204]));
+        assert_eq!(ink_color(Color::Black), Some([0, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(15)), ink_color(Color::White));
+        assert_eq!(ink_color(Color::Indexed(16)), Some([0, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(231)), Some([255, 255, 255]));
+        assert_eq!(ink_color(Color::Indexed(196)), Some([255, 0, 0]));
+        assert_eq!(ink_color(Color::Indexed(232)), Some([8, 8, 8]));
+        assert_eq!(ink_color(Color::Indexed(255)), Some([238, 238, 238]));
+        // The default color of the terminal may be anything.
+        assert_eq!(ink_color(Color::Reset), None);
+        // Every built-in theme but the one of the terminal's own colors
+        // gives a color to draw with.
+        assert!(ink_color(crate::config::Theme::classic().text).is_some());
+        assert!(ink_color(crate::config::Theme::dark().text).is_some());
     }
 
     #[test]

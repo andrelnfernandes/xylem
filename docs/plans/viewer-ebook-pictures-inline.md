@@ -7,7 +7,7 @@ imagens são pequenas e estão no meio das frases, e uma imagem sozinha na tela,
 em volta, não diz nada.
 
 **Estado: aprovado pelo autor em 2026-12-07 ("Sim, aprovo"), com as oito recomendações de
-"Decisões". Etapas 1 e 2 implementadas em 2026-12-07; ver "Implementação". A ordem das
+"Decisões". Etapas 1 a 3 implementadas em 2026-12-07; ver "Implementação". A ordem das
 etapas mudou depois de medir mais dez livros; ver "O que os outros livros mostraram".** As marcas **(?)** ficam como registro de onde havia
 alternativa; vale a recomendação de cada uma.
 
@@ -208,7 +208,7 @@ O que se tira disso:
 2. **As figuras em bloco:** a figura na disposição, cortada ao rolar, os tetos de
    tamanho; o `<svg>` que embrulha uma imagem. **Feita.** As tabelas de disposição
    ficaram de fora: ver "Implementação".
-3. **A tinta** das fórmulas, e `A` ampliando a imagem pequena.
+3. **A tinta** das fórmulas, e `A` ampliando a imagem pequena. **Feita.**
 4. **FB2:** o tamanho pelo começo do base64 de cada `<binary>`; o resto é igual.
 5. **A opção, o manual em inglês e as traduções** (junto com a etapa 3 de
    [viewer-ebook-pictures.md](viewer-ebook-pictures.md), que ficou esperando esta).
@@ -326,3 +326,104 @@ Office grandes devem ter o mesmo problema; não foi conferido.
 Conferido no terminal das capturas, com célula de 9 × 22: a capa de um romance (num
 `<svg>`), as páginas escaneadas do ensaio de economia (39 MB) rolando com a figura
 cortada no alto, e o livro de programação. Testes: seis novos.
+
+### Etapa 3: a tinta das fórmulas e `A` ampliando (2026-12-07)
+
+- **`src/viewer/image.rs`**: `Picture::is_ink` diz se a imagem é tinta sobre papel (os
+  quatro cantos claros ou transparentes, nenhum pixel com cor, algum pixel escuro), e
+  `Picture::boxed_ink` a desenha na cor dada, cada pixel tão opaco quanto é escuro: o
+  fundo claro deixa a tela aparecer.
+- **`src/viewer.rs`**: a imagem **dentro da linha** que é tinta vai na cor do texto
+  (`set_picture_ink`, que a tela chama a cada quadro). Mudando a cor (outro tema), as das
+  linhas são lidas de novo. As figuras vão sempre como são.
+- **`src/ui.rs`**: `ink_color` dá a cor do texto do tema.
+- **`A` numa imagem pequena de um livro** (`small_picture_times`): se ela cabe pelo menos
+  quatro vezes na tela em cada direção, abre no maior múltiplo inteiro que couber, até
+  8×. O rodapé mostra `800%`, e `0` volta ao tamanho dela.
+
+O que ficou diferente do desenho:
+
+- **A cor do texto quase nunca é RGB.** Os temas do Xylem usam as cores do terminal
+  (branco sobre azul, cinza sobre preto), e com a regra do plano a tinta não valeria para
+  quase ninguém. Para uma das cores do terminal, a tinta usa o tom que a maioria dos
+  terminais mostra para ela (a tabela em `ink_color`). Não precisa ser exato: é a cor do
+  texto, mais ou menos, sobre o mesmo fundo em que o texto se lê. Só com a cor padrão do
+  terminal (`Reset`), que pode ser qualquer uma, a imagem vai como está.
+- **A ampliação com `A` vale só para as imagens de um livro**, não para qualquer imagem
+  aberta com `V`: uma imagem solta continua abrindo no tamanho dela, como o manual diz.
+  Em meios blocos nada mudou: lá a imagem pequena já cresce sozinha.
+
+Conferido no livro de programação, no terminal das capturas: as fórmulas saem na cor do
+texto, sem a caixa branca, e `A` abre o `1/x` de 13 × 30 a 800%. Testes: cinco novos.
+
+### Figuras em títulos e dentro de links (2026-12-07)
+
+O autor abriu o livro de divulgação de matemática no Ghostty e comparou com outro leitor:
+o título de cada capítulo é uma imagem (`<h1><img/></h1>`), e no Xylem saía como
+`[image: ...]`. A etapa 2 deixava como texto toda figura que não estivesse direto num
+parágrafo. Nos onze livros, as figuras estão em `p`, em `h1` (22 delas, em dois livros),
+e dentro de `a`, `span` ou `strong` num parágrafo.
+
+Agora (`reserve_pictures`):
+
+- a figura **direto num parágrafo** continua partindo o parágrafo onde está;
+- a figura **num título**, ou **dentro de um link, de negrito ou de itálico** num
+  parágrafo, sai de onde está e vira um parágrafo próprio logo depois do bloco;
+- só fica como texto a figura no texto de um item de lista ou numa célula de tabela.
+
+Conferido no livro, no terminal das capturas: o título em imagem do primeiro capítulo
+aparece sob o ornamento do capítulo, como no outro leitor.
+
+### A fórmula de traço fino que saía com caixa branca (2026-12-07)
+
+No Ghostty do autor (célula de 21 px de altura), duas fórmulas de uma página saíam na
+cor do texto e a terceira, um épsilon de 8 × 30, com a caixa branca. A imagem era
+reduzida à altura da célula antes de se decidir se era tinta sobre papel, e na redução o
+traço fino ficava cinza: o pixel mais escuro passava de 63 para 126, no limite. No
+terminal das capturas, com célula de 22 px, o mesmo épsilon ficava do lado certo do
+limite, e por isso não apareceu lá.
+
+Agora a imagem de dentro da linha é guardada como está no livro (até 2048 de lado), a
+decisão é tomada sobre os pixels dela, e só então ela é reduzida para as células. O teste
+novo usa um traço de um pixel, cinza, e quatro tamanhos de célula.
+
+### Figuras em células de tabela (2026-12-07)
+
+No livro de programação, a abertura de cada parte é uma tabela de duas células: um
+desenho e, ao lado, a legenda. O outro leitor desenha a tabela com a imagem dentro; o
+Xylem escrevia `[image: ...]` na célula. As tabelas do Xylem são de texto, e uma figura
+não cabe numa célula.
+
+Agora, com os gráficos do terminal:
+
+- **uma figura numa célula sai da tabela** e fica antes dela, como um bloco próprio; a
+  coluna que ela deixou vazia some, e uma tabela que só tinha a figura deixa de existir;
+- **uma imagem pequena numa célula** (uma fórmula) continua como texto, onde está.
+
+Para decidir isso ao ler os capítulos, o tamanho de cada imagem que o livro lista passou
+a ser lido **antes** deles (`Writer.sizes`), e não depois.
+
+O livro de estatística, que tem o texto todo em tabelas, é o caso seguinte.
+
+### A tabela que só dispõe a página (2026-12-07)
+
+No livro de estatística cada página é uma tabela: uma fileira com três células para ir às
+outras páginas, depois **uma célula só, com `colspan="3"`, que contém a página inteira**
+(parágrafos, títulos, imagens e outras tabelas), e a fileira de navegação outra vez. O
+Xylem lia isso como tabela de dados: a página virava o texto de uma célula, tudo junto,
+numa coluna estreita ao lado de duas colunas vazias. O autor comparou com outro leitor,
+que mostra a página como texto.
+
+Agora (`Frame::FlowCell`, em `src/viewer/epub.rs`): uma célula sozinha na sua fileira e
+tão larga quanto a tabela inteira (`colspan` de 2 ou mais, e não menor que a fileira mais
+larga até ali) não é um dado. As fileiras antes dela viram uma tabela, o que está nela é
+lido como se não houvesse tabela, e as fileiras depois dela viram outra tabela. Vale com
+ou sem os gráficos do terminal: é a leitura do texto que muda.
+
+Numa tabela de dados, uma célula que atravessa todas as colunas (um título sobre a
+tabela) passa a partir a tabela em duas, com o texto dela entre as partes. Nada se perde.
+
+Conferido no livro, no terminal das capturas: a página é texto corrido, a figura fica
+entre "Page 2" e a legenda dela, a equação numerada aparece como figura com o número
+abaixo, e as fórmulas pequenas ficam dentro das frases. As duas fileiras de navegação de
+cada página continuam aparecendo, como tabelas pequenas.

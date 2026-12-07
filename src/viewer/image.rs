@@ -513,6 +513,55 @@ impl Picture {
         canvas
     }
 
+    /// Whether the picture is ink on paper: dark marks, with no color, on a
+    /// ground that is light or lets the screen through (a formula, a glyph).
+    /// Such a picture can be drawn in the color of the text around it.
+    pub fn is_ink(&self) -> bool {
+        const LIGHT: u32 = 200;
+        const DARK: u32 = 128;
+        const GRAY: u8 = 24;
+        const SEEN: u8 = 16;
+        let (pixels, _) = self.rgba.as_chunks::<4>();
+        if pixels.is_empty() || self.width == 0 || self.height == 0 {
+            return false;
+        }
+        let luma = |p: &[u8; 4]| {
+            (u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000
+        };
+        // The ground, by the corners.
+        let (w, h) = (self.width as usize, self.height as usize);
+        let corners = [0, w - 1, (h - 1) * w, h * w - 1];
+        let ground = corners.iter().all(|&i| {
+            pixels
+                .get(i)
+                .is_some_and(|p| p[3] < SEEN || luma(p) >= LIGHT)
+        });
+        let mut dark = false;
+        let gray = pixels.iter().filter(|p| p[3] >= SEEN).all(|p| {
+            dark |= luma(p) < DARK;
+            p[0].abs_diff(p[1])
+                .max(p[1].abs_diff(p[2]))
+                .max(p[0].abs_diff(p[2]))
+                <= GRAY
+        });
+        ground && gray && dark
+    }
+
+    /// As [`boxed`](Self::boxed), with the picture as ink of the color `ink`:
+    /// each pixel as opaque as it is dark, so the light ground lets the
+    /// screen through. For a picture that [`is_ink`](Self::is_ink).
+    pub fn boxed_ink(&self, frame: (u32, u32), grow: f64, ink: [u8; 3]) -> Vec<u8> {
+        let mut canvas = self.boxed(frame, grow);
+        let (pixels, _) = canvas.as_chunks_mut::<4>();
+        for p in pixels {
+            let luma =
+                (u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000;
+            let alpha = (255 - luma.min(255)) * u32::from(p[3]) / 255;
+            *p = [ink[0], ink[1], ink[2], alpha as u8];
+        }
+        canvas
+    }
+
     /// A number no other picture has.
     pub fn serial(&self) -> u64 {
         self.serial
@@ -824,6 +873,78 @@ pub(crate) mod tests {
         assert_eq!(size_of(&png), None);
         png[16..20].copy_from_slice(&0u32.to_be_bytes());
         assert_eq!(size_of(&png), None);
+    }
+
+    #[test]
+    fn ink_on_paper_is_told_from_a_picture_with_color_or_a_dark_ground() {
+        let picture = |pixel: fn(u32, u32) -> [u8; 4]| {
+            decode(&encoded(Format::Png, 6, 6, pixel), VIEW).unwrap().1
+        };
+        // Black marks on white, and on nothing; gray ones too.
+        assert!(
+            picture(|x, y| if (2..4).contains(&x) && (2..4).contains(&y) {
+                [0, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            })
+            .is_ink()
+        );
+        assert!(
+            picture(|x, y| if (2..4).contains(&x) && (2..4).contains(&y) {
+                [0, 0, 0, 255]
+            } else {
+                [0, 0, 0, 0]
+            })
+            .is_ink()
+        );
+        assert!(
+            picture(|x, y| if (2..4).contains(&x) && (2..4).contains(&y) {
+                [40, 44, 48, 255]
+            } else {
+                [250, 250, 245, 255]
+            })
+            .is_ink()
+        );
+        // A mark with color; a dark ground; nothing dark at all.
+        assert!(
+            !picture(|x, y| if (2..4).contains(&x) && (2..4).contains(&y) {
+                [200, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            })
+            .is_ink()
+        );
+        assert!(
+            !picture(|x, y| if (2..4).contains(&x) && (2..4).contains(&y) {
+                [255, 255, 255, 255]
+            } else {
+                [0, 0, 0, 255]
+            })
+            .is_ink()
+        );
+        assert!(!picture(|_, _| [255, 255, 255, 255]).is_ink());
+        assert!(!picture(|_, _| [0, 0, 0, 0]).is_ink());
+        // A photograph: color everywhere.
+        assert!(!picture(|x, y| [(x * 40) as u8, (y * 40) as u8, 90, 255]).is_ink());
+    }
+
+    #[test]
+    fn ink_takes_the_color_given_and_is_as_opaque_as_the_picture_is_dark() {
+        let data = encoded(Format::Png, 4, 2, |x, _| match x {
+            0 => [0, 0, 0, 255],
+            1 => [128, 128, 128, 255],
+            2 => [255, 255, 255, 255],
+            _ => [0, 0, 0, 0],
+        });
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        // At its own size, with a row of nothing above and below.
+        let canvas = picture.boxed_ink((4, 4), 1.0, [10, 20, 30]);
+        let pixel = |x: usize, y: usize| &canvas[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4];
+        assert_eq!(pixel(0, 1), [10, 20, 30, 255], "black: all ink");
+        assert_eq!(pixel(1, 1), [10, 20, 30, 127], "gray: half");
+        assert_eq!(pixel(2, 1), [10, 20, 30, 0], "white: none");
+        assert_eq!(pixel(3, 1)[3], 0, "what was nothing stays nothing");
+        assert_eq!((pixel(0, 0)[3], pixel(0, 3)[3]), (0, 0));
     }
 
     #[test]

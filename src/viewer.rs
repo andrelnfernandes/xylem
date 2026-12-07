@@ -299,6 +299,8 @@ const INLINE_WANTED: usize = 256;
 /// The most pixels of an image shown inside a line: its header said it was
 /// small, and one that is not is not shown.
 const INLINE_PIXELS: u64 = 1_000_000;
+/// The longest side kept of an image shown inside a line.
+const INLINE_KEEP: u32 = 2048;
 
 /// An image of a book where it is on the screen, inside a line or as a
 /// figure: its number among the images of the book, the row of the screen
@@ -324,6 +326,8 @@ pub struct InlinePicture {
     pub size: (u32, u32),
     /// When it was last drawn, by the count of the frames.
     used: u64,
+    /// It is inside a line, not a figure.
+    line: bool,
 }
 
 /// The images that show inside the lines of a book (see
@@ -342,6 +346,9 @@ struct InlinePictures {
     task: Option<(usize, Receiver<Option<InlinePicture>>, StopOnDrop)>,
     /// The bytes of a book that is not a file on disk.
     book: Option<Arc<Vec<u8>>>,
+    /// The color of the text, for the images inside the lines that are ink
+    /// on paper (a formula): they are drawn in it. `None`: as they are.
+    ink: Option<[u8; 3]>,
 }
 
 /// The second phase of a Linux package (its data tar) being read in another
@@ -2205,6 +2212,21 @@ impl Viewer {
         out
     }
 
+    /// The color of the text of the book on the screen, when it is known:
+    /// the images inside the lines that are ink on paper are drawn in it.
+    /// Another color (another theme) has them read again.
+    pub fn set_picture_ink(&mut self, ink: Option<[u8; 3]>) {
+        if self.inline.ink != ink {
+            self.inline.ink = ink;
+            // Only those inside a line are ever inked.
+            let before = self.inline.ready.len();
+            self.inline.ready.retain(|_, p| !p.line);
+            if self.inline.ready.len() != before {
+                self.inline.bytes = self.inline.ready.values().map(|p| p.rgba.len()).sum();
+            }
+        }
+    }
+
     /// Image `index` of the book as it shows in the page, in `cells`
     /// columns and rows, if it is decoded. One that is not, or is decoded
     /// for other cells (the page was laid out again), is asked for, and
@@ -2327,10 +2349,17 @@ impl Viewer {
         } else {
             (image::AUTOVIEW, markdown::FIGURE_GROW)
         };
-        let image_limits = image::Limits {
-            keep: frame.0.max(frame.1).max(1),
-            ..within
+        // An image inside a line is kept as it is in the book, small as it
+        // is: what it is (ink on paper or not) is told from its own pixels,
+        // not from those of a smaller copy, where thin strokes fade to gray.
+        let keep = if cells.1 == 1 {
+            INLINE_KEEP
+        } else {
+            frame.0.max(frame.1).max(1)
         };
+        let image_limits = image::Limits { keep, ..within };
+        let line = cells.1 == 1;
+        let ink = self.inline.ink.filter(|_| line);
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
@@ -2341,9 +2370,14 @@ impl Viewer {
                 .and_then(Result::ok)
                 .map(|(_, picture)| InlinePicture {
                     key: picture.serial().max(1),
-                    rgba: picture.boxed(frame, grow),
+                    // Ink on paper, inside a line: in the color of the text.
+                    rgba: match ink.filter(|_| picture.is_ink()) {
+                        Some(ink) => picture.boxed_ink(frame, grow, ink),
+                        None => picture.boxed(frame, grow),
+                    },
                     size: frame,
                     used: 0,
+                    line,
                 });
             let _ = tx.send(picture);
         });
@@ -2364,6 +2398,12 @@ impl Viewer {
                     self.picture_view = image::View::default();
                     self.picture_shown = None;
                     self.whole_image_asked = false;
+                    // A small one, with the terminal's graphics, which never
+                    // enlarge a picture by themselves: as many whole times
+                    // larger as fits, so it is not a speck on the screen.
+                    if let Some(times) = self.small_picture_times(picture.original()) {
+                        self.picture_view.scale = Some(times);
+                    }
                 }
                 let back = match self.book_picture.take() {
                     Some(b) => b.back,
@@ -2385,6 +2425,24 @@ impl Viewer {
                 self.book_picture_refused(read.index, read.walk, why);
             }
         }
+    }
+
+    /// How many times larger an image of a book of `size` pixels opens: for
+    /// one that fits at least four times in the screen each way, the most
+    /// whole times that fit, up to eight. `None` for any other, and where the
+    /// size of the screen in pixels is not known (in half blocks a small
+    /// picture grows by itself).
+    fn small_picture_times(&self, size: (u32, u32)) -> Option<f64> {
+        let cell = crate::graphics::cell()?;
+        let frame = (
+            self.width as u32 * u32::from(cell.0),
+            self.page as u32 * u32::from(cell.1),
+        );
+        if size.0 == 0 || size.1 == 0 {
+            return None;
+        }
+        let times = (frame.0 / size.0).min(frame.1 / size.1);
+        (times >= 4).then(|| f64::from(times.min(8)))
     }
 
     /// Image `index` of the book cannot be shown: `]` and `[` go on to the
@@ -11083,6 +11141,162 @@ new mode 100755
         assert!(!v.windowed());
         assert_eq!(v.mode, ViewMode::Rendered, "{:?}", v.note);
         assert!(v.reading());
+    }
+
+    #[test]
+    fn a_formula_inside_a_line_is_drawn_in_the_color_of_the_text() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        // Black on white, as the formulas of a book are; a photo; and a
+        // formula too tall for a line, which is a figure.
+        let ink = |x: u32, y: u32| {
+            if (4..9).contains(&x) && (8..22).contains(&y) {
+                [0, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        };
+        let eq = image::tests::encoded(Format::Png, 13, 30, ink);
+        let photo = image::tests::encoded(Format::Png, 13, 30, |x, y| {
+            [200, (x * 9) as u8, (y * 5) as u8, 255]
+        });
+        let tall = image::tests::encoded(Format::Png, 60, 90, ink);
+        let book = epub::test_books::picture_book(
+            r#"<p>The inverse <img src="../Images/eq.png"/> and <img src="../Images/photo.png"/>.</p>
+<p><img src="../Images/tall.png"/></p>"#,
+            &[
+                ("OEBPS/Images/eq.png", &eq),
+                ("OEBPS/Images/photo.png", &photo),
+                ("OEBPS/Images/tall.png", &tall),
+            ],
+        );
+        let path = tmp.path().join("ink.epub");
+        std::fs::write(&path, book).unwrap();
+        crate::graphics::on_for_test((9, 22));
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 30;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        v.styled(30);
+        let on = v.pictures_on_screen();
+        assert_eq!(on.len(), 3);
+        let figure = on.iter().find(|p| p.rows > 1).copied().unwrap();
+        let read = |v: &mut Viewer, index: usize, cells: (u16, u16)| -> Vec<u8> {
+            v.page_picture(index, cells);
+            wait_inline(v);
+            v.page_picture(index, cells).expect("decoded").rgba.clone()
+        };
+        let colors = |rgba: &[u8]| -> std::collections::BTreeSet<[u8; 3]> {
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p[3] > 0)
+                .map(|p| [p[0], p[1], p[2]])
+                .collect()
+        };
+        // With no color of the text known, the formula is as it is: its
+        // white ground and its black marks.
+        let plain = read(&mut v, 0, (2, 1));
+        assert!(colors(&plain).contains(&[255, 255, 255]));
+        // With one, every pixel that shows is of that color, and the ground
+        // shows none.
+        v.set_picture_ink(Some([10, 200, 30]));
+        let inked = read(&mut v, 0, (2, 1));
+        assert_eq!(
+            colors(&inked).into_iter().collect::<Vec<_>>(),
+            [[10, 200, 30]]
+        );
+        assert!(
+            inked.as_chunks::<4>().0.iter().any(|p| p[3] == 0)
+                && inked.as_chunks::<4>().0.iter().any(|p| p[3] > 200)
+        );
+        // A photo keeps its colors, and so does a figure, ink or not.
+        let photo = read(&mut v, 1, (2, 1));
+        assert!(colors(&photo).len() > 3);
+        let cells = (figure.cols, figure.rows);
+        let figure = read(&mut v, figure.index, cells);
+        assert!(colors(&figure).contains(&[255, 255, 255]));
+        // Another color of the text: the formula is read again for it, and
+        // the figure is kept.
+        v.set_picture_ink(Some([1, 2, 3]));
+        assert!(v.page_picture(0, (2, 1)).is_none());
+        assert!(v.page_picture(2, cells).is_some());
+        wait_inline(&mut v);
+        let again = v.page_picture(0, (2, 1)).unwrap().rgba.clone();
+        assert_eq!(colors(&again).into_iter().collect::<Vec<_>>(), [[1, 2, 3]]);
+    }
+
+    #[test]
+    fn a_formula_of_thin_strokes_is_ink_whatever_the_size_of_the_cells() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        // A stroke one pixel wide, gray on white: made as small as a cell,
+        // no pixel of it stays dark.
+        let thin = |x: u32, y: u32| {
+            if x == 4 || y == 15 {
+                [110, 110, 110, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        };
+        let eq = image::tests::encoded(Format::Png, 8, 30, thin);
+        let book = epub::test_books::picture_book(
+            r#"<p>A constant called <img src="../Images/eq.png"/>, which.</p>"#,
+            &[("OEBPS/Images/eq.png", &eq)],
+        );
+        let path = tmp.path().join("thin.epub");
+        std::fs::write(&path, book).unwrap();
+        for cell in [(10, 21), (9, 22), (7, 14), (20, 44)] {
+            crate::graphics::on_for_test(cell);
+            let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+            v.page = 30;
+            v.width = 100;
+            press(&mut v, KeyCode::Char(']'));
+            v.styled(30);
+            v.set_picture_ink(Some([10, 200, 30]));
+            let on = v.pictures_on_screen();
+            assert_eq!(on.len(), 1, "{cell:?}");
+            let cells = (on[0].cols, 1);
+            v.page_picture(0, cells);
+            wait_inline(&mut v);
+            let rgba = v.page_picture(0, cells).expect("decoded").rgba.clone();
+            let (pixels, _) = rgba.as_chunks::<4>();
+            let shown: Vec<&[u8; 4]> = pixels.iter().filter(|p| p[3] > 0).collect();
+            assert!(!shown.is_empty(), "{cell:?}");
+            assert!(
+                shown.iter().all(|p| p[..3] == [10, 200, 30]),
+                "{cell:?}: a white box"
+            );
+        }
+    }
+
+    #[test]
+    fn a_opens_a_small_image_of_a_book_enlarged_where_the_terminal_draws_it() {
+        let tmp = crate::testing::tempdir();
+        let path = book_with_small_pictures(tmp.path());
+        // In half blocks a small picture grows by itself: nothing is asked.
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert_eq!(v.picture_view().scale, None);
+        // With the graphics: 13 by 30 pixels in a screen of 900 by 264, eight
+        // times larger; the one of 60 by 90, which fits twice, as it is.
+        crate::graphics::on_for_test((9, 22));
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture().map(|b| b.0), Some(1));
+        assert_eq!(v.picture_view().scale, Some(8.0));
+        press(&mut v, KeyCode::Char(']'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture().map(|b| b.0), Some(3), "{:?}", v.note);
+        assert_eq!(v.picture_view().scale, None);
     }
 
     #[test]
