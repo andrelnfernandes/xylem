@@ -188,9 +188,12 @@ as a link is what `cp -a` and `rsync -l` do).
   inside the page
   ([docs/plans/viewer-ebook-pictures-inline.md](docs/plans/viewer-ebook-pictures-inline.md)):
   in Kitty and Ghostty the small images of an EPUB show inside their lines
-  (stage 1, done). Still to do there: figures as blocks between the
-  paragraphs, the formulas in the color of the text, FB2, an option to turn
-  it off, and the manual. Out of that plan, with no date: the cover on the title
+  and the others as figures between the paragraphs (stages 1 and 2, done).
+  Still to do there: the formulas in the color of the text, FB2, an option
+  to turn it off, and the manual; and a book whose text is all inside
+  layout tables shows as a table, with its images as text. To check: whether
+  an Office document over 16 MiB opens with V (an EPUB did not, and now
+  does). Out of that plan, with no date: the cover on the title
   page and in Autoview, images in the middle of the text, and the same key in
   Office documents.
 - **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,

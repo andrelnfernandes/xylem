@@ -6251,29 +6251,38 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     } else {
         frame.render_widget(Paragraph::new(lines).block(panel(title, true)), area);
     }
-    // The images inside the lines of a book: the terminal holds each one,
-    // and the cells its line reserved say which part of it to draw. One not
-    // decoded yet leaves its cells empty, and is asked for.
+    // The images of a book, inside its lines and as figures: the terminal
+    // holds each one, and the cells the page reserved for it say which part
+    // of it to draw. One not decoded yet leaves its cells empty, and is
+    // asked for.
     let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
-    for (row, col, cells, index) in v.inline_pictures_on_screen() {
-        let x = usize::from(inner.x) + usize::from(gutter) + col;
-        let y = inner.y + row as u16;
-        if x + usize::from(cells) > usize::from(inner.right()) || y >= inner.bottom() {
+    for p in v.pictures_on_screen() {
+        let x = usize::from(inner.x) + usize::from(gutter) + p.col;
+        let y = usize::from(inner.y) + p.row;
+        if x + usize::from(p.cols) > usize::from(inner.right()) || y >= usize::from(inner.bottom())
+        {
             continue;
         }
-        let Some(picture) = v.inline_picture(index) else {
+        let Some(picture) = v.page_picture(p.index, (p.cols, p.rows)) else {
             continue;
         };
+        let cells = (p.cols, p.rows);
         let Some([r, g, b]) =
-            crate::graphics::show_small(picture.key, &picture.rgba, picture.size, (cells, 1))
+            crate::graphics::show_small(picture.key, &picture.rgba, picture.size, cells)
         else {
             continue;
         };
-        for k in 0..cells {
-            if let Some(cell) = frame.buffer_mut().cell_mut((x as u16 + k, y)) {
-                cell.set_symbol(&crate::graphics::placeholder(k, 0))
-                    .set_fg(Color::Rgb(r, g, b))
-                    .set_diff_option(one);
+        for row in 0..p.shown {
+            let at_y = y as u16 + row;
+            if at_y >= inner.bottom() {
+                break;
+            }
+            for col in 0..p.cols {
+                if let Some(cell) = frame.buffer_mut().cell_mut((x as u16 + col, at_y)) {
+                    cell.set_symbol(&crate::graphics::placeholder(col, p.first + row))
+                        .set_fg(Color::Rgb(r, g, b))
+                        .set_diff_option(one);
+                }
             }
         }
     }
@@ -9103,6 +9112,42 @@ mod tests {
         let cells = row.matches('\u{10EEEE}').count();
         assert_eq!(cells, 2, "{row:?}");
         assert!(row.contains("of a number."), "{row:?}");
+    }
+
+    #[test]
+    fn a_figure_of_a_book_is_drawn_between_its_paragraphs() {
+        use crate::viewer::image::{self as pictures, Format};
+        use crate::viewer::{LoadOptions, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let figure = pictures::tests::encoded(Format::Png, 90, 66, |_, _| [0, 0, 0, 255]);
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p>Before it.</p><p><img src=\"../Images/f.png\"/></p><p>After it.</p>",
+            &[("OEBPS/Images/f.png", &figure)],
+        );
+        let n = book.len() as u64;
+        crate::graphics::on_for_test((9, 22));
+        let v = Viewer::from_file("book.epub".into(), n, book, LoadOptions::view(1 << 20));
+        app.viewer = Some(v);
+        let key = KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE);
+        app.viewer.as_mut().unwrap().handle_key(key);
+        crate::graphics::begin_frame();
+        draw_text(&mut app);
+        let started = std::time::Instant::now();
+        while app.viewer.as_ref().unwrap().table_busy() {
+            app.viewer.as_mut().unwrap().poll_table();
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+        }
+        crate::graphics::begin_frame();
+        let screen = draw_text(&mut app);
+        // 90 by 66 pixels grown by a tenth: 99 by 73, eleven cells by four.
+        assert_eq!(screen.matches('\u{10EEEE}').count(), 44, "{screen}");
+        let before = screen.find("Before it.").expect("the text before");
+        let after = screen.find("After it.").expect("the text after");
+        let first = screen.find('\u{10EEEE}').unwrap();
+        assert!(before < first && first < after, "{screen}");
+        assert!(!screen.contains("[image:"), "{screen}");
     }
 
     #[test]

@@ -7,7 +7,7 @@ imagens são pequenas e estão no meio das frases, e uma imagem sozinha na tela,
 em volta, não diz nada.
 
 **Estado: aprovado pelo autor em 2026-12-07 ("Sim, aprovo"), com as oito recomendações de
-"Decisões". Etapa 1 implementada em 2026-12-07; ver "Implementação". A ordem das
+"Decisões". Etapas 1 e 2 implementadas em 2026-12-07; ver "Implementação". A ordem das
 etapas mudou depois de medir mais dez livros; ver "O que os outros livros mostraram".** As marcas **(?)** ficam como registro de onde havia
 alternativa; vale a recomendação de cada uma.
 
@@ -205,8 +205,9 @@ O que se tira disso:
    imagens decodificadas, as várias imagens no terminal, os espaços reservados na linha e
    o desenho. O terminal das capturas (`shot.py`) passa a guardar várias imagens, para
    conferir no livro de exemplo. Com os testes. **Feita.**
-2. **As figuras em bloco:** o item novo da disposição, a figura cortada ao rolar, os
-   tetos de tamanho; o `<svg>` que embrulha uma imagem; as tabelas de disposição.
+2. **As figuras em bloco:** a figura na disposição, cortada ao rolar, os tetos de
+   tamanho; o `<svg>` que embrulha uma imagem. **Feita.** As tabelas de disposição
+   ficaram de fora: ver "Implementação".
 3. **A tinta** das fórmulas, e `A` ampliando a imagem pequena.
 4. **FB2:** o tamanho pelo começo do base64 de cada `<binary>`; o resto é igual.
 5. **A opção, o manual em inglês e as traduções** (junto com a etapa 3 de
@@ -283,3 +284,45 @@ O que ficou diferente do desenho, ou por fazer:
 
 Conferido no livro de programação, no terminal das capturas, com célula de 9 × 22: as
 fórmulas aparecem nas frases, em caixas brancas (a tinta é a etapa 3). Testes: onze novos.
+
+### Etapa 2: as figuras em bloco (2026-12-07)
+
+- **`src/viewer/markdown.rs`**: uma figura é uma linha própria de 297 células `U+2800`
+  (`FIGURE_CELLS`), toda ela um link para o lugar da imagem. `Doc::set_figures` recebe o
+  tamanho da célula, o máximo de linhas e o tamanho de cada figura; `layout` dá a ela as
+  colunas e as linhas (`figure_cells`), no meio da coluna, com uma linha em branco antes
+  e outra depois, e guarda onde ficou (`figures_placed`). Não foi preciso uma peça nova:
+  cada fileira da figura mostra as primeiras células da mesma linha.
+- **Tamanho:** o da imagem vezes a altura da célula sobre 20 px (de 1× a 3×), nunca mais
+  larga que a coluna nem mais alta que a tela menos duas linhas, com as proporções. Ao
+  mudar a largura, a figura é disposta de novo e lida de novo para as células novas.
+- **`src/viewer/epub.rs`**: `Book.picture_figures`; `reserve_pictures` dá a cada figura
+  um parágrafo só dela, partindo o parágrafo em que ela estava. Uma figura que não está
+  num parágrafo (num título, no texto de um item de lista) fica como linha de texto.
+- **`<svg>` com uma `<image>`:** vale como essa imagem (a capa de sete dos onze livros).
+  Com mais de uma, ou nenhuma, continua `[image]`.
+- **`src/viewer.rs`**: `pictures_on_screen` devolve as imagens das linhas e as figuras,
+  cada uma com as fileiras que estão na tela; `page_picture` lê a imagem para as células
+  dela, e de novo se as células mudarem. Uma figura é lida com os limites do Autoview
+  para imagens (8 milhões de pixels).
+- **`src/ui.rs`**: as fileiras da figura que estão na tela viram células de marcação.
+
+O que ficou diferente do desenho, ou por fazer:
+
+- **A altura máxima de uma figura é a da tela quando o livro foi aberto**; não acompanha
+  uma janela que muda de altura depois.
+- **As tabelas de disposição ficaram de fora.** No livro de estatística a página sai como
+  uma tabela de três colunas, uma com o texto: não é o caso simples de uma coluna só.
+  Pede um olhar próprio no leitor de tabelas do EPUB; as imagens em células continuam
+  como texto.
+- **As sete imagens sem tamanho de um dos romances** não foram conferidas.
+
+Um erro antigo apareceu e foi corrigido junto: **um EPUB com mais de 16 MiB não abria
+como livro com `V`**. O visualizador abria uma janela sobre os bytes do arquivo, como faz
+com um texto grande, e a nota dizia `Too big to read here: V shows it as a book`. Agora
+um EPUB nunca é aberto em janela: é lido do arquivo, parte por parte. Os documentos de
+Office grandes devem ter o mesmo problema; não foi conferido.
+
+Conferido no terminal das capturas, com célula de 9 × 22: a capa de um romance (num
+`<svg>`), as páginas escaneadas do ensaio de economia (39 MB) rolando com a figura
+cortada no alto, e o livro de programação. Testes: seis novos.

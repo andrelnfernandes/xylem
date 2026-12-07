@@ -195,6 +195,8 @@ pub fn render_with(
             chapters,
             cut,
             picture_cells: Vec::new(),
+            picture_figures: Vec::new(),
+            screen: None,
         },
         limits,
         width,

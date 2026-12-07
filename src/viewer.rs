@@ -300,7 +300,23 @@ const INLINE_WANTED: usize = 256;
 /// small, and one that is not is not shown.
 const INLINE_PIXELS: u64 = 1_000_000;
 
-/// An image of a book as it shows inside a line: its pixels on a canvas of
+/// An image of a book where it is on the screen, inside a line or as a
+/// figure: its number among the images of the book, the row of the screen
+/// and the column where what shows of it starts (from the left edge of the
+/// text, the margin of the book counted), the columns and the rows it takes
+/// in all, the first of its rows that shows, and how many show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PagePicture {
+    pub index: usize,
+    pub row: usize,
+    pub col: usize,
+    pub cols: u16,
+    pub rows: u16,
+    pub first: u16,
+    pub shown: u16,
+}
+
+/// An image of a book as it shows in the page: its pixels on a canvas of
 /// whole cells, and a number of its own for the terminal.
 pub struct InlinePicture {
     pub key: u64,
@@ -321,7 +337,8 @@ struct InlinePictures {
     failed: std::collections::HashSet<usize>,
     bytes: usize,
     frame: u64,
-    wanted: Vec<usize>,
+    /// Each with the cells it is wanted for.
+    wanted: Vec<(usize, u16, u16)>,
     task: Option<(usize, Receiver<Option<InlinePicture>>, StopOnDrop)>,
     /// The bytes of a book that is not a file on disk.
     book: Option<Arc<Vec<u8>>>,
@@ -706,7 +723,10 @@ impl Viewer {
         let limit = load.limits.output as u64;
         let peek = load.in_background && tabular_loader::is_tabular_candidate(&path);
         // With V, a big file is not read: only its start, for the window.
-        let windowed = load.in_background && size > text_window::window_over();
+        // Not an EPUB: a book is read from its file, part by part, and a
+        // window over the bytes of a ZIP shows nothing of it.
+        let windowed =
+            load.in_background && size > text_window::window_over() && !epub::is_epub(&path);
         let first = if windowed {
             text_window::head()
         } else if peek {
@@ -2128,12 +2148,10 @@ impl Viewer {
         Some(BookSource::Bytes(bytes.clone()))
     }
 
-    /// The images inside the lines of the book that are on the screen: for
-    /// each, its row of the screen, the column where it starts (from the
-    /// left edge of the text, the margin of the book counted), the cells it
-    /// takes and its number. Only in the book to read, laid out for a
-    /// terminal that draws pictures.
-    pub fn inline_pictures_on_screen(&self) -> Vec<(usize, usize, u16, usize)> {
+    /// The images of the book that are on the screen, inside the lines and
+    /// as figures, those of the lines first. Only in the book to read, laid
+    /// out for a terminal that draws pictures.
+    pub fn pictures_on_screen(&self) -> Vec<PagePicture> {
         let (Some(md), Some(r)) = (&self.md, &self.reader) else {
             return Vec::new();
         };
@@ -2144,7 +2162,7 @@ impl Viewer {
         let margin = self.doc_margin();
         let jumps = md.jumps();
         let first = jumps.partition_point(|j| md.row_of(j.line, j.start) < top);
-        jumps[first..]
+        let mut out: Vec<PagePicture> = jumps[first..]
             .iter()
             .map(|j| (j, md.row_of(j.line, j.start)))
             .take_while(|&(_, row)| row < end)
@@ -2153,24 +2171,65 @@ impl Viewer {
                 let cells = r.picture_cells.get(index).copied().flatten()?;
                 // Not one scrolled sideways out of its place.
                 let col = (margin + md.column_of(row, j.line, j.start)).checked_sub(self.left)?;
-                (j.end - j.start == usize::from(cells)).then_some((row - top, col, cells, index))
+                (j.end - j.start == usize::from(cells)).then_some(PagePicture {
+                    index,
+                    row: row - top,
+                    col,
+                    cols: cells,
+                    rows: 1,
+                    first: 0,
+                    shown: 1,
+                })
             })
-            .collect()
+            .collect();
+        // The figures: the rows of each that are on the screen.
+        let placed = md.figures_placed();
+        let from = placed.partition_point(|p| p.row + p.rows <= top);
+        for p in placed[from..].iter().take_while(|p| p.row < end) {
+            let Some(index) = epub::picture_index(&p.to) else {
+                continue;
+            };
+            let Some(col) = (margin + p.col).checked_sub(self.left) else {
+                continue;
+            };
+            out.push(PagePicture {
+                index,
+                row: p.row.max(top) - top,
+                col,
+                cols: p.cols as u16,
+                rows: p.rows as u16,
+                first: top.saturating_sub(p.row) as u16,
+                shown: ((p.row + p.rows).min(end) - p.row.max(top)) as u16,
+            });
+        }
+        out
     }
 
-    /// Image `index` of the book as it shows inside its line, if it is
-    /// decoded. One that is not is asked for, and arrives by itself
-    /// (`poll_inline`); one that cannot be shown is never there.
-    pub fn inline_picture(&mut self, index: usize) -> Option<&InlinePicture> {
+    /// Image `index` of the book as it shows in the page, in `cells`
+    /// columns and rows, if it is decoded. One that is not, or is decoded
+    /// for other cells (the page was laid out again), is asked for, and
+    /// arrives by itself (`poll_inline`); one that cannot be shown is never
+    /// there.
+    pub fn page_picture(&mut self, index: usize, cells: (u16, u16)) -> Option<&InlinePicture> {
         let inline = &mut self.inline;
-        if !inline.ready.contains_key(&index) {
+        let size = inline.cell.map(|cell| {
+            (
+                u32::from(cells.0) * u32::from(cell.0),
+                u32::from(cells.1) * u32::from(cell.1),
+            )
+        });
+        let fits = inline
+            .ready
+            .get(&index)
+            .is_some_and(|p| Some(p.size) == size);
+        if !fits {
             let reading = inline.task.as_ref().is_some_and(|t| t.0 == index);
             if !reading
                 && !inline.failed.contains(&index)
-                && !inline.wanted.contains(&index)
+                && !inline.wanted.iter().any(|w| w.0 == index)
                 && inline.wanted.len() < INLINE_WANTED
             {
-                inline.wanted.push(index);
+                inline.wanted.push((index, cells.0, cells.1));
             }
             return None;
         }
@@ -2201,8 +2260,8 @@ impl Viewer {
             self.inline.task = None;
         }
         while self.inline.task.is_none() && !self.inline.wanted.is_empty() {
-            let index = self.inline.wanted.remove(0);
-            self.read_inline(index);
+            let (index, cols, rows) = self.inline.wanted.remove(0);
+            self.read_inline(index, (cols, rows));
         }
         new
     }
@@ -2233,18 +2292,18 @@ impl Viewer {
         }
     }
 
-    /// Reads image `index` of the book in another thread, for its place
-    /// inside a line: the cells the page reserved for it, in pixels.
-    fn read_inline(&mut self, index: usize) {
-        let at = self.reader.as_ref().and_then(|r| {
-            Some((
-                r.pictures.get(index)?.clone(),
-                (*r.picture_cells.get(index)?)?,
-            ))
-        });
-        let (part, embedded, cells) = match at {
-            Some((epub::PictureAt::Part(part), cells)) => (part, false, cells),
-            Some((epub::PictureAt::Binary(id), cells)) => (id, true, cells),
+    /// Reads image `index` of the book in another thread, for its place in
+    /// the page: the `cells` the page reserved for it, in pixels. One inside
+    /// a line was said to be small by its header, and is not read if it is
+    /// not; a figure is read within the limits of Autoview for an image.
+    fn read_inline(&mut self, index: usize, cells: (u16, u16)) {
+        let at = self
+            .reader
+            .as_ref()
+            .and_then(|r| r.pictures.get(index).cloned());
+        let (part, embedded) = match at {
+            Some(epub::PictureAt::Part(part)) => (part, false),
+            Some(epub::PictureAt::Binary(id)) => (id, true),
             _ => {
                 self.inline.failed.insert(index);
                 return;
@@ -2255,11 +2314,22 @@ impl Viewer {
             return;
         };
         let limits = self.book_limits();
-        let frame = (u32::from(cells) * u32::from(cell.0), u32::from(cell.1));
+        let frame = (
+            u32::from(cells.0) * u32::from(cell.0),
+            u32::from(cells.1) * u32::from(cell.1),
+        );
+        let (within, grow) = if cells.1 == 1 {
+            let small = image::Limits {
+                pixels: INLINE_PIXELS,
+                ..image::AUTOVIEW
+            };
+            (small, 2.0)
+        } else {
+            (image::AUTOVIEW, markdown::FIGURE_GROW)
+        };
         let image_limits = image::Limits {
-            pixels: INLINE_PIXELS,
-            keep: frame.0.max(frame.1),
-            ..image::VIEW
+            keep: frame.0.max(frame.1).max(1),
+            ..within
         };
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -2271,7 +2341,7 @@ impl Viewer {
                 .and_then(Result::ok)
                 .map(|(_, picture)| InlinePicture {
                     key: picture.serial().max(1),
-                    rgba: picture.boxed(frame, 2.0),
+                    rgba: picture.boxed(frame, grow),
                     size: frame,
                     used: 0,
                 });
@@ -3206,6 +3276,14 @@ impl Viewer {
         // With the terminal's graphics, and not in Autoview: the small
         // images of the book go inside its lines, in cells of this size.
         let cell = crate::graphics::cell().filter(|_| !autoview);
+        // The rows of the screen, for the tallest a figure may be: those of
+        // the last frame drawn, or of the terminal before the first one.
+        let rows = match self.page {
+            0 | 1 => ratatui::crossterm::terminal::size()
+                .map_or(30, |(_, rows)| usize::from(rows).saturating_sub(5)),
+            page => page,
+        };
+        let screen = cell.map(|cell| epub::PictureScreen { cell, rows });
         self.inline = InlinePictures {
             cell,
             ..InlinePictures::default()
@@ -3269,7 +3347,7 @@ impl Viewer {
                     std::io::Cursor::new(data.as_slice()),
                     limits,
                     width,
-                    cell,
+                    screen,
                     &lookup,
                 )
             })
@@ -3277,7 +3355,13 @@ impl Viewer {
             let path = self.path.clone();
             crate::panic_guard::catch(|| {
                 let file = File::open(&path).map_err(|e| format!("Cannot read the file: {e}"))?;
-                epub::render_pictured(std::io::BufReader::new(file), limits, width, cell, &lookup)
+                epub::render_pictured(
+                    std::io::BufReader::new(file),
+                    limits,
+                    width,
+                    screen,
+                    &lookup,
+                )
             })
         } else {
             if self.note.is_none() {
@@ -10863,11 +10947,15 @@ new mode 100755
         v.width = 100;
         press(&mut v, KeyCode::Char(']'));
         v.styled(12);
-        // Two images have cells in the line; the tall one is a line of text.
-        let on_screen = v.inline_pictures_on_screen();
-        let places: Vec<(u16, usize)> = on_screen.iter().map(|p| (p.2, p.3)).collect();
+        // Two images have cells in the line.
+        let on_screen: Vec<PagePicture> = v
+            .pictures_on_screen()
+            .into_iter()
+            .filter(|p| p.rows == 1)
+            .collect();
+        let places: Vec<(u16, usize)> = on_screen.iter().map(|p| (p.cols, p.index)).collect();
         assert_eq!(places, [(2, 0), (2, 1)]);
-        let (row, col, ..) = on_screen[0];
+        let (row, col) = (on_screen[0].row, on_screen[0].col);
         let text: String = v.styled(12)[row]
             .segments
             .iter()
@@ -10875,29 +10963,126 @@ new mode 100755
             .collect();
         let before: String = text.chars().take(col).collect();
         assert!(before.ends_with("The inverse "), "{before:?}");
-        assert!(text.contains("[image: ../Images/tall.png]"), "{text}");
+        // The tall one is a figure, with rows of its own under the words.
+        assert!(!text.contains("tall.png"), "{text}");
+        assert_eq!(v.md.as_ref().unwrap().figures_placed().len(), 1);
         // Not decoded yet: asked for, and they arrive by themselves.
-        assert!(v.inline_picture(0).is_none() && v.inline_picture(1).is_none());
+        assert!(v.page_picture(0, (2, 1)).is_none() && v.page_picture(1, (2, 1)).is_none());
         assert!(v.table_busy());
         wait_inline(&mut v);
-        let picture = v.inline_picture(0).expect("decoded");
+        let picture = v.page_picture(0, (2, 1)).expect("decoded");
         // Two cells of 9 by 22 pixels, whole.
         assert_eq!(picture.size, (18, 22));
         assert_eq!(picture.rgba.len(), 18 * 22 * 4);
         assert_ne!(picture.key, 0);
         // The one with no pixels never comes, and is not asked for again.
-        assert!(v.inline_picture(1).is_none());
+        assert!(v.page_picture(1, (2, 1)).is_none());
         assert!(!v.table_busy());
         // A still opens the image by itself.
         press(&mut v, KeyCode::Char('a'));
         wait_image(&mut v);
         assert_eq!(v.book_picture(), Some((1, 3, "OEBPS/Images/eq.png")));
-        assert!(v.inline_pictures_on_screen().is_empty(), "the image alone");
+        assert!(v.pictures_on_screen().is_empty(), "the image alone");
         press(&mut v, KeyCode::Esc);
-        assert_eq!(v.inline_pictures_on_screen().len(), 2);
+        // Back in the book: the two of the line and the figure.
+        assert_eq!(v.pictures_on_screen().len(), 3);
         // In the report every image is a line of text.
         press(&mut v, KeyCode::Char('i'));
-        assert!(v.inline_pictures_on_screen().is_empty());
+        assert!(v.pictures_on_screen().is_empty());
+    }
+
+    #[test]
+    fn a_figure_of_a_book_shows_the_rows_of_it_that_are_on_the_screen() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let figure = image::tests::encoded(Format::Png, 180, 220, two_colors);
+        let book = epub::test_books::picture_book(
+            r#"<p>Before.</p><p><img src="../Images/f.png"/></p><p>After.</p>"#,
+            &[("OEBPS/Images/f.png", &figure)],
+        );
+        let path = tmp.path().join("figure.epub");
+        std::fs::write(&path, book).unwrap();
+        crate::graphics::on_for_test((9, 22));
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        v.styled(12);
+        let placed = v.md.as_ref().unwrap().figures_placed()[0].clone();
+        assert_eq!((placed.cols, placed.rows), (22, 11));
+        // Whole on the screen: its first row at the top.
+        v.top = placed.row;
+        v.styled(12);
+        let on = v.pictures_on_screen();
+        assert_eq!(on.len(), 1);
+        let margin = v.doc_margin();
+        assert_eq!(
+            on[0],
+            PagePicture {
+                index: 0,
+                row: 0,
+                col: margin + placed.col,
+                cols: 22,
+                rows: 11,
+                first: 0,
+                shown: 11,
+            }
+        );
+        // Three rows down: its fourth row at the top, eight of them left.
+        v.top = placed.row + 3;
+        let on = v.pictures_on_screen();
+        assert_eq!((on[0].row, on[0].first, on[0].shown), (0, 3, 8));
+        // Coming in from below: its first two rows at the foot of the screen.
+        v.top = placed.row - 10;
+        let on = v.pictures_on_screen();
+        assert_eq!((on[0].row, on[0].first, on[0].shown), (10, 0, 2));
+        // Past it, and before it: not on the screen.
+        v.top = placed.row + 11;
+        assert!(v.pictures_on_screen().is_empty());
+        v.top = placed.row.saturating_sub(12);
+        assert!(v.pictures_on_screen().is_empty());
+        // Decoded for its cells: 22 by 11 of 9 by 22 pixels.
+        v.top = placed.row;
+        assert!(v.page_picture(0, (22, 11)).is_none());
+        wait_inline(&mut v);
+        let picture = v.page_picture(0, (22, 11)).expect("decoded");
+        assert_eq!(picture.size, (198, 242));
+        assert_eq!(picture.rgba.len(), 198 * 242 * 4);
+        // Laid out again for other cells: read again for those.
+        assert!(v.page_picture(0, (11, 6)).is_none());
+        wait_inline(&mut v);
+        assert_eq!(v.page_picture(0, (11, 6)).unwrap().size, (99, 132));
+        // A opens it alone, as before.
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert_eq!(v.book_picture(), Some((1, 1, "OEBPS/Images/f.png")));
+    }
+
+    #[test]
+    fn a_large_epub_opens_as_a_book_with_v_and_not_as_a_window_over_its_bytes() {
+        let tmp = crate::testing::tempdir();
+        // Bytes that do not compress, to make the file larger than a window.
+        let mut junk = vec![0u8; 300_000];
+        let mut x = 12345u32;
+        for b in &mut junk {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *b = (x >> 24) as u8;
+        }
+        let book = epub::test_books::picture_book("<p>Words.</p>", &[("OEBPS/junk.bin", &junk)]);
+        let path = tmp.path().join("large.epub");
+        std::fs::write(&path, &book).unwrap();
+        text_window::TEST_SIZES.set(Some((100_000, 20_000)));
+        let mut load = LOAD;
+        load.in_background = true;
+        let v = Viewer::open(path.clone(), load).unwrap();
+        // Another file of that size is a window over its text.
+        let other = tmp.path().join("large.txt");
+        std::fs::write(&other, &book).unwrap();
+        let w = Viewer::open(other, load).unwrap();
+        text_window::TEST_SIZES.set(None);
+        assert!(w.windowed());
+        assert!(!v.windowed());
+        assert_eq!(v.mode, ViewMode::Rendered, "{:?}", v.note);
+        assert!(v.reading());
     }
 
     #[test]
@@ -10917,7 +11102,7 @@ new mode 100755
         let mut v = Viewer::open(path.clone(), LOAD).unwrap();
         let text = text_of(&mut v);
         assert!(text.contains("[image: ../Images/eq.png]"), "{text}");
-        assert!(v.inline_pictures_on_screen().is_empty());
+        assert!(v.pictures_on_screen().is_empty());
         assert!(!v.table_busy());
         // It does, but Autoview opens nothing of a book.
         crate::graphics::on_for_test((9, 22));
@@ -10929,7 +11114,7 @@ new mode 100755
         let mut v = Viewer::from_file(path, data.len() as u64, data, auto);
         v.page = 12;
         v.width = 100;
-        assert!(v.inline_pictures_on_screen().is_empty());
+        assert!(v.pictures_on_screen().is_empty());
         assert!(!v.table_busy());
     }
 
