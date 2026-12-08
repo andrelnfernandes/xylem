@@ -3331,9 +3331,10 @@ impl Viewer {
         let autoview = !self.load.c_parsers;
         let limits = self.book_limits();
         let width = self.reader_options.column(self.content_width());
-        // With the terminal's graphics, and not in Autoview: the small
-        // images of the book go inside its lines, in cells of this size.
-        let cell = crate::graphics::cell().filter(|_| !autoview);
+        // With the terminal's graphics, not in Autoview, and with the option
+        // on: the small images of the book go inside its lines, in cells of
+        // this size.
+        let cell = crate::graphics::cell().filter(|_| !autoview && self.reader_options.pictures);
         // The rows of the screen, for the tallest a figure may be: those of
         // the last frame drawn, or of the terminal before the first one.
         let rows = match self.page {
@@ -11047,6 +11048,32 @@ new mode 100755
         // In the report every image is a line of text.
         press(&mut v, KeyCode::Char('i'));
         assert!(v.pictures_on_screen().is_empty());
+    }
+
+    #[test]
+    fn with_reader_pictures_off_a_book_has_no_pictures_in_its_lines() {
+        let tmp = crate::testing::tempdir();
+        let path = book_with_small_pictures(tmp.path());
+        crate::graphics::on_for_test((9, 22));
+        let load = LoadOptions {
+            reader: reader::ReaderOptions {
+                pictures: false,
+                ..reader::ReaderOptions::DEFAULT
+            },
+            ..LOAD
+        };
+        let mut v = Viewer::open(path, load).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        v.styled(12);
+        // Every image is a line of text, as without the terminal's graphics.
+        assert!(v.pictures_on_screen().is_empty());
+        assert!(v.md.as_ref().unwrap().figures_placed().is_empty());
+        // A still opens the image by itself.
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert!(v.book_picture().is_some());
     }
 
     #[test]
