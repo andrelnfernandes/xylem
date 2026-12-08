@@ -124,10 +124,14 @@ pub fn picture_bytes(bytes: &[u8], limits: Limits, id: &str) -> Result<Vec<u8>, 
 
 /// The book in `bytes` (an FB2, or a ZIP with only one), laid out for
 /// `width`, or why it is not one; `reading` as in [`super::render_with`].
+///
+/// With a `screen` that draws pictures, the small images go inside their
+/// lines and the others are figures, as in an EPUB.
 pub fn render_with(
     bytes: &[u8],
     limits: Limits,
     width: usize,
+    screen: Option<super::PictureScreen>,
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
     let deadline = Instant::now() + limits.time;
@@ -149,7 +153,7 @@ pub fn render_with(
         return Err("Not a FictionBook: showing the text".into());
     }
 
-    let scan = Scan::read(&text, deadline);
+    let scan = Scan::read(&text, deadline, screen.is_some());
     found.binaries = scan.binaries.len();
     found.binary_bytes = scan.binaries.values().map(|(_, b)| b).sum();
     for (kind, _) in scan.binaries.values() {
@@ -179,10 +183,28 @@ pub fn render_with(
     let book_title = super::meta_of(&opf, &["Title"]).unwrap_or_default();
 
     let mut t = Translator::new(&scan, book_title);
+    // An image inside a line stands where the book has it.
+    t.w.pictures_tight = screen.is_some();
     let late = t.run(&text, deadline);
     let Translator {
         w, chapters, toc, ..
     } = t;
+    // The size of each image, from its embedded file: what its line
+    // reserves, or a figure.
+    let (picture_cells, picture_figures) = match screen {
+        Some(screen) => {
+            let sizes: Vec<Option<(u32, u32)>> = w
+                .pictures
+                .iter()
+                .map(|at| match at {
+                    PictureAt::Binary(id) => scan.sizes.get(id).copied(),
+                    _ => None,
+                })
+                .collect();
+            super::cells_and_figures(&sizes, screen.cell, width)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
     found.merge(&w.found);
     let cut = cut || late || scan.late || w.d.cut;
     Ok(assemble(
@@ -194,14 +216,23 @@ pub fn render_with(
             w,
             chapters,
             cut,
-            picture_cells: Vec::new(),
-            picture_figures: Vec::new(),
-            screen: None,
+            picture_cells,
+            picture_figures,
+            screen,
         },
         limits,
         width,
         reading,
     ))
+}
+
+/// The size in pixels of the image whose base64 starts with `head`: the
+/// longest whole part of it decoded, and its header read. `None` when it is
+/// not base64 or not an image.
+fn head_size(head: &[u8]) -> Option<(u32, u32)> {
+    let whole = &head[..head.len() / 4 * 4];
+    let bytes = data_encoding::BASE64.decode(whole).ok()?;
+    crate::viewer::image::size_of(&bytes)
 }
 
 /// The text of the file, in the encoding it declares: a byte order mark,
@@ -264,6 +295,9 @@ struct Scan {
     /// The embedded files by id: their type and their bytes, from the
     /// length of the base64 (never decoded).
     binaries: HashMap<String, (String, u64)>,
+    /// When asked for, the size in pixels of each embedded file that is an
+    /// image, from the header its first bytes carry: never from the book.
+    sizes: HashMap<String, (u32, u32)>,
     /// The level of the sections that are chapters: 1, or 2 when the book
     /// is all in one section with sections in it.
     chapter_depth: usize,
@@ -271,7 +305,9 @@ struct Scan {
 }
 
 impl Scan {
-    fn read(text: &str, deadline: Instant) -> Scan {
+    /// Reads `text` until `deadline`; with `measure`, also the size of each
+    /// embedded image, from at most [`super::PICTURE_HEAD`] of its bytes.
+    fn read(text: &str, deadline: Instant, measure: bool) -> Scan {
         let mut scan = Scan {
             chapter_depth: 1,
             ..Scan::default()
@@ -286,8 +322,11 @@ impl Scan {
         let mut fields: Vec<(&str, String)> = Vec::new();
         let mut annotation = String::new();
         let mut series = None;
-        // The binary being measured.
+        // The binary being measured, and the start of its base64 when its
+        // size in pixels is asked for (one at a time).
         let mut binary: Option<(String, String, u64)> = None;
+        let mut head: Vec<u8> = Vec::new();
+        let most_head = usize::try_from(super::PICTURE_HEAD / 3 * 4).unwrap_or(usize::MAX);
         // The first body that is not notes: how deep its sections are open,
         // how many are on the first level, and whether the first one has
         // sections in it.
@@ -300,6 +339,7 @@ impl Scan {
             match ev {
                 Ev::Start(n, a) => {
                     if n == "binary" {
+                        head.clear();
                         binary = Some((
                             attr(&a, "id").unwrap_or("").to_string(),
                             attr(&a, "content-type").unwrap_or("?").to_string(),
@@ -357,6 +397,10 @@ impl Scan {
                     if let Some((_, _, bytes)) = &mut binary {
                         let chars = t.bytes().filter(|b| !b.is_ascii_whitespace()).count();
                         *bytes += (chars as u64) * 3 / 4;
+                        if measure && head.len() < most_head {
+                            let room = most_head - head.len();
+                            head.extend(t.bytes().filter(|b| !b.is_ascii_whitespace()).take(room));
+                        }
                     } else if !path.is_empty() {
                         if path.iter().any(|s| s == "annotation") {
                             if annotation.len() < MAX_ANNOTATION {
@@ -372,6 +416,9 @@ impl Scan {
                         if let Some((id, kind, bytes)) = binary.take()
                             && scan.binaries.len() < 10_000
                         {
+                            if measure && let Some(size) = head_size(&head) {
+                                scan.sizes.insert(id.clone(), size);
+                            }
                             scan.binaries.insert(id, (kind, bytes));
                         }
                         continue;
@@ -1045,7 +1092,10 @@ mod tests {
     }
 
     fn read(bytes: &[u8]) -> Book {
-        render_with(bytes, limits(), 80, &|_| crate::reading::Summary::default()).unwrap()
+        render_with(bytes, limits(), 80, None, &|_| {
+            crate::reading::Summary::default()
+        })
+        .unwrap()
     }
 
     fn text(doc: &Doc) -> String {
@@ -1053,6 +1103,156 @@ mod tests {
             .map(|i| doc.line(i).to_string())
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// A FictionBook with `body` and the embedded files `binaries`: id,
+    /// content type and bytes, put in base64 as a book carries them.
+    fn pictured_fb2(body: &str, binaries: &[(&str, &str, &[u8])]) -> Vec<u8> {
+        let binaries: String = binaries
+            .iter()
+            .map(|(id, kind, bytes)| {
+                format!(
+                    "<binary id=\"{id}\" content-type=\"{kind}\">\n{}\n</binary>",
+                    data_encoding::BASE64.encode(bytes)
+                )
+            })
+            .collect();
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>{DESCRIPTION}</description>
+<body>{body}</body>{binaries}
+</FictionBook>"#
+        )
+        .into_bytes()
+    }
+
+    fn read_on(bytes: &[u8], screen: Option<super::super::PictureScreen>) -> Book {
+        render_with(bytes, limits(), 70, screen, &|_| {
+            crate::reading::Summary::default()
+        })
+        .unwrap()
+    }
+
+    const SCREEN: Option<super::super::PictureScreen> = Some(super::super::PictureScreen {
+        cell: (9, 22),
+        rows: 40,
+    });
+
+    #[test]
+    fn with_a_screen_small_images_go_inside_lines_and_large_ones_are_figures() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 10, 20, |_, _| [0, 0, 0, 255]);
+        let large = encoded(Format::Png, 300, 200, |_, _| [0, 0, 0, 255]);
+        let body = r##"<section><title><p>One</p></title>
+<p>The inverse <image l:href="#eq.png"/> of a number.</p>
+<image l:href="#big.png"/>
+<p>After.</p></section>"##;
+        let bytes = pictured_fb2(
+            body,
+            &[
+                ("eq.png", "image/png", &small),
+                ("big.png", "image/png", &large),
+            ],
+        );
+        let book = read_on(&bytes, SCREEN);
+        assert_eq!(
+            book.pictures,
+            [
+                PictureAt::Binary("eq.png".into()),
+                PictureAt::Binary("big.png".into())
+            ]
+        );
+        assert!(book.picture_cells[0].is_some(), "{:?}", book.picture_cells);
+        assert_eq!(book.picture_figures[1], Some((300, 200)));
+        let text = text(&book.reading);
+        assert!(
+            !text.contains("eq.png") && !text.contains("big.png"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn without_a_screen_every_image_is_a_line_of_text() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 10, 20, |_, _| [0, 0, 0, 255]);
+        let body = r##"<section><p>The inverse <image l:href="#eq.png"/> of it.</p></section>"##;
+        let bytes = pictured_fb2(body, &[("eq.png", "image/png", &small)]);
+        let book = read_on(&bytes, None);
+        assert!(book.picture_cells.is_empty());
+        assert!(book.picture_figures.is_empty());
+        assert!(text(&book.reading).contains("eq.png"));
+    }
+
+    #[test]
+    fn a_binary_that_is_not_an_image_or_is_broken_stays_text() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 10, 20, |_, _| [0, 0, 0, 255]);
+        let body = r##"<section><p>A <image l:href="#words.txt"/> b <image l:href="#cut.png"/>
+c <image l:href="#bad.png"/> d <image l:href="#gone.png"/>.</p></section>"##;
+        let mut bytes = pictured_fb2(
+            body,
+            &[
+                ("words.txt", "text/plain", b"only words, no picture at all"),
+                ("cut.png", "image/png", &small[..6]),
+            ],
+        );
+        // Base64 that is not base64.
+        let bad = b"<binary id=\"bad.png\" content-type=\"image/png\">!!!*not*base64%%%</binary>";
+        let at = bytes
+            .windows(14)
+            .rposition(|w| w == b"</FictionBook>")
+            .unwrap();
+        bytes.splice(at..at, bad.iter().copied());
+        let book = read_on(&bytes, SCREEN);
+        assert_eq!(book.picture_cells.len(), 4);
+        assert!(book.picture_cells.iter().all(Option::is_none));
+        assert!(book.picture_figures.iter().all(Option::is_none));
+        let text = text(&book.reading);
+        for name in ["words.txt", "cut.png", "bad.png", "gone.png"] {
+            assert!(text.contains(name), "{name}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_size_comes_from_the_binary_never_from_the_book() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let large = encoded(Format::Png, 300, 200, |_, _| [0, 0, 0, 255]);
+        let body = r##"<section><p>Words.</p>
+<image l:href="#big.png" width="5" height="5"/><p>More.</p></section>"##;
+        let bytes = pictured_fb2(body, &[("big.png", "image/png", &large)]);
+        let book = read_on(&bytes, SCREEN);
+        assert_eq!(book.picture_figures, [Some((300, 200))]);
+    }
+
+    #[test]
+    #[ignore = "a measurement: cargo test --release many_small_images -- --ignored --nocapture"]
+    fn a_book_of_many_small_images_opens_in_time() {
+        use crate::viewer::image::{Format, tests::encoded};
+        let small = encoded(Format::Png, 10, 20, |x, _| [x as u8, 0, 0, 255]);
+        let ids: Vec<String> = (0..500).map(|n| format!("f{n}.png")).collect();
+        let body: String = ids
+            .iter()
+            .map(|id| format!(r##"<p>Formula <image l:href="#{id}"/> here.</p>"##))
+            .collect();
+        let binaries: Vec<(&str, &str, &[u8])> = ids
+            .iter()
+            .map(|id| (id.as_str(), "image/png", small.as_slice()))
+            .collect();
+        let bytes = pictured_fb2(&format!("<section>{body}</section>"), &binaries);
+        let start = std::time::Instant::now();
+        let book = read_on(&bytes, SCREEN);
+        println!("render_with: {:?}", start.elapsed());
+        assert!(book.picture_cells.iter().all(Option::is_some));
+        let start = std::time::Instant::now();
+        for id in ids.iter().take(50) {
+            picture_bytes(&bytes, limits(), id).unwrap();
+        }
+        println!(
+            "50 picture_bytes: {:?} ({} KiB book)",
+            start.elapsed(),
+            bytes.len() >> 10
+        );
     }
 
     #[test]
@@ -1281,10 +1481,10 @@ mod tests {
             ("other.txt", "x"),
         ]);
         let none = |_: Option<&str>| crate::reading::Summary::default();
-        assert!(render_with(&two, limits(), 80, &none).is_err());
+        assert!(render_with(&two, limits(), 80, None, &none).is_err());
         let other = crate::viewer::office::test_docs::zip(&[("a.txt", "x")]);
-        assert!(render_with(&other, limits(), 80, &none).is_err());
-        assert!(render_with(b"not xml at all", limits(), 80, &none).is_err());
+        assert!(render_with(&other, limits(), 80, None, &none).is_err());
+        assert!(render_with(b"not xml at all", limits(), 80, None, &none).is_err());
     }
 
     #[test]
@@ -1327,7 +1527,10 @@ mod tests {
             part: 20_000,
             ..limits()
         };
-        let book = render_with(&bytes, small, 80, &|_| crate::reading::Summary::default()).unwrap();
+        let book = render_with(&bytes, small, 80, None, &|_| {
+            crate::reading::Summary::default()
+        })
+        .unwrap();
         assert!(book.chapters.len() < 50 && !book.chapters.is_empty());
         assert!(text(&book.report).contains("Only the start of the book was read"));
     }
