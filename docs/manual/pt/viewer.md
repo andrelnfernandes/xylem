@@ -119,7 +119,7 @@ Antes do texto, um bloco diz o que o documento traz além dele, já que muito di
 
 ## Ebooks
 
-EPUB (`.epub`, versões 2 e 3) e FictionBook (`.fb2`, e `.fb2.zip` com um único livro dentro) abrem como um livro para ler. Imagens não são mostradas: cada uma é uma linha, como `[image: cover.jpg]`.
+EPUB (`.epub`, versões 2 e 3) e FictionBook (`.fb2`, e `.fb2.zip` com um único livro dentro) abrem como um livro para ler. No Kitty e no Ghostty as imagens de um livro aparecem na página: uma pequena (uma fórmula) dentro da sua linha, uma maior como figura entre os parágrafos. Nos outros terminais uma imagem é uma linha do texto, como `[image: cover.jpg]`. `A` abre sozinha a imagem da página (veja [as imagens de um livro](#as-imagens-de-um-livro)).
 
 **O livro.** Ele abre numa folha de rosto: o título, o autor, quem o publicou e quando, quantos capítulos e palavras tem, e o que o relatório aponta, se houver algo. O texto é uma coluna no meio da janela (70 células por padrão), com os parágrafos recuados como num livro impresso e o título de cada capítulo centralizado sob um ornamento. Uma quebra entre cenas (`* * *`) é desenhada como tal. O rodapé diz o capítulo em que você está, quanto já andou no livro, e o tempo que falta no capítulo e no livro.
 
@@ -129,6 +129,7 @@ EPUB (`.epub`, versões 2 e 3) e FictionBook (`.fb2`, e `.fb2.zip` com um único
 | `]` `[` | o próximo ou o anterior capítulo |
 | Tab | o sumário: ↑↓ escolhem, letras estreitam a lista, Enter vai, Esc fecha; Backspace depois volta para onde você estava |
 | Enter | as notas chamadas na página, num quadro: ↑↓ o rolam, qualquer outra tecla o fecha |
+| `A` | a imagem da página, como figura; Esc volta ao livro |
 | `g` | vai para uma linha, ou para uma parte do livro: `40%` |
 | `R` | lembra onde o livro parou; `R` de novo esquece o livro |
 | `I` | o relatório do arquivo, e de volta ao livro |
@@ -138,6 +139,32 @@ EPUB (`.epub`, versões 2 e 3) e FictionBook (`.fb2`, e `.fb2.zip` com um único
 | Esc | fecha |
 
 As notas de um livro (um `aside` de tipo footnote no EPUB, o corpo `notes` de um FB2) não ficam no texto: cada chamada é um sobrescrito (`¹`), e Enter mostra as notas chamadas na página. No relatório elas ficam onde o livro as tem.
+
+### As imagens de um livro
+
+**Na página.** No Kitty e no Ghostty (onde o `V` desenha [imagens](#imagens) com os gráficos do terminal), o livro mostra as suas imagens onde as tem, num EPUB e num FictionBook igualmente:
+
+- **uma imagem pequena** (até 48 pixels de altura, como as fórmulas de um livro técnico) entra na sua linha, da altura da linha, entre as palavras em volta. Uma que é tinta escura sobre fundo claro, sem cor, é desenhada na cor do texto, então uma fórmula se lê como as palavras em qualquer tema;
+- **uma imagem maior** é uma figura, um bloco só dela entre os parágrafos, em proporção ao texto e nunca mais larga que a coluna nem mais alta que a tela. Conforme a página rola, aparecem as linhas dela que estão na tela. Uma figura num título, num link ou em negrito sai num bloco próprio depois dele; uma numa célula de tabela (num EPUB) sai antes da tabela. No texto de um item de lista, ou numa célula de uma tabela de FictionBook, ela continua uma linha.
+
+O tamanho de cada imagem vem dos seus próprios primeiros bytes (no máximo 64 KiB deles), nunca do que o livro diz: uma imagem cujo tamanho não pode ser lido continua uma linha. O terminal guarda no máximo 64 dessas imagens (32 MiB) de cada vez, e as decodificadas ocupam no máximo 64 MiB de memória; as que estão há mais tempo sem ser vistas saem primeiro. No Autoview, no tmux, em outros terminais, e com **Pictures inside the lines** desligado (**H** na página 5 do F12, `reader_pictures = false` no arquivo), o livro é texto e cada imagem uma linha, como antes; `A` abre cada uma de qualquer jeito.
+
+**Sozinha.** `A` abre a primeira imagem cuja linha está na página. Ela toma o lugar do texto e é mostrada como qualquer [imagem](#imagens): inteira, desenhada pelo terminal no Kitty e no Ghostty e em meios blocos nos outros. O cabeçalho diz que parte do livro ela é (`book.epub: OEBPS/images/fig1.png`; num FictionBook, o id do arquivo embutido nele, como `book.fb2: cover.jpg`), e o rodapé diz o formato e o tamanho dela e qual imagem do livro ela é: `PNG 800 x 600, RGBA  ·  3 of 12`.
+
+| Tecla | O que faz |
+|---|---|
+| `]` `[`, Space | a próxima ou a anterior imagem do livro, na ordem do texto; uma que não pode ser mostrada é pulada |
+| `+` `-` `0` `1`, setas, PgUp, PgDn | ampliam, reduzem e percorrem a figura, como em qualquer imagem |
+| Esc | volta ao livro, onde ele estava |
+
+No relatório (`I`), o Tab também para na linha de cada imagem, e o Enter a abre.
+
+- **Nada é buscado.** Uma imagem cujo endereço está na internet nunca é pedida: a nota diz `This picture is on the internet: not fetched`, e o relatório as conta (`Images: 12 (2 from outside, not fetched)`). Um endereço só é tomado como o nome de uma parte do próprio livro.
+- **O que identifica uma imagem** são os seus primeiros bytes, nunca o nome nem o que o livro diz dela. Uma parte que não é uma imagem PNG, JPEG, GIF, WebP ou BMP não é mostrada (`Not a picture Xylem reads`): um desenho SVG, ou uma imagem que um livro com DRM guarda cifrada.
+- **Limites:** uma parte é lida inteira ou não é lida, dentro do limite de uma parte de um livro (64 MiB), e decodificada dentro dos limites do `V` para imagens (64 milhões de pixels). Uma imagem fica na memória de cada vez. Um FictionBook guarda as suas imagens como texto dentro do seu único arquivo (base64): o arquivo é lido de novo para cada imagem, e uma que esteja além da parte do livro que é lida não é mostrada.
+- **Enquanto ela é lida** o livro continua na tela; o Esc então fica no livro.
+- Uma imagem escrita dentro da própria página (`data:`) continua uma linha. Um livro com mais de 10.000 imagens abre só as primeiras 10.000.
+- Os bytes (`H`, `D`) são os do livro, então não são oferecidos sobre uma imagem: Esc primeiro.
 
 **Lembrar onde você parou.** `R` lembra o livro: quando você o fecha, o Xylem guarda o capítulo e a linha em que você estava, e na próxima vez o livro abre ali, dizendo `Back at chapter 7 (R forgets this book)`. O rodapé de um livro lembrado começa com `[R]`. O livro é reconhecido pelo que ele diz ser (seu identificador) e pelo tamanho, não pelo nome, então um livro movido ou renomeado continua reconhecido, e outro arquivo com o mesmo nome é outro livro. `R` de novo esquece o livro e apaga o que foi guardado dele. Um livro em que você nunca apertou `R` não deixa nada para trás.
 
@@ -150,11 +177,11 @@ As notas de um livro (um `aside` de tipo footnote no EPUB, o corpo `notes` de um
 - formulários, frames e objetos embutidos, contados, e o número de links para fora;
 - DRM: um EPUB cujos capítulos estão cifrados diz com quê (Adobe ADEPT, Readium LCP, Apple FairPlay) e não pode ser lido. Fontes ofuscadas, comuns em livros vendidos sem DRM, são só contadas;
 - num EPUB, as partes que o pacote lista mas o arquivo não tem, as que ele tem mas não lista, e endereços que sobem para fora do pacote;
-- num FB2, os arquivos embutidos nele (quantos, de que tipos e de que tamanho), nunca decodificados, e uma codificação declarada que o Xylem não conhece.
+- num FB2, os arquivos embutidos nele (quantos, de que tipos e de que tamanho), decodificados só quando o `A` abre um como imagem, e uma codificação declarada que o Xylem não conhece.
 
 Depois vêm o sumário, como links (Tab e Enter os seguem), e o texto inteiro, com as notas onde o livro as tem.
 
-**Ajustes** (página 5 da [configuração](configuration.md)): a largura da coluna (ou a janela inteira), parágrafos recuados e encostados ou separados por uma linha em branco, texto justificado, e a velocidade de leitura com que o tempo que falta é contado. Com o Nerd Fonts ligado (**M** na página 2), os ornamentos são folhas, a barra de progresso é desenhada com os glifos da própria fonte, e o rodapé e o sumário ganham ícones.
+**Ajustes** (página 5 da [configuração](configuration.md)): a largura da coluna (ou a janela inteira), parágrafos recuados e encostados ou separados por uma linha em branco, texto justificado, a velocidade de leitura com que o tempo que falta é contado, e as figuras na página. Com o Nerd Fonts ligado (**M** na página 2), os ornamentos são folhas, a barra de progresso é desenhada com os glifos da própria fonte, e o rodapé e o sumário ganham ícones.
 
 **O que é lido.** Um FB2 é lido na codificação que declara (UTF-8, UTF-16, Windows-1251, KOI8-R e as outras do `O`), e `T` mostra o XML dele. Um EPUB é um ZIP: cada parte é descomprimida só até um limite (64 MiB cada, 256 MiB no total; 4 MiB no Autoview, que diz `V shows it as a book` quando um livro é maior), e um FB2 é lido até 64 MiB, e o relatório diz quando só o começo do livro foi lido. Nenhum DTD é lido ou buscado, um XML com entidades próprias é recusado, o texto nunca entra como Markdown, e os endereços de um livro são tomados só como nomes das suas próprias partes, nunca como caminhos no disco. MOBI e AZW3 (Kindle), PDF e quadrinhos (CBZ, CBR) não são lidos aqui: `O` na janela de arquivos os abre em outro programa.
 
@@ -183,6 +210,8 @@ No Kitty e no Ghostty a figura é desenhada pelo próprio terminal, com os pixel
 Em qualquer outro terminal, no tmux e no terminal de dentro do Xylem, a figura é desenhada com caracteres de meio bloco, dois pixels por célula. Uma tela de 200 por 60 células mostra então 200 por 120 pixels: o bastante para saber o que a imagem é, não para ver os detalhes. Uma figura menor que a tela cresce um número inteiro de vezes, cada pixel um quadrado.
 
 **Figuras no visualizador** (**S** na página 2 do F12, `pictures` no arquivo) escolhe: `auto` usa os gráficos do terminal onde ele os tem, `blocks` desenha sempre em meios blocos e nunca pergunta ao terminal o que ele tem. A página de informações (`?`) diz, em Pictures, qual está em uso e por quê. O Xylem pergunta ao terminal uma vez, ao iniciar, e espera no máximo um quinto de segundo pela resposta.
+
+**Comprimida onde é seguro.** O Xylem também pergunta ao terminal o nome e a versão dele. Para o Kitty, e para o Ghostty a partir do 1.4.0, os pixels vão comprimidos (zlib), o que pesa muito menos por ssh: uma figura de 1500 por 900 pixels tem cerca de 7 MiB sem compressão. O Ghostty antes do 1.4.0 podia travar com uma figura comprimida (corrigido no 1.4.0), então recebe as figuras sem compressão, assim como uma versão de desenvolvimento do 1.4.0 ou um terminal que não diz a sua versão. A página de informações diz `compressed` quando elas vão assim.
 
 - **O que identifica uma imagem:** os seus primeiros bytes, nunca o nome. Uma imagem com a extensão errada abre como figura, e um `.png` que não é PNG abre como o que for.
 - **`+` e `-`** ampliam e reduzem a figura, uma vez e meia a cada toque; o `-` para no tamanho que a mostra inteira. **`1`** a mostra no tamanho real, um pixel da imagem para cada pixel da tela (em meios blocos, para cada metade de uma célula), que é como se lê o texto de um diagrama grande. **`0`** volta a ajustá-la inteira. O rodapé diz o tamanho em porcentagem.

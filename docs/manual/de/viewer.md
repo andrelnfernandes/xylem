@@ -120,7 +120,7 @@ Vor dem Text sagt ein Block, was das Dokument außer ihm enthält, denn vieles d
 
 ## E-Books
 
-EPUB (`.epub`, Versionen 2 und 3) und FictionBook (`.fb2`, und `.fb2.zip` mit einem einzigen Buch darin) öffnen sich als Buch zum Lesen. Bilder werden nicht gezeigt: Jedes ist eine Zeile, etwa `[image: cover.jpg]`.
+EPUB (`.epub`, Versionen 2 und 3) und FictionBook (`.fb2`, und `.fb2.zip` mit einem einzigen Buch darin) öffnen sich als Buch zum Lesen. In Kitty und Ghostty erscheinen die Bilder eines Buchs auf der Seite: ein kleines (eine Formel) in seiner Zeile, ein größeres als Abbildung zwischen den Absätzen. Anderswo ist ein Bild eine Zeile des Texts, etwa `[image: cover.jpg]`. `A` öffnet das Bild der Seite für sich allein (siehe [die Bilder eines Buchs](#die-bilder-eines-buchs)).
 
 **Das Buch.** Es öffnet sich bei einer Titelseite: der Titel, der Autor, wer es wann veröffentlicht hat, wie viele Kapitel und Wörter es hat und wovor der Bericht warnt, falls etwas. Der Text ist eine Spalte in der Mitte des Fensters (standardmäßig 70 Zellen), mit eingerückten Absätzen wie in einem gedruckten Buch und dem Titel jedes Kapitels zentriert unter einem Ornament. Ein Szenenwechsel (`* * *`) wird als solches gezeichnet. Die Fußzeile nennt das Kapitel, in dem Sie sind, wie weit Sie im Buch sind und die verbleibende Zeit im Kapitel und im Buch.
 
@@ -130,6 +130,7 @@ EPUB (`.epub`, Versionen 2 und 3) und FictionBook (`.fb2`, und `.fb2.zip` mit ei
 | `]` `[` | das nächste oder das vorige Kapitel |
 | Tab | das Inhaltsverzeichnis: ↑↓ wählen, Buchstaben grenzen die Liste ein, Enter springt, Esc schließt; Backspace geht danach zurück, wo Sie waren |
 | Enter | die auf der Seite aufgerufenen Anmerkungen, in einem Kasten: ↑↓ scrollen ihn, jede andere Taste schließt ihn |
+| `A` | das Bild der Seite, als Bild; Esc kehrt zum Buch zurück |
 | `g` | zu einer Zeile springen oder zu einer Stelle im Buch: `40%` |
 | `R` | merkt sich, wo das Buch aufgehört hat; `R` erneut vergisst das Buch |
 | `I` | der Bericht über die Datei, und zurück zum Buch |
@@ -139,6 +140,32 @@ EPUB (`.epub`, Versionen 2 und 3) und FictionBook (`.fb2`, und `.fb2.zip` mit ei
 | Esc | schließen |
 
 Die Anmerkungen eines Buchs (ein EPUB-`aside` vom Typ footnote, der `notes`-Body eines FB2) stehen nicht im Text: Jeder Aufruf ist eine Hochzahl (`¹`), und Enter zeigt die auf der Seite aufgerufenen Anmerkungen. Im Bericht stehen sie dort, wo das Buch sie hat.
+
+### Die Bilder eines Buchs
+
+**Auf der Seite.** In Kitty und Ghostty (wo `V` [Bilder](#bilder) mit der Grafik des Terminals zeichnet) zeigt das Buch seine Bilder dort, wo es sie hat, in einem EPUB wie in einem FictionBook:
+
+- **ein kleines Bild** (bis 48 Pixel hoch, wie die Formeln eines Fachbuchs) steht in seiner Zeile, so hoch wie die Zeile, zwischen den Wörtern um es herum. Eines, das dunkle Tinte auf hellem Grund ist, ohne Farbe, wird in der Farbe des Texts gezeichnet, sodass sich eine Formel in jedem Thema wie die Wörter liest;
+- **ein größeres Bild** ist eine Abbildung, ein eigener Block zwischen den Absätzen, im Verhältnis zum Text und nie breiter als die Spalte oder höher als der Bildschirm. Beim Scrollen der Seite werden die Zeilen davon gezeigt, die auf dem Bildschirm sind. Eine Abbildung in einer Überschrift, in einem Link oder in Fettschrift kommt als eigener Block danach; eine in einer Tabellenzelle (in einem EPUB) kommt vor der Tabelle. Im Text eines Listeneintrags oder in einer Tabellenzelle eines FictionBook bleibt sie eine Zeile.
+
+Die Größe jedes Bildes kommt aus seinen eigenen ersten Bytes (höchstens 64 KiB davon), nie aus dem, was das Buch sagt: Ein Bild, dessen Größe sich nicht lesen lässt, bleibt eine Zeile. Das Terminal behält höchstens 64 dieser Bilder (32 MiB) zugleich, und die dekodierten im Speicher belegen höchstens 64 MiB; die am längsten nicht gesehenen gehen zuerst. Im Autoview, in tmux, in anderen Terminals und mit ausgeschalteten **Bildern in den Zeilen** (**H** auf Seite 5 von F12, `reader_pictures = false` in der Datei) ist das Buch Text und jedes Bild eine Zeile, wie bisher; `A` öffnet jedes so oder so.
+
+**Für sich allein.** `A` öffnet das erste Bild, dessen Zeile auf der Seite ist. Es nimmt den Platz des Texts ein und wird gezeigt wie jedes [Bild](#bilder): ganz, in Kitty und Ghostty vom Terminal gezeichnet und anderswo in Halbblöcken. Die Kopfzeile nennt den Teil des Buchs, der es ist (`book.epub: OEBPS/images/fig1.png`; in einem FictionBook die Kennung der darin eingebetteten Datei, etwa `book.fb2: cover.jpg`), und die Fußzeile nennt Format und Größe und welches Bild des Buchs es ist: `PNG 800 x 600, RGBA  ·  3 of 12`.
+
+| Taste | Funktion |
+|---|---|
+| `]` `[`, Space | das nächste oder das vorige Bild des Buchs, in der Reihenfolge des Texts; eines, das sich nicht zeigen lässt, wird übersprungen |
+| `+` `-` `0` `1`, Pfeiltasten, PgUp, PgDn | vergrößern, verkleinern und über das Bild bewegen, wie bei jedem Bild |
+| Esc | zurück zum Buch, wo es war |
+
+Im Bericht (`I`) hält Tab auch an der Zeile jedes Bildes, und Enter öffnet es.
+
+- **Nichts wird geladen.** Ein Bild, dessen Adresse im Internet liegt, wird nie angefragt: Der Hinweis sagt `This picture is on the internet: not fetched`, und der Bericht zählt sie (`Images: 12 (2 from outside, not fetched)`). Eine Adresse gilt immer nur als Name eines Teils des Buchs selbst.
+- **Woran ein Bild erkannt wird:** an seinen ersten Bytes, nie am Namen oder an dem, was das Buch darüber sagt. Ein Teil, der kein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild ist, wird nicht gezeigt (`Not a picture Xylem reads`): eine SVG-Zeichnung oder ein Bild, das ein Buch mit DRM verschlüsselt hält.
+- **Limits:** Ein Teil wird ganz oder gar nicht gelesen, innerhalb des Limits für einen Teil eines Buchs (64 MiB), und innerhalb der Limits von `V` für Bilder dekodiert (64 Millionen Pixel). Es ist jeweils ein Bild im Speicher. Ein FictionBook hält seine Bilder als Text in seiner einen Datei (base64): Die Datei wird für jedes Bild erneut gelesen, und eines jenseits des gelesenen Teils des Buchs wird nicht gezeigt.
+- **Während es gelesen wird,** bleibt das Buch auf dem Bildschirm; Esc bleibt dann im Buch.
+- Ein in die Seite selbst geschriebenes Bild (`data:`) bleibt eine Zeile. Ein Buch mit mehr als 10.000 Bildern öffnet nur die ersten 10.000.
+- Die Bytes (`H`, `D`) sind die des Buchs, daher werden sie über einem Bild nicht angeboten: zuerst Esc.
 
 **Merken, wo Sie aufgehört haben.** `R` merkt sich das Buch: Wenn Sie es schließen, speichert Xylem das Kapitel und die Zeile, bei der Sie waren, und beim nächsten Mal öffnet sich das Buch dort und sagt `Back at chapter 7 (R forgets this book)`. Die Fußzeile eines gemerkten Buchs beginnt mit `[R]`. Das Buch wird an dem erkannt, was es zu sein angibt (seiner Kennung), und an seiner Größe, nicht an seinem Namen; so wird ein verschobenes oder umbenanntes Buch weiter erkannt, und eine andere Datei mit demselben Namen ist ein anderes Buch. `R` erneut vergisst das Buch und löscht, was davon gespeichert war. Ein Buch, auf dem Sie nie `R` gedrückt haben, hinterlässt nichts.
 
@@ -151,11 +178,11 @@ Die Anmerkungen eines Buchs (ein EPUB-`aside` vom Typ footnote, der `notes`-Body
 - Formulare, Frames und eingebettete Objekte, gezählt, und die Anzahl der Links nach außen;
 - DRM: Ein EPUB mit verschlüsselten Kapiteln sagt, womit (Adobe ADEPT, Readium LCP, Apple FairPlay), und kann nicht gelesen werden. Verschleierte Schriften, üblich in Büchern, die ohne DRM verkauft werden, werden nur gezählt;
 - in einem EPUB die Teile, die das Paket auflistet, die die Datei aber nicht hat, die, die sie hat, aber nicht auflistet, und Adressen, die aus dem Paket hinausklettern;
-- in einem FB2 die darin eingebetteten Dateien (ihre Anzahl, Typen und Größe), nie dekodiert, und eine angegebene Kodierung, die Xylem nicht kennt.
+- in einem FB2 die darin eingebetteten Dateien (ihre Anzahl, Typen und Größe), nur dekodiert, wenn `A` eine als Bild öffnet, und eine angegebene Kodierung, die Xylem nicht kennt.
 
 Danach kommen das Inhaltsverzeichnis als Links (Tab und Enter folgen ihnen) und der ganze Text, mit den Anmerkungen dort, wo das Buch sie hat.
 
-**Einstellungen** (Seite 5 der [Konfiguration](configuration.md)): die Breite der Spalte (oder das ganze Fenster), Absätze eingerückt und aneinander oder getrennt durch eine Leerzeile, Blocksatz und die Lesegeschwindigkeit, mit der die verbleibende Zeit berechnet wird. Mit eingeschalteten Nerd Fonts (**M** auf Seite 2) sind die Ornamente Blätter, der Fortschrittsbalken wird mit den Symbolen der Schrift gezeichnet, und Fußzeile und Inhaltsverzeichnis bekommen Icons.
+**Einstellungen** (Seite 5 der [Konfiguration](configuration.md)): die Breite der Spalte (oder das ganze Fenster), Absätze eingerückt und aneinander oder getrennt durch eine Leerzeile, Blocksatz, die Lesegeschwindigkeit, mit der die verbleibende Zeit berechnet wird, und die Bilder auf der Seite. Mit eingeschalteten Nerd Fonts (**M** auf Seite 2) sind die Ornamente Blätter, der Fortschrittsbalken wird mit den Symbolen der Schrift gezeichnet, und Fußzeile und Inhaltsverzeichnis bekommen Icons.
 
 **Was gelesen wird.** Ein FB2 wird in der Kodierung gelesen, die es angibt (UTF-8, UTF-16, Windows-1251, KOI8-R und die anderen von `O`), und `T` zeigt sein XML. Ein EPUB ist ein ZIP: Jeder Teil wird nur bis zu einem Limit entpackt (64 MiB je Teil, 256 MiB insgesamt; 4 MiB im Autoview, der `V shows it as a book` sagt, wenn ein Buch größer ist), und ein FB2 wird bis 64 MiB gelesen, und der Bericht sagt, wenn nur der Anfang des Buchs gelesen wurde. Keine DTD wird je gelesen oder geladen, ein XML mit eigenen Entitäten wird abgelehnt, der Text wird nie als Markdown gelesen, und die Adressen in einem Buch gelten nur als Namen seiner eigenen Teile, nie als Pfade auf der Festplatte. MOBI und AZW3 (Kindle), PDF und Comics (CBZ, CBR) werden hier nicht gelesen: `O` im Dateifenster öffnet sie in einem anderen Programm.
 
@@ -184,6 +211,8 @@ In Kitty und Ghostty zeichnet das Terminal selbst das Bild, mit den Pixeln des B
 In jedem anderen Terminal, in tmux und im Terminal innerhalb von Xylem wird das Bild mit Halbblockzeichen gezeichnet, zwei Pixel je Zelle. Ein Bildschirm von 200 mal 60 Zellen zeigt dann 200 mal 120 Pixel: genug, um zu erkennen, was das Bild ist, nicht für seine Einzelheiten. Ein Bild, das kleiner als der Bildschirm ist, wächst um ein ganzzahliges Vielfaches, jedes Pixel ein Quadrat.
 
 **Bilder im Betrachter** (**S** auf Seite 2 von F12, `pictures` in der Datei) wählt: `auto` nutzt die Grafik des Terminals, wo es sie hat, `blocks` zeichnet immer Halbblöcke und fragt das Terminal nie, was es kann. Die Informationsseite (`?`) sagt unter Pictures, was in Gebrauch ist und warum. Xylem fragt das Terminal einmal, beim Start, und wartet höchstens eine Fünftelsekunde auf die Antwort.
+
+**Komprimiert, wo es sicher ist.** Xylem fragt das Terminal auch nach seinem Namen und seiner Version. An Kitty und an Ghostty ab 1.4.0 gehen die Pixel komprimiert (zlib), was über ssh viel weniger wiegt: Ein Bild von 1500 mal 900 Pixeln hat unkomprimiert etwa 7 MiB. Ghostty vor 1.4.0 konnte bei einem komprimierten Bild abstürzen (behoben in 1.4.0), daher bekommt es sie unkomprimiert, ebenso ein Entwicklungs-Build von 1.4.0 oder ein Terminal, das seine Version nicht nennt. Die Informationsseite sagt `compressed`, wenn sie so gehen.
 
 - **Woran ein Bild erkannt wird:** an seinen ersten Bytes, nie am Namen. Ein Bild mit falscher Endung öffnet sich als Bild, und eine `.png`, die keine ist, öffnet sich als das, was sie ist.
 - **`+` und `-`** vergrößern und verkleinern das Bild, mit jedem Druck um die Hälfte; `-` hält bei der Größe an, die es ganz zeigt. **`1`** zeigt es in Originalgröße, ein Pixel des Bildes je Pixel des Bildschirms (in Halbblöcken je halbe Zelle); so liest man den Text eines großen Diagramms. **`0`** passt es wieder ganz ein. Die Fußzeile nennt die Größe in Prozent.
