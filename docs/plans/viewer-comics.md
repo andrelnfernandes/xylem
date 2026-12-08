@@ -1,8 +1,8 @@
 # Quadrinhos no viewer: CBZ, CB7, CBT e CBR
 
-Pedido do autor em 2026-12-08, depois das imagens no viewer. Aprovado em princípio no
-mesmo dia, com a regra do CBR abaixo. **Rascunho: as decisões marcadas (?) são
-propostas e esperam o autor.**
+Pedido do autor em 2026-12-08, depois das imagens no viewer. Aprovado no mesmo dia,
+com a regra do CBR abaixo. O autor lê quadrinhos: o viewer é para ler revistas
+inteiras, não só para folhear.
 
 ## Por quê
 
@@ -27,10 +27,7 @@ Xylem does not read RAR yet." e mostra os bytes (`H`), como faz com o que não r
 Não há descompressor de RAR em Rust puro maduro, e a `unrar` é C++: fica de fora pela
 mesma regra que tira o C dos leitores de arquivos hostis.
 
-## Como se lê (?)
-
-Proposta, a confirmar pelo autor (ele não disse ainda se lê revistas inteiras ou mais
-folheia):
+## Como se lê
 
 - **`V` numa revista abre a primeira página** ocupando a tela, com a imagem do jeito que
   `V` já mostra uma imagem (zoom com `+` `-`, setas movendo, `0` volta).
@@ -40,13 +37,16 @@ folheia):
 - **As páginas** são as entradas que são imagem (pelos primeiros bytes, não pelo nome),
   em ordem natural de nome (`page2` antes de `page10`, pastas incluídas no nome),
   ignorando `__MACOSX/`, arquivos ocultos e `Thumbs.db`. O `ComicInfo.xml`, se houver,
-  dá título, série, número e autores para uma página de informação (`I`) (?).
+  dá título, série, número e autores para uma página de informação (`I`).
 - **O Autoview mostra a capa** (a primeira página), em meios blocos ou com os gráficos,
   como uma imagem solta.
-- **`R` guarda a página onde a leitura parou** (?), como nos livros, no mesmo
+- **`R` guarda a página onde a leitura parou**, como nos livros, no mesmo
   `reading.toml`, pela mesma identificação por hash.
-- **Duas páginas lado a lado e leitura da direita para a esquerda (mangá):** fora da
-  primeira versão (?).
+- **Duas páginas lado a lado:** fora da primeira versão, mas a pensar depois (o autor,
+  2026-12-08): nos comics, um desenho muitas vezes passa da página ímpar para a par
+  como uma imagem só. A primeira versão não deve fechar esse caminho (a página atual
+  é um índice, não uma imagem; mostrar duas é escolher o par e juntá-las).
+- **Leitura da direita para a esquerda (mangá):** fora da primeira versão.
 
 ## Arquivo hostil
 
@@ -57,7 +57,7 @@ folheia):
   decodificada, tempo, Esc).
 - A página seguinte é lida em segundo plano; a tela nunca espera a descompressão.
 - Um 7z sólido ou um `.cbt.gz` lê tudo de novo a cada página pulada para trás: ver se
-  vale guardar as páginas já lidas, com teto de memória (?).
+  vale guardar as páginas já lidas, com teto de memória (a decidir no plano, medindo).
 
 ## Não objetivos
 
@@ -65,9 +65,9 @@ folheia):
 - PDF de quadrinhos (precisa de biblioteca em C).
 - Editar, converter ou reempacotar.
 
-## Etapas (rascunho)
+## Etapas
 
 1. CBZ, CB7 e CBT em `V`: páginas, teclas, rodapé, CBR pelos bytes com o aviso do RAR.
 2. A capa no Autoview.
-3. `R` e o `ComicInfo.xml` (?).
+3. `R` e o `ComicInfo.xml`.
 4. O manual em inglês e as traduções.
