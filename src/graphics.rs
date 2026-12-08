@@ -23,6 +23,9 @@ struct Memory {
     state: State,
     /// The option wants the terminal's graphics.
     wanted: bool,
+    /// The pictures go compressed (`o=z`): the terminal is one known to
+    /// take them so, by its name and its version.
+    compress: bool,
     /// The picture the terminal holds now, and how it is placed.
     shown: Option<(u64, Plan, Part)>,
     /// A picture was drawn in the frame being made.
@@ -60,6 +63,7 @@ const NO_SMALL: Small = Small {
 const EMPTY: Memory = Memory {
     state: State::Unknown,
     wanted: false,
+    compress: false,
     shown: None,
     drawn: false,
     small: [NO_SMALL; SMALL],
@@ -137,6 +141,9 @@ pub fn state() -> State {
 pub fn describe(option: Pictures) -> String {
     match (option, state()) {
         (Pictures::Blocks, _) => "half blocks (the option says so)".into(),
+        (_, State::Yes(t)) if compressing() => {
+            format!("the terminal's graphics ({}, compressed)", t.name())
+        }
         (_, State::Yes(t)) => format!("the terminal's graphics ({})", t.name()),
         (_, State::NoAnswer) => "half blocks (the terminal did not answer for its graphics)".into(),
         (_, State::NotKnown | State::Unknown) => {
@@ -169,11 +176,72 @@ const MAX_ANSWER: usize = 256;
 const WAIT: Duration = Duration::from_millis(200);
 
 /// The query of the protocol (an image of one pixel, sent only to be
-/// answered), then the request for the device attributes, which every
+/// answered), the request for the terminal's name and version
+/// (`XTVERSION`), then the request for the device attributes, which every
 /// terminal answers: that answer ends the wait.
 #[cfg_attr(not(unix), allow(dead_code))]
 fn query() -> String {
-    format!("\x1b_Gi={QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c")
+    format!("\x1b_Gi={QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[c")
+}
+
+/// The longest name and version taken from the answer.
+const MAX_VERSION: usize = 64;
+
+/// The terminal's name and version in its answer to `XTVERSION`
+/// (`ESC P > | text ESC \`), as `ghostty 1.3.0-dev+0000000` or
+/// `kitty(0.35.2)`: only printable ASCII, at most [`MAX_VERSION`] bytes.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn version(answer: &[u8]) -> Option<&str> {
+    const START: &[u8] = b"\x1bP>|";
+    let at = answer.windows(START.len()).position(|w| w == START)? + START.len();
+    let rest = &answer[at..];
+    let end = rest.windows(2).position(|w| w == b"\x1b\\")?;
+    let text = &rest[..end];
+    (text.len() <= MAX_VERSION && text.iter().all(|b| (0x20..0x7f).contains(b)))
+        .then(|| std::str::from_utf8(text).ok())
+        .flatten()
+}
+
+/// The pictures may go compressed to this terminal. Kitty has taken them so
+/// since the protocol began. Ghostty only from 1.4.0: a valid zlib stream
+/// brought down 1.3.0-dev on 2026-12-06, and its pull request 14422 fixed
+/// that in 1.4.0. The version as semantic versioning: `1.4.0-dev` comes
+/// before `1.4.0` (it may be older than the fix), `1.4.1-dev` after; the
+/// `+build` is left out. Anything else, or no version: not compressed.
+fn compresses(terminal: Terminal, version: Option<&str>) -> bool {
+    match terminal {
+        Terminal::Kitty => true,
+        Terminal::Ghostty => version.is_some_and(ghostty_fixed),
+    }
+}
+
+fn ghostty_fixed(version: &str) -> bool {
+    let Some(text) = version.strip_prefix("ghostty ") else {
+        return false;
+    };
+    let text = text.split_once('+').map_or(text, |(v, _)| v);
+    let (core, pre) = match text.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (text, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    let [a, b, c] = parts.as_slice() else {
+        return false;
+    };
+    let number = |s: &str| {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
+    let (Some(a), Some(b), Some(c)) = (number(a), number(b), number(c)) else {
+        return false;
+    };
+    (a, b, c) > (1, 4, 0) || ((a, b, c) == (1, 4, 0) && pre.is_none())
+}
+
+/// The pictures go to the terminal compressed (see [`compresses`]).
+pub fn compressing() -> bool {
+    memory(|m| m.compress).unwrap_or(false)
 }
 
 /// The answer says the terminal has the protocol: the exact sequence, with
@@ -209,11 +277,13 @@ pub fn detect(option: Pictures) {
         store(State::NotKnown);
         return;
     };
-    store(if ask() {
-        State::Yes(terminal)
-    } else {
-        State::NoAnswer
-    });
+    match ask() {
+        Some(answer) if says_ok(&answer) => memory(|m| {
+            m.state = State::Yes(terminal);
+            m.compress = compresses(terminal, version(&answer));
+        }),
+        _ => memory(|m| m.state = State::NoAnswer),
+    };
 }
 
 /// Pictures go to the terminal as graphics: the option wants it, and the
@@ -222,8 +292,10 @@ pub fn on() -> bool {
     memory(|m| m.wanted && matches!(m.state, State::Yes(_))).unwrap_or(false)
 }
 
+/// Sends the query and reads the answer, within [`WAIT`] and
+/// [`MAX_ANSWER`] bytes. `None` when there is no terminal to ask.
 #[cfg(unix)]
-fn ask() -> bool {
+fn ask() -> Option<Vec<u8>> {
     use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
     use std::io::{IsTerminal, Write};
     use std::os::fd::AsFd;
@@ -232,10 +304,10 @@ fn ask() -> bool {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     if !stdin.is_terminal() || !stdout.is_terminal() {
-        return false;
+        return None;
     }
     if stdout.write_all(query().as_bytes()).is_err() || stdout.flush().is_err() {
-        return false;
+        return None;
     }
     let until = Instant::now() + WAIT;
     let mut answer = Vec::new();
@@ -256,12 +328,12 @@ fn ask() -> bool {
             _ => break,
         }
     }
-    says_ok(&answer)
+    Some(answer)
 }
 
 #[cfg(not(unix))]
-fn ask() -> bool {
-    false
+fn ask() -> Option<Vec<u8>> {
+    None
 }
 
 /// The number of the one image Xylem keeps in the terminal. It goes in the
@@ -409,12 +481,10 @@ const CHUNK: usize = 3072;
 /// over `cols` by `rows` cells, which the placeholder cells then show. An
 /// image sent before under the same number is replaced.
 ///
-/// The pixels go as they are, not compressed (`o=z`): a valid zlib stream
-/// made here brought down Ghostty 1.3.0-dev on 2026-12-06 as soon as it
-/// arrived, and a terminal that dies takes every window of the user with it.
-/// Ghostty fixed it in 1.4.0 (its pull request 14422 changed the zlib
-/// decoder), but the 1.3 series is still in use and the query does not tell
-/// the version.
+/// The pixels go compressed (`o=z`) only to a terminal known to take them
+/// so (see [`compresses`]): a valid zlib stream made here brought down
+/// Ghostty 1.3.0-dev on 2026-12-06 as soon as it arrived, and a terminal
+/// that dies takes every window of the user with it.
 fn transmit(
     out: &mut impl Write,
     rgba: &[u8],
@@ -432,14 +502,23 @@ fn transmit_as(
     size: (u32, u32),
     (cols, rows): (u16, u16),
 ) -> std::io::Result<()> {
-    let mut chunks = rgba.chunks(CHUNK).peekable();
+    let zipped;
+    let (data, how) = if compressing() {
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(rgba)?;
+        zipped = z.finish()?;
+        (zipped.as_slice(), "o=z,")
+    } else {
+        (rgba, "")
+    };
+    let mut chunks = data.chunks(CHUNK).peekable();
     let mut first = true;
     while let Some(chunk) = chunks.next() {
         let more = u8::from(chunks.peek().is_some());
         if first {
             write!(
                 out,
-                "\x1b_Gq=2,i={id},a=T,U=1,f=32,t=d,s={},v={},c={cols},r={rows},m={more};",
+                "\x1b_Gq=2,i={id},a=T,U=1,f=32,t=d,{how}s={},v={},c={cols},r={rows},m={more};",
                 size.0, size.1
             )?;
             first = false;
@@ -585,6 +664,12 @@ pub fn show(picture: &Picture, area: (u16, u16), view: View) -> Option<(Plan, Sh
 #[cfg(test)]
 thread_local! {
     static TEST_CELL: std::cell::Cell<Option<(u16, u16)>> = const { std::cell::Cell::new(None) };
+}
+
+/// For a test: the pictures sent compressed in this thread, or not.
+#[cfg(test)]
+pub(crate) fn compress_for_test(on: bool) {
+    memory(|m| m.compress = on);
 }
 
 /// For a test of the screen: the graphics on in this thread, with cells of
@@ -735,7 +820,90 @@ mod tests {
 
     #[test]
     fn the_query_is_one_pixel_and_then_the_device_attributes() {
-        assert_eq!(query(), "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
+        assert_eq!(
+            query(),
+            "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[c"
+        );
+    }
+
+    #[test]
+    fn the_version_is_read_from_its_answer_only() {
+        // What the author's Ghostty answered on 2026-12-08, byte for byte,
+        // between the answer of the graphics and the device attributes.
+        let ghostty = b"\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.3.0-dev+0000000\x1b\\\x1b[?62;22;52c";
+        assert_eq!(version(ghostty), Some("ghostty 1.3.0-dev+0000000"));
+        assert!(says_ok(ghostty) && ended(ghostty));
+        assert_eq!(
+            version(b"\x1bP>|kitty(0.35.2)\x1b\\\x1b[?62;c"),
+            Some("kitty(0.35.2)")
+        );
+        let long = [&b"\x1bP>|"[..], &[b'1'; 65], b"\x1b\\"].concat();
+        for hostile in [
+            &b""[..],
+            b"\x1b[?62;4c",
+            b"\x1bP>|ghostty 1.4.0",
+            b"\x1bP>|ghostty\x071.4.0\x1b\\",
+            b"\x1bP>|ghostty \xc3\xa91.4.0\x1b\\",
+            b"P>|ghostty 1.4.0\x1b\\",
+            &long,
+        ] {
+            assert_eq!(version(hostile), None, "{hostile:?}");
+        }
+    }
+
+    #[test]
+    fn only_kitty_and_ghostty_from_1_4_0_are_sent_compressed() {
+        assert!(compresses(Terminal::Kitty, None));
+        assert!(compresses(Terminal::Kitty, Some("kitty(0.35.2)")));
+        let ghostty = |v: &str| compresses(Terminal::Ghostty, Some(v));
+        assert!(!compresses(Terminal::Ghostty, None));
+        for old in [
+            "ghostty 1.3.0-dev+0000000",
+            "ghostty 1.3.2",
+            "ghostty 1.4.0-dev",
+            "ghostty 1.4.0-dev+abc",
+            "ghostty 1.4",
+            "ghostty 1.4.0.1",
+            "ghostty abc",
+            "ghostty 1.4.x",
+            "ghostty ",
+            "kitty(0.35.2)",
+            "1.4.0",
+        ] {
+            assert!(!ghostty(old), "{old}");
+        }
+        for new in [
+            "ghostty 1.4.0",
+            "ghostty 1.4.0+abc",
+            "ghostty 1.4.1-dev",
+            "ghostty 1.10.0",
+            "ghostty 2.0.0",
+        ] {
+            assert!(ghostty(new), "{new}");
+        }
+    }
+
+    #[test]
+    fn a_compressed_picture_is_one_zlib_stream_of_its_pixels() {
+        use std::io::Read;
+        let picture = picture(300, 200);
+        compress_for_test(true);
+        let mut sent = Vec::new();
+        show_with(&mut sent, &picture, (200, 100), (10, 20), View::default()).unwrap();
+        compress_for_test(false);
+        let seqs = sequences(&sent);
+        assert!(seqs[0].0.contains(",o=z,"), "{}", seqs[0].0);
+        assert!(seqs[1..].iter().all(|(keys, _)| !keys.contains("o=")));
+        let zipped: Vec<u8> = seqs
+            .iter()
+            .flat_map(|(_, data)| data_encoding::BASE64.decode(data.as_bytes()).unwrap())
+            .collect();
+        let mut unzipped = Vec::new();
+        flate2::read::ZlibDecoder::new(zipped.as_slice())
+            .read_to_end(&mut unzipped)
+            .unwrap();
+        assert_eq!(unzipped, picture.scaled(300, 200));
+        assert!(zipped.len() < unzipped.len());
     }
 
     #[test]
@@ -799,6 +967,12 @@ mod tests {
             describe(Pictures::Auto),
             "the terminal's graphics (Ghostty)"
         );
+        compress_for_test(true);
+        assert_eq!(
+            describe(Pictures::Auto),
+            "the terminal's graphics (Ghostty, compressed)"
+        );
+        compress_for_test(false);
         assert_eq!(
             describe(Pictures::Blocks),
             "half blocks (the option says so)"
