@@ -412,3 +412,22 @@ Ideas from the author (2026-12-02). Nothing here is decided or planned yet.
   missing are the other pane's directory and files, and saved commands on keys
   or in a menu. Macros were postponed by choice before (see Features): this
   item reopens them. Security item 2 (`%` on Windows) applies here too.
+
+Ideas from a review of the plans (2026-12-06). Nothing here is decided or
+planned yet; each one needs a spec and a threat model before any code.
+
+- **Why can I not open this.** For a file and a user, which part of the path
+  bars the way: the permissions of each directory down to the file, ACLs, the
+  immutable attribute, a read-only mount. What `namei -l` shows, with the
+  answer worked out. Most useful over SSH and in containers. To decide: where
+  it shows (the info panel or a page of its own), which user is asked about,
+  and what SFTP can tell without running a command there.
+- **The readers of hostile files shut in by the system.** Landlock and seccomp
+  on the process or thread that reads a file for the viewer, so that a bug in
+  a reader can neither write to the disk nor open the network. It makes the
+  promise that looking runs nothing one that can be checked, and it would let
+  SQLite and Parquet's zstd (Security, item 5) go back to Autoview before a
+  Rust replacement exists. Linux only, and the larger of the two: the readers
+  would have to run in a process of their own. Mentioned in passing in
+  [docs/plans/viewers.md](docs/plans/viewers.md) and
+  [docs/plans/query-metadata.md](docs/plans/query-metadata.md).
