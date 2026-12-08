@@ -210,8 +210,11 @@ O que se tira disso:
    ficaram de fora: ver "Implementação".
 3. **A tinta** das fórmulas, e `A` ampliando a imagem pequena. **Feita.**
 4. **FB2:** o tamanho pelo começo do base64 de cada `<binary>`; o resto é igual.
+   **Feita** em [viewer-pictures-finish.md](viewer-pictures-finish.md).
 5. **A opção, o manual em inglês e as traduções** (junto com a etapa 3 de
    [viewer-ebook-pictures.md](viewer-ebook-pictures.md), que ficou esperando esta).
+   **Feita** em [viewer-pictures-finish.md](viewer-pictures-finish.md): a opção é
+   `reader_pictures`, em `[options]`.
 
 ## Testes
 

@@ -78,3 +78,19 @@ lugar. A resposta é texto de fora: lida até `MAX_ANSWER`, aceita só no format
 
 O nível de compressão (rápido), como o FB2 reaproveita o código do EPUB, onde a
 versão fica guardada junto do estado da consulta, e o texto da linha no F12.
+
+## Implementação (2026-12-08)
+
+- **A opção:** `reader_pictures` em `[options]`, `H` em "Reading (ebooks)" no F12,
+  `ReaderOptions.pictures`; desligada, `render_epub` não passa a `cell`, como no
+  Autoview.
+- **FB2:** `Scan::read` mede cada `<binary>` quando há tela de imagens (no máximo
+  `PICTURE_HEAD` bytes, um de cada vez, `head_size`); `render_with` recebe o
+  `PictureScreen` e reparte em células e figuras por `cells_and_figures`, agora comum
+  com o EPUB. Medido (release): um FB2 de 500 fórmulas abre em 7 ms, e cada imagem é
+  relida do livro em 0,3 ms (livro de 171 KiB; cresce com o tamanho do livro).
+- **Compressão:** `version` lê a resposta do `XTVERSION` (ASCII imprimível, até 64
+  bytes), `compresses` decide, `Memory.compress` guarda, `transmit_as` manda `o=z`
+  com `Compression::fast()`. A página de informações diz `(Ghostty, compressed)`.
+- **Falta conferir:** no Ghostty do autor, que as imagens continuam aparecendo (sem
+  compressão); num Kitty ou Ghostty ≥ 1.4.0, com compressão.

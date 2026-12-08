@@ -173,24 +173,25 @@ as a link is what `cp -a` and `rsync -l` do).
   [docs/plans/viewer-images-kitty.md](docs/plans/viewer-images-kitty.md);
   [the manual](docs/manual/viewer.md#images)): done. PNG, JPEG, GIF, WebP and
   BMP in V and in Autoview, drawn by the terminal in Kitty and Ghostty and in
-  half blocks elsewhere, with zoom. Still open: Sixel and iTerm2 terminals,
+  half blocks elsewhere, with zoom, compressed for Kitty and Ghostty from 1.4.0
+  (by the version the terminal gives; [docs/plans/viewer-pictures-finish.md](docs/plans/viewer-pictures-finish.md)).
+  Still open: Sixel and iTerm2 terminals,
   tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
-  cells there; compressing what is sent where the terminal is known to take it
-  (Kitty, Ghostty from 1.4.0), which matters over ssh; EXIF as a report and as
+  cells there; EXIF as a report and as
   columns of W; images inside a notebook or a Markdown file;
   animation; SVG, HEIC, AVIF and TIFF. PDF pages and video frames stay out
   (they need C libraries or outside converters).
 - **The images of an ebook**
   ([docs/plans/viewer-ebook-pictures.md](docs/plans/viewer-ebook-pictures.md)):
   in an EPUB and in a FictionBook, `A` opens the image on the page as a
-  picture, and `]` `[` walk the images of the book (stages 1 and 2, done).
-  Still to do: the manual in the other languages (stage 3). The images
-  inside the page
-  ([docs/plans/viewer-ebook-pictures-inline.md](docs/plans/viewer-ebook-pictures-inline.md)):
-  in Kitty and Ghostty the small images of an EPUB show inside their lines
-  and the others as figures between the paragraphs, a formula in the color
-  of the text (stages 1 to 3, done). Still to do there: FB2, an option to
-  turn it off, and the manual. To check: whether
+  picture, and `]` `[` walk the images of the book (done, the manual in six
+  languages included). The images inside the page
+  ([docs/plans/viewer-ebook-pictures-inline.md](docs/plans/viewer-ebook-pictures-inline.md),
+  [docs/plans/viewer-pictures-finish.md](docs/plans/viewer-pictures-finish.md)):
+  in Kitty and Ghostty the small images of an EPUB or a FictionBook show
+  inside their lines and the others as figures between the paragraphs, a
+  formula in the color of the text, with `reader_pictures` to turn it off
+  (done). Left: figures in the cells of a FictionBook table. To check: whether
   an Office document over 16 MiB opens with V (an EPUB did not, and now
   does). Out of that plan, with no date: the cover on the title
   page and in Autoview, images in the middle of the text, and the same key in

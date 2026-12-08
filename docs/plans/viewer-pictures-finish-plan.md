@@ -49,7 +49,7 @@ manda `o=z`.
 
 ---
 
-### Tarefa 1: a opção `reader_pictures`
+### Task 1: a opção `reader_pictures`
 
 **Arquivos:**
 - Modificar: `src/config.rs` (texto de exemplo perto de `reader_justify`, campo em
@@ -81,7 +81,7 @@ manda `o=z`.
   `every_option_shows_a_value_and_letters_are_unique`.
 - [ ] **Passo 5: commit** `Viewer: an option to read books without their pictures`.
 
-### Tarefa 2: FB2 com imagens nas linhas e figuras
+### Task 2: FB2 com imagens nas linhas e figuras
 
 **Arquivos:**
 - Modificar: `src/viewer/epub/fb2.rs` (`Scan`, `Scan::read`, `render_with`, testes)
@@ -126,7 +126,7 @@ manda `o=z`.
   um FB2 com fórmula e figura: a fórmula na cor do texto, a figura entre parágrafos.
 - [ ] **Passo 6: commit** `Viewer: the pictures of a FictionBook inside its lines and between its paragraphs`.
 
-### Tarefa 3: a versão do terminal e a compressão
+### Task 3: a versão do terminal e a compressão
 
 **Arquivos:**
 - Modificar: `src/graphics.rs` (`query`, `ask`, `Memory`, `detect`, `describe`,
@@ -177,7 +177,7 @@ manda `o=z`.
   compressão.
 - [ ] **Passo 6: commit** `Terminal: ask its version, and compress pictures only where it is safe`.
 
-### Tarefa 4: o manual em inglês e o estado dos planos
+### Task 4: o manual em inglês e o estado dos planos
 
 **Arquivos:**
 - Modificar: `docs/manual/viewer.md` (seção "The images of a book", linha ~142, e
@@ -194,7 +194,7 @@ manda `o=z`.
   quebrados.
 - [ ] **Passo 3: commit** `Manual: pictures in FictionBooks, the option, and compression`.
 
-### Tarefa 5: as traduções
+### Task 5: as traduções
 
 **Arquivos:**
 - Modificar: `docs/manual/{pt,es,de,fr,zh}/viewer.md` e `configuration.md`
