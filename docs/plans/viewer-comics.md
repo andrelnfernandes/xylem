@@ -42,10 +42,13 @@ mesma regra que tira o C dos leitores de arquivos hostis.
   como uma imagem solta.
 - **`R` guarda a página onde a leitura parou**, como nos livros, no mesmo
   `reading.toml`, pela mesma identificação por hash.
-- **Duas páginas lado a lado:** fora da primeira versão, mas a pensar depois (o autor,
-  2026-12-08): nos comics, um desenho muitas vezes passa da página ímpar para a par
-  como uma imagem só. A primeira versão não deve fechar esse caminho (a página atual
-  é um índice, não uma imagem; mostrar duas é escolher o par e juntá-las).
+- **Duas páginas lado a lado** (decidido em 2026-12-08, em
+  [viewer-spread.md](viewer-spread.md)): quando a área é mais larga que alta, a capa
+  sozinha à direita e depois os pares do impresso, **pares à esquerda e ímpares à
+  direita** (2-3, 4-5), porque nos comics um desenho muitas vezes atravessa a página par
+  e a ímpar seguinte. Uma página dupla (mais larga que alta, ou `DoublePage="true"` no
+  `ComicInfo.xml`) ocupa as duas metades sozinha. A página atual é um índice de página,
+  não uma imagem. A opção `reader_spread` vale aqui também.
 - **Leitura da direita para a esquerda (mangá):** fora da primeira versão.
 
 ## Arquivo hostil
@@ -70,4 +73,5 @@ mesma regra que tira o C dos leitores de arquivos hostis.
 1. CBZ, CB7 e CBT em `V`: páginas, teclas, rodapé, CBR pelos bytes com o aviso do RAR.
 2. A capa no Autoview.
 3. `R` e o `ComicInfo.xml`.
-4. O manual em inglês e as traduções.
+4. Duas páginas lado a lado ([viewer-spread.md](viewer-spread.md)).
+5. O manual em inglês e as traduções.
