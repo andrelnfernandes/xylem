@@ -169,11 +169,13 @@ pub fn known_terminal(env: impl Fn(&str) -> Option<String>) -> Option<Terminal> 
 /// The number the query carries, and its answer must bring back.
 const QUERY_ID: u32 = 31;
 
-/// The most that is read of an answer, and the longest it is waited for.
+/// The most that is read of an answer, and the longest it is waited for:
+/// the wait ends as soon as the answer is in, and an answer later than it
+/// would be read as keys, so it covers the round trip of a slow ssh.
 #[cfg_attr(not(unix), allow(dead_code))]
 const MAX_ANSWER: usize = 256;
 #[cfg_attr(not(unix), allow(dead_code))]
-const WAIT: Duration = Duration::from_millis(200);
+const WAIT: Duration = Duration::from_secs(1);
 
 /// The query of the protocol (an image of one pixel, sent only to be
 /// answered), the request for the terminal's name and version
@@ -202,17 +204,16 @@ fn version(answer: &[u8]) -> Option<&str> {
         .flatten()
 }
 
-/// The pictures may go compressed to this terminal. Kitty has taken them so
-/// since the protocol began. Ghostty only from 1.4.0: a valid zlib stream
+/// The pictures may go compressed to the terminal that answered `version`,
+/// by that answer alone, never by `TERM` (a Ghostty may keep the
+/// `xterm-kitty` of an old setup). Kitty (`kitty(0.35.2)`) has taken them
+/// so since the protocol began. Ghostty only from 1.4.0: a valid zlib stream
 /// brought down 1.3.0-dev on 2026-12-06, and its pull request 14422 fixed
 /// that in 1.4.0. The version as semantic versioning: `1.4.0-dev` comes
 /// before `1.4.0` (it may be older than the fix), `1.4.1-dev` after; the
 /// `+build` is left out. Anything else, or no version: not compressed.
-fn compresses(terminal: Terminal, version: Option<&str>) -> bool {
-    match terminal {
-        Terminal::Kitty => true,
-        Terminal::Ghostty => version.is_some_and(ghostty_fixed),
-    }
+fn compresses(version: Option<&str>) -> bool {
+    version.is_some_and(|v| v.starts_with("kitty(") || ghostty_fixed(v))
 }
 
 fn ghostty_fixed(version: &str) -> bool {
@@ -280,7 +281,7 @@ pub fn detect(option: Pictures) {
     match ask() {
         Some(answer) if says_ok(&answer) => memory(|m| {
             m.state = State::Yes(terminal);
-            m.compress = compresses(terminal, version(&answer));
+            m.compress = compresses(version(&answer));
         }),
         _ => memory(|m| m.state = State::NoAnswer),
     };
@@ -852,11 +853,27 @@ mod tests {
     }
 
     #[test]
+    fn the_name_in_the_answer_decides_never_the_term() {
+        // Ghostty 1.3 with TERM=xterm-kitty left from an old setup: known as
+        // Kitty by its TERM, but its answer says what it is.
+        assert!(!compresses(Some("ghostty 1.3.0-dev+0000000")));
+        // A Kitty that does not say its version: not compressed.
+        assert!(!compresses(None));
+        assert!(!compresses(Some("kitty")));
+        assert!(!compresses(Some("WezTerm 20240203")));
+    }
+
+    #[test]
+    fn the_wait_covers_a_slow_ssh() {
+        // An answer later than the wait is read as keys; over ssh the
+        // round trip can pass 200 ms.
+        assert!(WAIT >= Duration::from_secs(1));
+    }
+
+    #[test]
     fn only_kitty_and_ghostty_from_1_4_0_are_sent_compressed() {
-        assert!(compresses(Terminal::Kitty, None));
-        assert!(compresses(Terminal::Kitty, Some("kitty(0.35.2)")));
-        let ghostty = |v: &str| compresses(Terminal::Ghostty, Some(v));
-        assert!(!compresses(Terminal::Ghostty, None));
+        assert!(compresses(Some("kitty(0.35.2)")));
+        let ghostty = |v: &str| compresses(Some(v));
         for old in [
             "ghostty 1.3.0-dev+0000000",
             "ghostty 1.3.2",
@@ -867,7 +884,6 @@ mod tests {
             "ghostty abc",
             "ghostty 1.4.x",
             "ghostty ",
-            "kitty(0.35.2)",
             "1.4.0",
         ] {
             assert!(!ghostty(old), "{old}");

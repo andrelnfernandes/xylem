@@ -191,7 +191,12 @@ as a link is what `cp -a` and `rsync -l` do).
   in Kitty and Ghostty the small images of an EPUB or a FictionBook show
   inside their lines and the others as figures between the paragraphs, a
   formula in the color of the text, with `reader_pictures` to turn it off
-  (done). Left: figures in the cells of a FictionBook table. To check: whether
+  (done). Left: figures in the cells of a FictionBook table; and in a big
+  FictionBook each picture inside a line reads and parses the whole book again
+  (0.3 ms on 171 KiB, so near 55 ms on 30 MiB, more zipped or in cp1251: a page
+  of 20 formulas fills in over a second). To fix: keep the offset of each
+  binary from the first reading, with the decoded text kept while the book is
+  open. To check: whether
   an Office document over 16 MiB opens with V (an EPUB did not, and now
   does). Out of that plan, with no date: the cover on the title
   page and in Autoview, images in the middle of the text, and the same key in
