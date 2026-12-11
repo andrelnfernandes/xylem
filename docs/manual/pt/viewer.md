@@ -237,9 +237,10 @@ Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
 
 - **As páginas** são as imagens que ele tem (JPEG, PNG, GIF, WebP, BMP), em ordem natural: `page2` antes de `page10`, pasta por pasta, sem diferença de maiúsculas. Arquivos ocultos, `__MACOSX` e `Thumbs.db` ficam de fora. Imagens em AVIF, JPEG XL, TIFF ou HEIC não são lidas, e uma nota diz quantas ficaram de fora.
 - **Space** e **PgDn** vão para a página seguinte, **PgUp** e **Backspace** para a anterior, **Home** e **End** para a primeira e a última, e **`g`** pede o número da página. Com a página inteira na tela, **←** e **→** também viram a página. O rodapé diz `page 3 of 24`, e o cabeçalho o nome da página na revista.
+- **`W`** mostra a página na largura da tela, que é como se lê um quadrinho: Space desce por ela e a vira no fim. O rodapé diz `width` e o tamanho em porcentagem. `W` de novo, ou `0`, mostra a página inteira; `+` e `-` partem da largura.
 - **Com zoom** (`+`), Space e PgDn descem pela página e só a viram no fim dela; PgUp sobe, e a página anterior abre no fim. O zoom fica de uma página para a outra.
 - **Entre os arquivos marcados** (Ctrl+V), Space depois da última página vai para o próximo arquivo.
-- **A página seguinte é lida adiante** enquanto você lê a da tela, então a página costuma virar na hora. Cada página é lida e decodificada em segundo plano, e Esc fecha o viewer na hora.
+- **As três páginas seguintes são lidas adiante** enquanto você lê a da tela, e a anterior fica guardada, então a página costuma virar na hora. Com os gráficos do terminal, a página fica no tamanho inteiro, e o zoom não precisa lê-la de novo; uma de mais de 24 milhões de pixels é reduzida. As páginas guardadas ocupam no máximo 384 MiB. Cada página é lida e decodificada em segundo plano, e Esc fecha o viewer na hora.
 - **Uma página que não pode ser mostrada** (não é imagem, está danificada, passa de 64 MiB) diz isso na nota, e as outras páginas continuam sendo lidas.
 - **Só com V, e só um arquivo deste disco:** uma revista dentro de um arquivo compactado ou numa máquina remota diz para copiá-la para cá antes, e o Autoview mostra os bytes dela.
 

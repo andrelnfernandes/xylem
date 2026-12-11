@@ -4618,7 +4618,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 .unwrap_or_default();
             // Enlarged: how much, in pixels of the screen for each of the
             // image.
+            let view = v.picture_view();
             let what = match v.picture_zoom() {
+                Some(percent) if view.width && view.scale.is_none() => {
+                    format!("{what}  ·  width {percent}%")
+                }
                 Some(percent) => format!("{what}  ·  {percent}%"),
                 None => what,
             };
@@ -4844,6 +4848,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         } else if picture && v.comic_page().is_some() {
             vec![
                 ("Space PgUp", "page"),
+                ("W", "width"),
                 ("+ -", "zoom"),
                 ("0", "fit"),
                 ("g", "go to page"),
@@ -6409,7 +6414,7 @@ fn draw_picture(
     let frame = (u32::from(area.width), u32::from(area.height) * 2);
     let fit = image::blocks_fit(picture.original(), frame);
     let shown = image::layout(picture.original(), picture.size(), frame, fit, view)?;
-    let fitted = if view.scale.is_none() {
+    let fitted = if !view.enlarged() {
         picture.fit(area.width, area.height, bg)
     } else {
         picture.fit_part(area.width, area.height, bg, shown.part, shown.out)

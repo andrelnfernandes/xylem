@@ -53,6 +53,24 @@ pub const MAX_PAGE: u64 = if cfg!(test) { 1 << 20 } else { 64 << 20 };
 /// The bytes read of the start of a comic to tell what it is.
 pub const HEAD: u64 = 512;
 
+/// A page asked whole ([`image::MAX_SIDE`]) is kept whole up to this many
+/// pixels: making a large page smaller took four times as long as decoding
+/// it (a page of 3840 x 5373, on 2026-12-11), and the whole one needs no
+/// second reading to be enlarged. Over it, it is kept at
+/// [`image::KEEP_GRAPHICS`] a side.
+pub const WHOLE_PIXELS: u64 = 24_000_000;
+
+/// The pages read ahead of the one on the screen; one behind it is kept too.
+pub const AHEAD: usize = 3;
+
+/// The most bytes of the pages kept decoded besides the one on the screen:
+/// over it, no more are read ahead, and the farthest are let go.
+pub const KEPT_BYTES: u64 = if cfg!(test) {
+    3 * 16 * 16 * 4
+} else {
+    384 << 20
+};
+
 /// Whether `path` is named as a comic. What it is inside is another matter
 /// (see [`container`]).
 pub fn is_comic(path: &Path) -> bool {
@@ -238,6 +256,8 @@ pub type PageRead = Option<Result<Decoded, String>>;
 struct Request {
     page: Page,
     limits: image::Limits,
+    /// Asked to enlarge it: never made smaller.
+    whole: bool,
     stop: Arc<AtomicBool>,
     reply: Sender<PageRead>,
 }
@@ -270,12 +290,29 @@ pub struct Comic {
     /// The page on the screen, from 0.
     pub current: usize,
     requests: Sender<Request>,
-    /// The page on the screen being read, and the next one read ahead.
+    /// The page on the screen being read, and one read ahead.
     reading: Option<Pending>,
     ahead: Option<Pending>,
-    /// Pages decoded that are not on the screen: only the neighbours of the
-    /// current one are kept.
+    /// The side asked of the pages read ahead.
+    ahead_keep: u32,
+    /// Pages read ahead that could not be, or not kept: not read ahead
+    /// again.
+    missed: Vec<usize>,
+    /// Pages decoded that are not on the screen: only those near the
+    /// current one (see [`near`]) are kept, within [`KEPT_BYTES`].
     kept: Vec<(usize, Decoded)>,
+}
+
+/// Whether page `index` is one kept while `current` is on the screen: the
+/// one behind it and [`AHEAD`] after it.
+fn near(index: usize, current: usize) -> bool {
+    index != current && index + 1 >= current && index <= current + AHEAD
+}
+
+/// The bytes of a page decoded.
+fn bytes_of(decoded: &Decoded) -> u64 {
+    let (w, h) = decoded.1.size();
+    u64::from(w) * u64::from(h) * 4
 }
 
 impl Comic {
@@ -304,6 +341,8 @@ impl Comic {
             requests: reader(path.to_path_buf(), source),
             reading: None,
             ahead: None,
+            ahead_keep: 0,
+            missed: Vec::new(),
             kept: Vec::new(),
         }
     }
@@ -366,8 +405,14 @@ impl Comic {
                 Ok(result) => {
                     let index = ahead.index;
                     self.ahead = None;
-                    if let Some(Ok(decoded)) = result {
-                        self.keep(index, decoded);
+                    match result {
+                        Some(Ok(decoded)) => self.keep(index, decoded),
+                        _ => self.missed.push(index),
+                    }
+                    // The next page ahead, while the one on the screen is
+                    // not being read.
+                    if self.reading.is_none() {
+                        self.read_ahead(self.ahead_keep);
                     }
                 }
                 Err(TryRecvError::Disconnected) => self.ahead = None,
@@ -407,17 +452,30 @@ impl Comic {
         self.reading = self.ask(index, keep, whole);
     }
 
-    /// Reads page `index` ahead, unless it is kept or being read already.
-    pub fn read_ahead(&mut self, index: usize, keep: u32) {
-        let busy = |p: &Option<Pending>| p.as_ref().is_some_and(|p| p.index == index);
-        if index >= self.len()
-            || busy(&self.reading)
-            || busy(&self.ahead)
-            || self.kept.iter().any(|(i, _)| *i == index)
-        {
+    /// Reads ahead the first of the [`AHEAD`] pages after the current one
+    /// that is not kept, being read, or given up on, if there is room for
+    /// it; once it comes, the next one (see [`Comic::poll`]).
+    pub fn read_ahead(&mut self, keep: u32) {
+        self.ahead_keep = keep;
+        if self.ahead.is_some() {
             return;
         }
-        self.ahead = self.ask(index, keep, false);
+        let kept: u64 = self.kept.iter().map(|(_, d)| bytes_of(d)).sum();
+        let largest = self.kept.iter().map(|(_, d)| bytes_of(d)).max();
+        if kept + largest.unwrap_or(0) > KEPT_BYTES {
+            return;
+        }
+        let current = self.current;
+        let next = (current + 1..=current + AHEAD)
+            .take_while(|i| *i < self.len())
+            .find(|i| {
+                !self.reading.as_ref().is_some_and(|p| p.index == *i)
+                    && !self.kept.iter().any(|(k, _)| k == i)
+                    && !self.missed.contains(i)
+            });
+        if let Some(index) = next {
+            self.ahead = self.ask(index, keep, false);
+        }
     }
 
     fn ask(&self, index: usize, keep: u32, whole: bool) -> Option<Pending> {
@@ -431,6 +489,7 @@ impl Comic {
         let request = Request {
             page,
             limits,
+            whole,
             stop: stop.clone(),
             reply,
         };
@@ -447,26 +506,38 @@ impl Comic {
         })
     }
 
-    /// Keeps page `index`, decoded, if it is a neighbour of the current one.
+    /// Keeps page `index`, decoded, if it is near the current one (see
+    /// [`near`]). Over [`KEPT_BYTES`], the pages farthest from the current
+    /// one are let go; a page read ahead and let go so is not read ahead
+    /// again.
     pub fn keep(&mut self, index: usize, decoded: Decoded) {
-        if index.abs_diff(self.current) == 1 {
-            self.kept.retain(|(i, _)| *i != index);
-            self.kept.push((index, decoded));
+        let current = self.current;
+        if !near(index, current) {
+            return;
+        }
+        self.kept.retain(|(i, _)| *i != index);
+        self.kept.push((index, decoded));
+        // The farthest go first; of two as far, the one behind.
+        self.kept
+            .sort_by_key(|(i, _)| (i.abs_diff(current), *i < current));
+        while self.kept.iter().map(|(_, d)| bytes_of(d)).sum::<u64>() > KEPT_BYTES {
+            if let Some((gone, _)) = self.kept.pop()
+                && gone > current
+            {
+                self.missed.push(gone);
+            }
         }
     }
 
-    /// Page `index`, if it was kept; the pages kept that are no longer next
-    /// to the current one are let go.
+    /// Page `index`, if it was kept; the pages kept that are no longer near
+    /// the current one are let go, and so is a page read ahead that is not.
     pub fn take_kept(&mut self, index: usize) -> Option<Decoded> {
         let at = self.kept.iter().position(|(i, _)| *i == index);
         let taken = at.map(|at| self.kept.swap_remove(at).1);
         let current = self.current;
-        self.kept.retain(|(i, _)| i.abs_diff(current) == 1);
-        if self
-            .ahead
-            .as_ref()
-            .is_some_and(|p| p.index.abs_diff(current) > 1)
-        {
+        self.kept.retain(|(i, _)| near(*i, current));
+        self.missed.retain(|i| near(*i, current));
+        if self.ahead.as_ref().is_some_and(|p| !near(p.index, current)) {
             self.ahead = None;
         }
         taken
@@ -554,7 +625,23 @@ fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
     if image::detect(&bytes).is_none() {
         return Some(Err("Not an image that can be shown".into()));
     }
-    image::read(image::Source::Bytes(bytes), request.limits, &request.stop)
+    let limits = image::Limits {
+        keep: page_keep(request.limits.keep, request.whole, image::size_of(&bytes)),
+        ..request.limits
+    };
+    image::read(image::Source::Bytes(bytes), limits, &request.stop)
+}
+
+/// The side kept of a page of `size` when `asked` was asked: a page asked
+/// whole, to read it, is kept so only up to [`WHOLE_PIXELS`]; one asked to
+/// enlarge it (`whole`), always.
+fn page_keep(asked: u32, whole: bool, size: Option<(u32, u32)>) -> u32 {
+    let small = size.is_some_and(|(w, h)| u64::from(w) * u64::from(h) <= WHOLE_PIXELS);
+    if asked == image::MAX_SIDE && !whole && !small {
+        image::KEEP_GRAPHICS
+    } else {
+        asked
+    }
 }
 
 /// What went wrong reading a page, in words.
@@ -763,10 +850,24 @@ pub(crate) mod tests {
         assert!(matches!(wait(&mut comic), Update::Listed(Err(_))));
     }
 
+    /// Lets the pages read ahead come, one after another, until none is.
+    fn settle(comic: &mut Comic) {
+        while comic.busy() {
+            assert!(comic.poll().is_none());
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    fn kept_pages(comic: &Comic) -> Vec<usize> {
+        let mut pages: Vec<_> = comic.kept.iter().map(|(i, _)| *i).collect();
+        pages.sort_unstable();
+        pages
+    }
+
     #[test]
-    fn the_page_read_ahead_is_kept_and_only_the_neighbours_stay() {
+    fn pages_are_read_ahead_and_only_those_near_stay() {
         let dir = tempfile::tempdir().unwrap();
-        let files: Vec<(String, Vec<u8>)> = (1..=4)
+        let files: Vec<(String, Vec<u8>)> = (1..=8)
             .map(|i| (format!("{i}.png"), png(2, 2, [i as u8, 0, 0])))
             .collect();
         let files: Vec<(&str, &[u8])> = files
@@ -774,21 +875,64 @@ pub(crate) mod tests {
             .map(|(n, d)| (n.as_str(), d.as_slice()))
             .collect();
         let mut comic = comic_at(dir.path(), &files);
-        comic.read_ahead(1, 64);
-        while comic.busy() {
-            assert!(comic.poll().is_none());
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-        assert_eq!(comic.kept(), 1);
-        comic.current = 1;
-        assert!(comic.take_kept(1).is_some());
-        comic.current = 3;
-        let page = page_result(&mut comic, 3).unwrap();
-        comic.keep(2, page);
+        comic.read_ahead(64);
+        settle(&mut comic);
+        assert_eq!(kept_pages(&comic), [1, 2, 3]);
+        // On to page 2: 1 is behind it, 3 is after it, and 4 and 5 come.
+        comic.current = 2;
+        assert!(comic.take_kept(2).is_some());
+        comic.read_ahead(64);
+        settle(&mut comic);
+        assert_eq!(kept_pages(&comic), [1, 3, 4, 5]);
+        // A jump far away lets them all go.
+        comic.current = 7;
+        assert!(comic.take_kept(7).is_none());
+        assert!(kept_pages(&comic).is_empty());
         let first = page_result(&mut comic, 0).unwrap();
         comic.keep(0, first);
-        // Page 0 is no neighbour of page 3.
-        assert_eq!(comic.kept(), 1);
+        assert_eq!(comic.kept(), 0);
+    }
+
+    #[test]
+    fn a_page_is_kept_whole_unless_it_is_too_large_and_not_asked_to_enlarge() {
+        let whole = image::MAX_SIDE;
+        assert_eq!(page_keep(whole, false, Some((3840, 5373))), whole);
+        assert_eq!(
+            page_keep(whole, false, Some((8000, 6000))),
+            image::KEEP_GRAPHICS
+        );
+        assert_eq!(page_keep(whole, false, None), image::KEEP_GRAPHICS);
+        assert_eq!(page_keep(whole, true, Some((8000, 6000))), whole);
+        // For half blocks, what was asked.
+        assert_eq!(page_keep(1024, false, Some((3840, 5373))), 1024);
+    }
+
+    #[test]
+    fn over_the_bytes_kept_the_farthest_go_and_are_not_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        // Each page decoded is 16 x 16 in RGBA: three fit in KEPT_BYTES.
+        let files: Vec<(String, Vec<u8>)> = (1..=6)
+            .map(|i| (format!("{i}.png"), png(16, 16, [i as u8, 0, 0])))
+            .collect();
+        let files: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        let mut comic = comic_at(dir.path(), &files);
+        comic.current = 1;
+        let behind = page_result(&mut comic, 0).unwrap();
+        comic.keep(0, behind);
+        comic.read_ahead(64);
+        settle(&mut comic);
+        // Page 0 and two ahead filled the room: the third ahead is not read.
+        assert_eq!(kept_pages(&comic), [0, 2, 3]);
+        let far = page_result(&mut comic, 4).unwrap();
+        comic.keep(4, far);
+        // Over the room, page 4, the farthest, goes, and is not read ahead
+        // again.
+        assert_eq!(kept_pages(&comic), [0, 2, 3]);
+        comic.read_ahead(64);
+        assert!(!comic.busy());
     }
 
     proptest! {

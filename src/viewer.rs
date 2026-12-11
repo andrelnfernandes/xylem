@@ -2057,7 +2057,9 @@ impl Viewer {
     /// pixels of the screen (half a cell, in half blocks) for each of the
     /// image, in percent.
     pub fn picture_zoom(&self) -> Option<u32> {
-        self.picture_view.scale?;
+        if !self.picture_view.enlarged() {
+            return None;
+        }
         self.picture_shown.map(|s| (s.scale * 100.0).round() as u32)
     }
 
@@ -2663,10 +2665,11 @@ impl Viewer {
         }
     }
 
-    /// The longest side of the picture kept of a page.
+    /// The longest side of the picture kept of a page: in the terminal's
+    /// graphics, the whole page (see [`comic::WHOLE_PIXELS`]).
     fn comic_keep() -> u32 {
         if crate::graphics::on() {
-            image::KEEP_GRAPHICS
+            image::MAX_SIDE
         } else {
             image::VIEW.keep
         }
@@ -2697,7 +2700,7 @@ impl Viewer {
                 if self.note.as_deref() == Some(READING_IMAGE) {
                     self.note = None;
                 }
-                c.read_ahead(index + 1, Self::comic_keep());
+                c.read_ahead(Self::comic_keep());
             }
             None => {
                 c.read(index, Self::comic_keep(), false);
@@ -2724,7 +2727,7 @@ impl Viewer {
             Some(Ok((info, picture))) => {
                 self.image_info = Some(info);
                 self.picture = Some(picture);
-                c.read_ahead(index + 1, Self::comic_keep());
+                c.read_ahead(Self::comic_keep());
             }
             _ if whole => {}
             Some(Err(why)) => {
@@ -2755,7 +2758,7 @@ impl Viewer {
             return None;
         }
         let (current, last) = (c.current, c.len().saturating_sub(1));
-        let enlarged = self.picture.is_some() && self.picture_view.scale.is_some();
+        let enlarged = self.picture.is_some() && self.picture_view.enlarged();
         // How far down the page shows, when it is enlarged.
         let shown = self.picture_shown.filter(|_| enlarged);
         let at_top = shown.is_none_or(|s| s.center.1 - s.span.1 / 2.0 <= 1e-6);
@@ -2800,6 +2803,20 @@ impl Viewer {
             }
             KeyCode::Home => self.go_to_page(0, false),
             KeyCode::End => self.go_to_page(last, false),
+            // As wide as the screen, to read; again, the page whole.
+            KeyCode::Char('w' | 'W') => {
+                let view = &mut self.picture_view;
+                if view.width && view.scale.is_none() {
+                    *view = image::View::default();
+                } else {
+                    *view = image::View {
+                        width: true,
+                        center: (0.5, 0.0),
+                        ..image::View::default()
+                    };
+                    self.want_whole_image();
+                }
+            }
             _ => return None,
         }
         Some(Action::None)
@@ -2853,23 +2870,27 @@ impl Viewer {
                     self.note = Some("As large as a picture is shown".into());
                 } else {
                     view.scale = Some((shown.scale * STEP).min(image::MAX_SCALE));
+                    view.width = false;
                     self.want_whole_image();
                 }
             }
-            KeyCode::Char('-') => match view.scale {
+            // As wide as the frame, it goes down from the scale that shows.
+            KeyCode::Char('-') => match view.scale.or(view.width.then_some(shown.scale)) {
                 None => self.note = Some("The whole picture shows already".into()),
                 // Down to the size that fits it whole, never smaller.
                 Some(scale) if scale / STEP <= shown.fit * 1.0001 => *view = image::View::default(),
-                Some(scale) => view.scale = Some(scale / STEP),
+                Some(scale) => {
+                    view.scale = Some(scale / STEP);
+                    view.width = false;
+                }
             },
             KeyCode::Char('0') => *view = image::View::default(),
             KeyCode::Char('1') => {
                 view.scale = Some(1.0);
+                view.width = false;
                 self.want_whole_image();
             }
-            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
-                if view.scale.is_some() =>
-            {
+            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down if view.enlarged() => {
                 // A quarter of what shows, each way.
                 let (dx, dy) = (shown.span.0 / 4.0, shown.span.1 / 4.0);
                 match key.code {
@@ -2879,7 +2900,7 @@ impl Viewer {
                     _ => view.center.1 += dy,
                 }
             }
-            KeyCode::PageUp | KeyCode::PageDown if view.scale.is_some() => {
+            KeyCode::PageUp | KeyCode::PageDown if view.enlarged() => {
                 let dy = shown.span.1 * 0.9;
                 view.center.1 += if key.code == KeyCode::PageUp { -dy } else { dy };
             }
@@ -12189,6 +12210,64 @@ new mode 100755
         wait_comic(&mut v);
         assert_eq!(v.comic_page(), Some((1, 2)));
         assert_eq!(v.picture_view().center.1, 1.0);
+    }
+
+    #[test]
+    fn w_shows_a_page_as_wide_as_the_screen_to_read_it_down() {
+        let tmp = crate::testing::tempdir();
+        // Tall pages: 2 wide, 8 high.
+        let images: Vec<(String, Vec<u8>)> = (1..=2)
+            .map(|n| (format!("{n}.png"), comic::tests::png(2, 8, [0, 0, 0])))
+            .collect();
+        let files: Vec<(&str, &[u8])> = images
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        let path = tmp.path().join("tall.cbz");
+        std::fs::write(&path, comic::tests::zip_of(&files)).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        // A frame of 8 by 4 pixels: the page shows 4 times larger, its top.
+        let draw = |v: &mut Viewer| {
+            let p = v.picture().unwrap();
+            let fit = image::blocks_fit(p.original(), (8, 4));
+            let shown = image::layout(p.original(), p.size(), (8, 4), fit, v.picture_view());
+            v.set_picture_shown(shown);
+        };
+        draw(&mut v);
+        assert_eq!(v.picture_zoom(), None);
+        press(&mut v, KeyCode::Char('w'));
+        draw(&mut v);
+        assert!(v.picture_view().width);
+        assert_eq!(v.picture_zoom(), Some(400));
+        // Space goes down the page, and at its bottom turns it, still wide.
+        let mut presses = 0;
+        while v.comic_page() == Some((1, 2)) {
+            press(&mut v, KeyCode::Char(' '));
+            draw(&mut v);
+            presses += 1;
+            assert!(presses < 10, "never turned");
+        }
+        assert!(presses > 2, "{presses}");
+        wait_comic(&mut v);
+        draw(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 2)));
+        assert_eq!(v.picture_zoom(), Some(400));
+        assert_eq!(v.picture_view().center.1, 0.0625);
+        // - goes down from the width; W again shows the page whole.
+        press(&mut v, KeyCode::Char('-'));
+        draw(&mut v);
+        assert!(!v.picture_view().width);
+        assert_eq!(v.picture_zoom(), Some(267));
+        press(&mut v, KeyCode::Char('w'));
+        press(&mut v, KeyCode::Char('w'));
+        assert_eq!(v.picture_view(), image::View::default());
+        // + from the width is a zoom of its own.
+        press(&mut v, KeyCode::Char('w'));
+        draw(&mut v);
+        press(&mut v, KeyCode::Char('+'));
+        assert!(!v.picture_view().width);
+        assert_eq!(v.picture_view().scale, Some(6.0));
     }
 
     #[test]

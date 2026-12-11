@@ -373,6 +373,32 @@ warnings` e `cargo test`.
   4); `R`, `I` e o `ComicInfo.xml` (etapa 5); conferir no terminal do autor, com
   gráficos e em meios blocos, uma revista de verdade.
 
+### Etapa 2 (2026-12-11): a largura da tela
+
+- `image::View` ganhou `width`: sem `scale`, a escala sai da largura do quadro a cada
+  desenho (`layout`), então acompanha a janela quando ela muda. `View::enlarged` diz se
+  a figura não está inteira; as setas, PgUp e PgDn e os meios blocos passaram a usá-lo.
+- `W` num quadrinho liga a largura (a página abre no topo e pede a imagem inteira, se a
+  guardada for menor) e, de novo, volta à página inteira. `+`, `-` e `1` partem da
+  escala que aparece e saem da largura; `0` volta à página inteira. A largura fica de
+  uma página para a outra, como o zoom.
+- O rodapé diz `width 400%`; a linha de teclas ganhou `W width`.
+- Space descendo e virando no fim já tinha entrado na etapa 1.
+
+### Páginas inteiras e leitura adiante (2026-12-11)
+
+- Medido numa revista em RAR do autor (páginas JPEG de 3840 x 5373, build release): o
+  7z tira uma página em ~20 ms, decodificar leva ~94 ms, reduzir para 4096 px leva
+  ~407 ms e converter para RGBA ~26 ms. Guardar os bytes extraídos não ganharia nada;
+  a demora era a redução, e com zoom ou `W` a página ainda era lida de novo inteira.
+- Com gráficos, a página é pedida inteira (`MAX_SIDE`) e guardada assim até
+  `WHOLE_PIXELS` (24 milhões de pixels, ~92 MiB em RGBA); acima, vai a 4096 px. A
+  imagem pedida para ampliar nunca é reduzida. Em meios blocos, nada muda.
+- Leitura adiante: as `AHEAD` (3) páginas seguintes, uma de cada vez, e a anterior
+  guardada. Teto de `KEPT_BYTES` (384 MiB) além da página da tela: só lê outra se
+  couber mais uma do tamanho da maior guardada; acima dele saem as mais distantes, e a
+  que saiu (ou falhou) não é lida adiante de novo.
+
 ### RAR pelo programa externo (2026-12-11)
 
 - `src/viewer/comic/program.rs`: lista com `l -slt -sccUTF-8 -p --` e lê cada página

@@ -232,6 +232,9 @@ pub struct View {
     pub scale: Option<f64>,
     /// The point of the picture in the middle of the frame, each from 0 to 1.
     pub center: (f64, f64),
+    /// With no `scale`: the picture as wide as the frame, its height going
+    /// past it (W in a comic). The scale follows the frame as it changes.
+    pub width: bool,
 }
 
 impl Default for View {
@@ -239,7 +242,15 @@ impl Default for View {
         View {
             scale: None,
             center: (0.5, 0.5),
+            width: false,
         }
+    }
+}
+
+impl View {
+    /// The picture is not fitted whole: enlarged, or as wide as the frame.
+    pub fn enlarged(&self) -> bool {
+        self.scale.is_some() || self.width
     }
 }
 
@@ -296,6 +307,7 @@ pub fn layout(
     }
     let scale = match view.scale {
         Some(s) if s.is_finite() && s > 0.0 => s.min(MAX_SCALE),
+        _ if view.width => (f64::from(frame.0) / f64::from(original.0)).min(MAX_SCALE),
         _ => fit,
     };
     let axis = |size: u32, kept: u32, room: u32, center: f64| {
@@ -1033,6 +1045,7 @@ pub(crate) mod tests {
         let actual = View {
             scale: Some(1.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, actual).unwrap();
         assert_eq!((s.part, s.out), ((150, 50, 100, 100), (100, 100)));
@@ -1041,6 +1054,7 @@ pub(crate) mod tests {
         let corner = View {
             scale: Some(1.0),
             center: (2.0, -1.0),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, corner).unwrap();
         assert_eq!(s.part, (300, 0, 100, 100));
@@ -1049,6 +1063,7 @@ pub(crate) mod tests {
         let twice = View {
             scale: Some(2.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, twice).unwrap();
         assert_eq!((s.part, s.out), ((175, 75, 50, 50), (100, 100)));
@@ -1062,6 +1077,7 @@ pub(crate) mod tests {
         let huge = View {
             scale: Some(1e9),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, huge).unwrap();
         assert_eq!(s.scale, MAX_SCALE);
@@ -1079,9 +1095,40 @@ pub(crate) mod tests {
         let nonsense = View {
             scale: Some(f64::NAN),
             center: (f64::NAN, f64::INFINITY),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, nonsense).unwrap();
         assert_eq!(s.part, (0, 0, 400, 200));
+    }
+
+    #[test]
+    fn as_wide_as_the_frame_a_tall_picture_goes_past_it_and_follows_its_size() {
+        let width = View {
+            width: true,
+            center: (0.5, 0.0),
+            ..View::default()
+        };
+        // A page of 100 by 300 in a frame of 400 by 200: four times, the top
+        // quarter of its height showing.
+        let s = layout((100, 300), (100, 300), (400, 200), 0.5, width).unwrap();
+        assert_eq!(s.scale, 4.0);
+        assert_eq!(s.out, (400, 200));
+        assert_eq!(s.part, (0, 0, 100, 50));
+        // A narrower frame: the scale goes with it.
+        let s = layout((100, 300), (100, 300), (200, 200), 0.5, width).unwrap();
+        assert_eq!(s.scale, 2.0);
+        // A scale set wins over the width.
+        let set = View {
+            scale: Some(1.0),
+            ..width
+        };
+        assert_eq!(
+            layout((100, 300), (100, 300), (400, 200), 0.5, set)
+                .unwrap()
+                .scale,
+            1.0
+        );
+        assert!(width.enlarged() && !View::default().enlarged());
     }
 
     #[test]

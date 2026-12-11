@@ -1173,6 +1173,7 @@ mod tests {
         let actual = View {
             scale: Some(1.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let mut sent = Vec::new();
         let (plan, shown) = show_with(&mut sent, &one, (2, 1), (10, 20), actual).unwrap();
@@ -1186,6 +1187,7 @@ mod tests {
         let right = View {
             scale: Some(1.0),
             center: (1.0, 0.5),
+            ..View::default()
         };
         let (_, shown) = show_with(&mut again, &one, (2, 1), (10, 20), right).unwrap();
         assert_eq!(shown.part, (20, 0, 20, 20));
@@ -1200,6 +1202,7 @@ mod tests {
         let large = View {
             scale: Some(4.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let (plan, shown) = show_with(&mut whole, &one, (20, 10), (10, 20), large).unwrap();
         assert_eq!((shown.part, shown.out), ((0, 0, 40, 20), (160, 80)));

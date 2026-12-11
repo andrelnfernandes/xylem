@@ -238,9 +238,10 @@ Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 
 - **Las páginas** son las imágenes que contiene (JPEG, PNG, GIF, WebP, BMP), en orden natural: `page2` antes de `page10`, carpeta por carpeta, sin distinguir mayúsculas. Los archivos ocultos, `__MACOSX` y `Thumbs.db` quedan fuera. Las imágenes en AVIF, JPEG XL, TIFF o HEIC no se leen, y una nota dice cuántas quedaron fuera.
 - **Space** y **PgDn** van a la página siguiente, **PgUp** y **Backspace** a la anterior, **Home** y **End** a la primera y a la última, y **`g`** pide un número de página. Con la página entera en pantalla, **←** y **→** también la pasan. El pie dice `page 3 of 24`, y la cabecera el nombre de la página en el cómic.
+- **`W`** muestra la página al ancho de la pantalla, que es como se lee un cómic: Space baja por ella y la pasa al llegar al final. El pie dice `width` y el tamaño en porcentaje. `W` otra vez, o `0`, muestra la página entera; `+` y `-` parten del ancho.
 - **Con zoom** (`+`), Space y PgDn bajan por la página y solo la pasan al llegar al final; PgUp sube, y la página anterior se abre por el final. El zoom se mantiene de una página a otra.
 - **Entre los archivos marcados** (Ctrl+V), Space después de la última página pasa al archivo siguiente.
-- **La página siguiente se lee por adelantado** mientras lees la de la pantalla, así que una página suele pasar al instante. Cada página se lee y se decodifica en segundo plano, y Esc cierra el visor al instante.
+- **Las tres páginas siguientes se leen por adelantado** mientras lees la de la pantalla, y la anterior se conserva, así que una página suele pasar al instante. Con los gráficos del terminal, la página se guarda a tamaño completo, y el zoom no necesita leerla de nuevo; una de más de 24 millones de píxeles se reduce. Las páginas guardadas ocupan como máximo 384 MiB. Cada página se lee y se decodifica en segundo plano, y Esc cierra el visor al instante.
 - **Una página que no se puede mostrar** (no es una imagen, está dañada, pasa de 64 MiB) lo dice en la nota, y las demás páginas se siguen leyendo.
 - **Solo con V, y solo un archivo de este disco:** un cómic dentro de un archivo comprimido o en una máquina remota pide copiarlo aquí primero, y Autoview muestra sus bytes.
 
