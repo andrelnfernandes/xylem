@@ -4365,6 +4365,17 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     ];
     // An image of a book: the part of the book it is. The name comes from
     // the book, so nothing in it goes to the screen as it came.
+    // A page of a comic: its name in the archive, which came from the file.
+    if let Some(name) = v.comic_page_name().filter(|_| v.mode == ViewMode::Image) {
+        let name: String = name.chars().take(200).collect();
+        title.insert(
+            2,
+            Span::raw(format!(
+                ": {}",
+                crate::viewer::table::TableGrid::sanitize_cell(&name)
+            )),
+        );
+    }
     if let Some((_, _, part)) = v.book_picture() {
         let part: String = part.chars().take(200).collect();
         title.insert(
@@ -4607,8 +4618,13 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 .unwrap_or_default();
             // Enlarged: how much, in pixels of the screen for each of the
             // image.
-            match v.picture_zoom() {
+            let what = match v.picture_zoom() {
                 Some(percent) => format!("{what}  ·  {percent}%"),
+                None => what,
+            };
+            match v.comic_page() {
+                Some((n, of)) if what.is_empty() => format!("page {n} of {of}"),
+                Some((n, of)) => format!("page {n} of {of}  ·  {what}"),
                 None => what,
             }
         }
@@ -4825,6 +4841,14 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             || (v.mode != ViewMode::Table && v.text_changed())
         {
             vec![("R", "reload"), ("Esc", "close")]
+        } else if picture && v.comic_page().is_some() {
+            vec![
+                ("Space PgUp", "page"),
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("g", "go to page"),
+                ("Esc", "close"),
+            ]
         } else if picture && tagged.is_some() {
             vec![
                 ("+ -", "zoom"),

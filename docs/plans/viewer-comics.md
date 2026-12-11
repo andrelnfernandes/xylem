@@ -4,6 +4,11 @@ Pedido do autor em 2026-12-08, depois das imagens no viewer. Aprovado no mesmo d
 com a regra do CBR abaixo. O autor lê quadrinhos: o viewer é para ler revistas
 inteiras, não só para folhear.
 
+**Revisado em 2026-12-11 contra o código da `main` (91a4410), antes da implementação,
+e aprovado pelo autor no mesmo dia**, com as cinco escolhas de
+[Decidido pelo autor](#decidido-pelo-autor). O que a revisão mudou está em
+[O que a revisão mudou](#o-que-a-revisão-mudou).
+
 ## Por quê
 
 Agora que o viewer desenha imagens (Kitty e Ghostty, meios blocos no resto), uma revista
@@ -13,35 +18,100 @@ em Rust (`src/archive.rs`) e já mostra PNG, JPEG, GIF, WebP e BMP com zoom
 
 ## Formatos
 
-| Extensão | O que é | Leitura |
-|---|---|---|
-| `.cbz` | ZIP | `archive.rs` (`zip`) |
-| `.cb7` | 7z | `archive.rs` (`sevenz_rust2`) |
-| `.cbt` | TAR | `archive.rs` |
-| `.cbr` | RAR, ou um ZIP/7z renomeado | pelos primeiros bytes |
+A extensão diz que o arquivo é um quadrinho; **o que ele é por dentro vem sempre dos
+primeiros bytes**, nas quatro extensões (a regra que o autor deu para o CBR vale para
+todas: um `.cbz` que é um RAR renomeado existe tanto quanto um `.cbr` que é um ZIP).
 
-**CBR (regra do autor):** o tipo vem dos primeiros bytes, nunca da extensão. Se for ZIP
-(`PK\x03\x04`) ou 7z (`7z\xBC\xAF\x27\x1C`), abre como tal. Se for RAR de verdade
-(`Rar!\x1A\x07\x00` ou `Rar!\x1A\x07\x01\x00`), o viewer diz: "This is a RAR archive:
-Xylem does not read RAR yet." e mostra os bytes (`H`), como faz com o que não reconhece.
-Não há descompressor de RAR em Rust puro maduro, e a `unrar` é C++: fica de fora pela
-mesma regra que tira o C dos leitores de arquivos hostis.
+| Extensão | O que costuma ser |
+|---|---|
+| `.cbz` | ZIP |
+| `.cb7` | 7z |
+| `.cbt` | TAR |
+| `.cbr` | RAR, ou um ZIP/7z renomeado |
+
+| Primeiros bytes | Lido como |
+|---|---|
+| `PK\x03\x04` (ou `PK\x05\x06`, um ZIP vazio) | ZIP |
+| `7z\xBC\xAF\x27\x1C` | 7z |
+| `ustar` na posição 257 | TAR |
+| `Rar!\x1A\x07\x00` ou `Rar!\x1A\x07\x01\x00` | RAR: não é lido |
+| outra coisa | não é um quadrinho: o viewer mostra o arquivo como mostraria sem a extensão |
+
+**RAR de verdade:** o viewer diz "This is a RAR archive: Xylem does not read RAR yet."
+e mostra os bytes (`H`), como faz com o que não reconhece. Não há descompressor de RAR
+em Rust puro maduro, e a `unrar` é C++: fica de fora pela mesma regra que tira o C dos
+leitores de arquivos hostis.
+
+**No código:** hoje `archive::Reader::open` escolhe o tipo só pelo nome
+(`Kind::detect`, que não conhece `.cbz`). É preciso uma abertura com o tipo já decidido
+(`Reader::open_as(path, kind)` ou equivalente) e, no módulo dos quadrinhos, a função
+que lê os primeiros bytes. `Kind::detect` não muda: `O` na janela de arquivos continua
+sem entrar num quadrinho como pasta (ver Não objetivos).
+
+**O que fica de fora do contêiner:**
+
+- **TAR comprimido** (`.cbt` com bytes de gzip, xz, bzip2 ou zstd): não é lido como
+  quadrinho ("A compressed TAR is not read as a comic"). É raríssimo e só traz o
+  problema da leitura em sequência.
+- **ZIP com senha:** "This comic is encrypted", sem pedir senha.
+- **ZIP com página em método que não é *stored* nem *deflate*** (o `zip` é compilado só
+  com `deflate`): a página diz o erro; as outras são lidas.
+
+## As páginas
+
+- **Quais entradas são páginas:** as que são arquivo e têm extensão de imagem lida
+  (`jpg`, `jpeg`, `png`, `gif`, `webp`, `bmp`, sem diferença de maiúsculas). A extensão
+  só serve para contar e ordenar; **na hora de mostrar, valem os primeiros bytes**
+  (`image::detect`): um `.jpg` que é PNG é lido como PNG, e uma página que não é imagem
+  mostra "Page 7 is not an image that can be shown" e continua contando como página.
+  Decidir pelos bytes já na listagem obrigaria a descomprimir o arquivo inteiro num 7z
+  sólido ou num TAR só para abrir a capa.
+- **O que é ignorado:** qualquer caminho com um componente começando por `.` ou igual a
+  `__MACOSX`; `Thumbs.db` e `desktop.ini`; arquivos compactados dentro do quadrinho.
+  Imagens em formato não lido (AVIF, JPEG XL, TIFF) não são páginas: a página de
+  informação diz quantas ficaram de fora e de que tipo.
+- **Ordem natural**, que não existe ainda no código e precisa ser escrita:
+  - o caminho é comparado componente a componente (pastas incluídas);
+  - sem diferença de maiúsculas;
+  - cada sequência de dígitos vale como número (`page2` antes de `page10`), comparada
+    **sem converter para inteiro**: tirados os zeros à esquerda, a mais longa é a maior
+    e, no mesmo comprimento, a ordem dos dígitos. Um nome hostil com dez mil dígitos não
+    pode estourar nem custar mais que uma comparação de texto;
+  - empate: a ordem dos bytes do caminho, para a ordem ser total e sempre a mesma.
+- **Um quadrinho sem páginas** diz "No pages in this comic" e mostra os bytes.
+- **GIF e WebP animados:** o primeiro quadro, como numa imagem solta.
 
 ## Como se lê
 
 - **`V` numa revista abre a primeira página** ocupando a tela, com a imagem do jeito que
-  `V` já mostra uma imagem (zoom com `+` `-`, setas movendo, `0` volta).
-- **Space e PgDn** vão para a página seguinte, **PgUp** e Backspace para a anterior,
-  **Home** e **End** para a primeira e a última; o rodapé mostra `página 3 de 24`.
-  Numa página com zoom, as setas movem a imagem, como hoje.
-- **As páginas** são as entradas que são imagem (pelos primeiros bytes, não pelo nome),
-  em ordem natural de nome (`page2` antes de `page10`, pastas incluídas no nome),
-  ignorando `__MACOSX/`, arquivos ocultos e `Thumbs.db`. O `ComicInfo.xml`, se houver,
-  dá título, série, número e autores para uma página de informação (`I`).
-- **O Autoview mostra a capa** (a primeira página), em meios blocos ou com os gráficos,
-  como uma imagem solta.
+  `V` já mostra uma imagem (`+` `-` `0` `1`, setas movendo).
+- **Páginas:** Space e PgDn vão para a seguinte, PgUp e Backspace para a anterior, Home
+  e End para a primeira e a última. `g` pede o número da página, como nos livros. O
+  rodapé mostra `page 3 of 24` (a interface é em inglês).
+- **Largura da tela (`W`):** a página ocupa a largura inteira e rola na vertical. É o
+  modo de leitura de verdade: uma página inteira na altura de um terminal tem letras
+  pequenas demais nos gráficos e ilegíveis nos meios blocos. `W` de novo, ou `0`, volta
+  à página inteira. (`W` hoje alterna a quebra de linha, que não significa nada numa
+  imagem.)
+- **Com zoom ou na largura da tela:** Space e PgDn descem 90% do que aparece (o que
+  PgDn já faz hoje numa imagem com zoom, em `picture_key`) e, **no fim da página,
+  passam para a seguinte**; PgUp e Backspace sobem e, no topo, voltam à anterior, que
+  abre no fim. As setas movem a imagem, como hoje.
+- **O zoom fica ao virar a página** (a escala ou a largura da tela); a página nova abre
+  no topo, centrada na horizontal.
+- **Entre arquivos marcados:** hoje, numa imagem, Space vai ao próximo arquivo marcado
+  (`src/app/view.rs`, `viewer_action`). Num quadrinho Space vira a página, e só na
+  última página vai ao próximo arquivo marcado. Home e End com Alt continuam sendo o
+  primeiro e o último marcado.
+- **Página de informação (`I`):** o contêiner, o número de páginas, o que ficou de
+  fora, o tamanho e o formato da página atual e, se houver, o que o `ComicInfo.xml` diz.
+- **O Autoview mostra a capa** (a primeira página na ordem natural), em meios blocos ou
+  com os gráficos, como uma imagem solta, dentro dos limites do Autoview
+  (`image::AUTOVIEW`: 16 MiB e 8 milhões de pixels). Uma capa acima disso, ou funda
+  demais num contêiner sem acesso direto (mais de `MAX_SKIP` antes dela), diz
+  `V shows it as a comic`, como os livros grandes dizem.
 - **`R` guarda a página onde a leitura parou**, como nos livros, no mesmo
-  `reading.toml`, pela mesma identificação por hash.
+  `reading.toml` (detalhes em [`R` e o `ComicInfo.xml`](#r-e-o-comicinfoxml)).
 - **Duas páginas lado a lado** (decidido em 2026-12-08, em
   [viewer-spread.md](viewer-spread.md)): quando a área é mais larga que alta, a capa
   sozinha à direita e depois os pares do impresso, **pares à esquerda e ímpares à
@@ -49,29 +119,236 @@ mesma regra que tira o C dos leitores de arquivos hostis.
   e a ímpar seguinte. Uma página dupla (mais larga que alta, ou `DoublePage="true"` no
   `ComicInfo.xml`) ocupa as duas metades sozinha. A página atual é um índice de página,
   não uma imagem. A opção `reader_spread` vale aqui também.
-- **Leitura da direita para a esquerda (mangá):** fora da primeira versão.
+- **Leitura da direita para a esquerda (mangá):** fora da primeira versão. Se o
+  `ComicInfo.xml` disser `Manga="YesAndRightToLeft"`, a página de informação avisa que a
+  revista se lê da direita para a esquerda e que o Xylem ainda não inverte.
+
+## Ler as páginas sem reler o arquivo
+
+Hoje `Reader::extract` anda do começo do arquivo até a entrada pedida, a cada chamada,
+no TAR e no 7z. Para ler uma revista isso é quadrático **também para a frente**, não só
+ao voltar: a página 150 de um CBT de 400 MiB releria quase tudo a cada virada. E com um
+limite de bytes (`limit != u64::MAX`) a leitura desiste depois de `MAX_SKIP` (64 MiB),
+menos que uma revista comum. Cada contêiner precisa do seu acesso:
+
+| Contêiner | Acesso a uma página |
+|---|---|
+| ZIP | direto, pelo índice (`by_index`), como hoje |
+| TAR | direto: a posição dos dados de cada entrada é guardada na listagem (`tar::Entry::raw_file_position`) e a leitura vai até lá com `seek` |
+| 7z não sólido | direto, pelo bloco da entrada (`ArchiveReader::read_file`; conferir na documentação da `sevenz-rust2` 0.24 que ele não passa pelos blocos anteriores) |
+| 7z sólido | em sequência: uma thread anda pelo arquivo uma vez, para a frente, e entrega as páginas na ordem em que estão nele |
+
+- **Limite por página separado do limite de pulo.** O tamanho que a entrada declara é
+  conferido antes de ler (acima de 64 MiB a página é recusada), e a leitura é cortada
+  nesse teto de qualquer jeito, porque o tamanho declarado mente (`take(limite + 1)`).
+  O `read_file` do 7z devolve um `Vec` inteiro: só é chamado depois da conferência.
+- **Guardar as páginas já lidas, comprimidas** (os bytes do JPEG ou PNG, não os
+  pixels), com teto de **256 MiB**, saindo primeiro a mais distante da página atual. No
+  7z sólido isso faz voltar algumas páginas ser imediato; voltar além do que está
+  guardado recomeça a passada do início, com a nota `Reading the comic again from its
+  start` e Esc cancelando. Isto fecha o "a decidir medindo" da versão anterior do
+  plano: a medida que falta é só o teto.
+- **O arquivo não tem limite de tamanho total:** as páginas são lidas uma a uma.
+  O número de entradas segue `MAX_ENTRIES` e `MAX_PATH_BYTES`, e a listagem roda em
+  outra thread (`archive::Listing`), cancelada ao sair.
+
+## Decodificar e desenhar
+
+- **Uma imagem é decodificada por vez no programa inteiro** (`image::DECODING`), e uma
+  decodificação começada não pode ser interrompida. Virar dez páginas depressa não pode
+  enfileirar dez decodificações: **só a última página pedida é decodificada**; as que
+  foram ultrapassadas têm o `stop` marcado antes de começar (`image::read` já devolve
+  `None` nesse caso).
+- **A página seguinte é decodificada em segundo plano** depois que a atual aparece; a
+  tela nunca espera a descompressão. Ficam em memória no máximo três imagens
+  decodificadas: a atual, a seguinte e a anterior. Com os gráficos do terminal cada uma
+  pode ter até 64 MiB (`KEEP_GRAPHICS`), então o teto é 192 MiB, além dos 256 MiB das
+  páginas comprimidas.
+- **O zoom que pede a imagem inteira** (`want_whole_image`) relê a página dos bytes
+  comprimidos guardados, não do arquivo.
+- **Nos gráficos do terminal, a página anterior é apagada do terminal ao virar**
+  (`graphics::forget`), para a memória do terminal não crescer com a revista.
+- **Por ssh sem compressão** (Ghostty antes da 1.4.0) cada virada manda alguns MiB em
+  base64. Medir numa página comum e anotar aqui; se pesar, o manual diz.
+
+## `R` e o `ComicInfo.xml`
+
+- **Identidade:** um quadrinho não diz quem é de forma confiável. Vale o hash dos
+  primeiros `MAX_BOOK_HASH` bytes do arquivo mais o tamanho, o caminho que
+  `reading::identity` já tem para o livro sem identificador.
+- **O lugar:** `Record.chapter = 0` e `Record.line` = o índice da página (a partir de
+  0), nunca o do par. `farthest` é a página mais adiantada sobre o total; `finished`
+  quando a última página aparece.
+- **O tempo de leitura** (`reading_stats`): só os segundos e as sessões. Não há
+  palavras, então não há velocidade nem tempo restante na primeira versão.
+- **O título** (`reading_titles`): `Series` com `Number`, ou `Title`, do
+  `ComicInfo.xml`; sem ele, nada (nunca o nome do arquivo).
+- **`ComicInfo.xml`:** procurado na raiz, sem diferença de maiúsculas. É XML hostil e
+  segue as regras dos livros: lido até 1 MiB, nenhum DTD lido ou buscado, entidades
+  próprias recusadas. Só os campos conhecidos são lidos (`Title`, `Series`, `Number`,
+  `Volume`, `Year`, `Writer`, `Penciller`, `Publisher`, `PageCount`, `Manga`,
+  `Pages/Page`), cada um cortado num tamanho fixo.
+- **`DoublePage`:** os índices de `Pages/Page@Image` seguem a ordem de quem escreveu o
+  arquivo, que pode não ser a ordem natural daqui. Só valem se o número de `Page` for
+  igual ao número de páginas encontradas; senão são ignorados e vale só "mais larga
+  que alta".
 
 ## Arquivo hostil
 
-- Limites de `archive.rs`: número de entradas, tamanho dos caminhos, `MAX_SKIP` no 7z
-  sólido e no TAR comprimido; `..` e caminhos absolutos nunca saem do arquivo (aqui nada
-  é extraído para o disco: as páginas vão para a memória).
-- Cada página passa pelos limites de imagem que já existem (tamanho declarado, memória
-  decodificada, tempo, Esc).
-- A página seguinte é lida em segundo plano; a tela nunca espera a descompressão.
-- Um 7z sólido ou um `.cbt.gz` lê tudo de novo a cada página pulada para trás: ver se
-  vale guardar as páginas já lidas, com teto de memória (a decidir no plano, medindo).
+- Limites de `archive.rs`: número de entradas, tamanho dos caminhos; `..` e caminhos
+  absolutos nunca saem do arquivo (aqui nada é extraído para o disco: as páginas vão
+  para a memória).
+- Cada página passa pelos limites de imagem que já existem (`image::VIEW`: tamanho
+  declarado, pixels, memória do decodificador) e pelo `panic_guard`.
+- **Todo texto que vem do arquivo e chega à tela** (campos do `ComicInfo.xml`, nomes de
+  entradas na página de informação, mensagens de erro que citam o arquivo) passa pelo
+  filtro que tira caracteres de controle, como `image::plain` faz com os erros do
+  decodificador: um nome de entrada com sequências de escape não pode comandar o
+  terminal.
+- A ordem natural não aloca nem converte números (acima).
+- Nada espera na thread da tela: listagem, leitura da página e decodificação são de
+  outras threads, e Esc sai a qualquer momento.
+
+## O que seria um fracasso
+
+- Virar a página ficar mais lento a cada página, em qualquer contêiner.
+- A memória crescer com o tamanho da revista, no Xylem ou no terminal.
+- Uma página fora de ordem (`page10` antes de `page2`), ou uma ordem que muda de uma
+  abertura para outra.
+- Um arquivo hostil travando a tela, passando dos tetos ou fazendo o Xylem cair.
+- Um teste que passe só com ZIP: as regras de páginas, ordem e teclas têm de valer nos
+  três contêineres.
 
 ## Não objetivos
 
 - RAR de verdade.
 - PDF de quadrinhos (precisa de biblioteca em C).
 - Editar, converter ou reempacotar.
+- TAR comprimido, ZIP com senha.
+- **Um quadrinho dentro de outro arquivo compactado ou numa máquina remota:** o leitor
+  precisa do arquivo no disco. O viewer diz "A comic inside an archive or on a remote
+  machine: copy it here first" e mostra os bytes.
+- **Entrar num quadrinho como pasta** (`O`): `Kind::detect` não passa a conhecer as
+  extensões; `O` continua abrindo o quadrinho em outro programa.
+- AVIF, JPEG XL e TIFF (os decodificadores não estão compilados).
+
+## Decidido pelo autor
+
+Aprovado em 2026-12-11, as cinco como recomendadas.
+
+1. **A tecla da largura da tela é `W`.**
+2. **Space no fim de uma página com zoom vira a página**, como os leitores de
+   quadrinhos fazem.
+3. **Space na última página, entre arquivos marcados, vai ao próximo arquivo.**
+4. **TAR comprimido fica de fora.** A versão anterior do plano citava um `.cbt.gz`;
+   lê-lo custaria o mesmo caminho em sequência do 7z sólido.
+5. **Os tetos:** 64 MiB por página comprimida e 256 MiB de páginas guardadas. São
+   estimativas, não medidas: quem implementar mede numa revista comum e anota aqui.
+
+## Fica com quem implementar
+
+- Onde o código mora. `src/viewer.rs` já tem 11.753 linhas: o leitor de quadrinhos
+  (contêiner pelos bytes, lista e ordem das páginas, a thread de leitura, o que fica
+  guardado, o `ComicInfo.xml`) vai num módulo próprio, `src/viewer/comic.rs`, e o
+  viewer só guarda o estado e encaminha as teclas, reaproveitando `ViewMode::Image`,
+  `picture_key` e o desenho que já existem.
+- Onde o quadrinho é reconhecido ao abrir. Um arquivo grande hoje vira texto em janela
+  (`Viewer::open`, perto de `!epub::is_epub(&path)`): o quadrinho precisa ser decidido
+  antes disso, e o viewer não deve ler o arquivo inteiro para a memória.
+- Como a passada em sequência do 7z sólido espera o próximo pedido (o `for_each_entries`
+  é um callback: a thread pode ficar parada dentro dele).
+- Os textos exatos das mensagens e da página de informação.
+
+## Testes
+
+Os arquivos de teste são montados no próprio teste (`zip`, `tar` e a `sevenz-rust2`
+com `compress`, que já é dependência de desenvolvimento), nunca guardados no
+repositório.
+
+- A ordem natural: os casos do texto, mais um `proptest` de que a ordem é total
+  (antissimétrica e transitiva) para nomes quaisquer.
+- O contêiner pelos bytes, nas quatro extensões trocadas entre si, e a mensagem do RAR.
+- As mesmas páginas, na mesma ordem, em ZIP, TAR, 7z não sólido e 7z sólido.
+- Ler a página N não relê as anteriores (contando os bytes lidos, como `Watch` já
+  conta), em cada contêiner com acesso direto; no sólido, ir para a frente lê cada
+  byte uma vez.
+- Hostis: tamanho declarado menor que o real, página acima do teto, página que não é
+  imagem, imagem cortada, um milhão de entradas, nomes com escape e com `..`,
+  `ComicInfo.xml` com DTD e com entidades próprias, arquivo truncado no meio.
+- As teclas: páginas, zoom que fica, Space no fim da página, o rodapé.
+- Virar depressa decodifica só a última página pedida.
 
 ## Etapas
 
-1. CBZ, CB7 e CBT em `V`: páginas, teclas, rodapé, CBR pelos bytes com o aviso do RAR.
-2. A capa no Autoview.
-3. `R` e o `ComicInfo.xml`.
-4. Duas páginas lado a lado ([viewer-spread.md](viewer-spread.md)).
-5. O manual em inglês e as traduções.
+Cada etapa é um PR que passa em `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings` e `cargo test`.
+
+1. **CBZ em `V`:** o contêiner pelos bytes (com a mensagem do RAR, nas quatro
+   extensões), as páginas e a ordem natural, as teclas, o rodapé, a página seguinte em
+   segundo plano, o apagar no terminal.
+2. **A largura da tela** e Space rolando e virando a página.
+3. **CB7 e CBT:** o acesso direto no TAR e no 7z não sólido, a passada em sequência e
+   as páginas guardadas no 7z sólido.
+4. **A capa no Autoview.**
+5. **`R`, a página de informação e o `ComicInfo.xml`.**
+6. **Duas páginas lado a lado** ([viewer-spread.md](viewer-spread.md)). Saber qual é o
+   par de uma página exige saber quais das anteriores são duplas, isto é, o tamanho de
+   todas elas (`image::size_of` nos primeiros bytes de cada uma): barato com acesso
+   direto, uma passada inteira no 7z sólido. Fica para o plano dessa etapa.
+7. **O manual** em inglês e as traduções, por último. O manual hoje diz que quadrinhos
+   não são lidos (`docs/manual/viewer.md` e as cinco traduções, na seção dos livros):
+   essa frase muda. Conferir também o README, o site e o comentário de `reading.toml`
+   em `src/config.rs`, que falam só de livros.
+
+## O que a revisão mudou
+
+- **O contêiner vem dos bytes nas quatro extensões**, não só no CBR; e `Reader::open`
+  hoje só abre pelo nome, o que o plano não dizia.
+- **Páginas pela extensão na listagem e pelos bytes na hora de mostrar**: "pelos
+  primeiros bytes" na listagem obrigaria a descomprimir tudo no 7z sólido e no TAR.
+- **A leitura quadrática vale para a frente também**, e `MAX_SKIP` (64 MiB) impediria
+  ler uma revista comum: entrou a seção do acesso por contêiner e as páginas guardadas.
+- **A ordem natural foi definida** (não existe no código) com a regra dos dígitos sem
+  conversão.
+- **Entraram a largura da tela, o zoom que fica e Space no fim da página**: sem isso o
+  viewer folheia mas não lê.
+- **Conflitos de teclas resolvidos:** Space entre arquivos marcados, PgUp e PgDn com
+  zoom (que já movem a imagem hoje).
+- **Uma decodificação por vez:** só a última página pedida, e os tetos de memória.
+- **`R` detalhado:** a identidade pelo hash, o que vai em `chapter` e `line`, sem
+  palavras nem velocidade.
+- **`ComicInfo.xml` como XML hostil**, e o texto do arquivo filtrado antes da tela.
+- **Não objetivos novos:** TAR comprimido, senha, quadrinho dentro de arquivo ou
+  remoto, `O` como pasta, AVIF e JPEG XL.
+- **Rodapé em inglês** (`page 3 of 24`), como o resto da interface.
+- **Etapas:** CBZ primeiro e sozinho; CB7 e CBT numa etapa própria, que é onde está o
+  trabalho de leitura.
+
+## Implementação
+
+### Etapa 1 (2026-12-11, branch `comics-cbz`)
+
+- **Módulo:** `src/viewer/comic.rs`. `container` lê os primeiros 512 bytes; `pages`
+  filtra e ordena as entradas (chave de ordem natural por pasta, com os números como
+  texto sem os zeros à esquerda e o desempate pelos bytes); `Comic` guarda a listagem
+  (`archive::Listing::start_as`), a thread que lê as páginas de um `archive::Reader`
+  aberto uma vez (`Reader::open_as`, novo), a página sendo lida, a seguinte lida
+  adiante e as vizinhas já decodificadas.
+- **Viewer:** `Viewer::open` chama `start_comic` só com `V` (`c_parsers` e `tables`),
+  com o arquivo no disco e sem compressão. ZIP abre as páginas; 7z e TAR dizem que
+  ainda não são lidos (etapa 3); TAR comprimido e RAR dizem por quê; o resto abre como
+  sem a extensão. Um `.cbz` vindo de um arquivo compactado ou de outra máquina
+  (`from_file`) diz para copiá-lo antes.
+- **Teclas:** Space e PgDn, PgUp e Backspace, Home e End, `g` (`GOTO page`), e as
+  setas ← → quando a página aparece inteira (não estavam no plano: com zoom elas movem
+  a imagem, como antes). Space e PgDn descem a página ampliada e só no fim a viram (o
+  item 2 da decisão do autor já entrou aqui); a página anterior abre no fim. Space
+  depois da última página devolve `Action::NextFile`, que o app troca pelo próximo
+  arquivo marcado.
+- **Tela:** o rodapé diz `page 3 of 24`, o título mostra o nome da página (filtrado),
+  e a linha de teclas troca para as do quadrinho.
+- **Imagens fora do formato** (AVIF, JPEG XL, TIFF, HEIC): a nota diz quantas ficaram
+  de fora ao abrir, até a página de informação da etapa 5.
+- **Falta:** a largura da tela (`W`, etapa 2); CB7 e CBT (etapa 3); o Autoview (etapa
+  4); `R`, `I` e o `ComicInfo.xml` (etapa 5); conferir no terminal do autor, com
+  gráficos e em meios blocos, uma revista de verdade.

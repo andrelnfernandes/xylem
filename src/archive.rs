@@ -96,6 +96,12 @@ impl Reader {
         let kind = Kind::detect(path).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "not a supported archive")
         })?;
+        Self::open_as(path, kind)
+    }
+
+    /// Opens `path` as an archive of `kind`, whatever its name says: a comic
+    /// (`.cbz`) is a ZIP known by its first bytes.
+    pub fn open_as(path: &Path, kind: Kind) -> io::Result<Self> {
         let mut reader = Reader {
             path: path.to_path_buf(),
             kind,
@@ -457,13 +463,33 @@ impl<T: Send + 'static> Listing<T> {
     /// Opens and lists `path`, then runs `build` on the entries, all in the
     /// thread, so a huge listing does not hold the screen up either.
     pub fn start(path: &Path, build: impl FnOnce(Vec<Entry>) -> T + Send + 'static) -> Self {
+        Self::start_with(path, None, build)
+    }
+
+    /// As [`start`](Self::start), opening `path` as an archive of `kind`.
+    pub fn start_as(
+        path: &Path,
+        kind: Kind,
+        build: impl FnOnce(Vec<Entry>) -> T + Send + 'static,
+    ) -> Self {
+        Self::start_with(path, Some(kind), build)
+    }
+
+    fn start_with(
+        path: &Path,
+        kind: Option<Kind>,
+        build: impl FnOnce(Vec<Entry>) -> T + Send + 'static,
+    ) -> Self {
         let (tx, rx) = mpsc::channel();
         let watch = Arc::new(Watch::default());
         let shared = watch.clone();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
             let result = crate::panic_guard::catch(|| {
-                let mut reader = Reader::open(&path)?;
+                let mut reader = match kind {
+                    Some(kind) => Reader::open_as(&path, kind)?,
+                    None => Reader::open(&path)?,
+                };
                 reader.watch = shared;
                 Ok(build(reader.list()?))
             })

@@ -4,6 +4,7 @@
 pub mod batch;
 pub mod binaries;
 pub mod certs;
+pub mod comic;
 pub mod doc_events;
 pub mod epub;
 pub mod image;
@@ -122,6 +123,8 @@ pub enum Action {
     Continue {
         forward: Option<bool>,
     },
+    /// Space past the last page of a comic: the next tagged file, if any.
+    NextFile,
     /// Copies the file's path to the clipboard.
     CopyPath,
     /// Prompts for line number to go to.
@@ -425,6 +428,10 @@ const TABLE_STOPPED: &str = "Table reading stopped";
 const TABLE_BUSY: &str = "A table left behind is still being read: try again soon";
 const FILTERING: &str = "Filtering the whole table... Esc stops";
 const READING_IMAGE: &str = "Reading the image…";
+const READING_COMIC: &str = "Reading the comic…";
+/// A comic whose file is not on this disk: inside an archive, or remote.
+const COMIC_ELSEWHERE: &str =
+    "A comic inside an archive or on a remote machine: copy it here first";
 const READING_PACKAGE: &str = "Reading the package's files… (Esc stops)";
 const PACKAGE_STOPPED: &str = "Reading the package's files stopped";
 const PACKAGE_UNSHOWN: &str = "Could not show the package's files";
@@ -595,6 +602,9 @@ pub struct Viewer {
     book_picture: Option<BookPicture>,
     book_picture_read: Option<BookPictureRead>,
     inline: InlinePictures,
+    /// A comic (see `comic`): its pages, and the one on the screen, whose
+    /// picture is `picture`.
+    comic: Option<comic::Comic>,
     /// A Linux package (see `linux_pkg`): its format, the report of its
     /// first phase (kept to render it again), and its second phase being read
     /// in another thread.
@@ -725,6 +735,15 @@ impl Viewer {
     /// file that opens as a table is read only to [`TABLE_PEEK`] for now: the
     /// rest of its text is read if the text or the hex is wanted.
     pub fn open(path: PathBuf, load: LoadOptions) -> io::Result<Self> {
+        let mut v = Self::open_file(path, load)?;
+        if v.note.as_deref() == Some(COMIC_ELSEWHERE) {
+            v.note = None;
+        }
+        v.start_comic();
+        Ok(v)
+    }
+
+    fn open_file(path: PathBuf, load: LoadOptions) -> io::Result<Self> {
         let mut file = File::open(&path)?;
         let size = file.metadata()?.len();
         let limit = load.limits.output as u64;
@@ -1486,7 +1505,8 @@ impl Viewer {
         let pkg = self.poll_pkg();
         let image = self.poll_image();
         let inline = self.poll_inline();
-        self.poll_grid() || text || follow || pkg || image || inline
+        let comic = self.poll_comic();
+        self.poll_grid() || text || follow || pkg || image || inline || comic
     }
 
     fn poll_grid(&mut self) -> bool {
@@ -1538,6 +1558,7 @@ impl Viewer {
     /// look again soon.
     pub fn table_busy(&self) -> bool {
         self.reading_table()
+            || self.comic.as_ref().is_some_and(comic::Comic::busy)
             || self.inline.task.is_some()
             || !self.inline.wanted.is_empty()
             || self.table.as_ref().is_some_and(TableGrid::window_working)
@@ -1875,6 +1896,10 @@ impl Viewer {
             v.note
                 .get_or_insert_with(|| format!("{why}: showing its bytes"));
         }
+        // A comic is read from its file, page by page (see `start_comic`).
+        if load.c_parsers && load.tables && comic::is_comic(&path) && v.note.is_none() {
+            v.note = Some(COMIC_ELSEWHERE.into());
+        }
         v.problem = problem;
         if v.render_markdown() {
             v.mode = ViewMode::Rendered;
@@ -2039,6 +2064,11 @@ impl Viewer {
         let reduced = self.picture.as_ref().is_some_and(image::Picture::reduced);
         if reduced && !self.whole_image_asked && self.image_task.is_none() {
             self.whole_image_asked = true;
+            if let Some(c) = &mut self.comic {
+                let current = c.current;
+                c.read(current, image::MAX_SIDE, true);
+                return;
+            }
             match self.book_picture.as_ref().map(|b| b.index) {
                 Some(index) => self.read_book_picture(index, None, true),
                 None => self.read_image(Some(image::MAX_SIDE)),
@@ -2520,6 +2550,271 @@ impl Viewer {
                 }
             }
         }
+    }
+
+    /// With V, a comic on this disk is read page by page: what it is inside
+    /// comes from its first bytes (docs/plans/viewer-comics.md).
+    fn start_comic(&mut self) {
+        if !(self.load.c_parsers && self.load.tables && self.on_disk)
+            || self.compression.is_some()
+            || !comic::is_comic(&self.path)
+        {
+            return;
+        }
+        let Ok(head) = comic::head(&self.path) else {
+            return;
+        };
+        let why = match comic::container(&head) {
+            Some(comic::Container::Zip) => {
+                self.comic = Some(comic::Comic::start(&self.path, crate::archive::Kind::Zip));
+                self.mode = ViewMode::Image;
+                self.top = 0;
+                self.left = 0;
+                self.note = Some(READING_COMIC.into());
+                return;
+            }
+            Some(comic::Container::SevenZ | comic::Container::Tar) => {
+                "A comic in 7z or TAR is not read yet: showing its bytes"
+            }
+            Some(comic::Container::Compressed) => {
+                "A compressed TAR is not read as a comic: showing its bytes"
+            }
+            Some(comic::Container::Rar) => "This is a RAR archive: Xylem does not read RAR yet.",
+            None => return,
+        };
+        self.note = Some(why.into());
+        self.mode = ViewMode::Hex;
+        self.top = 0;
+        self.left = 0;
+    }
+
+    /// The pages listed and read: true if there is something new to show.
+    fn poll_comic(&mut self) -> bool {
+        let mut changed = false;
+        while let Some(update) = self.comic.as_mut().and_then(comic::Comic::poll) {
+            changed = true;
+            match update {
+                comic::Update::Listed(Ok(())) => {
+                    if self.note.as_deref() == Some(READING_COMIC) {
+                        self.note = None;
+                    }
+                    let skipped = self.comic.as_ref().map_or(0, comic::Comic::skipped);
+                    if self.comic.as_ref().is_some_and(comic::Comic::is_empty) {
+                        self.comic_refused("No pages in this comic".into());
+                    } else {
+                        self.go_to_page(0, false);
+                        if skipped > 0 {
+                            self.note = Some(format!(
+                                "{skipped} images in a format not read (AVIF, JPEG XL, TIFF, HEIC) left out"
+                            ));
+                        }
+                    }
+                }
+                comic::Update::Listed(Err(why)) => {
+                    self.comic_refused(format!("Cannot read this comic: {why}"));
+                }
+                comic::Update::Page {
+                    index,
+                    whole,
+                    result,
+                } => self.comic_page_arrived(index, whole, result),
+            }
+        }
+        // A key may have cleared the note while the page is read.
+        if self.note.is_none()
+            && let Some(c) = self.comic.as_ref().filter(|c| c.reading())
+        {
+            let reading = if c.listed() {
+                READING_IMAGE
+            } else {
+                READING_COMIC
+            };
+            self.note = Some(reading.into());
+            changed = true;
+        }
+        changed
+    }
+
+    /// The comic cannot be read: its bytes, and why.
+    fn comic_refused(&mut self, why: String) {
+        self.comic = None;
+        self.picture = None;
+        self.image_info = None;
+        self.note = Some(format!("{why}: showing its bytes"));
+        if self.mode == ViewMode::Image {
+            self.mode = ViewMode::Hex;
+            self.top = 0;
+            self.left = 0;
+        }
+    }
+
+    /// The longest side of the picture kept of a page.
+    fn comic_keep() -> u32 {
+        if crate::graphics::on() {
+            image::KEEP_GRAPHICS
+        } else {
+            image::VIEW.keep
+        }
+    }
+
+    /// Shows page `index` of the comic: at once if it was kept, else once it
+    /// is read. The zoom stays; the page opens at its top, or at its bottom
+    /// when going back over an enlarged one (`from_end`).
+    fn go_to_page(&mut self, index: usize, from_end: bool) {
+        let Some(c) = &mut self.comic else { return };
+        if c.is_empty() {
+            return;
+        }
+        let index = index.min(c.len() - 1);
+        if let (Some(info), Some(picture)) = (self.image_info.take(), self.picture.take()) {
+            let was = c.current;
+            c.current = index;
+            c.keep(was, (info, picture));
+        }
+        c.current = index;
+        self.picture_shown = None;
+        self.whole_image_asked = false;
+        self.picture_view.center = (0.5, if from_end { 1.0 } else { 0.0 });
+        match c.take_kept(index) {
+            Some((info, picture)) => {
+                self.image_info = Some(info);
+                self.picture = Some(picture);
+                if self.note.as_deref() == Some(READING_IMAGE) {
+                    self.note = None;
+                }
+                c.read_ahead(index + 1, Self::comic_keep());
+            }
+            None => {
+                c.read(index, Self::comic_keep(), false);
+                self.note = Some(READING_IMAGE.into());
+            }
+        }
+    }
+
+    /// A page read: it takes the screen if it is still the one wanted, or
+    /// the note says why it cannot. The whole image, read to enlarge one,
+    /// takes the place of the smaller; if it does not come, that one stays.
+    fn comic_page_arrived(&mut self, index: usize, whole: bool, result: comic::PageRead) {
+        let Some(c) = &mut self.comic else { return };
+        if index != c.current {
+            if let (false, Some(Ok(decoded))) = (whole, result) {
+                c.keep(index, decoded);
+            }
+            return;
+        }
+        if self.note.as_deref() == Some(READING_IMAGE) {
+            self.note = None;
+        }
+        match result {
+            Some(Ok((info, picture))) => {
+                self.image_info = Some(info);
+                self.picture = Some(picture);
+                c.read_ahead(index + 1, Self::comic_keep());
+            }
+            _ if whole => {}
+            Some(Err(why)) => {
+                self.image_info = None;
+                self.picture = None;
+                self.note = Some(format!("Page {}: {why}", index + 1));
+            }
+            None => {
+                self.image_info = None;
+                self.picture = None;
+                self.note = Some(format!("Page {} cannot be read", index + 1));
+            }
+        }
+    }
+
+    /// A key of a comic: Space and PgDn go down an enlarged page and then to
+    /// the next, PgUp and Backspace up and then to the one before, Home and
+    /// End to the first and the last, the arrows from page to page when the
+    /// page shows whole. `None` for the keys left to the picture and the
+    /// viewer.
+    fn comic_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let c = self.comic.as_ref()?;
+        if !c.listed()
+            || key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return None;
+        }
+        let (current, last) = (c.current, c.len().saturating_sub(1));
+        let enlarged = self.picture.is_some() && self.picture_view.scale.is_some();
+        // How far down the page shows, when it is enlarged.
+        let shown = self.picture_shown.filter(|_| enlarged);
+        let at_top = shown.is_none_or(|s| s.center.1 - s.span.1 / 2.0 <= 1e-6);
+        let at_bottom = shown.is_none_or(|s| s.center.1 + s.span.1 / 2.0 >= 1.0 - 1e-6);
+        let step = shown.map_or(0.0, |s| s.span.1 * 0.9);
+        match key.code {
+            KeyCode::Char(' ') | KeyCode::PageDown => {
+                if !at_bottom {
+                    self.picture_view.center.1 += step;
+                } else if current < last {
+                    self.go_to_page(current + 1, false);
+                } else if key.code == KeyCode::Char(' ') {
+                    // Among tagged files, Space goes on to the next one.
+                    self.note = Some("The last page of the comic".into());
+                    return Some(Action::NextFile);
+                } else {
+                    self.note = Some("The last page of the comic".into());
+                }
+            }
+            KeyCode::PageUp | KeyCode::Backspace => {
+                if !at_top {
+                    self.picture_view.center.1 -= step;
+                } else if current > 0 {
+                    self.go_to_page(current - 1, enlarged);
+                } else {
+                    self.note = Some("The first page of the comic".into());
+                }
+            }
+            KeyCode::Right if !enlarged => {
+                if current < last {
+                    self.go_to_page(current + 1, false);
+                } else {
+                    self.note = Some("The last page of the comic".into());
+                }
+            }
+            KeyCode::Left if !enlarged => {
+                if current > 0 {
+                    self.go_to_page(current - 1, false);
+                } else {
+                    self.note = Some("The first page of the comic".into());
+                }
+            }
+            KeyCode::Home => self.go_to_page(0, false),
+            KeyCode::End => self.go_to_page(last, false),
+            _ => return None,
+        }
+        Some(Action::None)
+    }
+
+    /// The page of the comic on the screen (from 1) and how many there are.
+    pub fn comic_page(&self) -> Option<(usize, usize)> {
+        let c = self
+            .comic
+            .as_ref()
+            .filter(|c| c.listed() && !c.is_empty())?;
+        Some((c.current + 1, c.len()))
+    }
+
+    /// The name of the page on the screen, as the archive has it.
+    pub fn comic_page_name(&self) -> Option<&str> {
+        let c = self.comic.as_ref()?;
+        c.page(c.current).map(|p| p.name.as_str())
+    }
+
+    /// G in a comic: page `number` (from 1).
+    pub fn goto_page(&mut self, number: usize) {
+        let Some((_, total)) = self.comic_page() else {
+            return;
+        };
+        if number == 0 || number > total {
+            self.note = Some(format!("No page {number}: the comic has {total}"));
+            return;
+        }
+        self.go_to_page(number - 1, false);
     }
 
     /// A key of the picture's own: `+` and `-` enlarge and reduce, `0` fits
@@ -4347,6 +4642,7 @@ impl Viewer {
             book_picture: None,
             book_picture_read: None,
             inline: InlinePictures::default(),
+            comic: None,
             cert_der: false,
             linux_pkg: None,
             pkg: None,
@@ -5204,6 +5500,11 @@ impl Viewer {
             self.book_picture_key(key);
             return Action::None;
         }
+        if self.mode == ViewMode::Image
+            && let Some(action) = self.comic_key(key)
+        {
+            return action;
+        }
         // Esc while the first image of a book is read: the book stays.
         if key.code == KeyCode::Esc && self.book_picture_read.is_some() {
             self.image_task = None;
@@ -5469,7 +5770,7 @@ impl Viewer {
                             self.left = 0;
                         }
                     }
-                } else if self.picture.is_some() {
+                } else if self.picture.is_some() || self.comic.is_some() {
                     if self.mode == ViewMode::Image {
                         self.note = Some("A picture has no text: H shows its bytes".into());
                     } else {
@@ -5801,7 +6102,7 @@ impl Viewer {
             Some((ViewMode::Tree, "Tree", "Tree"))
         } else if self.md.is_some() {
             Some((ViewMode::Rendered, "formaTted", "Formatted"))
-        } else if self.picture.is_some() {
+        } else if self.picture.is_some() || self.comic.is_some() {
             Some((ViewMode::Image, "picTure", "Picture"))
         } else {
             None
@@ -5842,7 +6143,7 @@ impl Viewer {
             ViewMode::Tree
         } else if self.md.is_some() {
             ViewMode::Rendered
-        } else if self.picture.is_some() {
+        } else if self.picture.is_some() || self.comic.is_some() {
             ViewMode::Image
         } else if self.no_source() || looks_binary(&self.data) {
             ViewMode::Hex
@@ -11749,5 +12050,216 @@ new mode 100755
         wait_image(&mut v);
         assert_eq!(v.mode, ViewMode::Image);
         assert_eq!(v.image_info().unwrap().describe(), "BMP 2400 x 2400, RGB");
+    }
+
+    /// Polls until the comic has listed its pages and read the ones asked.
+    fn wait_comic(v: &mut Viewer) {
+        let started = std::time::Instant::now();
+        while v.table_busy() {
+            v.poll_table();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(started.elapsed() < Duration::from_secs(60), "still reading");
+        }
+    }
+
+    /// A comic of PNG pages, each named and of its width (all 2 high).
+    fn comic_file(dir: &Path, name: &str, pages: &[(&str, u32)]) -> PathBuf {
+        let images: Vec<(String, Vec<u8>)> = pages
+            .iter()
+            .map(|(n, w)| (n.to_string(), comic::tests::png(*w, 2, [9, 9, 9])))
+            .collect();
+        let files: Vec<(&str, &[u8])> = images
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        let path = dir.join(name);
+        std::fs::write(&path, comic::tests::zip_of(&files)).unwrap();
+        path
+    }
+
+    fn page_width(v: &Viewer) -> u32 {
+        v.image_info().map_or(0, |i| i.width)
+    }
+
+    #[test]
+    fn v_reads_a_comic_page_by_page_in_its_natural_order() {
+        let tmp = crate::testing::tempdir();
+        let path = comic_file(
+            tmp.path(),
+            "issue.cbz",
+            &[("p10.png", 3), ("p2.png", 2), ("p1.png", 1)],
+        );
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.note.as_deref(), Some(READING_COMIC));
+        wait_comic(&mut v);
+        assert_eq!(v.note, None);
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        assert_eq!(v.comic_page_name(), Some("p1.png"));
+        assert_eq!(page_width(&v), 1);
+        // The next page was read ahead: it shows at once.
+        press(&mut v, KeyCode::Char(' '));
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        assert_eq!(page_width(&v), 2);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::PageDown);
+        assert_eq!(page_width(&v), 3);
+        // Space past the last page: the next tagged file, if any.
+        assert_eq!(press(&mut v, KeyCode::Char(' ')), Action::NextFile);
+        assert_eq!(v.note.as_deref(), Some("The last page of the comic"));
+        assert_eq!(press(&mut v, KeyCode::PageDown), Action::None);
+        press(&mut v, KeyCode::Backspace);
+        wait_comic(&mut v);
+        assert_eq!((v.comic_page(), page_width(&v)), (Some((2, 3)), 2));
+        press(&mut v, KeyCode::Home);
+        wait_comic(&mut v);
+        assert_eq!((v.comic_page(), page_width(&v)), (Some((1, 3)), 1));
+        press(&mut v, KeyCode::Left);
+        assert_eq!(v.note.as_deref(), Some("The first page of the comic"));
+        press(&mut v, KeyCode::End);
+        wait_comic(&mut v);
+        assert_eq!(page_width(&v), 3);
+        v.goto_page(2);
+        wait_comic(&mut v);
+        assert_eq!(page_width(&v), 2);
+        v.goto_page(9);
+        assert_eq!(v.note.as_deref(), Some("No page 9: the comic has 3"));
+        // Its bytes, and back to the pages.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+    }
+
+    #[test]
+    fn space_goes_down_an_enlarged_page_before_turning_it() {
+        let tmp = crate::testing::tempdir();
+        let path = comic_file(tmp.path(), "a.cbz", &[("1.png", 2), ("2.png", 4)]);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        let original = v.picture().unwrap().original();
+        let kept = v.picture().unwrap().size();
+        let draw = |v: &mut Viewer| {
+            let shown = image::layout(original, kept, (8, 1), 1.0, v.picture_view());
+            v.set_picture_shown(shown);
+        };
+        v.picture_view.scale = Some(1.0);
+        draw(&mut v);
+        assert!(v.picture_view().center.1 < 0.5);
+        press(&mut v, KeyCode::Char(' '));
+        draw(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 2)));
+        assert!(v.picture_view().center.1 > 0.5);
+        // Down to the bottom; there, Space turns the page, which opens at
+        // its top with the same zoom.
+        let mut presses = 0;
+        loop {
+            press(&mut v, KeyCode::Char(' '));
+            if v.comic_page() != Some((1, 2)) {
+                break;
+            }
+            draw(&mut v);
+            presses += 1;
+            assert!(presses < 5, "never turned");
+        }
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 2)));
+        assert_eq!(v.picture_view().scale, Some(1.0));
+        assert_eq!(v.picture_view().center.1, 0.0);
+        // Back up: the page before opens at its bottom.
+        draw(&mut v);
+        press(&mut v, KeyCode::PageUp);
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 2)));
+        assert_eq!(v.picture_view().center.1, 1.0);
+    }
+
+    #[test]
+    fn what_a_comic_is_inside_comes_from_its_bytes() {
+        let tmp = crate::testing::tempdir();
+        // A ZIP named CBR is read.
+        let path = comic_file(tmp.path(), "a.cbr", &[("1.png", 2)]);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 1)));
+        // A RAR named CBZ is not, and says why.
+        let rar = tmp.path().join("b.cbz");
+        std::fs::write(&rar, b"Rar!\x1A\x07\x01\x00 the rest").unwrap();
+        let v = Viewer::open(rar, LOAD).unwrap();
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("This is a RAR archive: Xylem does not read RAR yet.")
+        );
+        assert_eq!(v.comic_page(), None);
+        // Text named CBZ is shown as text.
+        let text = tmp.path().join("c.cbz");
+        std::fs::write(&text, b"hello\n").unwrap();
+        let v = Viewer::open(text, LOAD).unwrap();
+        assert_eq!((v.mode, v.note.as_deref()), (ViewMode::Text, None));
+        // Autoview leaves the comic for V.
+        let path = comic_file(tmp.path(), "d.cbz", &[("1.png", 2)]);
+        let autoview = LoadOptions {
+            c_parsers: false,
+            ..LOAD
+        };
+        let v = Viewer::open(path.clone(), autoview).unwrap();
+        assert_eq!(v.comic_page(), None);
+        assert!(v.comic.is_none());
+        // Its bytes from an archive or a remote machine: it says what to do.
+        let bytes = std::fs::read(&path).unwrap();
+        let v = Viewer::from_file(path, bytes.len() as u64, bytes, LOAD);
+        assert_eq!(v.note.as_deref(), Some(COMIC_ELSEWHERE));
+    }
+
+    #[test]
+    fn a_comic_that_cannot_be_read_shows_its_bytes_and_says_why() {
+        let tmp = crate::testing::tempdir();
+        let empty = tmp.path().join("empty.cbz");
+        std::fs::write(&empty, comic::tests::zip_of(&[("notes.txt", b"hi")])).unwrap();
+        let mut v = Viewer::open(empty, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("No pages in this comic: showing its bytes")
+        );
+        let broken = tmp.path().join("broken.cbz");
+        let mut bytes = comic::tests::zip_of(&[("1.png", &comic::tests::png(2, 2, [0; 3]))]);
+        bytes.truncate(bytes.len() - 30);
+        std::fs::write(&broken, bytes).unwrap();
+        let mut v = Viewer::open(broken, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(
+            v.note
+                .as_deref()
+                .unwrap()
+                .starts_with("Cannot read this comic"),
+            "{:?}",
+            v.note
+        );
+        // A page that is not an image: the note says which, and the others
+        // are read.
+        let path = tmp.path().join("odd.cbz");
+        let red = comic::tests::png(2, 2, [255, 0, 0]);
+        std::fs::write(
+            &path,
+            comic::tests::zip_of(&[("1.png", b"\x1b[31m not a png"), ("2.png", &red)]),
+        )
+        .unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.picture().is_none());
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Page 1: Not an image that can be shown")
+        );
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(page_width(&v), 2);
     }
 }

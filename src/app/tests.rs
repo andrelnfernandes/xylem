@@ -7780,6 +7780,65 @@ fn autoview_shows_each_image_the_cursor_passes_over() {
     assert!(v.picture().is_none() && !app.reading_table());
 }
 
+/// A comic of `pages` pages, each a PNG of its number in width.
+fn comic(pages: u32) -> Vec<u8> {
+    use crate::viewer::image::{Format, tests::encoded};
+    use std::io::Write as _;
+    let mut out = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut out);
+    for n in 1..=pages {
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file(format!("{n}.png"), options).unwrap();
+        zip.write_all(&encoded(Format::Png, n, 2, |_, _| [0, 0, 0, 255]))
+            .unwrap();
+    }
+    zip.finish().unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn space_reads_a_tagged_comic_to_its_end_and_goes_on_to_the_next_file() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.cbz"), comic(2)).unwrap();
+    write(tmp.path().join("b.cbz"), comic(3)).unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    ctrl(&mut app, 't');
+    ctrl(&mut app, 'v');
+    let shown = |app: &App| {
+        let v = app.viewer.as_ref().unwrap();
+        let name = v.path.file_name().unwrap().to_string_lossy().into_owned();
+        (name, v.comic_page())
+    };
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("a.cbz".into(), Some((1, 2))));
+    press(&mut app, KeyCode::Char(' '));
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("a.cbz".into(), Some((2, 2))));
+    // Past the last page: the next tagged file, no search.
+    press(&mut app, KeyCode::Char(' '));
+    assert!(app.prompt.is_none());
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("b.cbz".into(), Some((1, 3))));
+    // G asks for a page.
+    press(&mut app, KeyCode::Char('g'));
+    assert_eq!(app.prompt.as_ref().unwrap().label, "GOTO page (1-3): ");
+    type_text(&mut app, "3");
+    press(&mut app, KeyCode::Enter);
+    wait_for_the_picture(&mut app);
+    assert_eq!(shown(&app), ("b.cbz".into(), Some((3, 3))));
+    // Alone in the viewer, the last page says so.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('v'));
+    wait_for_the_picture(&mut app);
+    press(&mut app, KeyCode::End);
+    wait_for_the_picture(&mut app);
+    press(&mut app, KeyCode::Char(' '));
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.note.as_deref(), Some("The last page of the comic"));
+    assert!(app.prompt.is_none());
+}
+
 #[test]
 fn ctrl_v_goes_from_one_tagged_image_to_the_next() {
     let tmp = crate::testing::tempdir();
