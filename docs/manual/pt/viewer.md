@@ -183,7 +183,7 @@ Depois vêm o sumário, como links (Tab e Enter os seguem), e o texto inteiro, c
 
 **Ajustes** (página 5 da [configuração](configuration.md)): a largura da coluna (ou a janela inteira), parágrafos recuados e encostados ou separados por uma linha em branco, texto justificado, a velocidade de leitura com que o tempo que falta é contado, e as figuras na página. Com o Nerd Fonts ligado (**M** na página 2), os ornamentos são folhas, a barra de progresso é desenhada com os glifos da própria fonte, e o rodapé e o sumário ganham ícones.
 
-**O que é lido.** Um FB2 é lido na codificação que declara (UTF-8, UTF-16, Windows-1251, KOI8-R e as outras do `O`), e `T` mostra o XML dele. Um EPUB é um ZIP: cada parte é descomprimida só até um limite (64 MiB cada, 256 MiB no total; 4 MiB no Autoview, que diz `V shows it as a book` quando um livro é maior), e um FB2 é lido até 64 MiB, e o relatório diz quando só o começo do livro foi lido. Nenhum DTD é lido ou buscado, um XML com entidades próprias é recusado, o texto nunca entra como Markdown, e os endereços de um livro são tomados só como nomes das suas próprias partes, nunca como caminhos no disco. MOBI e AZW3 (Kindle), PDF e quadrinhos (CBZ, CBR) não são lidos aqui: `O` na janela de arquivos os abre em outro programa.
+**O que é lido.** Um FB2 é lido na codificação que declara (UTF-8, UTF-16, Windows-1251, KOI8-R e as outras do `O`), e `T` mostra o XML dele. Um EPUB é um ZIP: cada parte é descomprimida só até um limite (64 MiB cada, 256 MiB no total; 4 MiB no Autoview, que diz `V shows it as a book` quando um livro é maior), e um FB2 é lido até 64 MiB, e o relatório diz quando só o começo do livro foi lido. Nenhum DTD é lido ou buscado, um XML com entidades próprias é recusado, o texto nunca entra como Markdown, e os endereços de um livro são tomados só como nomes das suas próprias partes, nunca como caminhos no disco. MOBI e AZW3 (Kindle) e PDF não são lidos aqui: `O` na janela de arquivos os abre em outro programa. Os quadrinhos têm [uma seção própria](#quadrinhos).
 
 ## Norton Guides
 
@@ -230,6 +230,26 @@ A imagem é lida pelo próprio Xylem, sem nenhum programa de fora. O que vai par
 - **Entre os arquivos marcados** (Ctrl+V), Espaço vai para o próximo arquivo, como o `N`, e `P` para o anterior: uma figura não tem o que procurar, e `+` e `-` são o zoom dela.
 
 Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
+
+## Quadrinhos
+
+`V` numa revista em quadrinhos (`.cbz`, `.cbr`, `.cb7` ou `.cbt`) a lê página por página, cada página uma figura como em [Imagens](#imagens). O que o arquivo é por dentro vem dos primeiros bytes, não do nome: um `.cbr` que é ZIP é lido como ZIP.
+
+- **As páginas** são as imagens que ele tem (JPEG, PNG, GIF, WebP, BMP), em ordem natural: `page2` antes de `page10`, pasta por pasta, sem diferença de maiúsculas. Arquivos ocultos, `__MACOSX` e `Thumbs.db` ficam de fora. Imagens em AVIF, JPEG XL, TIFF ou HEIC não são lidas, e uma nota diz quantas ficaram de fora.
+- **Space** e **PgDn** vão para a página seguinte, **PgUp** e **Backspace** para a anterior, **Home** e **End** para a primeira e a última, e **`g`** pede o número da página. Com a página inteira na tela, **←** e **→** também viram a página. O rodapé diz `page 3 of 24`, e o cabeçalho o nome da página na revista.
+- **Com zoom** (`+`), Space e PgDn descem pela página e só a viram no fim dela; PgUp sobe, e a página anterior abre no fim. O zoom fica de uma página para a outra.
+- **Entre os arquivos marcados** (Ctrl+V), Space depois da última página vai para o próximo arquivo.
+- **A página seguinte é lida adiante** enquanto você lê a da tela, então a página costuma virar na hora. Cada página é lida e decodificada em segundo plano, e Esc fecha o viewer na hora.
+- **Uma página que não pode ser mostrada** (não é imagem, está danificada, passa de 64 MiB) diz isso na nota, e as outras páginas continuam sendo lidas.
+- **Só com V, e só um arquivo deste disco:** uma revista dentro de um arquivo compactado ou numa máquina remota diz para copiá-la para cá antes, e o Autoview mostra os bytes dela.
+
+Quadrinhos em 7z ou TAR ainda não são lidos, nem um TAR comprimido.
+
+**Quadrinhos em RAR.** Muitos arquivos `.cbz` são RAR por dentro, e os `.cbr` quase sempre são. O Xylem não lê RAR sozinho: não há leitor de RAR em Rust confiável, e o que existe, em C++, não é ligado ao Xylem. Um RAR só é lido por um programa que você informa, que entenda os comandos do 7-Zip: **Program that reads comics in RAR** (**I** na página 5 do F12, `rar_reader` no arquivo), por exemplo `7z`. O padrão é em branco, e então nenhum programa roda: o viewer diz que a revista é RAR e onde informar o programa, e mostra os bytes dela. O 7-Zip do Debian e do Ubuntu só lê RAR com o pacote `7zip-rar` (`sudo apt install 7zip-rar`); sem ele, a nota diz isso.
+
+O programa roda num processo à parte, sem entrada e com senha vazia, então nunca fica esperando você. O que ele devolve é lido até o limite de uma página, ele tem um minuto para responder e é parado quando a página dele fica para trás. Os nomes que ele devolve são tomados só como nomes de entradas da revista.
+
+**Bem mais lento que os leitores do próprio Xylem:** cada página roda o programa de novo, que abre o RAR de novo, e num RAR sólido cada página descomprime todas as anteriores. Ele só está aqui porque o autor gosta muito de quadrinhos.
 
 ## Executáveis
 

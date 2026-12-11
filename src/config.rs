@@ -85,7 +85,9 @@ reader_pictures = true
 # Program that reads comics in RAR (.cbr, or a .cbz that is a RAR inside), in a
 # process of its own: it must take the commands of 7-Zip, such as "7z" (with the
 # RAR codec: the package 7zip-rar on Debian and Ubuntu). Empty: no program is
-# run, and comics in RAR are not read.
+# run, and comics in RAR are not read. Much slower than the readers built into
+# Xylem (each page runs the program again); here only because the author likes
+# comics very much.
 rar_reader = ""
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250

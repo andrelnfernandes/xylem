@@ -185,7 +185,7 @@ Viennent ensuite la table des matières, sous forme de liens (Tab et Enter les s
 
 **Réglages** (page 5 de la [configuration](configuration.md)) : la largeur de la colonne (ou la fenêtre entière), paragraphes en retrait et accolés ou séparés par une ligne vide, texte justifié, la vitesse de lecture avec laquelle le temps restant est calculé, et les images sur la page. Avec Nerd Fonts activé (**M** à la page 2), les ornements sont des feuilles, la barre de progression est dessinée avec les glyphes de la police, et le pied de page et la table des matières reçoivent des icônes.
 
-**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. MOBI et AZW3 (Kindle), PDF et bandes dessinées (CBZ, CBR) ne sont pas lus ici : `O` dans la fenêtre de fichiers les ouvre dans un autre programme.
+**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. MOBI et AZW3 (Kindle) et PDF ne sont pas lus ici : `O` dans la fenêtre de fichiers les ouvre dans un autre programme. Les bandes dessinées ont [leur propre section](#bandes-dessinées).
 
 ## Norton Guides
 
@@ -232,6 +232,26 @@ L'image est lue par Xylem lui-même, sans programme extérieur. Ce qui part vers
 - **Parmi les fichiers marqués** (Ctrl+V), Espace passe au fichier suivant, comme `N`, et `P` au précédent : une image n'a rien à chercher, et `+` et `-` sont son zoom.
 
 Les fichiers SVG, HEIC, AVIF, TIFF et RAW d'appareil photo ne sont pas lus.
+
+## Bandes dessinées
+
+`V` sur une bande dessinée (`.cbz`, `.cbr`, `.cb7` ou `.cbt`) la lit page par page, chaque page une image comme dans [Images](#images). Ce que le fichier est à l'intérieur vient de ses premiers octets, pas de son nom : un `.cbr` qui est un ZIP est lu comme un ZIP.
+
+- **Les pages** sont les images qu'il contient (JPEG, PNG, GIF, WebP, BMP), dans l'ordre naturel : `page2` avant `page10`, dossier par dossier, sans tenir compte de la casse. Les fichiers cachés, `__MACOSX` et `Thumbs.db` sont laissés de côté. Les images en AVIF, JPEG XL, TIFF ou HEIC ne sont pas lues, et une note dit combien ont été laissées de côté.
+- **Space** et **PgDn** passent à la page suivante, **PgUp** et **Backspace** à la précédente, **Home** et **End** à la première et à la dernière, et **`g`** demande un numéro de page. Quand la page s'affiche en entier, **←** et **→** la tournent aussi. Le pied de page indique `page 3 of 24`, et l'en-tête le nom de la page dans la bande dessinée.
+- **Avec le zoom** (`+`), Space et PgDn descendent dans la page et ne la tournent qu'arrivés en bas ; PgUp remonte, et la page précédente s'ouvre par le bas. Le zoom reste d'une page à l'autre.
+- **Parmi les fichiers marqués** (Ctrl+V), Space après la dernière page passe au fichier suivant.
+- **La page suivante est lue à l'avance** pendant que vous lisez celle de l'écran, si bien qu'une page se tourne en général tout de suite. Chaque page est lue et décodée en arrière-plan, et Esc ferme le visualiseur tout de suite.
+- **Une page qui ne peut pas être affichée** (pas une image, abîmée, plus de 64 Mio) le dit dans la note, et les autres pages sont toujours lues.
+- **Seulement avec V, et seulement un fichier de ce disque :** une bande dessinée dans une archive ou sur une machine distante demande d'être copiée ici d'abord, et l'Autoview montre ses octets.
+
+Les bandes dessinées en 7z ou en TAR ne sont pas encore lues, ni un TAR compressé.
+
+**Bandes dessinées en RAR.** Beaucoup de fichiers `.cbz` sont des RAR à l'intérieur, et les `.cbr` presque toujours. Xylem ne lit pas le RAR lui-même : il n'existe pas de lecteur de RAR en Rust digne de confiance, et celui en C++ n'est pas lié à Xylem. Un RAR n'est lu que par un programme que vous indiquez, qui accepte les commandes de 7-Zip : **Program that reads comics in RAR** (**I** à la page 5 de F12, `rar_reader` dans le fichier), par exemple `7z`. Il est vide par défaut, et alors aucun programme n'est lancé : le visualiseur dit que la bande dessinée est en RAR et où indiquer le programme, et montre ses octets. Le 7-Zip de Debian et d'Ubuntu ne lit le RAR qu'avec le paquet `7zip-rar` (`sudo apt install 7zip-rar`) ; sans lui, la note le dit.
+
+Le programme tourne dans un processus à part, sans entrée et avec un mot de passe vide, il n'attend donc jamais après vous. Ce qu'il renvoie est lu jusqu'à la limite d'une page, il a une minute pour répondre, et il est arrêté quand sa page est laissée derrière. Les noms qu'il renvoie ne sont pris que comme des noms d'entrées de la bande dessinée.
+
+**Bien plus lent que les lecteurs intégrés à Xylem :** chaque page relance le programme, qui rouvre le RAR, et dans un RAR solide chaque page décompresse toutes les précédentes. Il n'est là que parce que l'auteur aime beaucoup les bandes dessinées.
 
 ## Exécutables
 

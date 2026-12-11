@@ -59,6 +59,8 @@ código C++ lê o arquivo hostil fora do Xylem, e a imagem continua decodificada
   como lista de arquivos (nome começando com `@` não é página).
 - **RAR sólido:** cada página descomprime as anteriores, como no 7z sólido; a mesma
   solução da etapa 3 (passada em sequência, páginas guardadas) vale aqui depois.
+- **A documentação diz** (pedido do autor) que é bem mais lento que os leitores do
+  próprio Xylem, e que só foi posto porque o autor gosta muito de quadrinhos.
 
 **No código:** hoje `archive::Reader::open` escolhe o tipo só pelo nome
 (`Kind::detect`, que não conhece `.cbz`). É preciso uma abertura com o tipo já decidido
