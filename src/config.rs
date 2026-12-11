@@ -82,6 +82,11 @@ reader_justify = false
 # Pictures inside the lines of a book and figures between its paragraphs, with
 # the terminal's graphics. Off: the book is text, and A still opens each picture.
 reader_pictures = true
+# Program that reads comics in RAR (.cbr, or a .cbz that is a RAR inside), in a
+# process of its own: it must take the commands of 7-Zip, such as "7z" (with the
+# RAR codec: the package 7zip-rar on Debian and Ubuntu). Empty: no program is
+# run, and comics in RAR are not read.
+rar_reader = ""
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book (remember where the reading stopped), also keep the time
@@ -296,6 +301,9 @@ pub struct Options {
     /// Ebooks: their pictures inside the lines and between the paragraphs,
     /// with the terminal's graphics; off, every picture is a line of text.
     pub reader_pictures: bool,
+    /// Comics in RAR: the program that reads them (see `viewer::comic`);
+    /// empty, none runs and they are not read.
+    pub rar_reader: String,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -381,6 +389,7 @@ impl Default for Options {
             reader_paragraphs: Paragraphs::Book,
             reader_justify: false,
             reader_pictures: true,
+            rar_reader: String::new(),
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -455,6 +464,7 @@ impl Options {
             ("reader_paragraphs", s(self.reader_paragraphs.as_str())),
             ("reader_justify", Value::from(self.reader_justify)),
             ("reader_pictures", Value::from(self.reader_pictures)),
+            ("rar_reader", s(&self.rar_reader)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),

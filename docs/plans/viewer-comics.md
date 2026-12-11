@@ -34,13 +34,31 @@ todas: um `.cbz` que é um RAR renomeado existe tanto quanto um `.cbr` que é um
 | `PK\x03\x04` (ou `PK\x05\x06`, um ZIP vazio) | ZIP |
 | `7z\xBC\xAF\x27\x1C` | 7z |
 | `ustar` na posição 257 | TAR |
-| `Rar!\x1A\x07\x00` ou `Rar!\x1A\x07\x01\x00` | RAR: não é lido |
+| `Rar!\x1A\x07\x00` ou `Rar!\x1A\x07\x01\x00` | RAR: pelo programa externo (abaixo) |
 | outra coisa | não é um quadrinho: o viewer mostra o arquivo como mostraria sem a extensão |
 
-**RAR de verdade:** o viewer diz "This is a RAR archive: Xylem does not read RAR yet."
-e mostra os bytes (`H`), como faz com o que não reconhece. Não há descompressor de RAR
-em Rust puro maduro, e a `unrar` é C++: fica de fora pela mesma regra que tira o C dos
-leitores de arquivos hostis.
+**RAR de verdade:** lido por um programa externo, num processo separado (decidido pelo
+autor em 2026-12-11, depois de ver que a maioria dos seus `.cbz` é RAR por dentro). Não
+há descompressor de RAR em Rust puro maduro, e a `unrar` é C++: ligada ao Xylem, ela
+quebraria a regra que tira o C dos leitores de arquivos hostis. Num processo à parte, o
+código C++ lê o arquivo hostil fora do Xylem, e a imagem continua decodificada em Rust.
+
+- **O programa** é uma opção, como o editor: `rar_reader` em `[options]`, com uma linha
+  em "Reading (ebooks)" no F12, **padrão em branco**. **Em branco, nenhum programa
+  roda** e o RAR não é lido (o autor não quer forçar o uso de programa externo; nada é
+  procurado no `PATH`). Informado, o Xylem usa o programa dado, que precisa entender os
+  comandos do 7-Zip (`l -slt` e `e -so`). O 7-Zip lê RAR4 e RAR5 só com o codec de RAR,
+  que no Debian e no Ubuntu vem no pacote `7zip-rar`; sem ele, a página diz isso.
+- **Sem programa:** o viewer diz que é um RAR e que o programa que o lê (o `7z`) se
+  informa no F12, e mostra os bytes.
+- **Limites:** a saída da listagem e a de cada página são lidas até um teto (a página
+  até `MAX_PAGE`); cada chamada tem tempo máximo; Esc, virar a página ou fechar o
+  viewer matam o processo. Sem entrada (stdin fechado) e com senha vazia (`-p`), o
+  programa nunca espera o usuário. Os nomes que ele devolve são texto hostil: caminhos
+  com `..` ou absolutos são ignorados, e nenhum nome é tomado como curinga (`-spd`) ou
+  como lista de arquivos (nome começando com `@` não é página).
+- **RAR sólido:** cada página descomprime as anteriores, como no 7z sólido; a mesma
+  solução da etapa 3 (passada em sequência, páginas guardadas) vale aqui depois.
 
 **No código:** hoje `archive::Reader::open` escolhe o tipo só pelo nome
 (`Kind::detect`, que não conhece `.cbz`). É preciso uma abertura com o tipo já decidido
@@ -221,7 +239,7 @@ menos que uma revista comum. Cada contêiner precisa do seu acesso:
 
 ## Não objetivos
 
-- RAR de verdade.
+- RAR lido dentro do Xylem (só pelo programa externo).
 - PDF de quadrinhos (precisa de biblioteca em C).
 - Editar, converter ou reempacotar.
 - TAR comprimido, ZIP com senha.
@@ -352,3 +370,15 @@ warnings` e `cargo test`.
 - **Falta:** a largura da tela (`W`, etapa 2); CB7 e CBT (etapa 3); o Autoview (etapa
   4); `R`, `I` e o `ComicInfo.xml` (etapa 5); conferir no terminal do autor, com
   gráficos e em meios blocos, uma revista de verdade.
+
+### RAR pelo programa externo (2026-12-11)
+
+- `src/viewer/comic/program.rs`: lista com `l -slt -sccUTF-8 -p --` e lê cada página
+  com `e -so -spd -sccUTF-8 -p --`, sem entrada, a saída lida até o teto, o erro só no
+  começo (4 KiB), tempo máximo de 60 s, e o processo morto quando a página é deixada
+  para trás ou o viewer fecha. "Unsupported Method" vira o aviso do `7zip-rar`.
+- `rar_reader` em `[options]` e a linha `I` em "Reading (ebooks)" no F12; em branco,
+  `(none: comics in RAR are not read)`, e o viewer diz para informar o programa.
+- Conferido no 7-Zip 26.00 do autor (pacote `7zip` do Ubuntu, sem o codec de RAR): a
+  listagem funciona e a extração diz "Unsupported Method"; com o `7zip-rar` instalado
+  falta conferir uma revista inteira.

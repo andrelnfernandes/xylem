@@ -198,7 +198,10 @@ impl App {
                     )?;
                     Viewer::from_file(path, size, data, load)
                 }
-                None => Viewer::open(path, load)?,
+                None => {
+                    crate::viewer::comic::set_rar_reader(&self.options.rar_reader);
+                    Viewer::open(path, load)?
+                }
             }
         };
         if !v.on_disk && v.note.is_none() && tabular_loader::is_tabular_candidate(&v.path) {

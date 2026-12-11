@@ -17,6 +17,36 @@ use super::StopOnDrop;
 use super::image;
 use crate::archive::{self, Entry, EntryKind, Kind, Listing};
 
+pub(crate) mod program;
+
+/// Sets the program that reads comics in RAR, from the options: empty, none.
+pub fn set_rar_reader(program: &str) {
+    program::set(program);
+}
+
+/// The program that reads comics in RAR, if the user named one.
+pub fn rar_reader() -> Option<String> {
+    program::chosen()
+}
+
+/// Where the pages of a comic come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// An archive read here, in Rust.
+    Archive(Kind),
+    /// A program outside Xylem that takes the commands of 7-Zip (a RAR).
+    Program(String),
+}
+
+/// The pages being listed.
+enum Listed {
+    Archive(Listing<Pages>),
+    Program {
+        rx: Receiver<Result<Pages, String>>,
+        _stop: StopOnDrop,
+    },
+}
+
 /// The most bytes of one page: over it, the page is not read.
 pub const MAX_PAGE: u64 = if cfg!(test) { 1 << 20 } else { 64 << 20 };
 
@@ -235,7 +265,7 @@ pub enum Update {
 
 /// A comic open in the viewer.
 pub struct Comic {
-    listing: Option<Listing<Pages>>,
+    listing: Option<Listed>,
     pages: Pages,
     /// The page on the screen, from 0.
     pub current: usize,
@@ -249,15 +279,29 @@ pub struct Comic {
 }
 
 impl Comic {
-    /// Lists the pages of the comic at `path`, an archive of `kind`, in
-    /// another thread; another one reads its pages as they are asked for.
-    pub fn start(path: &Path, kind: Kind) -> Self {
-        let listing = Listing::start_as(path, kind, pages);
+    /// Lists the pages of the comic at `path` in another thread; another
+    /// one reads its pages as they are asked for.
+    pub fn start(path: &Path, source: Source) -> Self {
+        let listing = match &source {
+            Source::Archive(kind) => Listed::Archive(Listing::start_as(path, *kind, pages)),
+            Source::Program(name) => {
+                let (tx, rx) = mpsc::channel();
+                let stop = Arc::new(AtomicBool::new(false));
+                let (flag, name, path) = (stop.clone(), name.clone(), path.to_path_buf());
+                std::thread::spawn(move || {
+                    let _ = tx.send(program::list(&name, &path, &flag).map(pages));
+                });
+                Listed::Program {
+                    rx,
+                    _stop: StopOnDrop(stop),
+                }
+            }
+        };
         Comic {
             listing: Some(listing),
             pages: Pages::default(),
             current: 0,
-            requests: reader(path.to_path_buf(), kind),
+            requests: reader(path.to_path_buf(), source),
             reading: None,
             ahead: None,
             kept: Vec::new(),
@@ -300,14 +344,21 @@ impl Comic {
     /// What arrived, one thing at a time.
     pub fn poll(&mut self) -> Option<Update> {
         if let Some(listing) = &mut self.listing {
-            let result = listing.poll()?;
+            let result = match listing {
+                Listed::Archive(listing) => listing.poll()?.map_err(|e| e.to_string()),
+                Listed::Program { rx, .. } => match rx.try_recv() {
+                    Ok(result) => result,
+                    Err(TryRecvError::Empty) => return None,
+                    Err(TryRecvError::Disconnected) => Err("the listing stopped".into()),
+                },
+            };
             self.listing = None;
             return Some(Update::Listed(match result {
                 Ok(pages) => {
                     self.pages = pages;
                     Ok(())
                 }
-                Err(e) => Err(clean(&e.to_string())),
+                Err(e) => Err(clean(&e)),
             }));
         }
         if let Some(ahead) = &self.ahead {
@@ -428,9 +479,10 @@ impl Comic {
     }
 }
 
-/// The thread that reads the pages of the comic, from one open archive. A
-/// page asked for and left behind before it begins is skipped.
-fn reader(path: PathBuf, kind: Kind) -> Sender<Request> {
+/// The thread that reads the pages of the comic: from one open archive, or
+/// through the program. A page asked for and left behind before it begins is
+/// skipped; one left behind while the program reads it stops the program.
+fn reader(path: PathBuf, source: Source) -> Sender<Request> {
     let (tx, rx) = mpsc::channel::<Request>();
     std::thread::spawn(move || {
         let mut reader = None;
@@ -438,14 +490,21 @@ fn reader(path: PathBuf, kind: Kind) -> Sender<Request> {
             if request.stop.load(AtomicOrdering::Relaxed) {
                 continue;
             }
-            let opened = reader.get_or_insert_with(|| {
-                crate::panic_guard::catch(|| archive::Reader::open_as(&path, kind))
-                    .unwrap_or_else(|| Err(std::io::Error::other("the comic is damaged")))
-                    .map_err(|e| format!("Cannot open the comic: {}", clean(&e.to_string())))
-            });
-            let result = match opened {
-                Ok(archive) => read_page(archive, &request),
-                Err(why) => Some(Err(why.clone())),
+            let result = match &source {
+                Source::Archive(kind) => {
+                    let opened = reader.get_or_insert_with(|| {
+                        crate::panic_guard::catch(|| archive::Reader::open_as(&path, *kind))
+                            .unwrap_or_else(|| Err(std::io::Error::other("the comic is damaged")))
+                            .map_err(|e| {
+                                format!("Cannot open the comic: {}", clean(&e.to_string()))
+                            })
+                    });
+                    match opened {
+                        Ok(archive) => read_page(archive, &request),
+                        Err(why) => Some(Err(why.clone())),
+                    }
+                }
+                Source::Program(name) => read_page_with(name, &path, &request),
             };
             let _ = request.reply.send(result);
         }
@@ -453,11 +512,14 @@ fn reader(path: PathBuf, kind: Kind) -> Sender<Request> {
     tx
 }
 
-/// Reads a page and decodes it, within the limits.
+fn over_the_limit() -> String {
+    format!("A page over the limit of {} MiB", MAX_PAGE >> 20)
+}
+
+/// Reads a page from the archive and decodes it, within the limits.
 fn read_page(archive: &mut archive::Reader, request: &Request) -> PageRead {
-    let over = || format!("A page over the limit of {} MiB", MAX_PAGE >> 20);
     if request.page.size > MAX_PAGE {
-        return Some(Err(over()));
+        return Some(Err(over_the_limit()));
     }
     let bytes = crate::panic_guard::catch(|| {
         let mut out = Vec::new();
@@ -465,13 +527,29 @@ fn read_page(archive: &mut archive::Reader, request: &Request) -> PageRead {
             .extract(&request.page.path, &mut out, MAX_PAGE + 1)
             .map(|_| out)
     });
-    let bytes = match bytes {
-        None => return Some(Err("The comic is damaged here".into())),
-        Some(Err(e)) => return Some(Err(page_error(&e.to_string()))),
-        Some(Ok(bytes)) => bytes,
-    };
+    match bytes {
+        None => Some(Err("The comic is damaged here".into())),
+        Some(Err(e)) => Some(Err(page_error(&e.to_string()))),
+        Some(Ok(bytes)) => decode_page(bytes, request),
+    }
+}
+
+/// Reads a page through the program and decodes it, within the limits.
+fn read_page_with(name: &str, path: &Path, request: &Request) -> PageRead {
+    if request.page.size > MAX_PAGE {
+        return Some(Err(over_the_limit()));
+    }
+    match program::extract(name, path, &request.page.path, MAX_PAGE, &request.stop) {
+        Ok(bytes) => decode_page(bytes, request),
+        Err(_) if request.stop.load(AtomicOrdering::Relaxed) => None,
+        Err(why) => Some(Err(why)),
+    }
+}
+
+/// Decodes the bytes of a page, if they are of an image and within the limit.
+fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
     if bytes.len() as u64 > MAX_PAGE {
-        return Some(Err(over()));
+        return Some(Err(over_the_limit()));
     }
     if image::detect(&bytes).is_none() {
         return Some(Err("Not an image that can be shown".into()));
@@ -629,7 +707,7 @@ pub(crate) mod tests {
     fn comic_at(dir: &Path, files: &[(&str, &[u8])]) -> Comic {
         let path = dir.join("c.cbz");
         std::fs::write(&path, zip_of(files)).unwrap();
-        let mut comic = Comic::start(&path, Kind::Zip);
+        let mut comic = Comic::start(&path, Source::Archive(Kind::Zip));
         assert!(matches!(wait(&mut comic), Update::Listed(Ok(()))));
         comic
     }
@@ -681,7 +759,7 @@ pub(crate) mod tests {
         let mut bytes = zip_of(&[("1.png", &png(2, 2, [0, 0, 0]))]);
         bytes.truncate(bytes.len() / 2);
         std::fs::write(&path, bytes).unwrap();
-        let mut comic = Comic::start(&path, Kind::Zip);
+        let mut comic = Comic::start(&path, Source::Archive(Kind::Zip));
         assert!(matches!(wait(&mut comic), Update::Listed(Err(_))));
     }
 

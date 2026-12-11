@@ -429,6 +429,9 @@ const TABLE_BUSY: &str = "A table left behind is still being read: try again soo
 const FILTERING: &str = "Filtering the whole table... Esc stops";
 const READING_IMAGE: &str = "Reading the image…";
 const READING_COMIC: &str = "Reading the comic…";
+/// A comic in RAR, with no program named to read it.
+const RAR_NEEDS_A_PROGRAM: &str =
+    "A comic in RAR: name the program that reads it (7z) in F12, Reading";
 /// A comic whose file is not on this disk: inside an archive, or remote.
 const COMIC_ELSEWHERE: &str =
     "A comic inside an archive or on a remote machine: copy it here first";
@@ -2566,7 +2569,8 @@ impl Viewer {
         };
         let why = match comic::container(&head) {
             Some(comic::Container::Zip) => {
-                self.comic = Some(comic::Comic::start(&self.path, crate::archive::Kind::Zip));
+                let source = comic::Source::Archive(crate::archive::Kind::Zip);
+                self.comic = Some(comic::Comic::start(&self.path, source));
                 self.mode = ViewMode::Image;
                 self.top = 0;
                 self.left = 0;
@@ -2579,7 +2583,18 @@ impl Viewer {
             Some(comic::Container::Compressed) => {
                 "A compressed TAR is not read as a comic: showing its bytes"
             }
-            Some(comic::Container::Rar) => "This is a RAR archive: Xylem does not read RAR yet.",
+            Some(comic::Container::Rar) => match comic::rar_reader() {
+                Some(program) => {
+                    let source = comic::Source::Program(program);
+                    self.comic = Some(comic::Comic::start(&self.path, source));
+                    self.mode = ViewMode::Image;
+                    self.top = 0;
+                    self.left = 0;
+                    self.note = Some(READING_COMIC.into());
+                    return;
+                }
+                None => RAR_NEEDS_A_PROGRAM,
+            },
             None => return,
         };
         self.note = Some(why.into());
@@ -12184,16 +12199,6 @@ new mode 100755
         let mut v = Viewer::open(path, LOAD).unwrap();
         wait_comic(&mut v);
         assert_eq!(v.comic_page(), Some((1, 1)));
-        // A RAR named CBZ is not, and says why.
-        let rar = tmp.path().join("b.cbz");
-        std::fs::write(&rar, b"Rar!\x1A\x07\x01\x00 the rest").unwrap();
-        let v = Viewer::open(rar, LOAD).unwrap();
-        assert_eq!(v.mode, ViewMode::Hex);
-        assert_eq!(
-            v.note.as_deref(),
-            Some("This is a RAR archive: Xylem does not read RAR yet.")
-        );
-        assert_eq!(v.comic_page(), None);
         // Text named CBZ is shown as text.
         let text = tmp.path().join("c.cbz");
         std::fs::write(&text, b"hello\n").unwrap();
@@ -12212,6 +12217,57 @@ new mode 100755
         let bytes = std::fs::read(&path).unwrap();
         let v = Viewer::from_file(path, bytes.len() as u64, bytes, LOAD);
         assert_eq!(v.note.as_deref(), Some(COMIC_ELSEWHERE));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_comic_in_rar_is_read_only_by_the_program_named_for_it() {
+        use comic::program::tests::{fake, listing};
+        let tmp = crate::testing::tempdir();
+        let rar = tmp.path().join("b.cbz");
+        std::fs::write(&rar, b"Rar!\x1A\x07\x01\x00 the rest").unwrap();
+        // No program named: none runs, and the note says where to name one.
+        comic::set_rar_reader("");
+        let v = Viewer::open(rar.clone(), LOAD).unwrap();
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(v.note.as_deref(), Some(RAR_NEEDS_A_PROGRAM));
+        assert!(v.comic.is_none());
+        // Named: its pages, in their natural order, through it.
+        let program = fake(
+            tmp.path(),
+            &listing(&["p10.png", "p2.png", "notes.txt"]),
+            "",
+        );
+        for (name, width) in [("p2.png", 2), ("p10.png", 3)] {
+            let png = comic::tests::png(width, 2, [0, 0, 0]);
+            std::fs::write(tmp.path().join("pages").join(name), png).unwrap();
+        }
+        comic::set_rar_reader(&format!("  {program} "));
+        let mut v = Viewer::open(rar.clone(), LOAD).unwrap();
+        comic::set_rar_reader("");
+        assert_eq!(v.mode, ViewMode::Image);
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 2)));
+        assert_eq!(v.comic_page_name(), Some("p2.png"));
+        assert_eq!(page_width(&v), 2);
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(page_width(&v), 3);
+        // A program that cannot read the archive: its bytes, and why.
+        let broken = fake(&tmp.path().join("other"), "no listing", "");
+        comic::set_rar_reader(&broken);
+        let mut v = Viewer::open(rar, LOAD).unwrap();
+        comic::set_rar_reader("");
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(
+            v.note
+                .as_deref()
+                .unwrap()
+                .starts_with("Cannot read this comic"),
+            "{:?}",
+            v.note
+        );
     }
 
     #[test]
