@@ -191,6 +191,65 @@ menos que uma revista comum. Cada contêiner precisa do seu acesso:
 - **Por ssh sem compressão** (Ghostty antes da 1.4.0) cada virada manda alguns MiB em
   base64. Medir numa página comum e anotar aqui; se pesar, o manual diz.
 
+## Zoom no quadro
+
+Registrado em 2026-12-11, a pedido do autor. As letras ficam pequenas na página
+inteira, e os leitores de quadrinhos ampliam um quadro de cada vez. Sem uma ferramenta
+de visão com IA, quem escolhe o quadro é o leitor, com o mouse (etapa 7). Depois, os
+quadros podem ser achados pelas calhas, sem IA (etapa 8).
+
+Partiu de um prompt achado pelo autor, escrito para um leitor gráfico. Do prompt ficam:
+o retângulo arrastado, a posição relativa à página (de 0 a 1, para a janela poder
+mudar de tamanho), o arraste em qualquer direção, o corte no que sai da página, o
+tamanho mínimo, o clique simples voltando à página inteira e a lista de testes. O resto
+não se aplica a um programa de terminal, como diz cada item abaixo.
+
+### Etapa 7: o quadro escolhido com o mouse
+
+- **O arraste com o botão esquerdo sobre a página** marca um retângulo. O terminal dá
+  o mouse em células, não em pixels: um arraste é ter passado de pelo menos uma célula
+  (o limite de 12 px do prompt). A página ocupa umas 80 x 50 células, o que basta para
+  escolher um quadro. O mouse já é tratado em `src/app/mouse.rs`, com o arraste do
+  botão esquerdo.
+- **Durante o arraste, a borda do retângulo** é desenhada com caracteres nas células
+  do contorno. Nada semitransparente: o terminal não sobrepõe nada a uma imagem, e a
+  borda cobre só a linha dela.
+- **Ao soltar, o quadro é ampliado direto, sem animação.** Cada passo de uma animação
+  mandaria a imagem inteira de novo ao terminal (vários MB por quadro, no protocolo
+  Kitty), lento e pesado.
+- **O retângulo vira escala e centro do `image::View`**, que já é a câmera do viewer
+  (escala, centro e largura): uma função pura em `src/viewer/image.rs` faz a conversão,
+  da célula à posição na página, descontando as faixas vazias em volta dela. A
+  escala é a que faz o retângulo caber inteiro no quadro, sem distorcer, centrado no
+  eixo que sobra. Nenhum módulo de câmera à parte.
+- **Para voltar à página inteira:** um clique simples ou `0`. O Esc continua fechando
+  o viewer.
+- **Na troca de página**, o zoom do quadro escolhido volta à página inteira: ele só
+  vale para aquele quadro. O zoom de `+` e `-` e a largura (`W`) continuam de uma
+  página para a outra, como já decidido.
+- **Com gráficos e em meios blocos.**
+- **Os comentários do código ficam em inglês**, como no resto do Xylem (o prompt
+  pedia português).
+- **Testes:** da célula à posição na página com faixas vazias em volta; arraste de
+  baixo para cima e da direita para a esquerda; arraste que sai da página; clique
+  simples contra arraste; o retângulo inteiro no quadro, sem distorção; a troca de
+  página voltando à página inteira.
+
+### Etapa 8: de quadro em quadro
+
+- **Os quadros achados pelas calhas**, as faixas de cor uniforme entre os quadros
+  (brancas ou pretas, na maioria dos quadrinhos ocidentais). O corte XY procura
+  faixas horizontais e verticais dessa cor que atravessam a página e a divide nelas,
+  de novo em cada parte. Algumas centenas de linhas de Rust sobre a imagem já
+  decodificada, sem dependência nova.
+- **Uma tecla vai ao quadro seguinte e ao anterior**, na ordem de leitura (de cima
+  para baixo, da esquerda para a direita); depois do último quadro, a página vira.
+- **Falha** em quadros sem borda, em arte que vaza o quadro e em alguns mangás. Aí a
+  seleção com o mouse (etapa 7) é o recurso.
+- **Fica para decidir na etapa:** a tecla, a ordem da direita para a esquerda dos
+  mangás, o que fazer numa página em que nada foi achado, e como a imagem hostil não
+  faz o corte demorar (um teto de profundidade e de quadros por página).
+
 ## `R` e o `ComicInfo.xml`
 
 - **Identidade:** um quadrinho não diz quem é de forma confiável. Vale o hash dos
@@ -315,7 +374,10 @@ warnings` e `cargo test`.
    par de uma página exige saber quais das anteriores são duplas, isto é, o tamanho de
    todas elas (`image::size_of` nos primeiros bytes de cada uma): barato com acesso
    direto, uma passada inteira no 7z sólido. Fica para o plano dessa etapa.
-7. **O manual** em inglês e as traduções, por último. O manual hoje diz que quadrinhos
+7. **O zoom no quadro escolhido com o mouse** (ver "Zoom no quadro").
+8. **De quadro em quadro**, com os quadros achados pelas calhas (ver "Zoom no
+   quadro"). A seleção com o mouse continua para quando a detecção errar.
+9. **O manual** em inglês e as traduções, por último. O manual hoje diz que quadrinhos
    não são lidos (`docs/manual/viewer.md` e as cinco traduções, na seção dos livros):
    essa frase muda. Conferir também o README, o site e o comentário de `reading.toml`
    em `src/config.rs`, que falam só de livros.
