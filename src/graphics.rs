@@ -519,7 +519,7 @@ fn transmit_as(
         if first {
             write!(
                 out,
-                "\x1b_Gq=2,i={id},a=T,U=1,f=32,t=d,{how}s={},v={},c={cols},r={rows},m={more};",
+                "\x1b_Gq=2,i={id},p=1,a=T,U=1,f=32,t=d,{how}s={},v={},c={cols},r={rows},m={more};",
                 size.0, size.1
             )?;
             first = false;
@@ -709,6 +709,12 @@ fn show_with(
     let plan = plan(shown.out, area, cell)?;
     let wanted = (picture.serial(), plan, shown.part);
     if memory(|m| m.shown) != Some(Some(wanted)) {
+        // The image held, and its placement, go first: a terminal that kept
+        // the placement of a picture sent before, of another size, could
+        // place the new one in it, shifted and cut (seen in Ghostty).
+        if memory(|m| m.shown.is_some()) == Some(true) {
+            delete(out).ok()?;
+        }
         let rgba = canvas(picture, &plan, shown.part);
         transmit(out, &rgba, plan.canvas, (plan.cols, plan.rows)).ok()?;
     }
@@ -1092,7 +1098,7 @@ mod tests {
         assert_eq!(seqs.len(), 1);
         assert_eq!(
             seqs[0].0,
-            "q=2,i=5790028,a=T,U=1,f=32,t=d,s=8,v=4,c=2,r=1,m=0"
+            "q=2,i=5790028,p=1,a=T,U=1,f=32,t=d,s=8,v=4,c=2,r=1,m=0"
         );
         let got = pixels(&sent);
         assert_eq!(got.len(), 8 * 4 * 4);
@@ -1109,12 +1115,16 @@ mod tests {
         let picture = self::picture(300, 200);
         let mut sent = Vec::new();
         show_with(&mut sent, &picture, (200, 100), (10, 20), View::default()).unwrap();
-        let seqs = sequences(&sent);
+        let mut seqs = sequences(&sent);
+        // The picture sent before goes first, with its placement.
+        assert_eq!(seqs.remove(0).0, "q=2,a=d,d=I,i=5790028");
+        let start = sent.windows(2).position(|w| w == b"\x1b\\").unwrap() + 2;
+        let sent = sent[start..].to_vec();
         assert!(seqs.len() > 2, "{}", seqs.len());
         assert!(
             seqs[0]
                 .0
-                .starts_with("q=2,i=5790028,a=T,U=1,f=32,t=d,s=300,v=200,")
+                .starts_with("q=2,i=5790028,p=1,a=T,U=1,f=32,t=d,s=300,v=200,")
         );
         assert!(seqs[0].0.ends_with(",m=1"));
         for (keys, data) in &seqs[1..seqs.len() - 1] {
@@ -1144,7 +1154,10 @@ mod tests {
         assert!(again.is_empty());
         // A frame too small for it: sent again, smaller.
         show_with(&mut again, &one, (3, 10), (8, 16), View::default()).unwrap();
-        assert!(sequences(&again)[0].0.contains("s=24,v=16,c=3,r=1"));
+        // The one held is let go first, with its placement.
+        assert_eq!(sequences(&again)[0].0, "q=2,a=d,d=I,i=5790028");
+        assert!(sequences(&again)[1].0.contains("p=1,a=T"));
+        assert!(sequences(&again)[1].0.contains("s=24,v=16,c=3,r=1"));
         // Another picture in the same place: sent.
         let two = picture(40, 20);
         let mut other = Vec::new();
@@ -1229,7 +1242,7 @@ mod tests {
         assert_eq!(seqs.len(), 1);
         assert_eq!(
             seqs[0].0,
-            "q=2,i=5790208,a=T,U=1,f=32,t=d,s=2,v=3,c=1,r=1,m=0"
+            "q=2,i=5790208,p=1,a=T,U=1,f=32,t=d,s=2,v=3,c=1,r=1,m=0"
         );
         // The same one again, in this frame and in the next: nothing sent.
         let mut again = Vec::new();
@@ -1240,7 +1253,7 @@ mod tests {
         // Another one: another place.
         let second = show(&mut again, 8).unwrap();
         assert_eq!(second, [0x58, 0x5a, 0x01]);
-        assert!(sequences(&again)[0].0.starts_with("q=2,i=5790209,a=T"));
+        assert!(sequences(&again)[0].0.starts_with("q=2,i=5790209,p=1,a=T"));
         // What cannot be a picture is not sent.
         let mut none = Vec::new();
         assert_eq!(show_small_to(&mut none, 0, &rgba, (2, 3), (1, 1)), None);
@@ -1276,7 +1289,7 @@ mod tests {
         assert_eq!(color, [0x58, 0x5a, 0x00]);
         let seqs = sequences(&over);
         assert_eq!(seqs[0].0, "q=2,a=d,d=I,i=5790208");
-        assert!(seqs[1].0.starts_with("q=2,i=5790208,a=T"));
+        assert!(seqs[1].0.starts_with("q=2,i=5790208,p=1,a=T"));
         // The first is no longer held: asked for again, it is sent again,
         // but every place was drawn in this frame.
         assert_eq!(show(&mut Vec::new(), 1), None);

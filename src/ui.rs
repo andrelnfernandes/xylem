@@ -7627,6 +7627,121 @@ mod tests {
             .collect()
     }
 
+    /// The cells of the picture on a screen: each row's first cell says
+    /// column 0 and they go on with no gap, in the middle of the frame.
+    fn picture_cells_hold_together(buf: &ratatui::buffer::Buffer, width: u16, height: u16) {
+        let mut rows = 0;
+        for y in 0..height {
+            let xs: Vec<u16> = (0..width)
+                .filter(|&x| buf[(x, y)].symbol().starts_with('\u{10EEEE}'))
+                .collect();
+            let Some(&first) = xs.first() else { continue };
+            rows += 1;
+            for (i, &x) in xs.iter().enumerate() {
+                assert_eq!(x, first + i as u16, "a gap in row {y}");
+                let row = buf[(x, y)].symbol().chars().nth(1).unwrap();
+                let expected = crate::graphics::placeholder(i as u16, 0);
+                let col = expected.chars().nth(2).unwrap();
+                assert_eq!(
+                    buf[(x, y)].symbol().chars().nth(2),
+                    Some(col),
+                    "row {y}, cell {i}"
+                );
+                let _ = row;
+            }
+            let (left, right) = (first, width - (first + xs.len() as u16));
+            assert!(
+                left.abs_diff(right) <= 2,
+                "row {y}: {left} cells left, {right} right"
+            );
+        }
+        assert!(rows > 0, "no picture");
+    }
+
+    #[test]
+    fn a_comic_page_zoomed_moved_and_fitted_again_is_drawn_whole_in_the_middle() {
+        use crate::viewer::{LoadOptions, ViewMode, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        use std::io::Write as _;
+        crate::graphics::on_for_test((10, 20));
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let page = |w: u32| {
+            crate::viewer::image::tests::encoded(
+                crate::viewer::image::Format::Png,
+                w,
+                150,
+                |x, _| [(x % 256) as u8, 0, 0, 255],
+            )
+        };
+        let mut out = std::io::Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(&mut out);
+        for (name, w) in [("1.png", 100), ("2.png", 95)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&page(w)).unwrap();
+        }
+        zip.finish().unwrap();
+        let path = tmp.path().join("c.cbz");
+        std::fs::write(&path, out.into_inner()).unwrap();
+        app.viewer = Some(Viewer::open(path, LoadOptions::view(1 << 20)).unwrap());
+        let settle = |app: &mut App| {
+            let v = app.viewer.as_mut().unwrap();
+            let started = std::time::Instant::now();
+            while v.table_busy() {
+                v.poll_table();
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                assert!(started.elapsed() < std::time::Duration::from_secs(60));
+            }
+        };
+        settle(&mut app);
+        assert_eq!(app.viewer.as_ref().unwrap().mode, ViewMode::Image);
+        let (w, h) = (160, 40);
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        let mut frame = |app: &mut App| {
+            crate::graphics::begin_frame();
+            term.draw(|f| draw(f, app)).unwrap();
+            term.backend().buffer().clone()
+        };
+        frame(&mut app);
+        picture_cells_hold_together(&frame(&mut app), w, h);
+        let keys = [
+            KeyCode::Char('+'),
+            KeyCode::Char('+'),
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Down,
+            KeyCode::Char('+'),
+            KeyCode::Left,
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char('+'),
+            KeyCode::Right,
+            KeyCode::PageUp,
+            KeyCode::PageUp,
+        ];
+        for key in keys {
+            let v = app.viewer.as_mut().unwrap();
+            v.handle_key(KeyEvent::new(key, KeyModifiers::NONE));
+            settle(&mut app);
+            frame(&mut app);
+        }
+        // Back to the whole page.
+        for _ in 0..12 {
+            let v = app.viewer.as_mut().unwrap();
+            v.handle_key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE));
+            frame(&mut app);
+        }
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.note.as_deref(), Some("The whole picture shows already"));
+        assert_eq!(v.picture_zoom(), None);
+        picture_cells_hold_together(&frame(&mut app), w, h);
+    }
+
     #[test]
     fn the_history_list_shows_above_the_prompt_newest_at_the_bottom() {
         use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
