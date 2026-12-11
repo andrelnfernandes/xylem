@@ -6226,6 +6226,25 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
             .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
         if v.picture().is_some() {
             v.set_picture_shown(shown);
+            // The pixels of a cell: the terminal's, or two to a cell, one
+            // over the other, in half blocks.
+            let cell = crate::graphics::cell().unwrap_or((1, 2));
+            v.set_picture_place(shown.map(|_| crate::viewer::PicturePlace {
+                area: (inner.x, inner.y, inner.width, inner.height),
+                cell,
+            }));
+        }
+        // The part being picked with the mouse: its border, over the cells
+        // of the picture.
+        if let Some((x, y, w, h)) = v.picking() {
+            let part = Rect::new(x, y, w, h).intersection(inner);
+            if !part.is_empty() {
+                let t = theme();
+                frame.render_widget(
+                    Block::bordered().border_style(Style::new().fg(t.active_border)),
+                    part,
+                );
+            }
         }
         return;
     }

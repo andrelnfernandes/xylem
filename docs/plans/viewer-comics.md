@@ -447,6 +447,21 @@ warnings` e `cargo test`.
 - O rodapé diz `width 400%`; a linha de teclas ganhou `W width`.
 - Space descendo e virando no fim já tinha entrado na etapa 1.
 
+### Etapa 7 (2026-12-11): o quadro escolhido com o mouse
+
+- `image::picture_point` leva um ponto do quadro, em pixels, a um ponto da página (de
+  0 a 1), descontando as faixas vazias e cortando o que sai dela; `image::framing` faz
+  do retângulo, em qualquer direção, a escala que o mostra inteiro e o centro, com
+  `MIN_PICK` (1% do lado) de tamanho mínimo e a página inteira quando ele não amplia.
+- O desenho guarda onde pôs a figura (`PicturePlace`: o quadro de células e os pixels
+  da célula, os do terminal ou 1 x 2 em meios blocos). O botão esquerdo sobre a figura
+  (`Spot::Scroll` do viewer) começa `Drag::Picture`; o arraste desenha a borda nas
+  células; ao soltar, a parte vira a vista, sem animação. Soltar na mesma célula é um
+  clique: volta à página inteira.
+- `picked` faz a troca de página voltar à página inteira; `+`, `-`, `0`, `1` e `W`
+  desligam `picked`, então o zoom deles fica de uma página para a outra.
+- Vale para qualquer imagem do viewer, não só quadrinhos: custa o mesmo.
+
 ### Páginas inteiras e leitura adiante (2026-12-11)
 
 - Medido numa revista em RAR do autor (páginas JPEG de 3840 x 5373, build release): o

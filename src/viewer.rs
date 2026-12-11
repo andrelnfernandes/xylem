@@ -408,6 +408,14 @@ fn reader_is_free() -> bool {
 
 pub(crate) struct StopOnDrop(Arc<AtomicBool>);
 
+/// Where a picture was drawn: the frame of cells it was placed in (column,
+/// row, width, height) and the pixels of each cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PicturePlace {
+    pub area: (u16, u16, u16, u16),
+    pub cell: (u16, u16),
+}
+
 impl Drop for StopOnDrop {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
@@ -598,6 +606,15 @@ pub struct Viewer {
     /// frame drawn showed of it, which the keys start from.
     picture_view: image::View,
     picture_shown: Option<image::Shown>,
+    /// Where the last frame drew the picture: its frame of cells, and the
+    /// pixels of a cell (two to a cell, one over the other, in half blocks).
+    picture_place: Option<PicturePlace>,
+    /// A part of the picture being picked with the mouse: the cells where the
+    /// drag began and where it is.
+    picking: Option<((u16, u16), (u16, u16))>,
+    /// The view shows a part picked with the mouse: a comic goes back to the
+    /// whole page when the page turns.
+    picked: bool,
     /// The whole image was asked for, to enlarge it: asked once.
     whole_image_asked: bool,
     /// An image of a book (see docs/plans/viewer-ebook-pictures.md): the one
@@ -2056,6 +2073,90 @@ impl Viewer {
     /// How large the picture is on the screen when it is not fitted whole:
     /// pixels of the screen (half a cell, in half blocks) for each of the
     /// image, in percent.
+    /// Where the frame just drawn placed the picture.
+    pub fn set_picture_place(&mut self, place: Option<PicturePlace>) {
+        self.picture_place = place;
+    }
+
+    /// A picture is on the screen, and a part of it may be picked with the
+    /// mouse.
+    pub fn can_pick(&self) -> bool {
+        self.mode == ViewMode::Image
+            && self.picture.is_some()
+            && self.picture_shown.is_some()
+            && self.picture_place.is_some()
+    }
+
+    /// The left button went down over the picture, at the cell `at`.
+    pub fn pick_start(&mut self, at: (u16, u16)) {
+        if self.can_pick() {
+            self.picking = Some((at, at));
+        }
+    }
+
+    /// The drag went on to the cell `at`.
+    pub fn pick_move(&mut self, at: (u16, u16)) {
+        if let Some((_, to)) = &mut self.picking {
+            *to = at;
+        }
+    }
+
+    /// The part being picked, in cells of the screen (column, row, width,
+    /// height), for the screen to draw its border; none for a click.
+    pub fn picking(&self) -> Option<(u16, u16, u16, u16)> {
+        let (a, b) = self.picking?;
+        (a != b).then(|| {
+            let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+            (x, y, a.0.max(b.0) - x + 1, a.1.max(b.1) - y + 1)
+        })
+    }
+
+    /// The button came up: a drag over a cell or more shows the part picked
+    /// as large as it fits; a click, the whole picture.
+    pub fn pick_end(&mut self) {
+        let Some((a, b)) = self.picking.take() else {
+            return;
+        };
+        let (Some(shown), Some(place), Some(picture)) = (
+            self.picture_shown,
+            self.picture_place,
+            self.picture.as_ref(),
+        ) else {
+            return;
+        };
+        if a == b {
+            if self.picture_view.enlarged() {
+                self.picture_view = image::View::default();
+                self.picked = false;
+            }
+            return;
+        }
+        let (ax, ay, aw, ah) = place.area;
+        let (cw, ch) = (f64::from(place.cell.0), f64::from(place.cell.1));
+        let frame = (
+            u32::from(aw) * u32::from(place.cell.0),
+            u32::from(ah) * u32::from(place.cell.1),
+        );
+        // The cells picked whole: from the corner of the first to the far
+        // corner of the last.
+        let corner = |col: u16, row: u16, far: bool| {
+            let add = if far { 1.0 } else { 0.0 };
+            (
+                (f64::from(col) - f64::from(ax) + add) * cw,
+                (f64::from(row) - f64::from(ay) + add) * ch,
+            )
+        };
+        let from = corner(a.0.min(b.0), a.1.min(b.1), false);
+        let to = corner(a.0.max(b.0), a.1.max(b.1), true);
+        let from = image::picture_point(&shown, frame, from);
+        let to = image::picture_point(&shown, frame, to);
+        self.picture_view = image::framing(from, to, picture.original(), frame, shown.fit);
+        self.picked = self.picture_view.enlarged();
+        if self.picked {
+            self.want_whole_image();
+        }
+    }
+
     pub fn picture_zoom(&self) -> Option<u32> {
         if !self.picture_view.enlarged() {
             return None;
@@ -2692,6 +2793,12 @@ impl Viewer {
         c.current = index;
         self.picture_shown = None;
         self.whole_image_asked = false;
+        // A part picked with the mouse is of that page only.
+        if self.picked {
+            self.picked = false;
+            self.picture_view = image::View::default();
+        }
+        self.picking = None;
         self.picture_view.center = (0.5, if from_end { 1.0 } else { 0.0 });
         match c.take_kept(index) {
             Some((info, picture)) => {
@@ -2805,6 +2912,7 @@ impl Viewer {
             KeyCode::End => self.go_to_page(last, false),
             // As wide as the screen, to read; again, the page whole.
             KeyCode::Char('w' | 'W') => {
+                self.picked = false;
                 let view = &mut self.picture_view;
                 if view.width && view.scale.is_none() {
                     *view = image::View::default();
@@ -2863,6 +2971,9 @@ impl Viewer {
         }
         self.picture.as_ref()?;
         let shown = self.picture_shown?;
+        if matches!(key.code, KeyCode::Char('+' | '=' | '-' | '0' | '1')) {
+            self.picked = false;
+        }
         let view = &mut self.picture_view;
         match key.code {
             KeyCode::Char('+' | '=') => {
@@ -4674,6 +4785,9 @@ impl Viewer {
             image_task: None,
             picture_view: image::View::default(),
             picture_shown: None,
+            picture_place: None,
+            picking: None,
+            picked: false,
             whole_image_asked: false,
             book_picture: None,
             book_picture_read: None,

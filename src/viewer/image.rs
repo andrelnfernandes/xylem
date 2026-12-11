@@ -336,6 +336,58 @@ pub fn layout(
     })
 }
 
+/// The least part of a side of the picture a part picked with the mouse
+/// takes, from 0 to 1: a smaller one is made this large, around its middle.
+pub const MIN_PICK: f64 = 0.01;
+
+/// A point of a frame of `frame` pixels, `at`, as a point of the picture from
+/// 0 to 1 on each side, when the frame shows what `shown` says, in its
+/// middle. A point off the picture is taken to its nearest edge.
+pub fn picture_point(shown: &Shown, frame: (u32, u32), at: (f64, f64)) -> (f64, f64) {
+    let axis = |frame: u32, out: u32, center: f64, span: f64, at: f64| {
+        let out = f64::from(out.max(1));
+        let start = (f64::from(frame) - out) / 2.0;
+        let along = ((at - start) / out).clamp(0.0, 1.0);
+        (center - span / 2.0 + along * span).clamp(0.0, 1.0)
+    };
+    (
+        axis(frame.0, shown.out.0, shown.center.0, shown.span.0, at.0),
+        axis(frame.1, shown.out.1, shown.center.1, shown.span.1, at.1),
+    )
+}
+
+/// The view that shows the part of the picture between the corners `a` and
+/// `b` (each from 0 to 1, in any order) whole in a frame of `frame` pixels,
+/// as large as it fits, without stretching it, in the middle. A part that
+/// shows no more than the whole picture fitted gives the whole picture.
+pub fn framing(
+    a: (f64, f64),
+    b: (f64, f64),
+    original: (u32, u32),
+    frame: (u32, u32),
+    fit: f64,
+) -> View {
+    let side = |a: f64, b: f64| {
+        let (lo, hi) = (a.min(b).clamp(0.0, 1.0), a.max(b).clamp(0.0, 1.0));
+        let len = (hi - lo).max(MIN_PICK);
+        let middle = ((lo + hi) / 2.0).clamp(len / 2.0, 1.0 - len / 2.0);
+        (middle, len)
+    };
+    let (cx, w) = side(a.0, b.0);
+    let (cy, h) = side(a.1, b.1);
+    let scale = (f64::from(frame.0) / (w * f64::from(original.0.max(1))))
+        .min(f64::from(frame.1) / (h * f64::from(original.1.max(1))))
+        .min(MAX_SCALE);
+    if !scale.is_finite() || scale <= fit * 1.0001 {
+        return View::default();
+    }
+    View {
+        scale: Some(scale),
+        center: (cx, cy),
+        width: false,
+    }
+}
+
 /// An image made small enough for any screen, kept to be drawn.
 pub struct Picture {
     width: u32,
@@ -1099,6 +1151,68 @@ pub(crate) mod tests {
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, nonsense).unwrap();
         assert_eq!(s.part, (0, 0, 400, 200));
+    }
+
+    #[test]
+    fn a_point_of_the_frame_is_a_point_of_the_picture_past_the_empty_bands() {
+        let near = |a: (f64, f64), b: (f64, f64)| {
+            assert!(
+                (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9,
+                "{a:?} {b:?}"
+            );
+        };
+        // A page twice as tall as wide, whole, with empty bands each side.
+        let view = View::default();
+        let whole = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        near(
+            picture_point(&whole, (1000, 1000), (250.0, 0.0)),
+            (0.0, 0.0),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (750.0, 1000.0)),
+            (1.0, 1.0),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (500.0, 500.0)),
+            (0.5, 0.5),
+        );
+        // In an empty band, or off the frame: the nearest edge.
+        near(
+            picture_point(&whole, (1000, 1000), (100.0, 500.0)),
+            (0.0, 0.5),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (2000.0, -50.0)),
+            (1.0, 0.0),
+        );
+        // Enlarged twice: a quarter of the height shows, from the middle.
+        let view = View {
+            scale: Some(2.0),
+            ..View::default()
+        };
+        let part = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        near(
+            picture_point(&part, (1000, 1000), (0.0, 0.0)),
+            (0.25, 0.375),
+        );
+    }
+
+    #[test]
+    fn a_part_picked_shows_whole_in_the_frame_whichever_way_it_was_drawn() {
+        // From the lower right to the upper left: half of each side.
+        let view = framing((0.6, 0.6), (0.1, 0.1), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(view.scale, Some(1.0), "its height fits, its width has room");
+        assert!((view.center.0 - 0.35).abs() < 1e-9 && (view.center.1 - 0.35).abs() < 1e-9);
+        assert!(!view.width);
+        // A point is made a part of MIN_PICK, never an endless zoom.
+        let dot = framing((0.5, 0.5), (0.5, 0.5), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(dot.scale, Some(MAX_SCALE.min(50.0)));
+        // At an edge, the part stays inside the picture.
+        let edge = framing((1.0, 0.5), (1.0, 0.5), (1000, 2000), (1000, 1000), 0.5);
+        assert!(edge.center.0 <= 1.0 - MIN_PICK / 2.0 + 1e-9);
+        // The whole page, or more: the whole picture.
+        let all = framing((-1.0, 0.0), (2.0, 1.0), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(all, View::default());
     }
 
     #[test]

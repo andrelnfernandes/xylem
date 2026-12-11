@@ -19,6 +19,8 @@ pub enum Drag {
     /// A button held down on the program of a terminal (`area` is its
     /// screen): the moves and the release go to it, even off the panel.
     Pty { area: Rect },
+    /// A part of the picture in the viewer, being picked to show it large.
+    Picture,
     /// The thumb of a scroll bar (`area` is its track).
     Thumb {
         list: List,
@@ -97,7 +99,13 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => self.drag_to(ev.column, ev.row),
-            MouseEventKind::Up(_) => self.drag = None,
+            MouseEventKind::Up(_) => {
+                if self.drag.take() == Some(Drag::Picture)
+                    && let Some(v) = &mut self.viewer
+                {
+                    v.pick_end();
+                }
+            }
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let up = ev.kind == MouseEventKind::ScrollUp;
                 if mods.contains(KeyModifiers::SHIFT) {
@@ -175,7 +183,16 @@ impl App {
                     v.click_jump(id);
                 }
             }
-            Spot::Scroll => {}
+            // Over a picture in the viewer: a part of it is picked by a drag.
+            Spot::Scroll => {
+                if self.help.is_none()
+                    && let Some(v) = &mut self.viewer
+                    && v.can_pick()
+                {
+                    v.pick_start((hit.x, hit.y));
+                    self.drag = Some(Drag::Picture);
+                }
+            }
             Spot::Window(list) => {
                 self.click_list(list, None, double);
             }
@@ -409,6 +426,11 @@ impl App {
                         pane.file_state.select(Some(item.min(last)));
                     }
                 });
+            }
+            Drag::Picture => {
+                if let Some(v) = &mut self.viewer {
+                    v.pick_move((x, y));
+                }
             }
             // Handled before it gets here (`handle_mouse`).
             Drag::Pty { .. } => {}
@@ -1499,6 +1521,83 @@ mod tests {
             .unwrap();
         app.run_menu_line(i);
         assert!(app.viewer.is_none());
+    }
+
+    /// A comic of `pages` tall pages, opened in the viewer and drawn.
+    fn comic_open(pages: u32) -> (tempfile::TempDir, App) {
+        use crate::viewer::comic::tests::{png, zip_of};
+        let tmp = crate::testing::tempdir();
+        let pngs: Vec<(String, Vec<u8>)> = (1..=pages)
+            .map(|n| (format!("{n}.png"), png(20, 40, [n as u8 * 40, 0, 0])))
+            .collect();
+        let files: Vec<(&str, &[u8])> = pngs
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        write(tmp.path().join("c.cbz"), zip_of(&files)).unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.options.mouse = true;
+        app.focus = Focus::Files;
+        app.apply(Command::View);
+        settle_picture(&mut app);
+        (tmp, app)
+    }
+
+    /// Waits for the page asked, and draws it.
+    fn settle_picture(app: &mut App) {
+        let started = Instant::now();
+        while app.reading_table() {
+            app.table_tick();
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "still decoding"
+            );
+        }
+        draw(app);
+    }
+
+    fn drag_over(app: &mut App, from: (u16, u16), to: (u16, u16)) -> Vec<String> {
+        click(app, from);
+        mouse(app, MouseEventKind::Drag(MouseButton::Left), to);
+        let screen = draw(app);
+        mouse(app, MouseEventKind::Up(MouseButton::Left), to);
+        screen
+    }
+
+    /// A drag over a comic page shows the part picked as large as it fits;
+    /// a click, or the next page, the whole page again.
+    #[test]
+    fn a_part_of_a_comic_page_picked_with_the_mouse_shows_large() {
+        let (_tmp, mut app) = comic_open(2);
+        let view = |app: &App| app.viewer.as_ref().unwrap().picture_view();
+        assert_eq!(app.viewer.as_ref().unwrap().comic_page(), Some((1, 2)));
+        assert!(!view(&app).enlarged());
+        let (mx, my) = (W / 2, H / 2);
+        // While it is dragged, its border is drawn.
+        let screen = drag_over(&mut app, (mx - 3, my - 4), (mx + 1, my));
+        assert!(
+            screen[usize::from(my - 4)].contains('┌'),
+            "{}",
+            screen.join("\n")
+        );
+        let picked = view(&app);
+        assert!(picked.enlarged(), "{picked:?}");
+        assert!(picked.center.0 < 0.5 && picked.center.1 < 0.5, "{picked:?}");
+        draw(&mut app);
+        // The same part dragged the other way: the same view.
+        click(&mut app, (mx, my));
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (mx, my));
+        assert!(!view(&app).enlarged(), "a click: the whole page");
+        draw(&mut app);
+        drag_over(&mut app, (mx + 1, my), (mx - 3, my - 4));
+        assert_eq!(view(&app), picked);
+        // Another page (Space would go down the part first): the whole of it.
+        draw(&mut app);
+        app.press(KeyCode::End);
+        settle_picture(&mut app);
+        assert_eq!(app.viewer.as_ref().unwrap().comic_page(), Some((2, 2)));
+        assert!(!view(&app).enlarged());
     }
 
     /// The framed editor's program asked for the mouse: a click and a drag
