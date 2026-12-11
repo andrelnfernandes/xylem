@@ -350,18 +350,7 @@ pub fn render_pictured<R: Read + Seek>(
                     })
                 })
                 .collect();
-            // One small enough goes inside its line; the others that have
-            // a size are figures.
-            let cells: Vec<Option<u16>> = sizes
-                .iter()
-                .map(|size| inline_cells((*size)?, cell, width))
-                .collect();
-            let figures = sizes
-                .iter()
-                .zip(&cells)
-                .map(|(size, cells)| size.filter(|_| cells.is_none()))
-                .collect();
-            (cells, figures)
+            cells_and_figures(&sizes, cell, width)
         }
         None => (Vec::new(), Vec::new()),
     };
@@ -423,6 +412,29 @@ fn inline_cells(size: (u32, u32), cell: (u16, u16), width: usize) -> Option<u16>
     let cells = (f64::from(w) * scale / f64::from(cell.0)).ceil();
     let most = width.min(crate::graphics::MOST_CELLS) as f64;
     Some(cells.clamp(1.0, most) as u16)
+}
+
+/// The cells of each image of a book inside its line, and the size of each
+/// that is a figure.
+type CellsAndFigures = (Vec<Option<u16>>, Vec<Option<(u32, u32)>>);
+
+/// For the size of each image of a book (`None`: unknown), its cells inside
+/// its line when it is small enough, else its size as a figure.
+fn cells_and_figures(
+    sizes: &[Option<(u32, u32)>],
+    cell: (u16, u16),
+    width: usize,
+) -> CellsAndFigures {
+    let cells: Vec<Option<u16>> = sizes
+        .iter()
+        .map(|size| inline_cells((*size)?, cell, width))
+        .collect();
+    let figures = sizes
+        .iter()
+        .zip(&cells)
+        .map(|(size, cells)| size.filter(|_| cells.is_none()))
+        .collect();
+    (cells, figures)
 }
 
 /// In the events of the book to read, the text of each image that shows as

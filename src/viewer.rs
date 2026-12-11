@@ -3331,9 +3331,10 @@ impl Viewer {
         let autoview = !self.load.c_parsers;
         let limits = self.book_limits();
         let width = self.reader_options.column(self.content_width());
-        // With the terminal's graphics, and not in Autoview: the small
-        // images of the book go inside its lines, in cells of this size.
-        let cell = crate::graphics::cell().filter(|_| !autoview);
+        // With the terminal's graphics, not in Autoview, and with the option
+        // on: the small images of the book go inside its lines, in cells of
+        // this size.
+        let cell = crate::graphics::cell().filter(|_| !autoview && self.reader_options.pictures);
         // The rows of the screen, for the tallest a figure may be: those of
         // the last frame drawn, or of the terminal before the first one.
         let rows = match self.page {
@@ -3397,7 +3398,7 @@ impl Viewer {
                     read = buf;
                     &read
                 };
-                epub::fb2::render_with(bytes, limits, width, &lookup)
+                epub::fb2::render_with(bytes, limits, width, screen, &lookup)
             })
         } else if !self.cut {
             crate::panic_guard::catch(|| {
@@ -11047,6 +11048,74 @@ new mode 100755
         // In the report every image is a line of text.
         press(&mut v, KeyCode::Char('i'));
         assert!(v.pictures_on_screen().is_empty());
+    }
+
+    #[test]
+    fn the_small_images_of_a_fictionbook_are_read_for_their_place_in_the_line() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let small = image::tests::encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        let figure = image::tests::encoded(Format::Png, 180, 220, two_colors);
+        let body = r##"<section><title><p>One</p></title>
+<p>The inverse <image l:href="#eq.png"/> of a number.</p>
+<image l:href="#fig.png"/><p>After.</p></section>"##;
+        let binaries = format!(
+            r#"<binary id="eq.png" content-type="image/png">{}</binary><binary id="fig.png" content-type="image/png">{}</binary></FictionBook>"#,
+            data_encoding::BASE64.encode(&small),
+            data_encoding::BASE64.encode(&figure)
+        );
+        let book = epub::fb2::test_books::fb2(epub::fb2::test_books::DESCRIPTION, body, "")
+            .replace("</FictionBook>", &binaries);
+        let path = tmp.path().join("pictures.fb2");
+        std::fs::write(&path, &book).unwrap();
+        crate::graphics::on_for_test((9, 22));
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        v.styled(12);
+        let inline: Vec<PagePicture> = v
+            .pictures_on_screen()
+            .into_iter()
+            .filter(|p| p.rows == 1)
+            .collect();
+        assert_eq!(inline.len(), 1, "{:?}", v.note);
+        assert_eq!(v.md.as_ref().unwrap().figures_placed().len(), 1);
+        let (index, cells) = (inline[0].index, (inline[0].cols, 1));
+        // Asked for when drawn, and it arrives by itself.
+        assert!(v.page_picture(index, cells).is_none());
+        wait_inline(&mut v);
+        assert!(
+            v.page_picture(index, cells).is_some(),
+            "decoded from the embedded file: {:?}",
+            v.note
+        );
+    }
+
+    #[test]
+    fn with_reader_pictures_off_a_book_has_no_pictures_in_its_lines() {
+        let tmp = crate::testing::tempdir();
+        let path = book_with_small_pictures(tmp.path());
+        crate::graphics::on_for_test((9, 22));
+        let load = LoadOptions {
+            reader: reader::ReaderOptions {
+                pictures: false,
+                ..reader::ReaderOptions::DEFAULT
+            },
+            ..LOAD
+        };
+        let mut v = Viewer::open(path, load).unwrap();
+        v.page = 12;
+        v.width = 100;
+        press(&mut v, KeyCode::Char(']'));
+        v.styled(12);
+        // Every image is a line of text, as without the terminal's graphics.
+        assert!(v.pictures_on_screen().is_empty());
+        assert!(v.md.as_ref().unwrap().figures_placed().is_empty());
+        // A still opens the image by itself.
+        press(&mut v, KeyCode::Char('a'));
+        wait_image(&mut v);
+        assert!(v.book_picture().is_some());
     }
 
     #[test]

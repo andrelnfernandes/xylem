@@ -118,7 +118,7 @@ Before the text, a block says what the document has besides it, since much of it
 
 ## Ebooks
 
-EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) open as a book to read. An image is a line of the text, as `[image: cover.jpg]`; `A` opens the image on the page (see [the images of a book](#the-images-of-a-book)).
+EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) open as a book to read. In Kitty and Ghostty the images of a book show on the page: a small one (a formula) inside its line, a larger one as a figure between the paragraphs. Elsewhere an image is a line of the text, as `[image: cover.jpg]`. `A` opens the image on the page by itself (see [the images of a book](#the-images-of-a-book)).
 
 **The book.** It opens at a title page: the title, the author, who published it and when, how many chapters and words it has, and what the report warns about, if anything. The text is a column in the middle of the window (70 cells by default), with paragraphs indented as in a printed book and each chapter's title centered under an ornament. A break between scenes (`* * *`) is drawn as one. The footer says the chapter you are in, how far you are in the book, and the time left in the chapter and in the book.
 
@@ -141,7 +141,14 @@ The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB
 
 ### The images of a book
 
-`A` opens the first image whose line is on the page. It takes the place of the text and is shown as any [image](#images) is: whole, drawn by the terminal in Kitty and Ghostty and in half blocks elsewhere. The header names the part of the book it is (`book.epub: OEBPS/images/fig1.png`; in a FictionBook, the id of the file embedded in it, as `book.fb2: cover.jpg`), and the footer says its format and size and which image of the book it is: `PNG 800 x 600, RGBA  ·  3 of 12`.
+**On the page.** In Kitty and Ghostty (where `V` draws [images](#images) with the terminal's graphics), the book shows its images where it has them, in an EPUB and in a FictionBook alike:
+
+- **a small image** (up to 48 pixels tall, as the formulas of a technical book are) goes inside its line, as tall as the line, between the words around it. One that is dark ink on a light background, with no color, is drawn in the color of the text, so a formula reads as the words do in any theme;
+- **a larger image** is a figure, a block of its own between the paragraphs, in proportion to the text and never wider than the column or taller than the screen. As the page scrolls, the rows of it on the screen are shown. A figure in a heading, in a link or in bold comes out to a block of its own after it; one in a cell of a table (in an EPUB) comes out before the table. In the text of a list item, or in a cell of a FictionBook table, it stays a line.
+
+The size of each image comes from its own first bytes (at most 64 KiB of them), never from what the book says: an image whose size cannot be read stays a line. The terminal keeps at most 64 of these images (32 MiB) at a time, and the decoded ones in memory take at most 64 MiB; those not seen for the longest go first. In Autoview, in tmux, in other terminals, and with **Pictures inside the lines** off (**H** on page 5 of F12, `reader_pictures = false` in the file), the book is text and every image a line, as before; `A` opens each one either way.
+
+**By itself.** `A` opens the first image whose line is on the page. It takes the place of the text and is shown as any [image](#images) is: whole, drawn by the terminal in Kitty and Ghostty and in half blocks elsewhere. The header names the part of the book it is (`book.epub: OEBPS/images/fig1.png`; in a FictionBook, the id of the file embedded in it, as `book.fb2: cover.jpg`), and the footer says its format and size and which image of the book it is: `PNG 800 x 600, RGBA  ·  3 of 12`.
 
 | Key | What it does |
 |---|---|
@@ -173,7 +180,7 @@ In the report (`I`), Tab stops at the line of each image too, and Enter opens it
 
 Then come the contents, as links (Tab and Enter follow them), and the whole text, with the notes where the book has them.
 
-**Settings** (page 5 of the [configuration](configuration.md)): the width of the column (or the whole window), paragraphs indented and touching or apart with a blank row, justified text, and the reading speed the time left is counted with. With Nerd Fonts on (**M** on page 2), the ornaments are leaves, the progress bar is drawn with the font's own glyphs, and the footer and the contents get icons.
+**Settings** (page 5 of the [configuration](configuration.md)): the width of the column (or the whole window), paragraphs indented and touching or apart with a blank row, justified text, the reading speed the time left is counted with, and the pictures on the page. With Nerd Fonts on (**M** on page 2), the ornaments are leaves, the progress bar is drawn with the font's own glyphs, and the footer and the contents get icons.
 
 **What is read.** An FB2 is read in the encoding it declares (UTF-8, UTF-16, Windows-1251, KOI8-R and the others of `O`), and `T` shows its XML. An EPUB is a ZIP: every part is decompressed only up to a limit (64 MiB each, 256 MiB in all; 4 MiB in Autoview, which says `V shows it as a book` when a book is bigger), and an FB2 is read up to 64 MiB, and the report says when only the start of the book was read. No DTD is ever read or fetched, an XML with entities of its own is refused, the text never goes in as Markdown, and the addresses in a book are taken only as names of its own parts, never as paths on the disk. MOBI and AZW3 (Kindle), PDF and comic books (CBZ, CBR) are not read here: `O` in the file window opens them in another program.
 
@@ -201,7 +208,9 @@ In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixel
 
 In any other terminal, in tmux and in the terminal inside Xylem, the picture is drawn with half-block characters, two pixels to a cell. A screen of 200 by 60 cells then shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
 
-**Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a fifth of a second for the answer.
+**Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a second for the answer (a fast terminal answers at once).
+
+**Compressed where it is safe.** Xylem also asks the terminal its name and version, and goes by that answer, not by `TERM`. To Kitty, and to Ghostty from 1.4.0 on, the pixels go compressed (zlib), which weighs much less over ssh: a picture of 1500 by 900 pixels is about 7 MiB uncompressed. Ghostty before 1.4.0 could crash on a compressed picture (fixed in 1.4.0), so it gets them uncompressed, and so does a development build of 1.4.0 or a terminal that does not say its version. The information page says `compressed` when they go so.
 
 - **What tells an image:** its first bytes, never its name. An image with the wrong extension opens as a picture, and a `.png` that is not one opens as whatever it is.
 - **`+` and `-`** make the picture larger and smaller, half as large again at each press; `-` stops at the size that shows it whole. **`1`** shows it at its actual size, a pixel of the image for each one of the screen (in half blocks, for each half of a cell), which is how the text of a large diagram is read. **`0`** fits it whole again. The footer says the size in percent.

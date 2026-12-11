@@ -79,6 +79,9 @@ reader_width = 70
 reader_paragraphs = "book"
 # Stretch the rows of a paragraph to the width of the column.
 reader_justify = false
+# Pictures inside the lines of a book and figures between its paragraphs, with
+# the terminal's graphics. Off: the book is text, and A still opens each picture.
+reader_pictures = true
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book (remember where the reading stopped), also keep the time
@@ -290,6 +293,9 @@ pub struct Options {
     pub reader_paragraphs: Paragraphs,
     /// Ebooks: the rows of a paragraph stretched to the column.
     pub reader_justify: bool,
+    /// Ebooks: their pictures inside the lines and between the paragraphs,
+    /// with the terminal's graphics; off, every picture is a line of text.
+    pub reader_pictures: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -374,6 +380,7 @@ impl Default for Options {
             reader_width: 70,
             reader_paragraphs: Paragraphs::Book,
             reader_justify: false,
+            reader_pictures: true,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -447,6 +454,7 @@ impl Options {
             ("reader_width", Value::from(i64::from(self.reader_width))),
             ("reader_paragraphs", s(self.reader_paragraphs.as_str())),
             ("reader_justify", Value::from(self.reader_justify)),
+            ("reader_pictures", Value::from(self.reader_pictures)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),
@@ -1776,6 +1784,13 @@ mod tests {
                 .mouse
         );
         assert!(!Config::parse("").unwrap().options.mouse);
+    }
+
+    #[test]
+    fn reader_pictures_is_on_unless_the_file_says_false() {
+        assert!(Config::parse("").unwrap().options.reader_pictures);
+        let c = Config::parse("[options]\nreader_pictures = false").unwrap();
+        assert!(!c.options.reader_pictures);
     }
 
     #[test]

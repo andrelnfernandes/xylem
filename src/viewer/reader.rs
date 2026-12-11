@@ -17,6 +17,9 @@ pub struct ReaderOptions {
     /// Paragraphs parted by a blank row, not indented.
     pub blocks: bool,
     pub justify: bool,
+    /// The pictures of a book inside its lines and between its paragraphs,
+    /// with the terminal's graphics.
+    pub pictures: bool,
     /// Words per minute, for the time left.
     pub wpm: u16,
     /// The terminal font has the Nerd Fonts glyphs.
@@ -33,6 +36,7 @@ impl ReaderOptions {
         width: 70,
         blocks: false,
         justify: false,
+        pictures: true,
         wpm: 250,
         nerd: false,
         stats: false,

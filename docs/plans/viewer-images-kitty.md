@@ -251,3 +251,11 @@ do Zig pelo do `wuffs`; o reprodutor vai entrar como teste de regressão (15516)
 O Xylem continua sem comprimir: a série 1.3 ainda está em uso, e a consulta de suporte
 não diz a versão do terminal. Para depois, se o peso por ssh incomodar: perguntar a
 versão ao terminal (`XTVERSION`) e comprimir só no Kitty e no Ghostty 1.4.0 ou mais novo.
+
+## A compressão de volta (2026-12-08)
+
+Feito em [viewer-pictures-finish.md](viewer-pictures-finish.md): a consulta pede também
+a versão (`XTVERSION`), e as imagens vão com `o=z` para o Kitty sempre e para o Ghostty
+só de 1.4.0 em diante, pela versão semântica (`1.4.0-dev` fica sem). O Ghostty do autor
+(pacote da distribuição `1.3.0~us1`) responde `ghostty 1.3.0-dev+0000000` e continua
+sem compressão.

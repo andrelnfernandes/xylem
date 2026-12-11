@@ -217,6 +217,7 @@ impl App {
             width: o.reader_width,
             blocks: o.reader_paragraphs == crate::config::Paragraphs::Block,
             justify: o.reader_justify,
+            pictures: o.reader_pictures,
             wpm: o.reading_wpm,
             nerd: o.icons == crate::config::IconStyle::NerdFonts,
             stats: o.reading_stats,
