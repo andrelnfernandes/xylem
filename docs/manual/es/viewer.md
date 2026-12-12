@@ -330,7 +330,7 @@ Muchos archivos `.cbz` son RAR por dentro, y los `.cbr` casi siempre. Xylem no l
 
 El programa se ejecuta en un proceso propio, sin entrada y con una contraseña vacía, así que nunca se queda esperándote. Lo que entrega se lee hasta el límite de una página, tiene un minuto para responder, y se detiene cuando su página queda atrás. Los nombres que da se toman solo como nombres de entradas del cómic.
 
-**Mucho más lento que los lectores incorporados en Xylem:** cada página vuelve a ejecutar el programa, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Está aquí solo porque al autor le gustan mucho los cómics.
+**Cada página vuelve a ejecutar el programa**, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Las páginas siguientes se leen mientras lees la de la pantalla, así que pasarlas en orden no espera; un salto lejos sí. Está aquí solo porque al autor le gustan mucho los cómics.
 
 ## PDF
 

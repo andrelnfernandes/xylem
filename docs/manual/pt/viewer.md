@@ -329,7 +329,7 @@ Muitos arquivos `.cbz` são RAR por dentro, e os `.cbr` quase sempre são. O Xyl
 
 O programa roda num processo próprio, sem entrada e com senha vazia, então nunca fica esperando você. O que ele entrega é lido até o limite de uma página, ele tem um minuto para responder, e é parado quando a página dele fica para trás. Os nomes que ele dá são tomados só como nomes de entradas da revista.
 
-**Muito mais lento que os leitores embutidos no Xylem:** cada página roda o programa de novo, que abre o RAR de novo, e num RAR sólido cada página descomprime todas as anteriores. Está aqui só porque o autor gosta muito de quadrinhos.
+**Cada página roda o programa de novo**, que abre o RAR de novo, e num RAR sólido cada página descomprime todas as anteriores. As páginas seguintes são lidas enquanto você lê a da tela, então virá-las em ordem não espera; um salto para longe espera. Está aqui só porque o autor gosta muito de quadrinhos.
 
 ## PDF
 

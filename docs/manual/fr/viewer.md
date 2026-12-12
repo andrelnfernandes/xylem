@@ -331,7 +331,7 @@ Beaucoup de fichiers `.cbz` sont des RAR à l'intérieur, et les `.cbr` presque 
 
 Le programme s'exécute dans un processus à part, sans entrée et avec un mot de passe vide, il n'attend donc jamais après vous. Ce qu'il donne est lu jusqu'à la limite d'une page, il a une minute pour répondre, et il est arrêté quand sa page est laissée derrière. Les noms qu'il donne ne sont pris que comme noms d'entrées de la bande dessinée.
 
-**Bien plus lent que les lecteurs intégrés à Xylem :** chaque page relance le programme, qui rouvre le RAR, et dans un RAR solide chaque page décompresse toutes celles d'avant. Il n'est là que parce que l'auteur aime beaucoup les bandes dessinées.
+**Chaque page relance le programme**, qui rouvre le RAR, et dans un RAR solide chaque page décompresse toutes celles d'avant. Les pages suivantes sont lues pendant que vous lisez celle de l'écran, donc les tourner dans l'ordre n'attend pas ; un saut loin en avant attend. Il n'est là que parce que l'auteur aime beaucoup les bandes dessinées.
 
 ## PDF
 
