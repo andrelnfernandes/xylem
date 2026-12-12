@@ -648,3 +648,18 @@ warnings` e `cargo test`.
   cifra do PDF cifrado dos testes, e no viewer um PDF `TwoPageLeft` e `/R2L` com Info
   e um link com um escape no endereço (que o relatório não mostra), e o Autoview (a
   página pequena, e o PDF com senha).
+
+### Etapa 7 (2026-12-12): os manuais, o README e o site
+
+- **O manual** (`docs/manual/viewer.md` e as traduções `pt`, `es`, `fr`, `de`, `zh`)
+  ganhou a seção `## PDF`, depois dos quadrinhos: as teclas, o rodapé, as páginas
+  (desenho, `>` `<`, `X`, `N`, duas páginas com `/PageLayout` e `/Direction`), o
+  sumário, os rótulos e os links, a pesquisa e `T`, as senhas, `R` e o relatório, o
+  Autoview, e o que é lido e os limites (o processo à parte, 2 GiB, 10 s, 512 MiB,
+  as respostas conferidas, o que não é feito). A abertura do viewer diz que os
+  quadrinhos e os PDFs abrem página a página, e a frase dos ebooks deixou de dizer que
+  o PDF não é lido.
+- **O README** (inglês e português) põe os PDFs entre o que o viewer mostra, e a
+  página inicial do site (`site/home/text/en.toml`, `pt.toml`), na lista dos formatos.
+- **Fica para o autor:** um GIF do PDF para o README e para a página de capturas do
+  site, como o dos quadrinhos (`demo-comics`), gravado num terminal com gráficos.
