@@ -144,6 +144,12 @@ preview, and each value escaped for that kind of file:
 
 ![A table of customers written by Batch as an HTML page, as a SQL script and as a SQLite database](docs/screenshots/demo-batch.gif)
 
+**Comics** in the viewer: the cover in Autoview, two pages side by side, panel by
+panel with `]`, and the report on the comic with `I`. The episode is
+[Pepper&Carrot](https://www.peppercarrot.com) 6, by David Revoy (CC BY 4.0):
+
+![A comic: its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic](docs/screenshots/demo-comics.gif)
+
 **Viewer** (`V`), with syntax colors:
 
 ![Viewer showing Rust code with syntax colors](docs/screenshots/viewer.png)

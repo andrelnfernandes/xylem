@@ -54,6 +54,12 @@ label = "Imagens"
 gif = "demo-images"
 alt = "O Autoview mostra duas imagens JPEG e uma WebP conforme o cursor passa por elas; depois o visualizador amplia uma e percorre a imagem"
 
+[[tab]]
+id = "comics"
+label = "Quadrinhos"
+gif = "demo-comics"
+alt = "Um quadrinho (Pepper&Carrot 6, de David Revoy, CC BY 4.0): a capa no Autoview, depois as páginas 2 e 3 lado a lado, quadro a quadro da página da esquerda para a da direita, o par inteiro de novo e o relatório da revista"
+
 [[band]]
 title = "Lista arquivos de várias pastas"
 points = [

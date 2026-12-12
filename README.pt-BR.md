@@ -146,6 +146,12 @@ prévia, e cada valor escapado para aquele tipo de arquivo:
 
 ![Uma tabela de clientes gravada pelo Batch como página HTML, script SQL e banco SQLite](docs/screenshots/demo-batch.gif)
 
+**Quadrinhos** no visualizador: a capa no Autoview, duas páginas lado a lado, quadro
+a quadro com `]` e o relatório da revista com `I`. O episódio é o 6 de
+[Pepper&Carrot](https://www.peppercarrot.com), de David Revoy (CC BY 4.0):
+
+![Um quadrinho: a capa no Autoview, depois as páginas 2 e 3 lado a lado, quadro a quadro da página da esquerda para a da direita, o par inteiro de novo e o relatório da revista](docs/screenshots/demo-comics.gif)
+
 **Visualizador** (`V`), com cores de sintaxe:
 
 ![Visualizador mostrando código Rust com cores de sintaxe](docs/screenshots/viewer.png)

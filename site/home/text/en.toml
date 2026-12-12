@@ -56,6 +56,12 @@ label = "Pictures"
 gif = "demo-images"
 alt = "Autoview shows two JPEG images and a WebP as the cursor passes over them; then the viewer enlarges one and moves over it"
 
+[[tab]]
+id = "comics"
+label = "Comics"
+gif = "demo-comics"
+alt = "A comic (Pepper&Carrot 6, by David Revoy, CC BY 4.0): its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic"
+
 [[band]]
 title = "Lists files across folders"
 points = [

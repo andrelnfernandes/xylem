@@ -79,6 +79,10 @@
 <figcaption><strong>Imagens</strong> (PNG, JPEG, GIF, WebP e BMP) aparecem como figuras: no Autoview (<kbd>F7</kbd>) conforme o cursor passa por elas, e no visualizador, onde <kbd>+</kbd> e <kbd>-</kbd> ampliam e reduzem, <kbd>1</kbd> mostra o tamanho real e as setas percorrem a figura. Aqui elas são desenhadas em meios blocos, que qualquer terminal mostra; no Kitty e no Ghostty o próprio terminal as desenha com os pixels da tela, com nitidez para ler um diagrama.</figcaption>
 </figure>
 <figure class="shot">
+<a href="ASSETS/screenshots/demo-comics.gif"><div class="window"><img src="ASSETS/screenshots/demo-comics.gif" width="1104" height="772" loading="lazy" alt="Um quadrinho: a capa no Autoview, depois as páginas 2 e 3 lado a lado, quadro a quadro da página da esquerda para a da direita, o par inteiro de novo e o relatório da revista"></div></a>
+<figcaption><strong>Quadrinhos</strong> (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos como se lê um quadrinho: a capa no Autoview, duas páginas lado a lado como a revista impressa aberta, e <kbd>]</kbd> de quadro em quadro, cada um do maior tamanho que cabe, da página da esquerda para a da direita. <kbd>R</kbd> lembra onde você parou e <kbd>I</kbd> mostra o relatório da revista. O episódio é o 6 de Pepper&amp;Carrot, de David Revoy (CC BY 4.0).</figcaption>
+</figure>
+<figure class="shot">
 <a href="ASSETS/screenshots/demo-duplicates.gif"><div class="window"><img src="ASSETS/screenshots/demo-duplicates.gif" width="1104" height="772" loading="lazy" alt="Grupos de arquivos duplicados, marcando todas as cópias menos uma de cada, e depois duas pastas inteiras iguais"></div></a>
 <figcaption><strong>Duplicados</strong> (<kbd>Alt+D</kbd>) acha arquivos iguais e pastas inteiras iguais. <kbd>A</kbd> marca todas as cópias menos uma de cada grupo, e nada é apagado até você mandar.</figcaption>
 </figure>
