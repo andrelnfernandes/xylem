@@ -117,6 +117,8 @@ impl Pdf {
         })
     }
 
+    // For the report (docs/plans/viewer-pdf.md, stage 6).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn version(&self) -> &str {
         &self.document.version
     }
@@ -380,8 +382,8 @@ impl Drop for Process {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testing::{SQUARE, encrypted, pdf};
     use super::*;
-    use pdf_writer::{Filter, Finish, Name, Rect, Ref};
     use std::io::Write;
 
     const SMALL: Settings = Settings {
@@ -389,40 +391,6 @@ mod tests {
         open_time: Duration::from_secs(20),
     };
     static NO: AtomicBool = AtomicBool::new(false);
-
-    /// A PDF with these content streams, a page each (612 x 792 points),
-    /// each with Helvetica as /F1. A stream given compressed goes with
-    /// /FlateDecode.
-    fn pdf(pages: &[(&[u8], bool)]) -> Vec<u8> {
-        let mut pdf = pdf_writer::Pdf::new();
-        let catalog = Ref::new(1);
-        let tree = Ref::new(2);
-        let font = Ref::new(3);
-        let ids: Vec<(Ref, Ref)> = (0..pages.len() as i32)
-            .map(|i| (Ref::new(10 + 2 * i), Ref::new(11 + 2 * i)))
-            .collect();
-        pdf.catalog(catalog).pages(tree);
-        pdf.pages(tree)
-            .kids(ids.iter().map(|(page, _)| *page))
-            .count(pages.len() as i32);
-        for ((page_id, content), (data, compressed)) in ids.iter().zip(pages) {
-            let mut page = pdf.page(*page_id);
-            page.media_box(Rect::new(0.0, 0.0, 612.0, 792.0))
-                .parent(tree)
-                .contents(*content);
-            page.resources().fonts().pair(Name(b"F1"), font);
-            page.finish();
-            let mut stream = pdf.stream(*content, data);
-            if *compressed {
-                stream.filter(Filter::FlateDecode);
-            }
-        }
-        pdf.type1_font(font).base_font(Name(b"Helvetica"));
-        pdf.finish()
-    }
-
-    /// A black square of 100 points at the bottom left, and a line of text.
-    const SQUARE: &[u8] = b"0 0 0 rg 0 0 100 100 re f BT /F1 24 Tf 200 400 Td (Xylem) Tj ET";
 
     fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);
@@ -534,6 +502,23 @@ mod tests {
         // Refusals do not kill it.
         assert!(doc.alive());
         assert!(doc.render(&whole(0, 0.5, 0), DRAW_TIME, &NO).is_ok());
+    }
+
+    #[test]
+    fn an_encrypted_pdf_opens_only_with_its_password() {
+        let tmp = crate::testing::tempdir();
+        let path = write(
+            tmp.path(),
+            "secret.pdf",
+            &encrypted(&[(SQUARE, false)], "sesame"),
+        );
+        let password = Err(Failure::Refused(Refusal::Password));
+        assert_eq!(Pdf::open(&path, "", SMALL, &NO).map(|_| ()), password);
+        assert_eq!(Pdf::open(&path, "sesam", SMALL, &NO).map(|_| ()), password);
+        let mut doc = Pdf::open(&path, "sesame", SMALL, &NO).unwrap();
+        // The page is drawn from the stream decrypted.
+        let p = doc.render(&whole(0, 1.0, 0), DRAW_TIME, &NO).unwrap();
+        assert_eq!(pixel(&p, 10, 782), BLACK);
     }
 
     #[test]

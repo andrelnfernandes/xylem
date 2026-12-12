@@ -3,11 +3,10 @@
 //! its memory (`limits`) and a deadline on each request (`client`); the two
 //! talk in frames (`protocol`). The viewer itself never parses the file.
 
-// The viewer uses the client from stage 2 of the plan on; until then only
-// the tests do.
-#![cfg_attr(not(test), allow(dead_code))]
-
 pub mod client;
 pub mod limits;
+pub mod pages;
 pub mod protocol;
+#[cfg(test)]
+pub mod testing;
 pub mod worker;

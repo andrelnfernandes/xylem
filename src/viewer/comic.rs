@@ -37,19 +37,41 @@ pub fn rar_reader() -> Option<String> {
 }
 
 /// Where the pages of a comic come from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Source {
     /// An archive read here, in Rust.
     Archive(Kind),
     /// A program outside Xylem that takes the commands of 7-Zip (a RAR).
     Program(String),
+    /// A PDF, drawn page by page by its process (`super::pdf`), opened with
+    /// this password (empty: none).
+    Pdf { password: String },
 }
+
+impl std::fmt::Debug for Source {
+    /// Never the password.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Source::Archive(kind) => write!(f, "Archive({kind:?})"),
+            Source::Program(name) => write!(f, "Program({name:?})"),
+            Source::Pdf { .. } => f.write_str("Pdf"),
+        }
+    }
+}
+
+/// What opening a PDF gave: its pages, or why not.
+type PdfOpened = Result<Pages, super::pdf::client::Failure>;
 
 /// The pages being listed.
 enum Listed {
     Archive(Listing<Pages>),
     Program {
         rx: Receiver<Result<Pages, String>>,
+        _stop: StopOnDrop,
+    },
+    /// Opened by the thread that then draws its pages.
+    Pdf {
+        rx: Receiver<PdfOpened>,
         _stop: StopOnDrop,
     },
 }
@@ -314,6 +336,8 @@ pub enum Update {
     Identified,
     /// The pages were listed, or why they could not be.
     Listed(Result<(), String>),
+    /// The PDF needs a password, or the one given is wrong.
+    Password,
     /// Page `index` was read (`whole`: the whole image, to enlarge it).
     Page {
         index: usize,
@@ -383,7 +407,18 @@ impl Comic {
     /// Lists the pages of the comic at `path` in another thread; another
     /// one reads its pages as they are asked for.
     pub fn start(path: &Path, source: Source) -> Self {
+        let sizes = Sizes::default();
+        let mut opened = None;
         let listing = match &source {
+            Source::Pdf { .. } => {
+                let (tx, rx) = mpsc::channel();
+                let stop = Arc::new(AtomicBool::new(false));
+                opened = Some((tx, stop.clone()));
+                Listed::Pdf {
+                    rx,
+                    _stop: StopOnDrop(stop),
+                }
+            }
             Source::Archive(kind) => Listed::Archive(Listing::start_as(path, *kind, pages)),
             Source::Program(name) => {
                 let (tx, rx) = mpsc::channel();
@@ -398,12 +433,13 @@ impl Comic {
                 }
             }
         };
-        let sizes = Sizes::default();
+        let mut memory = memory::Memory::default();
+        memory.pdf = matches!(source, Source::Pdf { .. });
         Comic {
             listing: Some(listing),
             pages: Pages::default(),
             current: 0,
-            requests: reader(path.to_path_buf(), source.clone(), sizes.clone()),
+            requests: reader(path.to_path_buf(), source.clone(), sizes.clone(), opened),
             reading: None,
             ahead: None,
             partner: None,
@@ -415,7 +451,7 @@ impl Comic {
             info: None,
             extras: None,
             solid: Arc::new(AtomicBool::new(false)),
-            memory: memory::Memory::default(),
+            memory,
             path: path.to_path_buf(),
             source,
             ahead_keep: 0,
@@ -532,9 +568,20 @@ impl Comic {
         self.pages.info.is_some()
     }
 
+    /// A PDF, read as a comic is.
+    pub fn is_pdf(&self) -> bool {
+        matches!(self.source, Source::Pdf { .. })
+    }
+
+    /// What the screen calls it: `comic` or `PDF`.
+    pub fn word(&self) -> &'static str {
+        if self.is_pdf() { "PDF" } else { "comic" }
+    }
+
     /// What the comic is in, in words, for its report.
     pub fn container(&self) -> String {
         match &self.source {
+            Source::Pdf { .. } => "PDF".into(),
             Source::Archive(Kind::Zip) => "ZIP".into(),
             Source::Archive(Kind::Tar) => "TAR".into(),
             Source::Archive(Kind::SevenZ) if self.solid.load(AtomicOrdering::Relaxed) => {
@@ -613,6 +660,18 @@ impl Comic {
                     Ok(result) => result,
                     Err(TryRecvError::Empty) => return None,
                     Err(TryRecvError::Disconnected) => Err("the listing stopped".into()),
+                },
+                Listed::Pdf { rx, .. } => match rx.try_recv() {
+                    Ok(Ok(pages)) => Ok(pages),
+                    Ok(Err(super::pdf::client::Failure::Refused(
+                        super::pdf::protocol::Refusal::Password,
+                    ))) => {
+                        self.listing = None;
+                        return Some(Update::Password);
+                    }
+                    Ok(Err(failure)) => Err(super::pdf::pages::open_failure(&failure)),
+                    Err(TryRecvError::Empty) => return None,
+                    Err(TryRecvError::Disconnected) => Err("the PDF could not be opened".into()),
                 },
             };
             self.listing = None;
@@ -820,10 +879,32 @@ impl Comic {
 /// The thread that reads the pages of the comic: from one open archive, or
 /// through the program. A page asked for and left behind before it begins is
 /// skipped; one left behind while the program reads it stops the program.
-fn reader(path: PathBuf, source: Source, sizes: Sizes) -> Sender<Request> {
+fn reader(
+    path: PathBuf,
+    source: Source,
+    sizes: Sizes,
+    opened: Option<(Sender<PdfOpened>, Arc<AtomicBool>)>,
+) -> Sender<Request> {
     let (tx, rx) = mpsc::channel::<Request>();
     std::thread::spawn(move || {
         let mut reader = None;
+        // A PDF is opened first, and its pages told; then they are drawn.
+        let mut pdf = None;
+        if let (Source::Pdf { password }, Some((told, stop))) = (&source, opened) {
+            match super::pdf::pages::open(&path, password, &stop) {
+                Ok(opened) => {
+                    let pages = pdf_pages(&opened, &sizes);
+                    pdf = Some(opened);
+                    if told.send(Ok(pages)).is_err() {
+                        return;
+                    }
+                }
+                Err(failure) => {
+                    let _ = told.send(Err(failure));
+                    return;
+                }
+            }
+        }
         for request in rx {
             if request.stop.load(AtomicOrdering::Relaxed) {
                 continue;
@@ -838,6 +919,10 @@ fn reader(path: PathBuf, source: Source, sizes: Sizes) -> Sender<Request> {
                     }
                 }
                 Source::Program(name) => read_page_with(name, &path, &request),
+                Source::Pdf { .. } => match &mut pdf {
+                    Some(pdf) => read_page_pdf(pdf, &request),
+                    None => Some(Err("The PDF is not open".into())),
+                },
             };
             let _ = request.reply.send(result);
         }
@@ -894,6 +979,7 @@ fn read_info(
         })
         .unwrap_or_else(|| Err("the comic is damaged".into())),
         Source::Program(name) => program::extract(name, path, entry, info::MAX_XML + 1, stop),
+        Source::Pdf { .. } => Err("a PDF has no ComicInfo.xml".into()),
     }
     .map_err(|e| clean(&e))?;
     info::parse(&bytes)
@@ -967,6 +1053,58 @@ fn read_page(archive: &mut archive::Reader, request: &Request) -> PageRead {
         Some(Err(e)) => Some(Err(page_error(&e.to_string()))),
         Some(Ok(bytes)) => decode_page(bytes, request),
     }
+}
+
+/// The pages of a PDF, as a comic lists them: named by their number, with
+/// the sizes they say (in points: only their shape counts here).
+fn pdf_pages(pdf: &super::pdf::client::Pdf, sizes: &Sizes) -> Pages {
+    let pages = pdf
+        .pages()
+        .iter()
+        .enumerate()
+        .map(|(i, (w, h))| {
+            let path = PathBuf::from((i + 1).to_string());
+            sizes.header_says(
+                &path,
+                (w.round().max(1.0) as u32, h.round().max(1.0) as u32),
+            );
+            Page {
+                path,
+                name: String::new(),
+                size: 0,
+            }
+        })
+        .collect();
+    Pages {
+        pages,
+        skipped: 0,
+        info: None,
+    }
+}
+
+/// Draws a page of a PDF the size it shows at, or whole to enlarge it.
+fn read_page_pdf(pdf: &mut super::pdf::client::Pdf, request: &Request) -> PageRead {
+    let index = request
+        .page
+        .path
+        .to_str()
+        .and_then(|n| n.parse::<usize>().ok())
+        .and_then(|n| n.checked_sub(1))?;
+    let size = *pdf.pages().get(index)?;
+    let fit = request.screen.map(|((cols, rows), (cw, ch))| {
+        (
+            u32::from(cols) * u32::from(cw),
+            u32::from(rows) * u32::from(ch),
+        )
+    });
+    let (scale, original) = super::pdf::pages::scale(size, fit, request.limits.keep, request.whole);
+    let read = super::pdf::pages::draw(pdf, index, scale, original, &request.stop);
+    if let Some(Ok((_, picture))) = &read {
+        request
+            .sizes
+            .page_decoded(&request.page.path, picture.original());
+    }
+    read
 }
 
 /// Reads a page through the program and decodes it, within the limits.

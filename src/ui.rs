@@ -4861,6 +4861,17 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             || (v.mode != ViewMode::Table && v.text_changed())
         {
             vec![("R", "reload"), ("Esc", "close")]
+        } else if picture && v.is_pdf() && v.comic_page().is_some() {
+            vec![
+                ("Space", "page"),
+                ("W", "width"),
+                ("+ -", "zoom"),
+                ("0", "fit"),
+                ("g", "go to"),
+                ("I", "report"),
+                ("R", "remember"),
+                ("Esc", "close"),
+            ]
         } else if picture && v.comic_page().is_some() {
             // All in 120 columns; `+` and `-` are those of any picture.
             vec![

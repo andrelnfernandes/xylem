@@ -961,3 +961,54 @@ fn the_mouse_turned_on_in_f12_clicks_and_survives_a_program() {
     eventually("the mouse on again", || mouse_on(&xy));
     xy.quit();
 }
+
+/// A PDF of `pages` pages, each with a black square and a line of text.
+fn pdf_of(pages: usize) -> Vec<u8> {
+    use pdf_writer::{Finish, Name, Rect, Ref};
+    let mut pdf = pdf_writer::Pdf::new();
+    let (catalog, tree, font) = (Ref::new(1), Ref::new(2), Ref::new(3));
+    let ids: Vec<(Ref, Ref)> = (0..pages as i32)
+        .map(|i| (Ref::new(10 + 2 * i), Ref::new(11 + 2 * i)))
+        .collect();
+    pdf.catalog(catalog).pages(tree);
+    pdf.pages(tree)
+        .kids(ids.iter().map(|(page, _)| *page))
+        .count(pages as i32);
+    for (page_id, content) in &ids {
+        let mut page = pdf.page(*page_id);
+        page.media_box(Rect::new(0.0, 0.0, 612.0, 792.0))
+            .parent(tree)
+            .contents(*content);
+        page.resources().fonts().pair(Name(b"F1"), font);
+        page.finish();
+        pdf.stream(
+            *content,
+            b"0 0 0 rg 0 0 100 100 re f BT /F1 24 Tf 200 400 Td (Xylem) Tj ET",
+        );
+    }
+    pdf.type1_font(font).base_font(Name(b"Helvetica"));
+    pdf.finish()
+}
+
+#[test]
+fn v_on_a_pdf_draws_its_pages_in_a_process_apart_and_turns_them() {
+    let home = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("doc.pdf"), pdf_of(3)).unwrap();
+    let mut xy = Xy::start(home.path(), &[project.to_str().unwrap()]);
+    xy.wait_for("doc.pdf");
+    xy.press("\r");
+    xy.press("v");
+    // The page drawn by `xy --pdf-worker`, in half blocks here.
+    xy.wait_for("page 1 of 3");
+    xy.wait_for("Space page");
+    // The screen is wider than tall: the cover alone, then two pages side
+    // by side, as in a comic.
+    xy.press(" ");
+    xy.wait_for("pages 2\u{2013}3 of 3");
+    xy.press("\x1b[H");
+    xy.wait_for("page 1 of 3");
+    xy.press("\x1b");
+    xy.quit();
+}

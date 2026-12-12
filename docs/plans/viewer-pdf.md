@@ -431,3 +431,40 @@ warnings` e `cargo test`.
 
   O binário de release passou de 26,1 MB para 32,1 MB (+6,0 MB, 23%) com o `hayro` e
   as fontes e CMaps embutidos.
+
+### Etapa 2 (2026-12-12): `V` num PDF
+
+- **O PDF é mais uma fonte de páginas do leitor de quadrinhos** (`comic::Source::Pdf`),
+  como o ZIP e o RAR. A thread que lê as páginas abre o PDF no processo à parte, diz
+  quantas páginas ele tem e o tamanho de cada uma (em pontos, que bastam para os
+  pares) e depois desenha cada página pedida. Assim vêm prontos, sem código novo:
+  virar páginas, `g`, duas páginas lado a lado (os pares dos quadrinhos, por enquanto
+  sem o `/PageLayout`), `W`, `+` `-` `0` `1`, o arraste do mouse, `R` (pelo hash do
+  começo do arquivo, decisão 6), `M` e o `I`.
+- **O tamanho do desenho** (`pdf::pages::scale`): com os gráficos do terminal, o do
+  quadro onde a página aparece; sem eles, 1024 pixels no lado maior (o `KEEP` das
+  imagens); pedida inteira (para ampliar), até 24 milhões de pixels. Desenhar só a
+  parte ampliada é a etapa 3.
+- **Reconhecido pelos primeiros bytes** (`%PDF-` nos primeiros 1024), só com `V`. Um
+  PDF grande não abre a janela de texto antes. Dentro de um arquivo compactado ou
+  numa máquina remota, a nota diz para copiá-lo antes, como nos quadrinhos.
+- **A senha:** um prompt mascarado (`PromptKind::PdfPassword`), fora do histórico,
+  aberto pelo app quando o viewer pede (`take_password_request`). Três senhas
+  erradas, ou Esc, mostram os bytes. A senha só fica na fonte do PDF aberto, e o
+  `Debug` dela não a mostra.
+- **`]` `[` e a grade (`2` `4` `6` `8`) não fazem nada num PDF:** na etapa 4, `]` e
+  `[` são os capítulos.
+- **O relatório (`I`)** é o dos quadrinhos sem a parte do `ComicInfo.xml`; o do PDF é a
+  etapa 6.
+- **Mudou da decisão 7:** o PDF cifrado dos testes é montado no próprio teste
+  (`pdf::testing::encrypted`: o método de 40 bits do PDF 1.1, RC4 com MD5, escritos
+  ali só para os testes), em vez de um arquivo em `demo/`. Nada fica guardado no
+  repositório. Achado nele: o hayro converte a senha para PDFDocEncoding, como manda a
+  especificação; o teste usa uma senha ASCII.
+- **Testes:** no viewer (abrir pelos bytes com outro nome, virar, os avisos dizendo
+  "PDF", a senha três vezes, Esc, o que não é PDF, o Autoview que o deixa para o
+  `V`), no app (o prompt mascarado e fora do histórico) e um e2e com o `xy` de
+  verdade num pseudoterminal, que confere o processo à parte chamado pelo próprio
+  binário.
+- **Falta conferir no terminal do autor**, com os gráficos (Kitty, Ghostty): o e2e
+  roda em meios blocos.

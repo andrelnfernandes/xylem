@@ -7891,3 +7891,44 @@ fn ctrl_v_goes_from_one_tagged_image_to_the_next() {
         );
     }
 }
+
+#[test]
+fn the_password_of_a_pdf_is_asked_masked_and_kept_in_no_history() {
+    let tmp = crate::testing::tempdir();
+    let streams = [(crate::viewer::pdf::testing::SQUARE, false)];
+    write(
+        tmp.path().join("secret.pdf"),
+        crate::viewer::pdf::testing::encrypted(&streams, "sesame"),
+    )
+    .unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('v'));
+    wait_for_the_picture(&mut app);
+    let prompt = app.prompt.as_ref().expect("the password is asked");
+    assert_eq!(prompt.label, "PASSWORD of this PDF: ");
+    assert!(prompt.is_secret());
+    type_text(&mut app, "sesame");
+    press(&mut app, KeyCode::Enter);
+    wait_for_the_picture(&mut app);
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.comic_page(), Some((1, 1)));
+    assert!(
+        app.history
+            .values()
+            .all(|list| list.iter().all(|t| !t.contains("sesame"))),
+        "{:?}",
+        app.history
+    );
+    // Esc at the question: its bytes.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('v'));
+    wait_for_the_picture(&mut app);
+    assert!(app.prompt.is_some());
+    press(&mut app, KeyCode::Esc);
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(
+        v.note.as_deref(),
+        Some("This PDF needs a password: showing its bytes")
+    );
+}

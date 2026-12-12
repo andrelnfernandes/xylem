@@ -34,6 +34,8 @@ pub struct Memory {
     /// Read from right to left (`true`) or from left to right, as the reader
     /// chose with `M`, against what `ComicInfo.xml` says; `None`, as it says.
     pub rtl: Option<bool>,
+    /// A PDF, read as a comic: the notes say so.
+    pub pdf: bool,
 }
 
 impl Drop for Memory {
@@ -46,11 +48,15 @@ impl Drop for Memory {
 }
 
 impl Memory {
+    fn word(&self) -> &'static str {
+        if self.pdf { "PDF" } else { "comic" }
+    }
+
     /// `R`: keeps the comic, at the page on the screen, and starts the clock
     /// with `stats`; again, forgets it. What the note says.
     pub fn toggle(&mut self, stats: bool, idle: Duration, now: Instant) -> Result<String, String> {
         let Some(id) = self.id.clone() else {
-            return Err("Still reading the comic: R in a moment".into());
+            return Err(format!("Still reading the {}: R in a moment", self.word()));
         };
         let mut store = reading::load();
         let note = if self.remembered {
@@ -58,7 +64,7 @@ impl Memory {
             self.remembered = false;
             self.clock = None;
             self.ended.clear();
-            "Forgotten: nothing is kept of this comic".to_string()
+            format!("Forgotten: nothing is kept of this {}", self.word())
         } else {
             self.remembered = true;
             store.put(Record {

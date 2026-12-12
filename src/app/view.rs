@@ -75,6 +75,13 @@ impl App {
     /// true if there is something new to show.
     pub fn table_tick(&mut self) -> bool {
         let table = self.viewer.as_mut().is_some_and(Viewer::poll_table);
+        // A PDF that needs a password: asked once, when no other question is.
+        if self.prompt.is_none()
+            && self.confirm.is_none()
+            && let Some(label) = self.viewer.as_mut().and_then(Viewer::take_password_request)
+        {
+            self.open_prompt(PromptKind::PdfPassword, label, "");
+        }
         // Autoview reads nothing in the background but an image.
         let picture = self.autoview.as_mut().is_some_and(Viewer::poll_picture);
         self.poll_compare() || table || picture

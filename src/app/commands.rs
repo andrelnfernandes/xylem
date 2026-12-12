@@ -373,15 +373,15 @@ impl App {
                     let prompt = self.prompt.take().unwrap();
                     self.submit(prompt.kind, prompt.input.text);
                 }
-                LineEvent::Cancel => {
-                    if let Some(Prompt {
-                        kind: PromptKind::Askpass { .. },
-                        ..
-                    }) = self.prompt.take()
-                    {
-                        self.answer_askpass(None);
+                LineEvent::Cancel => match self.prompt.take().map(|p| p.kind) {
+                    Some(PromptKind::Askpass { .. }) => self.answer_askpass(None),
+                    Some(PromptKind::PdfPassword) => {
+                        if let Some(v) = &mut self.viewer {
+                            v.refuse_pdf_password();
+                        }
                     }
-                }
+                    _ => {}
+                },
                 LineEvent::Editing => {}
             }
             return;
