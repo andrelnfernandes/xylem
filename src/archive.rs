@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -87,6 +87,9 @@ pub struct Reader {
     sevenz: Option<sevenz_rust2::ArchiveReader<File>>,
     /// Path → name of the entry in the 7z, and its kind.
     sevenz_index: HashMap<PathBuf, (String, EntryKind)>,
+    /// In a plain TAR: path → where its data starts, its size, and its kind,
+    /// to read an entry without the ones before it.
+    tar_index: Option<HashMap<PathBuf, (u64, u64, EntryKind)>>,
     /// Whether a [`Listing`] was cancelled, and how far it got.
     watch: Arc<Watch>,
 }
@@ -109,6 +112,7 @@ impl Reader {
             zip_index: HashMap::new(),
             sevenz: None,
             sevenz_index: HashMap::new(),
+            tar_index: None,
             watch: Arc::default(),
         };
         match kind {
@@ -126,6 +130,12 @@ impl Reader {
             _ => {}
         }
         Ok(reader)
+    }
+
+    /// A 7z whose blocks hold more than one entry each: an entry is read by
+    /// decompressing its block from the start.
+    pub fn is_solid(&self) -> bool {
+        self.sevenz.as_ref().is_some_and(|s| s.archive().is_solid)
     }
 
     /// All valid entries of the archive.
@@ -149,8 +159,10 @@ impl Reader {
     /// Writes the contents of `entry` to `out`, up to `limit` bytes.
     /// Returns how many bytes were written.
     ///
-    /// In a TAR or a solid 7z the entries before this one are decompressed
-    /// too. With a `limit` (a preview), that stops at [`MAX_SKIP`] bytes:
+    /// A plain TAR, and a 7z that is not solid, go straight to the entry
+    /// (one of at most [`DIRECT_MAX`] bytes, in the 7z). In a compressed
+    /// TAR or a solid 7z the entries before this one are decompressed too.
+    /// With a `limit` (a preview), that stops at [`MAX_SKIP`] bytes:
     /// a huge entry at the start would hold the screen up. Between blocks,
     /// `out.flush()` failing stops it as well (see [`Streamed`]).
     pub fn extract(&mut self, entry: &Path, out: &mut dyn Write, limit: u64) -> io::Result<u64> {
@@ -186,6 +198,21 @@ impl Reader {
                     return Err(symlink_error());
                 }
                 let sevenz = self.sevenz.as_mut().expect("7z archive is open");
+                // One entry to a block: its block alone is decompressed.
+                let size = sevenz
+                    .archive()
+                    .files
+                    .iter()
+                    .find(|f| f.name() == name)
+                    .map_or(u64::MAX, |f| f.size());
+                if !sevenz.archive().is_solid && size <= DIRECT_MAX {
+                    // Nobody wants it any more: nothing is read.
+                    out.flush()?;
+                    let data = sevenz.read_file(&name).map_err(sevenz_error)?;
+                    let take = data.len().min(usize::try_from(limit).unwrap_or(usize::MAX));
+                    out.write_all(&data[..take])?;
+                    return Ok(take as u64);
+                }
                 let mut written = None;
                 // Solid archives only decode in order: walks up to the entry,
                 // reading through the ones before it (in a solid block they
@@ -202,6 +229,22 @@ impl Reader {
                     })
                     .map_err(sevenz_error)?;
                 written.ok_or_else(not_found)
+            }
+            Kind::Tar => {
+                out.flush()?;
+                if self.tar_index.is_none() {
+                    self.tar_index = Some(self.index_tar()?);
+                }
+                let index = self.tar_index.as_ref().expect("indexed above");
+                let &(at, size, kind) = index.get(entry).ok_or_else(not_found)?;
+                if kind == EntryKind::Symlink {
+                    return Err(symlink_error());
+                }
+                let mut file = File::open(&self.path)?;
+                file.seek(SeekFrom::Start(at))?;
+                // The size the header says is the most read: past the end of
+                // the file, less comes.
+                io::copy(&mut file.take(size.min(limit)), out)
             }
             _ => {
                 let mut written = None;
@@ -272,14 +315,9 @@ impl Reader {
             if file.is_anti_item() {
                 continue;
             }
-            // Archives made on Windows may use `\`.
-            let path: PathBuf = Path::new(&file.name().replace('\\', "/"))
-                .components()
-                .filter(|c| *c != Component::CurDir)
-                .collect();
-            if path.as_os_str().is_empty() || !is_safe(&path) {
+            let Some(path) = sevenz_path(file.name()) else {
                 continue;
-            }
+            };
             limit.count(&path)?;
             // Unix permissions, when the archive keeps them, are in the high
             // 16 bits of the attributes (7-Zip's convention, flag 0x8000).
@@ -305,6 +343,38 @@ impl Reader {
             });
         }
         Ok(entries)
+    }
+
+    /// Where the data of each valid entry of a plain TAR starts, its size and
+    /// its kind, read by seeking from header to header: the data is never
+    /// read.
+    fn index_tar(&self) -> io::Result<HashMap<PathBuf, (u64, u64, EntryKind)>> {
+        let mut archive = tar::Archive::new(File::open(&self.path)?);
+        let mut limit = ListLimit::new(self.watch.clone());
+        let mut index = HashMap::new();
+        for item in archive.entries_with_seek()? {
+            let item = item?;
+            let header = item.header();
+            let Ok(path) = item.path().map(|p| p.into_owned()) else {
+                continue;
+            };
+            let path: PathBuf = path
+                .components()
+                .filter(|c| *c != Component::CurDir)
+                .collect();
+            if path.as_os_str().is_empty() || !is_safe(&path) {
+                continue;
+            }
+            limit.count(&path)?;
+            let kind = match header.entry_type() {
+                tar::EntryType::Regular | tar::EntryType::Continuous => EntryKind::File,
+                tar::EntryType::Directory => EntryKind::Dir,
+                tar::EntryType::Symlink => EntryKind::Symlink,
+                _ => EntryKind::Other,
+            };
+            index.insert(path, (item.raw_file_position(), item.size(), kind));
+        }
+        Ok(index)
     }
 
     /// Walks the TAR from the start, calling `f` with each valid entry and its
@@ -546,6 +616,21 @@ pub const MAX_SKIP: u64 = if cfg!(test) {
 } else {
     64 * 1024 * 1024
 };
+
+/// The path of the entry of a 7z named `name`, if it is one that may be
+/// listed (never `..` or absolute).
+pub fn sevenz_path(name: &str) -> Option<PathBuf> {
+    // Archives made on Windows may use `\`.
+    let path: PathBuf = Path::new(&name.replace('\\', "/"))
+        .components()
+        .filter(|c| *c != Component::CurDir)
+        .collect();
+    (!path.as_os_str().is_empty() && is_safe(&path)).then_some(path)
+}
+
+/// The largest entry of a 7z that is not solid read straight from its block:
+/// it is read whole into the memory first.
+pub const DIRECT_MAX: u64 = 64 * 1024 * 1024;
 
 /// Reads an entry that comes before the wanted one, checking first and
 /// between blocks that someone still wants the result: an archive of many
@@ -1208,14 +1293,29 @@ pub mod tests {
     #[test]
     fn previews_give_up_deep_inside_an_archive() {
         let tmp = crate::testing::tempdir();
-        let path = tmp.path().join("deep.tar");
-        deep_tar(&path);
+        let plain = tmp.path().join("deep.tar");
+        deep_tar(&plain);
+        // Compressed, the TAR is walked from its start.
+        let path = tmp.path().join("deep.tar.gz");
+        let mut gz = flate2::write::GzEncoder::new(
+            File::create(&path).unwrap(),
+            flate2::Compression::fast(),
+        );
+        io::copy(&mut File::open(&plain).unwrap(), &mut gz).unwrap();
+        gz.finish().unwrap();
         let mut r = Reader::open(&path).unwrap();
         let mut out = Vec::new();
         let err = r.extract(Path::new("small"), &mut out, 1000).unwrap_err();
         assert!(err.to_string().contains("too deep"), "{err}");
         // A copy (no limit) goes all the way.
         r.extract(Path::new("small"), &mut out, u64::MAX).unwrap();
+        assert_eq!(out, b"s");
+        // A plain TAR goes straight to it, whatever comes before.
+        let mut out = Vec::new();
+        Reader::open(&plain)
+            .unwrap()
+            .extract(Path::new("small"), &mut out, 1000)
+            .unwrap();
         assert_eq!(out, b"s");
     }
 

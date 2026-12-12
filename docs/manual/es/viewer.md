@@ -247,7 +247,7 @@ Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 - **Una página que no se puede mostrar** (no es una imagen, está dañada, pasa de 64 MiB) lo dice en la nota, y las demás páginas se siguen leyendo.
 - **Solo con V, y solo un archivo de este disco:** un cómic dentro de un archivo comprimido o en una máquina remota pide copiarlo aquí primero, y Autoview muestra sus bytes.
 
-Los cómics en 7z o TAR todavía no se leen, ni un TAR comprimido.
+Un cómic en ZIP, en TAR o en un 7z no sólido va directo a cada página. En un 7z sólido (el predeterminado de 7-Zip) solo se llega a una página descomprimiendo las anteriores, así que Xylem recorre el cómic una vez, hacia delante, y guarda las páginas por las que pasa tal como están en el archivo, hasta 256 MiB: avanzar es rápido, y volver a una página guardada también, pero un salto muy adelante espera a las páginas anteriores, y volver más allá de lo guardado lee el cómic otra vez desde el principio. Un TAR comprimido (`.tar.gz` y similares) no se lee como cómic.
 
 **Cómics en RAR.** Muchos archivos `.cbz` son RAR por dentro, y los `.cbr` casi siempre. Xylem no lee RAR por sí mismo: no hay un lector de RAR en Rust en el que se pueda confiar, y el de C++ no se enlaza en Xylem. Un RAR solo lo lee un programa que tú indicas, que acepte las órdenes de 7-Zip: **Program that reads comics in RAR** (**I** en la página 5 de F12, `rar_reader` en el archivo), por ejemplo `7z`. Por defecto está vacío, y entonces no se ejecuta ningún programa: el visor dice que el cómic está en RAR y dónde indicar el programa, y muestra sus bytes. El 7-Zip de Debian y Ubuntu solo lee RAR con el paquete `7zip-rar` (`sudo apt install 7zip-rar`); sin él, la nota lo dice.
 

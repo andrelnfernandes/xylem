@@ -246,7 +246,7 @@ Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
 - **Uma página que não pode ser mostrada** (não é imagem, está danificada, passa de 64 MiB) diz isso na nota, e as outras páginas continuam sendo lidas.
 - **Só com V, e só um arquivo deste disco:** uma revista dentro de um arquivo compactado ou numa máquina remota diz para copiá-la para cá antes, e o Autoview mostra os bytes dela.
 
-Quadrinhos em 7z ou TAR ainda não são lidos, nem um TAR comprimido.
+Um quadrinho em ZIP, em TAR ou num 7z não sólido vai direto a cada página. Num 7z sólido (o padrão do 7-Zip), só se chega a uma página descomprimindo as anteriores; por isso o Xylem percorre o quadrinho uma vez, para a frente, e guarda as páginas por onde passa como estão no arquivo, até 256 MiB: seguir adiante é rápido, e voltar a uma página guardada também, mas um salto para muito à frente espera as páginas anteriores, e voltar além do que está guardado lê o quadrinho de novo desde o início. Um TAR comprimido (`.tar.gz` e parecidos) não é lido como quadrinho.
 
 **Quadrinhos em RAR.** Muitos arquivos `.cbz` são RAR por dentro, e os `.cbr` quase sempre são. O Xylem não lê RAR sozinho: não há leitor de RAR em Rust confiável, e o que existe, em C++, não é ligado ao Xylem. Um RAR só é lido por um programa que você informa, que entenda os comandos do 7-Zip: **Program that reads comics in RAR** (**I** na página 5 do F12, `rar_reader` no arquivo), por exemplo `7z`. O padrão é em branco, e então nenhum programa roda: o viewer diz que a revista é RAR e onde informar o programa, e mostra os bytes dela. O 7-Zip do Debian e do Ubuntu só lê RAR com o pacote `7zip-rar` (`sudo apt install 7zip-rar`); sem ele, a nota diz isso.
 

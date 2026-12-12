@@ -19,6 +19,7 @@ use crate::archive::{self, Entry, EntryKind, Kind, Listing};
 
 pub(crate) mod panels;
 pub(crate) mod program;
+pub(crate) mod solid;
 
 /// Sets the program that reads comics in RAR, from the options: empty, none.
 pub fn set_rar_reader(program: &str) {
@@ -176,6 +177,15 @@ pub fn pages(entries: Vec<Entry>) -> Pages {
         pages: pages.into_iter().map(|(_, page)| page).collect(),
         skipped,
     }
+}
+
+/// Whether the entry at `path` is a page (see [`pages`]).
+pub fn is_page_path(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    PAGES.contains(&ext.as_str()) && !hidden(path)
 }
 
 /// An entry no reader of the comic made: hidden, a folder of macOS, or a
@@ -581,15 +591,10 @@ fn reader(path: PathBuf, source: Source) -> Sender<Request> {
             }
             let result = match &source {
                 Source::Archive(kind) => {
-                    let opened = reader.get_or_insert_with(|| {
-                        crate::panic_guard::catch(|| archive::Reader::open_as(&path, *kind))
-                            .unwrap_or_else(|| Err(std::io::Error::other("the comic is damaged")))
-                            .map_err(|e| {
-                                format!("Cannot open the comic: {}", clean(&e.to_string()))
-                            })
-                    });
+                    let opened = reader.get_or_insert_with(|| open_archive(&path, *kind));
                     match opened {
-                        Ok(archive) => read_page(archive, &request),
+                        Ok(Opened::Archive(archive)) => read_page(archive, &request),
+                        Ok(Opened::Solid(solid)) => read_page_solid(solid, &request),
                         Err(why) => Some(Err(why.clone())),
                     }
                 }
@@ -601,7 +606,38 @@ fn reader(path: PathBuf, source: Source) -> Sender<Request> {
     tx
 }
 
-fn over_the_limit() -> String {
+/// A comic in an archive read here: through [`archive::Reader`], which goes
+/// straight to a page in a ZIP, a TAR and a 7z that is not solid, or through
+/// [`solid::Solid`] for a solid 7z.
+enum Opened {
+    Archive(Box<archive::Reader>),
+    Solid(solid::Solid),
+}
+
+fn open_archive(path: &Path, kind: Kind) -> Result<Opened, String> {
+    let opened = crate::panic_guard::catch(|| {
+        let reader = archive::Reader::open_as(path, kind).map_err(|e| e.to_string())?;
+        if reader.is_solid() {
+            return solid::Solid::open(path, is_page_path).map(Opened::Solid);
+        }
+        Ok(Opened::Archive(Box::new(reader)))
+    })
+    .unwrap_or_else(|| Err("the comic is damaged".into()));
+    opened.map_err(|e| format!("Cannot open the comic: {}", clean(&e)))
+}
+
+/// Reads a page from a solid 7z and decodes it, within the limits.
+fn read_page_solid(solid: &solid::Solid, request: &Request) -> PageRead {
+    if request.page.size > MAX_PAGE {
+        return Some(Err(over_the_limit()));
+    }
+    match solid.read(&request.page.path, &request.stop)? {
+        Ok(bytes) => decode_page(bytes, request),
+        Err(why) => Some(Err(why)),
+    }
+}
+
+pub(crate) fn over_the_limit() -> String {
     format!("A page over the limit of {} MiB", MAX_PAGE >> 20)
 }
 
@@ -842,6 +878,90 @@ pub(crate) mod tests {
                 result.expect("read")
             }
             other => panic!("{other:?}"),
+        }
+    }
+
+    /// A TAR of `files`.
+    pub(crate) fn tar_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut tar = tar::Builder::new(Vec::new());
+        for (name, data) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, name, *data).unwrap();
+        }
+        tar.into_inner().unwrap()
+    }
+
+    /// A 7z of `files`: all in one block when `solid`, else one block each.
+    pub(crate) fn sevenz_of(path: &Path, files: &[(&str, &[u8])], solid: bool) {
+        use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+        let mut writer = ArchiveWriter::create(path).unwrap();
+        if solid {
+            let entries = files
+                .iter()
+                .map(|(n, _)| ArchiveEntry::new_file(n))
+                .collect();
+            let readers = files.iter().map(|(_, d)| SourceReader::from(*d)).collect();
+            writer.push_archive_entries(entries, readers).unwrap();
+        } else {
+            for (name, data) in files {
+                writer
+                    .push_archive_entry(ArchiveEntry::new_file(name), Some(*data))
+                    .unwrap();
+            }
+        }
+        writer.finish().unwrap();
+    }
+
+    /// The red of the first pixel of a page decoded: which page it is.
+    fn red(decoded: &Decoded) -> u8 {
+        let (w, h) = decoded.1.size();
+        decoded.1.scaled(w, h)[0]
+    }
+
+    #[test]
+    fn a_comic_in_tar_or_7z_solid_or_not_is_read_page_by_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let pngs: Vec<(String, Vec<u8>)> = (1..=6)
+            .map(|i| (format!("{i:02}.png"), png(2, 2, [i as u8 * 30, 0, 0])))
+            .collect();
+        let mut files: Vec<(&str, &[u8])> = pngs
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        // Something that is not a page, between them.
+        files.insert(3, ("notes.txt", b"not a page"));
+        let tar = dir.path().join("c.cbt");
+        std::fs::write(&tar, tar_of(&files)).unwrap();
+        let loose = dir.path().join("loose.cb7");
+        sevenz_of(&loose, &files, false);
+        let solid = dir.path().join("solid.cb7");
+        sevenz_of(&solid, &files, true);
+        for (path, kind) in [
+            (tar, Kind::Tar),
+            (loose, Kind::SevenZ),
+            (solid, Kind::SevenZ),
+        ] {
+            let head = head(&path).unwrap();
+            let expected = if kind == Kind::Tar {
+                Container::Tar
+            } else {
+                Container::SevenZ
+            };
+            assert_eq!(container(&head), Some(expected), "{path:?}");
+            let mut comic = Comic::start(&path, Source::Archive(kind));
+            assert!(
+                matches!(wait(&mut comic), Update::Listed(Ok(()))),
+                "{path:?}"
+            );
+            assert_eq!(comic.len(), 6, "{path:?}");
+            // Forward, then back to the start, then a jump.
+            for index in [0, 1, 2, 3, 4, 5, 0, 4] {
+                let page = page_result(&mut comic, index).unwrap();
+                assert_eq!(red(&page), (index as u8 + 1) * 30, "{path:?} page {index}");
+            }
         }
     }
 

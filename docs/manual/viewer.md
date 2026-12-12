@@ -245,7 +245,7 @@ SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 - **A page that cannot be shown** (not an image, damaged, over 64 MiB) says so in the note, and the other pages are still read.
 - **Only with V, and only a file on this disk:** a comic inside an archive or on a remote machine says to copy it here first, and Autoview shows its bytes.
 
-Comics in 7z or TAR are not read yet, nor a compressed TAR.
+A comic in ZIP, in TAR or in a 7z that is not solid goes straight to each page. In a solid 7z (the default of 7-Zip) a page is only reached by decompressing the ones before it, so Xylem goes through the comic once, forward, and keeps the pages it passes as they are in the file, up to 256 MiB: going on is quick, and so is going back to a page kept, but a jump far ahead waits for the pages before it, and going back past what is kept reads the comic again from its start. A compressed TAR (`.tar.gz` and the like) is not read as a comic.
 
 **Comics in RAR.** Many `.cbz` files are RAR inside, and `.cbr` files almost always are. Xylem does not read RAR itself: there is no RAR reader in Rust that can be trusted, and the one in C++ is not linked into Xylem. A RAR is read only by a program you name, one that takes the commands of 7-Zip: **Program that reads comics in RAR** (**I** on page 5 of F12, `rar_reader` in the file), for example `7z`. It is empty by default, and then no program runs: the viewer says the comic is in RAR and where to name the program, and shows its bytes. The 7-Zip of Debian and Ubuntu reads RAR only with the package `7zip-rar` (`sudo apt install 7zip-rar`); without it, the note says so.
 

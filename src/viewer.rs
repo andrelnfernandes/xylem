@@ -2690,17 +2690,23 @@ impl Viewer {
             return;
         };
         let why = match comic::container(&head) {
-            Some(comic::Container::Zip) => {
-                let source = comic::Source::Archive(crate::archive::Kind::Zip);
+            Some(
+                container @ (comic::Container::Zip
+                | comic::Container::SevenZ
+                | comic::Container::Tar),
+            ) => {
+                let kind = match container {
+                    comic::Container::SevenZ => crate::archive::Kind::SevenZ,
+                    comic::Container::Tar => crate::archive::Kind::Tar,
+                    _ => crate::archive::Kind::Zip,
+                };
+                let source = comic::Source::Archive(kind);
                 self.comic = Some(comic::Comic::start(&self.path, source));
                 self.mode = ViewMode::Image;
                 self.top = 0;
                 self.left = 0;
                 self.note = Some(READING_COMIC.into());
                 return;
-            }
-            Some(comic::Container::SevenZ | comic::Container::Tar) => {
-                "A comic in 7z or TAR is not read yet: showing its bytes"
             }
             Some(comic::Container::Compressed) => {
                 "A compressed TAR is not read as a comic: showing its bytes"

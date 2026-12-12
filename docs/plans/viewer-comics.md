@@ -473,6 +473,37 @@ warnings` e `cargo test`.
   `min` e `max`, e um `proptest` em `graphics` desenha qualquer vista de qualquer
   figura, com e sem limites, sem pânico.
 
+### Etapa 3 (2026-12-12): CB7 e CBT
+
+- **TAR simples:** `archive::Reader` indexa o TAR uma vez com `entries_with_seek` (só
+  os cabeçalhos; os dados nunca são lidos) e guarda a posição dos dados de cada entrada
+  (`raw_file_position`), o tamanho e o tipo. A página é lida com `seek` até lá e
+  `take(tamanho)`. Vale para toda prévia de TAR simples, não só quadrinhos: o
+  `MAX_SKIP` passa a valer só para o TAR comprimido.
+- **7z não sólido:** `ArchiveReader::read_file`, que vai direto ao bloco da entrada
+  (conferido no código da `sevenz-rust2` 0.24.1: no não sólido ele faz `seek` até o
+  bloco e lê só a entrada, conferindo o CRC). Só para entradas de até `DIRECT_MAX`
+  (64 MiB), porque devolve um `Vec` inteiro; no sólido o `read_file` leria cada entrada
+  anterior do bloco inteira para a memória, e não é usado.
+- **7z sólido:** `src/viewer/comic/solid.rs`. Uma thread percorre os blocos para a
+  frente (`BlockDecoder::for_each_entries`, parada dentro do callback quando precisa
+  esperar) e guarda as páginas como estão no arquivo, até `KEPT` (256 MiB). Quem pede
+  uma página a pega do que foi guardado, ou espera a thread chegar nela; atrás da
+  thread e não guardada, a thread recomeça do bloco da página. Acima do teto saem as
+  páginas mais distantes da pedida, para qualquer lado, enquanto estiverem mais
+  longe que a nova; se todas estão mais perto, a thread espera o leitor seguir. Cada
+  página é lida até `MAX_PAGE` + 1 bytes (acima disso fica recusada, e o pedido
+  responde na hora); o resto é lido e jogado fora; a parada é olhada a cada 64 KiB.
+  Um bloco danificado vira erro para quem espera, nunca espera sem fim.
+- **Medido** com A Besta refeita em 7z sólido (`7z a -ms=on`, 49 MB, um bloco, 149
+  páginas) e em TAR, em release: no CBT qualquer página em ~20 ms; no CB7 a página 1
+  em 50 ms, um salto para a 51 em 0,4 s e para a 149 em 1 s (a passada até lá), e
+  depois qualquer página já passada em ~5 ms.
+- **Não fiz** a nota "Reading the comic again from its start": a volta além do guardado
+  mostra o "Reading..." de sempre. Com 256 MiB guardados, isso só acontece em
+  revistas maiores que o teto.
+- O viewer deixou de recusar CB7 e CBT; o TAR comprimido continua recusado.
+
 ### Etapa 8 (2026-12-11): de quadro em quadro
 
 - `src/viewer/comic/panels.rs`: o corte XY sobre a página reduzida a 600 px no lado
