@@ -17,6 +17,7 @@ use super::StopOnDrop;
 use super::image;
 use crate::archive::{self, Entry, EntryKind, Kind, Listing};
 
+pub(crate) mod panels;
 pub(crate) mod program;
 
 /// Sets the program that reads comics in RAR, from the options: empty, none.
@@ -646,7 +647,13 @@ fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
         keep: page_keep(request.limits.keep, request.whole, image::size_of(&bytes)),
         ..request.limits
     };
-    let read = image::read(image::Source::Bytes(bytes), limits, &request.stop);
+    let mut read = image::read(image::Source::Bytes(bytes), limits, &request.stop);
+    // Its panels, looked for here, in the background (stage 8).
+    if let Some(Ok((_, picture))) = &mut read
+        && let Some((small, w, h)) = picture.small(panels::SIDE)
+    {
+        picture.set_parts(panels::find(&small, w, h));
+    }
     // Made the size it shows at, here, rather than when the page turns.
     if let (Some(Ok((_, picture))), Some((area, cell)), false) =
         (&read, request.screen, request.whole)

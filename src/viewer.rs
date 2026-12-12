@@ -615,6 +615,11 @@ pub struct Viewer {
     /// The view shows a part picked with the mouse: a comic goes back to the
     /// whole page when the page turns.
     picked: bool,
+    /// The panel of the comic page on the screen that shows (`]` and `[`),
+    /// and the one to show once the page turned to arrives: its first
+    /// (`true`) or its last.
+    panel: Option<usize>,
+    panel_wanted: Option<bool>,
     /// The whole image was asked for, to enlarge it: asked once.
     whole_image_asked: bool,
     /// An image of a book (see docs/plans/viewer-ebook-pictures.md): the one
@@ -2165,6 +2170,7 @@ impl Viewer {
         let to = image::picture_point(&shown, frame, to);
         self.picture_view = image::framing(from, to, picture.original(), frame, shown.fit);
         self.picked = self.picture_view.enlarged();
+        self.panel = None;
         if self.picked {
             self.want_whole_image();
         }
@@ -2806,6 +2812,8 @@ impl Viewer {
         c.current = index;
         self.picture_shown = None;
         self.whole_image_asked = false;
+        self.panel = None;
+        self.panel_wanted = None;
         // A part picked with the mouse is of that page only.
         if self.picked {
             self.picked = false;
@@ -2829,6 +2837,101 @@ impl Viewer {
         }
     }
 
+    /// `]` and `[`: the next panel of the page and the one before, found by
+    /// its gutters (`comic::panels`); past the last, the first of the next
+    /// page, and before the first, the last of the page before. A page
+    /// with no panels found shows whole, and the next `]` goes on.
+    fn panel_step(&mut self, forward: bool) {
+        let Some(c) = &self.comic else { return };
+        let (current, last) = (c.current, c.len().saturating_sub(1));
+        let Some(picture) = &self.picture else {
+            self.note = Some(READING_IMAGE.into());
+            return;
+        };
+        let count = picture.parts().len();
+        let next = match (self.panel, forward) {
+            (None, true) => (count > 0).then_some(0),
+            (None, false) => count.checked_sub(1),
+            (Some(i), true) => Some(i + 1),
+            (Some(i), false) => i.checked_sub(1),
+        };
+        if let Some(i) = next.filter(|i| *i < count) {
+            self.show_panel(i);
+            return;
+        }
+        match forward {
+            true if current < last => self.go_to_page(current + 1, false),
+            false if current > 0 => self.go_to_page(current - 1, false),
+            true => {
+                self.note = Some("The last page of the comic".into());
+                return;
+            }
+            false => {
+                self.note = Some("The first page of the comic".into());
+                return;
+            }
+        }
+        self.panel_wanted = Some(forward);
+        self.show_wanted_panel();
+    }
+
+    /// The panel wanted of the page that just came: its first or its last;
+    /// a page with no panels found says so and shows whole.
+    fn show_wanted_panel(&mut self) {
+        let (Some(first), Some(picture)) = (self.panel_wanted, &self.picture) else {
+            return;
+        };
+        self.panel_wanted = None;
+        match picture.parts().len() {
+            0 => {
+                self.note =
+                    Some("No panels found on this page: ] goes on, a drag picks one".into());
+            }
+            n => self.show_panel(if first { 0 } else { n - 1 }),
+        }
+    }
+
+    /// Shows panel `i` of the page alone, as large as it fits, as a part
+    /// picked with the mouse is.
+    fn show_panel(&mut self, i: usize) {
+        let (Some(picture), Some(place)) = (&self.picture, self.picture_place) else {
+            return;
+        };
+        let Some(&(x0, y0, x1, y1)) = picture.parts().get(i) else {
+            return;
+        };
+        let original = picture.original();
+        let frame = (
+            u32::from(place.area.2) * u32::from(place.cell.0),
+            u32::from(place.area.3) * u32::from(place.cell.1),
+        );
+        // The scale that fits the page whole, as the screen reckons it.
+        let fit = if crate::graphics::on() {
+            (f64::from(frame.0) / f64::from(original.0.max(1)))
+                .min(f64::from(frame.1) / f64::from(original.1.max(1)))
+                .min(1.0)
+        } else {
+            image::blocks_fit(original, frame)
+        };
+        self.picture_view = image::framing((x0, y0), (x1, y1), original, frame, fit);
+        self.picked = true;
+        self.panel = Some(i);
+        if self
+            .note
+            .as_deref()
+            .is_some_and(|n| n.starts_with("No panels"))
+        {
+            self.note = None;
+        }
+        self.want_whole_image();
+    }
+
+    /// The panel that shows (from 1) and how many the page has.
+    pub fn comic_panel(&self) -> Option<(usize, usize)> {
+        let i = self.panel?;
+        Some((i + 1, self.picture.as_ref()?.parts().len()))
+    }
+
     /// A page read: it takes the screen if it is still the one wanted, or
     /// the note says why it cannot. The whole image, read to enlarge one,
     /// takes the place of the smaller; if it does not come, that one stays.
@@ -2848,6 +2951,7 @@ impl Viewer {
                 self.image_info = Some(info);
                 self.picture = Some(picture);
                 c.read_ahead(Self::comic_keep());
+                self.show_wanted_panel();
             }
             _ if whole => {}
             Some(Err(why)) => {
@@ -2926,9 +3030,12 @@ impl Viewer {
             }
             KeyCode::Home => self.go_to_page(0, false),
             KeyCode::End => self.go_to_page(last, false),
+            KeyCode::Char(']') => self.panel_step(true),
+            KeyCode::Char('[') => self.panel_step(false),
             // As wide as the screen, to read; again, the page whole.
             KeyCode::Char('w' | 'W') => {
                 self.picked = false;
+                self.panel = None;
                 let view = &mut self.picture_view;
                 if view.width && view.scale.is_none() {
                     *view = image::View::default();
@@ -2990,6 +3097,7 @@ impl Viewer {
         // The zoom of the keys starts from what shows, over the whole page.
         if matches!(key.code, KeyCode::Char('+' | '=' | '-' | '0' | '1')) {
             self.picked = false;
+            self.panel = None;
             self.picture_view.bounds = None;
         }
         let view = &mut self.picture_view;
@@ -4806,6 +4914,8 @@ impl Viewer {
             picture_place: None,
             picking: None,
             picked: false,
+            panel: None,
+            panel_wanted: None,
             whole_image_asked: false,
             book_picture: None,
             book_picture_read: None,

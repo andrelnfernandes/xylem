@@ -1565,6 +1565,103 @@ mod tests {
         screen
     }
 
+    /// A comic of the pages given, as pictures in RGBA of 200 by 300.
+    fn comic_of(pages: &[Vec<u8>]) -> (tempfile::TempDir, App) {
+        use crate::viewer::comic::tests::zip_of;
+        use crate::viewer::image::{Format, tests::encoded};
+        let tmp = crate::testing::tempdir();
+        let pngs: Vec<(String, Vec<u8>)> = pages
+            .iter()
+            .enumerate()
+            .map(|(n, rgba)| {
+                let png = encoded(Format::Png, 200, 300, |x, y| {
+                    let at = ((y * 200 + x) * 4) as usize;
+                    [rgba[at], rgba[at + 1], rgba[at + 2], 255]
+                });
+                (format!("{}.png", n + 1), png)
+            })
+            .collect();
+        let files: Vec<(&str, &[u8])> = pngs
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        write(tmp.path().join("c.cbz"), zip_of(&files)).unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.options.mouse = true;
+        app.focus = Focus::Files;
+        app.apply(Command::View);
+        settle_picture(&mut app);
+        (tmp, app)
+    }
+
+    /// `]` and `[` go from panel to panel, and on to the next page and back.
+    #[test]
+    fn the_panels_of_a_comic_are_read_one_by_one_across_its_pages() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let two = page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let none = page(200, 300, paper, &[]);
+        let three = page(
+            200,
+            300,
+            paper,
+            &[(10, 10, 85, 130), (105, 10, 85, 130), (10, 155, 180, 135)],
+        );
+        let (_tmp, mut app) = comic_of(&[two, none, three]);
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_panel())
+        };
+        let step = |app: &mut App, key: char| {
+            app.press(KeyCode::Char(key));
+            settle_picture(app);
+        };
+        step(&mut app, ']');
+        assert_eq!(at(&app), (1, Some((1, 2))));
+        let view = app.viewer.as_ref().unwrap().picture_view();
+        let bounds = view.bounds.unwrap();
+        assert!(bounds.3 < 0.5, "the upper panel: {view:?}");
+        let screen = draw(&mut app);
+        assert!(
+            screen
+                .iter()
+                .any(|r| r.contains("page 1 of 3, panel 1 of 2")),
+            "{}",
+            screen.join("\n")
+        );
+        step(&mut app, ']');
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        // A page with no panels: whole, and it says so.
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, None));
+        let v = app.viewer.as_ref().unwrap();
+        assert!(!v.picture_view().enlarged());
+        assert!(
+            v.note.as_deref().unwrap().starts_with("No panels"),
+            "{:?}",
+            v.note
+        );
+        step(&mut app, ']');
+        assert_eq!(at(&app), (3, Some((1, 3))));
+        step(&mut app, ']');
+        step(&mut app, ']');
+        assert_eq!(at(&app), (3, Some((3, 3))));
+        // Past the last panel of the last page: it says so.
+        step(&mut app, ']');
+        assert_eq!(at(&app), (3, Some((3, 3))));
+        // Back: from the first panel to the page before, and before it, the
+        // last panel of the first page.
+        for _ in 0..3 {
+            step(&mut app, '[');
+        }
+        assert_eq!(at(&app), (2, None));
+        step(&mut app, '[');
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        // The zoom keys leave the panels.
+        step(&mut app, '0');
+        assert_eq!(at(&app), (1, None));
+    }
+
     /// A drag over a comic page shows the part picked as large as it fits;
     /// a click, or the next page, the whole page again.
     #[test]

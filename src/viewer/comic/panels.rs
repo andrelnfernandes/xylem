@@ -1,0 +1,358 @@
+//! The panels of a comic page, found by the gutters between them
+//! (docs/plans/viewer-comics.md, stage 8): an XY cut. The page is looked at
+//! small; its background is the colour most of its edge has; a band of rows,
+//! or of columns, of that colour across a part of the page cuts it in two,
+//! and each part is cut again, until none can be. What is left are the
+//! panels, in the order they are read: from top to bottom, and from left to
+//! right in a row of them.
+//!
+//! No AI and nothing learned: it fails on panels with no gutter around them,
+//! on art that runs out of its panel, and on most pages bled to the edge. The
+//! mouse picks a panel then.
+//!
+//! The page is hostile like the rest: the picture looked at is at most
+//! [`SIDE`] pixels a side, the cut goes [`MAX_DEPTH`] deep, and a page gives
+//! at most [`MAX_PANELS`].
+
+/// A panel, from 0 to 1 of the page: left, top, right, bottom.
+pub type Panel = (f64, f64, f64, f64);
+
+/// The longest side of the page as it is looked at.
+pub const SIDE: u32 = 600;
+
+/// How deep the cut goes.
+const MAX_DEPTH: u32 = 12;
+
+/// The most panels of a page.
+pub const MAX_PANELS: usize = 64;
+
+/// How far, in each channel, a pixel may be from the background and still be
+/// the background (paper is never quite white, nor a scan quite even).
+const NEAR: u8 = 48;
+
+/// The part of a row, or a column, that may be other than the background in
+/// a gutter: a speck, a letter of the page number.
+const SPECKS: f64 = 0.01;
+
+/// The least part of the page a panel takes: less is a page number, a
+/// signature, a speck.
+const LEAST_AREA: f64 = 0.01;
+
+/// The panels of the picture of `width` by `height` pixels in RGBA, in the
+/// order they are read. None when it has no gutters to cut by: the whole page
+/// is one panel, or what is on it cannot be told apart.
+pub fn find(rgba: &[u8], width: u32, height: u32) -> Vec<Panel> {
+    let (w, h) = (width as usize, height as usize);
+    if w < 8 || h < 8 || rgba.len() < w * h * 4 {
+        return Vec::new();
+    }
+    let Some(bg) = background(rgba, w, h) else {
+        return Vec::new();
+    };
+    // Which pixels are of the background, one byte each.
+    let empty: Vec<bool> = rgba[..w * h * 4]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| {
+            // Transparent is the background too.
+            p[3] < 128 || (0..3).all(|c| p[c].abs_diff(bg[c]) <= NEAR)
+        })
+        .collect();
+    let page = Page {
+        empty: &empty,
+        w,
+        // Thin gutters, between strips, are 2 pixels of the page looked at.
+        gutter: (w.max(h) / 300).max(2),
+    };
+    let mut found = Vec::new();
+    page.cut(Region::new(0, 0, w, h), 0, &mut found);
+    let area = (w * h) as f64;
+    let panels: Vec<Panel> = found
+        .into_iter()
+        .filter(|r| (r.w * r.h) as f64 >= area * LEAST_AREA)
+        .map(|r| {
+            (
+                r.x as f64 / w as f64,
+                r.y as f64 / h as f64,
+                (r.x + r.w) as f64 / w as f64,
+                (r.y + r.h) as f64 / h as f64,
+            )
+        })
+        .take(MAX_PANELS)
+        .collect();
+    // One panel: the page itself, or what could not be cut; nothing to go
+    // from panel to panel by.
+    if panels.len() < 2 {
+        return Vec::new();
+    }
+    panels
+}
+
+/// The colour most of the edge of the page has, in steps of 32 a channel;
+/// none when no colour has a third of it (art bled to the edges).
+fn background(rgba: &[u8], w: usize, h: usize) -> Option<[u8; 3]> {
+    let mut counts = std::collections::HashMap::<[u8; 3], (usize, [usize; 3])>::new();
+    let mut total = 0;
+    let mut add = |x: usize, y: usize| {
+        let at = (y * w + x) * 4;
+        let p = &rgba[at..at + 4];
+        let key = [p[0] / 32, p[1] / 32, p[2] / 32];
+        let entry = counts.entry(key).or_default();
+        entry.0 += 1;
+        for (sum, value) in entry.1.iter_mut().zip(p) {
+            *sum += usize::from(*value);
+        }
+        total += 1;
+    };
+    for x in 0..w {
+        add(x, 0);
+        add(x, h - 1);
+    }
+    for y in 1..h - 1 {
+        add(0, y);
+        add(w - 1, y);
+    }
+    let (count, sums) = counts.into_values().max_by_key(|(n, _)| *n)?;
+    // The mean of that colour, not the step it fell in.
+    (count * 3 >= total).then(|| sums.map(|s| (s / count) as u8))
+}
+
+/// A part of the page, in its pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Region {
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+}
+
+impl Region {
+    fn new(x: usize, y: usize, w: usize, h: usize) -> Self {
+        Region { x, y, w, h }
+    }
+}
+
+/// The page as it is cut: which pixels are background, its width, and how
+/// wide a band of background must be to be a gutter.
+struct Page<'a> {
+    empty: &'a [bool],
+    w: usize,
+    gutter: usize,
+}
+
+impl Page<'_> {
+    /// Cuts `r` by its gutters, rows first, adding the panels to `found`.
+    fn cut(&self, r: Region, depth: u32, found: &mut Vec<Region>) {
+        if found.len() >= MAX_PANELS {
+            return;
+        }
+        let Some(r) = self.trim(r) else { return };
+        if depth < MAX_DEPTH {
+            for across in [true, false] {
+                let parts = self.split(r, across);
+                if parts.len() > 1 {
+                    for part in parts {
+                        self.cut(part, depth + 1, found);
+                    }
+                    return;
+                }
+            }
+        }
+        found.push(r);
+    }
+
+    /// Whether line `i` of `r` is of the background: row `i` when `across`,
+    /// column `i` when not, with a few specks allowed.
+    fn line_empty(&self, r: Region, i: usize, across: bool) -> bool {
+        let (len, specks) = if across { (r.w, r.w) } else { (r.h, r.h) };
+        let allowed = (specks as f64 * SPECKS) as usize;
+        let mut other = 0;
+        for j in 0..len {
+            let (x, y) = if across {
+                (r.x + j, r.y + i)
+            } else {
+                (r.x + i, r.y + j)
+            };
+            if !self.empty[y * self.w + x] {
+                other += 1;
+                if other > allowed {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// `r` without the background around what is in it; none if it is all
+    /// background.
+    fn trim(&self, r: Region) -> Option<Region> {
+        let rows: Vec<bool> = (0..r.h).map(|i| self.line_empty(r, i, true)).collect();
+        let top = rows.iter().position(|e| !e)?;
+        let bottom = rows.iter().rposition(|e| !e)?;
+        let cols: Vec<bool> = (0..r.w).map(|i| self.line_empty(r, i, false)).collect();
+        let left = cols.iter().position(|e| !e)?;
+        let right = cols.iter().rposition(|e| !e)?;
+        Some(Region::new(
+            r.x + left,
+            r.y + top,
+            right - left + 1,
+            bottom - top + 1,
+        ))
+    }
+
+    /// The parts of `r` between its gutters: bands of rows when `across`,
+    /// of columns when not. One part when it has none.
+    fn split(&self, r: Region, across: bool) -> Vec<Region> {
+        let len = if across { r.h } else { r.w };
+        let empty: Vec<bool> = (0..len).map(|i| self.line_empty(r, i, across)).collect();
+        let mut parts = Vec::new();
+        let (mut start, mut i) = (0, 0);
+        while i < len {
+            if empty[i] {
+                let run = empty[i..].iter().take_while(|e| **e).count();
+                if run >= self.gutter && i > start {
+                    parts.push((start, i));
+                    start = i + run;
+                }
+                i += run;
+            } else {
+                i += 1;
+            }
+        }
+        if start < len {
+            parts.push((start, len));
+        }
+        parts
+            .into_iter()
+            .map(|(a, b)| {
+                if across {
+                    Region::new(r.x, r.y + a, r.w, b - a)
+                } else {
+                    Region::new(r.x + a, r.y, b - a, r.h)
+                }
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A page of `w` by `h` on `paper`, with `panels` (in its pixels) drawn
+    /// in `ink` with a darker border.
+    pub(crate) fn page(
+        w: usize,
+        h: usize,
+        paper: [u8; 3],
+        panels: &[(usize, usize, usize, usize)],
+    ) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for _ in 0..w * h {
+            rgba.extend_from_slice(&[paper[0], paper[1], paper[2], 255]);
+        }
+        for (n, &(x, y, pw, ph)) in panels.iter().enumerate() {
+            for yy in y..y + ph {
+                for xx in x..x + pw {
+                    let edge = xx == x || yy == y || xx == x + pw - 1 || yy == y + ph - 1;
+                    let ink = if edge {
+                        [20, 20, 20]
+                    } else {
+                        // Art of its own colour, never the paper's.
+                        [100 + (n * 13 % 100) as u8, 60, 90]
+                    };
+                    let at = (yy * w + xx) * 4;
+                    rgba[at..at + 3].copy_from_slice(&ink);
+                }
+            }
+        }
+        rgba
+    }
+
+    fn near(a: Panel, b: Panel) -> bool {
+        [(a.0, b.0), (a.1, b.1), (a.2, b.2), (a.3, b.3)]
+            .iter()
+            .all(|(x, y)| (x - y).abs() < 0.02)
+    }
+
+    #[test]
+    fn a_grid_of_panels_is_found_in_the_order_it_is_read() {
+        // Two rows: two panels, then one wide one.
+        let rgba = page(
+            200,
+            300,
+            [250, 250, 245],
+            &[(10, 10, 85, 130), (105, 10, 85, 130), (10, 155, 180, 135)],
+        );
+        let panels = find(&rgba, 200, 300);
+        assert_eq!(panels.len(), 3, "{panels:?}");
+        assert!(near(panels[0], (0.05, 0.033, 0.475, 0.467)), "{panels:?}");
+        assert!(near(panels[1], (0.525, 0.033, 0.95, 0.467)), "{panels:?}");
+        assert!(near(panels[2], (0.05, 0.517, 0.95, 0.967)), "{panels:?}");
+    }
+
+    #[test]
+    fn black_gutters_and_a_page_number_are_told_apart() {
+        let mut rgba = page(
+            200,
+            300,
+            [5, 5, 5],
+            &[(10, 10, 180, 120), (10, 150, 180, 120)],
+        );
+        // The page number: a speck below the panels, left out.
+        for y in 285..290 {
+            for x in 98..102 {
+                rgba[(y * 200 + x) * 4..(y * 200 + x) * 4 + 3].copy_from_slice(&[200, 200, 200]);
+            }
+        }
+        let panels = find(&rgba, 200, 300);
+        assert_eq!(panels.len(), 2, "{panels:?}");
+        assert!(panels[0].3 < panels[1].1, "top to bottom: {panels:?}");
+    }
+
+    #[test]
+    fn a_page_with_no_gutters_has_no_panels() {
+        // Art bled to every edge.
+        let rgba = page(100, 150, [250, 250, 250], &[(0, 0, 100, 150)]);
+        assert!(find(&rgba, 100, 150).is_empty());
+        // One panel on paper: the whole page, nothing to go by.
+        let rgba = page(100, 150, [250, 250, 250], &[(2, 2, 96, 146)]);
+        assert!(find(&rgba, 100, 150).is_empty());
+        // A blank page, and a picture too small or too short of pixels.
+        let rgba = page(100, 150, [250, 250, 250], &[]);
+        assert!(find(&rgba, 100, 150).is_empty());
+        assert!(find(&rgba, 4, 4).is_empty());
+        assert!(find(&rgba[..10], 100, 150).is_empty());
+    }
+
+    #[test]
+    fn a_page_of_many_small_panels_gives_no_more_than_the_limit() {
+        // 20 by 20 panels of 8 pixels with gutters of 2: 400 of them.
+        let mut panels = Vec::new();
+        for row in 0..20 {
+            for col in 0..20 {
+                panels.push((2 + col * 10, 2 + row * 10, 8, 8));
+            }
+        }
+        let rgba = page(202, 202, [255, 255, 255], &panels);
+        // Each is under the least area: none is kept, and the cut ends.
+        assert!(find(&rgba, 202, 202).len() <= MAX_PANELS);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn any_picture_gives_panels_inside_the_page(
+            w in 1u32..40,
+            h in 1u32..40,
+            seed in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..6400),
+        ) {
+            let len = (w * h * 4) as usize;
+            let rgba: Vec<u8> = (0..len).map(|i| seed.get(i % seed.len().max(1)).copied().unwrap_or(0)).collect();
+            for p in find(&rgba, w, h) {
+                proptest::prop_assert!(0.0 <= p.0 && p.0 < p.2 && p.2 <= 1.0);
+                proptest::prop_assert!(0.0 <= p.1 && p.1 < p.3 && p.3 <= 1.0);
+            }
+        }
+    }
+}

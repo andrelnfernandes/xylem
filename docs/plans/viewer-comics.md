@@ -473,6 +473,32 @@ warnings` e `cargo test`.
   `min` e `max`, e um `proptest` em `graphics` desenha qualquer vista de qualquer
   figura, com e sem limites, sem pânico.
 
+### Etapa 8 (2026-12-11): de quadro em quadro
+
+- `src/viewer/comic/panels.rs`: o corte XY sobre a página reduzida a 600 px no lado
+  maior (`Picture::small`, pelo `thumbnail` da crate `image`). O fundo é a cor de pelo
+  menos um terço da borda (em degraus de 32 por canal, a média da cor que venceu);
+  sem ela, nenhum quadro. Uma linha é calha com até 1% de pixels fora do fundo; uma
+  calha tem pelo menos 2 px (1/300 do lado). Corta por linhas e, se não der, por
+  colunas, até 12 níveis; aparas das bordas vazias; quadros com menos de 1% da página
+  saem (o número da página); menos de dois quadros conta como nenhum. No máximo 64.
+- Roda na thread que lê a página, junto da redução para a tela, e fica na figura
+  (`Picture::parts`). Menos de 1 ms por página em release.
+- `]` e `[` (o mesmo par das imagens dos livros, livre num quadrinho): o quadro aparece
+  como a parte escolhida com o mouse (`image::framing`, com os limites). Depois do
+  último, o primeiro da página seguinte; antes do primeiro, o último da anterior
+  (`panel_wanted`, aplicado quando a página chega). Uma página sem quadros aparece
+  inteira com "No panels found on this page: ] goes on, a drag picks one", e o próximo
+  `]` segue. O rodapé diz `page 3 of 24, panel 2 of 5`; a linha de teclas ganhou
+  `] [ panel`. `+`, `-`, `0`, `1`, `W` e o mouse saem dos quadros.
+- **Conferido em 12 páginas das revistas do autor:** acertou A Besta (tiras finas, e
+  um título), Alien Legion (2 a 4 quadros) e A Irmandade do Aço (7 quadros); a Cruz
+  Sangrenta, com o desenho sangrando até a borda, não dá quadros (ou dá a página em
+  dois blocos), e aí o mouse resolve.
+- **Fica para depois:** a ordem da direita para a esquerda dos mangás (precisa de uma
+  opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
+  seguir os quadros quando eles estão em uso.
+
 ### Páginas inteiras e leitura adiante (2026-12-11)
 
 - Medido numa revista em RAR do autor (páginas JPEG de 3840 x 5373, build release): o

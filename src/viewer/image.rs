@@ -429,6 +429,9 @@ pub struct Picture {
     /// The whole picture made smaller beforehand, in the thread that read
     /// it, for the size the screen will ask (see [`Picture::prepare`]).
     prepared: RefCell<Option<Prepared>>,
+    /// Parts of it found by whoever read it, from 0 to 1 (left, top, right,
+    /// bottom): the panels of a page of a comic, in the order they are read.
+    parts: Vec<(f64, f64, f64, f64)>,
     /// Tells this picture from any other the program made.
     serial: u64,
     /// The size of the image in the file, the right way up: this picture may
@@ -474,6 +477,7 @@ impl Picture {
             rgba,
             fitted: RefCell::new(None),
             prepared: RefCell::new(None),
+            parts: Vec::new(),
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
@@ -672,6 +676,30 @@ impl Picture {
 
     /// Its pixels in RGBA at `width` by `height`, for the terminal's
     /// graphics: as they are at its own size, else resampled.
+    /// The parts found in it (see [`Picture::set_parts`]).
+    pub fn parts(&self) -> &[(f64, f64, f64, f64)] {
+        &self.parts
+    }
+
+    pub fn set_parts(&mut self, parts: Vec<(f64, f64, f64, f64)>) {
+        self.parts = parts;
+    }
+
+    /// The picture at most `side` pixels a side, in RGBA, and its size: to
+    /// look at it, not to show it. Made by the image crate's own code, built
+    /// optimized even in a debug build (see `scaled`).
+    pub fn small(&self, side: u32) -> Option<(Vec<u8>, u32, u32)> {
+        let image = ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())?;
+        let image = ::image::DynamicImage::ImageRgba8(image);
+        let small = if self.width > side || self.height > side {
+            image.thumbnail(side, side)
+        } else {
+            image
+        };
+        let (w, h) = (small.width(), small.height());
+        Some((small.into_rgba8().into_raw(), w, h))
+    }
+
     /// Makes the whole picture `size` pixels beforehand, so that
     /// [`Picture::scaled`] gives it at once when the screen asks that size.
     pub fn prepare(&self, size: (u32, u32)) {

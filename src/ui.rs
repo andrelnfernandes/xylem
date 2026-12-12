@@ -4626,9 +4626,13 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 Some(percent) => format!("{what}  ·  {percent}%"),
                 None => what,
             };
-            match v.comic_page() {
-                Some((n, of)) if what.is_empty() => format!("page {n} of {of}"),
-                Some((n, of)) => format!("page {n} of {of}  ·  {what}"),
+            let page = v.comic_page().map(|(n, of)| match v.comic_panel() {
+                Some((p, ps)) => format!("page {n} of {of}, panel {p} of {ps}"),
+                None => format!("page {n} of {of}"),
+            });
+            match page {
+                Some(page) if what.is_empty() => page,
+                Some(page) => format!("{page}  ·  {what}"),
                 None => what,
             }
         }
@@ -4848,6 +4852,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         } else if picture && v.comic_page().is_some() {
             vec![
                 ("Space PgUp", "page"),
+                ("] [", "panel"),
                 ("W", "width"),
                 ("+ -", "zoom"),
                 ("0", "fit"),
