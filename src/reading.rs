@@ -74,6 +74,13 @@ pub struct Record {
     /// the reader chose it with `M` against what the comic says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rtl: Option<bool>,
+    /// A PDF: turned by this many quarters clockwise (`>` and `<`).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub turns: u8,
+}
+
+fn is_zero_u8(n: &u8) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -98,6 +105,7 @@ impl Record {
             line: self.line,
             at: self.at,
             rtl: self.rtl,
+            turns: self.turns,
             ..Record::default()
         };
         *self = keep;

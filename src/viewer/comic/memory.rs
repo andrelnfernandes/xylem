@@ -36,6 +36,8 @@ pub struct Memory {
     pub rtl: Option<bool>,
     /// A PDF, read as a comic: the notes say so.
     pub pdf: bool,
+    /// A PDF turned by quarters clockwise (`>` and `<`): kept with `R`.
+    pub turns: u8,
 }
 
 impl Drop for Memory {
@@ -72,6 +74,7 @@ impl Memory {
                 line: self.page,
                 at: reading::now_secs(),
                 rtl: self.rtl,
+                turns: self.turns,
                 ..Default::default()
             });
             if stats {
@@ -128,6 +131,7 @@ impl Memory {
         (r.chapter, r.line) = (0, self.page);
         r.at = now;
         r.rtl = self.rtl;
+        r.turns = self.turns;
         if let Some(mut clock) = self.clock.take() {
             let mut sessions = std::mem::take(&mut self.ended);
             sessions.extend(clock.end());

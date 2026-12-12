@@ -468,3 +468,198 @@ warnings` e `cargo test`.
   binário.
 - **Falta conferir no terminal do autor**, com os gráficos (Kitty, Ghostty): o e2e
   roda em meios blocos.
+
+### Etapa 3 (2026-12-12): girar, cortar as margens, modo noturno
+
+- **A vista do PDF** (`pdf::pages::View`: quartos de volta, margens cortadas, noite)
+  vai em cada pedido de página à thread que as lê. Mudar a vista esquece as páginas já
+  lidas e lê de novo as que estão na tela (`Comic::set_pdf_view`). Girar ou cortar
+  põe a página inteira de novo, porque mudam a forma dela; a noite mantém o zoom.
+- **`>` e `<`** giram de 90 em 90 graus, pelo processo à parte (o `Render.turns` da
+  etapa 1). Os tamanhos das páginas para os pares giram junto. `R` guarda a rotação
+  (`Record.turns`, escrito só quando não é zero) e a devolve ao abrir.
+- **`X`:** cada página é desenhada uma vez com 300 pixels no lado maior; o retângulo
+  da tinta (um canal abaixo de 230 sobre o branco), com 2% de folga, fica guardado
+  na thread por página e vira a parte desenhada (`Render.region`), girada com a
+  página. Uma página em branco não é cortada.
+- **`N`:** as cores invertidas na thread, logo depois do desenho.
+- **O rodapé** diz `turned 90°`, `margins cut`, `night`; a linha de teclas ganhou
+  `> < turn`, `X margins` e `N night` (e perdeu `+ -` e `I`, que são os dos
+  quadrinhos, para caber em 120 colunas).
+- **Medido em release, a página inteira para o zoom** (cerca de 21 milhões de
+  pixels, cópia pelo pipe incluída): 200–260 ms por página, e o processo chega a
+  230 MiB. Um livro de páginas largas (5,5 MB) passa do teto de 24 milhões a 5700
+  pixels de altura e é desenhado menor.
+- **Não feito:**
+  - *Desenhar só a parte ampliada*, em vez da página inteira com até 24 milhões de
+    pixels. **Decidido pelo autor em 2026-12-12: fica o zoom da página inteira**; a
+    parte ampliada pode vir depois, se fizer falta. O zoom de hoje funciona e fica nítido até umas cinco vezes a tela; a parte
+    ampliada daria nitidez sem limite e menos memória, mas muda o caminho de
+    exibição dos quadrinhos (`image::View` e a `Picture` inteira), que hoje supõe uma
+    figura da página toda.
+  - *`1` como 100% do impresso:* hoje, como nos quadrinhos, é um pixel da página
+    inteira para um pixel da tela.
+- **Achado:** o Esc ou uma página deixada para trás no meio de um desenho matam o
+  processo (etapa 1), e o próximo pedido abre o PDF de novo. Num PDF grande, virar
+  depressa custa reabrir o arquivo. Se pesar, o pedido abandonado pode terminar e
+  ser jogado fora, em vez de matar o processo.
+
+### Etapa 4 (2026-12-12): sumário, rótulos e links
+
+- **No processo** (`pdf::structure`): o sumário (`/Outlines`), os rótulos
+  (`/PageLabels`) e os links de uma página (`/Annots` com `/Subtype /Link`), sobre os
+  objetos do `hayro-syntax`, com os tetos do plano: 32 níveis, 10.000 itens, os
+  objetos já visitados lembrados (um `/Next` ou um `/Kids` que volta não gira),
+  títulos de 256 caracteres, prefixos de 32, endereços de 2048, 1000 links por
+  página. O sumário é percorrido com uma pilha própria, sem recursão. Os textos vêm em
+  UTF-16, UTF-8 (PDF 2.0) ou PDFDocEncoding. Os destinos: `/Dest` ou `/A /GoTo`,
+  explícitos ou com nome (`/Dests` do catálogo e a árvore `/Names /Dests`, pelos
+  `/Limits`), com a altura de `/XYZ`, `/FitH`, `/FitBH` e `/FitR`. Os romanos passam
+  a algarismos acima de 3999; as letras, acima de 260.
+- **No protocolo:** os pedidos `Structure` e `Links`, e as respostas conferidas como as
+  outras (contagens contra os bytes que restam, posições finitas).
+- **O sumário e os rótulos** chegam com a abertura do PDF. Rótulos em número diferente
+  do de páginas são ignorados.
+- **Os links de cada página** são pedidos uma vez, levados para a posição da figura
+  (girada, cortada) e guardados nela (`Picture::links`); a `Picture::join` os leva para
+  o par. Um clique num link de página vai até ela; um endereço só aparece na nota
+  ("Xylem opens no address"); outra ação (`Launch`, `JavaScript`...) também só é
+  dita.
+- **Tab** mostra o sumário como o dos livros (`SheetList`), no lugar da figura (que o
+  terminal desenharia por cima da lista). **`]` e `[`** vão à entrada seguinte e à
+  anterior, na ordem das páginas, em qualquer nível. **`g`** aceita o rótulo (sem
+  diferença de maiúsculas), o número ou `40%`. **Backspace**, na página aonde um salto
+  levou (sumário, link, `g`), volta para onde estava; fora disso, é a página anterior.
+- **O rodapé** diz `page iv (4 of 320)` quando o rótulo não é o número. A linha de
+  teclas do PDF ficou: `Tab contents`, `] [ chapter`, `W width`, `> < turn`, `X crop`,
+  `N night`, `g go to`, `Esc close` (Space, `0`, `+` `-`, `R` e `I` continuam).
+- **Não feito:** abrir a página na altura do destino (`/XYZ`) na largura da tela; a
+  altura já vem do processo (`Entry.down`, `LinkTo::Page.down`). `/PageLayout` e
+  `/Direction` ficam com as duas páginas, na etapa 6.
+- **Testes:** a estrutura num PDF escrito à mão (`pdf::testing::raw`, `book`) e em
+  PDFs hostis (ciclos de `/Next`, de `/Kids` de nomes e de rótulos, cem níveis, `/St`
+  enorme); o protocolo com contagens que mentem; os links girados e cortados; no
+  viewer, o sumário, os capítulos, o `g`, os links e a volta; e um clique do mouse
+  num link desenhado.
+
+### Etapa 5 (2026-12-12): o texto, a pesquisa e `T`
+
+- **No processo** (`pdf::text`): a página é interpretada pelo hayro para um `Device`
+  que só guarda os glifos, cada um com o seu Unicode e a sua caixa: o avanço do glifo
+  na largura e o corpo (de −0,2 a 0,8 dele) na altura, nas posições da página
+  desenhada. Linha nova quando a base muda mais de meio corpo ou o texto volta à
+  esquerda; um espaço quando o intervalo passa de um sexto do corpo. O texto que não
+  aparece (modo 3, como sobre uma página escaneada) também conta; o contorno de um
+  texto preenchido e contornado conta uma vez. Ligaduras viram as letras, e todo
+  espaço em branco (tabulação, espaço sem quebra) vira um espaço só, nunca dois:
+  achado num livro real, que separava as palavras com tabulações desenhadas. Teto de
+  200 mil caracteres por página.
+- **No protocolo:** o pedido `Text`, conferido como os outros (uma caixa para cada
+  caractere, e os números finitos).
+- **No viewer** (`pdf::texts`): uma thread com outro processo à parte lê o texto das
+  páginas que a pesquisa pede, para não disputar com o desenho; as páginas lidas
+  ficam guardadas até 64 MiB, saindo as mais distantes da última pedida.
+- **A pesquisa:** `/` e `\` (e F e B) entram pelo `Viewer::search` de sempre; o app
+  deixou de dizer "A picture has nothing to search" num PDF. Ela anda página a página
+  a partir da atual, linha a linha (`*` não atravessa linhas), sem dar a volta no fim;
+  a nota diz a página procurada, e Esc para. O resultado vai para a página, com as
+  caixas dos caracteres pintadas de amarelo translúcido pela thread que desenha (como
+  os links, giradas e cortadas). `}` e `{` vão ao seguinte e ao anterior. Um PDF sem
+  texto diz `This PDF has no text (scanned pages?)`.
+- **`T`:** o texto de todas as páginas, lido e mostrado como documento (os
+  parágrafos são as linhas da página), com `— page iv (4) —` entre as páginas. Ali
+  valem a pesquisa e o resto do documento. `T` de novo volta à página onde estava.
+  **Sem gráficos no terminal** (decisão 4), o PDF abre no texto, e `T` mostra as
+  páginas.
+- **Num PDF, virar a página tira a nota anterior** (um resultado, o texto), para o
+  rodapé voltar a dizer a página; nos quadrinhos, como antes.
+- **Medido** com o `xy` de debug (as dependências otimizadas): o texto das 442
+  páginas de um livro (480 mil caracteres) em 0,8 s; das 389 de um manual, em 0,55 s.
+- **Não feito:** `match 3 of 41` no rodapé (precisaria do texto de todas as páginas
+  antes); levar a vista até o resultado quando a página está ampliada; voltar do texto
+  para a página onde a leitura estava no texto (volta à página onde `T` foi apertado);
+  juntar as palavras partidas por hífen no fim da linha.
+- **A linha de teclas do PDF** trocou `> < turn` por `R remember` (pedido do autor em
+  2026-12-12: o `R` funcionava, mas não aparecia). `>` e `<` continuam.
+- **O processo à parte é iniciado por `/proc/self/exe` no Linux** (achado pelo autor
+  em 2026-12-12): uma compilação nova trocou o `target/debug/xy` com o Xylem aberto,
+  o caminho de `current_exe` passou a ser um arquivo apagado, e nenhum PDF abria mais
+  ("the reader could not be started"). Uma atualização do pacote faria o mesmo com o
+  `/usr/bin/xy`. `/proc/self/exe` é o programa que está rodando, mesmo apagado, e o
+  processo à parte é sempre da mesma versão que o viewer. No Windows o programa em uso
+  não pode ser trocado; no macOS fica o `current_exe` (um processo de outra versão
+  responderia algo que a conferência das respostas recusa). Um e2e roda o `xy` por um
+  segundo nome do arquivo, tirado antes de abrir o PDF.
+
+### Etapa 6 (2026-12-12): duas páginas como o PDF diz, `I` e o Autoview
+
+- **`/PageLayout` e `/Direction`** são lidos ao abrir (`pdf::facts::layout`) e vêm no
+  `Document`, conferidos como o resto: um byte cada, só os valores conhecidos.
+  `TwoPageLeft` e `TwoColumnLeft` juntam as páginas desde a primeira (1-2, 3-4); os
+  outros, e nenhum, deixam a primeira sozinha, como os quadrinhos
+  (`spread::spreads` ganhou `cover_alone`). Uma página mais larga que alta continua
+  sozinha. `SinglePage` e `OneColumn` não desligam as duas páginas: quem decide é a
+  largura do quadro e o `reader_spread`, como nos quadrinhos. `/Direction /R2L` faz o
+  papel do `Manga` do `ComicInfo.xml`: liga a ordem da direita para a esquerda, e `M`
+  contra ele fica guardado como escolha.
+- **O que o PDF diz de si** vem de um pedido novo, `Facts` (`pdf::facts::read`), feito
+  pela thread que desenha logo depois da primeira página, para não atrasá-la. A
+  resposta é uma lista de fatos de tipos conhecidos (`protocol::Fact`), cada um com um
+  texto de até 8 KiB, no máximo 256; o relatório escolhe os rótulos e limpa os textos.
+  - O Info: título, autor, assunto, palavras-chave, criador, produtor, datas.
+  - **A cifra:** a hayro não diz. O último `/Encrypt N G R` do arquivo (no trailer ou
+    no dicionário do xref em stream) leva ao dicionário; dele saem o método (RC4 40 ou
+    128 bits, AES 128 ou 256), a revisão e o que o dono não permite (`/P`: imprimir,
+    alterar, copiar, notas e formulários). Um `/Encrypt` com o dicionário no lugar
+    diz só que é cifrado.
+  - **O que ele poderia fazer:** JavaScript (nos nomes, no `/OpenAction`, nas ações
+    `/AA` do documento, das páginas e das anotações), `/Launch`, arquivos embutidos
+    (`/EmbeddedFiles`, nome e o tamanho que declaram, 50 listados), formulário
+    (`/AcroForm`, com XFA ou não) e os links para fora (contados, 50 listados, cada
+    endereço uma vez). As páginas são percorridas por até 2 s (`FACTS_TIME`) e 100 mil
+    anotações; passou disso, o relatório diz que só as primeiras foram vistas.
+  - **Atualizações incrementais:** cada `startxref` que aponta para algum lugar, menos
+    o primeiro (o `startxref 0` de um PDF linearizado não conta).
+- **`I`** mostra, depois do que os quadrinhos já mostravam: a versão, o tamanho da
+  primeira página (mm e polegadas), o sumário, os rótulos, o layout e o que ele faz
+  com as duas páginas, a direção, as páginas sem texto, o Info, a cifra (e se a
+  senha foi pedida), e "What it could do, and Xylem does not". O título vira o nome
+  da leitura no `reading.toml`, com `reading_titles`, como o do `ComicInfo.xml`.
+- **Páginas sem texto:** contadas pela thread do texto (`Texts::without_text`), das
+  páginas que ela já leu; contar todas ao abrir custaria a leitura do texto inteiro.
+  O relatório diz "N of the M read (T reads them all)" até `T` ou uma pesquisa ler
+  todas.
+- **O Autoview** desenha a primeira página (`pdf::pages::cover`) num processo à parte
+  com 512 MiB de memória, 2 s para abrir e 2 s para desenhar (`COVER_TIME`), no
+  tamanho das imagens do Autoview (`KEEP` sem gráficos, `KEEP_GRAPHICS` com eles, e o
+  teto de 8 milhões de pixels). Um PDF acima de 128 MiB (`COVER_FILE`) não é aberto
+  pelo Autoview: o processo lê o arquivo inteiro a cada passagem do cursor. Com senha,
+  ou passando do tempo, a nota diz o porquê e termina em "V shows it as a PDF", sobre
+  os bytes.
+- **Mudou do plano:** quando o tempo acaba, o Autoview diz o número de páginas, mas
+  não o título, que exigiria mais um pedido; e num PDF com senha não há título nem
+  páginas sem a senha.
+- **Medido** com o `xy` de debug (dependências otimizadas), em três PDFs reais (442,
+  389 e 16 páginas): abrir em 6–15 ms, os fatos em 1–6 ms (o livro de 442 páginas com
+  128 links para fora), a primeira página a 1024 pixels em 11–75 ms.
+- **Testes:** o protocolo (o layout e a direção conferidos, fatos desconhecidos), os
+  pares desde a primeira, os fatos de um PDF montado à mão (Info, JavaScript em três
+  lugares, `/Launch`, arquivos embutidos, XFA, endereço repetido, o tempo esgotado), a
+  cifra do PDF cifrado dos testes, e no viewer um PDF `TwoPageLeft` e `/R2L` com Info
+  e um link com um escape no endereço (que o relatório não mostra), e o Autoview (a
+  página pequena, e o PDF com senha).
+
+### Etapa 7 (2026-12-12): os manuais, o README e o site
+
+- **O manual** (`docs/manual/viewer.md` e as traduções `pt`, `es`, `fr`, `de`, `zh`)
+  ganhou a seção `## PDF`, depois dos quadrinhos: as teclas, o rodapé, as páginas
+  (desenho, `>` `<`, `X`, `N`, duas páginas com `/PageLayout` e `/Direction`), o
+  sumário, os rótulos e os links, a pesquisa e `T`, as senhas, `R` e o relatório, o
+  Autoview, e o que é lido e os limites (o processo à parte, 2 GiB, 10 s, 512 MiB,
+  as respostas conferidas, o que não é feito). A abertura do viewer diz que os
+  quadrinhos e os PDFs abrem página a página, e a frase dos ebooks deixou de dizer que
+  o PDF não é lido.
+- **O README** (inglês e português) põe os PDFs entre o que o viewer mostra, e a
+  página inicial do site (`site/home/text/en.toml`, `pt.toml`), na lista dos formatos.
+- **Fica para o autor:** um GIF do PDF para o README e para a página de capturas do
+  site, como o dos quadrinhos (`demo-comics`), gravado num terminal com gráficos.

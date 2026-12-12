@@ -4,6 +4,7 @@
 archivos binarios se abren en hexadecimal. Un archivo grande en disco no se lee entero: el visor lee lo que muestra la pantalla a medida que avanza (consulta [Archivos grandes](#archivos-grandes)). Lo que no se puede leer así muestra solo el principio, hasta el límite de tamaño.
 Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta [Tablas](tables.md)).
 Una imagen PNG, JPEG, GIF, WebP o BMP se abre como imagen (consulta [Imágenes](#imágenes)).
+Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y [PDF](#pdf)).
 
 | Tecla | Qué hace |
 |---|---|
@@ -184,7 +185,7 @@ Después vienen el índice, como enlaces (Tab y Enter los siguen), y el texto co
 
 **Ajustes** (página 5 de la [configuración](configuration.md)): el ancho de la columna (o la ventana entera), párrafos sangrados y juntos o separados por una fila en blanco, texto justificado, la velocidad de lectura con que se calcula el tiempo restante, y las imágenes en la página. Con Nerd Fonts activado (**M** en la página 2), los adornos son hojas, la barra de progreso se dibuja con los glifos propios de la fuente, y el pie y el índice llevan iconos.
 
-**Qué se lee.** Un FB2 se lee en la codificación que declara (UTF-8, UTF-16, Windows-1251, KOI8-R y las demás de `O`), y `T` muestra su XML. Un EPUB es un ZIP: cada parte se descomprime solo hasta un límite (64 MiB cada una, 256 MiB en total; 4 MiB en Autoview, que dice `V shows it as a book` cuando un libro es más grande), un FB2 se lee hasta 64 MiB, y el informe dice cuándo solo se leyó el principio del libro. Ninguna DTD se lee ni se descarga nunca, un XML con entidades propias se rechaza, el texto nunca entra como Markdown, y las direcciones de un libro se toman solo como nombres de sus propias partes, nunca como rutas en el disco. MOBI y AZW3 (Kindle) y PDF no se leen aquí: `O` en la ventana de archivos los abre en otro programa. Los cómics tienen [una sección propia](#cómics).
+**Qué se lee.** Un FB2 se lee en la codificación que declara (UTF-8, UTF-16, Windows-1251, KOI8-R y las demás de `O`), y `T` muestra su XML. Un EPUB es un ZIP: cada parte se descomprime solo hasta un límite (64 MiB cada una, 256 MiB en total; 4 MiB en Autoview, que dice `V shows it as a book` cuando un libro es más grande), un FB2 se lee hasta 64 MiB, y el informe dice cuándo solo se leyó el principio del libro. Ninguna DTD se lee ni se descarga nunca, un XML con entidades propias se rechaza, el texto nunca entra como Markdown, y las direcciones de un libro se toman solo como nombres de sus propias partes, nunca como rutas en el disco. MOBI y AZW3 (Kindle) no se leen aquí: `O` en la ventana de archivos los abre en otro programa. Los cómics y los PDF tienen secciones propias: [Cómics](#cómics) y [PDF](#pdf).
 
 ## Norton Guides
 
@@ -329,7 +330,95 @@ Muchos archivos `.cbz` son RAR por dentro, y los `.cbr` casi siempre. Xylem no l
 
 El programa se ejecuta en un proceso propio, sin entrada y con una contraseña vacía, así que nunca se queda esperándote. Lo que entrega se lee hasta el límite de una página, tiene un minuto para responder, y se detiene cuando su página queda atrás. Los nombres que da se toman solo como nombres de entradas del cómic.
 
-**Mucho más lento que los lectores incorporados en Xylem:** cada página vuelve a ejecutar el programa, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Está aquí solo porque al autor le gustan mucho los cómics.
+**Cada página vuelve a ejecutar el programa**, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Las páginas siguientes se leen mientras lees la de la pantalla, así que pasarlas en orden no espera; un salto lejos sí. Está aquí solo porque al autor le gustan mucho los cómics.
+
+## PDF
+
+`V` en un PDF muestra sus páginas como las de un cómic, con lo que además necesita un documento: el índice, las etiquetas de las páginas, los enlaces, la búsqueda en todo el texto, el texto solo, y las páginas giradas, sin márgenes u oscuras. Un archivo es un PDF por sus primeros bytes (`%PDF-` en los primeros 1024), sea cual sea su nombre. En Kitty y Ghostty las páginas se ven con todos sus píxeles; en cualquier otro terminal una página de texto en medios bloques no se puede leer, así que el PDF se abre en su texto, y `T` muestra las páginas.
+
+| Tecla | Qué hace |
+|---|---|
+| Space, PgDn | la página siguiente; en una página ampliada, primero baja por ella, y la siguiente al final |
+| PgUp, Backspace | la página anterior; en una página ampliada, primero sube por ella. Justo después de un salto (el índice, un enlace, `g`), Backspace vuelve a donde estabas |
+| ← → | la página anterior y la siguiente, con la página entera en pantalla |
+| Home, End | la primera y la última página |
+| `g` | una página por su número, su etiqueta (`iv`, `A-3`) o una fracción del PDF (`40%`) |
+| Tab | el índice: ↑↓ eligen, las letras filtran la lista, Enter va, Esc cierra |
+| `]` `[` | el capítulo siguiente y el anterior |
+| `/` `\` | busca hacia delante y hacia atrás en todo el PDF |
+| `}` `{` | el resultado siguiente y el anterior |
+| `T` | el texto del PDF; otra vez, las páginas |
+| `W` | la página al ancho de la pantalla |
+| `+` `-` `1` | más grande, más pequeña, un píxel de la página por un píxel de la pantalla |
+| `0` | la página entera otra vez |
+| arrastrar con el ratón | esa parte de la página sola, tan grande como quepa; un clic, la página entera |
+| un clic en un enlace | la página a la que lleva |
+| `>` `<` | las páginas giradas un cuarto de vuelta en el sentido del reloj, y de vuelta |
+| `X` | los márgenes blancos recortados; otra vez, la página entera |
+| `N` | noche: los colores invertidos; otra vez, como impreso |
+| `M` | lee de derecha a izquierda; otra vez, de izquierda a derecha |
+| `R` | recuerda dónde se detiene la lectura; otra vez, lo olvida |
+| `I` | el informe del PDF; otra vez, las páginas |
+| Esc | cierra |
+
+El pie dice `page 4 of 320`, o `page iv (4 of 320)` cuando la página tiene una etiqueta distinta de su número, `pages 4–5 of 320` con dos páginas, y lo que esté activo: `width`, el tamaño en porcentaje, `turned 90°`, `margins cut`, `night`.
+
+### Las páginas
+
+- **Cada página se dibuja al tamaño en que se ve**, y las siguientes se dibujan mientras lees la de la pantalla, como las de un cómic se leen por adelantado. Para ampliarla, la página se dibuja entera con hasta 24 millones de píxeles, así que el zoom sigue nítido hasta unas cinco veces el tamaño de la pantalla.
+- **`>` y `<`** giran todas las páginas del PDF un cuarto de vuelta, sumado al giro que la página ya tiene, para un escaneo tumbado de lado. Con `R`, el giro se guarda con la página.
+- **`X`** recorta los márgenes blancos de cada página: la página se dibuja pequeña una vez, y lo que no es blanco, con un 2% alrededor, es lo que se ve. Cada página se recorta como es, así que las pares y las impares pueden diferir. Una página en blanco no se recorta.
+- **`N`** invierte los colores: el papel blanco se vuelve negro y las letras negras, claras, y las imágenes también se invierten. Dura hasta que el PDF se cierra.
+- **Dos páginas lado a lado**, `W`, el zoom y el ratón son los de los cómics (consulta [Dos páginas lado a lado](#dos-páginas-lado-a-lado)). Qué páginas van juntas lo dice el PDF cuando lo dice (`/PageLayout`): `TwoPageLeft` y `TwoColumnLeft` las juntan desde la primera (1–2, 3–4); los demás, y un PDF que no dice nada, dejan la primera sola, como en un libro impreso. Un PDF que dice que se lee de derecha a izquierda (`/Direction /R2L`) se abre como un manga, y `M` lo invierte, como en los cómics. Un PDF no tiene viñetas ni cuadrícula: `]` y `[` son sus capítulos.
+
+### Índice, etiquetas y enlaces
+
+- **Tab** muestra el índice del PDF en lugar de la página, con la entrada de la página en pantalla marcada. Una entrada que no lleva a ninguna página queda en la lista, y Enter en ella no hace nada. Un PDF sin índice dice `This PDF has no contents`.
+- **`]` y `[`** van a la entrada siguiente y a la anterior del índice, en el orden de las páginas, en cualquier nivel.
+- **Las etiquetas** son los nombres que un PDF da a sus páginas: `i`, `ii` en un prólogo, `A-1` en un apéndice. El pie las muestra, y `g` las acepta sin distinguir mayúsculas; de dos páginas con la misma etiqueta, `g` va a la primera.
+- **Un clic en un enlace** a una página del PDF va a ella, y Backspace vuelve. Un enlace a una dirección nunca se abre: la nota muestra la dirección (`Xylem opens no address`), para copiarla de la pantalla. Cualquier otra acción (iniciar un programa, JavaScript, enviar un formulario) nunca se hace, y la nota dice cuál es.
+
+### La búsqueda, y el texto
+
+**`/`** y **`\`** buscan en todo el PDF, hacia delante y hacia atrás desde la página en pantalla, con las reglas de la búsqueda del visor (consulta [Búsqueda](#búsqueda)), línea por línea. El texto lo lee un proceso propio, así que las páginas siguen pasando mientras tanto; la nota dice `Searching page 120 of 320 (Esc stops)`, y Esc la detiene. Un resultado se marca en amarillo en su página, girado y recortado como la página, y **`}`** y **`{`** van al resultado siguiente y al anterior. La búsqueda termina en la última página y en la primera: no da la vuelta. Un PDF de páginas escaneadas no tiene texto, y dice `This PDF has no text (scanned pages?)`.
+
+**`T`** muestra el texto de todas las páginas como un solo documento, con una línea `— page iv (4) —` entre páginas; la búsqueda y las demás teclas del texto del visor funcionan ahí. `T` otra vez vuelve a la página en la que se pulsó. El texto viene de las letras que dibuja la página: las ligaduras se vuelven sus letras, cualquier espacio en blanco un espacio, y una palabra partida con guion al final de una línea queda partida. Se guarda el texto de hasta 64 MiB de páginas; por encima de eso, las páginas más lejanas de la última se leen otra vez cuando hace falta.
+
+### Contraseñas
+
+La mayoría de los PDF llamados protegidos solo restringen imprimir y copiar, y se abren sin preguntar nada. Uno que necesita contraseña la pide al pie de la pantalla: lo que se escribe aparece como puntos y no queda en el historial de los prompts. Tres contraseñas equivocadas, o Esc, muestran sus bytes. La contraseña solo se guarda mientras el PDF está abierto, nunca en el disco, ni siquiera en `reading.toml`.
+
+### Dónde te detuviste, y el informe
+
+**`R`** recuerda dónde se detiene la lectura, como en un cómic: la página, y el giro de `>` y `<`. Un PDF se conoce por un hash del principio de sus bytes y su tamaño, nunca por su nombre. Su título, del `/Title` del propio PDF, solo se guarda con **Keep the titles of the books**.
+
+**`I`** muestra un informe del PDF en lugar de las páginas, e `I` otra vez vuelve a ellas:
+
+- su versión, sus páginas, el tamaño de la primera en milímetros y pulgadas, la página en pantalla;
+- su índice, sus etiquetas, cómo van juntas sus páginas y en qué sentido se lee;
+- cuántas páginas no tienen texto, entre aquellas cuyo texto se leyó (con `T` o una búsqueda);
+- lo que dice de sí mismo: título, autor, asunto, palabras clave, creador, productor, fechas;
+- cómo está cifrado (RC4 o AES, y cuántos bits), si se pidió una contraseña, y lo que su dueño no permite (imprimir, modificar, copiar, notas y formularios);
+- lo que un PDF puede hacer y Xylem nunca hace: JavaScript (en sus nombres, al abrirse, en las acciones de sus páginas), programas que iniciar, archivos dentro de él (con el tamaño que declara cada uno), formularios (también XFA), y los enlaces que van fuera, con sus direcciones;
+- cuántas veces se modificó el archivo después de escrito: cada cambio se añade al final del archivo, así que un PDF firmado y luego modificado muestra páginas distintas de las que se firmaron;
+- lo que se guarda de la lectura, y el tiempo leído.
+
+Las páginas se recorren para el informe durante 2 segundos como máximo; pasado eso, el informe dice que solo se vieron las primeras páginas.
+
+### En Autoview
+
+Autoview muestra la primera página, dibujada pequeña (8 millones de píxeles como máximo), por un proceso propio con 2 segundos para abrir el PDF y 2 más para dibujarla. Un PDF que necesita contraseña, uno que tarda más y uno de más de 128 MiB muestran sus bytes, con una nota que termina en `V shows it as a PDF`. Las páginas solo se pasan con `V`.
+
+### Qué se lee, y los límites
+
+Un PDF lo lee hayro, un lector escrito en Rust, en un proceso aparte (`xy --pdf-worker`), porque un PDF se toma como hostil: sus flujos comprimidos no tienen límite propio, y una página puede tardar lo que quiera en dibujarse.
+
+- **Memoria:** el proceso tiene 2 GiB. En Linux y los BSD el kernel le niega más; en Windows, un job object; en macOS el proceso se vigila a sí mismo y termina al pasarse.
+- **Tiempo:** 10 segundos para abrir el PDF y 10 para dibujar una página. Esc cierra el visor al instante, y detiene lo que se está dibujando.
+- **Cuando el proceso termina mal** (sin memoria, sin tiempo, con un fallo), la página dice por qué, y la página siguiente lo inicia de nuevo. Tres veces seguidas, o un archivo que cambió mientras tanto, y el PDF se da por perdido.
+- **El archivo:** hasta 512 MiB, que el proceso lee entero, y hasta un millón de páginas. Solo de este disco: un PDF dentro de un archivo comprimido o en una máquina remota dice que lo copies aquí antes, y muestra sus bytes.
+- **Lo que vuelve** del proceso se comprueba antes de usarlo: los tamaños de las imágenes, las cuentas, los lugares de los enlaces y de las letras. Todo texto del PDF (títulos, etiquetas, direcciones, el texto de las páginas) llega a la pantalla sin caracteres de control.
+- **No se hace:** rellenar formularios, notas, JavaScript, leer el texto de páginas escaneadas (OCR), ni PDF cifrados con un método que hayro no lee.
 
 ## Ejecutables
 

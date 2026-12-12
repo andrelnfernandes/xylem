@@ -324,11 +324,12 @@ impl App {
             .as_ref()
             .map(|tv| (tv.index, tv.items.len()));
         // A picture has nothing to search: among the tagged files, Space
-        // goes to the next one instead (`+` and `-` are its zoom).
+        // goes to the next one instead (`+` and `-` are its zoom). The pages
+        // of a PDF have their text.
         let picture = self
             .viewer
             .as_ref()
-            .is_some_and(|v| v.mode == ViewMode::Image);
+            .is_some_and(|v| v.mode == ViewMode::Image && !v.is_pdf());
         let action = match action {
             ViewerAction::Continue { forward } if picture && position.is_some() => {
                 if forward.unwrap_or(true) {
@@ -422,6 +423,10 @@ impl App {
             ViewerAction::GotoLine => {
                 let Some(v) = &self.viewer else { return };
                 let label = match v.mode {
+                    ViewMode::Image if v.is_pdf() && v.comic_page().is_some() => {
+                        let total = v.comic_page().map_or(1, |(_, total)| total);
+                        format!("GOTO page (1-{total}), its label, or a part (40%): ")
+                    }
                     ViewMode::Image if v.comic_page().is_some() => {
                         let total = v.comic_page().map_or(1, |(_, total)| total);
                         format!("GOTO page (1-{total}): ")

@@ -179,8 +179,9 @@ as a link is what `cp -a` and `rsync -l` do).
   tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
   cells there; EXIF as a report and as
   columns of W; images inside a notebook or a Markdown file;
-  animation; SVG, HEIC, AVIF and TIFF. PDF pages and video frames stay out
-  (they need C libraries or outside converters).
+  animation; SVG, HEIC, AVIF and TIFF. Video frames stay out (they need C
+  libraries or outside converters); PDF pages have a reader of their own, in
+  Rust (see PDF below).
 - **The images of an ebook**
   ([docs/plans/viewer-ebook-pictures.md](docs/plans/viewer-ebook-pictures.md)):
   in an EPUB and in a FictionBook, `A` opens the image on the page as a
@@ -201,6 +202,39 @@ as a link is what `cp -a` and `rsync -l` do).
   does). Out of that plan, with no date: the cover on the title
   page and in Autoview, images in the middle of the text, and the same key in
   Office documents.
+- **Comics** ([docs/plans/viewer-comics.md](docs/plans/viewer-comics.md),
+  [docs/plans/viewer-spread.md](docs/plans/viewer-spread.md);
+  [the manual](docs/manual/viewer.md#comics)): done. CBZ, CB7 and CBT, solid or
+  not, and CBR through a program named in F12; `W`, panels with `]` `[`, a part
+  picked with the mouse, a grid, two pages side by side, manga with `M`, `R`,
+  `I` with `ComicInfo.xml`, the cover in Autoview. Left out, by decision: a
+  compressed TAR, a ZIP with a password, a comic inside an archive or on a
+  remote machine (it says to copy it here first), `O` entering a comic as a
+  folder, AVIF and JPEG XL pages, and vertical reading with no pages
+  (webtoons).
+- **PDF** ([docs/plans/viewer-pdf.md](docs/plans/viewer-pdf.md);
+  [the manual](docs/manual/viewer.md#pdf)): done, through `hayro` (Rust, no C)
+  in a process apart with limits on memory and time. The pages as a comic's,
+  turned (`>` `<`), without margins (`X`), at night (`N`), two side by side as
+  `/PageLayout` and `/Direction` say; the contents (Tab, `]` `[`), labels in
+  `g`, links; a search through all the text and the text alone (`T`);
+  passwords; `R`; a report (`I`) with what the PDF could do and Xylem does
+  not; the first page in Autoview. Left for later:
+  - drawing only the part enlarged, so the zoom stays sharp past about five
+    times the screen (the author kept the zoom of the whole page on
+    2026-12-12), and `1` as the printed size;
+  - opening at the height a link or an item of the contents points to
+    (`/XYZ`); the process already gives it;
+  - `match 3 of 41` in the footer, the view going to the match on a page
+    enlarged, and joining words cut with a hyphen at the end of a line;
+  - `T` going back to the page read in the text, not the one it was pressed
+    on;
+  - a drawing left behind (Esc, a page turned) kills the process, and the next
+    page opens the PDF again: on a big PDF, turning fast costs that. The
+    drawing could finish and be thrown away instead;
+  - a GIF of it for the README and the site.
+
+  Left out: filling in forms, notes, JavaScript, OCR of scanned pages.
 - **ISO images as a folder** (asked on 2026-12-02): `.iso` opened with Alt+F5,
   read-only, like the other archives (navigation, View, search, Compare, Copy
   to extract). ISO 9660 with Joliet and Rock Ridge for long names; a hostile
@@ -434,6 +468,8 @@ planned yet; each one needs a spec and a threat model before any code.
   promise that looking runs nothing one that can be checked, and it would let
   SQLite and Parquet's zstd (Security, item 5) go back to Autoview before a
   Rust replacement exists. Linux only, and the larger of the two: the readers
-  would have to run in a process of their own. Mentioned in passing in
+  would have to run in a process of their own. The PDF reader already does
+  (`xy --pdf-worker`, with its memory and time limits): it is the cheapest
+  place to start. Mentioned in passing in
   [docs/plans/viewers.md](docs/plans/viewers.md) and
   [docs/plans/query-metadata.md](docs/plans/query-metadata.md).

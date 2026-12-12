@@ -14,12 +14,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// one on the right.
 pub type Spread = (usize, Option<usize>);
 
-/// The spreads of `len` pages, in order; `wide` says which are double pages.
-pub fn spreads(len: usize, wide: impl Fn(usize) -> bool) -> Vec<Spread> {
+/// The spreads of `len` pages, in order; `wide` says which are double pages,
+/// and `cover_alone` whether the first page is alone (a PDF may pair them
+/// from the first).
+pub fn spreads(len: usize, cover_alone: bool, wide: impl Fn(usize) -> bool) -> Vec<Spread> {
     let mut all = Vec::new();
     let mut i = 0;
     while i < len {
-        let alone = i == 0 || wide(i) || i + 1 >= len || wide(i + 1);
+        let alone = (i == 0 && cover_alone) || wide(i) || i + 1 >= len || wide(i + 1);
         if alone {
             all.push((i, None));
             i += 1;
@@ -32,8 +34,13 @@ pub fn spreads(len: usize, wide: impl Fn(usize) -> bool) -> Vec<Spread> {
 }
 
 /// The spread that holds page `index` (the last one past the end).
-pub fn spread_of(index: usize, len: usize, wide: impl Fn(usize) -> bool) -> Spread {
-    let all = spreads(len, wide);
+pub fn spread_of(
+    index: usize,
+    len: usize,
+    cover_alone: bool,
+    wide: impl Fn(usize) -> bool,
+) -> Spread {
+    let all = spreads(len, cover_alone, wide);
     all.iter()
         .copied()
         .find(|&(left, right)| left == index || right == Some(index))
@@ -106,7 +113,7 @@ mod tests {
     use proptest::prelude::*;
 
     fn of(len: usize, wide: &[usize]) -> Vec<Spread> {
-        spreads(len, |i| wide.contains(&i))
+        spreads(len, true, |i| wide.contains(&i))
     }
 
     #[test]
@@ -118,6 +125,19 @@ mod tests {
         // The last page alone, on the left.
         assert_eq!(of(4, &[]), vec![(0, None), (1, Some(2)), (3, None)]);
         assert_eq!(of(5, &[]), vec![(0, None), (1, Some(2)), (3, Some(4))]);
+    }
+
+    #[test]
+    fn a_pdf_may_pair_the_pages_from_the_first() {
+        let from_first = |len| spreads(len, false, |_| false);
+        assert_eq!(from_first(1), vec![(0, None)]);
+        assert_eq!(from_first(4), vec![(0, Some(1)), (2, Some(3))]);
+        assert_eq!(from_first(5), vec![(0, Some(1)), (2, Some(3)), (4, None)]);
+        // A double page is alone still.
+        assert_eq!(
+            spreads(4, false, |i| i == 1),
+            vec![(0, None), (1, None), (2, Some(3))]
+        );
     }
 
     #[test]
@@ -134,12 +154,12 @@ mod tests {
     #[test]
     fn the_spread_of_a_page_is_the_one_that_holds_it() {
         let wide = |_| false;
-        assert_eq!(spread_of(0, 5, wide), (0, None));
-        assert_eq!(spread_of(1, 5, wide), (1, Some(2)));
-        assert_eq!(spread_of(2, 5, wide), (1, Some(2)));
-        assert_eq!(spread_of(4, 5, wide), (3, Some(4)));
-        assert_eq!(spread_of(9, 5, wide), (3, Some(4)));
-        assert_eq!(spread_of(0, 0, wide), (0, None));
+        assert_eq!(spread_of(0, 5, true, wide), (0, None));
+        assert_eq!(spread_of(1, 5, true, wide), (1, Some(2)));
+        assert_eq!(spread_of(2, 5, true, wide), (1, Some(2)));
+        assert_eq!(spread_of(4, 5, true, wide), (3, Some(4)));
+        assert_eq!(spread_of(9, 5, true, wide), (3, Some(4)));
+        assert_eq!(spread_of(0, 0, true, wide), (0, None));
     }
 
     #[test]
@@ -162,7 +182,7 @@ mod tests {
         #[test]
         fn every_page_is_in_one_spread(len in 0usize..40, wide in prop::collection::vec(any::<bool>(), 40)) {
             let is = |i: usize| wide[i];
-            let all = spreads(len, is);
+            let all = spreads(len, true, is);
             let pages: Vec<usize> = all
                 .iter()
                 .flat_map(|&(l, r)| std::iter::once(l).chain(r))
@@ -174,7 +194,7 @@ mod tests {
                 }
             }
             for i in 0..len {
-                let (l, r) = spread_of(i, len, is);
+                let (l, r) = spread_of(i, len, true, is);
                 prop_assert!(l == i || r == Some(i));
             }
         }

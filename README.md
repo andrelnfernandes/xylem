@@ -91,7 +91,8 @@ In more detail:
 - **Looking inside:** a text, hex and dump viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB and FB2
   ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read
-  panel by panel or two pages side by side, Norton Guides, Linux packages (`.deb`, `.rpm`,
+  panel by panel or two pages side by side, PDFs with their contents, a search
+  through all their text, turning and cut margins, Norton Guides, Linux packages (`.deb`, `.rpm`,
   Arch), a table mode with a SQL filter for
   spreadsheets, CSV, JSON Lines, DBF, SQLite and Parquet, and Ctrl+B to turn
   those records or lines into a script, JSON, SQL or anything else,

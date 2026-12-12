@@ -1523,6 +1523,41 @@ mod tests {
         assert!(app.viewer.is_none());
     }
 
+    #[test]
+    fn a_click_on_a_link_of_a_pdf_goes_where_it_leads() {
+        let tmp = crate::testing::tempdir();
+        write(
+            tmp.path().join("book.pdf"),
+            crate::viewer::pdf::testing::book(),
+        )
+        .unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.options.mouse = true;
+        app.options.reader_spread = false;
+        app.focus = Focus::Files;
+        app.apply(Command::View);
+        settle_picture(&mut app);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        // The cell at the bottom left of the page, where its first link is
+        // (in half blocks: a cell is a pixel wide and two high).
+        let place = v.picture_place().unwrap();
+        let shown = v.picture_shown().unwrap();
+        let (ax, ay, aw, ah) = place.area;
+        let left = ax + ((u32::from(aw) - shown.out.0) / 2) as u16;
+        let top = ay + ((u32::from(ah) * 2 - shown.out.1) / 4) as u16;
+        let at = (left + 1, top + (shown.out.1 / 2) as u16 - 2);
+        click(&mut app, at);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), at);
+        settle_picture(&mut app);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Link: page A-1 (3) (Backspace: back)")
+        );
+    }
+
     /// A comic of `pages` tall pages, opened in the viewer and drawn.
     fn comic_open(pages: u32) -> (tempfile::TempDir, App) {
         use crate::viewer::comic::tests::{png, zip_of};

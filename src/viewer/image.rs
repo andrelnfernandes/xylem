@@ -442,6 +442,8 @@ pub struct Picture {
     /// Two pages joined (see [`Picture::join`]): where the left one ends,
     /// from 0 to 1 across.
     spine: Option<f64>,
+    /// The links on it (a page of a PDF), from 0 to 1 like the parts.
+    links: Vec<Link>,
     /// Tells this picture from any other the program made.
     serial: u64,
     /// The size of the image in the file, the right way up: this picture may
@@ -453,6 +455,24 @@ impl std::fmt::Debug for Picture {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Picture({} x {})", self.width, self.height)
     }
+}
+
+/// A link on a picture of a page: where it is (left, top, right, bottom,
+/// from 0 to 1) and where it leads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub area: (f64, f64, f64, f64),
+    pub to: LinkTo,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkTo {
+    /// A page of the same document (from 0), and how far down it.
+    Page { index: usize, down: Option<f64> },
+    /// An address outside, as the file says it (shown, never opened).
+    Uri(String),
+    /// Any other action, by its kind (shown, never done).
+    Other(String),
 }
 
 /// A picture fitted to a frame of cells: each cell shows two pixels, one over
@@ -490,6 +510,7 @@ impl Picture {
             parts: Vec::new(),
             parts_rtl: Vec::new(),
             spine: None,
+            links: Vec::new(),
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
@@ -507,6 +528,26 @@ impl Picture {
         let len = u64::from(width) * u64::from(height) * 4;
         (width > 0 && height > 0 && rgba.len() as u64 == len)
             .then(|| Picture::new(width, height, rgba, original))
+    }
+
+    pub fn set_links(&mut self, links: Vec<Link>) {
+        self.links = links;
+    }
+
+    /// The link at a point of the picture (from 0 to 1): the smallest of
+    /// those over it, as links nest.
+    pub fn link_at(&self, point: (f64, f64)) -> Option<&LinkTo> {
+        self.links
+            .iter()
+            .filter(|l| {
+                let (x0, y0, x1, y1) = l.area;
+                (x0..=x1).contains(&point.0) && (y0..=y1).contains(&point.1)
+            })
+            .min_by(|a, b| {
+                let size = |l: &Link| (l.area.2 - l.area.0) * (l.area.3 - l.area.1);
+                size(a).total_cmp(&size(b))
+            })
+            .map(|l| &l.to)
     }
 
     /// The size of the image in the file, the right way up.
@@ -864,6 +905,22 @@ impl Picture {
         joined.parts.extend(on_right(or_whole(&right.parts)));
         joined.parts_rtl = on_right(or_whole(&right.parts_rtl));
         joined.parts_rtl.extend(on_left(or_whole(&left.parts_rtl)));
+        // The links of the two pages, where each went.
+        let with = |links: &[Link], areas: Vec<(f64, f64, f64, f64)>| {
+            links
+                .iter()
+                .zip(areas)
+                .map(|(l, area)| Link {
+                    area,
+                    to: l.to.clone(),
+                })
+                .collect::<Vec<_>>()
+        };
+        let areas = |links: &[Link]| links.iter().map(|l| l.area).collect::<Vec<_>>();
+        joined.links = with(&left.links, on_left(areas(&left.links)));
+        joined
+            .links
+            .extend(with(&right.links, on_right(areas(&right.links))));
         joined
     }
 

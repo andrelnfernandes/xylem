@@ -10,6 +10,7 @@
 use std::ffi::OsStr;
 use std::io::{self, BufWriter, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
 
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_interpret::util::TransformExt;
@@ -25,6 +26,10 @@ use super::protocol::{
     Render, Reply, Request, pixel_ceiling, read_frame, write_frame,
 };
 
+/// How long the pages are looked through for the report: what is left
+/// after it is said to be left.
+pub const FACTS_TIME: Duration = Duration::from_secs(2);
+
 /// The argument that starts this process.
 pub const ARG: &str = "--pdf-worker";
 
@@ -33,6 +38,8 @@ pub const ARG: &str = "--pdf-worker";
 struct Opened {
     pdf: &'static Pdf,
     cache: RenderCache<'static>,
+    /// For the text, which is read with no drawing.
+    text_cache: hayro::hayro_interpret::InterpreterCache<'static>,
     settings: InterpreterSettings,
 }
 
@@ -92,6 +99,34 @@ fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply 
             },
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Structure => match opened {
+            Some(o) => {
+                let read = super::structure::read(o.pdf);
+                Reply::Structure {
+                    contents: read.contents,
+                    labels: read.labels,
+                }
+            }
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Links { page } => match opened {
+            Some(o) if (page as usize) < o.pdf.pages().len() => {
+                Reply::Links(super::structure::links(o.pdf, page as usize))
+            }
+            Some(_) => Reply::Failed(Refusal::NoPage),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Facts => match opened {
+            Some(o) => Reply::Facts(super::facts::read(o.pdf, Instant::now() + FACTS_TIME)),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Text { page } => match opened {
+            Some(o) => match o.pdf.pages().get(page as usize) {
+                Some(p) => Reply::Text(super::text::read(p, &o.text_cache)),
+                None => Reply::Failed(Refusal::NoPage),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
     }
 }
 
@@ -115,14 +150,18 @@ fn open(path: &OsStr, password: &str) -> Result<(Opened, Document), Refusal> {
             (ok(w), ok(h))
         })
         .collect();
+    let (layout, rtl) = super::facts::layout(pdf);
     let document = Document {
         version: version_number(&format!("{:?}", pdf.version())),
         pages: sizes,
+        layout,
+        rtl,
     };
     Ok((
         Opened {
             pdf,
             cache: RenderCache::new(),
+            text_cache: hayro::hayro_interpret::InterpreterCache::new(),
             settings: InterpreterSettings::default(),
         },
         document,
