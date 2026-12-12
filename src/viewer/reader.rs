@@ -29,6 +29,10 @@ pub struct ReaderOptions {
     pub stats: bool,
     pub idle: u16,
     pub titles: bool,
+    /// Comics: two pages side by side on a screen wider than high.
+    pub spread: bool,
+    /// Comics: `]` and `[` show a new page whole before its panels.
+    pub page_first: bool,
 }
 
 impl ReaderOptions {
@@ -42,6 +46,8 @@ impl ReaderOptions {
         stats: false,
         idle: 3,
         titles: false,
+        spread: true,
+        page_first: false,
     };
 }
 

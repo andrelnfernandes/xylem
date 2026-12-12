@@ -56,6 +56,12 @@ label = "Pictures"
 gif = "demo-images"
 alt = "Autoview shows two JPEG images and a WebP as the cursor passes over them; then the viewer enlarges one and moves over it"
 
+[[tab]]
+id = "comics"
+label = "Comics"
+gif = "demo-comics"
+alt = "A comic (Pepper&Carrot 6, by David Revoy, CC BY 4.0): its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic"
+
 [[band]]
 title = "Lists files across folders"
 points = [
@@ -81,7 +87,7 @@ howto = "[How to copy files from a server](howto-ssh-copy.md)"
 [[band]]
 title = "Opens any file"
 points = [
-  "Formats Markdown, JSON with colors, Office documents, ebooks, certificates and Linux packages; anything else opens as text or in hex.",
+  "Formats Markdown, JSON with colors, Office documents, ebooks, comics, certificates and Linux packages; anything else opens as text or in hex.",
   "A text of millions of lines, such as a log, filtered by text or a regular expression: only the lines that match, and how many.",
   "Viewing a file runs nothing from it, and every reader stops at a size limit.",
 ]

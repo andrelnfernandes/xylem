@@ -198,7 +198,10 @@ impl App {
                     )?;
                     Viewer::from_file(path, size, data, load)
                 }
-                None => Viewer::open(path, load)?,
+                None => {
+                    crate::viewer::comic::set_rar_reader(&self.options.rar_reader);
+                    Viewer::open(path, load)?
+                }
             }
         };
         if !v.on_disk && v.note.is_none() && tabular_loader::is_tabular_candidate(&v.path) {
@@ -223,6 +226,8 @@ impl App {
             stats: o.reading_stats,
             idle: o.reading_idle,
             titles: o.reading_titles,
+            spread: o.reader_spread,
+            page_first: o.comic_page_first,
         }
     }
 
@@ -325,6 +330,9 @@ impl App {
                     ViewerAction::Prev
                 }
             }
+            // Space past the last page of a comic.
+            ViewerAction::NextFile if position.is_some() => ViewerAction::Next,
+            ViewerAction::NextFile => return,
             ViewerAction::Continue { .. } | ViewerAction::Search { .. } if picture => {
                 if let Some(v) = &mut self.viewer {
                     v.note = Some("A picture has nothing to search".into());
@@ -334,7 +342,7 @@ impl App {
             action => action,
         };
         match action {
-            ViewerAction::None => {}
+            ViewerAction::None | ViewerAction::NextFile => {}
             ViewerAction::Close => {
                 self.viewer = None;
                 self.tagged_view = None;
@@ -407,6 +415,10 @@ impl App {
             ViewerAction::GotoLine => {
                 let Some(v) = &self.viewer else { return };
                 let label = match v.mode {
+                    ViewMode::Image if v.comic_page().is_some() => {
+                        let total = v.comic_page().map_or(1, |(_, total)| total);
+                        format!("GOTO page (1-{total}): ")
+                    }
                     ViewMode::Image => {
                         if let Some(v) = &mut self.viewer {
                             v.note = Some("A picture has no lines to go to".into());

@@ -222,6 +222,9 @@ pub type Part = (u32, u32, u32, u32);
 
 /// A frame (its cells and the background), the part of the picture shown in
 /// it and at what size (`None`: the whole picture, fitted), and the result.
+/// A picture made smaller beforehand: its size and its pixels in RGBA.
+type Prepared = ((u32, u32), Vec<u8>);
+
 type LastFit = (u16, u16, [u8; 3], Option<(Part, (u32, u32))>, Arc<Fitted>);
 
 /// What of a picture the viewer shows: how large, and around which point.
@@ -232,6 +235,13 @@ pub struct View {
     pub scale: Option<f64>,
     /// The point of the picture in the middle of the frame, each from 0 to 1.
     pub center: (f64, f64),
+    /// With no `scale`: the picture as wide as the frame, its height going
+    /// past it (W in a comic). The scale follows the frame as it changes.
+    pub width: bool,
+    /// Only this part of the picture shows, from 0 to 1 (left, top, right,
+    /// bottom): a part picked with the mouse, with nothing of the page
+    /// around it.
+    pub bounds: Option<(f64, f64, f64, f64)>,
 }
 
 impl Default for View {
@@ -239,7 +249,16 @@ impl Default for View {
         View {
             scale: None,
             center: (0.5, 0.5),
+            width: false,
+            bounds: None,
         }
+    }
+}
+
+impl View {
+    /// The picture is not fitted whole: enlarged, or as wide as the frame.
+    pub fn enlarged(&self) -> bool {
+        self.scale.is_some() || self.width
     }
 }
 
@@ -296,14 +315,33 @@ pub fn layout(
     }
     let scale = match view.scale {
         Some(s) if s.is_finite() && s > 0.0 => s.min(MAX_SCALE),
+        _ if view.width => (f64::from(frame.0) / f64::from(original.0)).min(MAX_SCALE),
         _ => fit,
     };
-    let axis = |size: u32, kept: u32, room: u32, center: f64| {
+    // The part that may show: the bounds, sane, or the whole picture.
+    let (lo, hi) = match view.bounds {
+        Some((x0, y0, x1, y1))
+            if [x0, y0, x1, y1].iter().all(|v| v.is_finite()) && x0 < x1 && y0 < y1 =>
+        {
+            (
+                (x0.clamp(0.0, 1.0), y0.clamp(0.0, 1.0)),
+                (x1.clamp(0.0, 1.0), y1.clamp(0.0, 1.0)),
+            )
+        }
+        _ => ((0.0, 0.0), (1.0, 1.0)),
+    };
+    let axis = |size: u32, kept: u32, room: u32, center: f64, lo: f64, hi: f64| {
         let size_f = f64::from(size);
+        let (first, last) = (
+            lo * size_f,
+            (hi * size_f).max(lo * size_f + 1.0).min(size_f),
+        );
         // Pixels of the image that fit across the frame at this scale.
-        let seen = (f64::from(room) / scale).min(size_f);
+        let seen = (f64::from(room) / scale).min(last - first);
         let center = if center.is_finite() { center } else { 0.5 };
-        let start = (center * size_f - seen / 2.0).clamp(0.0, size_f - seen);
+        // Never `clamp`: rounding can leave `last - seen` a hair under
+        // `first`, and `clamp` panics on that.
+        let start = (center * size_f - seen / 2.0).min(last - seen).max(first);
         let out = ((seen * scale).round() as u32).clamp(1, room);
         // The same part, in the pixels of the picture kept.
         let k = f64::from(kept) / size_f;
@@ -312,8 +350,8 @@ pub fn layout(
         let middle = (start + seen / 2.0) / size_f;
         (from, len, out, middle, seen / size_f)
     };
-    let (x, w, out_w, cx, span_x) = axis(original.0, kept.0, frame.0, view.center.0);
-    let (y, h, out_h, cy, span_y) = axis(original.1, kept.1, frame.1, view.center.1);
+    let (x, w, out_w, cx, span_x) = axis(original.0, kept.0, frame.0, view.center.0, lo.0, hi.0);
+    let (y, h, out_h, cy, span_y) = axis(original.1, kept.1, frame.1, view.center.1, lo.1, hi.1);
     Some(Shown {
         part: (x, y, w, h),
         out: (out_w, out_h),
@@ -324,6 +362,62 @@ pub fn layout(
     })
 }
 
+/// The least part of a side of the picture a part picked with the mouse
+/// takes, from 0 to 1: a smaller one is made this large, around its middle.
+pub const MIN_PICK: f64 = 0.01;
+
+/// A point of a frame of `frame` pixels, `at`, as a point of the picture from
+/// 0 to 1 on each side, when the frame shows what `shown` says, in its
+/// middle. A point off the picture is taken to its nearest edge.
+pub fn picture_point(shown: &Shown, frame: (u32, u32), at: (f64, f64)) -> (f64, f64) {
+    let axis = |frame: u32, out: u32, center: f64, span: f64, at: f64| {
+        let out = f64::from(out.max(1));
+        let start = (f64::from(frame) - out) / 2.0;
+        let along = ((at - start) / out).clamp(0.0, 1.0);
+        (center - span / 2.0 + along * span).clamp(0.0, 1.0)
+    };
+    (
+        axis(frame.0, shown.out.0, shown.center.0, shown.span.0, at.0),
+        axis(frame.1, shown.out.1, shown.center.1, shown.span.1, at.1),
+    )
+}
+
+/// The view that shows the part of the picture between the corners `a` and
+/// `b` (each from 0 to 1, in any order), and nothing around it, whole in a
+/// frame of `frame` pixels: as large as it fits, without stretching it, in
+/// the middle. The whole picture, or nearly, gives the whole picture.
+pub fn framing(
+    a: (f64, f64),
+    b: (f64, f64),
+    original: (u32, u32),
+    frame: (u32, u32),
+    fit: f64,
+) -> View {
+    let side = |a: f64, b: f64| {
+        let (lo, hi) = (a.min(b).clamp(0.0, 1.0), a.max(b).clamp(0.0, 1.0));
+        let len = (hi - lo).max(MIN_PICK);
+        let middle = ((lo + hi) / 2.0).min(1.0 - len / 2.0).max(len / 2.0);
+        (middle, len)
+    };
+    let (cx, w) = side(a.0, b.0);
+    let (cy, h) = side(a.1, b.1);
+    let bounds = (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0);
+    let scale = (f64::from(frame.0) / (w * f64::from(original.0.max(1))))
+        .min(f64::from(frame.1) / (h * f64::from(original.1.max(1))))
+        .min(MAX_SCALE);
+    let whole = w >= 1.0 - MIN_PICK && h >= 1.0 - MIN_PICK;
+    if !scale.is_finite() || whole {
+        return View::default();
+    }
+    let scale = scale.max(fit);
+    View {
+        scale: Some(scale),
+        center: (cx, cy),
+        width: false,
+        bounds: Some(bounds),
+    }
+}
+
 /// An image made small enough for any screen, kept to be drawn.
 pub struct Picture {
     width: u32,
@@ -332,6 +426,17 @@ pub struct Picture {
     rgba: Vec<u8>,
     /// The last frame it was fitted to.
     fitted: RefCell<Option<LastFit>>,
+    /// The whole picture made smaller beforehand, in the thread that read
+    /// it, for the size the screen will ask (see [`Picture::prepare`]).
+    prepared: RefCell<Option<Prepared>>,
+    /// Parts of it found by whoever read it, from 0 to 1 (left, top, right,
+    /// bottom): the panels of a page of a comic, in the order they are read.
+    parts: Vec<(f64, f64, f64, f64)>,
+    /// The same parts in the order of a page read from right to left.
+    parts_rtl: Vec<(f64, f64, f64, f64)>,
+    /// Two pages joined (see [`Picture::join`]): where the left one ends,
+    /// from 0 to 1 across.
+    spine: Option<f64>,
     /// Tells this picture from any other the program made.
     serial: u64,
     /// The size of the image in the file, the right way up: this picture may
@@ -376,6 +481,10 @@ impl Picture {
             height,
             rgba,
             fitted: RefCell::new(None),
+            prepared: RefCell::new(None),
+            parts: Vec::new(),
+            parts_rtl: Vec::new(),
+            spine: None,
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
@@ -574,16 +683,169 @@ impl Picture {
 
     /// Its pixels in RGBA at `width` by `height`, for the terminal's
     /// graphics: as they are at its own size, else resampled.
+    /// The parts found in it (see [`Picture::set_parts`]).
+    pub fn parts(&self) -> &[(f64, f64, f64, f64)] {
+        &self.parts
+    }
+
+    /// Where the left page ends, from 0 to 1 across, in two pages joined.
+    pub fn spine(&self) -> Option<f64> {
+        self.spine
+    }
+
+    /// The parts found, from left to right (`ltr`) and from right to left
+    /// (`rtl`, the same ones in the order a manga is read).
+    #[cfg(test)]
+    pub fn set_parts(&mut self, parts: Vec<(f64, f64, f64, f64)>) {
+        self.parts_rtl = parts.clone();
+        self.parts = parts;
+    }
+
+    pub fn set_parts_both(
+        &mut self,
+        ltr: Vec<(f64, f64, f64, f64)>,
+        rtl: Vec<(f64, f64, f64, f64)>,
+    ) {
+        self.parts = ltr;
+        self.parts_rtl = rtl;
+    }
+
+    /// The parts found, in the order of a page read from right to left.
+    pub fn parts_rtl(&self) -> &[(f64, f64, f64, f64)] {
+        &self.parts_rtl
+    }
+
+    /// The picture at most `side` pixels a side, in RGBA, and its size: to
+    /// look at it, not to show it. Made by the image crate's own code, built
+    /// optimized even in a debug build (see `scaled`).
+    pub fn small(&self, side: u32) -> Option<(Vec<u8>, u32, u32)> {
+        let image = ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())?;
+        let image = ::image::DynamicImage::ImageRgba8(image);
+        let small = if self.width > side || self.height > side {
+            image.thumbnail(side, side)
+        } else {
+            image
+        };
+        let (w, h) = (small.width(), small.height());
+        Some((small.into_rgba8().into_raw(), w, h))
+    }
+
+    /// Makes the whole picture `size` pixels beforehand, so that
+    /// [`Picture::scaled`] gives it at once when the screen asks that size.
+    pub fn prepare(&self, size: (u32, u32)) {
+        if size != (self.width, self.height) && size.0 > 0 && size.1 > 0 {
+            let rgba = self.scaled(size.0, size.1);
+            *self.prepared.borrow_mut() = Some((size, rgba));
+        }
+    }
+
+    /// Whether the picture was made `size` pixels beforehand.
+    #[cfg(test)]
+    pub fn prepared(&self) -> Option<(u32, u32)> {
+        self.prepared.borrow().as_ref().map(|(size, _)| *size)
+    }
+
     pub fn scaled(&self, width: u32, height: u32) -> Vec<u8> {
         if (width, height) == (self.width, self.height) {
             return self.rgba.clone();
         }
-        let Some(image) = ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-        else {
-            return vec![0; width as usize * height as usize * 4];
+        if let Some((size, rgba)) = &*self.prepared.borrow()
+            && *size == (width, height)
+        {
+            return rgba.clone();
+        }
+        resample(&self.rgba, (self.width, self.height), (width, height))
+    }
+
+    /// Its pixels at `size`, for joining it to another: as they are, or the
+    /// copy made beforehand when it is of that size or larger (much less to
+    /// resample than the whole page), else resampled from the whole.
+    fn pixels_at(&self, size: (u32, u32)) -> std::borrow::Cow<'_, [u8]> {
+        use std::borrow::Cow;
+        if size == (self.width, self.height) {
+            return Cow::Borrowed(&self.rgba);
+        }
+        if let Some((at, rgba)) = &*self.prepared.borrow()
+            && at.0 >= size.0
+            && at.1 >= size.1
+        {
+            return Cow::Owned(if *at == size {
+                rgba.clone()
+            } else {
+                resample(rgba, *at, size)
+            });
+        }
+        Cow::Owned(resample(&self.rgba, (self.width, self.height), size))
+    }
+
+    /// Two pages side by side, as one picture, at the same height and each
+    /// with its proportions: the taller one is made as high as the other.
+    /// At `size` pixels when it is given (the size it shows at, made from
+    /// the copies made beforehand), else at the pixels the pages have, within
+    /// `most` pixels. Its parts are those of the left page and then those of
+    /// the right one; a page with none is one part, the whole page.
+    pub fn join(left: &Picture, right: &Picture, size: Option<(u32, u32)>, most: u64) -> Picture {
+        let original = joined_original(left.original, right.original);
+        // The share of the left page in the width.
+        let share = f64::from(width_at(left.original, original.1)) / f64::from(original.0);
+        let (width, height) = size.unwrap_or_else(|| {
+            let height = left.height.min(right.height).max(1);
+            let mut wide = width_at(left.original, height) + width_at(right.original, height);
+            let mut high = height;
+            let pixels = u64::from(wide) * u64::from(high);
+            if pixels > most {
+                let f = (most as f64 / pixels as f64).sqrt();
+                high = ((f64::from(high) * f) as u32).max(1);
+                wide = width_at(left.original, high) + width_at(right.original, high);
+            }
+            (wide, high)
+        });
+        let (width, height) = (width.max(2), height.max(1));
+        let left_w = ((f64::from(width) * share).round() as u32).clamp(1, width - 1);
+        let right_w = width - left_w;
+        let (a, b) = (
+            left.pixels_at((left_w, height)),
+            right.pixels_at((right_w, height)),
+        );
+        let (lw, rw) = (left_w as usize * 4, right_w as usize * 4);
+        let mut rgba = Vec::with_capacity((lw + rw) * height as usize);
+        for row in 0..height as usize {
+            rgba.extend_from_slice(&a[row * lw..(row + 1) * lw]);
+            rgba.extend_from_slice(&b[row * rw..(row + 1) * rw]);
+        }
+        let mut joined = Picture::new(width, height, rgba, original);
+        joined.spine = Some(share);
+        // A page whose panels were not found (art that runs to its edges,
+        // with no gutters across it) is one panel, the whole page: `]` goes
+        // through it too, and does not leap to the other page.
+        let whole = [(0.0, 0.0, 1.0, 1.0)];
+        let or_whole = |parts: &[(f64, f64, f64, f64)]| -> Vec<(f64, f64, f64, f64)> {
+            if parts.is_empty() {
+                whole.to_vec()
+            } else {
+                parts.to_vec()
+            }
         };
-        let filter = ::image::imageops::FilterType::CatmullRom;
-        ::image::imageops::resize(&image, width, height, filter).into_raw()
+        let on_left = |parts: Vec<(f64, f64, f64, f64)>| {
+            parts
+                .into_iter()
+                .map(|(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
+                .collect::<Vec<_>>()
+        };
+        let on_right = |parts: Vec<(f64, f64, f64, f64)>| {
+            let x = |v: f64| share + v * (1.0 - share);
+            parts
+                .into_iter()
+                .map(|(x0, y0, x1, y1)| (x(x0), y0, x(x1), y1))
+                .collect::<Vec<_>>()
+        };
+        // From left to right: the left page, then the right one; from right
+        // to left: the right page first, each in its own order.
+        joined.parts = on_left(or_whole(&left.parts));
+        joined.parts.extend(on_right(or_whole(&right.parts)));
+        joined.parts_rtl = on_right(or_whole(&right.parts_rtl));
+        joined.parts_rtl.extend(on_left(or_whole(&left.parts_rtl)));
+        joined
     }
 
     /// One pixel over the background `bg`, by its alpha, and that alpha.
@@ -674,6 +936,52 @@ impl Picture {
             rows: out_rows as u16,
             pixels,
         }
+    }
+}
+
+/// The width of an image of `size` made `height` high, with its proportions.
+fn width_at(size: (u32, u32), height: u32) -> u32 {
+    let w = u64::from(size.0) * u64::from(height) / u64::from(size.1.max(1));
+    (w as u32).max(1)
+}
+
+/// The size of two pages of `left` and `right` pixels side by side, at the
+/// height of the lower one (see [`Picture::join`]).
+pub fn joined_original(left: (u32, u32), right: (u32, u32)) -> (u32, u32) {
+    let height = left.1.min(right.1).max(1);
+    (width_at(left, height) + width_at(right, height), height)
+}
+
+/// `rgba`, of `from` pixels, at `to` pixels.
+fn resample(rgba: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
+    let (width, height) = to;
+    let filter = ::image::imageops::FilterType::CatmullRom;
+    let blank = || vec![0; width as usize * height as usize * 4];
+    // In a debug build, the resizing of `DynamicImage`, which the image
+    // crate builds optimized (Cargo.toml): the generic one would be built
+    // here, unoptimized, and took 5 s for a page of 3840 x 5373. It needs
+    // the pixels copied.
+    #[cfg(debug_assertions)]
+    {
+        let Some(image) = ::image::RgbaImage::from_raw(from.0, from.1, rgba.to_vec()) else {
+            return blank();
+        };
+        let image = ::image::DynamicImage::ImageRgba8(image);
+        image
+            .resize_exact(width, height, filter)
+            .into_rgba8()
+            .into_raw()
+    }
+    // Optimized, the pixels are lent, never copied: a page of a comic is
+    // tens of MiB.
+    #[cfg(not(debug_assertions))]
+    {
+        let Some(image) =
+            ::image::ImageBuffer::<::image::Rgba<u8>, &[u8]>::from_raw(from.0, from.1, rgba)
+        else {
+            return blank();
+        };
+        ::image::imageops::resize(&image, width, height, filter).into_raw()
     }
 }
 
@@ -1033,6 +1341,7 @@ pub(crate) mod tests {
         let actual = View {
             scale: Some(1.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, actual).unwrap();
         assert_eq!((s.part, s.out), ((150, 50, 100, 100), (100, 100)));
@@ -1041,6 +1350,7 @@ pub(crate) mod tests {
         let corner = View {
             scale: Some(1.0),
             center: (2.0, -1.0),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, corner).unwrap();
         assert_eq!(s.part, (300, 0, 100, 100));
@@ -1049,6 +1359,7 @@ pub(crate) mod tests {
         let twice = View {
             scale: Some(2.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, twice).unwrap();
         assert_eq!((s.part, s.out), ((175, 75, 50, 50), (100, 100)));
@@ -1062,6 +1373,7 @@ pub(crate) mod tests {
         let huge = View {
             scale: Some(1e9),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, huge).unwrap();
         assert_eq!(s.scale, MAX_SCALE);
@@ -1079,9 +1391,135 @@ pub(crate) mod tests {
         let nonsense = View {
             scale: Some(f64::NAN),
             center: (f64::NAN, f64::INFINITY),
+            ..View::default()
         };
         let s = layout((400, 200), (400, 200), (100, 100), 0.25, nonsense).unwrap();
         assert_eq!(s.part, (0, 0, 400, 200));
+    }
+
+    #[test]
+    fn a_point_of_the_frame_is_a_point_of_the_picture_past_the_empty_bands() {
+        let near = |a: (f64, f64), b: (f64, f64)| {
+            assert!(
+                (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9,
+                "{a:?} {b:?}"
+            );
+        };
+        // A page twice as tall as wide, whole, with empty bands each side.
+        let view = View::default();
+        let whole = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        near(
+            picture_point(&whole, (1000, 1000), (250.0, 0.0)),
+            (0.0, 0.0),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (750.0, 1000.0)),
+            (1.0, 1.0),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (500.0, 500.0)),
+            (0.5, 0.5),
+        );
+        // In an empty band, or off the frame: the nearest edge.
+        near(
+            picture_point(&whole, (1000, 1000), (100.0, 500.0)),
+            (0.0, 0.5),
+        );
+        near(
+            picture_point(&whole, (1000, 1000), (2000.0, -50.0)),
+            (1.0, 0.0),
+        );
+        // Enlarged twice: a quarter of the height shows, from the middle.
+        let view = View {
+            scale: Some(2.0),
+            ..View::default()
+        };
+        let part = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        near(
+            picture_point(&part, (1000, 1000), (0.0, 0.0)),
+            (0.25, 0.375),
+        );
+    }
+
+    #[test]
+    fn with_bounds_only_that_part_shows_and_the_frame_around_it_is_empty() {
+        // The upper right quarter of a tall page: 500 by 1000 of its pixels.
+        let view = View {
+            scale: Some(1.0),
+            bounds: Some((0.5, 0.0, 1.0, 0.5)),
+            ..View::default()
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        assert_eq!(shown.part, (500, 0, 500, 1000));
+        assert_eq!(shown.out, (500, 1000), "nothing of the page beside it");
+        assert!((shown.center.0 - 0.75).abs() < 1e-9);
+        // Enlarged past the frame, it still never leaves the part.
+        let large = View {
+            scale: Some(4.0),
+            center: (0.0, 1.0),
+            ..view
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, large).unwrap();
+        assert_eq!(shown.part, (500, 750, 250, 250));
+        // Bounds that make no sense: the whole picture, around its middle.
+        let nonsense = View {
+            bounds: Some((0.8, 0.0, 0.2, f64::NAN)),
+            ..view
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, nonsense).unwrap();
+        assert_eq!(shown.part, (0, 500, 1000, 1000));
+    }
+
+    #[test]
+    fn a_part_picked_shows_whole_in_the_frame_whichever_way_it_was_drawn() {
+        // From the lower right to the upper left: half of each side.
+        let view = framing((0.6, 0.6), (0.1, 0.1), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(view.scale, Some(1.0), "its height fits, its width has room");
+        assert!((view.center.0 - 0.35).abs() < 1e-9 && (view.center.1 - 0.35).abs() < 1e-9);
+        assert!(!view.width);
+        let (x0, y0, x1, y1) = view.bounds.unwrap();
+        for (got, want) in [(x0, 0.1), (y0, 0.1), (x1, 0.6), (y1, 0.6)] {
+            assert!((got - want).abs() < 1e-9, "{:?}", view.bounds);
+        }
+        // A point is made a part of MIN_PICK, never an endless zoom.
+        let dot = framing((0.5, 0.5), (0.5, 0.5), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(dot.scale, Some(MAX_SCALE.min(50.0)));
+        // At an edge, the part stays inside the picture.
+        let edge = framing((1.0, 0.5), (1.0, 0.5), (1000, 2000), (1000, 1000), 0.5);
+        assert!(edge.center.0 <= 1.0 - MIN_PICK / 2.0 + 1e-9);
+        // The whole page, or more: the whole picture.
+        let all = framing((-1.0, 0.0), (2.0, 1.0), (1000, 2000), (1000, 1000), 0.5);
+        assert_eq!(all, View::default());
+    }
+
+    #[test]
+    fn as_wide_as_the_frame_a_tall_picture_goes_past_it_and_follows_its_size() {
+        let width = View {
+            width: true,
+            center: (0.5, 0.0),
+            ..View::default()
+        };
+        // A page of 100 by 300 in a frame of 400 by 200: four times, the top
+        // quarter of its height showing.
+        let s = layout((100, 300), (100, 300), (400, 200), 0.5, width).unwrap();
+        assert_eq!(s.scale, 4.0);
+        assert_eq!(s.out, (400, 200));
+        assert_eq!(s.part, (0, 0, 100, 50));
+        // A narrower frame: the scale goes with it.
+        let s = layout((100, 300), (100, 300), (200, 200), 0.5, width).unwrap();
+        assert_eq!(s.scale, 2.0);
+        // A scale set wins over the width.
+        let set = View {
+            scale: Some(1.0),
+            ..width
+        };
+        assert_eq!(
+            layout((100, 300), (100, 300), (400, 200), 0.5, set)
+                .unwrap()
+                .scale,
+            1.0
+        );
+        assert!(width.enlarged() && !View::default().enlarged());
     }
 
     #[test]
@@ -1348,5 +1786,83 @@ pub(crate) mod tests {
             }
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(60));
+    }
+
+    fn flat(w: u32, h: u32, color: [u8; 4]) -> Picture {
+        Picture::new(w, h, color.repeat((w * h) as usize), (w, h))
+    }
+
+    #[test]
+    fn two_pages_join_side_by_side_at_the_height_of_the_lower() {
+        let mut left = flat(4, 6, [255, 0, 0, 255]);
+        left.set_parts(vec![(0.0, 0.0, 1.0, 0.5), (0.0, 0.5, 1.0, 1.0)]);
+        // Twice as high: made 6 high, so 4 wide.
+        let mut right = flat(8, 12, [0, 0, 255, 255]);
+        right.set_parts(vec![(0.5, 0.0, 1.0, 1.0)]);
+        let joined = Picture::join(&left, &right, None, u64::MAX);
+        assert_eq!(joined.size(), (8, 6));
+        assert_eq!(joined.original(), (8, 6));
+        assert_eq!(joined.spine(), Some(0.5));
+        assert_eq!(left.spine(), None);
+        assert_eq!(joined_original((4, 6), (8, 12)), (8, 6));
+        let at = |x: u32, y: u32| {
+            let i = ((y * 8 + x) * 4) as usize;
+            joined.rgba[i..i + 4].to_vec()
+        };
+        assert_eq!(at(3, 5), vec![255, 0, 0, 255]);
+        assert_eq!(at(4, 0), vec![0, 0, 255, 255]);
+        // From right to left: the right page first, each in its own order.
+        let mut l2 = flat(4, 6, [1; 4]);
+        l2.set_parts_both(
+            vec![(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 1.0)],
+            vec![(0.5, 0.0, 1.0, 1.0), (0.0, 0.0, 0.5, 1.0)],
+        );
+        let r2 = flat(4, 6, [2; 4]);
+        let pair = Picture::join(&l2, &r2, None, u64::MAX);
+        assert_eq!(
+            pair.parts_rtl(),
+            &[
+                (0.5, 0.0, 1.0, 1.0),
+                (0.25, 0.0, 0.5, 1.0),
+                (0.0, 0.0, 0.25, 1.0)
+            ]
+        );
+        // The panels of the left page, then those of the right one.
+        assert_eq!(
+            joined.parts(),
+            &[
+                (0.0, 0.0, 0.5, 0.5),
+                (0.0, 0.5, 0.5, 1.0),
+                (0.75, 0.0, 1.0, 1.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_joined_picture_keeps_within_its_pixels_or_takes_the_size_asked() {
+        let (left, right) = (flat(40, 60, [1; 4]), flat(40, 60, [2; 4]));
+        let joined = Picture::join(&left, &right, None, 80 * 60 / 4);
+        assert_eq!(joined.size(), (40, 30));
+        assert_eq!(joined.original(), (80, 60));
+        assert!(joined.reduced());
+        // The size it shows at, from the copies made beforehand.
+        left.prepare((20, 30));
+        right.prepare((20, 30));
+        let shown = Picture::join(&left, &right, Some((30, 23)), u64::MAX);
+        assert_eq!(shown.size(), (30, 23));
+        assert_eq!(shown.rgba.len(), 30 * 23 * 4);
+        // A page with no panels found is one, the whole page.
+        let mut panels = flat(4, 6, [3; 4]);
+        panels.set_parts(vec![(0.0, 0.0, 1.0, 0.5)]);
+        assert_eq!(
+            Picture::join(&left, &panels, None, u64::MAX).parts(),
+            &[(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 0.5)]
+        );
+        assert_eq!(
+            Picture::join(&panels, &left, None, u64::MAX).parts(),
+            &[(0.0, 0.0, 0.5, 0.5), (0.5, 0.0, 1.0, 1.0)]
+        );
+        // Too small to part in two: still two pixels wide.
+        assert_eq!(Picture::join(&left, &right, Some((0, 0)), 9).size(), (2, 1));
     }
 }

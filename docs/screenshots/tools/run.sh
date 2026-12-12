@@ -257,6 +257,30 @@ if wanted demo-images && [ -f "$pictures/xylem_cool.jpeg" ]; then
 elif wanted demo-images; then
   echo "run.sh: demo-images left out: SHOT_PICTURES is not the folder of the three images" >&2
 fi
+# A comic read in the viewer: episode 6 of Pepper&Carrot, by David Revoy
+# (CC BY 4.0, www.peppercarrot.com), which is not in this repository either.
+# SHOT_COMICS is the folder that holds peppercarrot_episode06.cbz; without it
+# the scene is left out. Its cover in Autoview, then the comic: the cover
+# alone, pages 2 and 3 side by side, panel by panel across them, the pair
+# whole and the report.
+comics=$(inside "$SHOT_COMICS")
+if wanted demo-comics && [ -f "$comics/peppercarrot_episode06.cbz" ]; then
+  mkdir /home/user/comics
+  cp "$comics/peppercarrot_episode06.cbz" /home/user/comics/
+  root=/home/user/comics
+  graphics=1
+  run demo-comics dark hold:1 "\r" hold:.8 "\033[18~" sleep:1 "expect:JPEG 992 x 1373" hold:2.5 \
+    v sleep:1.5 "expect:page 1 of 11" hold:2.5 \
+    " " sleep:1 "expect:pages 2" hold:3 cover \
+    "]" sleep:.5 "expect:panel 1 of 8" hold:2 "]" hold:1.8 "]" hold:1.8 "]" hold:1.8 \
+    "]" sleep:.5 "expect:panel 5 of 8" hold:2.2 "]" hold:1.8 \
+    0 hold:2 I sleep:.5 "expect:ComicInfo.xml" hold:3.5 I hold:1.5 "\033" hold:1.5
+  root=
+  graphics=
+  rm -r /home/user/comics
+elif wanted demo-comics; then
+  echo "run.sh: demo-comics left out: SHOT_COMICS is not the folder of peppercarrot_episode06.cbz" >&2
+fi
 # The scenes of the video, in the order of its script (video.py): made
 # only with SHOT_VIDEO=1, each with the keys it presses shown under the screen.
 # The main screen: the tree, opened, and the cursor going down it.
