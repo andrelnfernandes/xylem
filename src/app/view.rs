@@ -226,6 +226,7 @@ impl App {
             stats: o.reading_stats,
             idle: o.reading_idle,
             titles: o.reading_titles,
+            spread: o.reader_spread,
         }
     }
 

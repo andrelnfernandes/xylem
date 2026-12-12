@@ -71,7 +71,7 @@ impl Shared {
 /// block that holds them.
 struct Index {
     by_path: HashMap<PathBuf, (usize, Option<usize>)>,
-    by_name: HashMap<String, usize>,
+    by_name: HashMap<String, (usize, PathBuf)>,
     first_of_block: Vec<usize>,
 }
 
@@ -82,6 +82,14 @@ pub struct Solid {
     index: Arc<Index>,
 }
 
+/// What the thread that goes through the archive is given.
+struct Through {
+    shared: Arc<Shared>,
+    index: Arc<Index>,
+    /// Where the size of each page passed goes.
+    sizes: super::Sizes,
+}
+
 impl Drop for Solid {
     fn drop(&mut self) {
         self.shared.lock().stop = true;
@@ -90,8 +98,13 @@ impl Drop for Solid {
 }
 
 impl Solid {
-    /// Opens the 7z at `path`; `is_page` says which entries are kept.
-    pub fn open(path: &Path, is_page: fn(&Path) -> bool) -> Result<Self, String> {
+    /// Opens the 7z at `path`; `is_page` says which entries are kept, and
+    /// the size of each one passed goes to `sizes`.
+    pub fn open(
+        path: &Path,
+        is_page: fn(&Path) -> bool,
+        sizes: super::Sizes,
+    ) -> Result<Self, String> {
         let mut file = File::open(path).map_err(|e| e.to_string())?;
         let password = Password::empty();
         let archive = Archive::read(&mut file, &password).map_err(|e| e.to_string())?;
@@ -110,8 +123,8 @@ impl Solid {
                 .get(i)
                 .copied()
                 .flatten();
+            by_name.insert(entry.name().to_string(), (i, path.clone()));
             by_path.insert(path, (i, block));
-            by_name.insert(entry.name().to_string(), i);
         }
         let index = Arc::new(Index {
             by_path,
@@ -125,8 +138,12 @@ impl Solid {
             }),
             changed: Condvar::new(),
         });
-        let (them, theirs) = (shared.clone(), index.clone());
-        std::thread::spawn(move || go_through(file, archive, password, &them, &theirs));
+        let through = Through {
+            shared: shared.clone(),
+            index: index.clone(),
+            sizes,
+        };
+        std::thread::spawn(move || go_through(file, archive, password, &through));
         Ok(Solid { shared, index })
     }
 
@@ -187,13 +204,8 @@ enum Left {
 
 /// The thread: waits to be started, then goes through the blocks from the
 /// one asked, keeping the pages, until it is stopped or asked to start again.
-fn go_through(
-    mut file: File,
-    archive: Archive,
-    password: Password,
-    shared: &Shared,
-    index: &Index,
-) {
+fn go_through(mut file: File, archive: Archive, password: Password, through: &Through) {
+    let shared = &*through.shared;
     loop {
         let first = {
             let mut state = shared.lock();
@@ -218,7 +230,7 @@ fn go_through(
         for block in first..archive.blocks.len() {
             let decoder = BlockDecoder::new(1, block, &archive, &password, &mut file);
             let mut each = |entry: &sevenz_rust2::ArchiveEntry, data: &mut dyn Read| match pass(
-                entry, data, shared, index,
+                entry, data, through,
             ) {
                 Ok(()) => Ok(true),
                 Err(why) => {
@@ -263,10 +275,11 @@ fn go_through(
 fn pass(
     entry: &sevenz_rust2::ArchiveEntry,
     data: &mut dyn Read,
-    shared: &Shared,
-    index: &Index,
+    through: &Through,
 ) -> Result<(), Left> {
-    let page = index.by_name.get(entry.name()).copied();
+    let shared = &*through.shared;
+    let named = through.index.by_name.get(entry.name());
+    let page = named.map(|(at, _)| *at);
     let mut keep = page.filter(|_| entry.size() <= MAX_PAGE);
     let mut bytes = Vec::new();
     let mut buf = vec![0; 64 * 1024];
@@ -293,6 +306,11 @@ fn pass(
                 keep = None;
             }
         }
+    }
+    if let (Some((_, path)), Some(_)) = (named, keep)
+        && let Some(size) = super::image::size_of(&bytes)
+    {
+        through.sizes.header_says(path, size);
     }
     let mut state = shared.lock();
     if let (Some(at), None) = (page, keep) {
@@ -370,7 +388,7 @@ mod tests {
             .collect();
         let path = dir.path().join("c.cb7");
         crate::viewer::comic::tests::sevenz_of(&path, &files, true);
-        let solid = Solid::open(&path, super::super::is_page_path).unwrap();
+        let solid = Solid::open(&path, super::super::is_page_path, Default::default()).unwrap();
         let stop = AtomicBool::new(false);
         let read = |i: u8| {
             solid
@@ -419,7 +437,7 @@ mod tests {
             *b ^= 0x5A;
         }
         std::fs::write(&path, bytes).unwrap();
-        let solid = Solid::open(&path, super::super::is_page_path).unwrap();
+        let solid = Solid::open(&path, super::super::is_page_path, Default::default()).unwrap();
         let stop = AtomicBool::new(false);
         let started = std::time::Instant::now();
         for i in 0..4u8 {
@@ -444,7 +462,7 @@ mod tests {
         let files: [(&str, &[u8]); 3] = [("00.jpg", &big), ("01.jpg", b""), ("02.jpg", b"x")];
         let path = dir.path().join("c.cb7");
         crate::viewer::comic::tests::sevenz_of(&path, &files, true);
-        let solid = Solid::open(&path, super::super::is_page_path).unwrap();
+        let solid = Solid::open(&path, super::super::is_page_path, Default::default()).unwrap();
         let stop = AtomicBool::new(false);
         let why = solid.read(Path::new("00.jpg"), &stop).unwrap().unwrap_err();
         assert!(why.contains("limit"), "{why}");

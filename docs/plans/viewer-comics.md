@@ -250,6 +250,129 @@ não se aplica a um programa de terminal, como diz cada item abaixo.
   mangás, o que fazer numa página em que nada foi achado, e como a imagem hostil não
   faz o corte demorar (um teto de profundidade e de quadros por página).
 
+## Duas páginas lado a lado (etapa 6)
+
+Plano escrito em 2026-12-12, a pedido do autor, depois de ver um leitor de quadrinhos
+mostrar a revista aberta. As regras dos pares são as de [viewer-spread.md](viewer-spread.md);
+aqui fica como o leitor de quadrinhos as cumpre. Os livros (EPUB e FB2) ficam para
+uma etapa própria: a opção nasce agora, mas só os quadrinhos a seguem.
+
+### O par é uma imagem só
+
+O viewer hoje desenha uma `image::Picture` por vez, e tudo o que veio depois se apoia
+nela: o zoom (`image::View`), a largura da tela (`W`), o retângulo do mouse
+(`framing`), os quadros achados (`Picture::parts`), o Kitty, que guarda uma imagem
+mostrada (`memory.shown`), e os meios blocos.
+
+- **As duas páginas de um par são juntadas numa imagem nova**, lado a lado, na mesma
+  altura: a mais alta é reduzida à altura da outra, cada uma com a sua proporção, sem
+  espaço entre elas, como no impresso. O par vai ao viewer como se fosse uma página,
+  e o zoom, `W`, o mouse, o Kitty e os meios blocos funcionam sem mudar nada.
+- **Os quadros do par** são os da página da esquerda e depois os da direita, com as
+  posições levadas para a imagem juntada. Assim `]` e `[` percorrem a página da
+  esquerda, depois a da direita, depois o par seguinte.
+- **A imagem juntada tem um teto** de [`WHOLE_PIXELS`](#a-página-já-do-tamanho-da-tela-2026-12-11)
+  (24 milhões de pixels). Acima dele, as duas são reduzidas na mesma proporção. Duas
+  páginas de 2000 x 3000 cabem inteiras (12 milhões); duas de 3840 x 5373 ficam com
+  uns 76% de cada lado, ainda mais que uma tela 4K.
+- **Juntar é feito numa thread**, como a decodificação, e o resultado já sai do tamanho
+  da tela (`Picture::prepare`). As páginas continuam lidas e guardadas uma a uma; só o
+  par na tela existe juntado.
+- **Ampliar um par** (`+`, `]`, um retângulo do mouse) pede as duas páginas inteiras
+  e junta de novo, como hoje `want_whole_image` pede a página inteira.
+
+Contra desenhar duas imagens separadas: duas imagens no Kitty, dois `Shown`, o mouse
+decidindo em qual página caiu, o zoom atravessando as duas e os meios blocos em duas
+metades. Cada uma dessas partes precisaria mudar, e o zoom num desenho que atravessa
+as páginas seria o mais difícil.
+
+### Quando
+
+- **A área do viewer em pixels é mais larga que alta** (células vezes o tamanho da
+  célula; nos meios blocos, 1 × 2) e `reader_spread` é `auto`. Na janela focada (`f`)
+  ou dividida, vale a área de cada momento. Uma janela que estreita volta a uma página;
+  uma que alarga passa a duas, no par que contém a página da esquerda de antes.
+- **`reader_spread = "auto" | "off"`** em `[options]`, com uma linha em "Reading
+  (ebooks)" no F12; padrão `auto`. Por ora o F12 diz que vale para os quadrinhos.
+
+### Os pares
+
+- **Uma função pura** dá os pares a partir dos tamanhos conhecidos das páginas: a
+  página 1 sozinha; depois, uma página mais larga que alta fica sozinha (página dupla),
+  e as outras vão de duas em duas; a que sobra antes de uma página dupla ou no fim
+  fica sozinha. Uma página de tamanho ainda desconhecido conta como estreita.
+- **A página atual continua um índice de página** (`Comic::current`), a da esquerda do
+  par, ou a única. Mudar de uma para duas páginas, ou os pares mudarem, só muda o par
+  que contém essa página.
+- **Os tamanhos vêm de três lugares:**
+  1. **Acesso direto** (ZIP, TAR simples, 7z não sólido): uma thread lê os primeiros
+     64 KiB de cada página (o `PICTURE_HEAD` dos livros, que basta para achar o SOF de
+     um JPEG depois do EXIF) e usa `image::size_of`. Num CBZ de 150 páginas são
+     uns 10 MB lidos, em menos de um segundo. Ela para quando o quadrinho fecha.
+  2. **7z sólido**: a passada que já atravessa o arquivo anota o tamanho de cada página
+     por onde passa. Antes de ela chegar, as páginas contam como estreitas.
+  3. **Cada página decodificada** confirma o seu tamanho, que vale mais que o do
+     cabeçalho.
+  O RAR, lido pelo programa externo, fica só com o terceiro: chamar o `unrar` por
+  página só para saber o tamanho custaria uma chamada por página.
+- **Um tamanho que chega depois pode mudar os pares** de páginas adiante. O par na
+  tela muda só se a página da esquerda dele passar a ser outra; o viewer então mostra
+  o par novo, sem aviso. No acesso direto, a thread termina antes de o leitor passar
+  das primeiras páginas.
+- **Arquivo hostil:** um cabeçalho que mente sobre o tamanho só muda os pares, e a
+  decodificação corrige. Nada é alocado pelo tamanho do cabeçalho.
+
+### Teclas e rodapé
+
+- **Space, PgDn e →** avançam um par; **PgUp, Backspace e ←**, um par para trás;
+  **Home** e **End**, o primeiro e o último; **G** vai ao par que contém a página.
+  Num par ampliado, Space e PgUp continuam descendo e subindo antes de virar.
+- **O rodapé** diz `pages 4–5 of 67`, e com um quadro, `pages 4–5 of 67, panel 3 of 11`.
+  O nome do arquivo da página, que hoje o rodapé mostra, fica o da esquerda.
+- **Leitura adiante**: `AHEAD` passa a cobrir o par seguinte inteiro, e o par anterior
+  fica guardado (`near` aceita duas páginas atrás).
+
+### Decidido pelo autor
+
+- **A página sozinha** (a capa, a página dupla, a última par) **fica centrada**, como
+  hoje, e não na metade dela (decidido em 2026-12-12). Muda o que
+  [viewer-spread.md](viewer-spread.md) dizia, "a capa sozinha à direita": assim a capa
+  fica maior e não sobra meia tela preta. Uma página sozinha não é juntada a nada; vai
+  à tela como vai hoje.
+
+### Fica de fora
+
+- `DoublePage="true"` do `ComicInfo.xml`, que entra com a etapa 5.
+- A leitura da direita para a esquerda (mangá), em que os pares se invertem.
+- Os livros (EPUB e FB2).
+
+### Testes
+
+- **Os pares**, numa função pura: a capa sozinha; 2-3, 4-5; uma página dupla sozinha e
+  a seguinte abrindo um par; a última par sozinha; tamanhos desconhecidos; um proptest
+  em que toda página está em exatamente um par, em ordem, e nenhum par tem uma página
+  dupla junto de outra.
+- **A imagem juntada**: alturas diferentes reduzidas à menor, o teto de pixels, os
+  quadros das duas páginas na ordem e nas posições certas.
+- **Os tamanhos**: lidos dos cabeçalhos num CBZ e num CBT; anotados pela passada do 7z
+  sólido; um cabeçalho mentiroso corrigido pela decodificação.
+- **O viewer**: uma área larga mostra pares e uma estreita, uma página; redimensionar
+  mantém a página da esquerda; Space, PgUp, Home, End e G de par em par; `]` passando
+  da página da esquerda para a da direita; `reader_spread = "off"`.
+- **Medir**, numa revista real em release: o tempo de juntar um par e o de virar um
+  par já guardado.
+
+### Etapas da implementação
+
+1. A função dos pares e os testes dela.
+2. Os tamanhos: a thread do acesso direto, a anotação da passada sólida e a das páginas
+   decodificadas.
+3. A imagem juntada, com os quadros, numa thread.
+4. O viewer: o par na tela, as teclas, o rodapé, a leitura adiante e a mudança de
+   tamanho da área.
+5. A opção `reader_spread` e a linha no F12.
+6. Os manuais e as medições aqui.
+
 ## `R` e o `ComicInfo.xml`
 
 - **Identidade:** um quadrinho não diz quem é de forma confiável. Vale o hash dos
@@ -373,7 +496,8 @@ warnings` e `cargo test`.
 6. **Duas páginas lado a lado** ([viewer-spread.md](viewer-spread.md)). Saber qual é o
    par de uma página exige saber quais das anteriores são duplas, isto é, o tamanho de
    todas elas (`image::size_of` nos primeiros bytes de cada uma): barato com acesso
-   direto, uma passada inteira no 7z sólido. Fica para o plano dessa etapa.
+   direto, uma passada inteira no 7z sólido. Plano em
+   [Duas páginas lado a lado](#duas-páginas-lado-a-lado-etapa-6).
 7. **O zoom no quadro escolhido com o mouse** (ver "Zoom no quadro").
 8. **De quadro em quadro**, com os quadros achados pelas calhas (ver "Zoom no
    quadro"). A seleção com o mouse continua para quando a detecção errar.
@@ -529,6 +653,46 @@ warnings` e `cargo test`.
 - **Fica para depois:** a ordem da direita para a esquerda dos mangás (precisa de uma
   opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
   seguir os quadros quando eles estão em uso.
+
+### Etapa 6 (2026-12-12): duas páginas lado a lado
+
+- **Os pares** em `src/viewer/comic/spread.rs`: `spreads` e `spread_of`, funções puras
+  sobre "esta página é dupla?", com um proptest (toda página em exatamente um par, em
+  ordem, nenhuma página dupla acompanhada). `Sizes` guarda os tamanhos por caminho, com
+  um número de versão; o tamanho de uma página decodificada vale mais que o do
+  cabeçalho.
+- **Os tamanhos:** `Comic::read_heads`, numa thread, lê 64 KiB de cada página no ZIP, no
+  TAR simples e no 7z não sólido; a passada do 7z sólido anota cada página por onde
+  passa; `decode_page` anota a página decodificada (o único caminho do RAR).
+- **A imagem juntada** (`Picture::join`, em `image.rs`): na mesma altura, a mais alta
+  reduzida, com os quadros das duas levados para a imagem juntada. **Mudou do plano:**
+  não precisou de thread. Com os gráficos, o par é juntado já no tamanho da tela, a
+  partir das cópias que as páginas trazem prontas (`pixels_at`), e leva 1 ms; ampliar
+  (`+`, `W`, `1`, `]`, o mouse) junta de novo no tamanho das páginas, até 48 milhões
+  de pixels (duas vezes `WHOLE_PIXELS`).
+- **Medido em release**, A Besta (páginas de 1280 x 1894): 1,2 ms no tamanho da tela,
+  7 ms inteiro. Duas páginas de 3840 x 5373: 2 ms no tamanho da tela, 57 ms inteiro.
+  Em debug, o mesmo.
+- **O viewer** guarda o par (`Pair`: a página da direita e as duas como foram lidas). A
+  página da direita é lida junto com a atual (`Comic::set_partner` e `read_partner`)
+  e não entra na leitura adiante. `near` passou a guardar duas páginas atrás (o par
+  anterior). Uma página do par que não pode ser lida deixa a outra sozinha, com o
+  aviso.
+- **A janela que muda de tamanho**, e os tamanhos que chegam, marcam `comic_check`:
+  o par é refeito se a página da esquerda passa a ser outra, ou se a imagem juntada
+  foi feita para outro tamanho de tela.
+- **A opção** ficou `reader_spread = true | false` (padrão `true`), não `"auto" |
+  "off"`: só há dois valores. **J** na página "Reading (ebooks)" do F12.
+- **Ampliar um par não lê as páginas de novo:** usa os pixels já guardados. Com os
+  gráficos, uma página guardada reduzida é só a que passa de 24 milhões de pixels;
+  nos meios blocos, as páginas guardadas já são pequenas.
+- **Testes:** os pares e o proptest; a imagem juntada (alturas diferentes, o teto, o
+  tamanho pedido, os quadros); os tamanhos aprendidos num CBZ, num CBT e num CB7
+  sólido; o viewer de par em par (capa, página dupla, Space, PgDn, PgUp, setas, Home,
+  End, `g`, janela estreita e larga de novo, a opção desligada); e, pelo mouse, `]`
+  passando dos quadros da página da esquerda para os da direita, com o rodapé
+  `pages 2–3 of 3, panel 1 of 5`. Os testes antigos de mouse ficam com uma página por
+  vez.
 
 ### Páginas inteiras e leitura adiante (2026-12-11)
 

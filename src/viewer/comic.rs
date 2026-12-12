@@ -20,6 +20,9 @@ use crate::archive::{self, Entry, EntryKind, Kind, Listing};
 pub(crate) mod panels;
 pub(crate) mod program;
 pub(crate) mod solid;
+pub(crate) mod spread;
+
+pub use spread::Sizes;
 
 /// Sets the program that reads comics in RAR, from the options: empty, none.
 pub fn set_rar_reader(program: &str) {
@@ -276,6 +279,8 @@ struct Request {
     /// terminal's graphics: the page is also made the size it shows at
     /// there, whole, so the screen need not make it smaller.
     screen: Option<Screen>,
+    /// Where the size of the page decoded goes.
+    sizes: Sizes,
     stop: Arc<AtomicBool>,
     reply: Sender<PageRead>,
 }
@@ -311,6 +316,19 @@ pub struct Comic {
     /// The page on the screen being read, and one read ahead.
     reading: Option<Pending>,
     ahead: Option<Pending>,
+    /// The page on the right of the one on the screen, when two show side
+    /// by side, and it being read.
+    partner: Option<usize>,
+    reading_partner: Option<Pending>,
+    /// The sizes of the pages, as they are learned (see [`Sizes`]), and as
+    /// they were last looked at.
+    sizes: Sizes,
+    sizes_seen: u64,
+    page_sizes: Vec<Option<(u32, u32)>>,
+    /// Reads the headers of the pages for their sizes; stops when dropped.
+    _heads: Option<StopOnDrop>,
+    path: PathBuf,
+    source: Source,
     /// The side asked of the pages read ahead.
     ahead_keep: u32,
     /// Where the pages show, for them to be made that size beforehand.
@@ -324,9 +342,9 @@ pub struct Comic {
 }
 
 /// Whether page `index` is one kept while `current` is on the screen: the
-/// one behind it and [`AHEAD`] after it.
+/// two behind it (the pair before, when two show) and [`AHEAD`] after it.
 fn near(index: usize, current: usize) -> bool {
-    index != current && index + 1 >= current && index <= current + AHEAD
+    index != current && index + 2 >= current && index <= current + AHEAD
 }
 
 /// The bytes of a page decoded.
@@ -354,13 +372,22 @@ impl Comic {
                 }
             }
         };
+        let sizes = Sizes::default();
         Comic {
             listing: Some(listing),
             pages: Pages::default(),
             current: 0,
-            requests: reader(path.to_path_buf(), source),
+            requests: reader(path.to_path_buf(), source.clone(), sizes.clone()),
             reading: None,
             ahead: None,
+            partner: None,
+            reading_partner: None,
+            sizes,
+            sizes_seen: 0,
+            page_sizes: Vec::new(),
+            _heads: None,
+            path: path.to_path_buf(),
+            source,
             ahead_keep: 0,
             screen: None,
             missed: Vec::new(),
@@ -393,12 +420,95 @@ impl Comic {
     /// The listing, or a page, is being read: the screen should look again
     /// soon.
     pub fn busy(&self) -> bool {
-        self.listing.is_some() || self.reading.is_some() || self.ahead.is_some()
+        self.listing.is_some()
+            || self.reading.is_some()
+            || self.ahead.is_some()
+            || self.reading_partner.is_some()
+            || self._heads.is_some()
     }
 
     /// The page on the screen is being read.
     pub fn reading(&self) -> bool {
-        self.listing.is_some() || self.reading.is_some()
+        self.listing.is_some() || self.reading.is_some() || self.reading_partner.is_some()
+    }
+
+    /// Whether the sizes of the pages changed since this was last asked.
+    pub fn sizes_changed(&mut self) -> bool {
+        let version = self.sizes.version();
+        if version == self.sizes_seen {
+            return false;
+        }
+        self.sizes_seen = version;
+        let paths = self.pages.pages.iter().map(|p| p.path.as_path());
+        self.page_sizes = self.sizes.of(paths);
+        true
+    }
+
+    /// The pages that show together with page `index`, when two show side
+    /// by side (see [`spread`]).
+    pub fn spread_of(&self, index: usize) -> spread::Spread {
+        let sizes = &self.page_sizes;
+        spread::spread_of(index, self.len(), |i| {
+            spread::is_wide(sizes.get(i).copied().flatten())
+        })
+    }
+
+    /// The page on the right of the current one, when two show side by
+    /// side: it is not kept or read ahead, being on the screen. What was
+    /// being read for the one before is left.
+    pub fn set_partner(&mut self, partner: Option<usize>) {
+        if self.partner != partner {
+            self.partner = partner;
+            self.reading_partner = None;
+        }
+    }
+
+    /// Reads the page on the right (see [`Comic::set_partner`]).
+    pub fn read_partner(&mut self, keep: u32) {
+        let Some(index) = self.partner else { return };
+        if self.reading_partner.is_some() {
+            return;
+        }
+        self.reading_partner = if self.ahead.as_ref().is_some_and(|p| p.index == index) {
+            self.ahead.take()
+        } else {
+            self.ask(index, keep, false)
+        };
+    }
+
+    /// Reads the headers of the pages for their sizes, in a thread of its
+    /// own, in an archive that goes straight to an entry: a solid 7z learns
+    /// them as it is gone through, and a program would run once a page.
+    fn read_heads(&mut self) {
+        let Source::Archive(kind) = self.source else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (flag, sizes, path) = (stop.clone(), self.sizes.clone(), self.path.clone());
+        let pages: Vec<PathBuf> = self.pages.pages.iter().map(|p| p.path.clone()).collect();
+        std::thread::spawn(move || {
+            crate::panic_guard::catch(|| {
+                let Ok(mut reader) = archive::Reader::open_as(&path, kind) else {
+                    return;
+                };
+                if reader.is_solid() {
+                    return;
+                }
+                for page in pages {
+                    if flag.load(AtomicOrdering::Relaxed) {
+                        return;
+                    }
+                    let mut head = Vec::new();
+                    if reader.extract(&page, &mut head, spread::HEAD).is_ok()
+                        && let Some(size) = image::size_of(&head)
+                    {
+                        sizes.header_says(&page, size);
+                    }
+                }
+            });
+            flag.store(true, AtomicOrdering::Relaxed);
+        });
+        self._heads = Some(StopOnDrop(stop));
     }
 
     /// What arrived, one thing at a time.
@@ -416,6 +526,8 @@ impl Comic {
             return Some(Update::Listed(match result {
                 Ok(pages) => {
                     self.pages = pages;
+                    self.page_sizes = vec![None; self.len()];
+                    self.read_heads();
                     Ok(())
                 }
                 Err(e) => Err(clean(&e)),
@@ -438,6 +550,25 @@ impl Comic {
                 }
                 Err(TryRecvError::Disconnected) => self.ahead = None,
                 Err(TryRecvError::Empty) => {}
+            }
+        }
+        if self._heads.as_ref().is_some_and(StopOnDrop::stopped) {
+            self._heads = None;
+        }
+        if let Some(pending) = &self.reading_partner {
+            let result = match pending.rx.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => Some(None),
+            };
+            if let Some(result) = result {
+                let index = pending.index;
+                self.reading_partner = None;
+                return Some(Update::Page {
+                    index,
+                    whole: false,
+                    result,
+                });
             }
         }
         let pending = self.reading.as_ref()?;
@@ -490,7 +621,8 @@ impl Comic {
         let next = (current + 1..=current + AHEAD)
             .take_while(|i| *i < self.len())
             .find(|i| {
-                !self.reading.as_ref().is_some_and(|p| p.index == *i)
+                self.partner != Some(*i)
+                    && !self.reading.as_ref().is_some_and(|p| p.index == *i)
                     && !self.kept.iter().any(|(k, _)| k == i)
                     && !self.missed.contains(i)
             });
@@ -512,6 +644,7 @@ impl Comic {
             limits,
             whole,
             screen: self.screen,
+            sizes: self.sizes.clone(),
             stop: stop.clone(),
             reply,
         };
@@ -540,7 +673,7 @@ impl Comic {
     /// again.
     pub fn keep(&mut self, index: usize, decoded: Decoded) {
         let current = self.current;
-        if !near(index, current) {
+        if !near(index, current) || self.partner == Some(index) {
             return;
         }
         self.kept.retain(|(i, _)| *i != index);
@@ -570,18 +703,12 @@ impl Comic {
         }
         taken
     }
-
-    /// How many pages are kept decoded, besides the one on the screen.
-    #[cfg(test)]
-    pub fn kept(&self) -> usize {
-        self.kept.len()
-    }
 }
 
 /// The thread that reads the pages of the comic: from one open archive, or
 /// through the program. A page asked for and left behind before it begins is
 /// skipped; one left behind while the program reads it stops the program.
-fn reader(path: PathBuf, source: Source) -> Sender<Request> {
+fn reader(path: PathBuf, source: Source, sizes: Sizes) -> Sender<Request> {
     let (tx, rx) = mpsc::channel::<Request>();
     std::thread::spawn(move || {
         let mut reader = None;
@@ -591,7 +718,7 @@ fn reader(path: PathBuf, source: Source) -> Sender<Request> {
             }
             let result = match &source {
                 Source::Archive(kind) => {
-                    let opened = reader.get_or_insert_with(|| open_archive(&path, *kind));
+                    let opened = reader.get_or_insert_with(|| open_archive(&path, *kind, &sizes));
                     match opened {
                         Ok(Opened::Archive(archive)) => read_page(archive, &request),
                         Ok(Opened::Solid(solid)) => read_page_solid(solid, &request),
@@ -614,11 +741,11 @@ enum Opened {
     Solid(solid::Solid),
 }
 
-fn open_archive(path: &Path, kind: Kind) -> Result<Opened, String> {
+fn open_archive(path: &Path, kind: Kind, sizes: &Sizes) -> Result<Opened, String> {
     let opened = crate::panic_guard::catch(|| {
         let reader = archive::Reader::open_as(path, kind).map_err(|e| e.to_string())?;
         if reader.is_solid() {
-            return solid::Solid::open(path, is_page_path).map(Opened::Solid);
+            return solid::Solid::open(path, is_page_path, sizes.clone()).map(Opened::Solid);
         }
         Ok(Opened::Archive(Box::new(reader)))
     })
@@ -684,6 +811,11 @@ fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
         ..request.limits
     };
     let mut read = image::read(image::Source::Bytes(bytes), limits, &request.stop);
+    if let Some(Ok((_, picture))) = &read {
+        request
+            .sizes
+            .page_decoded(&request.page.path, picture.original());
+    }
     // Its panels, looked for here, in the background (stage 8).
     if let Some(Ok((_, picture))) = &mut read
         && let Some((small, w, h)) = picture.small(panels::SIDE)
@@ -966,6 +1098,47 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_sizes_of_the_pages_are_learned_for_two_side_by_side() {
+        let dir = tempfile::tempdir().unwrap();
+        // The third page is wider than high: a double page.
+        let pngs: Vec<(String, Vec<u8>)> = [(2, 3), (2, 3), (5, 3), (2, 3), (2, 3)]
+            .iter()
+            .enumerate()
+            .map(|(i, &(w, h))| (format!("{i:02}.png"), png(w, h, [9, 9, 9])))
+            .collect();
+        let files: Vec<(&str, &[u8])> = pngs
+            .iter()
+            .map(|(n, d)| (n.as_str(), d.as_slice()))
+            .collect();
+        let zip = dir.path().join("c.cbz");
+        std::fs::write(&zip, zip_of(&files)).unwrap();
+        let tar = dir.path().join("c.cbt");
+        std::fs::write(&tar, tar_of(&files)).unwrap();
+        let solid = dir.path().join("c.cb7");
+        sevenz_of(&solid, &files, true);
+        for (path, kind) in [(zip, Kind::Zip), (tar, Kind::Tar), (solid, Kind::SevenZ)] {
+            let mut comic = Comic::start(&path, Source::Archive(kind));
+            assert!(matches!(wait(&mut comic), Update::Listed(Ok(()))));
+            // Before the sizes are known, every page counts as narrow.
+            assert_eq!(comic.spread_of(3), (3, Some(4)), "{path:?}");
+            // A solid 7z learns them as it goes through, from a page read.
+            if kind == Kind::SevenZ {
+                page_result(&mut comic, 0).unwrap();
+            }
+            let started = std::time::Instant::now();
+            while comic.spread_of(1) != (1, None) {
+                comic.poll();
+                comic.sizes_changed();
+                assert!(started.elapsed().as_secs() < 30, "{path:?}");
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            assert_eq!(comic.page_sizes[2], Some((5, 3)), "{path:?}");
+            assert_eq!(comic.spread_of(2), (2, None), "{path:?}");
+            assert_eq!(comic.spread_of(4), (3, Some(4)), "{path:?}");
+        }
+    }
+
+    #[test]
     fn a_page_is_read_and_decoded_and_one_that_is_not_an_image_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let red = png(4, 6, [255, 0, 0]);
@@ -1037,13 +1210,14 @@ pub(crate) mod tests {
         comic.read_ahead(64);
         settle(&mut comic);
         assert_eq!(kept_pages(&comic), [1, 3, 4, 5]);
-        // A jump far away lets them all go.
+        // A jump far away lets them all go but the two behind it (the
+        // pair before, when two pages show side by side).
         comic.current = 7;
         assert!(comic.take_kept(7).is_none());
-        assert!(kept_pages(&comic).is_empty());
+        assert_eq!(kept_pages(&comic), [5]);
         let first = page_result(&mut comic, 0).unwrap();
         comic.keep(0, first);
-        assert_eq!(comic.kept(), 0);
+        assert_eq!(kept_pages(&comic), [5]);
     }
 
     #[test]

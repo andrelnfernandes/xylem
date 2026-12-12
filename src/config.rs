@@ -89,6 +89,9 @@ reader_pictures = true
 # Xylem (each page runs the program again); here only because the author likes
 # comics very much.
 rar_reader = ""
+# Comics: two pages side by side, as the printed comic open, when the viewer is
+# wider than it is high (the cover, and a double page, alone in the middle).
+reader_spread = true
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book (remember where the reading stopped), also keep the time
@@ -306,6 +309,8 @@ pub struct Options {
     /// Comics in RAR: the program that reads them (see `viewer::comic`);
     /// empty, none runs and they are not read.
     pub rar_reader: String,
+    /// Comics: two pages side by side on a screen wider than high.
+    pub reader_spread: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -392,6 +397,7 @@ impl Default for Options {
             reader_justify: false,
             reader_pictures: true,
             rar_reader: String::new(),
+            reader_spread: true,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -467,6 +473,7 @@ impl Options {
             ("reader_justify", Value::from(self.reader_justify)),
             ("reader_pictures", Value::from(self.reader_pictures)),
             ("rar_reader", s(&self.rar_reader)),
+            ("reader_spread", Value::from(self.reader_spread)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),

@@ -51,6 +51,7 @@ pub enum Opt {
     ReadingTitles,
     ReaderPictures,
     RarReader,
+    ReaderSpread,
     PruneConfirmation,
     HistorySkipAt,
     CompareIgnore2s,
@@ -263,6 +264,11 @@ pub const PAGES: &[Page] = &[
                 "Program that reads comics in RAR, as 7-Zip (empty: none)",
                 Opt::RarReader,
             ),
+            (
+                'J',
+                "Two pages side by side in comics, on a wide screen",
+                Opt::ReaderSpread,
+            ),
         ],
     ),
 ];
@@ -388,6 +394,7 @@ impl Opt {
             },
             Opt::ReaderJustify => yes_no(o.reader_justify),
             Opt::ReaderPictures => yes_no(o.reader_pictures),
+            Opt::ReaderSpread => yes_no(o.reader_spread),
             Opt::RarReader if o.rar_reader.trim().is_empty() => {
                 "(none: comics in RAR are not read)".into()
             }
@@ -492,6 +499,7 @@ impl Opt {
             Opt::ReaderParagraphs => o.reader_paragraphs = o.reader_paragraphs.next(),
             Opt::ReaderJustify => o.reader_justify = !o.reader_justify,
             Opt::ReaderPictures => o.reader_pictures = !o.reader_pictures,
+            Opt::ReaderSpread => o.reader_spread = !o.reader_spread,
             Opt::ReadingWpm => o.reading_wpm = next_of(READING_SPEEDS, o.reading_wpm),
             Opt::ReadingStats => o.reading_stats = !o.reading_stats,
             Opt::ReadingIdle | Opt::ReadingTitles if !o.reading_stats => return false,

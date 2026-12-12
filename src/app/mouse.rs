@@ -1537,6 +1537,8 @@ mod tests {
         write(tmp.path().join("c.cbz"), zip_of(&files)).unwrap();
         let mut app = App::new(tmp.path().to_path_buf());
         app.options.mouse = true;
+        // One page at a time, on this wide screen too.
+        app.options.reader_spread = false;
         app.focus = Focus::Files;
         app.apply(Command::View);
         settle_picture(&mut app);
@@ -1567,6 +1569,11 @@ mod tests {
 
     /// A comic of the pages given, as pictures in RGBA of 200 by 300.
     fn comic_of(pages: &[Vec<u8>]) -> (tempfile::TempDir, App) {
+        comic_spread(pages, false)
+    }
+
+    /// As [`comic_of`]; `spread`, two pages side by side on this wide screen.
+    fn comic_spread(pages: &[Vec<u8>], spread: bool) -> (tempfile::TempDir, App) {
         use crate::viewer::comic::tests::zip_of;
         use crate::viewer::image::{Format, tests::encoded};
         let tmp = crate::testing::tempdir();
@@ -1588,10 +1595,61 @@ mod tests {
         write(tmp.path().join("c.cbz"), zip_of(&files)).unwrap();
         let mut app = App::new(tmp.path().to_path_buf());
         app.options.mouse = true;
+        // One page at a time, on this wide screen too.
+        app.options.reader_spread = spread;
         app.focus = Focus::Files;
         app.apply(Command::View);
         settle_picture(&mut app);
         (tmp, app)
+    }
+
+    /// Two pages side by side: `]` goes through the panels of the left one,
+    /// then those of the right one, and the footer says both pages.
+    #[test]
+    fn the_panels_of_two_pages_side_by_side_are_read_left_then_right() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let cover = page(200, 300, paper, &[]);
+        let two = page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let three = page(
+            200,
+            300,
+            paper,
+            &[(10, 10, 85, 130), (105, 10, 85, 130), (10, 155, 180, 135)],
+        );
+        let (_tmp, mut app) = comic_spread(&[cover, two, three], true);
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_right(), v.comic_panel())
+        };
+        let step = |app: &mut App, key: char| {
+            app.press(KeyCode::Char(key));
+            settle_picture(app);
+        };
+        assert_eq!(at(&app), (1, None, None));
+        // The cover has no panels: on to the pair, at its first panel.
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, Some(3), Some((1, 5))));
+        let screen = draw(&mut app);
+        assert!(
+            screen
+                .iter()
+                .any(|r| r.contains("pages 2\u{2013}3 of 3, panel 1 of 5")),
+            "{}",
+            screen.join("\n")
+        );
+        let bounds = |app: &App| app.viewer.as_ref().unwrap().picture_view().bounds.unwrap();
+        assert!(bounds(&app).2 <= 0.5, "on the left page");
+        step(&mut app, ']');
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, Some(3), Some((3, 5))));
+        assert!(bounds(&app).0 >= 0.5, "on the right page");
+        step(&mut app, '[');
+        assert_eq!(at(&app), (2, Some(3), Some((2, 5))));
+        // Back from the pair: the cover, whole.
+        step(&mut app, '[');
+        step(&mut app, '[');
+        assert_eq!(at(&app), (1, None, None));
     }
 
     /// `]` and `[` go from panel to panel, and on to the next page and back.

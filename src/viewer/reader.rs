@@ -29,6 +29,8 @@ pub struct ReaderOptions {
     pub stats: bool,
     pub idle: u16,
     pub titles: bool,
+    /// Comics: two pages side by side on a screen wider than high.
+    pub spread: bool,
 }
 
 impl ReaderOptions {
@@ -42,6 +44,7 @@ impl ReaderOptions {
         stats: false,
         idle: 3,
         titles: false,
+        spread: true,
     };
 }
 

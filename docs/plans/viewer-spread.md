@@ -14,7 +14,9 @@ juntas, no par certo.
 
 ## Os pares, como no impresso
 
-- **A página 1 (a capa, ou a página de rosto do livro) fica sozinha, à direita.**
+- **A página 1 (a capa, ou a página de rosto do livro) fica sozinha, à direita.** Nos
+  quadrinhos, a página sozinha fica centrada (decidido em 2026-12-12, ver a etapa 6 em
+  [viewer-comics.md](viewer-comics.md#duas-páginas-lado-a-lado-etapa-6)).
 - Depois, **pares à esquerda e ímpares à direita**: 2-3, 4-5, 6-7.
 - Ir para qualquer página mostra o par que a contém. **Space e PgDn** avançam um par,
   **PgUp** volta um; Home e End vão ao primeiro e ao último.

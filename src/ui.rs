@@ -4626,9 +4626,15 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 Some(percent) => format!("{what}  ·  {percent}%"),
                 None => what,
             };
-            let page = v.comic_page().map(|(n, of)| match v.comic_panel() {
-                Some((p, ps)) => format!("page {n} of {of}, panel {p} of {ps}"),
-                None => format!("page {n} of {of}"),
+            let page = v.comic_page().map(|(n, of)| {
+                let pages = match v.comic_right() {
+                    Some(right) => format!("pages {n}–{right} of {of}"),
+                    None => format!("page {n} of {of}"),
+                };
+                match v.comic_panel() {
+                    Some((p, ps)) => format!("{pages}, panel {p} of {ps}"),
+                    None => pages,
+                }
             });
             match page {
                 Some(page) if what.is_empty() => page,

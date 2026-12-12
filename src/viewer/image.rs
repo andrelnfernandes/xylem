@@ -724,38 +724,76 @@ impl Picture {
         {
             return rgba.clone();
         }
-        let filter = ::image::imageops::FilterType::CatmullRom;
-        let blank = || vec![0; width as usize * height as usize * 4];
-        // In a debug build, the resizing of `DynamicImage`, which the image
-        // crate builds optimized (Cargo.toml): the generic one would be
-        // built here, unoptimized, and took 5 s for a page of 3840 x 5373.
-        // It needs the pixels copied.
-        #[cfg(debug_assertions)]
-        {
-            let Some(image) =
-                ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-            else {
-                return blank();
-            };
-            let image = ::image::DynamicImage::ImageRgba8(image);
-            image
-                .resize_exact(width, height, filter)
-                .into_rgba8()
-                .into_raw()
+        resample(&self.rgba, (self.width, self.height), (width, height))
+    }
+
+    /// Its pixels at `size`, for joining it to another: as they are, or the
+    /// copy made beforehand when it is of that size or larger (much less to
+    /// resample than the whole page), else resampled from the whole.
+    fn pixels_at(&self, size: (u32, u32)) -> std::borrow::Cow<'_, [u8]> {
+        use std::borrow::Cow;
+        if size == (self.width, self.height) {
+            return Cow::Borrowed(&self.rgba);
         }
-        // Optimized, the pixels are lent, never copied: a page of a comic is
-        // tens of MiB.
-        #[cfg(not(debug_assertions))]
+        if let Some((at, rgba)) = &*self.prepared.borrow()
+            && at.0 >= size.0
+            && at.1 >= size.1
         {
-            let Some(image) = ::image::ImageBuffer::<::image::Rgba<u8>, &[u8]>::from_raw(
-                self.width,
-                self.height,
-                self.rgba.as_slice(),
-            ) else {
-                return blank();
-            };
-            ::image::imageops::resize(&image, width, height, filter).into_raw()
+            return Cow::Owned(if *at == size {
+                rgba.clone()
+            } else {
+                resample(rgba, *at, size)
+            });
         }
+        Cow::Owned(resample(&self.rgba, (self.width, self.height), size))
+    }
+
+    /// Two pages side by side, as one picture, at the same height and each
+    /// with its proportions: the taller one is made as high as the other.
+    /// At `size` pixels when it is given (the size it shows at, made from
+    /// the copies made beforehand), else at the pixels the pages have, within
+    /// `most` pixels. Its parts are those of the left page and then those of
+    /// the right one.
+    pub fn join(left: &Picture, right: &Picture, size: Option<(u32, u32)>, most: u64) -> Picture {
+        let original = joined_original(left.original, right.original);
+        // The share of the left page in the width.
+        let share = f64::from(width_at(left.original, original.1)) / f64::from(original.0);
+        let (width, height) = size.unwrap_or_else(|| {
+            let height = left.height.min(right.height).max(1);
+            let mut wide = width_at(left.original, height) + width_at(right.original, height);
+            let mut high = height;
+            let pixels = u64::from(wide) * u64::from(high);
+            if pixels > most {
+                let f = (most as f64 / pixels as f64).sqrt();
+                high = ((f64::from(high) * f) as u32).max(1);
+                wide = width_at(left.original, high) + width_at(right.original, high);
+            }
+            (wide, high)
+        });
+        let (width, height) = (width.max(2), height.max(1));
+        let left_w = ((f64::from(width) * share).round() as u32).clamp(1, width - 1);
+        let right_w = width - left_w;
+        let (a, b) = (
+            left.pixels_at((left_w, height)),
+            right.pixels_at((right_w, height)),
+        );
+        let (lw, rw) = (left_w as usize * 4, right_w as usize * 4);
+        let mut rgba = Vec::with_capacity((lw + rw) * height as usize);
+        for row in 0..height as usize {
+            rgba.extend_from_slice(&a[row * lw..(row + 1) * lw]);
+            rgba.extend_from_slice(&b[row * rw..(row + 1) * rw]);
+        }
+        let mut joined = Picture::new(width, height, rgba, original);
+        joined.parts = left
+            .parts
+            .iter()
+            .map(|&(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
+            .chain(right.parts.iter().map(|&(x0, y0, x1, y1)| {
+                let x = |v: f64| share + v * (1.0 - share);
+                (x(x0), y0, x(x1), y1)
+            }))
+            .collect();
+        joined
     }
 
     /// One pixel over the background `bg`, by its alpha, and that alpha.
@@ -846,6 +884,52 @@ impl Picture {
             rows: out_rows as u16,
             pixels,
         }
+    }
+}
+
+/// The width of an image of `size` made `height` high, with its proportions.
+fn width_at(size: (u32, u32), height: u32) -> u32 {
+    let w = u64::from(size.0) * u64::from(height) / u64::from(size.1.max(1));
+    (w as u32).max(1)
+}
+
+/// The size of two pages of `left` and `right` pixels side by side, at the
+/// height of the lower one (see [`Picture::join`]).
+pub fn joined_original(left: (u32, u32), right: (u32, u32)) -> (u32, u32) {
+    let height = left.1.min(right.1).max(1);
+    (width_at(left, height) + width_at(right, height), height)
+}
+
+/// `rgba`, of `from` pixels, at `to` pixels.
+fn resample(rgba: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
+    let (width, height) = to;
+    let filter = ::image::imageops::FilterType::CatmullRom;
+    let blank = || vec![0; width as usize * height as usize * 4];
+    // In a debug build, the resizing of `DynamicImage`, which the image
+    // crate builds optimized (Cargo.toml): the generic one would be built
+    // here, unoptimized, and took 5 s for a page of 3840 x 5373. It needs
+    // the pixels copied.
+    #[cfg(debug_assertions)]
+    {
+        let Some(image) = ::image::RgbaImage::from_raw(from.0, from.1, rgba.to_vec()) else {
+            return blank();
+        };
+        let image = ::image::DynamicImage::ImageRgba8(image);
+        image
+            .resize_exact(width, height, filter)
+            .into_rgba8()
+            .into_raw()
+    }
+    // Optimized, the pixels are lent, never copied: a page of a comic is
+    // tens of MiB.
+    #[cfg(not(debug_assertions))]
+    {
+        let Some(image) =
+            ::image::ImageBuffer::<::image::Rgba<u8>, &[u8]>::from_raw(from.0, from.1, rgba)
+        else {
+            return blank();
+        };
+        ::image::imageops::resize(&image, width, height, filter).into_raw()
     }
 }
 
@@ -1650,5 +1734,54 @@ pub(crate) mod tests {
             }
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(60));
+    }
+
+    fn flat(w: u32, h: u32, color: [u8; 4]) -> Picture {
+        Picture::new(w, h, color.repeat((w * h) as usize), (w, h))
+    }
+
+    #[test]
+    fn two_pages_join_side_by_side_at_the_height_of_the_lower() {
+        let mut left = flat(4, 6, [255, 0, 0, 255]);
+        left.set_parts(vec![(0.0, 0.0, 1.0, 0.5), (0.0, 0.5, 1.0, 1.0)]);
+        // Twice as high: made 6 high, so 4 wide.
+        let mut right = flat(8, 12, [0, 0, 255, 255]);
+        right.set_parts(vec![(0.5, 0.0, 1.0, 1.0)]);
+        let joined = Picture::join(&left, &right, None, u64::MAX);
+        assert_eq!(joined.size(), (8, 6));
+        assert_eq!(joined.original(), (8, 6));
+        assert_eq!(joined_original((4, 6), (8, 12)), (8, 6));
+        let at = |x: u32, y: u32| {
+            let i = ((y * 8 + x) * 4) as usize;
+            joined.rgba[i..i + 4].to_vec()
+        };
+        assert_eq!(at(3, 5), vec![255, 0, 0, 255]);
+        assert_eq!(at(4, 0), vec![0, 0, 255, 255]);
+        // The panels of the left page, then those of the right one.
+        assert_eq!(
+            joined.parts(),
+            &[
+                (0.0, 0.0, 0.5, 0.5),
+                (0.0, 0.5, 0.5, 1.0),
+                (0.75, 0.0, 1.0, 1.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_joined_picture_keeps_within_its_pixels_or_takes_the_size_asked() {
+        let (left, right) = (flat(40, 60, [1; 4]), flat(40, 60, [2; 4]));
+        let joined = Picture::join(&left, &right, None, 80 * 60 / 4);
+        assert_eq!(joined.size(), (40, 30));
+        assert_eq!(joined.original(), (80, 60));
+        assert!(joined.reduced());
+        // The size it shows at, from the copies made beforehand.
+        left.prepare((20, 30));
+        right.prepare((20, 30));
+        let shown = Picture::join(&left, &right, Some((30, 23)), u64::MAX);
+        assert_eq!(shown.size(), (30, 23));
+        assert_eq!(shown.rgba.len(), 30 * 23 * 4);
+        // Too small to part in two: still two pixels wide.
+        assert_eq!(Picture::join(&left, &right, Some((0, 0)), 9).size(), (2, 1));
     }
 }
