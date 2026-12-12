@@ -1738,6 +1738,61 @@ mod tests {
         assert_eq!(at(&app), (2, Some((1, 2))));
     }
 
+    /// A click while reading panel by panel shows the page whole for a
+    /// look; `]` and Space then go on from the panel read, not from the
+    /// first, and `[` back from it.
+    #[test]
+    fn a_click_on_a_panel_shows_the_page_and_the_reading_goes_on_from_there() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let three = || {
+            page(
+                200,
+                300,
+                paper,
+                &[(10, 10, 180, 80), (10, 105, 180, 80), (10, 200, 180, 90)],
+            )
+        };
+        let (_tmp, mut app) = comic_of(&[three(), three()]);
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_panel())
+        };
+        let step = |app: &mut App, key: KeyCode| {
+            app.press(key);
+            settle_picture(app);
+        };
+        let look = |app: &mut App| {
+            draw(app);
+            let (mx, my) = (W / 2, H / 2);
+            click(app, (mx, my));
+            mouse(app, MouseEventKind::Up(MouseButton::Left), (mx, my));
+            settle_picture(app);
+            draw(app);
+        };
+        step(&mut app, KeyCode::Char(']'));
+        step(&mut app, KeyCode::Char(']'));
+        assert_eq!(at(&app), (1, Some((2, 3))));
+        look(&mut app);
+        let v = app.viewer.as_ref().unwrap();
+        assert!(!v.picture_view().enlarged(), "a click: the whole page");
+        assert_eq!(at(&app), (1, None));
+        step(&mut app, KeyCode::Char(']'));
+        assert_eq!(at(&app), (1, Some((3, 3))), "] goes on");
+        look(&mut app);
+        step(&mut app, KeyCode::Char('['));
+        assert_eq!(at(&app), (1, Some((2, 3))), "[ goes back from it");
+        look(&mut app);
+        step(&mut app, KeyCode::Char(' '));
+        assert_eq!(at(&app), (1, Some((3, 3))), "Space goes on too");
+        // Once the page turned, `]` starts at the first panel of the new one.
+        look(&mut app);
+        step(&mut app, KeyCode::PageDown);
+        step(&mut app, KeyCode::Char('0'));
+        step(&mut app, KeyCode::Char(']'));
+        assert_eq!(at(&app), (2, Some((1, 3))));
+    }
+
     /// Two pages side by side: `]` goes through the panels of the left one,
     /// then those of the right one, and the footer says both pages.
     #[test]

@@ -270,7 +270,7 @@ A whole page at the height of a terminal has letters too small to read. **`W`** 
 
 ### Panel by panel
 
-**`]`** shows the next panel alone, as large as it fits the screen, and **`[`** the one before; after the last panel of a page comes the first of the next one, and `[` goes back the same way. The panels are found by the gutters between them, the plain strips of paper that run across the page, and read from left to right, from the top down. The footer says `panel 2 of 7`. Once you read panel by panel, **Space** and **PgDn** go on to the next panel too, and **PgUp** and **Backspace** back, so the whole comic reads with Space alone; `0`, `W` or a drag with the mouse go back to reading by pages.
+**`]`** shows the next panel alone, as large as it fits the screen, and **`[`** the one before; after the last panel of a page comes the first of the next one, and `[` goes back the same way. The panels are found by the gutters between them, the plain strips of paper that run across the page, and read from left to right, from the top down. The footer says `panel 2 of 7`. Once you read panel by panel, **Space** and **PgDn** go on to the next panel too, and **PgUp** and **Backspace** back, so the whole comic reads with Space alone; `0`, `W` or a drag with the mouse go back to reading by pages. A click shows the page whole for a look, and `]`, `[` or Space then go on from the panel you were on.
 
 A page whose art runs to its edges, or has no gutters across it, has no panels found: it shows whole with a note, and the next `]` goes on. For such pages there are two ways:
 

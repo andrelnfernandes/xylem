@@ -968,3 +968,15 @@ de links passou.
 - Conferido no 7-Zip 26.00 do autor (pacote `7zip` do Ubuntu, sem o codec de RAR): a
   listagem funciona e a extração diz "Unsupported Method"; com o `7zip-rar` instalado
   falta conferir uma revista inteira.
+
+### Correção (2026-12-12): um clique no meio dos quadros
+
+- **Achado pelo autor:** lendo quadro a quadro, um clique para ver a página inteira e
+  depois `]` voltava ao primeiro quadro; antes, seguia de onde parou. O commit que fez
+  o Espaço seguir os quadros passou a apagar o quadro atual no clique.
+- **Agora** o clique guarda o quadro lido (`Viewer::panel_left`) e mostra a página
+  inteira; `]`, `[` e o Espaço (a leitura por quadros continua) seguem dele. Virar a
+  página, `0`, `W`, o zoom, a grade, um arraste e uma vista nova o esquecem.
+- **Teste:** `a_click_on_a_panel_shows_the_page_and_the_reading_goes_on_from_there`
+  (`src/app/mouse.rs`), que sem a correção volta ao quadro 1. O manual, nas seis
+  línguas, diz o que o clique faz no meio dos quadros.
