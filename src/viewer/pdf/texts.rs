@@ -3,7 +3,7 @@
 //! the pages being drawn, nor they for it. The pages read are kept up to
 //! [`KEPT`] bytes; past it, those farthest from the last one asked go.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +27,9 @@ pub struct Texts {
     /// The page asked and not come yet.
     asked: Option<usize>,
     last: usize,
+    /// The pages read, kept or not, and those of them with no text.
+    read_once: HashSet<usize>,
+    empty: HashSet<usize>,
     stop: Arc<AtomicBool>,
 }
 
@@ -71,6 +74,8 @@ impl Texts {
             bytes: 0,
             asked: None,
             last: 0,
+            read_once: HashSet::new(),
+            empty: HashSet::new(),
             stop,
         }
     }
@@ -102,6 +107,10 @@ impl Texts {
                     }
                     // A page that cannot be read is searched as empty.
                     let text = got.unwrap_or_default();
+                    self.read_once.insert(index);
+                    if text.text.trim().is_empty() {
+                        self.empty.insert(index);
+                    }
                     self.bytes += bytes_of(&text);
                     self.pages.insert(index, text);
                     self.keep_within();
@@ -119,6 +128,11 @@ impl Texts {
                 }
             }
         }
+    }
+
+    /// The pages read so far, and how many of them have no text.
+    pub fn without_text(&self) -> (usize, usize) {
+        (self.read_once.len(), self.empty.len())
     }
 
     /// Lets go of the pages farthest from the last one asked, over `KEPT`.

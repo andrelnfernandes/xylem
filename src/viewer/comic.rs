@@ -63,11 +63,27 @@ impl std::fmt::Debug for Source {
 /// contents and the labels of its pages, or why not.
 type PdfOpened = Result<(Pages, Vec<(f32, f32)>, PdfStructure), super::pdf::client::Failure>;
 
-/// The contents of a PDF and the labels of its pages (empty: none).
+/// The contents of a PDF and the labels of its pages (empty: none), how
+/// its pages go together, and its version.
 #[derive(Debug, Clone, Default)]
 pub struct PdfStructure {
     pub contents: Vec<super::pdf::protocol::Entry>,
     pub labels: Vec<String>,
+    pub layout: super::pdf::protocol::Layout,
+    /// `/Direction /R2L`.
+    pub rtl: bool,
+    pub version: String,
+}
+
+/// What a PDF says of itself, for the report, or why it could not be read.
+pub type PdfFacts = Result<Vec<(super::pdf::protocol::Fact, String)>, String>;
+
+/// Where the thread that reads a PDF tells what it opened, and then what
+/// the PDF says of itself.
+struct PdfTold {
+    opened: Sender<PdfOpened>,
+    facts: Sender<PdfFacts>,
+    stop: Arc<AtomicBool>,
 }
 
 /// The pages being listed.
@@ -401,6 +417,9 @@ pub struct Comic {
     pdf_structure: PdfStructure,
     /// The match of a search in a PDF: its page and its boxes.
     pdf_marks: Option<(usize, Vec<super::pdf::text::Area>)>,
+    /// What the PDF says of itself, once read, and where it comes from.
+    pdf_facts: Option<PdfFacts>,
+    pdf_facts_rx: Option<Receiver<PdfFacts>>,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -427,11 +446,18 @@ impl Comic {
     pub fn start(path: &Path, source: Source) -> Self {
         let sizes = Sizes::default();
         let mut opened = None;
+        let mut pdf_facts_rx = None;
         let listing = match &source {
             Source::Pdf { .. } => {
                 let (tx, rx) = mpsc::channel();
+                let (facts, facts_rx) = mpsc::channel();
+                pdf_facts_rx = Some(facts_rx);
                 let stop = Arc::new(AtomicBool::new(false));
-                opened = Some((tx, stop.clone()));
+                opened = Some(PdfTold {
+                    opened: tx,
+                    facts,
+                    stop: stop.clone(),
+                });
                 Listed::Pdf {
                     rx,
                     _stop: StopOnDrop(stop),
@@ -478,6 +504,8 @@ impl Comic {
             pdf_sizes: Vec::new(),
             pdf_structure: PdfStructure::default(),
             pdf_marks: None,
+            pdf_facts: None,
+            pdf_facts_rx,
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -514,6 +542,7 @@ impl Comic {
             || self.reading_partner.is_some()
             || self._heads.is_some()
             || self.extras.is_some()
+            || self.pdf_facts_rx.is_some()
     }
 
     /// The page on the screen is being read.
@@ -543,7 +572,8 @@ impl Comic {
             .and_then(|i| i.as_ref().ok())
             .and_then(|i| i.double_pages(self.len()))
             .unwrap_or(&[]);
-        spread::spread_of(index, self.len(), |i| {
+        let cover_alone = self.pdf_structure.layout.cover_alone();
+        spread::spread_of(index, self.len(), cover_alone, |i| {
             spread::is_wide(sizes.get(i).copied().flatten()) || double.contains(&i)
         })
     }
@@ -573,10 +603,22 @@ impl Comic {
 
     /// Whether its `ComicInfo.xml` says it is read from right to left.
     pub fn info_rtl(&self) -> bool {
-        self.info
-            .as_ref()
-            .and_then(|i| i.as_ref().ok())
-            .is_some_and(info::ComicInfo::right_to_left)
+        self.pdf_structure.rtl
+            || self
+                .info
+                .as_ref()
+                .and_then(|i| i.as_ref().ok())
+                .is_some_and(info::ComicInfo::right_to_left)
+    }
+
+    /// The size of each page of a PDF, in points, with its `/Rotate`.
+    pub fn pdf_sizes(&self) -> &[(f32, f32)] {
+        &self.pdf_sizes
+    }
+
+    /// What the PDF says of itself; `None`, not read yet.
+    pub fn pdf_facts(&self) -> Option<&PdfFacts> {
+        self.pdf_facts.as_ref()
     }
 
     /// Whether it is read from right to left: as the reader chose with `M`,
@@ -817,6 +859,24 @@ impl Comic {
                 Err(TryRecvError::Empty) => {}
             }
         }
+        if let Some(rx) = &self.pdf_facts_rx {
+            match rx.try_recv() {
+                Ok(facts) => {
+                    self.pdf_facts_rx = None;
+                    // Its title is what the reading is known by, with
+                    // `reading_titles`.
+                    self.memory.name = facts.as_ref().ok().and_then(|f| {
+                        f.iter()
+                            .find(|(fact, _)| *fact == super::pdf::protocol::Fact::Title)
+                            .map(|(_, t)| clean(t))
+                    });
+                    self.pdf_facts = Some(facts);
+                    return Some(Update::Described);
+                }
+                Err(TryRecvError::Disconnected) => self.pdf_facts_rx = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
         if let Some(pending) = &self.reading_partner {
             let result = match pending.rx.try_recv() {
                 Ok(result) => Some(result),
@@ -977,12 +1037,7 @@ impl Comic {
 /// The thread that reads the pages of the comic: from one open archive, or
 /// through the program. A page asked for and left behind before it begins is
 /// skipped; one left behind while the program reads it stops the program.
-fn reader(
-    path: PathBuf,
-    source: Source,
-    sizes: Sizes,
-    opened: Option<(Sender<PdfOpened>, Arc<AtomicBool>)>,
-) -> Sender<Request> {
+fn reader(path: PathBuf, source: Source, sizes: Sizes, opened: Option<PdfTold>) -> Sender<Request> {
     let (tx, rx) = mpsc::channel::<Request>();
     std::thread::spawn(move || {
         let mut reader = None;
@@ -990,7 +1045,20 @@ fn reader(
         // Where the ink is on each page is found once, for `X`.
         let mut pdf = None;
         let mut cache = super::pdf::pages::Cache::default();
-        if let (Source::Pdf { password }, Some((told, stop))) = (&source, opened) {
+        // What the PDF says of itself is read once the first page was
+        // drawn: it looks through all the pages, for a while.
+        let mut facts_to = None;
+        if let (
+            Source::Pdf { password },
+            Some(PdfTold {
+                opened,
+                facts,
+                stop,
+            }),
+        ) = (&source, opened)
+        {
+            let told = opened;
+            facts_to = Some(facts);
             match super::pdf::pages::open(&path, password, &stop) {
                 Ok(mut opened) => {
                     let pages = pdf_pages(&opened, &sizes);
@@ -1003,8 +1071,15 @@ fn reader(
                     } else {
                         Vec::new()
                     };
+                    let (layout, rtl) = opened.layout();
+                    let structure = PdfStructure {
+                        contents,
+                        labels,
+                        layout,
+                        rtl,
+                        version: opened.version().to_string(),
+                    };
                     pdf = Some(opened);
-                    let structure = PdfStructure { contents, labels };
                     if told.send(Ok((pages, points, structure))).is_err() {
                         return;
                     }
@@ -1035,6 +1110,12 @@ fn reader(
                 },
             };
             let _ = request.reply.send(result);
+            if let (Some(tx), Some(pdf)) = (facts_to.take(), &mut pdf) {
+                let read = pdf
+                    .facts(&AtomicBool::new(false))
+                    .map_err(|f| f.to_string());
+                let _ = tx.send(read);
+            }
         }
     });
     tx

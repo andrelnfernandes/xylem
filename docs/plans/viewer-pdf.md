@@ -590,3 +590,61 @@ warnings` e `cargo test`.
   não pode ser trocado; no macOS fica o `current_exe` (um processo de outra versão
   responderia algo que a conferência das respostas recusa). Um e2e roda o `xy` por um
   segundo nome do arquivo, tirado antes de abrir o PDF.
+
+### Etapa 6 (2026-12-12): duas páginas como o PDF diz, `I` e o Autoview
+
+- **`/PageLayout` e `/Direction`** são lidos ao abrir (`pdf::facts::layout`) e vêm no
+  `Document`, conferidos como o resto: um byte cada, só os valores conhecidos.
+  `TwoPageLeft` e `TwoColumnLeft` juntam as páginas desde a primeira (1-2, 3-4); os
+  outros, e nenhum, deixam a primeira sozinha, como os quadrinhos
+  (`spread::spreads` ganhou `cover_alone`). Uma página mais larga que alta continua
+  sozinha. `SinglePage` e `OneColumn` não desligam as duas páginas: quem decide é a
+  largura do quadro e o `reader_spread`, como nos quadrinhos. `/Direction /R2L` faz o
+  papel do `Manga` do `ComicInfo.xml`: liga a ordem da direita para a esquerda, e `M`
+  contra ele fica guardado como escolha.
+- **O que o PDF diz de si** vem de um pedido novo, `Facts` (`pdf::facts::read`), feito
+  pela thread que desenha logo depois da primeira página, para não atrasá-la. A
+  resposta é uma lista de fatos de tipos conhecidos (`protocol::Fact`), cada um com um
+  texto de até 8 KiB, no máximo 256; o relatório escolhe os rótulos e limpa os textos.
+  - O Info: título, autor, assunto, palavras-chave, criador, produtor, datas.
+  - **A cifra:** a hayro não diz. O último `/Encrypt N G R` do arquivo (no trailer ou
+    no dicionário do xref em stream) leva ao dicionário; dele saem o método (RC4 40 ou
+    128 bits, AES 128 ou 256), a revisão e o que o dono não permite (`/P`: imprimir,
+    alterar, copiar, notas e formulários). Um `/Encrypt` com o dicionário no lugar
+    diz só que é cifrado.
+  - **O que ele poderia fazer:** JavaScript (nos nomes, no `/OpenAction`, nas ações
+    `/AA` do documento, das páginas e das anotações), `/Launch`, arquivos embutidos
+    (`/EmbeddedFiles`, nome e o tamanho que declaram, 50 listados), formulário
+    (`/AcroForm`, com XFA ou não) e os links para fora (contados, 50 listados, cada
+    endereço uma vez). As páginas são percorridas por até 2 s (`FACTS_TIME`) e 100 mil
+    anotações; passou disso, o relatório diz que só as primeiras foram vistas.
+  - **Atualizações incrementais:** cada `startxref` que aponta para algum lugar, menos
+    o primeiro (o `startxref 0` de um PDF linearizado não conta).
+- **`I`** mostra, depois do que os quadrinhos já mostravam: a versão, o tamanho da
+  primeira página (mm e polegadas), o sumário, os rótulos, o layout e o que ele faz
+  com as duas páginas, a direção, as páginas sem texto, o Info, a cifra (e se a
+  senha foi pedida), e "What it could do, and Xylem does not". O título vira o nome
+  da leitura no `reading.toml`, com `reading_titles`, como o do `ComicInfo.xml`.
+- **Páginas sem texto:** contadas pela thread do texto (`Texts::without_text`), das
+  páginas que ela já leu; contar todas ao abrir custaria a leitura do texto inteiro.
+  O relatório diz "N of the M read (T reads them all)" até `T` ou uma pesquisa ler
+  todas.
+- **O Autoview** desenha a primeira página (`pdf::pages::cover`) num processo à parte
+  com 512 MiB de memória, 2 s para abrir e 2 s para desenhar (`COVER_TIME`), no
+  tamanho das imagens do Autoview (`KEEP` sem gráficos, `KEEP_GRAPHICS` com eles, e o
+  teto de 8 milhões de pixels). Um PDF acima de 128 MiB (`COVER_FILE`) não é aberto
+  pelo Autoview: o processo lê o arquivo inteiro a cada passagem do cursor. Com senha,
+  ou passando do tempo, a nota diz o porquê e termina em "V shows it as a PDF", sobre
+  os bytes.
+- **Mudou do plano:** quando o tempo acaba, o Autoview diz o número de páginas, mas
+  não o título, que exigiria mais um pedido; e num PDF com senha não há título nem
+  páginas sem a senha.
+- **Medido** com o `xy` de debug (dependências otimizadas), em três PDFs reais (442,
+  389 e 16 páginas): abrir em 6–15 ms, os fatos em 1–6 ms (o livro de 442 páginas com
+  128 links para fora), a primeira página a 1024 pixels em 11–75 ms.
+- **Testes:** o protocolo (o layout e a direção conferidos, fatos desconhecidos), os
+  pares desde a primeira, os fatos de um PDF montado à mão (Info, JavaScript em três
+  lugares, `/Launch`, arquivos embutidos, XFA, endereço repetido, o tempo esgotado), a
+  cifra do PDF cifrado dos testes, e no viewer um PDF `TwoPageLeft` e `/R2L` com Info
+  e um link com um escape no endereço (que o relatório não mostra), e o Autoview (a
+  página pequena, e o PDF com senha).

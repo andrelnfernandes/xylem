@@ -2171,7 +2171,11 @@ impl Viewer {
         // The cover of a comic that cannot show: its bytes, and why.
         if cover && !matches!(result, Some(Ok(_))) {
             self.note = Some(match result {
-                Some(Err(why)) if why.ends_with(comic::COVER_IN_V) => why,
+                Some(Err(why))
+                    if why.ends_with(comic::COVER_IN_V) || why.ends_with(pdf::pages::PDF_IN_V) =>
+                {
+                    why
+                }
                 Some(Err(why)) => format!("{why}: showing its bytes"),
                 _ => "Could not read the cover: showing its bytes".into(),
             });
@@ -3452,6 +3456,36 @@ impl Viewer {
         });
     }
 
+    /// Autoview on a PDF on this disk: its first page, small, drawn by a
+    /// process of its own within a short time (see `pdf::pages::cover`).
+    fn start_pdf_cover(&mut self) {
+        let keep = if crate::graphics::on() {
+            image::KEEP_GRAPHICS
+        } else {
+            image::AUTOVIEW.keep
+        };
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (flag, path) = (stop.clone(), self.path.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(pdf::pages::cover(
+                &path,
+                keep,
+                image::AUTOVIEW.pixels,
+                &flag,
+            ));
+        });
+        self.note = Some(READING_IMAGE.into());
+        self.mode = ViewMode::Image;
+        self.top = 0;
+        self.left = 0;
+        self.image_task = Some(ImageTask {
+            rx,
+            cover: true,
+            _stop: StopOnDrop(stop),
+        });
+    }
+
     /// What the notes call what is read: `comic` or `PDF`.
     fn comic_word(&self) -> &'static str {
         self.comic.as_ref().map_or("comic", comic::Comic::word)
@@ -3461,7 +3495,14 @@ impl Viewer {
     /// within the limits of Autoview, shown as a picture. A RAR runs no
     /// program here.
     fn start_cover(&mut self) {
-        if !self.on_disk || self.compression.is_some() || !comic::is_comic(&self.path) {
+        if !self.on_disk || self.compression.is_some() {
+            return;
+        }
+        if pdf::pages::is_pdf(&self.data) {
+            self.start_pdf_cover();
+            return;
+        }
+        if !comic::is_comic(&self.path) {
             return;
         }
         let Ok(head) = comic::head(&self.path) else {
@@ -3659,6 +3700,9 @@ impl Viewer {
         };
         d.field("On the screen", &pages);
         let way = match (c.rtl(), c.memory.rtl.is_some()) {
+            (true, false) if c.is_pdf() => {
+                "Right to left, as the PDF says (/Direction /R2L; M: left to right)"
+            }
             (true, false) => "Right to left, as its ComicInfo.xml says (M: left to right)",
             (true, true) => "Right to left, chosen with M",
             (false, true) => "Left to right, chosen with M",
@@ -3694,9 +3738,9 @@ impl Viewer {
                 d.field("Finished", &crate::reading::day(r.finished));
             }
         }
-        // A PDF has no ComicInfo.xml: what it says of itself comes with its
-        // report (docs/plans/viewer-pdf.md, stage 6).
-        if !c.is_pdf() {
+        if c.is_pdf() {
+            self.pdf_report(&mut d, c);
+        } else {
             d.heading(2, "ComicInfo.xml");
             match &c.info {
                 None if !c.has_info() => d.paragraph("None in this comic."),
@@ -3743,6 +3787,168 @@ impl Viewer {
         let mut doc = markdown::from_events("", d.events, limits.time, budget);
         doc.layout(self.content_width());
         Some(doc)
+    }
+
+    /// What a PDF says of itself, in its report (docs/plans/viewer-pdf.md,
+    /// "`R`, o relatório e o Autoview"). Every text from the PDF goes in as
+    /// text, cleaned.
+    fn pdf_report(&self, d: &mut doc_events::DocEvents, c: &comic::Comic) {
+        use pdf::protocol::{Fact, Layout};
+        let s = c.pdf_structure();
+        d.heading(2, "The PDF");
+        if !s.version.is_empty() {
+            d.field("Version", &s.version);
+        }
+        if let Some(&(w, h)) = c.pdf_sizes().first() {
+            let mm = |p: f32| (p / 72.0 * 25.4).round();
+            let inches = |p: f32| (p / 72.0 * 100.0).round() / 100.0;
+            d.field(
+                "First page",
+                &format!(
+                    "{} \u{d7} {} mm ({} \u{d7} {} in)",
+                    mm(w),
+                    mm(h),
+                    inches(w),
+                    inches(h)
+                ),
+            );
+        }
+        let contents = match s.contents.len() {
+            0 => "None".to_string(),
+            n => format!("{n} items (Tab)"),
+        };
+        d.field("Contents", &contents);
+        let labels = if s.labels.is_empty() {
+            "None: the pages go by their numbers".to_string()
+        } else {
+            let first: Vec<String> = s.labels.iter().take(3).map(|l| comic::clean(l)).collect();
+            format!("{}\u{2026} (g goes to one)", first.join(", "))
+        };
+        d.field("Page labels", &labels);
+        let pairs = if s.layout.cover_alone() {
+            "the first page alone, as in a printed book"
+        } else {
+            "paired from the first page"
+        };
+        let layout = match s.layout {
+            Layout::Unsaid => format!("Not said; two pages show {pairs}"),
+            l => format!("{}; two pages show {pairs}", l.name()),
+        };
+        d.field("Page layout", &layout);
+        if s.rtl {
+            d.field("Direction", "Right to left (/R2L)");
+        }
+        let without = self.pdf_texts.as_ref().map(pdf::texts::Texts::without_text);
+        match without {
+            Some((read, empty)) if read == c.len() => {
+                d.field("Pages without text", &empty.to_string());
+            }
+            Some((read, empty)) if read > 0 => d.field(
+                "Pages without text",
+                &format!("{empty} of the {read} read (T reads them all)"),
+            ),
+            _ => d.field("Pages without text", "Not counted yet (T reads the text)"),
+        }
+        let facts = match c.pdf_facts() {
+            None => {
+                d.heading(2, "Info");
+                d.paragraph("Being read\u{2026}");
+                return;
+            }
+            Some(Err(why)) => {
+                d.heading(2, "Info");
+                d.paragraph(&format!("Could not be read: {}", comic::clean(why)));
+                return;
+            }
+            Some(Ok(facts)) => facts,
+        };
+        let all = |which: Fact| {
+            facts
+                .iter()
+                .filter(move |(f, _)| *f == which)
+                .map(|(_, t)| comic::clean(t))
+        };
+        let one = |which: Fact| all(which).next();
+        d.heading(2, "Info");
+        let mut said = false;
+        for (fact, label) in [
+            (Fact::Title, "Title"),
+            (Fact::Author, "Author"),
+            (Fact::Subject, "Subject"),
+            (Fact::Keywords, "Keywords"),
+            (Fact::Creator, "Creator"),
+            (Fact::Producer, "Producer"),
+            (Fact::Created, "Created"),
+            (Fact::Modified, "Modified"),
+        ] {
+            if let Some(value) = one(fact) {
+                d.field(label, &value);
+                said = true;
+            }
+        }
+        if !said {
+            d.paragraph("It says nothing of itself.");
+        }
+        d.heading(2, "Encryption");
+        match one(Fact::Encryption) {
+            Some(how) => {
+                d.field("Encrypted", &how);
+                if c.pdf_password().is_some_and(|p| !p.is_empty()) {
+                    d.field("Password", "Asked, and given");
+                }
+                if let Some(not) = one(Fact::Restricted) {
+                    d.field("Its owner does not allow", &not);
+                }
+            }
+            None => d.paragraph("Not encrypted."),
+        }
+        d.heading(2, "What it could do, and Xylem does not");
+        let mut any = false;
+        let javascript: Vec<String> = all(Fact::JavaScript).collect();
+        if !javascript.is_empty() {
+            d.field("JavaScript", &javascript.join("; "));
+            any = true;
+        }
+        let launch: Vec<String> = all(Fact::Launch).collect();
+        if !launch.is_empty() {
+            d.field("Programs started", &launch.join("; "));
+            any = true;
+        }
+        let files: Vec<String> = all(Fact::Attached).collect();
+        if !files.is_empty() {
+            d.field("Files inside", &files.len().to_string());
+            d.start_list(false);
+            for f in &files {
+                d.item(f);
+            }
+            d.end_list(false);
+            any = true;
+        }
+        if let Some(form) = one(Fact::Form) {
+            d.field("Form", &form);
+            any = true;
+        }
+        if let Some(count) = one(Fact::Addresses) {
+            d.field("Links outside", &format!("{count} (shown, never opened)"));
+            d.start_list(false);
+            for a in all(Fact::Address) {
+                d.item(&a);
+            }
+            d.end_list(false);
+            any = true;
+        }
+        if !any {
+            d.paragraph("No JavaScript, programs, files inside, forms or links outside.");
+        }
+        if let Some(n) = one(Fact::Updates) {
+            d.field("Changed after written", &format!("{n} times"));
+            d.paragraph(
+                "Each change is added to the end of the file: a PDF signed and then changed shows pages other than the ones signed.",
+            );
+        }
+        if one(Fact::Unfinished).is_some() {
+            d.paragraph("Only the first pages were looked through, for the time it took.");
+        }
     }
 
     /// The pages listed and read: true if there is something new to show.
@@ -14431,6 +14637,83 @@ new mode 100755
     }
 
     #[test]
+    fn a_pdf_pairs_its_pages_and_reads_its_way_as_it_says_and_tells_of_itself() {
+        let _kept = KeptBooks::new();
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("manga.pdf");
+        let kids: Vec<String> = (0..4).map(|i| format!("{} 0 R", 10 + i)).collect();
+        let mut objects = vec![
+            (
+                1,
+                "<< /Type /Catalog /Pages 2 0 R /PageLayout /TwoPageLeft \
+                 /ViewerPreferences << /Direction /R2L >> >>"
+                    .to_string(),
+            ),
+            (
+                2,
+                format!("<< /Type /Pages /Kids [{}] /Count 4 >>", kids.join(" ")),
+            ),
+            (3, pdf::testing::stream("0 0 0 rg 0 0 100 100 re f")),
+            (
+                4,
+                "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] \
+                 /A << /S /URI /URI (https://example.com/\x1b[2J) >> >>"
+                    .into(),
+            ),
+            (5, "<< /Title (Volume \\(1\\)) /Author (Ana) >>".into()),
+        ];
+        for i in 0..4 {
+            let annots = if i == 0 { "/Annots [4 0 R]" } else { "" };
+            objects.push((
+                10 + i,
+                format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 3 0 R {annots} >>"
+                ),
+            ));
+        }
+        std::fs::write(&path, pdf::testing::raw_with(&objects, "/Info 5 0 R")).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        wait_comic(&mut v);
+        v.set_picture_place(Some(PicturePlace {
+            area: (0, 0, 40, 10),
+            cell: (1, 2),
+        }));
+        wait_comic(&mut v);
+        let at = |v: &Viewer| (v.comic_page().unwrap().0, v.comic_right());
+        // Paired from the first page, read from right to left.
+        assert_eq!(at(&v), (1, Some(2)));
+        assert!(v.comic_rtl());
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(at(&v), (3, Some(4)));
+        // M against what it says is kept as a choice.
+        press(&mut v, KeyCode::Char('M'));
+        assert!(!v.comic_rtl());
+        press(&mut v, KeyCode::Char('I'));
+        let doc = v.md.as_ref().unwrap();
+        let all: Vec<String> = (0..doc.line_count())
+            .map(|i| doc.line(i).to_string())
+            .collect();
+        let all = all.join("\n");
+        for said in [
+            "Left to right, chosen with M",
+            "Version",
+            "1.7",
+            "TwoPageLeft; two pages show paired from the first page",
+            "Right to left (/R2L)",
+            "Volume (1)",
+            "Ana",
+            "Not encrypted.",
+            "Links outside",
+            "https://example.com/",
+        ] {
+            assert!(all.contains(said), "{said}: {all}");
+        }
+        assert!(!all.contains('\x1b'), "{all}");
+    }
+
+    #[test]
     fn a_pdf_asks_for_its_password_three_times_then_shows_its_bytes() {
         let tmp = crate::testing::tempdir();
         let path = tmp.path().join("secret.pdf");
@@ -14500,14 +14783,33 @@ new mode 100755
             (v.mode, v.note.as_deref(), v.is_pdf()),
             (ViewMode::Text, None, false)
         );
-        // Autoview leaves it for V.
+        // Autoview draws its first page, small, and leaves the rest for V.
         let path = pdf_file(tmp.path(), "a.pdf", 1);
         let autoview = LoadOptions {
             c_parsers: false,
             ..LOAD
         };
-        let v = Viewer::open(path.clone(), autoview).unwrap();
+        let mut v = Viewer::open(path.clone(), autoview).unwrap();
         assert!(!v.is_pdf());
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        let (w, h) = v.picture().unwrap().size();
+        assert!(
+            w.max(h) <= image::KEEP_GRAPHICS
+                && u64::from(w) * u64::from(h) <= image::AUTOVIEW.pixels
+        );
+        assert_eq!(v.image_info.as_ref().unwrap().format, image::Format::Pdf);
+        // With a password: the bytes, and V.
+        let locked = tmp.path().join("locked.pdf");
+        let streams = [(pdf::testing::SQUARE, false)];
+        std::fs::write(&locked, pdf::testing::encrypted(&streams, "secret")).unwrap();
+        let mut v = Viewer::open(locked, autoview).unwrap();
+        wait_picture(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("A PDF with a password: V shows it as a PDF")
+        );
         // From an archive or a remote machine: it says what to do.
         let bytes = std::fs::read(&path).unwrap();
         let v = Viewer::from_file(path, bytes.len() as u64, bytes, LOAD);

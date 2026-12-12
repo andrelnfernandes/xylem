@@ -249,6 +249,11 @@ fn md5_and_rc4_are_the_known_ones() {
 /// object 1); the numbers missing are free. For PDFs that `pdf-writer`
 /// would not write: cycles, trees too deep, names that lie.
 pub fn raw(objects: &[(u32, String)]) -> Vec<u8> {
+    raw_with(objects, "")
+}
+
+/// The same, with `trailer` in the trailer besides `/Size` and `/Root`.
+pub fn raw_with(objects: &[(u32, String)], trailer: &str) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let size = objects.iter().map(|(n, _)| *n).max().unwrap_or(0) + 1;
     let mut offsets = vec![None; size as usize];
@@ -266,7 +271,8 @@ pub fn raw(objects: &[(u32, String)]) -> Vec<u8> {
         out.extend_from_slice(line.as_bytes());
     }
     out.extend_from_slice(
-        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        format!("trailer\n<< /Size {size} /Root 1 0 R {trailer} >>\nstartxref\n{xref}\n%%EOF\n")
+            .as_bytes(),
     );
     out
 }

@@ -10,6 +10,7 @@
 use std::ffi::OsStr;
 use std::io::{self, BufWriter, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
 
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_interpret::util::TransformExt;
@@ -24,6 +25,10 @@ use super::protocol::{
     Document, MAX_FILE, MAX_PAGES, MAX_REQUEST, MAX_SCALE, MAX_SIDE, Picture, Refusal, Region,
     Render, Reply, Request, pixel_ceiling, read_frame, write_frame,
 };
+
+/// How long the pages are looked through for the report: what is left
+/// after it is said to be left.
+pub const FACTS_TIME: Duration = Duration::from_secs(2);
 
 /// The argument that starts this process.
 pub const ARG: &str = "--pdf-worker";
@@ -111,6 +116,10 @@ fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply 
             Some(_) => Reply::Failed(Refusal::NoPage),
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Facts => match opened {
+            Some(o) => Reply::Facts(super::facts::read(o.pdf, Instant::now() + FACTS_TIME)),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
         Request::Text { page } => match opened {
             Some(o) => match o.pdf.pages().get(page as usize) {
                 Some(p) => Reply::Text(super::text::read(p, &o.text_cache)),
@@ -141,9 +150,12 @@ fn open(path: &OsStr, password: &str) -> Result<(Opened, Document), Refusal> {
             (ok(w), ok(h))
         })
         .collect();
+    let (layout, rtl) = super::facts::layout(pdf);
     let document = Document {
         version: version_number(&format!("{:?}", pdf.version())),
         pages: sizes,
+        layout,
+        rtl,
     };
     Ok((
         Opened {

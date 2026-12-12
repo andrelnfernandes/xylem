@@ -40,6 +40,8 @@ pub enum Request {
     Links { page: u32 },
     /// The text of a page: `Text` or `Failed`.
     Text { page: u32 },
+    /// What the PDF says of itself, for the report: `Facts` or `Failed`.
+    Facts,
 }
 
 /// Draw a page.
@@ -77,6 +79,7 @@ pub enum Reply {
     },
     Links(Vec<Link>),
     Text(super::text::PageText),
+    Facts(Vec<(Fact, String)>),
     Failed(Refusal),
 }
 
@@ -124,13 +127,148 @@ pub const MAX_STRUCTURE: u32 = 16 << 20;
 pub const MAX_TEXT: u32 = (super::text::MAX_CHARS as u32) * 24 + 64;
 
 /// The PDF, as opened.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Document {
     /// `1.7`, `2.0`.
     pub version: String,
     /// The size of each page in points, with its `/Rotate` applied.
     pub pages: Vec<(f32, f32)>,
+    /// How the pages go together, as `/PageLayout` says.
+    pub layout: Layout,
+    /// Read from right to left: `/ViewerPreferences /Direction /R2L`.
+    pub rtl: bool,
 }
+
+/// `/PageLayout` of the catalog: how the PDF asks to be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Layout {
+    /// It says nothing (or something unknown).
+    #[default]
+    Unsaid,
+    SinglePage,
+    OneColumn,
+    TwoColumnLeft,
+    TwoColumnRight,
+    TwoPageLeft,
+    TwoPageRight,
+}
+
+impl Layout {
+    const ALL: [Layout; 7] = [
+        Layout::Unsaid,
+        Layout::SinglePage,
+        Layout::OneColumn,
+        Layout::TwoColumnLeft,
+        Layout::TwoColumnRight,
+        Layout::TwoPageLeft,
+        Layout::TwoPageRight,
+    ];
+
+    /// The name in the PDF (empty: none said).
+    pub fn name(self) -> &'static str {
+        match self {
+            Layout::Unsaid => "",
+            Layout::SinglePage => "SinglePage",
+            Layout::OneColumn => "OneColumn",
+            Layout::TwoColumnLeft => "TwoColumnLeft",
+            Layout::TwoColumnRight => "TwoColumnRight",
+            Layout::TwoPageLeft => "TwoPageLeft",
+            Layout::TwoPageRight => "TwoPageRight",
+        }
+    }
+
+    pub fn from_name(name: &[u8]) -> Layout {
+        Layout::ALL
+            .into_iter()
+            .find(|l| l.name().as_bytes() == name && !name.is_empty())
+            .unwrap_or_default()
+    }
+
+    /// Whether the first page is alone when two show side by side: as in a
+    /// printed book, unless the PDF pairs them from the first (the `Left`
+    /// layouts, the odd pages on the left).
+    pub fn cover_alone(self) -> bool {
+        !matches!(self, Layout::TwoColumnLeft | Layout::TwoPageLeft)
+    }
+
+    fn code(self) -> u8 {
+        Layout::ALL.iter().position(|&l| l == self).unwrap_or(0) as u8
+    }
+
+    fn from_code(code: u8) -> Option<Layout> {
+        Layout::ALL.get(usize::from(code)).copied()
+    }
+}
+
+/// What a fact of the report is about; its text comes with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fact {
+    Title,
+    Author,
+    Subject,
+    Keywords,
+    Creator,
+    Producer,
+    Created,
+    Modified,
+    /// How it is encrypted.
+    Encryption,
+    /// What its owner does not allow (printing, copying...).
+    Restricted,
+    /// Where it has JavaScript.
+    JavaScript,
+    /// An action that starts a program (`/Launch`).
+    Launch,
+    /// A file inside it: its name and the size it declares.
+    Attached,
+    /// Its form: `AcroForm`, with XFA or not.
+    Form,
+    /// How many links go outside.
+    Addresses,
+    /// One of them.
+    Address,
+    /// How many times it was saved on top of itself (`startxref`).
+    Updates,
+    /// The pages were looked through only in part, for the time.
+    Unfinished,
+}
+
+impl Fact {
+    const ALL: [Fact; 18] = [
+        Fact::Title,
+        Fact::Author,
+        Fact::Subject,
+        Fact::Keywords,
+        Fact::Creator,
+        Fact::Producer,
+        Fact::Created,
+        Fact::Modified,
+        Fact::Encryption,
+        Fact::Restricted,
+        Fact::JavaScript,
+        Fact::Launch,
+        Fact::Attached,
+        Fact::Form,
+        Fact::Addresses,
+        Fact::Address,
+        Fact::Updates,
+        Fact::Unfinished,
+    ];
+
+    fn code(self) -> u8 {
+        Fact::ALL.iter().position(|&f| f == self).unwrap_or(0) as u8
+    }
+
+    fn from_code(code: u8) -> Option<Fact> {
+        Fact::ALL.get(usize::from(code)).copied()
+    }
+}
+
+/// The most facts told, and the longest text of one.
+pub const MAX_FACTS: usize = 256;
+pub const MAX_FACT_BYTES: usize = 4 * 2048;
+/// The largest answer to `Facts`.
+pub const MAX_FACTS_REPLY: u32 = (MAX_FACTS * (1 + 4 + MAX_FACT_BYTES) + 16) as u32;
 
 /// A page drawn: RGBA, 4 bytes a pixel, row after row, opaque.
 #[derive(Clone, PartialEq)]
@@ -205,12 +343,14 @@ const RENDER: u8 = 2;
 const STRUCTURE: u8 = 3;
 const LINKS: u8 = 4;
 const TEXT: u8 = 5;
+const FACTS: u8 = 6;
 const OPENED: u8 = 1;
 const PICTURE: u8 = 2;
 const FAILED: u8 = 3;
 const STRUCTURED: u8 = 4;
 const LINKED: u8 = 5;
 const TEXTED: u8 = 6;
+const TOLD: u8 = 7;
 
 /// The ceiling on the answer to a drawing of at most `max_pixels`.
 pub fn picture_limit(max_pixels: u64) -> u32 {
@@ -393,6 +533,7 @@ impl Request {
                 out.push(TEXT);
                 out.extend_from_slice(&page.to_le_bytes());
             }
+            Request::Facts => out.push(FACTS),
         }
         out
     }
@@ -429,6 +570,7 @@ impl Request {
             STRUCTURE => Request::Structure,
             LINKS => Request::Links { page: f.u32()? },
             TEXT => Request::Text { page: f.u32()? },
+            FACTS => Request::Facts,
             _ => return Err(bad("unknown request")),
         };
         f.end()?;
@@ -443,6 +585,8 @@ impl Reply {
             Reply::Opened(d) => {
                 out.push(OPENED);
                 put_text(&mut out, &d.version);
+                out.push(d.layout.code());
+                out.push(u8::from(d.rtl));
                 out.extend_from_slice(&(d.pages.len() as u32).to_le_bytes());
                 for (w, h) in &d.pages {
                     out.extend_from_slice(&w.to_bits().to_le_bytes());
@@ -510,6 +654,14 @@ impl Reply {
                     }
                 }
             }
+            Reply::Facts(facts) => {
+                out.push(TOLD);
+                out.extend_from_slice(&(facts.len() as u32).to_le_bytes());
+                for (fact, text) in facts {
+                    out.push(fact.code());
+                    put_text(&mut out, text);
+                }
+            }
             Reply::Failed(r) => {
                 out.push(FAILED);
                 out.push(r.code());
@@ -529,6 +681,12 @@ impl Reply {
                 if !version.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
                     return Err(bad("version not a number"));
                 }
+                let layout = Layout::from_code(f.u8()?).ok_or_else(|| bad("layout"))?;
+                let rtl = match f.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(bad("direction")),
+                };
                 let count = f.u32()? as usize;
                 if count > MAX_PAGES || count.saturating_mul(8) != f.bytes.len() {
                     return Err(bad("page count"));
@@ -541,7 +699,12 @@ impl Reply {
                     }
                     pages.push((w, h));
                 }
-                Reply::Opened(Document { version, pages })
+                Reply::Opened(Document {
+                    version,
+                    pages,
+                    layout,
+                    rtl,
+                })
             }
             PICTURE => {
                 let width = f.u32()?;
@@ -623,6 +786,15 @@ impl Reply {
                 }
                 Reply::Text(super::text::PageText { text, boxes })
             }
+            TOLD => {
+                let n = f.count(MAX_FACTS, 1 + 4)?;
+                let mut facts = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let fact = Fact::from_code(f.u8()?).ok_or_else(|| bad("fact"))?;
+                    facts.push((fact, f.text(MAX_FACT_BYTES)?));
+                }
+                Reply::Facts(facts)
+            }
             _ => return Err(bad("unknown reply")),
         };
         f.end()?;
@@ -679,7 +851,13 @@ mod tests {
             Reply::Opened(Document {
                 version: "1.7".into(),
                 pages: vec![(595.0, 842.0), (842.0, 595.0)],
+                layout: Layout::TwoPageLeft,
+                rtl: true,
             }),
+            Reply::Facts(vec![
+                (Fact::Title, "Título".into()),
+                (Fact::Unfinished, String::new()),
+            ]),
             Reply::Picture(Picture {
                 width: 2,
                 height: 3,
@@ -737,6 +915,7 @@ mod tests {
             Request::Structure,
             Request::Links { page: 7 },
             Request::Text { page: 3 },
+            Request::Facts,
         ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }
@@ -767,24 +946,30 @@ mod tests {
 
     #[test]
     fn a_document_that_lies_is_refused() {
-        let mut lying = Reply::Opened(Document {
+        let good = Reply::Opened(Document {
             version: "1.7".into(),
             pages: vec![(595.0, 842.0)],
+            ..Default::default()
         })
         .encode();
-        // One page more than it carries.
-        lying[1 + 4 + 3] = 2;
-        assert!(Reply::decode(&lying, 0).is_err());
+        // One page more than it carries; a layout and a direction unknown.
+        for (at, value) in [(1 + 4 + 3 + 2, 2), (1 + 4 + 3, 7), (1 + 4 + 3 + 1, 2)] {
+            let mut lying = good.clone();
+            lying[at] = value;
+            assert!(Reply::decode(&lying, 0).is_err(), "{at}");
+        }
         for size in [f32::NAN, f32::INFINITY, 0.0, -1.0] {
             let r = Reply::Opened(Document {
                 version: "1.7".into(),
                 pages: vec![(size, 842.0)],
+                ..Default::default()
             });
             assert!(Reply::decode(&r.encode(), 0).is_err(), "{size}");
         }
         let escape = Reply::Opened(Document {
             version: "\x1b[2J".into(),
             pages: vec![],
+            ..Default::default()
         });
         assert!(Reply::decode(&escape.encode(), 0).is_err());
     }
@@ -804,6 +989,19 @@ mod tests {
         let mut lying = vec![LINKED];
         lying.extend_from_slice(&u32::MAX.to_le_bytes());
         assert!(Reply::decode(&lying, 0).is_err());
+    }
+
+    #[test]
+    fn layouts_are_known_by_their_names() {
+        assert_eq!(Layout::from_name(b"TwoPageLeft"), Layout::TwoPageLeft);
+        assert_eq!(Layout::from_name(b"Nonsense"), Layout::Unsaid);
+        assert_eq!(Layout::from_name(b""), Layout::Unsaid);
+        assert!(Layout::Unsaid.cover_alone());
+        assert!(Layout::TwoPageRight.cover_alone());
+        assert!(!Layout::TwoColumnLeft.cover_alone());
+        // An unknown fact, and more facts than the bytes hold.
+        assert!(Reply::decode(&[TOLD, 1, 0, 0, 0, 99, 0, 0, 0, 0], 0).is_err());
+        assert!(Reply::decode(&[TOLD, 9, 0, 0, 0], 0).is_err());
     }
 
     #[test]

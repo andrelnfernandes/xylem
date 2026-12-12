@@ -45,7 +45,7 @@ fn page_numbers(pdf: &Pdf) -> HashMap<ObjectIdentifier, usize> {
         .collect()
 }
 
-fn catalog(pdf: &Pdf) -> Option<Dict<'_>> {
+pub(super) fn catalog(pdf: &Pdf) -> Option<Dict<'_>> {
     pdf.xref().get::<Dict<'_>>(pdf.xref().root_id())
 }
 

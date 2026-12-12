@@ -13,8 +13,9 @@ use std::time::{Duration, Instant};
 
 use super::limits::OUT_OF_MEMORY;
 use super::protocol::{
-    Document, Entry, Link, MAX_DOCUMENT, MAX_MEMORY, MAX_STRUCTURE, MAX_TEXT, Picture, Refusal,
-    Render, Reply, Request, picture_limit, read_frame_within, write_frame,
+    Document, Entry, Fact, Layout, Link, MAX_DOCUMENT, MAX_FACTS_REPLY, MAX_MEMORY, MAX_STRUCTURE,
+    MAX_TEXT, Picture, Refusal, Render, Reply, Request, picture_limit, read_frame_within,
+    write_frame,
 };
 use super::worker::ARG;
 
@@ -117,8 +118,6 @@ impl Pdf {
         })
     }
 
-    // For the report (docs/plans/viewer-pdf.md, stage 6).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn version(&self) -> &str {
         &self.document.version
     }
@@ -153,6 +152,20 @@ impl Pdf {
             Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
             _ => Err(Failure::Crashed),
         }
+    }
+
+    /// What the PDF says of itself, for the report.
+    pub fn facts(&mut self, stop: &AtomicBool) -> Result<Vec<(Fact, String)>, Failure> {
+        match self.ask(&Request::Facts, MAX_FACTS_REPLY, OPEN_TIME, stop)? {
+            Reply::Facts(facts) => Ok(facts),
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => Err(Failure::Crashed),
+        }
+    }
+
+    /// How the pages go together, and whether it reads from right to left.
+    pub fn layout(&self) -> (Layout, bool) {
+        (self.document.layout, self.document.rtl)
     }
 
     /// A request other than a drawing, to the process (started again if it
@@ -231,7 +244,13 @@ impl Pdf {
                 Ok(p)
             }
             Ok(Reply::Failed(refusal)) => Err(Failure::Refused(refusal)),
-            Ok(Reply::Opened(_) | Reply::Structure { .. } | Reply::Links(_) | Reply::Text(_)) => {
+            Ok(
+                Reply::Opened(_)
+                | Reply::Structure { .. }
+                | Reply::Links(_)
+                | Reply::Text(_)
+                | Reply::Facts(_),
+            ) => {
                 self.process = None;
                 self.died(&Failure::Crashed);
                 Err(Failure::Crashed)
@@ -277,9 +296,11 @@ fn start(
     match answer {
         Reply::Opened(document) => Ok((process, document)),
         Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
-        Reply::Picture(_) | Reply::Structure { .. } | Reply::Links(_) | Reply::Text(_) => {
-            Err(Failure::Crashed)
-        }
+        Reply::Picture(_)
+        | Reply::Structure { .. }
+        | Reply::Links(_)
+        | Reply::Text(_)
+        | Reply::Facts(_) => Err(Failure::Crashed),
     }
 }
 

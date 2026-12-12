@@ -4,6 +4,7 @@
 //! talk in frames (`protocol`). The viewer itself never parses the file.
 
 pub mod client;
+pub mod facts;
 pub mod limits;
 pub mod pages;
 pub mod protocol;

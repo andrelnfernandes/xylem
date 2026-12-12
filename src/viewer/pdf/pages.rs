@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use super::client::{self, Failure, Pdf};
 use super::protocol::{MAX_PIXELS, MAX_SCALE, MAX_SIDE, Refusal, Region, Render};
@@ -24,6 +25,90 @@ pub fn is_pdf(head: &[u8]) -> bool {
 /// Opens the PDF at `path` in its process.
 pub fn open(path: &Path, password: &str, stop: &AtomicBool) -> Result<Pdf, Failure> {
     Pdf::open(path, password, client::Settings::default(), stop)
+}
+
+/// The end of what Autoview says of a PDF whose first page it does not
+/// show: V does.
+pub const PDF_IN_V: &str = "V shows it as a PDF";
+
+/// The time Autoview gives a PDF to open, and then to draw its first page
+/// (decision 2 of docs/plans/viewer-pdf.md).
+pub const COVER_TIME: Duration = Duration::from_secs(2);
+
+/// The largest PDF Autoview opens: the cursor passes over files, and the
+/// process reads the whole file.
+pub const COVER_FILE: u64 = 128 << 20;
+
+/// The memory of the process of Autoview.
+const COVER_MEMORY: u64 = 512 << 20;
+
+/// The first page of the PDF at `path`, small, for Autoview: `keep` pixels
+/// on its longest side, `pixels` at most, each step within [`COVER_TIME`].
+/// `None` when it was left behind (the cursor went on).
+pub fn cover(
+    path: &Path,
+    keep: u32,
+    pixels: u64,
+    stop: &AtomicBool,
+) -> Option<Result<(image::Info, image::Picture), String>> {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > COVER_FILE) {
+        return Some(Err(format!(
+            "A PDF over {} MiB is not drawn here: {PDF_IN_V}",
+            COVER_FILE >> 20
+        )));
+    }
+    let settings = client::Settings {
+        memory: COVER_MEMORY,
+        open_time: COVER_TIME,
+    };
+    let mut pdf = match Pdf::open(path, "", settings, stop) {
+        Ok(pdf) => pdf,
+        Err(Failure::Cancelled) => return None,
+        Err(Failure::Refused(Refusal::Password)) => {
+            return Some(Err(format!("A PDF with a password: {PDF_IN_V}")));
+        }
+        Err(Failure::TooLong) => {
+            return Some(Err(format!(
+                "The PDF took too long to open here: {PDF_IN_V}"
+            )));
+        }
+        Err(failure) => return Some(Err(open_failure(&failure))),
+    };
+    let count = pdf.pages().len();
+    let Some(&size) = pdf.pages().first() else {
+        return Some(Err("No pages in this PDF".into()));
+    };
+    let (scale, original) = scale(size, None, keep, false);
+    let (w, h) = (f64::from(size.0.max(1.0)), f64::from(size.1.max(1.0)));
+    let within = (pixels as f64 / (w * h)).sqrt() as f32;
+    let render = Render {
+        page: 0,
+        scale: scale.min(within),
+        turns: 0,
+        region: None,
+        max_pixels: pixels.min(MAX_PIXELS),
+    };
+    match pdf.render(&render, COVER_TIME, stop) {
+        Ok(p) => {
+            let info = image::Info {
+                format: image::Format::Pdf,
+                width: original.0,
+                height: original.1,
+                color: "RGB",
+                animated: false,
+                frames: None,
+            };
+            let picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            Some(Ok((info, picture)))
+        }
+        Err(Failure::Cancelled) => None,
+        Err(failure) => {
+            let pages = if count == 1 { "page" } else { "pages" };
+            Some(Err(format!(
+                "A PDF of {count} {pages}; its first could not be drawn here ({failure}): {PDF_IN_V}"
+            )))
+        }
+    }
 }
 
 /// What went wrong opening it, for the screen.
