@@ -33,6 +33,8 @@ pub const ARG: &str = "--pdf-worker";
 struct Opened {
     pdf: &'static Pdf,
     cache: RenderCache<'static>,
+    /// For the text, which is read with no drawing.
+    text_cache: hayro::hayro_interpret::InterpreterCache<'static>,
     settings: InterpreterSettings,
 }
 
@@ -109,6 +111,13 @@ fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply 
             Some(_) => Reply::Failed(Refusal::NoPage),
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Text { page } => match opened {
+            Some(o) => match o.pdf.pages().get(page as usize) {
+                Some(p) => Reply::Text(super::text::read(p, &o.text_cache)),
+                None => Reply::Failed(Refusal::NoPage),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
     }
 }
 
@@ -140,6 +149,7 @@ fn open(path: &OsStr, password: &str) -> Result<(Opened, Document), Refusal> {
         Opened {
             pdf,
             cache: RenderCache::new(),
+            text_cache: hayro::hayro_interpret::InterpreterCache::new(),
             settings: InterpreterSettings::default(),
         },
         document,

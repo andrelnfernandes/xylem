@@ -10,4 +10,6 @@ pub mod protocol;
 pub mod structure;
 #[cfg(test)]
 pub mod testing;
+pub mod text;
+pub mod texts;
 pub mod worker;

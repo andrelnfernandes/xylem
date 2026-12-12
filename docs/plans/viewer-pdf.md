@@ -541,3 +541,41 @@ warnings` e `cargo test`.
   enorme); o protocolo com contagens que mentem; os links girados e cortados; no
   viewer, o sumário, os capítulos, o `g`, os links e a volta; e um clique do mouse
   num link desenhado.
+
+### Etapa 5 (2026-12-12): o texto, a pesquisa e `T`
+
+- **No processo** (`pdf::text`): a página é interpretada pelo hayro para um `Device`
+  que só guarda os glifos, cada um com o seu Unicode e a sua caixa: o avanço do glifo
+  na largura e o corpo (de −0,2 a 0,8 dele) na altura, nas posições da página
+  desenhada. Linha nova quando a base muda mais de meio corpo ou o texto volta à
+  esquerda; um espaço quando o intervalo passa de um sexto do corpo. O texto que não
+  aparece (modo 3, como sobre uma página escaneada) também conta; o contorno de um
+  texto preenchido e contornado conta uma vez. Ligaduras viram as letras, e todo
+  espaço em branco (tabulação, espaço sem quebra) vira um espaço só, nunca dois:
+  achado num livro real, que separava as palavras com tabulações desenhadas. Teto de
+  200 mil caracteres por página.
+- **No protocolo:** o pedido `Text`, conferido como os outros (uma caixa para cada
+  caractere, e os números finitos).
+- **No viewer** (`pdf::texts`): uma thread com outro processo à parte lê o texto das
+  páginas que a pesquisa pede, para não disputar com o desenho; as páginas lidas
+  ficam guardadas até 64 MiB, saindo as mais distantes da última pedida.
+- **A pesquisa:** `/` e `\` (e F e B) entram pelo `Viewer::search` de sempre; o app
+  deixou de dizer "A picture has nothing to search" num PDF. Ela anda página a página
+  a partir da atual, linha a linha (`*` não atravessa linhas), sem dar a volta no fim;
+  a nota diz a página procurada, e Esc para. O resultado vai para a página, com as
+  caixas dos caracteres pintadas de amarelo translúcido pela thread que desenha (como
+  os links, giradas e cortadas). `}` e `{` vão ao seguinte e ao anterior. Um PDF sem
+  texto diz `This PDF has no text (scanned pages?)`.
+- **`T`:** o texto de todas as páginas, lido e mostrado como documento (os
+  parágrafos são as linhas da página), com `— page iv (4) —` entre as páginas. Ali
+  valem a pesquisa e o resto do documento. `T` de novo volta à página onde estava.
+  **Sem gráficos no terminal** (decisão 4), o PDF abre no texto, e `T` mostra as
+  páginas.
+- **Num PDF, virar a página tira a nota anterior** (um resultado, o texto), para o
+  rodapé voltar a dizer a página; nos quadrinhos, como antes.
+- **Medido** com o `xy` de debug (as dependências otimizadas): o texto das 442
+  páginas de um livro (480 mil caracteres) em 0,8 s; das 389 de um manual, em 0,55 s.
+- **Não feito:** `match 3 of 41` no rodapé (precisaria do texto de todas as páginas
+  antes); levar a vista até o resultado quando a página está ampliada; voltar do texto
+  para a página onde a leitura estava no texto (volta à página onde `T` foi apertado);
+  juntar as palavras partidas por hífen no fim da linha.

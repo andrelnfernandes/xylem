@@ -167,26 +167,7 @@ pub fn place_links(
     links
         .iter()
         .filter_map(|l| {
-            let (x0, y0, x1, y1) = l.area;
-            let area = turn_part(
-                (f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)),
-                turns,
-            );
-            let area = match part {
-                None => area,
-                Some((px0, py0, px1, py1)) => {
-                    let (w, h) = ((px1 - px0).max(1e-9), (py1 - py0).max(1e-9));
-                    (
-                        (area.0 - px0) / w,
-                        (area.1 - py0) / h,
-                        (area.2 - px0) / w,
-                        (area.3 - py0) / h,
-                    )
-                }
-            };
-            if area.2 <= 0.0 || area.3 <= 0.0 || area.0 >= 1.0 || area.1 >= 1.0 {
-                return None;
-            }
+            let area = place(l.area, turns, part)?;
             let to = match &l.target {
                 Target::Page { page, down } => image::LinkTo::Page {
                     index: *page as usize,
@@ -198,6 +179,64 @@ pub fn place_links(
             Some(image::Link { area, to })
         })
         .collect()
+}
+
+/// A box of the page as drawn (with its `/Rotate`) where it falls on its
+/// picture: turned with it, and within the part of it drawn. `None` when it
+/// falls outside.
+fn place(area: (f32, f32, f32, f32), turns: u8, part: Option<Part>) -> Option<Part> {
+    let (x0, y0, x1, y1) = area;
+    let area = turn_part(
+        (f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)),
+        turns,
+    );
+    let area = match part {
+        None => area,
+        Some((px0, py0, px1, py1)) => {
+            let (w, h) = ((px1 - px0).max(1e-9), (py1 - py0).max(1e-9));
+            (
+                (area.0 - px0) / w,
+                (area.1 - py0) / h,
+                (area.2 - px0) / w,
+                (area.3 - py0) / h,
+            )
+        }
+    };
+    (area.2 > 0.0 && area.3 > 0.0 && area.0 < 1.0 && area.1 < 1.0).then_some(area)
+}
+
+/// The color a match is marked with, and how much of it goes over the page.
+const MARK: [u8; 3] = [255, 200, 0];
+const MARK_ALPHA: u32 = 110;
+
+/// Paints `marks` (boxes of the page as drawn) over a picture of `width` x
+/// `height`, in translucent yellow, where they fall on it.
+fn paint_marks(
+    rgba: &mut [u8],
+    width: u32,
+    height: u32,
+    marks: &[(f32, f32, f32, f32)],
+    turns: u8,
+    part: Option<Part>,
+) {
+    let (w, h) = (f64::from(width), f64::from(height));
+    for mark in marks {
+        let Some((x0, y0, x1, y1)) = place(*mark, turns, part) else {
+            continue;
+        };
+        let px = |v: f64, of: f64| (v * of).clamp(0.0, of) as u32;
+        let (left, right) = (px(x0, w), px(x1, w).max(px(x0, w) + 1).min(width));
+        let (top, bottom) = (px(y0, h), px(y1, h).max(px(y0, h) + 1).min(height));
+        for y in top..bottom {
+            for x in left..right {
+                let at = ((y * width + x) * 4) as usize;
+                for (c, m) in rgba[at..at + 3].iter_mut().zip(MARK) {
+                    *c = ((u32::from(*c) * (255 - MARK_ALPHA) + u32::from(m) * MARK_ALPHA) / 255)
+                        as u8;
+                }
+            }
+        }
+    }
 }
 
 /// Where the ink is on page `index`, the page not turned: drawn small once
@@ -237,6 +276,7 @@ pub fn read(
     cache: &mut Cache,
     index: usize,
     view: View,
+    marks: &[(f32, f32, f32, f32)],
     fit: Option<(u32, u32)>,
     keep: u32,
     whole: bool,
@@ -277,6 +317,7 @@ pub fn read(
             if view.night {
                 night(&mut p.rgba);
             }
+            paint_marks(&mut p.rgba, p.width, p.height, marks, view.turns, part);
             let info = image::Info {
                 format: image::Format::Pdf,
                 width: original.0,

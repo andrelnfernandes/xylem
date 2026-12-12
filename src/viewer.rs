@@ -466,6 +466,62 @@ const READING_PDF: &str = "Reading the PDF…";
 /// The passwords asked of a PDF before its bytes are shown.
 const PDF_TRIES: u8 = 3;
 
+/// A search through the pages of a PDF: the page being looked at, from
+/// which character of it (`None`: from its start, or its end going back),
+/// and how many were looked at.
+struct PdfFind {
+    pattern: Pattern,
+    forward: bool,
+    page: usize,
+    from: Option<usize>,
+    looked: usize,
+    any_text: bool,
+}
+
+/// `T` in a PDF: the text of the pages read so far, and the page to come
+/// back to.
+struct PdfTextRead {
+    pages: Vec<String>,
+    back: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The tests draw the pages of a PDF without the terminal's graphics;
+    /// one asks for the text first, as a terminal without them gets.
+    static PDF_TEXT_FIRST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A PDF opens on its text, not its pages: the terminal draws no graphics
+/// (decision 4 of docs/plans/viewer-pdf.md), and pages in half blocks are
+/// past reading.
+fn pdf_text_first() -> bool {
+    #[cfg(test)]
+    {
+        PDF_TEXT_FIRST.get()
+    }
+    #[cfg(not(test))]
+    {
+        !crate::graphics::on()
+    }
+}
+
+/// Text of a PDF fit for the screen: control and direction characters as
+/// spaces, the rest as it is (however long).
+fn pdf_plain(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control()
+                || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+            {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 /// The note of `>` and `<` on a PDF turned `turns` quarters clockwise.
 fn turned_note(turns: u8) -> String {
     match turns % 4 {
@@ -682,6 +738,18 @@ pub struct Viewer {
     /// The last jump in a PDF (contents, link, `g`): from which page to
     /// which; Backspace on that page goes back.
     pdf_back: Option<(usize, usize)>,
+    /// The text of the pages of a PDF, read in the background (stage 5).
+    pdf_texts: Option<pdf::texts::Texts>,
+    /// A search in a PDF going through its pages, and the term searched.
+    pdf_find: Option<PdfFind>,
+    pdf_pattern: Option<Pattern>,
+    /// The match on the screen: its page, and its characters in the page's
+    /// text.
+    pdf_hit: Option<(usize, usize, usize)>,
+    /// `T`: the text of every page being read, then shown; the page to come
+    /// back to.
+    pdf_reading_text: Option<PdfTextRead>,
+    pdf_text_back: Option<usize>,
     /// The comic is being read panel by panel (`]`, `[`, the grid): Space
     /// and PgUp follow the panels, even on a page shown whole before them.
     by_panels: bool,
@@ -1599,7 +1667,8 @@ impl Viewer {
         let image = self.poll_image();
         let inline = self.poll_inline();
         let comic = self.poll_comic();
-        self.poll_grid() || text || follow || pkg || image || inline || comic
+        let pdf = self.poll_pdf_text();
+        self.poll_grid() || text || follow || pkg || image || inline || comic || pdf
     }
 
     fn poll_grid(&mut self) -> bool {
@@ -1653,6 +1722,8 @@ impl Viewer {
         self.comic_check
             || self.reading_table()
             || self.comic.as_ref().is_some_and(comic::Comic::busy)
+            || self.pdf_find.is_some()
+            || self.pdf_reading_text.is_some()
             || self.inline.task.is_some()
             || !self.inline.wanted.is_empty()
             || self.table.as_ref().is_some_and(TableGrid::window_working)
@@ -3170,6 +3241,217 @@ impl Viewer {
         }
     }
 
+    /// The thread that reads the text of the pages, started once.
+    fn pdf_texts(&mut self) -> Option<&mut pdf::texts::Texts> {
+        if self.pdf_texts.is_none() {
+            let c = self.comic.as_ref()?;
+            let texts = pdf::texts::Texts::start(c.path(), c.pdf_password()?);
+            self.pdf_texts = Some(texts);
+        }
+        self.pdf_texts.as_mut()
+    }
+
+    /// `/` or `\` in a PDF (or F and B): through its pages from the one on
+    /// the screen (or from the first or the last), in the background.
+    fn pdf_search(&mut self, pattern: Pattern, forward: bool, from: SearchFrom) {
+        let Some(c) = &self.comic else { return };
+        let last = c.len().saturating_sub(1);
+        let page = match (from, forward) {
+            (SearchFrom::Edge, true) => 0,
+            (SearchFrom::Edge, false) => last,
+            (SearchFrom::Page, _) => c.current,
+        };
+        self.start_pdf_find(pattern, forward, page, None);
+    }
+
+    /// `}` and `{` (and the search going on): the match after the one on
+    /// the screen, or before it.
+    fn pdf_search_next(&mut self, pattern: Pattern, forward: bool) {
+        let Some(c) = &self.comic else { return };
+        let current = c.current;
+        let (page, from) = match self.pdf_hit {
+            Some((page, start, _)) => (page, Some(if forward { start + 1 } else { start })),
+            None => (current, None),
+        };
+        self.start_pdf_find(pattern, forward, page, from);
+    }
+
+    fn start_pdf_find(
+        &mut self,
+        pattern: Pattern,
+        forward: bool,
+        page: usize,
+        from: Option<usize>,
+    ) {
+        self.pdf_pattern = Some(pattern.clone());
+        self.pdf_find = Some(PdfFind {
+            pattern,
+            forward,
+            page,
+            from,
+            looked: 0,
+            any_text: false,
+        });
+        self.step_pdf_find();
+    }
+
+    /// The search goes through the pages whose text is here, and asks for
+    /// the next one that is not.
+    fn step_pdf_find(&mut self) {
+        let Some(mut find) = self.pdf_find.take() else {
+            return;
+        };
+        let Some(len) = self.comic.as_ref().map(comic::Comic::len) else {
+            return;
+        };
+        let total = len;
+        loop {
+            if find.looked >= len || find.page >= len {
+                self.note = Some(if find.any_text {
+                    "Not found".into()
+                } else {
+                    "This PDF has no text (scanned pages?)".into()
+                });
+                return;
+            }
+            let Some(texts) = self.pdf_texts() else {
+                return;
+            };
+            let Some(text) = texts.get(find.page) else {
+                texts.ask(find.page);
+                self.note = Some(format!(
+                    "Searching page {} of {total} (Esc stops)",
+                    find.page + 1
+                ));
+                self.pdf_find = Some(find);
+                return;
+            };
+            find.any_text |= !text.text.trim().is_empty();
+            if let Some((start, end)) =
+                pdf::texts::find(text, &find.pattern, find.forward, find.from)
+            {
+                let areas = pdf::texts::areas(text, (start, end));
+                self.show_pdf_hit(find.page, start, end, areas);
+                return;
+            }
+            find.looked += 1;
+            find.from = None;
+            if find.forward {
+                find.page += 1;
+            } else if find.page == 0 {
+                find.looked = len;
+            } else {
+                find.page -= 1;
+            }
+        }
+    }
+
+    /// A match found: its page, with the match marked.
+    fn show_pdf_hit(&mut self, page: usize, start: usize, end: usize, areas: Vec<pdf::text::Area>) {
+        self.pdf_hit = Some((page, start, end));
+        let Some(c) = &mut self.comic else { return };
+        c.set_pdf_marks(Some((page, areas)));
+        // The page is read again, marked, even if it is on the screen.
+        self.pair = None;
+        self.picture = None;
+        self.image_info = None;
+        self.go_to_page(page, false);
+        self.note = Some(format!(
+            "Found on page {} (}} {{: the next and the one before)",
+            self.pdf_page_name(page)
+        ));
+    }
+
+    /// The text of the pages that came, for the search or for `T`.
+    fn poll_pdf_text(&mut self) -> bool {
+        let came = self.pdf_texts.as_mut().is_some_and(pdf::texts::Texts::poll);
+        if came {
+            self.step_pdf_find();
+            self.step_pdf_text();
+        }
+        came
+    }
+
+    /// `T` in a PDF: the text of all its pages, read and then shown; again,
+    /// the pages, at the one where `T` was.
+    fn toggle_pdf_text(&mut self) {
+        if let Some(back) = self.pdf_text_back.take() {
+            self.md = None;
+            self.mode = ViewMode::Image;
+            self.top = 0;
+            self.go_to_page(back, false);
+            self.note = Some("The pages (T: the text)".into());
+            return;
+        }
+        if self.pdf_reading_text.take().is_some() {
+            self.note = Some("Stopped reading the text".into());
+            return;
+        }
+        let Some(back) = self.comic.as_ref().map(|c| c.current) else {
+            return;
+        };
+        self.pdf_reading_text = Some(PdfTextRead {
+            pages: Vec::new(),
+            back,
+        });
+        self.step_pdf_text();
+    }
+
+    /// The text goes on being read, page after page; once all came, shown.
+    fn step_pdf_text(&mut self) {
+        let Some(mut read) = self.pdf_reading_text.take() else {
+            return;
+        };
+        let Some(len) = self.comic.as_ref().map(comic::Comic::len) else {
+            return;
+        };
+        while read.pages.len() < len {
+            let next = read.pages.len();
+            let Some(texts) = self.pdf_texts() else {
+                return;
+            };
+            match texts.get(next) {
+                Some(text) => read.pages.push(text.text.clone()),
+                None => {
+                    texts.ask(next);
+                    self.note = Some(format!(
+                        "Reading the text: page {} of {len} (Esc stops)",
+                        next + 1
+                    ));
+                    self.pdf_reading_text = Some(read);
+                    return;
+                }
+            }
+        }
+        use doc_events::DocEvents;
+        let limits = self.load.limits;
+        let budget = limits.output.min(markdown::MAX_INPUT).saturating_mul(16);
+        let mut d = DocEvents::new(budget);
+        for (i, text) in read.pages.iter().enumerate() {
+            d.paragraph(&format!("\u{2014} page {} \u{2014}", self.pdf_page_name(i)));
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                d.paragraph(&pdf_plain(line));
+            }
+        }
+        let mut doc = markdown::from_events("", d.events, limits.time, budget);
+        doc.layout(self.content_width());
+        self.md = Some(doc);
+        self.mode = ViewMode::Rendered;
+        self.top = 0;
+        self.left = 0;
+        self.pdf_text_back = Some(read.back);
+        let words = read
+            .pages
+            .iter()
+            .map(|p| p.split_whitespace().count())
+            .sum::<usize>();
+        self.note = Some(if words == 0 {
+            "This PDF has no text (scanned pages?): T shows the pages".into()
+        } else {
+            "The text of the PDF (T: the pages)".into()
+        });
+    }
+
     /// What the notes call what is read: `comic` or `PDF`.
     fn comic_word(&self) -> &'static str {
         self.comic.as_ref().map_or("comic", comic::Comic::word)
@@ -3261,6 +3543,13 @@ impl Viewer {
         }
         if current == 0 && page > 0 {
             self.go_to_page(page, false);
+            // The text on the screen, or being read: T comes back there.
+            if let Some(back) = &mut self.pdf_text_back {
+                *back = page;
+            }
+            if let Some(read) = &mut self.pdf_reading_text {
+                read.back = page;
+            }
             self.note = Some(format!(
                 "Back at page {} (R forgets this {})",
                 page + 1,
@@ -3467,6 +3756,7 @@ impl Viewer {
                         self.note = None;
                     }
                     let skipped = self.comic.as_ref().map_or(0, comic::Comic::skipped);
+                    let text_first = self.is_pdf() && pdf_text_first();
                     if self.comic.as_ref().is_some_and(comic::Comic::is_empty) {
                         self.comic_refused(format!("No pages in this {}", self.comic_word()));
                     } else {
@@ -3475,6 +3765,10 @@ impl Viewer {
                             self.note = Some(format!(
                                 "{skipped} images in a format not read (AVIF, JPEG XL, TIFF, HEIC) left out"
                             ));
+                        }
+                        // No graphics in the terminal: the text first.
+                        if text_first {
+                            self.toggle_pdf_text();
                         }
                     }
                 }
@@ -3980,7 +4274,41 @@ impl Viewer {
                 self.note = Some(format!("Back at page {}", self.pdf_page_name(from)));
                 return Some(Action::None);
             }
+            // A note of before (a match, the text, a turn) gives way to the
+            // number of the page once it turns.
+            if matches!(
+                key.code,
+                KeyCode::Char(' ')
+                    | KeyCode::PageDown
+                    | KeyCode::PageUp
+                    | KeyCode::Backspace
+                    | KeyCode::Left
+                    | KeyCode::Right
+                    | KeyCode::Home
+                    | KeyCode::End
+            ) && self.pdf_find.is_none()
+                && self.pdf_reading_text.is_none()
+            {
+                self.note = None;
+            }
+            if key.code == KeyCode::Esc && self.pdf_find.is_some() {
+                self.pdf_find = None;
+                self.note = Some("Search stopped".into());
+                return Some(Action::None);
+            }
+            if key.code == KeyCode::Esc && self.pdf_reading_text.is_some() {
+                self.pdf_reading_text = None;
+                self.note = Some("Stopped reading the text".into());
+                return Some(Action::None);
+            }
             let note = match key.code {
+                KeyCode::Char(c @ ('}' | '{')) => {
+                    match self.pdf_pattern.clone() {
+                        Some(pattern) => self.pdf_search_next(pattern, c == '}'),
+                        None => self.note = Some("Nothing searched yet: / searches".into()),
+                    }
+                    return Some(Action::None);
+                }
                 KeyCode::Tab => {
                     self.open_pdf_contents();
                     return Some(Action::None);
@@ -6037,6 +6365,12 @@ impl Viewer {
             pdf_tries: 0,
             pdf_contents: None,
             pdf_back: None,
+            pdf_texts: None,
+            pdf_find: None,
+            pdf_pattern: None,
+            pdf_hit: None,
+            pdf_reading_text: None,
+            pdf_text_back: None,
             by_panels: false,
             grid: None,
             pair: None,
@@ -6899,6 +7233,16 @@ impl Viewer {
             self.toggle_comic_report();
             return Action::None;
         }
+        // T in a PDF: its text, and back to its pages.
+        if comic
+            && self.is_pdf()
+            && plain
+            && !self.comic_report
+            && matches!(key.code, KeyCode::Char('t' | 'T'))
+        {
+            self.toggle_pdf_text();
+            return Action::None;
+        }
         let action = self.key(key);
         self.after_reading_key(key, now);
         self.after_comic_key(now);
@@ -7590,6 +7934,10 @@ impl Viewer {
     /// New search, from the start/end of the file or the current page.
     pub fn search(&mut self, pattern: &Pattern, forward: bool, from: SearchFrom) -> bool {
         self.forward = forward;
+        if self.is_pdf() && self.mode == ViewMode::Image {
+            self.pdf_search(pattern.clone(), forward, from);
+            return true;
+        }
         if self.mode == ViewMode::Tree {
             let at = match from {
                 SearchFrom::Edge => None,
@@ -7624,6 +7972,10 @@ impl Viewer {
     /// Next match after the last one found (or the page).
     pub fn search_next(&mut self, pattern: &Pattern, forward: bool) -> bool {
         self.forward = forward;
+        if self.is_pdf() && self.mode == ViewMode::Image {
+            self.pdf_search_next(pattern.clone(), forward);
+            return true;
+        }
         if self.mode == ViewMode::Tree {
             let at = match self.hit.filter(|h| h.mode == ViewMode::Tree) {
                 Some(h) => Some(h.line as u32),
@@ -14331,5 +14683,148 @@ new mode 100755
         press(&mut v, KeyCode::Char(']'));
         assert_eq!(v.note.as_deref(), Some("This PDF has no contents"));
         assert_eq!(v.pdf_page_label(), None);
+    }
+
+    /// Whether the picture on the screen has a pixel of the yellow a match
+    /// is marked with.
+    fn marked(v: &Viewer) -> bool {
+        let p = v.picture().unwrap();
+        let (w, h) = p.size();
+        p.scaled(w, h)
+            .chunks(4)
+            .any(|px| px[0] > 200 && px[1] > 100 && px[2] < 100)
+    }
+
+    #[test]
+    fn a_search_goes_through_the_pages_of_a_pdf_and_marks_the_match() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("t.pdf");
+        std::fs::write(
+            &path,
+            pdf::testing::texts(&["alpha", "beta gamma", "gamma"]),
+        )
+        .unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 30;
+        v.width = 20;
+        wait_comic(&mut v);
+        let gamma = Pattern::new(&SearchSpec {
+            text: "GAMMA".into(),
+            case_sensitive: false,
+            hex: false,
+            unicode: false,
+        })
+        .unwrap();
+        assert!(v.search(&gamma, true, SearchFrom::Page));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Found on page 2 (} {: the next and the one before)")
+        );
+        assert!(marked(&v));
+        // Space turns the page, as ever.
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        press(&mut v, KeyCode::PageUp);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char('}'));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        press(&mut v, KeyCode::Char('}'));
+        wait_comic(&mut v);
+        assert_eq!(v.note.as_deref(), Some("Not found"));
+        press(&mut v, KeyCode::Char('{'));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        // Esc stops a search still going.
+        let none = Pattern::new(&SearchSpec {
+            text: "zzz".into(),
+            case_sensitive: false,
+            hex: false,
+            unicode: false,
+        })
+        .unwrap();
+        v.search(&none, true, SearchFrom::Edge);
+        if v.table_busy() {
+            press(&mut v, KeyCode::Esc);
+            assert_eq!(v.note.as_deref(), Some("Search stopped"));
+        }
+        v.search(&none, true, SearchFrom::Edge);
+        wait_comic(&mut v);
+        assert_eq!(v.note.as_deref(), Some("Not found"));
+    }
+
+    #[test]
+    fn t_shows_the_text_of_a_pdf_and_comes_back_to_its_page() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("t.pdf");
+        std::fs::write(&path, pdf::testing::texts(&["alpha", "beta"])).unwrap();
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 30;
+        v.width = 40;
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::End);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char('T'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("The text of the PDF (T: the pages)")
+        );
+        let doc = v.md.as_ref().unwrap();
+        let all: Vec<String> = (0..doc.line_count())
+            .map(|i| doc.line(i).to_string())
+            .collect();
+        let all = all.join("\n");
+        for want in [
+            "\u{2014} page 1 \u{2014}",
+            "alpha",
+            "\u{2014} page 2 \u{2014}",
+            "beta",
+        ] {
+            assert!(all.contains(want), "{want} in {all}");
+        }
+        press(&mut v, KeyCode::Char('t'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.comic_page(), Some((2, 2)));
+        // A terminal without graphics: the text first.
+        PDF_TEXT_FIRST.set(true);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 30;
+        v.width = 40;
+        wait_comic(&mut v);
+        PDF_TEXT_FIRST.set(false);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        press(&mut v, KeyCode::Char('T'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.comic_page(), Some((1, 2)));
+    }
+
+    #[test]
+    fn a_pdf_with_no_text_says_so() {
+        let tmp = crate::testing::tempdir();
+        let path = pdf_file(tmp.path(), "scan.pdf", 2);
+        let square: &[u8] = b"0 0 0 rg 0 0 9 9 re f";
+        std::fs::write(&path, pdf::testing::pdf(&[(square, false); 2])).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        let any = Pattern::new(&SearchSpec {
+            text: "a".into(),
+            case_sensitive: false,
+            hex: false,
+            unicode: false,
+        })
+        .unwrap();
+        v.search(&any, true, SearchFrom::Edge);
+        wait_comic(&mut v);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("This PDF has no text (scanned pages?)")
+        );
     }
 }

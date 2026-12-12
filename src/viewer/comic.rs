@@ -317,6 +317,8 @@ struct Request {
     screen: Option<Screen>,
     /// How a page of a PDF is shown: turned, cropped, at night.
     view: super::pdf::pages::View,
+    /// A match of a search on this page of a PDF, to mark.
+    marks: Vec<super::pdf::text::Area>,
     /// Where the size of the page decoded goes.
     sizes: Sizes,
     stop: Arc<AtomicBool>,
@@ -397,6 +399,8 @@ pub struct Comic {
     pdf_view: super::pdf::pages::View,
     pdf_sizes: Vec<(f32, f32)>,
     pdf_structure: PdfStructure,
+    /// The match of a search in a PDF: its page and its boxes.
+    pdf_marks: Option<(usize, Vec<super::pdf::text::Area>)>,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -473,6 +477,7 @@ impl Comic {
             pdf_view: Default::default(),
             pdf_sizes: Vec::new(),
             pdf_structure: PdfStructure::default(),
+            pdf_marks: None,
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -617,9 +622,42 @@ impl Comic {
         self.sizes_seen = u64::MAX;
     }
 
+    /// Marks a match on a page of the PDF (or none): the pages it was on
+    /// and is on are read again.
+    pub fn set_pdf_marks(&mut self, marks: Option<(usize, Vec<super::pdf::text::Area>)>) {
+        let pages: Vec<usize> = self
+            .pdf_marks
+            .iter()
+            .chain(&marks)
+            .map(|(page, _)| *page)
+            .collect();
+        self.pdf_marks = marks;
+        self.kept.retain(|(i, _)| !pages.contains(i));
+        self.missed.retain(|i| !pages.contains(i));
+        if self
+            .ahead
+            .as_ref()
+            .is_some_and(|p| pages.contains(&p.index))
+        {
+            self.ahead = None;
+        }
+    }
+
     /// A PDF, read as a comic is.
     pub fn is_pdf(&self) -> bool {
         matches!(self.source, Source::Pdf { .. })
+    }
+
+    /// The password a PDF was opened with (empty: none).
+    pub fn pdf_password(&self) -> Option<&str> {
+        match &self.source {
+            Source::Pdf { password } => Some(password),
+            _ => None,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     /// What the screen calls it: `comic` or `PDF`.
@@ -869,6 +907,12 @@ impl Comic {
             whole,
             screen: self.screen,
             view: self.pdf_view,
+            marks: self
+                .pdf_marks
+                .as_ref()
+                .filter(|(page, _)| *page == index)
+                .map(|(_, marks)| marks.clone())
+                .unwrap_or_default(),
             sizes: self.sizes.clone(),
             stop: stop.clone(),
             reply,
@@ -1171,6 +1215,7 @@ fn read_page_pdf(
         cache,
         index,
         request.view,
+        &request.marks,
         fit,
         request.limits.keep,
         request.whole,

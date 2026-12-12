@@ -38,6 +38,8 @@ pub enum Request {
     Structure,
     /// The links on a page: `Links` or `Failed`.
     Links { page: u32 },
+    /// The text of a page: `Text` or `Failed`.
+    Text { page: u32 },
 }
 
 /// Draw a page.
@@ -74,6 +76,7 @@ pub enum Reply {
         labels: Vec<String>,
     },
     Links(Vec<Link>),
+    Text(super::text::PageText),
     Failed(Refusal),
 }
 
@@ -116,6 +119,9 @@ const MAX_LABEL_BYTES: usize = 4 * 64;
 const MAX_URI_BYTES: usize = 4 * 2048;
 /// The largest answer to `Structure` and to `Links`.
 pub const MAX_STRUCTURE: u32 = 16 << 20;
+/// The largest answer to `Text`: four bytes a character and sixteen of
+/// its box, with room.
+pub const MAX_TEXT: u32 = (super::text::MAX_CHARS as u32) * 24 + 64;
 
 /// The PDF, as opened.
 #[derive(Debug, Clone, PartialEq)]
@@ -198,11 +204,13 @@ const OPEN: u8 = 1;
 const RENDER: u8 = 2;
 const STRUCTURE: u8 = 3;
 const LINKS: u8 = 4;
+const TEXT: u8 = 5;
 const OPENED: u8 = 1;
 const PICTURE: u8 = 2;
 const FAILED: u8 = 3;
 const STRUCTURED: u8 = 4;
 const LINKED: u8 = 5;
+const TEXTED: u8 = 6;
 
 /// The ceiling on the answer to a drawing of at most `max_pixels`.
 pub fn picture_limit(max_pixels: u64) -> u32 {
@@ -381,6 +389,10 @@ impl Request {
                 out.push(LINKS);
                 out.extend_from_slice(&page.to_le_bytes());
             }
+            Request::Text { page } => {
+                out.push(TEXT);
+                out.extend_from_slice(&page.to_le_bytes());
+            }
         }
         out
     }
@@ -416,6 +428,7 @@ impl Request {
             }
             STRUCTURE => Request::Structure,
             LINKS => Request::Links { page: f.u32()? },
+            TEXT => Request::Text { page: f.u32()? },
             _ => return Err(bad("unknown request")),
         };
         f.end()?;
@@ -484,6 +497,16 @@ impl Reply {
                             out.push(3);
                             put_text(&mut out, kind);
                         }
+                    }
+                }
+            }
+            Reply::Text(t) => {
+                out.push(TEXTED);
+                put_text(&mut out, &t.text);
+                out.extend_from_slice(&(t.boxes.len() as u32).to_le_bytes());
+                for b in &t.boxes {
+                    for v in [b.0, b.1, b.2, b.3] {
+                        put_f32(&mut out, v);
                     }
                 }
             }
@@ -587,6 +610,19 @@ impl Reply {
                 }
                 Reply::Links(links)
             }
+            TEXTED => {
+                let max = super::text::MAX_CHARS;
+                let text = f.text(max * 4)?;
+                let n = f.count(max, 16)?;
+                if n != text.chars().count() {
+                    return Err(bad("a box for each character"));
+                }
+                let mut boxes = Vec::with_capacity(n);
+                for _ in 0..n {
+                    boxes.push((f.share()?, f.share()?, f.share()?, f.share()?));
+                }
+                Reply::Text(super::text::PageText { text, boxes })
+            }
             _ => return Err(bad("unknown reply")),
         };
         f.end()?;
@@ -687,7 +723,21 @@ mod tests {
         ] {
             assert_eq!(Reply::decode(&r.encode(), 6).unwrap(), r);
         }
-        for r in [Request::Structure, Request::Links { page: 7 }] {
+        let text = Reply::Text(super::super::text::PageText {
+            text: "aç\n".into(),
+            boxes: vec![(0.0, 0.0, 0.1, 0.1); 3],
+        });
+        assert_eq!(Reply::decode(&text.encode(), 0).unwrap(), text);
+        let short = Reply::Text(super::super::text::PageText {
+            text: "abc".into(),
+            boxes: vec![(0.0, 0.0, 0.1, 0.1); 2],
+        });
+        assert!(Reply::decode(&short.encode(), 0).is_err());
+        for r in [
+            Request::Structure,
+            Request::Links { page: 7 },
+            Request::Text { page: 3 },
+        ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }
     }

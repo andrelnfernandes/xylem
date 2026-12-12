@@ -335,3 +335,36 @@ pub fn book() -> Vec<u8> {
         (20, "<< /Names [(named) [5 0 R /XYZ 0 200 0]] >>".into()),
     ])
 }
+
+/// A PDF of a page for each text, each drawn in Helvetica at 20 points.
+pub fn texts(pages: &[&str]) -> Vec<u8> {
+    let n = pages.len() as u32;
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 10 + 2 * i)).collect();
+    let mut objects = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_string()),
+        (
+            2,
+            format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")),
+        ),
+        (
+            3,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ),
+    ];
+    for (i, text) in pages.iter().enumerate() {
+        let i = i as u32;
+        objects.push((
+            10 + 2 * i,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents {} 0 R \
+                 /Resources << /Font << /F1 3 0 R >> >> >>",
+                11 + 2 * i
+            ),
+        ));
+        objects.push((
+            11 + 2 * i,
+            stream(&format!("BT /F1 20 Tf 100 700 Td ({text}) Tj ET")),
+        ));
+    }
+    raw(&objects)
+}

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use super::limits::OUT_OF_MEMORY;
 use super::protocol::{
-    Document, Entry, Link, MAX_DOCUMENT, MAX_MEMORY, MAX_STRUCTURE, Picture, Refusal, Render,
-    Reply, Request, picture_limit, read_frame_within, write_frame,
+    Document, Entry, Link, MAX_DOCUMENT, MAX_MEMORY, MAX_STRUCTURE, MAX_TEXT, Picture, Refusal,
+    Render, Reply, Request, picture_limit, read_frame_within, write_frame,
 };
 use super::worker::ARG;
 
@@ -146,6 +146,15 @@ impl Pdf {
         }
     }
 
+    /// The text of page `page` (from 0), a box for each character.
+    pub fn text(&mut self, page: u32, stop: &AtomicBool) -> Result<super::text::PageText, Failure> {
+        match self.ask(&Request::Text { page }, MAX_TEXT, DRAW_TIME, stop)? {
+            Reply::Text(t) => Ok(t),
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => Err(Failure::Crashed),
+        }
+    }
+
     /// A request other than a drawing, to the process (started again if it
     /// died), under the same count of deaths.
     fn ask(
@@ -222,7 +231,7 @@ impl Pdf {
                 Ok(p)
             }
             Ok(Reply::Failed(refusal)) => Err(Failure::Refused(refusal)),
-            Ok(Reply::Opened(_) | Reply::Structure { .. } | Reply::Links(_)) => {
+            Ok(Reply::Opened(_) | Reply::Structure { .. } | Reply::Links(_) | Reply::Text(_)) => {
                 self.process = None;
                 self.died(&Failure::Crashed);
                 Err(Failure::Crashed)
@@ -268,7 +277,9 @@ fn start(
     match answer {
         Reply::Opened(document) => Ok((process, document)),
         Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
-        Reply::Picture(_) | Reply::Structure { .. } | Reply::Links(_) => Err(Failure::Crashed),
+        Reply::Picture(_) | Reply::Structure { .. } | Reply::Links(_) | Reply::Text(_) => {
+            Err(Failure::Crashed)
+        }
     }
 }
 

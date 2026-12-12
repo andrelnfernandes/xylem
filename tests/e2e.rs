@@ -1000,9 +1000,19 @@ fn v_on_a_pdf_draws_its_pages_in_a_process_apart_and_turns_them() {
     xy.wait_for("doc.pdf");
     xy.press("\r");
     xy.press("v");
-    // The page drawn by `xy --pdf-worker`, in half blocks here.
-    xy.wait_for("page 1 of 3");
+    // No graphics in this terminal: the text first, read by `xy
+    // --pdf-worker`; T shows the pages, drawn by it, in half blocks.
+    xy.wait_for("The text of the PDF");
+    xy.wait_for("Xylem");
+    xy.press("T");
+    xy.wait_for("The pages (T: the text)");
     xy.wait_for("Tab contents");
+    xy.press("\x1b[H");
+    xy.wait_for("page 1 of 3");
+    // A search, through the prompt, marks the match on its page.
+    xy.press("/");
+    xy.press("xylem\r");
+    xy.wait_for("Found on page 1");
     // The screen is wider than tall: the cover alone, then two pages side
     // by side, as in a comic.
     xy.press(" ");
