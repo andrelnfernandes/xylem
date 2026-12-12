@@ -132,6 +132,74 @@ pub fn turn_part(part: Part, turns: u8) -> Part {
     }
 }
 
+/// What the thread that reads the pages of a PDF learns once a page: where
+/// its ink is (for `X`) and its links.
+#[derive(Default)]
+pub struct Cache {
+    crops: HashMap<usize, Part>,
+    links: HashMap<usize, Vec<super::protocol::Link>>,
+}
+
+/// The links of page `index`, asked once. None when they could not be read:
+/// the page shows without them.
+fn links_of<'a>(
+    pdf: &mut Pdf,
+    links: &'a mut HashMap<usize, Vec<super::protocol::Link>>,
+    index: usize,
+    stop: &AtomicBool,
+) -> &'a [super::protocol::Link] {
+    links.entry(index).or_insert_with(|| {
+        u32::try_from(index)
+            .ok()
+            .and_then(|page| pdf.links(page, stop).ok())
+            .unwrap_or_default()
+    })
+}
+
+/// The links of a page as they fall on its picture: turned with it, and
+/// within the part of it drawn. Those outside it are left out.
+pub fn place_links(
+    links: &[super::protocol::Link],
+    turns: u8,
+    part: Option<Part>,
+) -> Vec<image::Link> {
+    use super::protocol::Target;
+    links
+        .iter()
+        .filter_map(|l| {
+            let (x0, y0, x1, y1) = l.area;
+            let area = turn_part(
+                (f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)),
+                turns,
+            );
+            let area = match part {
+                None => area,
+                Some((px0, py0, px1, py1)) => {
+                    let (w, h) = ((px1 - px0).max(1e-9), (py1 - py0).max(1e-9));
+                    (
+                        (area.0 - px0) / w,
+                        (area.1 - py0) / h,
+                        (area.2 - px0) / w,
+                        (area.3 - py0) / h,
+                    )
+                }
+            };
+            if area.2 <= 0.0 || area.3 <= 0.0 || area.0 >= 1.0 || area.1 >= 1.0 {
+                return None;
+            }
+            let to = match &l.target {
+                Target::Page { page, down } => image::LinkTo::Page {
+                    index: *page as usize,
+                    down: down.map(f64::from),
+                },
+                Target::Uri(uri) => image::LinkTo::Uri(uri.clone()),
+                Target::Other(kind) => image::LinkTo::Other(kind.clone()),
+            };
+            Some(image::Link { area, to })
+        })
+        .collect()
+}
+
 /// Where the ink is on page `index`, the page not turned: drawn small once
 /// and kept in `crops` (by the thread that reads the pages). `None` when it
 /// could not be drawn (Esc, or a failure, which the page itself will say).
@@ -166,7 +234,7 @@ fn crop_of(
 #[allow(clippy::too_many_arguments)]
 pub fn read(
     pdf: &mut Pdf,
-    crops: &mut HashMap<usize, Part>,
+    cache: &mut Cache,
     index: usize,
     view: View,
     fit: Option<(u32, u32)>,
@@ -181,7 +249,7 @@ pub fn read(
         size
     };
     let part = if view.crop {
-        crop_of(pdf, crops, index, size, stop).map(|p| turn_part(p, view.turns))
+        crop_of(pdf, &mut cache.crops, index, size, stop).map(|p| turn_part(p, view.turns))
     } else {
         None
     };
@@ -217,7 +285,9 @@ pub fn read(
                 animated: false,
                 frames: None,
             };
-            let picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            let mut picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            let links = links_of(pdf, &mut cache.links, index, stop);
+            picture.set_links(place_links(links, view.turns, part));
             Some(Ok((info, picture)))
         }
         Err(Failure::Cancelled) => None,
@@ -322,6 +392,48 @@ mod tests {
                 "{turns}"
             );
         }
+    }
+
+    #[test]
+    fn links_turn_with_the_page_and_fall_on_the_part_drawn() {
+        use super::super::protocol::{Link, Target};
+        let links = [
+            Link {
+                area: (0.0, 0.5, 0.2, 1.0),
+                target: Target::Page {
+                    page: 2,
+                    down: None,
+                },
+            },
+            Link {
+                area: (0.9, 0.0, 1.0, 0.1),
+                target: Target::Uri("u".into()),
+            },
+        ];
+        let areas =
+            |placed: Vec<image::Link>| -> Vec<Part> { placed.iter().map(|l| l.area).collect() };
+        let same = |a: Part, b: Part| {
+            [(a.0, b.0), (a.1, b.1), (a.2, b.2), (a.3, b.3)]
+                .iter()
+                .all(|(x, y)| (x - y).abs() < 1e-6)
+        };
+        let placed = areas(place_links(&links, 0, None));
+        assert!(same(placed[0], (0.0, 0.5, 0.2, 1.0)) && same(placed[1], (0.9, 0.0, 1.0, 0.1)));
+        // A quarter turn: the bottom left goes to the top left.
+        let turned = areas(place_links(&links, 1, None));
+        assert!((turned[0].0 - 0.0).abs() < 1e-6 && (turned[0].3 - 0.2).abs() < 1e-6);
+        // The left half drawn: the first is twice as wide; the second, in
+        // the right half, is left out.
+        let cut = place_links(&links, 0, Some((0.0, 0.0, 0.5, 1.0)));
+        assert_eq!(cut.len(), 1);
+        assert!((cut[0].area.2 - 0.4).abs() < 1e-6);
+        assert_eq!(
+            cut[0].to,
+            image::LinkTo::Page {
+                index: 2,
+                down: None
+            }
+        );
     }
 
     #[test]

@@ -4577,6 +4577,12 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             draw_sheet_list(frame, list, &names, current, &mark, "Chapter", body);
         }
     }
+    if v.pdf_contents.is_some() {
+        let (names, current) = v.pdf_contents_names();
+        if let Some(list) = &mut v.pdf_contents {
+            draw_sheet_list(frame, list, &names, current, &|_| "", "Chapter", body);
+        }
+    }
     if let Some((notes, scroll)) = v.reader.as_mut().and_then(|r| r.notes_view.as_mut()) {
         draw_notes(frame, notes, scroll, body);
     }
@@ -4628,9 +4634,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             };
             let page = v.comic_page().map(|(n, of)| {
                 let part = if v.comic_grid() { "part" } else { "panel" };
-                let pages = match v.comic_right() {
-                    Some(right) => format!("pages {n}–{right} of {of}"),
-                    None => format!("page {n} of {of}"),
+                let pages = match (v.comic_right(), v.pdf_page_label()) {
+                    (Some(right), _) => format!("pages {n}–{right} of {of}"),
+                    // A PDF's own name for its page: `page iv (4 of 320)`.
+                    (None, Some(label)) => format!("page {label} ({n} of {of})"),
+                    (None, None) => format!("page {n} of {of}"),
                 };
                 let pages = match v.comic_panel() {
                     Some((p, ps)) => format!("{pages}, {part} {p} of {ps}"),
@@ -4756,7 +4764,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("Esc", "back"),
             ],
         )]
-    } else if v.reader.as_ref().is_some_and(|r| r.contents.is_some()) {
+    } else if v.reader.as_ref().is_some_and(|r| r.contents.is_some()) || v.pdf_contents.is_some() {
         vec![menu_line(
             "CONTENTS",
             &[
@@ -4868,16 +4876,16 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         {
             vec![("R", "reload"), ("Esc", "close")]
         } else if picture && v.is_pdf() && v.comic_page().is_some() {
-            // All in 120 columns; `+` `-` and `I` are as in a comic.
+            // All in 120 columns; Space, `0`, `+` `-`, `R` and `I` are as in
+            // a comic.
             vec![
-                ("Space", "page"),
+                ("Tab", "contents"),
+                ("] [", "chapter"),
                 ("W", "width"),
-                ("0", "fit"),
                 ("> <", "turn"),
-                ("X", "margins"),
+                ("X", "crop"),
                 ("N", "night"),
                 ("g", "go to"),
-                ("R", "remember"),
                 ("Esc", "close"),
             ]
         } else if picture && v.comic_page().is_some() {
@@ -6260,8 +6268,11 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
         if !bare {
             frame.render_widget(panel(title, true), area);
         }
+        // The contents of a PDF cover the page: no picture under them, which
+        // the terminal's graphics would draw over the list.
         let shown = v
             .picture()
+            .filter(|_| v.pdf_contents.is_none())
             .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
         if v.picture().is_some() {
             v.set_picture_shown(shown);

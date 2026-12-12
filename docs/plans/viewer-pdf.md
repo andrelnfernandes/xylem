@@ -503,3 +503,41 @@ warnings` e `cargo test`.
   processo (etapa 1), e o próximo pedido abre o PDF de novo. Num PDF grande, virar
   depressa custa reabrir o arquivo. Se pesar, o pedido abandonado pode terminar e
   ser jogado fora, em vez de matar o processo.
+
+### Etapa 4 (2026-12-12): sumário, rótulos e links
+
+- **No processo** (`pdf::structure`): o sumário (`/Outlines`), os rótulos
+  (`/PageLabels`) e os links de uma página (`/Annots` com `/Subtype /Link`), sobre os
+  objetos do `hayro-syntax`, com os tetos do plano: 32 níveis, 10.000 itens, os
+  objetos já visitados lembrados (um `/Next` ou um `/Kids` que volta não gira),
+  títulos de 256 caracteres, prefixos de 32, endereços de 2048, 1000 links por
+  página. O sumário é percorrido com uma pilha própria, sem recursão. Os textos vêm em
+  UTF-16, UTF-8 (PDF 2.0) ou PDFDocEncoding. Os destinos: `/Dest` ou `/A /GoTo`,
+  explícitos ou com nome (`/Dests` do catálogo e a árvore `/Names /Dests`, pelos
+  `/Limits`), com a altura de `/XYZ`, `/FitH`, `/FitBH` e `/FitR`. Os romanos passam
+  a algarismos acima de 3999; as letras, acima de 260.
+- **No protocolo:** os pedidos `Structure` e `Links`, e as respostas conferidas como as
+  outras (contagens contra os bytes que restam, posições finitas).
+- **O sumário e os rótulos** chegam com a abertura do PDF. Rótulos em número diferente
+  do de páginas são ignorados.
+- **Os links de cada página** são pedidos uma vez, levados para a posição da figura
+  (girada, cortada) e guardados nela (`Picture::links`); a `Picture::join` os leva para
+  o par. Um clique num link de página vai até ela; um endereço só aparece na nota
+  ("Xylem opens no address"); outra ação (`Launch`, `JavaScript`...) também só é
+  dita.
+- **Tab** mostra o sumário como o dos livros (`SheetList`), no lugar da figura (que o
+  terminal desenharia por cima da lista). **`]` e `[`** vão à entrada seguinte e à
+  anterior, na ordem das páginas, em qualquer nível. **`g`** aceita o rótulo (sem
+  diferença de maiúsculas), o número ou `40%`. **Backspace**, na página aonde um salto
+  levou (sumário, link, `g`), volta para onde estava; fora disso, é a página anterior.
+- **O rodapé** diz `page iv (4 of 320)` quando o rótulo não é o número. A linha de
+  teclas do PDF ficou: `Tab contents`, `] [ chapter`, `W width`, `> < turn`, `X crop`,
+  `N night`, `g go to`, `Esc close` (Space, `0`, `+` `-`, `R` e `I` continuam).
+- **Não feito:** abrir a página na altura do destino (`/XYZ`) na largura da tela; a
+  altura já vem do processo (`Entry.down`, `LinkTo::Page.down`). `/PageLayout` e
+  `/Direction` ficam com as duas páginas, na etapa 6.
+- **Testes:** a estrutura num PDF escrito à mão (`pdf::testing::raw`, `book`) e em
+  PDFs hostis (ciclos de `/Next`, de `/Kids` de nomes e de rótulos, cem níveis, `/St`
+  enorme); o protocolo com contagens que mentem; os links girados e cortados; no
+  viewer, o sumário, os capítulos, o `g`, os links e a volta; e um clique do mouse
+  num link desenhado.

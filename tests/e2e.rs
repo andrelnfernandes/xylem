@@ -1002,7 +1002,7 @@ fn v_on_a_pdf_draws_its_pages_in_a_process_apart_and_turns_them() {
     xy.press("v");
     // The page drawn by `xy --pdf-worker`, in half blocks here.
     xy.wait_for("page 1 of 3");
-    xy.wait_for("Space page");
+    xy.wait_for("Tab contents");
     // The screen is wider than tall: the cover alone, then two pages side
     // by side, as in a comic.
     xy.press(" ");

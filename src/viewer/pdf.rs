@@ -7,6 +7,7 @@ pub mod client;
 pub mod limits;
 pub mod pages;
 pub mod protocol;
+pub mod structure;
 #[cfg(test)]
 pub mod testing;
 pub mod worker;

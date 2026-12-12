@@ -677,6 +677,11 @@ pub struct Viewer {
     /// [`Viewer::take_password_request`]), and how many were tried.
     pdf_password: bool,
     pdf_tries: u8,
+    /// Tab in a PDF: its contents, over the pages.
+    pub pdf_contents: Option<table::SheetList>,
+    /// The last jump in a PDF (contents, link, `g`): from which page to
+    /// which; Backspace on that page goes back.
+    pdf_back: Option<(usize, usize)>,
     /// The comic is being read panel by panel (`]`, `[`, the grid): Space
     /// and PgUp follow the panels, even on a page shown whole before them.
     by_panels: bool,
@@ -2163,6 +2168,11 @@ impl Viewer {
         self.picture_shown
     }
 
+    #[cfg(test)]
+    pub fn picture_place(&self) -> Option<PicturePlace> {
+        self.picture_place
+    }
+
     /// Where the frame just drawn placed the picture.
     pub fn set_picture_place(&mut self, place: Option<PicturePlace>) {
         self.picture_place = place;
@@ -2229,6 +2239,24 @@ impl Viewer {
             return;
         };
         if a == b {
+            // A link of a PDF under the click: where it leads.
+            if self.is_pdf() {
+                let (ax, ay, aw, ah) = place.area;
+                let (cw, ch) = (f64::from(place.cell.0), f64::from(place.cell.1));
+                let frame = (
+                    u32::from(aw) * u32::from(place.cell.0),
+                    u32::from(ah) * u32::from(place.cell.1),
+                );
+                let at = (
+                    (f64::from(a.0) - f64::from(ax) + 0.5) * cw,
+                    (f64::from(a.1) - f64::from(ay) + 0.5) * ch,
+                );
+                let point = image::picture_point(&shown, frame, at);
+                if let Some(to) = picture.link_at(point).cloned() {
+                    self.follow_link(to);
+                    return;
+                }
+            }
             if self.picture_view.enlarged() {
                 self.picture_view = image::View::default();
                 self.picked = false;
@@ -2946,6 +2974,200 @@ impl Viewer {
     /// A PDF read as a comic is.
     pub fn is_pdf(&self) -> bool {
         self.comic.as_ref().is_some_and(comic::Comic::is_pdf)
+    }
+
+    /// Goes to page `index` of the PDF by a jump (contents, link, `g`):
+    /// Backspace there comes back.
+    fn pdf_jump(&mut self, index: usize, why: &str) {
+        let Some(c) = &self.comic else { return };
+        let from = c.current;
+        self.go_to_page(index, false);
+        let Some(c) = &self.comic else { return };
+        if c.current != from {
+            self.pdf_back = Some((from, c.current));
+        }
+        let name = self.pdf_page_name(index.min(c.len().saturating_sub(1)));
+        self.note = Some(format!("{why}: page {name} (Backspace: back)"));
+    }
+
+    /// What a link on the page leads to: a page of the PDF is gone to; an
+    /// address or any other action is only said.
+    fn follow_link(&mut self, to: image::LinkTo) {
+        match to {
+            image::LinkTo::Page { index, .. } => self.pdf_jump(index, "Link"),
+            image::LinkTo::Uri(uri) => {
+                self.note = Some(format!(
+                    "A link to {} (Xylem opens no address)",
+                    comic::clean(&uri)
+                ));
+            }
+            image::LinkTo::Other(kind) => {
+                self.note = Some(match comic::clean(&kind).as_str() {
+                    "" => "A link to an action: Xylem does not do it".to_string(),
+                    kind => format!("A link to the action {kind}: Xylem does not do it"),
+                });
+            }
+        }
+    }
+
+    /// Page `index` as the PDF names it: its label (`iv (4)`), or its
+    /// number.
+    pub fn pdf_page_name(&self, index: usize) -> String {
+        let number = (index + 1).to_string();
+        let label = self
+            .comic
+            .as_ref()
+            .and_then(|c| c.pdf_structure().labels.get(index))
+            .map(|l| comic::clean(l))
+            .filter(|l| !l.is_empty() && *l != number);
+        match label {
+            Some(label) => format!("{label} ({number})"),
+            None => number,
+        }
+    }
+
+    /// The label of the page on the screen, when it is not its number: for
+    /// the footer.
+    pub fn pdf_page_label(&self) -> Option<String> {
+        let c = self.comic.as_ref().filter(|c| c.is_pdf() && c.listed())?;
+        let number = (c.current + 1).to_string();
+        c.pdf_structure()
+            .labels
+            .get(c.current)
+            .map(|l| comic::clean(l))
+            .filter(|l| !l.is_empty() && *l != number)
+    }
+
+    /// `g` in a PDF: a label (`iv`, `A-3`, any case), a page number, or a
+    /// part of it (`40%`).
+    pub fn goto_pdf(&mut self, text: &str) {
+        let wanted = text.trim();
+        let Some(c) = &self.comic else { return };
+        let total = c.len();
+        let by_label = c
+            .pdf_structure()
+            .labels
+            .iter()
+            .position(|l| l.trim().eq_ignore_ascii_case(wanted));
+        let index = by_label
+            .or_else(|| {
+                wanted
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=total).contains(n))
+                    .map(|n| n - 1)
+            })
+            .or_else(|| {
+                let percent = wanted.strip_suffix('%')?.trim().parse::<f64>().ok()?;
+                (0.0..=100.0).contains(&percent).then(|| {
+                    ((percent / 100.0 * total as f64) as usize).min(total.saturating_sub(1))
+                })
+            });
+        match index {
+            Some(index) => self.pdf_jump(index, "Gone"),
+            None => {
+                self.note = Some(format!(
+                    "No page {}: the PDF has {total}",
+                    comic::clean(wanted)
+                ))
+            }
+        }
+    }
+
+    /// The names of the contents, indented by depth, and the entry of the
+    /// page on the screen.
+    pub fn pdf_contents_names(&self) -> (Vec<String>, usize) {
+        let Some(c) = &self.comic else {
+            return (Vec::new(), 0);
+        };
+        let entries = &c.pdf_structure().contents;
+        let names = entries
+            .iter()
+            .map(|e| {
+                let title = comic::clean(&e.title);
+                let title = if title.trim().is_empty() {
+                    "(no title)".to_string()
+                } else {
+                    title
+                };
+                format!("{}{title}", "  ".repeat(usize::from(e.depth.min(8))))
+            })
+            .collect();
+        let current = entries
+            .iter()
+            .rposition(|e| e.page.is_some_and(|p| p as usize <= c.current))
+            .unwrap_or(0);
+        (names, current)
+    }
+
+    /// Tab in a PDF: its contents, at the entry of the page on the screen.
+    fn open_pdf_contents(&mut self) {
+        let (names, current) = self.pdf_contents_names();
+        if names.is_empty() {
+            self.note = Some("This PDF has no contents".into());
+            return;
+        }
+        self.pdf_contents = Some(table::SheetList::new(&names, current));
+    }
+
+    /// A key in the contents of a PDF: as in a book's; Enter goes there.
+    fn pdf_contents_key(&mut self, key: KeyEvent) {
+        let (names, _) = self.pdf_contents_names();
+        let page = self.page.max(1);
+        let Some(list) = &mut self.pdf_contents else {
+            return;
+        };
+        let last = list.shown.len().saturating_sub(1);
+        let plain = !key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        match key.code {
+            KeyCode::Up => list.cursor = list.cursor.saturating_sub(1),
+            KeyCode::Down => list.cursor = (list.cursor + 1).min(last),
+            KeyCode::PageUp => list.cursor = list.cursor.saturating_sub(page),
+            KeyCode::PageDown => list.cursor = (list.cursor + page).min(last),
+            KeyCode::Home => list.cursor = 0,
+            KeyCode::End => list.cursor = last,
+            KeyCode::Backspace => list.pop(&names),
+            KeyCode::Char(c) if plain => list.push(c, &names),
+            KeyCode::Esc | KeyCode::Tab => self.pdf_contents = None,
+            KeyCode::Enter => {
+                let chosen = list.shown.get(list.cursor).copied();
+                self.pdf_contents = None;
+                let page =
+                    chosen.and_then(|i| self.comic.as_ref()?.pdf_structure().contents.get(i)?.page);
+                match page {
+                    Some(page) => self.pdf_jump(page as usize, "Contents"),
+                    None => self.note = Some("This entry leads nowhere in the PDF".into()),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `]` and `[` in a PDF: the next entry of the contents after the page
+    /// on the screen, or the one before it, at any depth.
+    fn pdf_chapter(&mut self, forward: bool) {
+        let Some(c) = &self.comic else { return };
+        let current = c.current;
+        let pages = c
+            .pdf_structure()
+            .contents
+            .iter()
+            .filter_map(|e| e.page.map(|p| p as usize));
+        let target = if forward {
+            pages.filter(|p| *p > current).min()
+        } else {
+            pages.filter(|p| *p < current).max()
+        };
+        match target {
+            Some(page) => self.go_to_page(page, false),
+            None if c.pdf_structure().contents.is_empty() => {
+                self.note = Some("This PDF has no contents".into());
+            }
+            None if forward => self.note = Some("No chapter after this page".into()),
+            None => self.note = Some("No chapter before this page".into()),
+        }
     }
 
     /// What the notes call what is read: `comic` or `PDF`.
@@ -3731,6 +3953,10 @@ impl Viewer {
     /// page shows whole. `None` for the keys left to the picture and the
     /// viewer.
     fn comic_key(&mut self, key: KeyEvent) -> Option<Action> {
+        if self.pdf_contents.is_some() {
+            self.pdf_contents_key(key);
+            return Some(Action::None);
+        }
         let c = self.comic.as_ref()?;
         if !c.listed()
             || key
@@ -3745,8 +3971,29 @@ impl Viewer {
         // and goes dark.
         if c.is_pdf() {
             let mut view = c.pdf_view();
+            if let Some((from, to)) = self.pdf_back
+                && key.code == KeyCode::Backspace
+                && c.current == to
+            {
+                self.pdf_back = None;
+                self.go_to_page(from, false);
+                self.note = Some(format!("Back at page {}", self.pdf_page_name(from)));
+                return Some(Action::None);
+            }
             let note = match key.code {
-                KeyCode::Char(']' | '[' | '2' | '4' | '6' | '8') => return Some(Action::None),
+                KeyCode::Tab => {
+                    self.open_pdf_contents();
+                    return Some(Action::None);
+                }
+                KeyCode::Char(']') => {
+                    self.pdf_chapter(true);
+                    return Some(Action::None);
+                }
+                KeyCode::Char('[') => {
+                    self.pdf_chapter(false);
+                    return Some(Action::None);
+                }
+                KeyCode::Char('2' | '4' | '6' | '8') => return Some(Action::None),
                 KeyCode::Char('>') => {
                     view.turns = (view.turns + 1) % 4;
                     turned_note(view.turns)
@@ -5788,6 +6035,8 @@ impl Viewer {
             comic_report: false,
             pdf_password: false,
             pdf_tries: 0,
+            pdf_contents: None,
+            pdf_back: None,
             by_panels: false,
             grid: None,
             pair: None,
@@ -13979,5 +14228,108 @@ new mode 100755
         wait_comic(&mut v);
         assert_eq!(v.pdf_view_words(), ["turned 90\u{b0}"]);
         assert_eq!(size(&v), Some((1024, 791)));
+    }
+
+    #[test]
+    fn a_pdf_has_contents_chapters_labels_links_and_a_way_back() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("book.pdf");
+        std::fs::write(&path, pdf::testing::book()).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 30;
+        v.width = 20;
+        wait_comic(&mut v);
+        // The footer says the PDF's own name of the page.
+        assert_eq!(v.pdf_page_label().as_deref(), Some("i"));
+        // Tab: the contents, at the entry of the page on the screen.
+        press(&mut v, KeyCode::Tab);
+        let (names, current) = v.pdf_contents_names();
+        assert_eq!(names, ["One", "  Sub", "Dois"]);
+        assert_eq!(current, 0);
+        assert!(v.pdf_contents.is_some());
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Enter);
+        wait_comic(&mut v);
+        assert!(v.pdf_contents.is_none());
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Contents: page A-1 (3) (Backspace: back)")
+        );
+        assert_eq!(v.pdf_page_label().as_deref(), Some("A-1"));
+        // Backspace: back where the jump began.
+        press(&mut v, KeyCode::Backspace);
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        assert_eq!(v.note.as_deref(), Some("Back at page i (1)"));
+        // ] and [: the entries of the contents, in the order of the pages.
+        press(&mut v, KeyCode::Char(']'));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        press(&mut v, KeyCode::Char(']'));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        press(&mut v, KeyCode::Char(']'));
+        assert_eq!(v.note.as_deref(), Some("No chapter after this page"));
+        press(&mut v, KeyCode::Char('['));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        // g: a label, a number, a part.
+        v.goto_pdf("a-1");
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        v.goto_pdf("1");
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        v.goto_pdf("50%");
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        v.goto_pdf("\u{1b}[2Jxx");
+        assert_eq!(v.note.as_deref(), Some("No page  [2Jxx: the PDF has 3"));
+        // The links of the first page, on its picture.
+        v.goto_pdf("1");
+        wait_comic(&mut v);
+        let picture = v.picture().unwrap();
+        let to_page = picture.link_at((0.05, 0.95)).cloned();
+        assert!(
+            matches!(to_page, Some(image::LinkTo::Page { index: 2, .. })),
+            "{to_page:?}"
+        );
+        let uri = picture.link_at((0.25, 0.05)).cloned().unwrap();
+        let launch = picture.link_at((0.9, 0.05)).cloned().unwrap();
+        assert_eq!(picture.link_at((0.5, 0.5)), None);
+        v.follow_link(uri);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("A link to https://example.com (Xylem opens no address)")
+        );
+        v.follow_link(launch);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("A link to the action Launch: Xylem does not do it")
+        );
+        v.follow_link(to_page.unwrap());
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        press(&mut v, KeyCode::Backspace);
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        // Backspace with no jump to go back from: the page before, as ever.
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.note.as_deref(), Some("The first page of the PDF"));
+    }
+
+    #[test]
+    fn a_pdf_without_contents_says_so() {
+        let tmp = crate::testing::tempdir();
+        let path = pdf_file(tmp.path(), "plain.pdf", 2);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Tab);
+        assert_eq!(v.note.as_deref(), Some("This PDF has no contents"));
+        assert!(v.pdf_contents.is_none());
+        press(&mut v, KeyCode::Char(']'));
+        assert_eq!(v.note.as_deref(), Some("This PDF has no contents"));
+        assert_eq!(v.pdf_page_label(), None);
     }
 }

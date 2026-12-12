@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use super::limits::OUT_OF_MEMORY;
 use super::protocol::{
-    Document, MAX_DOCUMENT, MAX_MEMORY, Picture, Refusal, Render, Reply, Request, picture_limit,
-    read_frame_within, write_frame,
+    Document, Entry, Link, MAX_DOCUMENT, MAX_MEMORY, MAX_STRUCTURE, Picture, Refusal, Render,
+    Reply, Request, picture_limit, read_frame_within, write_frame,
 };
 use super::worker::ARG;
 
@@ -128,6 +128,72 @@ impl Pdf {
         &self.document.pages
     }
 
+    /// The contents and the labels of the pages.
+    pub fn structure(&mut self, stop: &AtomicBool) -> Result<(Vec<Entry>, Vec<String>), Failure> {
+        match self.ask(&Request::Structure, MAX_STRUCTURE, OPEN_TIME, stop)? {
+            Reply::Structure { contents, labels } => Ok((contents, labels)),
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => Err(Failure::Crashed),
+        }
+    }
+
+    /// The links on page `page` (from 0).
+    pub fn links(&mut self, page: u32, stop: &AtomicBool) -> Result<Vec<Link>, Failure> {
+        match self.ask(&Request::Links { page }, MAX_STRUCTURE, DRAW_TIME, stop)? {
+            Reply::Links(links) => Ok(links),
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => Err(Failure::Crashed),
+        }
+    }
+
+    /// A request other than a drawing, to the process (started again if it
+    /// died), under the same count of deaths.
+    fn ask(
+        &mut self,
+        request: &Request,
+        ceiling: u32,
+        time: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Reply, Failure> {
+        if self.deaths >= MAX_DEATHS {
+            return Err(Failure::GaveUp);
+        }
+        self.alive_process(stop)?;
+        let Some(process) = self.process.as_mut() else {
+            return Err(Failure::Start);
+        };
+        match process.ask(request, ceiling, 0, time, stop) {
+            Ok(reply) => Ok(reply),
+            Err(failure) => {
+                self.process = None;
+                self.died(&failure);
+                Err(failure)
+            }
+        }
+    }
+
+    /// The process, started again if it died.
+    fn alive_process(&mut self, stop: &AtomicBool) -> Result<(), Failure> {
+        if self.process.is_some() {
+            return Ok(());
+        }
+        let (p, document) = match start(&self.path, &self.password, self.settings, stop) {
+            Ok(started) => started,
+            Err(failure) => {
+                self.died(&failure);
+                return Err(failure);
+            }
+        };
+        // Another file in its place since the first opening: nothing read
+        // from it would be at the right page.
+        if document != self.document {
+            self.deaths = MAX_DEATHS;
+            return Err(Failure::GaveUp);
+        }
+        self.process = Some(p);
+        Ok(())
+    }
+
     /// Draws a page. A process that dies drawing it is replaced at the next
     /// request; after `MAX_DEATHS` in a row, every request is `GaveUp`.
     pub fn render(
@@ -139,22 +205,7 @@ impl Pdf {
         if self.deaths >= MAX_DEATHS {
             return Err(Failure::GaveUp);
         }
-        if self.process.is_none() {
-            let (p, document) = match start(&self.path, &self.password, self.settings, stop) {
-                Ok(started) => started,
-                Err(failure) => {
-                    self.died(&failure);
-                    return Err(failure);
-                }
-            };
-            // Another file in its place since the first opening: nothing
-            // drawn from it would be at the right page.
-            if document != self.document {
-                self.deaths = MAX_DEATHS;
-                return Err(Failure::GaveUp);
-            }
-            self.process = Some(p);
-        }
+        self.alive_process(stop)?;
         let Some(process) = self.process.as_mut() else {
             return Err(Failure::Start);
         };
@@ -171,7 +222,7 @@ impl Pdf {
                 Ok(p)
             }
             Ok(Reply::Failed(refusal)) => Err(Failure::Refused(refusal)),
-            Ok(Reply::Opened(_)) => {
+            Ok(Reply::Opened(_) | Reply::Structure { .. } | Reply::Links(_)) => {
                 self.process = None;
                 self.died(&Failure::Crashed);
                 Err(Failure::Crashed)
@@ -217,7 +268,7 @@ fn start(
     match answer {
         Reply::Opened(document) => Ok((process, document)),
         Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
-        Reply::Picture(_) => Err(Failure::Crashed),
+        Reply::Picture(_) | Reply::Structure { .. } | Reply::Links(_) => Err(Failure::Crashed),
     }
 }
 

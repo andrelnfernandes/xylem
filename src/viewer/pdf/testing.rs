@@ -244,3 +244,94 @@ fn md5_and_rc4_are_the_known_ones() {
     // RFC 6229's first vector, key 0102030405.
     assert_eq!(hex(&rc4(&[1, 2, 3, 4, 5], &[0; 8])), "b2396305f03dc027");
 }
+
+/// A PDF of the objects given by number, written as text (the catalog is
+/// object 1); the numbers missing are free. For PDFs that `pdf-writer`
+/// would not write: cycles, trees too deep, names that lie.
+pub fn raw(objects: &[(u32, String)]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let size = objects.iter().map(|(n, _)| *n).max().unwrap_or(0) + 1;
+    let mut offsets = vec![None; size as usize];
+    for (n, body) in objects {
+        offsets[*n as usize] = Some(out.len());
+        out.extend_from_slice(format!("{n} 0 obj\n{body}\nendobj\n").as_bytes());
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {size}\n").as_bytes());
+    for at in &offsets {
+        let line = match at {
+            Some(at) => format!("{at:010} 00000 n\r\n"),
+            None => "0000000000 65535 f\r\n".to_string(),
+        };
+        out.extend_from_slice(line.as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+    );
+    out
+}
+
+/// A stream object of `data`.
+pub fn stream(data: &str) -> String {
+    format!("<< /Length {} >>\nstream\n{data}\nendstream", data.len())
+}
+
+/// Three pages of 600 x 800 points labelled i, ii and A-1, with contents
+/// (One, on page 2, with Sub, on page 3; Dois, named, on page 3) and, on the
+/// first page, a link at the bottom left to page 3, one to an address and
+/// one to launch a program.
+pub fn book() -> Vec<u8> {
+    let page = |annots: &str| {
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 6 0 R {annots} >>")
+    };
+    raw(&[
+        (
+            1,
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /Names << /Dests 20 0 R >> \
+             /PageLabels << /Nums [0 << /S /r >> 2 << /S /D /P (A-) >>] >> >>"
+                .into(),
+        ),
+        (
+            2,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>".into(),
+        ),
+        (3, page("/Annots [7 0 R 8 0 R 9 0 R]")),
+        (4, page("")),
+        (5, page("")),
+        (6, stream("0 0 0 rg 0 0 100 100 re f")),
+        (
+            7,
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 100 100] /Dest [5 0 R /XYZ 0 400 0] >>"
+                .into(),
+        ),
+        (
+            8,
+            "<< /Type /Annot /Subtype /Link /Rect [100 700 200 800] \
+             /A << /S /URI /URI (https://example.com) >> >>"
+                .into(),
+        ),
+        (
+            9,
+            "<< /Type /Annot /Subtype /Link /Rect [500 700 600 800] \
+             /A << /S /Launch /F (calc.exe) >> >>"
+                .into(),
+        ),
+        (10, "<< /First 11 0 R /Last 12 0 R >>".into()),
+        (
+            11,
+            "<< /Title (One) /Parent 10 0 R /Next 12 0 R /Dest [4 0 R /XYZ 0 800 0] \
+             /First 13 0 R >>"
+                .into(),
+        ),
+        (
+            12,
+            "<< /Title <FEFF0044006F00690073> /Parent 10 0 R /A << /S /GoTo /D (named) >> >>"
+                .into(),
+        ),
+        (
+            13,
+            "<< /Title (Sub) /Parent 11 0 R /Dest [5 0 R /Fit] >>".into(),
+        ),
+        (20, "<< /Names [(named) [5 0 R /XYZ 0 200 0]] >>".into()),
+    ])
+}

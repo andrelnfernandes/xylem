@@ -828,7 +828,9 @@ impl App {
             PromptKind::ViewerGoto => {
                 let clean = text.trim().trim_start_matches(':').trim();
                 if let Some(v) = &mut self.viewer {
-                    if v.mode == ViewMode::Image && v.comic_page().is_some() {
+                    if v.mode == ViewMode::Image && v.is_pdf() && v.comic_page().is_some() {
+                        v.goto_pdf(clean);
+                    } else if v.mode == ViewMode::Image && v.comic_page().is_some() {
                         match clean.parse::<usize>() {
                             Ok(page) => v.goto_page(page),
                             _ => v.note = Some(format!("Invalid page number: {text}")),

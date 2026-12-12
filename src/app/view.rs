@@ -422,6 +422,10 @@ impl App {
             ViewerAction::GotoLine => {
                 let Some(v) = &self.viewer else { return };
                 let label = match v.mode {
+                    ViewMode::Image if v.is_pdf() && v.comic_page().is_some() => {
+                        let total = v.comic_page().map_or(1, |(_, total)| total);
+                        format!("GOTO page (1-{total}), its label, or a part (40%): ")
+                    }
                     ViewMode::Image if v.comic_page().is_some() => {
                         let total = v.comic_page().map_or(1, |(_, total)| total);
                         format!("GOTO page (1-{total}): ")

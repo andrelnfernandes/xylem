@@ -92,6 +92,23 @@ fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply 
             },
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Structure => match opened {
+            Some(o) => {
+                let read = super::structure::read(o.pdf);
+                Reply::Structure {
+                    contents: read.contents,
+                    labels: read.labels,
+                }
+            }
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Links { page } => match opened {
+            Some(o) if (page as usize) < o.pdf.pages().len() => {
+                Reply::Links(super::structure::links(o.pdf, page as usize))
+            }
+            Some(_) => Reply::Failed(Refusal::NoPage),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
     }
 }
 

@@ -59,9 +59,16 @@ impl std::fmt::Debug for Source {
     }
 }
 
-/// What opening a PDF gave: its pages and their sizes in points, or why
-/// not.
-type PdfOpened = Result<(Pages, Vec<(f32, f32)>), super::pdf::client::Failure>;
+/// What opening a PDF gave: its pages and their sizes in points, its
+/// contents and the labels of its pages, or why not.
+type PdfOpened = Result<(Pages, Vec<(f32, f32)>, PdfStructure), super::pdf::client::Failure>;
+
+/// The contents of a PDF and the labels of its pages (empty: none).
+#[derive(Debug, Clone, Default)]
+pub struct PdfStructure {
+    pub contents: Vec<super::pdf::protocol::Entry>,
+    pub labels: Vec<String>,
+}
 
 /// The pages being listed.
 enum Listed {
@@ -389,6 +396,7 @@ pub struct Comic {
     /// A PDF: how its pages are shown, and their sizes in points.
     pdf_view: super::pdf::pages::View,
     pdf_sizes: Vec<(f32, f32)>,
+    pdf_structure: PdfStructure,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -464,6 +472,7 @@ impl Comic {
             screen: None,
             pdf_view: Default::default(),
             pdf_sizes: Vec::new(),
+            pdf_structure: PdfStructure::default(),
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -574,6 +583,11 @@ impl Comic {
     /// Whether the comic has a `ComicInfo.xml`.
     pub fn has_info(&self) -> bool {
         self.pages.info.is_some()
+    }
+
+    /// The contents of a PDF and the labels of its pages.
+    pub fn pdf_structure(&self) -> &PdfStructure {
+        &self.pdf_structure
     }
 
     /// How the pages of a PDF are shown (`>` `<`, `X`, `N`).
@@ -697,8 +711,9 @@ impl Comic {
                     Err(TryRecvError::Disconnected) => Err("the listing stopped".into()),
                 },
                 Listed::Pdf { rx, .. } => match rx.try_recv() {
-                    Ok(Ok((pages, sizes))) => {
+                    Ok(Ok((pages, sizes, structure))) => {
                         self.pdf_sizes = sizes;
+                        self.pdf_structure = structure;
                         Ok(pages)
                     }
                     Ok(Err(super::pdf::client::Failure::Refused(
@@ -930,14 +945,23 @@ fn reader(
         // A PDF is opened first, and its pages told; then they are drawn.
         // Where the ink is on each page is found once, for `X`.
         let mut pdf = None;
-        let mut crops = std::collections::HashMap::new();
+        let mut cache = super::pdf::pages::Cache::default();
         if let (Source::Pdf { password }, Some((told, stop))) = (&source, opened) {
             match super::pdf::pages::open(&path, password, &stop) {
-                Ok(opened) => {
+                Ok(mut opened) => {
                     let pages = pdf_pages(&opened, &sizes);
                     let points = opened.pages().to_vec();
+                    // Without them the pages still show: only Tab, `]`
+                    // and the labels are missing.
+                    let (contents, labels) = opened.structure(&stop).unwrap_or_default();
+                    let labels = if labels.len() == points.len() {
+                        labels
+                    } else {
+                        Vec::new()
+                    };
                     pdf = Some(opened);
-                    if told.send(Ok((pages, points))).is_err() {
+                    let structure = PdfStructure { contents, labels };
+                    if told.send(Ok((pages, points, structure))).is_err() {
                         return;
                     }
                 }
@@ -962,7 +986,7 @@ fn reader(
                 }
                 Source::Program(name) => read_page_with(name, &path, &request),
                 Source::Pdf { .. } => match &mut pdf {
-                    Some(pdf) => read_page_pdf(pdf, &mut crops, &request),
+                    Some(pdf) => read_page_pdf(pdf, &mut cache, &request),
                     None => Some(Err("The PDF is not open".into())),
                 },
             };
@@ -1127,7 +1151,7 @@ fn pdf_pages(pdf: &super::pdf::client::Pdf, sizes: &Sizes) -> Pages {
 /// Draws a page of a PDF the size it shows at, or whole to enlarge it.
 fn read_page_pdf(
     pdf: &mut super::pdf::client::Pdf,
-    crops: &mut std::collections::HashMap<usize, super::pdf::pages::Part>,
+    cache: &mut super::pdf::pages::Cache,
     request: &Request,
 ) -> PageRead {
     let index = request
@@ -1144,7 +1168,7 @@ fn read_page_pdf(
     });
     let read = super::pdf::pages::read(
         pdf,
-        crops,
+        cache,
         index,
         request.view,
         fit,
