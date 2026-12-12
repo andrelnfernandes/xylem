@@ -432,6 +432,8 @@ pub struct Picture {
     /// Parts of it found by whoever read it, from 0 to 1 (left, top, right,
     /// bottom): the panels of a page of a comic, in the order they are read.
     parts: Vec<(f64, f64, f64, f64)>,
+    /// The same parts in the order of a page read from right to left.
+    parts_rtl: Vec<(f64, f64, f64, f64)>,
     /// Two pages joined (see [`Picture::join`]): where the left one ends,
     /// from 0 to 1 across.
     spine: Option<f64>,
@@ -481,6 +483,7 @@ impl Picture {
             fitted: RefCell::new(None),
             prepared: RefCell::new(None),
             parts: Vec::new(),
+            parts_rtl: Vec::new(),
             spine: None,
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
@@ -690,8 +693,26 @@ impl Picture {
         self.spine
     }
 
+    /// The parts found, from left to right (`ltr`) and from right to left
+    /// (`rtl`, the same ones in the order a manga is read).
+    #[cfg(test)]
     pub fn set_parts(&mut self, parts: Vec<(f64, f64, f64, f64)>) {
+        self.parts_rtl = parts.clone();
         self.parts = parts;
+    }
+
+    pub fn set_parts_both(
+        &mut self,
+        ltr: Vec<(f64, f64, f64, f64)>,
+        rtl: Vec<(f64, f64, f64, f64)>,
+    ) {
+        self.parts = ltr;
+        self.parts_rtl = rtl;
+    }
+
+    /// The parts found, in the order of a page read from right to left.
+    pub fn parts_rtl(&self) -> &[(f64, f64, f64, f64)] {
+        &self.parts_rtl
     }
 
     /// The picture at most `side` pixels a side, in RGBA, and its size: to
@@ -798,21 +819,32 @@ impl Picture {
         // with no gutters across it) is one panel, the whole page: `]` goes
         // through it too, and does not leap to the other page.
         let whole = [(0.0, 0.0, 1.0, 1.0)];
-        let parts = |p: &Picture| -> Vec<(f64, f64, f64, f64)> {
-            if p.parts.is_empty() {
+        let or_whole = |parts: &[(f64, f64, f64, f64)]| -> Vec<(f64, f64, f64, f64)> {
+            if parts.is_empty() {
                 whole.to_vec()
             } else {
-                p.parts.clone()
+                parts.to_vec()
             }
         };
-        joined.parts = parts(left)
-            .into_iter()
-            .map(|(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
-            .chain(parts(right).into_iter().map(|(x0, y0, x1, y1)| {
-                let x = |v: f64| share + v * (1.0 - share);
-                (x(x0), y0, x(x1), y1)
-            }))
-            .collect();
+        let on_left = |parts: Vec<(f64, f64, f64, f64)>| {
+            parts
+                .into_iter()
+                .map(|(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
+                .collect::<Vec<_>>()
+        };
+        let on_right = |parts: Vec<(f64, f64, f64, f64)>| {
+            let x = |v: f64| share + v * (1.0 - share);
+            parts
+                .into_iter()
+                .map(|(x0, y0, x1, y1)| (x(x0), y0, x(x1), y1))
+                .collect::<Vec<_>>()
+        };
+        // From left to right: the left page, then the right one; from right
+        // to left: the right page first, each in its own order.
+        joined.parts = on_left(or_whole(&left.parts));
+        joined.parts.extend(on_right(or_whole(&right.parts)));
+        joined.parts_rtl = on_right(or_whole(&right.parts_rtl));
+        joined.parts_rtl.extend(on_left(or_whole(&left.parts_rtl)));
         joined
     }
 
@@ -1779,6 +1811,22 @@ pub(crate) mod tests {
         };
         assert_eq!(at(3, 5), vec![255, 0, 0, 255]);
         assert_eq!(at(4, 0), vec![0, 0, 255, 255]);
+        // From right to left: the right page first, each in its own order.
+        let mut l2 = flat(4, 6, [1; 4]);
+        l2.set_parts_both(
+            vec![(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 1.0)],
+            vec![(0.5, 0.0, 1.0, 1.0), (0.0, 0.0, 0.5, 1.0)],
+        );
+        let r2 = flat(4, 6, [2; 4]);
+        let pair = Picture::join(&l2, &r2, None, u64::MAX);
+        assert_eq!(
+            pair.parts_rtl(),
+            &[
+                (0.5, 0.0, 1.0, 1.0),
+                (0.25, 0.0, 0.5, 1.0),
+                (0.0, 0.0, 0.25, 1.0)
+            ]
+        );
         // The panels of the left page, then those of the right one.
         assert_eq!(
             joined.parts(),

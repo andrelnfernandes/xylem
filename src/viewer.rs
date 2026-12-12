@@ -2875,16 +2875,23 @@ impl Viewer {
         let store = crate::reading::load();
         let Some(record) = store.get(&id) else { return };
         let page = record.line.min(c.len().saturating_sub(1));
+        let turned = record.rtl.is_some() && c.memory.rtl.is_none();
+        c.memory.rtl = c.memory.rtl.or(record.rtl);
         c.memory.remembered = true;
         c.memory.page = c.current;
         c.memory.farthest = record.farthest;
         if stats {
             c.memory.start_clock(idle, std::time::Instant::now());
         }
-        if c.current == 0 && page > 0 {
+        let current = c.current;
+        if current == 0 && page > 0 {
             self.go_to_page(page, false);
             self.note = Some(format!("Back at page {} (R forgets this comic)", page + 1));
         } else {
+            // Read the other way, as kept: the pair on the screen turns.
+            if turned {
+                self.go_to_page(current, false);
+            }
             self.note = Some("This comic is remembered (R forgets it)".into());
         }
         self.refresh_comic_report();
@@ -2974,6 +2981,13 @@ impl Viewer {
             None => format!("page {}", c.current + 1),
         };
         d.field("On the screen", &pages);
+        let way = match (c.rtl(), c.memory.rtl.is_some()) {
+            (true, false) => "Right to left, as its ComicInfo.xml says (M: left to right)",
+            (true, true) => "Right to left, chosen with M",
+            (false, true) => "Left to right, chosen with M",
+            (false, false) => "Left to right (M: right to left, for a manga)",
+        };
+        d.field("Read", way);
         let names: Vec<&str> = std::iter::once(c.current)
             .chain(self.pair.as_ref().map(|p| p.right))
             .filter_map(|i| c.page(i).map(|p| p.name.as_str()))
@@ -3039,9 +3053,7 @@ impl Viewer {
                     }
                 }
                 if info.right_to_left() {
-                    d.paragraph(
-                        "It is read from right to left (manga): Xylem does not turn its pages that way yet.",
-                    );
+                    d.paragraph("It says it is read from right to left (a manga).");
                 }
             }
         }
@@ -3269,12 +3281,16 @@ impl Viewer {
     /// graphics, or as large as the pages when it is to be enlarged. True if
     /// they were joined.
     fn join_pair(&mut self) -> bool {
+        let rtl = self.comic_rtl();
         let Some(pair) = &mut self.pair else {
             return false;
         };
         let [Some(left), Some(right)] = &pair.pages else {
             return false;
         };
+        let info = left.0.clone();
+        // From right to left, the page read first goes on the right.
+        let (left, right) = if rtl { (right, left) } else { (left, right) };
         let place = self.comic_area.filter(|_| crate::graphics::on());
         let whole = self.whole_image_asked || self.picture_view.enlarged();
         let original = image::joined_original(left.1.original(), right.1.original());
@@ -3283,7 +3299,7 @@ impl Viewer {
         });
         let joined = image::Picture::join(&left.1, &right.1, size, JOINED_PIXELS);
         pair.for_place = size.and(place);
-        self.image_info = Some(left.0.clone());
+        self.image_info = Some(info);
         self.picture = Some(joined);
         if whole {
             self.whole_image_asked = true;
@@ -3435,16 +3451,20 @@ impl Viewer {
         let Some(picture) = &self.picture else {
             return Vec::new();
         };
+        let rtl = self.comic_rtl();
         let Some((rows, cols)) = self.grid.and_then(comic::panels::grid_shape) else {
-            return picture.parts().to_vec();
+            return if rtl {
+                picture.parts_rtl().to_vec()
+            } else {
+                picture.parts().to_vec()
+            };
         };
+        let grid = |x0, x1| comic::panels::grid(rows, cols, x0, x1, rtl);
         match picture.spine() {
-            Some(spine) => {
-                let mut parts = comic::panels::grid(rows, cols, 0.0, spine);
-                parts.extend(comic::panels::grid(rows, cols, spine, 1.0));
-                parts
-            }
-            None => comic::panels::grid(rows, cols, 0.0, 1.0),
+            // Each page cut, the one read first first.
+            Some(spine) if rtl => [grid(spine, 1.0), grid(0.0, spine)].concat(),
+            Some(spine) => [grid(0.0, spine), grid(spine, 1.0)].concat(),
+            None => grid(0.0, 1.0),
         }
     }
 
@@ -3545,6 +3565,12 @@ impl Viewer {
         let (current, last) = (c.current, c.len().saturating_sub(1));
         // The page after those on the screen.
         let next = self.last_shown() + 1;
+        // From right to left the pages turn to the left: ← goes on.
+        let code = match (key.code, self.comic_rtl()) {
+            (KeyCode::Left, true) => KeyCode::Right,
+            (KeyCode::Right, true) => KeyCode::Left,
+            (code, _) => code,
+        };
         let enlarged = self.picture.is_some() && self.picture_view.enlarged();
         // How far down the page shows, when it is enlarged.
         let shown = self.picture_shown.filter(|_| enlarged);
@@ -3573,7 +3599,7 @@ impl Viewer {
                 _ => {}
             }
         }
-        match key.code {
+        match code {
             KeyCode::Char(' ') | KeyCode::PageDown => {
                 if !at_bottom {
                     self.picture_view.center.1 += step;
@@ -3616,6 +3642,7 @@ impl Viewer {
                 self.set_grid(Some(n as u8 - b'0'));
             }
             KeyCode::Char('0') => self.set_grid(None),
+            KeyCode::Char('m' | 'M') => self.toggle_rtl(),
             KeyCode::Char(']') => self.panel_step(true),
             KeyCode::Char('[') => self.panel_step(false),
             // As wide as the screen, to read; again, the page whole.
@@ -3647,6 +3674,29 @@ impl Viewer {
             .as_ref()
             .filter(|c| c.listed() && !c.is_empty())?;
         Some((c.current + 1, c.len()))
+    }
+
+    /// The comic is read from right to left (a manga): as `M` chose, else as
+    /// its `ComicInfo.xml` says.
+    pub fn comic_rtl(&self) -> bool {
+        self.comic.as_ref().is_some_and(comic::Comic::rtl)
+    }
+
+    /// `M`: the comic read the other way, kept with it when it is
+    /// remembered (`R`). The pages on the screen are laid out again.
+    fn toggle_rtl(&mut self) {
+        let Some(c) = &mut self.comic else { return };
+        let rtl = !c.rtl();
+        // Only a choice against what the comic says is kept.
+        c.memory.rtl = (rtl != c.info_rtl()).then_some(rtl);
+        c.memory.moved = true;
+        let current = c.current;
+        self.go_to_page(current, false);
+        self.note = Some(if rtl {
+            "Right to left (M: left to right)".into()
+        } else {
+            "Left to right (M: right to left)".into()
+        });
     }
 
     /// The page on the right (from 1), when two show side by side.
@@ -13012,6 +13062,8 @@ new mode 100755
             v.note.as_deref(),
             Some("Back at page 4 (R forgets this comic)")
         );
+        // Its ComicInfo.xml says it is a manga read from right to left.
+        assert!(v.comic_rtl());
         // I: the report, and back to the pages.
         press(&mut v, KeyCode::Char('I'));
         assert_eq!(v.mode, ViewMode::Rendered);
@@ -13040,6 +13092,38 @@ new mode 100755
             Some("Forgotten: nothing is kept of this comic")
         );
         assert!(crate::reading::load().books.is_empty());
+    }
+
+    #[test]
+    fn the_way_a_remembered_comic_is_read_is_kept_with_it() {
+        let _kept = KeptBooks::new();
+        let tmp = crate::testing::tempdir();
+        let path = comic_file(tmp.path(), "c.cbz", &[("p1.png", 1), ("p2.png", 1)]);
+        let open = |path: &PathBuf| {
+            let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+            v.page = 10;
+            wait_comic(&mut v);
+            v
+        };
+        // Not remembered: M lasts until the comic closes.
+        let mut v = open(&path);
+        press(&mut v, KeyCode::Char('M'));
+        assert!(v.comic_rtl());
+        drop(v);
+        assert!(!open(&path).comic_rtl());
+        assert!(crate::reading::load().books.is_empty());
+        // Remembered: it is kept, and comes back.
+        let mut v = open(&path);
+        press(&mut v, KeyCode::Char('R'));
+        press(&mut v, KeyCode::Char('M'));
+        drop(v);
+        assert_eq!(crate::reading::load().books[0].rtl, Some(true));
+        let mut v = open(&path);
+        assert!(v.comic_rtl());
+        // Back as the comic says: nothing against it is kept.
+        press(&mut v, KeyCode::Char('M'));
+        drop(v);
+        assert_eq!(crate::reading::load().books[0].rtl, None);
     }
 
     #[test]

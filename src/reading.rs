@@ -70,6 +70,10 @@ pub struct Record {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// A comic: read from right to left (`true`) or from left to right, when
+    /// the reader chose it with `M` against what the comic says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<bool>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -93,6 +97,7 @@ impl Record {
             chapter: self.chapter,
             line: self.line,
             at: self.at,
+            rtl: self.rtl,
             ..Record::default()
         };
         *self = keep;

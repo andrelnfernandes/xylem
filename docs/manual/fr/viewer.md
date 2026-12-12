@@ -252,6 +252,7 @@ Les fichiers SVG, HEIC, AVIF, TIFF et RAW d'appareil photo ne sont pas lus.
 | un glisser à la souris | cette partie de la page seule, aussi grande que possible ; un clic, la page entière |
 | `R` | retient où s'arrête la lecture ; de nouveau, l'oublie |
 | `I` | le rapport sur la bande dessinée ; de nouveau, les pages |
+| `M` | lire de droite à gauche (un manga) ; de nouveau, de gauche à droite |
 | Échap | ferme |
 
 Le pied de page dit où vous en êtes : `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6` ; l'en-tête, le nom de la page dans la bande dessinée.
@@ -291,6 +292,15 @@ Quand la visionneuse est plus large que haute, la bande dessinée s'affiche comm
 
 **Two pages side by side in comics** (**J** à la page 5 de F12, `reader_spread` dans le fichier) le désactive : une page à la fois, quelle que soit la taille de la visionneuse.
 
+### Un manga, de droite à gauche
+
+Un manga se lit de droite à gauche : les pages se tournent vers la gauche, la page lue en premier est à droite de la paire, et les cases d'une rangée se lisent depuis la droite. Une bande dessinée dont le `ComicInfo.xml` le dit (`Manga` à `YesAndRightToLeft`) s'ouvre ainsi ; pour les nombreuses qui ne disent rien, **`M`** lit la bande dessinée de droite à gauche, et `M` de nouveau de gauche à droite. Le pied de page indique alors `right to left`.
+
+- **Les paires** sont les mêmes (la couverture seule, puis 2 et 3), avec la page lue en premier à droite.
+- **`]` et `[`, Espace et PgPréc** suivent l'ordre de lecture : de haut en bas, et depuis la droite dans une rangée de cases ; sur deux pages, celle de droite d'abord. La grille va de même.
+- **Les flèches s'inversent :** ← va à la page suivante et → à la précédente, puisque les pages se tournent vers la gauche.
+- **Gardé avec `R` :** dans une bande dessinée retenue, le sens choisi avec `M` est gardé avec sa page et revient à la réouverture. Dans une qui n'est pas retenue, il dure jusqu'à sa fermeture.
+
 ### Où vous vous êtes arrêté, et le rapport
 
 **`R`** retient où s'arrête la lecture de la bande dessinée, comme pour un livre : rouverte, elle revient à cette page (sauf si vous en avez déjà tourné), et `R` de nouveau l'oublie. Avec **Keep the time spent reading**, le temps de lecture et les sessions sont aussi gardés, et la bande dessinée est marquée finie dès que sa dernière page s'affiche ; une bande dessinée n'a pas de mots, donc ni vitesse ni temps restant. Une bande dessinée est reconnue par un hachage de ses octets et de sa taille, jamais par son nom : déplacée ou renommée, c'est la même. Son nom, tiré de son `ComicInfo.xml` (la série et son numéro, ou le titre), n'est gardé qu'avec **Keep the titles of the books**. Tout cela est dans `reading.toml`, avec les livres (voir [Livres numériques](#livres-numériques)).
@@ -300,7 +310,7 @@ Quand la visionneuse est plus large que haute, la bande dessinée s'affiche comm
 - dans quoi elle est (ZIP, TAR, 7z, solide ou non, ou RAR et le programme qui le lit), combien de pages elle a et ce qui a été laissé de côté ;
 - la page à l'écran, son nom dans la bande dessinée et son format ;
 - ce qui est gardé de la lecture, et le temps de lecture ;
-- ce que dit son `ComicInfo.xml` : titre, série et numéro, volume, année, scénariste, dessinateur, éditeur et nombre de pages. Un nombre de pages qui ne correspond pas aux pages trouvées est signalé, de même qu'une bande dessinée qui se lit de droite à gauche (un manga) : Xylem ne tourne pas encore ses pages ainsi.
+- ce que dit son `ComicInfo.xml` : titre, série et numéro, volume, année, scénariste, dessinateur, éditeur et nombre de pages. Un nombre de pages qui ne correspond pas aux pages trouvées est signalé, de même qu'une bande dessinée qui dit se lire de droite à gauche (un manga). Le rapport dit aussi dans quel sens la bande dessinée est lue, et pourquoi.
 
 Les pages que `ComicInfo.xml` marque comme doubles ne comptent que s'il liste autant de pages que la bande dessinée en a, car son ordre est celui de qui l'a écrit. Il est lu comme les parties d'un livre : jusqu'à 1 Mio, sans DTD ni entités propres, seulement les champs ci-dessus, chacun raccourci et sans caractères de contrôle.
 

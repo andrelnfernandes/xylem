@@ -251,6 +251,7 @@ Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 | un arrastre con el ratón | esa parte de la página sola, tan grande como cabe; un clic, la página entera |
 | `R` | recuerda dónde se detiene la lectura; otra vez, lo olvida |
 | `I` | el informe del cómic; otra vez, las páginas |
+| `M` | leer de derecha a izquierda (un manga); otra vez, de izquierda a derecha |
 | Esc | cierra |
 
 El pie dice dónde estás: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; el encabezado, el nombre de la página dentro del cómic.
@@ -290,6 +291,15 @@ Cuando el visor es más ancho que alto, el cómic se muestra como el impreso abi
 
 **Two pages side by side in comics** (**J** en la página 5 de F12, `reader_spread` en el archivo) lo desactiva: una página a la vez, sea cual sea el tamaño del visor.
 
+### Un manga, de derecha a izquierda
+
+Un manga se lee de derecha a izquierda: las páginas pasan hacia la izquierda, la página que se lee primero está a la derecha del par, y las viñetas de una fila se leen desde la derecha. Un cómic cuyo `ComicInfo.xml` lo dice (`Manga` en `YesAndRightToLeft`) se abre así; para los muchos que no dicen nada, **`M`** lee el cómic de derecha a izquierda, y `M` otra vez de izquierda a derecha. El pie dice entonces `right to left`.
+
+- **Los pares** son los mismos (la portada sola, luego 2 y 3), con la página que se lee primero a la derecha.
+- **`]` y `[`, Espacio y RePág** siguen el orden de lectura: de arriba abajo, y desde la derecha en una fila de viñetas; en dos páginas, primero la de la derecha. La cuadrícula va igual.
+- **Las flechas se invierten:** ← va a la página siguiente y → a la anterior, porque las páginas pasan hacia la izquierda.
+- **Se guarda con `R`:** en un cómic recordado, el sentido elegido con `M` se guarda con su página y vuelve al abrirlo de nuevo. En uno no recordado dura hasta que se cierra.
+
 ### Dónde te detuviste, y el informe
 
 **`R`** recuerda dónde se detiene la lectura del cómic, como en un libro: al abrirlo de nuevo vuelve a esa página (salvo que ya hayas pasado alguna), y `R` otra vez lo olvida. Con **Keep the time spent reading** también se guardan el tiempo leído y las sesiones, y el cómic queda marcado como terminado cuando aparece su última página; un cómic no tiene palabras, así que no hay velocidad ni tiempo restante. Un cómic se conoce por un hash de sus bytes y su tamaño, nunca por su nombre: movido o renombrado, es el mismo cómic. Su nombre, de su `ComicInfo.xml` (la serie y su número, o el título), solo se guarda con **Keep the titles of the books**. Todo está en `reading.toml`, con los libros (ver [Libros electrónicos](#libros-electrónicos)).
@@ -299,7 +309,7 @@ Cuando el visor es más ancho que alto, el cómic se muestra como el impreso abi
 - en qué está el cómic (ZIP, TAR, 7z, sólido o no, o RAR y el programa que lo lee), cuántas páginas tiene y qué quedó fuera;
 - la página en pantalla, su nombre dentro del cómic y su formato;
 - qué se guarda de la lectura, y el tiempo leído;
-- qué dice su `ComicInfo.xml`: título, serie y número, volumen, año, guionista, dibujante, editorial y número de páginas. Se señala un número de páginas que no coincide con las páginas encontradas, y también un cómic que se lee de derecha a izquierda (un manga): Xylem todavía no pasa sus páginas así.
+- qué dice su `ComicInfo.xml`: título, serie y número, volumen, año, guionista, dibujante, editorial y número de páginas. Se señala un número de páginas que no coincide con las páginas encontradas, y también un cómic que dice que se lee de derecha a izquierda (un manga). El informe también dice en qué sentido se lee el cómic, y por qué.
 
 Las páginas que `ComicInfo.xml` marca como dobles solo cuentan cuando enumera tantas páginas como tiene el cómic, porque su orden es el de quien lo escribió. Se lee como las partes de un libro: hasta 1 MiB, sin DTD y sin entidades propias, solo los campos de arriba, cada uno recortado y sin caracteres de control.
 

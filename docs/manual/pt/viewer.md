@@ -250,6 +250,7 @@ Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
 | um arraste com o mouse | aquela parte da página sozinha, do maior tamanho que cabe; um clique, a página inteira |
 | `R` | lembra onde a leitura para; de novo, esquece |
 | `I` | o relatório da revista; de novo, as páginas |
+| `M` | lê da direita para a esquerda (um mangá); de novo, da esquerda para a direita |
 | Esc | fecha |
 
 O rodapé diz onde você está: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; o cabeçalho, o nome da página dentro da revista.
@@ -289,6 +290,15 @@ Quando o viewer é mais largo que alto, a revista aparece como a impressa aberta
 
 **Two pages side by side in comics** (**J** na página 5 do F12, `reader_spread` no arquivo) desliga isso: uma página de cada vez, seja qual for o tamanho do viewer.
 
+### Um mangá, da direita para a esquerda
+
+Um mangá se lê da direita para a esquerda: as páginas viram para a esquerda, a página lida primeiro fica à direita no par, e os quadros de uma linha se leem a partir da direita. Uma revista cujo `ComicInfo.xml` diz isso (`Manga` em `YesAndRightToLeft`) abre assim; para as muitas que não dizem nada, **`M`** lê a revista da direita para a esquerda, e `M` de novo da esquerda para a direita. O rodapé então diz `right to left`.
+
+- **Os pares** são os mesmos (a capa sozinha, depois 2 e 3), com a página lida primeiro à direita.
+- **`]` e `[`, Espaço e PgUp** seguem a ordem de leitura: de cima para baixo, e a partir da direita numa linha de quadros; em duas páginas, a da direita primeiro. A grade vai do mesmo jeito.
+- **As setas se invertem:** ← vai para a página seguinte e → para a anterior, porque as páginas viram para a esquerda.
+- **Guardado com `R`:** numa revista lembrada, o sentido escolhido com `M` fica guardado com a página dela e volta quando ela abre de novo. Numa não lembrada, vale até ela fechar.
+
 ### Onde você parou, e o relatório
 
 **`R`** lembra onde a leitura da revista parou, como num livro: aberta de novo, ela volta àquela página (a não ser que você já tenha virado alguma), e `R` de novo a esquece. Com **Keep the time spent reading**, o tempo lido e as sessões também são guardados, e a revista fica marcada como terminada quando a última página aparece; uma revista não tem palavras, então não há velocidade nem tempo restante. Uma revista é reconhecida por um hash dos seus bytes e do seu tamanho, nunca pelo nome: movida ou renomeada, é a mesma revista. O nome dela, do `ComicInfo.xml` (a série e o número, ou o título), só é guardado com **Keep the titles of the books**. Tudo isso fica no `reading.toml`, junto com os livros (veja [Ebooks](#ebooks)).
@@ -298,7 +308,7 @@ Quando o viewer é mais largo que alto, a revista aparece como a impressa aberta
 - em que a revista está (ZIP, TAR, 7z, sólido ou não, ou RAR e o programa que o lê), quantas páginas tem e o que ficou de fora;
 - a página na tela, o nome dela dentro da revista e o formato;
 - o que é guardado da leitura, e o tempo lido;
-- o que o `ComicInfo.xml` dela diz: título, série e número, volume, ano, roteirista, desenhista, editora e número de páginas. Um número de páginas que não bate com as páginas achadas é apontado, e também uma revista que se lê da direita para a esquerda (um mangá): o Xylem ainda não vira as páginas assim.
+- o que o `ComicInfo.xml` dela diz: título, série e número, volume, ano, roteirista, desenhista, editora e número de páginas. Um número de páginas que não bate com as páginas achadas é apontado, e também uma revista que diz que se lê da direita para a esquerda (um mangá). O relatório também diz em que sentido a revista é lida, e por quê.
 
 As páginas que o `ComicInfo.xml` marca como duplas só contam quando ele lista tantas páginas quanto a revista tem, porque a ordem dele é a de quem o escreveu. Ele é lido como as partes de um livro: até 1 MiB, sem DTD e sem entidades próprias, só os campos acima, cada um cortado e sem caracteres de controle.
 

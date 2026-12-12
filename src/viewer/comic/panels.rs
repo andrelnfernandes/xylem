@@ -4,7 +4,8 @@
 //! or of columns, of that colour across a part of the page cuts it in two,
 //! and each part is cut again, until none can be. What is left are the
 //! panels, in the order they are read: from top to bottom, and from left to
-//! right in a row of them.
+//! right in a row of them, or from right to left in a manga ([`find_both`]
+//! gives the two orders of the one cut).
 //!
 //! No AI and nothing learned: it fails on panels with no gutter around them,
 //! on art that runs out of its panel, and on most pages bled to the edge. The
@@ -41,13 +42,23 @@ const LEAST_AREA: f64 = 0.01;
 /// The panels of the picture of `width` by `height` pixels in RGBA, in the
 /// order they are read. None when it has no gutters to cut by: the whole page
 /// is one panel, or what is on it cannot be told apart.
+#[cfg(test)]
 pub fn find(rgba: &[u8], width: u32, height: u32) -> Vec<Panel> {
+    find_both(rgba, width, height).0
+}
+
+/// The panels of the page in the two orders a page is read in: from left to
+/// right in a row of them, and from right to left (a manga). One cut gives
+/// both: each panel keeps the way the cut took to it, and the second order
+/// takes the parts of each cut in columns the other way round.
+pub fn find_both(rgba: &[u8], width: u32, height: u32) -> (Vec<Panel>, Vec<Panel>) {
+    let none = || (Vec::new(), Vec::new());
     let (w, h) = (width as usize, height as usize);
     if w < 8 || h < 8 || rgba.len() < w * h * 4 {
-        return Vec::new();
+        return none();
     }
     let Some(bg) = background(rgba, w, h) else {
-        return Vec::new();
+        return none();
     };
     // Which pixels are of the background, one byte each.
     let empty: Vec<bool> = rgba[..w * h * 4]
@@ -66,27 +77,46 @@ pub fn find(rgba: &[u8], width: u32, height: u32) -> Vec<Panel> {
         gutter: (w.max(h) / 300).max(2),
     };
     let mut found = Vec::new();
-    page.cut(Region::new(0, 0, w, h), 0, &mut found);
+    page.cut(Region::new(0, 0, w, h), 0, &mut Vec::new(), &mut found);
     let area = (w * h) as f64;
-    let panels: Vec<Panel> = found
+    let mut kept: Vec<(Panel, Vec<Step>)> = found
         .into_iter()
-        .filter(|r| (r.w * r.h) as f64 >= area * LEAST_AREA)
-        .map(|r| {
-            (
+        .filter(|(r, _)| (r.w * r.h) as f64 >= area * LEAST_AREA)
+        .map(|(r, way)| {
+            let panel = (
                 r.x as f64 / w as f64,
                 r.y as f64 / h as f64,
                 (r.x + r.w) as f64 / w as f64,
                 (r.y + r.h) as f64 / h as f64,
-            )
+            );
+            (panel, way)
         })
         .take(MAX_PANELS)
         .collect();
     // One panel: the page itself, or what could not be cut; nothing to go
     // from panel to panel by.
-    if panels.len() < 2 {
-        return Vec::new();
+    if kept.len() < 2 {
+        return none();
     }
-    panels
+    let ltr = kept.iter().map(|(p, _)| *p).collect();
+    // The other order: each cut in columns read the other way round.
+    let backward = |way: &[Step]| -> Vec<usize> {
+        way.iter()
+            .map(|s| if s.across { s.at } else { s.of - 1 - s.at })
+            .collect()
+    };
+    kept.sort_by_key(|(_, way)| backward(way));
+    let rtl = kept.into_iter().map(|(p, _)| p).collect();
+    (ltr, rtl)
+}
+
+/// One cut on the way to a panel: in rows (`across`) or in columns, and
+/// which of how many parts it went into.
+#[derive(Debug, Clone, Copy)]
+struct Step {
+    across: bool,
+    at: usize,
+    of: usize,
 }
 
 /// The colour most of the edge of the page has, in steps of 32 a channel;
@@ -142,8 +172,15 @@ struct Page<'a> {
 }
 
 impl Page<'_> {
-    /// Cuts `r` by its gutters, rows first, adding the panels to `found`.
-    fn cut(&self, r: Region, depth: u32, found: &mut Vec<Region>) {
+    /// Cuts `r` by its gutters, rows first, adding the panels to `found`,
+    /// each with the way the cut took to it (`way`, the cuts above it).
+    fn cut(
+        &self,
+        r: Region,
+        depth: u32,
+        way: &mut Vec<Step>,
+        found: &mut Vec<(Region, Vec<Step>)>,
+    ) {
         if found.len() >= MAX_PANELS {
             return;
         }
@@ -152,14 +189,17 @@ impl Page<'_> {
             for across in [true, false] {
                 let parts = self.split(r, across);
                 if parts.len() > 1 {
-                    for part in parts {
-                        self.cut(part, depth + 1, found);
+                    let of = parts.len();
+                    for (at, part) in parts.into_iter().enumerate() {
+                        way.push(Step { across, at, of });
+                        self.cut(part, depth + 1, way, found);
+                        way.pop();
                     }
                     return;
                 }
             }
         }
-        found.push(r);
+        found.push((r, way.clone()));
     }
 
     /// Whether line `i` of `r` is of the background: row `i` when `across`,
@@ -254,17 +294,19 @@ pub fn grid_shape(n: u8) -> Option<(u32, u32)> {
 pub const OVERLAP: f64 = 0.05;
 
 /// The parts of a page cut into a grid of `rows` by `cols`, in the order
-/// they are read (row by row, left to right), each reaching [`OVERLAP`]
+/// they are read (row by row, left to right, or right to left with `rtl`),
+/// each reaching [`OVERLAP`]
 /// into its neighbors; the page goes from `x0` to `x1` across the picture
 /// (two pages side by side are one picture), from 0 to 1 down it.
-pub fn grid(rows: u32, cols: u32, x0: f64, x1: f64) -> Vec<(f64, f64, f64, f64)> {
+pub fn grid(rows: u32, cols: u32, x0: f64, x1: f64, rtl: bool) -> Vec<(f64, f64, f64, f64)> {
     let (rows, cols) = (rows.max(1), cols.max(1));
     let width = x1 - x0;
     let mut parts = Vec::new();
     for r in 0..rows {
         let top = (f64::from(r) / f64::from(rows) - OVERLAP).max(0.0);
         let bottom = (f64::from(r + 1) / f64::from(rows) + OVERLAP).min(1.0);
-        for c in 0..cols {
+        for i in 0..cols {
+            let c = if rtl { cols - 1 - i } else { i };
             let left = (f64::from(c) / f64::from(cols) - OVERLAP).max(0.0);
             let right = (f64::from(c + 1) / f64::from(cols) + OVERLAP).min(1.0);
             parts.push((x0 + left * width, top, x0 + right * width, bottom));
@@ -280,16 +322,16 @@ pub(crate) mod tests {
     fn a_grid_cuts_the_page_in_the_order_it_is_read_with_some_overlap() {
         assert_eq!(grid_shape(6), Some((3, 2)));
         assert_eq!(grid_shape(3), None);
-        let two = grid(2, 1, 0.0, 1.0);
+        let two = grid(2, 1, 0.0, 1.0, false);
         assert_eq!(two, vec![(0.0, 0.0, 1.0, 0.55), (0.0, 0.45, 1.0, 1.0)]);
-        let four = grid(2, 2, 0.0, 1.0);
+        let four = grid(2, 2, 0.0, 1.0, false);
         // Row by row, left to right.
         assert!(four[0].0 == 0.0 && four[1].0 > 0.4 && four[2].1 > 0.4);
         // On the right page of two: within it.
-        for part in grid(4, 2, 0.5, 1.0) {
+        for part in grid(4, 2, 0.5, 1.0, false) {
             assert!(part.0 >= 0.5 && part.2 <= 1.0 && part.0 < part.2 && part.1 < part.3);
         }
-        assert_eq!(grid(4, 2, 0.0, 1.0).len(), 8);
+        assert_eq!(grid(4, 2, 0.0, 1.0, false).len(), 8);
     }
     use super::*;
 
@@ -393,7 +435,53 @@ pub(crate) mod tests {
         assert!(find(&rgba, 202, 202).len() <= MAX_PANELS);
     }
 
+    #[test]
+    fn a_manga_reads_the_panels_of_a_row_from_right_to_left() {
+        let paper = [250, 250, 245];
+        // A wide panel on top, then two side by side, then two more.
+        let rgba = page(
+            200,
+            300,
+            paper,
+            &[
+                (10, 10, 180, 80),
+                (10, 105, 85, 80),
+                (105, 105, 85, 80),
+                (10, 200, 85, 80),
+                (105, 200, 85, 80),
+            ],
+        );
+        let (ltr, rtl) = find_both(&rgba, 200, 300);
+        // The half of the page each panel starts in.
+        let half = |p: &Panel| (p.0 * 2.0).floor() as i32;
+        assert_eq!(ltr.iter().map(half).collect::<Vec<_>>(), [0, 0, 1, 0, 1]);
+        assert_eq!(rtl.iter().map(half).collect::<Vec<_>>(), [0, 1, 0, 1, 0]);
+        assert_eq!((ltr[1], ltr[2]), (rtl[2], rtl[1]));
+        // The grid too: row by row, from the right.
+        let parts = grid(2, 2, 0.0, 1.0, true);
+        assert!(parts[0].0 > parts[1].0 && parts[2].0 > parts[3].0);
+        assert!(parts[1].1 < parts[2].1);
+    }
+
     proptest::proptest! {
+        /// The two orders have the same panels.
+        #[test]
+        fn both_orders_have_the_same_panels(
+            w in 8u32..40,
+            h in 8u32..40,
+            seed in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..6400),
+        ) {
+            let len = (w * h * 4) as usize;
+            let rgba: Vec<u8> = (0..len).map(|i| seed.get(i % seed.len().max(1)).copied().unwrap_or(0)).collect();
+            let (ltr, rtl) = find_both(&rgba, w, h);
+            let key = |p: &Panel| [p.0, p.1, p.2, p.3].map(f64::to_bits);
+            let mut a: Vec<_> = ltr.iter().map(key).collect();
+            let mut b: Vec<_> = rtl.iter().map(key).collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            proptest::prop_assert_eq!(a, b);
+        }
+
         #[test]
         fn any_picture_gives_panels_inside_the_page(
             w in 1u32..40,

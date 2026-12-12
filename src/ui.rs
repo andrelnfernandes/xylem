@@ -4632,9 +4632,14 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                     Some(right) => format!("pages {n}–{right} of {of}"),
                     None => format!("page {n} of {of}"),
                 };
-                match v.comic_panel() {
+                let pages = match v.comic_panel() {
                     Some((p, ps)) => format!("{pages}, {part} {p} of {ps}"),
                     None => pages,
+                };
+                if v.comic_rtl() {
+                    format!("{pages}  ·  right to left")
+                } else {
+                    pages
                 }
             });
             match page {

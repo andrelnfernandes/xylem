@@ -251,6 +251,7 @@ SVG-, HEIC-, AVIF-, TIFF- und Kamera-RAW-Dateien werden nicht gelesen.
 | Ziehen mit der Maus | dieser Teil der Seite allein, so groß, wie er passt; ein Klick, die ganze Seite |
 | `R` | merkt sich, wo die Lektüre endet; noch einmal, vergisst es |
 | `I` | der Bericht über den Comic; noch einmal, die Seiten |
+| `M` | von rechts nach links lesen (ein Manga); noch einmal, von links nach rechts |
 | Esc | schließt |
 
 Die Fußzeile sagt, wo Sie sind: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; die Kopfzeile den Namen der Seite im Comic.
@@ -290,6 +291,15 @@ Wenn der Betrachter breiter als hoch ist, erscheint der Comic wie das aufgeschla
 
 **Two pages side by side in comics** (**J** auf Seite 5 von F12, `reader_spread` in der Datei) schaltet es ab: eine Seite auf einmal, wie groß der Betrachter auch ist.
 
+### Ein Manga, von rechts nach links
+
+Ein Manga wird von rechts nach links gelesen: Die Seiten blättern nach links um, die zuerst gelesene Seite steht im Paar rechts, und die Panels einer Reihe werden von rechts gelesen. Ein Comic, dessen `ComicInfo.xml` das sagt (`Manga` auf `YesAndRightToLeft`), öffnet so; für die vielen, die nichts sagen, liest **`M`** den Comic von rechts nach links, und `M` noch einmal von links nach rechts. Die Fußzeile sagt dann `right to left`.
+
+- **Die Paare** bleiben gleich (das Cover allein, dann 2 und 3), mit der zuerst gelesenen Seite rechts.
+- **`]` und `[`, Leertaste und Bild↑** folgen der Leserichtung: von oben nach unten und in einer Reihe von Panels von rechts; bei zwei Seiten zuerst die rechte. Das Raster geht genauso.
+- **Die Pfeile kehren sich um:** ← geht zur nächsten Seite und → zur vorigen, denn die Seiten blättern nach links um.
+- **Mit `R` behalten:** Bei einem gemerkten Comic wird die mit `M` gewählte Richtung mit seiner Seite behalten und kommt beim nächsten Öffnen zurück. Bei einem nicht gemerkten gilt sie, bis der Comic geschlossen wird.
+
 ### Wo Sie aufgehört haben, und der Bericht
 
 **`R`** merkt sich, wo die Lektüre des Comics endet, wie bei einem Buch: Wieder geöffnet, geht er zu dieser Seite zurück (außer Sie haben schon umgeblättert), und `R` vergisst ihn wieder. Mit **Keep the time spent reading** werden auch die Lesezeit und die Sitzungen behalten, und der Comic gilt als zu Ende gelesen, sobald seine letzte Seite erscheint; ein Comic hat keine Wörter, also gibt es keine Geschwindigkeit und keine Restzeit. Ein Comic wird an einem Hash seiner Bytes und seiner Größe erkannt, nie an seinem Namen: verschoben oder umbenannt, ist er derselbe Comic. Sein Name aus seiner `ComicInfo.xml` (die Serie und ihre Nummer, oder der Titel) wird nur mit **Keep the titles of the books** behalten. All das steht in `reading.toml`, bei den Büchern (siehe [E-Books](#e-books)).
@@ -299,7 +309,7 @@ Wenn der Betrachter breiter als hoch ist, erscheint der Comic wie das aufgeschla
 - worin der Comic steckt (ZIP, TAR, 7z, solide oder nicht, oder RAR und das Programm, das es liest), wie viele Seiten er hat und was ausgelassen wurde;
 - die Seite auf dem Bildschirm, ihr Name im Comic und ihr Format;
 - was von der Lektüre behalten wird, und die Lesezeit;
-- was seine `ComicInfo.xml` sagt: Titel, Serie und Nummer, Band, Jahr, Autor, Zeichner, Verlag und Seitenzahl. Eine Seitenzahl, die nicht zu den gefundenen Seiten passt, wird angezeigt, ebenso ein Comic, der von rechts nach links gelesen wird (ein Manga): Xylem blättert seine Seiten noch nicht so um.
+- was seine `ComicInfo.xml` sagt: Titel, Serie und Nummer, Band, Jahr, Autor, Zeichner, Verlag und Seitenzahl. Eine Seitenzahl, die nicht zu den gefundenen Seiten passt, wird angezeigt, ebenso ein Comic, der sagt, dass er von rechts nach links gelesen wird (ein Manga). Der Bericht sagt auch, in welche Richtung der Comic gelesen wird, und warum.
 
 Die Seiten, die `ComicInfo.xml` als Doppelseiten markiert, zählen nur, wenn sie so viele Seiten aufführt, wie der Comic hat, denn ihre Reihenfolge ist die dessen, der sie geschrieben hat. Sie wird wie die Teile eines Buches gelesen: bis 1 MiB, ohne DTD und ohne eigene Entitäten, nur die Felder oben, jedes gekürzt und ohne Steuerzeichen.
 

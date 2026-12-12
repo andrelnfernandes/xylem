@@ -373,6 +373,87 @@ as páginas seria o mais difícil.
 5. A opção `reader_spread` e a linha no F12.
 6. Os manuais e as medições aqui.
 
+## Mangá: da direita para a esquerda
+
+Plano escrito em 2026-12-12, a pedido do autor, depois do leitor completo (etapas 1 a
+9). Um mangá se lê da direita para a esquerda: as páginas viram para a esquerda, a
+página de número menor fica à direita no par, e os quadros de uma linha se leem da
+direita para a esquerda. Hoje o relatório (`I`) só avisa que o Xylem não faz isso.
+
+### Quando
+
+- **Pelo `ComicInfo.xml`:** `Manga="YesAndRightToLeft"` liga a leitura da direita para
+  a esquerda ao abrir. `Yes` sozinho (mangá, sem dizer o sentido) e `No` não mudam nada.
+- **Por uma tecla, `M`**, para os mangás sem `ComicInfo.xml` (a maioria dos que
+  circulam): liga e desliga nesta revista. A nota diz `Right to left (M: left to
+  right)`. `M` está livre no viewer de imagem; no modo tabela continua sendo o que é.
+- **Guardado só com `R`:** numa revista lembrada, o sentido escolhido com `M` vai para
+  o `reading.toml`, com a página (um campo novo do `Record`, `rtl`, só escrito quando
+  difere do que o `ComicInfo.xml` diz). Numa revista não lembrada, vale até fechar.
+  Nada se guarda de uma revista só por ela ter sido aberta.
+
+### O que muda
+
+- **Os pares:** os mesmos (a capa sozinha, depois 2-3, 4-5), com a página de número
+  menor à direita. A imagem juntada recebe as páginas na ordem inversa; a lombada
+  (`Picture::spine`) continua dizendo onde acaba a da esquerda.
+- **Os quadros:** de cima para baixo, e em cada linha da direita para a esquerda. O
+  corte XY (`panels::find`) inverte a ordem das partes quando corta em colunas. Os
+  quadros são achados na thread de leitura, antes de se saber o sentido (o `M` pode vir
+  depois, e o `ComicInfo.xml` chega depois da primeira página): a thread acha as duas
+  ordens de uma vez (o corte é o mesmo; só a ordem das colunas muda, então a segunda
+  ordem sai da mesma árvore, sem varrer a imagem de novo) e a `Picture` guarda as duas.
+- **No par:** os quadros da página da direita (a primeira) e depois os da esquerda; a
+  página do par sem quadros achados continua valendo um quadro.
+- **A grade (`2` `4` `6` `8`):** linha por linha, da direita para a esquerda; no par, a
+  página da direita primeiro.
+- **As teclas:** `]` e `[`, Espaço e PgUp seguem a ordem de leitura, sem mudar de
+  sentido. **As setas se invertem:** ← vai para a página seguinte e → para a anterior,
+  como nos leitores de mangá, porque a página vira para a esquerda. Home e End, `g`, `W`,
+  o zoom e o mouse não mudam.
+- **O rodapé** acrescenta `right to left`: `pages 4–5 of 24 · right to left`.
+- **O relatório** diz o sentido e de onde veio (`ComicInfo.xml`, ou `M`), no lugar do
+  aviso de hoje.
+- **O Autoview** não muda: mostra a capa.
+
+### Decidido pelo autor
+
+Aprovado em 2026-12-12, as três como recomendadas: a tecla `M` (sem opção no F12), as
+setas invertidas da direita para a esquerda, e o sentido guardado só com `R`.
+
+1. **A tecla `M`.** Recomendo `M` (de mangá, e livre). Outra opção seria uma opção no
+   F12 "ler quadrinhos da direita para a esquerda", para quem só lê mangá; não
+   recomendo como padrão, porque mistura revistas, mas pode vir junto se quiser.
+2. **As setas invertidas** no sentido da direita para a esquerda. Recomendo inverter,
+   como os leitores de mangá; a alternativa é ← sempre voltar.
+3. **Guardar o sentido só com `R`.** Recomendo, pela mesma regra de privacidade do
+   resto do `reading.toml`.
+
+### Fica de fora
+
+- A leitura vertical, de cima para baixo sem páginas (webtoons): é outro formato de
+  leitura, com páginas muito altas; o `W` já dá algo parecido.
+- Detectar mangá pelo desenho ou pelo nome do arquivo.
+
+### Testes
+
+- O corte XY nas duas ordens: uma página de 2 x 2 quadros dá 1, 2, 3, 4 e, da direita
+  para a esquerda, 2, 1, 4, 3; uma grade de 3 x 2 também; o proptest de que as duas
+  ordens têm os mesmos quadros.
+- O `ComicInfo.xml` com `YesAndRightToLeft` liga o sentido; `Yes` e `No` não.
+- O par invertido: a página de número menor à direita, os quadros da direita primeiro,
+  a lombada certa.
+- As teclas: `M` liga e desliga, `]` segue a ordem nova, ← vai adiante e → volta.
+- `R` guarda o sentido escolhido com `M` e o devolve ao abrir de novo; sem `R`, nada.
+
+### Etapas da implementação
+
+1. As duas ordens dos quadros em `panels.rs` e na `Picture`, com os testes.
+2. O sentido no viewer: `M`, o `ComicInfo.xml`, o par invertido, a grade, as setas, o
+   rodapé e o relatório.
+3. O sentido guardado com `R`.
+4. Os manuais nas seis línguas, o GIF se valer a pena, e as medições aqui.
+
 ## `R` e o `ComicInfo.xml`
 
 - **Identidade:** um quadrinho não diz quem é de forma confiável. Vale o hash dos
@@ -693,6 +774,30 @@ dos quadros, nos dois sentidos, como o caminho inverso exato: para a frente, o �
 quadro, a página seguinte inteira, o primeiro quadro dela; para trás, o primeiro
 quadro, a página inteira, o último quadro da página anterior. Teste em
 `src/app/mouse.rs`.
+
+### Mangá, da direita para a esquerda (2026-12-12)
+
+Feito como o plano "Mangá: da direita para a esquerda", com as três decisões do autor.
+
+- **As duas ordens dos quadros** (`panels::find_both`): cada quadro guarda o caminho do
+  corte até ele (`Step`: em linhas ou em colunas, qual parte de quantas), e a ordem da
+  direita para a esquerda é a mesma lista ordenada por esse caminho com os cortes em
+  colunas invertidos. A imagem é varrida uma vez só. A `Picture` guarda as duas
+  (`parts`, `parts_rtl`), e o par juntado monta as duas: da direita para a esquerda, a
+  página da direita primeiro.
+- **O sentido** (`Comic::rtl`): o que `M` escolheu (`Memory::rtl`), senão o que o
+  `ComicInfo.xml` diz. `M` refaz a página na tela; o par junta as páginas trocadas, a
+  lombada continua a da esquerda; a grade e as setas seguem o sentido; o rodapé diz
+  `right to left`; o relatório diz o sentido e por quê.
+- **Guardado com `R`:** `Record.rtl`, só quando a escolha difere do `ComicInfo.xml`
+  (voltar ao que ele diz apaga o campo); `clear_stats` o mantém.
+- **A linha de teclas** não ganhou `M`: não cabe nas 120 colunas. O rodapé diz `right to
+  left` quando está ligado, e o manual traz a tecla.
+- **Testes:** o corte nas duas ordens (linhas e colunas) e a grade invertida; o
+  proptest de que as duas ordens têm os mesmos quadros; o par juntado nas duas ordens;
+  pelo mouse, `M`, ← adiante, o rodapé, o primeiro quadro na página da direita e a
+  partir da direita, → de volta e `m` desligando; o `ComicInfo.xml` com
+  `YesAndRightToLeft` ligando o sentido; e o sentido guardado só com `R`.
 
 ### Espaço seguindo os quadros, e a linha de teclas (2026-12-12)
 

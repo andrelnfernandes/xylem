@@ -1603,6 +1603,51 @@ mod tests {
         (tmp, app)
     }
 
+    /// M reads the comic from right to left: the page read first on the
+    /// right of the pair, its panels first and from the right, the arrows
+    /// the other way, and the footer says so.
+    #[test]
+    fn m_reads_a_manga_from_right_to_left() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let cover = page(200, 300, paper, &[]);
+        let side = || page(200, 300, paper, &[(10, 10, 85, 280), (105, 10, 85, 280)]);
+        let (_tmp, mut app) = comic_spread(&[cover, side(), side()], true);
+        let step = |app: &mut App, key: KeyCode| {
+            app.press(key);
+            settle_picture(app);
+        };
+        step(&mut app, KeyCode::Char('M'));
+        let v = app.viewer.as_ref().unwrap();
+        assert!(v.comic_rtl());
+        assert_eq!(v.note.as_deref(), Some("Right to left (M: left to right)"));
+        // ← goes on.
+        step(&mut app, KeyCode::Left);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!((v.comic_page().unwrap().0, v.comic_right()), (2, Some(3)));
+        let screen = draw(&mut app);
+        assert!(
+            screen
+                .iter()
+                .any(|r| r.contains("pages 2\u{2013}3 of 3  ·  right to left")),
+            "{}",
+            screen.join("\n")
+        );
+        // The first panel: page 2, on the right of the pair, its right one.
+        step(&mut app, KeyCode::Char(']'));
+        let bounds = app.viewer.as_ref().unwrap().picture_view().bounds.unwrap();
+        assert!(bounds.0 > 0.7, "{bounds:?}");
+        step(&mut app, KeyCode::Char(']'));
+        let bounds = app.viewer.as_ref().unwrap().picture_view().bounds.unwrap();
+        assert!(bounds.0 >= 0.5 && bounds.2 < 0.8, "{bounds:?}");
+        // → goes back; M again, left to right.
+        step(&mut app, KeyCode::Char('0'));
+        step(&mut app, KeyCode::Right);
+        assert_eq!(app.viewer.as_ref().unwrap().comic_page().unwrap().0, 1);
+        step(&mut app, KeyCode::Char('m'));
+        assert!(!app.viewer.as_ref().unwrap().comic_rtl());
+    }
+
     /// Once `]` shows a panel, Space and PgDn go on panel by panel, and
     /// PgUp and Backspace back; `0` ends it, and Space turns pages again.
     /// The keys of a comic fit the footer whole.

@@ -513,6 +513,20 @@ impl Comic {
         };
     }
 
+    /// Whether its `ComicInfo.xml` says it is read from right to left.
+    pub fn info_rtl(&self) -> bool {
+        self.info
+            .as_ref()
+            .and_then(|i| i.as_ref().ok())
+            .is_some_and(info::ComicInfo::right_to_left)
+    }
+
+    /// Whether it is read from right to left: as the reader chose with `M`,
+    /// else as its `ComicInfo.xml` says.
+    pub fn rtl(&self) -> bool {
+        self.memory.rtl.unwrap_or_else(|| self.info_rtl())
+    }
+
     /// Whether the comic has a `ComicInfo.xml`.
     pub fn has_info(&self) -> bool {
         self.pages.info.is_some()
@@ -989,7 +1003,8 @@ fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
     if let Some(Ok((_, picture))) = &mut read
         && let Some((small, w, h)) = picture.small(panels::SIDE)
     {
-        picture.set_parts(panels::find(&small, w, h));
+        let (ltr, rtl) = panels::find_both(&small, w, h);
+        picture.set_parts_both(ltr, rtl);
     }
     // Made the size it shows at, here, rather than when the page turns.
     if let (Some(Ok((_, picture))), Some((area, cell)), false) =

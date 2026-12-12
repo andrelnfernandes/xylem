@@ -31,6 +31,9 @@ pub struct Memory {
     /// Its name, from `ComicInfo.xml`: kept only with `titles`.
     pub name: Option<String>,
     pub titles: bool,
+    /// Read from right to left (`true`) or from left to right, as the reader
+    /// chose with `M`, against what `ComicInfo.xml` says; `None`, as it says.
+    pub rtl: Option<bool>,
 }
 
 impl Drop for Memory {
@@ -62,6 +65,7 @@ impl Memory {
                 id,
                 line: self.page,
                 at: reading::now_secs(),
+                rtl: self.rtl,
                 ..Default::default()
             });
             if stats {
@@ -117,6 +121,7 @@ impl Memory {
         });
         (r.chapter, r.line) = (0, self.page);
         r.at = now;
+        r.rtl = self.rtl;
         if let Some(mut clock) = self.clock.take() {
             let mut sessions = std::mem::take(&mut self.ended);
             sessions.extend(clock.end());

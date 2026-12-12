@@ -249,6 +249,7 @@ SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 | a drag with the mouse | that part of the page alone, as large as fits; a click, the page whole |
 | `R` | remember where the reading stops; again, forget it |
 | `I` | the report on the comic; again, the pages |
+| `M` | read from right to left (a manga); again, from left to right |
 | Esc | close |
 
 The footer says where you are: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; the header, the name of the page in the comic.
@@ -288,6 +289,15 @@ When the viewer is wider than it is high, a comic shows as the printed one lies 
 
 **Two pages side by side in comics** (**J** on page 5 of F12, `reader_spread` in the file) turns it off: one page at a time, whatever the size of the viewer.
 
+### A manga, from right to left
+
+A manga is read from right to left: the pages turn to the left, the page read first is on the right of a pair, and the panels of a row are read from the right. A comic whose `ComicInfo.xml` says so (`Manga` set to `YesAndRightToLeft`) opens that way; for the many that say nothing, **`M`** reads the comic from right to left, and `M` again from left to right. The footer then says `right to left`.
+
+- **The pairs** are the same (the cover alone, then 2 and 3), with the page read first on the right.
+- **`]` and `[`, Space and PgUp** follow the order it is read in: from the top down, and from the right in a row of panels; on two pages, the right one first. The grid goes the same way.
+- **The arrows turn:** ← goes to the next page and → to the one before, since the pages turn to the left.
+- **Kept with `R`:** in a comic remembered, the way chosen with `M` is kept with its page, and comes back when it opens again. In one not remembered it lasts until the comic closes.
+
 ### Where you stopped, and the report
 
 **`R`** remembers where the reading of the comic stops, as for a book: opened again, it goes back to that page (unless you have already turned some), and `R` again forgets it. With **Keep the time spent reading**, the time read and the sessions are kept too, and the comic is marked finished once its last page shows; a comic has no words, so there is no speed and no time left. A comic is known by a hash of its bytes and its size, never by its name: moved or renamed, it is the same comic. Its name, from its `ComicInfo.xml` (the series and its number, or the title), is kept only with **Keep the titles of the books**. All of it is in `reading.toml`, with the books (see [Ebooks](#ebooks)).
@@ -297,7 +307,7 @@ When the viewer is wider than it is high, a comic shows as the printed one lies 
 - what the comic is in (ZIP, TAR, 7z, solid or not, or RAR and the program that reads it), how many pages it has and what was left out;
 - the page on the screen, its name in the comic and its format;
 - what is kept of the reading, and the time read;
-- what its `ComicInfo.xml` says: title, series and number, volume, year, writer, penciller, publisher and page count. A page count that does not match the pages found is pointed out, and so is a comic read from right to left (a manga): Xylem does not turn its pages that way yet.
+- what its `ComicInfo.xml` says: title, series and number, volume, year, writer, penciller, publisher and page count. A page count that does not match the pages found is pointed out, and so is a comic that says it is read from right to left (a manga). The report also says which way the comic is read, and why.
 
 The pages that `ComicInfo.xml` marks as double pages count only when it lists as many pages as the comic has, since its order is that of whoever wrote it. It is read as the parts of a book are: up to 1 MiB, with no DTD and no entities of its own, only the fields above, each one cut short and with no control characters.
 
