@@ -236,8 +236,8 @@ SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 
 | Key | What it does |
 |---|---|
-| Space, PgDn | the next page; on a page enlarged, down it first, and the next page at its bottom |
-| PgUp, Backspace | the page before; on a page enlarged, up it first |
+| Space, PgDn | the next page; on a page enlarged, down it first, and the next page at its bottom; read panel by panel, the next panel |
+| PgUp, Backspace | the page before; on a page enlarged, up it first; read panel by panel, the panel before |
 | ← → | the page before and the next, while the page shows whole |
 | Home, End | the first and the last page |
 | `g` | a page by its number |
@@ -268,7 +268,7 @@ A whole page at the height of a terminal has letters too small to read. **`W`** 
 
 ### Panel by panel
 
-**`]`** shows the next panel alone, as large as it fits the screen, and **`[`** the one before; after the last panel of a page comes the first of the next one, and `[` goes back the same way. The panels are found by the gutters between them, the plain strips of paper that run across the page, and read from left to right, from the top down. The footer says `panel 2 of 7`.
+**`]`** shows the next panel alone, as large as it fits the screen, and **`[`** the one before; after the last panel of a page comes the first of the next one, and `[` goes back the same way. The panels are found by the gutters between them, the plain strips of paper that run across the page, and read from left to right, from the top down. The footer says `panel 2 of 7`. Once you read panel by panel, **Space** and **PgDn** go on to the next panel too, and **PgUp** and **Backspace** back, so the whole comic reads with Space alone; `0`, `W` or a drag with the mouse go back to reading by pages.
 
 A page whose art runs to its edges, or has no gutters across it, has no panels found: it shows whole with a note, and the next `]` goes on. For such pages there are two ways:
 

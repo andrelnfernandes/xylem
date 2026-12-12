@@ -1603,6 +1603,61 @@ mod tests {
         (tmp, app)
     }
 
+    /// Once `]` shows a panel, Space and PgDn go on panel by panel, and
+    /// PgUp and Backspace back; `0` ends it, and Space turns pages again.
+    /// The keys of a comic fit the footer whole.
+    #[test]
+    fn space_follows_the_panels_once_they_are_read() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let two = || page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let (_tmp, mut app) = comic_of(&[two(), two()]);
+        let screen = draw(&mut app);
+        let keys = &screen[screen.len() - 2];
+        assert!(keys.contains("Esc close") && !keys.contains('…'), "{keys}");
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_panel())
+        };
+        let step = |app: &mut App, key: KeyCode| {
+            app.press(key);
+            settle_picture(app);
+        };
+        step(&mut app, KeyCode::Char(']'));
+        step(&mut app, KeyCode::Char(' '));
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        step(&mut app, KeyCode::PageDown);
+        assert_eq!(at(&app), (2, Some((1, 2))));
+        step(&mut app, KeyCode::PageUp);
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        step(&mut app, KeyCode::Backspace);
+        assert_eq!(at(&app), (1, Some((1, 2))));
+        // Past the last panel of the last page: as ever (Space would go on
+        // to the next tagged file).
+        for _ in 0..4 {
+            step(&mut app, KeyCode::PageDown);
+        }
+        assert_eq!(at(&app), (2, Some((2, 2))));
+        assert_eq!(
+            app.viewer.as_ref().unwrap().note.as_deref(),
+            Some("The last page of the comic")
+        );
+        // 0: the page whole, and Space turns pages.
+        step(&mut app, KeyCode::Char('0'));
+        step(&mut app, KeyCode::Home);
+        step(&mut app, KeyCode::Char(' '));
+        assert_eq!(at(&app), (2, None));
+        // A new page shown whole before its panels: Space goes into them.
+        app.viewer.as_mut().unwrap().reader_options.page_first = true;
+        step(&mut app, KeyCode::Home);
+        step(&mut app, KeyCode::Char(']'));
+        step(&mut app, KeyCode::Char(' '));
+        step(&mut app, KeyCode::Char(' '));
+        assert_eq!(at(&app), (2, None), "the next page whole");
+        step(&mut app, KeyCode::Char(' '));
+        assert_eq!(at(&app), (2, Some((1, 2))));
+    }
+
     /// Two pages side by side: `]` goes through the panels of the left one,
     /// then those of the right one, and the footer says both pages.
     #[test]

@@ -4857,16 +4857,16 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         {
             vec![("R", "reload"), ("Esc", "close")]
         } else if picture && v.comic_page().is_some() {
+            // All in 120 columns; `+` and `-` are those of any picture.
             vec![
-                ("Space PgUp", "page"),
+                ("Space", "page"),
                 ("] [", "panel"),
-                ("2 4 6 8", "grid"),
+                ("2468", "grid"),
                 ("W", "width"),
+                ("0", "fit"),
+                ("g", "go to"),
                 ("I", "report"),
                 ("R", "remember"),
-                ("+ -", "zoom"),
-                ("0", "fit"),
-                ("g", "go to page"),
                 ("Esc", "close"),
             ]
         } else if picture && tagged.is_some() {

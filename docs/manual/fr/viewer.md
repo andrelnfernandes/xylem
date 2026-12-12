@@ -239,8 +239,8 @@ Les fichiers SVG, HEIC, AVIF, TIFF et RAW d'appareil photo ne sont pas lus.
 
 | Touche | Action |
 |---|---|
-| Espace, PgSuiv | la page suivante ; sur une page agrandie, la descend d'abord, et tourne la page en bas |
-| PgPréc, Retour arrière | la page précédente ; sur une page agrandie, la remonte d'abord |
+| Espace, PgSuiv | la page suivante ; sur une page agrandie, la descend d'abord, et tourne la page en bas ; en lisant case par case, la case suivante |
+| PgPréc, Retour arrière | la page précédente ; sur une page agrandie, la remonte d'abord ; en lisant case par case, la case précédente |
 | ← → | la page précédente et la suivante, tant que la page s'affiche entière |
 | Début, Fin | la première et la dernière page |
 | `g` | une page par son numéro |
@@ -271,7 +271,7 @@ Une page entière à la hauteur d'un terminal a des lettres trop petites pour ê
 
 ### Case par case
 
-**`]`** montre la case suivante seule, aussi grande que l'écran le permet, et **`[`** la précédente ; après la dernière case d'une page vient la première de la suivante, et `[` revient de même. Les cases sont trouvées par les gouttières entre elles, les bandes unies de papier qui traversent la page, et lues de gauche à droite, de haut en bas. Le pied de page indique `panel 2 of 7`.
+**`]`** montre la case suivante seule, aussi grande que l'écran le permet, et **`[`** la précédente ; après la dernière case d'une page vient la première de la suivante, et `[` revient de même. Les cases sont trouvées par les gouttières entre elles, les bandes unies de papier qui traversent la page, et lues de gauche à droite, de haut en bas. Le pied de page indique `panel 2 of 7`. Quand vous lisez case par case, **Espace** et **PgSuiv** vont aussi à la case suivante, et **PgPréc** et **Retour arrière** reviennent, de sorte que toute la bande dessinée se lit avec Espace seul ; `0`, `W` ou un glisser à la souris reviennent à la lecture par pages.
 
 Une page dont le dessin va jusqu'aux bords, ou sans gouttières qui la traversent, n'a pas de cases trouvées : elle s'affiche entière avec une note, et le `]` suivant continue. Pour ces pages il y a deux moyens :
 

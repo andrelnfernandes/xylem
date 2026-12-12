@@ -656,6 +656,9 @@ pub struct Viewer {
     comic: Option<comic::Comic>,
     /// `I` in a comic: its report is on the screen, in place of the pages.
     comic_report: bool,
+    /// The comic is being read panel by panel (`]`, `[`, the grid): Space
+    /// and PgUp follow the panels, even on a page shown whole before them.
+    by_panels: bool,
     /// A grid the reader cut the pages into (`2`, `4`, `6` or `8`), in
     /// place of the panels found: it stays from page to page until `0`.
     grid: Option<u8>,
@@ -2202,6 +2205,8 @@ impl Viewer {
             if self.picture_view.enlarged() {
                 self.picture_view = image::View::default();
                 self.picked = false;
+                self.panel = None;
+                self.by_panels = false;
             }
             return;
         }
@@ -2227,6 +2232,7 @@ impl Viewer {
         self.picture_view = image::framing(from, to, picture.original(), frame, shown.fit);
         self.picked = self.picture_view.enlarged();
         self.panel = None;
+        self.by_panels = false;
         if self.picked {
             self.want_whole_image();
         }
@@ -3310,6 +3316,7 @@ impl Viewer {
     /// shows whole, and the next `]` goes on.
     fn panel_step(&mut self, forward: bool) {
         let Some(c) = &self.comic else { return };
+        self.by_panels = true;
         let (current, last) = (c.current, c.len().saturating_sub(1));
         let shown = self.last_shown();
         if self.picture.is_none() {
@@ -3446,6 +3453,7 @@ impl Viewer {
     /// whole.
     fn set_grid(&mut self, grid: Option<u8>) {
         self.grid = grid;
+        self.by_panels = grid.is_some();
         self.panel = None;
         self.picked = false;
         self.picture_view = image::View::default();
@@ -3520,7 +3528,8 @@ impl Viewer {
     }
 
     /// A key of a comic: Space and PgDn go down an enlarged page and then to
-    /// the next, PgUp and Backspace up and then to the one before, Home and
+    /// the next (from panel to panel, while a panel shows), PgUp and
+    /// Backspace up and then to the one before, Home and
     /// End to the first and the last, the arrows from page to page when the
     /// page shows whole. `None` for the keys left to the picture and the
     /// viewer.
@@ -3545,6 +3554,25 @@ impl Viewer {
         let at_top = shown.is_none_or(|s| s.center.1 - s.span.1 / 2.0 <= top + 1e-6);
         let at_bottom = shown.is_none_or(|s| s.center.1 + s.span.1 / 2.0 >= bottom - 1e-6);
         let step = shown.map_or(0.0, |s| s.span.1 * 0.9);
+        // Reading panel by panel (`]`, or the grid): Space and PgDn go to the
+        // next panel and PgUp and Backspace to the one before, as `]` and
+        // `[` do; past the last panel of the last page, Space goes on as
+        // ever (to the next tagged file).
+        if self.panel.is_some() || self.by_panels {
+            let count = self.panel_parts().len();
+            let at_end = self.panel == Some(count.saturating_sub(1)) && next > last;
+            match key.code {
+                KeyCode::Char(' ') | KeyCode::PageDown if !at_end => {
+                    self.panel_step(true);
+                    return Some(Action::None);
+                }
+                KeyCode::PageUp | KeyCode::Backspace => {
+                    self.panel_step(false);
+                    return Some(Action::None);
+                }
+                _ => {}
+            }
+        }
         match key.code {
             KeyCode::Char(' ') | KeyCode::PageDown => {
                 if !at_bottom {
@@ -3594,6 +3622,7 @@ impl Viewer {
             KeyCode::Char('w' | 'W') => {
                 self.picked = false;
                 self.panel = None;
+                self.by_panels = false;
                 let view = &mut self.picture_view;
                 if view.width && view.scale.is_none() {
                     *view = image::View::default();
@@ -5485,6 +5514,7 @@ impl Viewer {
             inline: InlinePictures::default(),
             comic: None,
             comic_report: false,
+            by_panels: false,
             grid: None,
             pair: None,
             comic_area: None,

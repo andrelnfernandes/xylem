@@ -238,8 +238,8 @@ Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 
 | Tecla | Qué hace |
 |---|---|
-| Espacio, AvPág | la página siguiente; en una página ampliada, primero baja por ella, y pasa al llegar al final |
-| RePág, Retroceso | la página anterior; en una página ampliada, primero sube por ella |
+| Espacio, AvPág | la página siguiente; en una página ampliada, primero baja por ella, y pasa al llegar al final; leyendo viñeta por viñeta, la viñeta siguiente |
+| RePág, Retroceso | la página anterior; en una página ampliada, primero sube por ella; leyendo viñeta por viñeta, la viñeta anterior |
 | ← → | la página anterior y la siguiente, mientras la página se ve entera |
 | Inicio, Fin | la primera y la última página |
 | `g` | una página por su número |
@@ -270,7 +270,7 @@ Una página entera a la altura de un terminal tiene letras demasiado pequeñas p
 
 ### Viñeta por viñeta
 
-**`]`** muestra la viñeta siguiente sola, tan grande como cabe en la pantalla, y **`[`** la anterior; después de la última viñeta de una página viene la primera de la siguiente, y `[` vuelve igual. Las viñetas se encuentran por las calles entre ellas, las franjas lisas de papel que atraviesan la página, y se leen de izquierda a derecha, de arriba abajo. El pie dice `panel 2 of 7`.
+**`]`** muestra la viñeta siguiente sola, tan grande como cabe en la pantalla, y **`[`** la anterior; después de la última viñeta de una página viene la primera de la siguiente, y `[` vuelve igual. Las viñetas se encuentran por las calles entre ellas, las franjas lisas de papel que atraviesan la página, y se leen de izquierda a derecha, de arriba abajo. El pie dice `panel 2 of 7`. Cuando lees viñeta por viñeta, **Espacio** y **AvPág** también van a la viñeta siguiente, y **RePág** y **Retroceso** vuelven, así que todo el cómic se lee solo con Espacio; `0`, `W` o un arrastre con el ratón vuelven a la lectura por páginas.
 
 Una página cuyo dibujo llega hasta los bordes, o sin calles que la atraviesen, no tiene viñetas encontradas: se muestra entera con un aviso, y el siguiente `]` sigue adelante. Para esas páginas hay dos caminos:
 

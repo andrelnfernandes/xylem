@@ -237,8 +237,8 @@ Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
 
 | Tecla | O que faz |
 |---|---|
-| Espaço, PgDn | a página seguinte; numa página ampliada, desce por ela antes, e vira no fim |
-| PgUp, Backspace | a página anterior; numa página ampliada, sobe por ela antes |
+| Espaço, PgDn | a página seguinte; numa página ampliada, desce por ela antes, e vira no fim; lendo quadro a quadro, o quadro seguinte |
+| PgUp, Backspace | a página anterior; numa página ampliada, sobe por ela antes; lendo quadro a quadro, o quadro anterior |
 | ← → | a página anterior e a seguinte, enquanto a página aparece inteira |
 | Home, End | a primeira e a última página |
 | `g` | uma página pelo número |
@@ -269,7 +269,7 @@ Uma página inteira na altura de um terminal tem letras pequenas demais para ler
 
 ### Quadro a quadro
 
-**`]`** mostra o quadro seguinte sozinho, do maior tamanho que cabe na tela, e **`[`** o anterior; depois do último quadro de uma página vem o primeiro da seguinte, e `[` volta do mesmo jeito. Os quadros são achados pelas calhas entre eles, as faixas lisas de papel que atravessam a página, e lidos da esquerda para a direita, de cima para baixo. O rodapé diz `panel 2 of 7`.
+**`]`** mostra o quadro seguinte sozinho, do maior tamanho que cabe na tela, e **`[`** o anterior; depois do último quadro de uma página vem o primeiro da seguinte, e `[` volta do mesmo jeito. Os quadros são achados pelas calhas entre eles, as faixas lisas de papel que atravessam a página, e lidos da esquerda para a direita, de cima para baixo. O rodapé diz `panel 2 of 7`. Quando você lê quadro a quadro, **Espaço** e **PgDn** também vão ao quadro seguinte, e **PgUp** e **Backspace** voltam, então a revista inteira se lê só com o Espaço; `0`, `W` ou um arraste com o mouse voltam à leitura por páginas.
 
 Uma página com arte que vaza até as bordas, ou sem calhas que a atravessem, não tem quadros achados: aparece inteira com um aviso, e o próximo `]` segue em frente. Para essas páginas há dois caminhos:
 

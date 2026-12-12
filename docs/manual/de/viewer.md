@@ -238,8 +238,8 @@ SVG-, HEIC-, AVIF-, TIFF- und Kamera-RAW-Dateien werden nicht gelesen.
 
 | Taste | Funktion |
 |---|---|
-| Leertaste, Bild↓ | die nächste Seite; auf einer vergrößerten Seite erst nach unten, am Ende zur nächsten |
-| Bild↑, Rücktaste | die vorige Seite; auf einer vergrößerten Seite erst nach oben |
+| Leertaste, Bild↓ | die nächste Seite; auf einer vergrößerten Seite erst nach unten, am Ende zur nächsten; Panel für Panel gelesen, das nächste Panel |
+| Bild↑, Rücktaste | die vorige Seite; auf einer vergrößerten Seite erst nach oben; Panel für Panel gelesen, das vorige Panel |
 | ← → | die vorige und die nächste Seite, solange die Seite ganz zu sehen ist |
 | Pos1, Ende | die erste und die letzte Seite |
 | `g` | eine Seite nach ihrer Nummer |
@@ -270,7 +270,7 @@ Eine ganze Seite in der Höhe eines Terminals hat Buchstaben, die zu klein zum L
 
 ### Panel für Panel
 
-**`]`** zeigt das nächste Panel allein, so groß, wie es auf den Bildschirm passt, und **`[`** das vorige; nach dem letzten Panel einer Seite kommt das erste der nächsten, und `[` geht ebenso zurück. Die Panels werden an den Stegen zwischen ihnen gefunden, den glatten Papierstreifen, die die Seite durchqueren, und von links nach rechts, von oben nach unten gelesen. Die Fußzeile sagt `panel 2 of 7`.
+**`]`** zeigt das nächste Panel allein, so groß, wie es auf den Bildschirm passt, und **`[`** das vorige; nach dem letzten Panel einer Seite kommt das erste der nächsten, und `[` geht ebenso zurück. Die Panels werden an den Stegen zwischen ihnen gefunden, den glatten Papierstreifen, die die Seite durchqueren, und von links nach rechts, von oben nach unten gelesen. Die Fußzeile sagt `panel 2 of 7`. Wenn Sie Panel für Panel lesen, gehen auch **Leertaste** und **Bild↓** zum nächsten Panel, und **Bild↑** und **Rücktaste** zurück, sodass sich der ganze Comic allein mit der Leertaste liest; `0`, `W` oder Ziehen mit der Maus kehren zum Lesen nach Seiten zurück.
 
 Eine Seite, deren Zeichnung bis an die Ränder geht oder die keine durchgehenden Stege hat, hat keine gefundenen Panels: Sie erscheint ganz mit einem Hinweis, und das nächste `]` geht weiter. Für solche Seiten gibt es zwei Wege:
 

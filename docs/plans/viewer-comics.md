@@ -694,6 +694,22 @@ quadro, a página seguinte inteira, o primeiro quadro dela; para trás, o primei
 quadro, a página inteira, o último quadro da página anterior. Teste em
 `src/app/mouse.rs`.
 
+### Espaço seguindo os quadros, e a linha de teclas (2026-12-12)
+
+- **Espaço e PgDn seguem os quadros** depois de um `]` ou de uma grade, e PgUp e
+  Backspace voltam, como `]` e `[` (`Viewer::by_panels`). Valem também na página
+  mostrada inteira antes dos quadros (`comic_page_first`). `0`, `W` e um arraste do
+  mouse voltam à leitura por páginas. No último quadro da última página, o Espaço faz o
+  de sempre (o próximo arquivo marcado). Um clique que volta à página inteira agora
+  tira também o `panel` do rodapé.
+- **A linha de teclas** cortava em 120 colunas ("…", visto no GIF): ficou
+  `Space page`, `] [ panel`, `2468 grid`, `W width`, `0 fit`, `g go to`, `I report`,
+  `R remember`, `Esc close`, 98 colunas. `+` e `-` saíram da linha, como as setas, e
+  continuam valendo.
+- **Teste** em `src/app/mouse.rs`: Espaço, PgDn, PgUp e Backspace pelos quadros, o fim
+  da revista, `0`, a página inteira antes dos quadros, e a linha de teclas inteira.
+- **O GIF** foi gravado de novo, com a linha nova.
+
 ### Etapa 9 (2026-12-12): o manual
 
 A seção de quadrinhos do manual foi reescrita inteira, nas seis línguas, como uma
