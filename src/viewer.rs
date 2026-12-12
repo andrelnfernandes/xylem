@@ -7233,11 +7233,13 @@ impl Viewer {
             self.toggle_comic_report();
             return Action::None;
         }
-        // T in a PDF: its text, and back to its pages.
+        // T in a PDF: its text, and back to its pages. From the bytes (hex,
+        // dump), T goes back to what was there, as in any file.
         if comic
             && self.is_pdf()
             && plain
             && !self.comic_report
+            && matches!(self.mode, ViewMode::Image | ViewMode::Rendered)
             && matches!(key.code, KeyCode::Char('t' | 'T'))
         {
             self.toggle_pdf_text();
@@ -14826,5 +14828,39 @@ new mode 100755
             v.note.as_deref(),
             Some("This PDF has no text (scanned pages?)")
         );
+    }
+
+    #[test]
+    fn h_d_and_t_on_a_pdf_come_back_to_its_pages() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("t.pdf");
+        std::fs::write(&path, pdf::testing::texts(&["alpha", "beta"])).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 30;
+        v.width = 80;
+        wait_comic(&mut v);
+        let mut modes = Vec::new();
+        for k in ['H', 'H', 'H', 'D', 'D', 'H', 'T', 'D', 'T'] {
+            press(&mut v, KeyCode::Char(k));
+            wait_comic(&mut v);
+            modes.push(v.mode);
+        }
+        use ViewMode::{Dump, Hex, Image};
+        assert_eq!(
+            modes,
+            [Hex, Dump, Image, Dump, Image, Hex, Image, Dump, Image]
+        );
+        assert!(v.picture().is_some());
+        // From the text of the PDF, the bytes and back to the text.
+        press(&mut v, KeyCode::Char('T'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        press(&mut v, KeyCode::Char('H'));
+        assert_eq!(v.mode, Hex);
+        press(&mut v, KeyCode::Char('T'));
+        assert_eq!(v.mode, ViewMode::Rendered);
+        press(&mut v, KeyCode::Char('T'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, Image);
     }
 }
