@@ -753,7 +753,7 @@ impl Picture {
     /// At `size` pixels when it is given (the size it shows at, made from
     /// the copies made beforehand), else at the pixels the pages have, within
     /// `most` pixels. Its parts are those of the left page and then those of
-    /// the right one.
+    /// the right one; a page with none is one part, the whole page.
     pub fn join(left: &Picture, right: &Picture, size: Option<(u32, u32)>, most: u64) -> Picture {
         let original = joined_original(left.original, right.original);
         // The share of the left page in the width.
@@ -784,11 +784,21 @@ impl Picture {
             rgba.extend_from_slice(&b[row * rw..(row + 1) * rw]);
         }
         let mut joined = Picture::new(width, height, rgba, original);
-        joined.parts = left
-            .parts
-            .iter()
-            .map(|&(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
-            .chain(right.parts.iter().map(|&(x0, y0, x1, y1)| {
+        // A page whose panels were not found (art that runs to its edges,
+        // with no gutters across it) is one panel, the whole page: `]` goes
+        // through it too, and does not leap to the other page.
+        let whole = [(0.0, 0.0, 1.0, 1.0)];
+        let parts = |p: &Picture| -> Vec<(f64, f64, f64, f64)> {
+            if p.parts.is_empty() {
+                whole.to_vec()
+            } else {
+                p.parts.clone()
+            }
+        };
+        joined.parts = parts(left)
+            .into_iter()
+            .map(|(x0, y0, x1, y1)| (x0 * share, y0, x1 * share, y1))
+            .chain(parts(right).into_iter().map(|(x0, y0, x1, y1)| {
                 let x = |v: f64| share + v * (1.0 - share);
                 (x(x0), y0, x(x1), y1)
             }))
@@ -1781,6 +1791,17 @@ pub(crate) mod tests {
         let shown = Picture::join(&left, &right, Some((30, 23)), u64::MAX);
         assert_eq!(shown.size(), (30, 23));
         assert_eq!(shown.rgba.len(), 30 * 23 * 4);
+        // A page with no panels found is one, the whole page.
+        let mut panels = flat(4, 6, [3; 4]);
+        panels.set_parts(vec![(0.0, 0.0, 1.0, 0.5)]);
+        assert_eq!(
+            Picture::join(&left, &panels, None, u64::MAX).parts(),
+            &[(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 0.5)]
+        );
+        assert_eq!(
+            Picture::join(&panels, &left, None, u64::MAX).parts(),
+            &[(0.0, 0.0, 0.5, 0.5), (0.5, 0.0, 1.0, 1.0)]
+        );
         // Too small to part in two: still two pixels wide.
         assert_eq!(Picture::join(&left, &right, Some((0, 0)), 9).size(), (2, 1));
     }

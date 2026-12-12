@@ -1652,6 +1652,32 @@ mod tests {
         assert_eq!(at(&app), (1, None, None));
     }
 
+    /// Two pages side by side, the left one with no panels found: it is one
+    /// panel, the whole page, before those of the right one.
+    #[test]
+    fn a_page_of_a_pair_with_no_panels_found_is_read_whole() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let cover = page(200, 300, paper, &[]);
+        let none = page(200, 300, paper, &[]);
+        let two = page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let (_tmp, mut app) = comic_spread(&[cover, none, two], true);
+        app.press(KeyCode::Char(']'));
+        settle_picture(&mut app);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!((v.comic_right(), v.comic_panel()), (Some(3), Some((1, 3))));
+        let bounds = v.picture_view().bounds.unwrap();
+        assert!(
+            bounds.0 < 0.01 && bounds.2 > 0.49 && bounds.2 <= 0.5,
+            "{bounds:?}"
+        );
+        app.press(KeyCode::Char(']'));
+        settle_picture(&mut app);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.comic_panel(), Some((2, 3)));
+        assert!(v.picture_view().bounds.unwrap().0 >= 0.5);
+    }
+
     /// With the page whole first: `]` past the last panel shows the next
     /// page whole, and the next `]` its first panel; `[` goes back the same
     /// way.

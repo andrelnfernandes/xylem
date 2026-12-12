@@ -654,6 +654,16 @@ warnings` e `cargo test`.
   opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
   seguir os quadros quando eles estão em uso.
 
+### Uma página do par sem quadros achados (2026-12-12)
+
+Visto pelo autor em A Cruz Sangrenta: a página da esquerda de um par tinha a arte
+vazando até as margens, sem calhas que a atravessassem, e `panels::find` não achou
+nada nela; os quadros do par eram só os da direita, e `]` pulava a página da esquerda.
+Agora, no par (`Picture::join`), uma página sem quadros achados vale um quadro, a
+página inteira: `]` a mostra sozinha, ampliada, e segue para os da direita. Uma
+página sozinha sem quadros continua como antes (inteira, com o aviso). Testes em
+`image.rs` e `src/app/mouse.rs`.
+
 ### A página inteira antes dos quadros (2026-12-12)
 
 Pedido do autor: ao passar de uma página para outra com `]`, ver a página inteira
