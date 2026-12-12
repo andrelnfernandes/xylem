@@ -821,14 +821,38 @@ mod tests {
     }
 
     /// Where `text` first is on screen, at or below row `from`.
+    /// Where `text` first shows from row `from` on, as a word of its own:
+    /// a name such as `d2` is not found inside another, as in the random
+    /// name of the test's folder (`xy-Fd2sh6`, which made a click miss).
     fn find(screen: &[String], text: &str, from: usize) -> (u16, u16) {
+        let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let starts = word(text.chars().next());
+        let ends = word(text.chars().last());
         for (y, row) in screen.iter().enumerate().skip(from) {
-            if let Some(i) = row.find(text) {
+            for (i, _) in row.match_indices(text) {
+                let before = row[..i].chars().next_back();
+                let after = row[i + text.len()..].chars().next();
+                if (starts && word(before)) || (ends && word(after)) {
+                    continue;
+                }
                 let x = row[..i].chars().count();
                 return (x as u16, y as u16);
             }
         }
         panic!("{text:?} not on screen:\n{}", screen.join("\n"));
+    }
+
+    #[test]
+    fn find_takes_a_name_only_as_a_word_of_its_own() {
+        let screen = vec![
+            "title".to_string(),
+            "/tmp/xy-Fd2sh6 d1".to_string(),
+            "├─ d2  ┊ x".to_string(),
+        ];
+        // Not inside the random name of the folder: the entry below.
+        assert_eq!(find(&screen, "d2", 1), (3, 2));
+        assert_eq!(find(&screen, "d1", 1), (15, 1));
+        assert_eq!(find(&screen, " ", 1), (14, 1));
     }
 
     fn mouse(app: &mut App, kind: MouseEventKind, (x, y): (u16, u16)) {
