@@ -4862,6 +4862,8 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("] [", "panel"),
                 ("2 4 6 8", "grid"),
                 ("W", "width"),
+                ("I", "report"),
+                ("R", "remember"),
                 ("+ -", "zoom"),
                 ("0", "fit"),
                 ("g", "go to page"),

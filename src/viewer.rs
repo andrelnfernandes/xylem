@@ -654,6 +654,8 @@ pub struct Viewer {
     /// A comic (see `comic`): its pages, and the one on the screen, whose
     /// picture is `picture`.
     comic: Option<comic::Comic>,
+    /// `I` in a comic: its report is on the screen, in place of the pages.
+    comic_report: bool,
     /// A grid the reader cut the pages into (`2`, `4`, `6` or `8`), in
     /// place of the panels found: it stays from page to page until `0`.
     grid: Option<u8>,
@@ -2852,6 +2854,198 @@ impl Viewer {
         });
     }
 
+    /// What the comic is known by was learned: if it was remembered, back
+    /// to where the reading stopped (unless the reader went on already), and
+    /// the clock, with the option.
+    fn comic_identified(&mut self) {
+        let stats = self.reader_options.stats;
+        let titles = self.reader_options.titles && stats;
+        let idle = Duration::from_secs(u64::from(self.reader_options.idle.max(1)) * 60);
+        let Some(c) = &mut self.comic else { return };
+        c.memory.titles = titles;
+        let Some(id) = c.memory.id.clone() else {
+            return;
+        };
+        let store = crate::reading::load();
+        let Some(record) = store.get(&id) else { return };
+        let page = record.line.min(c.len().saturating_sub(1));
+        c.memory.remembered = true;
+        c.memory.page = c.current;
+        c.memory.farthest = record.farthest;
+        if stats {
+            c.memory.start_clock(idle, std::time::Instant::now());
+        }
+        if c.current == 0 && page > 0 {
+            self.go_to_page(page, false);
+            self.note = Some(format!("Back at page {} (R forgets this comic)", page + 1));
+        } else {
+            self.note = Some("This comic is remembered (R forgets it)".into());
+        }
+        self.refresh_comic_report();
+    }
+
+    /// R in a comic: remember where the reading stops (and, with the
+    /// option, the time read); again, forget it.
+    fn toggle_comic_memory(&mut self, now: std::time::Instant) {
+        let stats = self.reader_options.stats;
+        let titles = self.reader_options.titles && stats;
+        let idle = Duration::from_secs(u64::from(self.reader_options.idle.max(1)) * 60);
+        let last = self.last_shown();
+        let Some(c) = &mut self.comic else { return };
+        c.memory.titles = titles;
+        c.memory.page = c.current;
+        let note = c.memory.toggle(stats, idle, now);
+        if c.memory.remembered {
+            c.memory.after_key(c.current, last, now);
+        }
+        self.note = Some(note.unwrap_or_else(|why| why));
+        self.refresh_comic_report();
+    }
+
+    /// After a key in a remembered comic: the page, and the clock.
+    fn after_comic_key(&mut self, now: std::time::Instant) {
+        let last = self.last_shown();
+        if let Some(c) = &mut self.comic
+            && c.listed()
+        {
+            c.memory.after_key(c.current, last, now);
+        }
+    }
+
+    /// I in a comic: its report, in place of the pages; again, the pages.
+    fn toggle_comic_report(&mut self) {
+        if self.comic_report {
+            self.comic_report = false;
+            self.md = None;
+            self.mode = ViewMode::Image;
+            self.top = 0;
+            self.note = Some("The pages (I: the report on the comic)".into());
+            return;
+        }
+        let Some(doc) = self.comic_report_doc() else {
+            return;
+        };
+        self.comic_report = true;
+        self.md = Some(doc);
+        self.mode = ViewMode::Rendered;
+        self.top = 0;
+        self.left = 0;
+        self.note = Some("The report on the comic (I: back to the pages)".into());
+    }
+
+    /// The report made again, if it is on the screen: something in it
+    /// changed.
+    fn refresh_comic_report(&mut self) {
+        if self.comic_report
+            && self.mode == ViewMode::Rendered
+            && let Some(doc) = self.comic_report_doc()
+        {
+            self.md = Some(doc);
+        }
+    }
+
+    /// The report on the comic: what it is in, its pages, the one on the
+    /// screen, what is kept of the reading, and what `ComicInfo.xml` says.
+    /// The text of the file goes in as text, never as Markdown.
+    fn comic_report_doc(&self) -> Option<markdown::Doc> {
+        use doc_events::DocEvents;
+        let c = self.comic.as_ref()?;
+        let mut d = DocEvents::new(20_000);
+        d.heading(1, "Comic");
+        d.field("Container", &c.container());
+        d.field("Pages", &c.len().to_string());
+        if c.skipped() > 0 {
+            d.field(
+                "Left out",
+                &format!(
+                    "{} images in a format not read (AVIF, JPEG XL, TIFF, HEIC)",
+                    c.skipped()
+                ),
+            );
+        }
+        let pages = match self.comic_right() {
+            Some(right) => format!("pages {}\u{2013}{right}", c.current + 1),
+            None => format!("page {}", c.current + 1),
+        };
+        d.field("On the screen", &pages);
+        let names: Vec<&str> = std::iter::once(c.current)
+            .chain(self.pair.as_ref().map(|p| p.right))
+            .filter_map(|i| c.page(i).map(|p| p.name.as_str()))
+            .collect();
+        if !names.is_empty() {
+            d.field("Name", &comic::clean(&names.join(", ")));
+        }
+        if let Some(info) = &self.image_info {
+            d.field("Image", &info.describe());
+        }
+        d.heading(2, "Reading");
+        let record = c
+            .memory
+            .id
+            .as_ref()
+            .and_then(|id| crate::reading::load().get(id).cloned());
+        let kept = match (&c.memory.id, c.memory.remembered) {
+            (None, _) => "Not known yet (the comic is being read)".to_string(),
+            (Some(_), true) => "Remembered where the reading stops (R forgets it)".into(),
+            (Some(_), false) => "Not remembered (R remembers where the reading stops)".into(),
+        };
+        d.field("Kept", &kept);
+        if let Some(r) = record.filter(|r| r.has_stats()) {
+            d.field("Time read", &crate::reading::duration(r.seconds));
+            d.field("Sessions", &r.sessions.len().to_string());
+            if r.finished > 0 {
+                d.field("Finished", &crate::reading::day(r.finished));
+            }
+        }
+        d.heading(2, "ComicInfo.xml");
+        match &c.info {
+            None if !c.has_info() => d.paragraph("None in this comic."),
+            None => d.paragraph("Being read\u{2026}"),
+            Some(Err(why)) => d.paragraph(&format!("Could not be read: {why}")),
+            Some(Ok(info)) => {
+                let fields = info.fields();
+                if fields.is_empty() {
+                    d.paragraph("It says nothing known.");
+                }
+                for (name, value) in fields {
+                    d.field(name, value);
+                }
+                if let Some(count) = info.page_count.as_deref()
+                    && count.trim().parse::<usize>().ok() != Some(c.len())
+                {
+                    d.paragraph(&format!("It says {count} pages; {} were found.", c.len()));
+                }
+                if !info.double.is_empty() {
+                    match info.double_pages(c.len()) {
+                        Some(double) => {
+                            let list: Vec<String> = double
+                                .iter()
+                                .take(50)
+                                .map(|i| (i + 1).to_string())
+                                .collect();
+                            d.field("Double pages", &list.join(", "));
+                        }
+                        None => d.paragraph(&format!(
+                            "Its double pages are not used: it lists {} pages, and {} were found.",
+                            info.pages,
+                            c.len()
+                        )),
+                    }
+                }
+                if info.right_to_left() {
+                    d.paragraph(
+                        "It is read from right to left (manga): Xylem does not turn its pages that way yet.",
+                    );
+                }
+            }
+        }
+        let limits = self.load.limits;
+        let budget = limits.output.min(markdown::MAX_INPUT).saturating_mul(16);
+        let mut doc = markdown::from_events("", d.events, limits.time, budget);
+        doc.layout(self.content_width());
+        Some(doc)
+    }
+
     /// The pages listed and read: true if there is something new to show.
     fn poll_comic(&mut self) -> bool {
         let mut changed = false;
@@ -2877,6 +3071,11 @@ impl Viewer {
                 comic::Update::Listed(Err(why)) => {
                     self.comic_refused(format!("Cannot read this comic: {why}"));
                 }
+                comic::Update::Described => {
+                    self.comic_check = true;
+                    self.refresh_comic_report();
+                }
+                comic::Update::Identified => self.comic_identified(),
                 comic::Update::Page {
                     index,
                     whole,
@@ -5285,6 +5484,7 @@ impl Viewer {
             book_picture_read: None,
             inline: InlinePictures::default(),
             comic: None,
+            comic_report: false,
             grid: None,
             pair: None,
             comic_area: None,
@@ -6134,8 +6334,21 @@ impl Viewer {
             self.toggle_remember(now);
             return Action::None;
         }
+        let comic = self
+            .comic
+            .as_ref()
+            .is_some_and(|c| c.listed() && !c.is_empty());
+        if comic && plain && matches!(key.code, KeyCode::Char('r' | 'R')) {
+            self.toggle_comic_memory(now);
+            return Action::None;
+        }
+        if comic && plain && matches!(key.code, KeyCode::Char('i' | 'I')) {
+            self.toggle_comic_report();
+            return Action::None;
+        }
         let action = self.key(key);
         self.after_reading_key(key, now);
+        self.after_comic_key(now);
         action
     }
 
@@ -12725,6 +12938,105 @@ new mode 100755
 
     fn page_width(v: &Viewer) -> u32 {
         v.image_info().map_or(0, |i| i.width)
+    }
+
+    #[test]
+    fn r_remembers_the_page_of_a_comic_and_i_shows_its_report() {
+        let _kept = KeptBooks::new();
+        let tmp = crate::testing::tempdir();
+        let page = comic::tests::png(1, 2, [9, 9, 9]);
+        let xml = br#"<ComicInfo><Series>Test</Series><Number>7</Number>
+            <PageCount>9</PageCount><Manga>YesAndRightToLeft</Manga></ComicInfo>"#;
+        let names: Vec<String> = (1..=5).map(|i| format!("p{i}.png")).collect();
+        let mut files: Vec<(&str, &[u8])> = names
+            .iter()
+            .map(|n| (n.as_str(), page.as_slice()))
+            .collect();
+        files.push(("ComicInfo.xml", xml));
+        let path = tmp.path().join("c.cbz");
+        std::fs::write(&path, comic::tests::zip_of(&files)).unwrap();
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 10;
+        v.width = 80;
+        wait_comic(&mut v);
+        v.goto_page(3);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char('R'));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Remembering where you stop (R forgets)")
+        );
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((4, 5)));
+        drop(v);
+        let store = crate::reading::load();
+        assert_eq!((store.books.len(), store.books[0].line), (1, 3));
+        // Open again: back at that page.
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((4, 5)));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Back at page 4 (R forgets this comic)")
+        );
+        // I: the report, and back to the pages.
+        press(&mut v, KeyCode::Char('I'));
+        assert_eq!(v.mode, ViewMode::Rendered);
+        let doc = v.md.as_ref().unwrap();
+        let text: Vec<String> = (0..doc.line_count())
+            .map(|i| doc.line(i).to_string())
+            .collect();
+        let all = text.join("\n");
+        for want in [
+            "ZIP",
+            "page 4",
+            "p4.png",
+            "Remembered",
+            "Test",
+            "It says 9 pages; 5 were found.",
+            "right to left",
+        ] {
+            assert!(all.contains(want), "{want} in {all}");
+        }
+        press(&mut v, KeyCode::Char('i'));
+        assert_eq!(v.mode, ViewMode::Image);
+        // R again: forgotten.
+        press(&mut v, KeyCode::Char('r'));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Forgotten: nothing is kept of this comic")
+        );
+        assert!(crate::reading::load().books.is_empty());
+    }
+
+    #[test]
+    fn the_time_spent_on_a_comic_remembered_is_kept_with_the_option() {
+        let _kept = KeptBooks::new();
+        let tmp = crate::testing::tempdir();
+        let path = comic_file(
+            tmp.path(),
+            "c.cbz",
+            &[("p1.png", 1), ("p2.png", 1), ("p3.png", 1)],
+        );
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.reader_options.stats = true;
+        v.page = 10;
+        wait_comic(&mut v);
+        let start = std::time::Instant::now();
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        v.handle_key_at(key(KeyCode::Char('R')), start);
+        v.handle_key_at(key(KeyCode::Char(' ')), start + Duration::from_secs(40));
+        wait_comic(&mut v);
+        v.handle_key_at(key(KeyCode::Char(' ')), start + Duration::from_secs(70));
+        wait_comic(&mut v);
+        drop(v);
+        let book = &crate::reading::load().books[0];
+        assert_eq!((book.line, book.seconds), (2, 70));
+        assert!(book.finished > 0, "the last page was shown");
+        assert_eq!(book.words, 0, "a comic has no words");
     }
 
     #[test]

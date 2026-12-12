@@ -17,6 +17,8 @@ use super::StopOnDrop;
 use super::image;
 use crate::archive::{self, Entry, EntryKind, Kind, Listing};
 
+pub(crate) mod info;
+pub(crate) mod memory;
 pub(crate) mod panels;
 pub(crate) mod program;
 pub(crate) mod solid;
@@ -133,6 +135,8 @@ pub struct Page {
 pub struct Pages {
     pub pages: Vec<Page>,
     pub skipped: usize,
+    /// The entry of `ComicInfo.xml`, if there is one (see [`info`]).
+    pub info: Option<PathBuf>,
 }
 
 /// The extensions of the images that are pages. The name only counts and
@@ -147,6 +151,7 @@ const LEFT_BY_SYSTEMS: [&str; 2] = ["thumbs.db", "desktop.ini"];
 
 /// The pages among the entries of a comic, in their natural order.
 pub fn pages(entries: Vec<Entry>) -> Pages {
+    let info = info::find(&entries);
     let mut skipped = 0;
     let mut pages: Vec<(Key, Page)> = Vec::new();
     for entry in entries {
@@ -179,6 +184,7 @@ pub fn pages(entries: Vec<Entry>) -> Pages {
     Pages {
         pages: pages.into_iter().map(|(_, page)| page).collect(),
         skipped,
+        info,
     }
 }
 
@@ -293,9 +299,19 @@ struct Pending {
     _stop: StopOnDrop,
 }
 
+/// What the thread that reads what a comic says of itself found.
+enum Extra {
+    Info(Box<Result<info::ComicInfo, String>>),
+    Id(String),
+}
+
 /// What arrived from the threads of a comic.
 #[derive(Debug)]
 pub enum Update {
+    /// `ComicInfo.xml` was read (see [`Comic::info`]).
+    Described,
+    /// What the comic is known by was learned (see [`memory::Memory`]).
+    Identified,
     /// The pages were listed, or why they could not be.
     Listed(Result<(), String>),
     /// Page `index` was read (`whole`: the whole image, to enlarge it).
@@ -328,6 +344,15 @@ pub struct Comic {
     page_sizes: Vec<Option<(u32, u32)>>,
     /// Reads the headers of the pages for their sizes; stops when dropped.
     _heads: Option<StopOnDrop>,
+    /// What `ComicInfo.xml` says, or why it could not be read; `None` when
+    /// there is none, or not yet.
+    pub info: Option<Result<info::ComicInfo, String>>,
+    /// Reads `ComicInfo.xml` and the bytes that tell who the comic is.
+    extras: Option<(Receiver<Extra>, StopOnDrop)>,
+    /// The 7z is solid (once the headers were looked at).
+    solid: Arc<AtomicBool>,
+    /// `R`: where the reading stopped, and the time read.
+    pub memory: memory::Memory,
     path: PathBuf,
     source: Source,
     /// The side asked of the pages read ahead.
@@ -387,6 +412,10 @@ impl Comic {
             sizes_seen: 0,
             page_sizes: Vec::new(),
             _heads: None,
+            info: None,
+            extras: None,
+            solid: Arc::new(AtomicBool::new(false)),
+            memory: memory::Memory::default(),
             path: path.to_path_buf(),
             source,
             ahead_keep: 0,
@@ -426,6 +455,7 @@ impl Comic {
             || self.ahead.is_some()
             || self.reading_partner.is_some()
             || self._heads.is_some()
+            || self.extras.is_some()
     }
 
     /// The page on the screen is being read.
@@ -449,8 +479,14 @@ impl Comic {
     /// by side (see [`spread`]).
     pub fn spread_of(&self, index: usize) -> spread::Spread {
         let sizes = &self.page_sizes;
+        let double = self
+            .info
+            .as_ref()
+            .and_then(|i| i.as_ref().ok())
+            .and_then(|i| i.double_pages(self.len()))
+            .unwrap_or(&[]);
         spread::spread_of(index, self.len(), |i| {
-            spread::is_wide(sizes.get(i).copied().flatten())
+            spread::is_wide(sizes.get(i).copied().flatten()) || double.contains(&i)
         })
     }
 
@@ -477,6 +513,46 @@ impl Comic {
         };
     }
 
+    /// Whether the comic has a `ComicInfo.xml`.
+    pub fn has_info(&self) -> bool {
+        self.pages.info.is_some()
+    }
+
+    /// What the comic is in, in words, for its report.
+    pub fn container(&self) -> String {
+        match &self.source {
+            Source::Archive(Kind::Zip) => "ZIP".into(),
+            Source::Archive(Kind::Tar) => "TAR".into(),
+            Source::Archive(Kind::SevenZ) if self.solid.load(AtomicOrdering::Relaxed) => {
+                "7z, solid".into()
+            }
+            Source::Archive(Kind::SevenZ) => "7z".into(),
+            Source::Archive(kind) => format!("{kind:?}"),
+            Source::Program(name) => format!("RAR, read by {}", clean(name)),
+        }
+    }
+
+    /// Reads `ComicInfo.xml`, if there is one, and then the bytes that tell
+    /// who the comic is (for `R`), in a thread of its own.
+    fn read_extras(&mut self) {
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (flag, path, source) = (stop.clone(), self.path.clone(), self.source.clone());
+        let entry = self.pages.info.clone();
+        std::thread::spawn(move || {
+            if let Some(entry) = entry {
+                let read = read_info(&path, &source, &entry, &flag);
+                if tx.send(Extra::Info(Box::new(read))).is_err() {
+                    return;
+                }
+            }
+            if let Ok(id) = crate::reading::identity_of_file(&path, super::MAX_BOOK_HASH, &flag) {
+                let _ = tx.send(Extra::Id(id));
+            }
+        });
+        self.extras = Some((rx, StopOnDrop(stop)));
+    }
+
     /// Reads the headers of the pages for their sizes, in a thread of its
     /// own, in an archive that goes straight to an entry: a solid 7z learns
     /// them as it is gone through, and a program would run once a page.
@@ -486,6 +562,7 @@ impl Comic {
         };
         let stop = Arc::new(AtomicBool::new(false));
         let (flag, sizes, path) = (stop.clone(), self.sizes.clone(), self.path.clone());
+        let solid = self.solid.clone();
         let pages: Vec<PathBuf> = self.pages.pages.iter().map(|p| p.path.clone()).collect();
         std::thread::spawn(move || {
             crate::panic_guard::catch(|| {
@@ -493,6 +570,7 @@ impl Comic {
                     return;
                 };
                 if reader.is_solid() {
+                    solid.store(true, AtomicOrdering::Relaxed);
                     return;
                 }
                 for page in pages {
@@ -528,7 +606,9 @@ impl Comic {
                 Ok(pages) => {
                     self.pages = pages;
                     self.page_sizes = vec![None; self.len()];
+                    self.memory.pages = self.len();
                     self.read_heads();
+                    self.read_extras();
                     Ok(())
                 }
                 Err(e) => Err(clean(&e)),
@@ -555,6 +635,23 @@ impl Comic {
         }
         if self._heads.as_ref().is_some_and(StopOnDrop::stopped) {
             self._heads = None;
+        }
+        if let Some((rx, _)) = &self.extras {
+            match rx.try_recv() {
+                Ok(Extra::Info(info)) => {
+                    self.memory.name = info.as_ref().as_ref().ok().and_then(info::ComicInfo::name);
+                    self.info = Some(*info);
+                    // Its double pages may make other pairs.
+                    self.sizes_seen = u64::MAX;
+                    return Some(Update::Described);
+                }
+                Ok(Extra::Id(id)) => {
+                    self.memory.id = Some(id);
+                    return Some(Update::Identified);
+                }
+                Err(TryRecvError::Disconnected) => self.extras = None,
+                Err(TryRecvError::Empty) => {}
+            }
         }
         if let Some(pending) = &self.reading_partner {
             let result = match pending.rx.try_recv() {
@@ -763,6 +860,29 @@ fn read_page_solid(solid: &solid::Solid, request: &Request) -> PageRead {
         Ok(bytes) => decode_page(bytes, request),
         Err(why) => Some(Err(why)),
     }
+}
+
+/// Reads and makes sense of `ComicInfo.xml`, at `entry` of the comic.
+fn read_info(
+    path: &Path,
+    source: &Source,
+    entry: &Path,
+    stop: &AtomicBool,
+) -> Result<info::ComicInfo, String> {
+    let bytes = match source {
+        Source::Archive(kind) => crate::panic_guard::catch(|| {
+            let mut reader = archive::Reader::open_as(path, *kind).map_err(|e| e.to_string())?;
+            let mut out = Vec::new();
+            reader
+                .extract(entry, &mut out, info::MAX_XML + 1)
+                .map_err(|e| e.to_string())?;
+            Ok::<_, String>(out)
+        })
+        .unwrap_or_else(|| Err("the comic is damaged".into())),
+        Source::Program(name) => program::extract(name, path, entry, info::MAX_XML + 1, stop),
+    }
+    .map_err(|e| clean(&e))?;
+    info::parse(&bytes)
 }
 
 /// The end of what Autoview says of a cover it does not show: V does.
@@ -1033,8 +1153,11 @@ pub(crate) mod tests {
     fn wait(comic: &mut Comic) -> Update {
         let start = std::time::Instant::now();
         loop {
-            if let Some(update) = comic.poll() {
-                return update;
+            // What the comic says of itself comes on the side.
+            match comic.poll() {
+                Some(Update::Described | Update::Identified) => continue,
+                Some(update) => return update,
+                None => {}
             }
             assert!(start.elapsed().as_secs() < 30, "nothing arrived");
             std::thread::sleep(std::time::Duration::from_millis(2));
@@ -1234,6 +1357,45 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn comicinfo_is_read_and_its_double_pages_make_the_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = png(2, 3, [9, 9, 9]);
+        let xml = br#"<ComicInfo><Series>S</Series><Number>2</Number><Pages>
+            <Page Image="0"/><Page Image="1"/><Page Image="2" DoublePage="true"/>
+            <Page Image="3"/><Page Image="4"/></Pages></ComicInfo>"#;
+        let files: Vec<(&str, &[u8])> = vec![
+            ("ComicInfo.xml", xml),
+            ("1.png", &page),
+            ("2.png", &page),
+            ("3.png", &page),
+            ("4.png", &page),
+            ("5.png", &page),
+        ];
+        let mut comic = comic_at(dir.path(), &files);
+        assert!(comic.has_info());
+        // Before it is read, every page counts as narrow.
+        assert_eq!(comic.spread_of(2), (1, Some(2)));
+        let started = std::time::Instant::now();
+        while comic.info.is_none() || comic.memory.id.is_none() {
+            comic.poll();
+            assert!(started.elapsed().as_secs() < 30);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let info = comic.info.clone().unwrap().unwrap();
+        assert_eq!(info.name().as_deref(), Some("S #2"));
+        assert_eq!(comic.memory.name.as_deref(), Some("S #2"));
+        // Page 3 is a double page, as it says.
+        assert_eq!(comic.spread_of(2), (2, None));
+        assert_eq!(comic.spread_of(1), (1, None));
+        assert_eq!(comic.spread_of(4), (3, Some(4)));
+        assert_eq!(comic.container(), "ZIP");
+        // Known by its bytes and size, as a book that says nothing.
+        let bytes = std::fs::read(dir.path().join("c.cbz")).unwrap();
+        let id = crate::reading::identity(None, bytes.len() as u64, &bytes);
+        assert_eq!(comic.memory.id.as_deref(), Some(id.as_str()));
+    }
+
+    #[test]
     fn a_page_is_read_and_decoded_and_one_that_is_not_an_image_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let red = png(4, 6, [255, 0, 0]);
@@ -1274,7 +1436,10 @@ pub(crate) mod tests {
     /// Lets the pages read ahead come, one after another, until none is.
     fn settle(comic: &mut Comic) {
         while comic.busy() {
-            assert!(comic.poll().is_none());
+            assert!(matches!(
+                comic.poll(),
+                None | Some(Update::Described | Update::Identified)
+            ));
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }

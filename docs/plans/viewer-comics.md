@@ -694,6 +694,36 @@ quadro, a página seguinte inteira, o primeiro quadro dela; para trás, o primei
 quadro, a página inteira, o último quadro da página anterior. Teste em
 `src/app/mouse.rs`.
 
+### Etapa 5 (2026-12-12): `R`, a página de informação e o `ComicInfo.xml`
+
+- **`ComicInfo.xml`** (`src/viewer/comic/info.rs`): achado pelo nome, sem diferença de
+  maiúsculas, o mais perto da raiz (não só na raiz: muitos quadrinhos têm tudo numa
+  pasta). Lido pelo `package::Xml` dos livros, sem DTD e sem entidades próprias, até
+  1 MiB e 2 s; só os campos conhecidos, cada um sem caracteres de controle e cortado
+  em 200 caracteres; até 100 mil `Page`. Uma thread o lê logo depois da listagem
+  (`Comic::read_extras`): pelo `archive::Reader` como prévia, ou pelo programa no RAR.
+- **`DoublePage`** entra nos pares (`Comic::spread_of`) só quando o número de `Page` é
+  igual ao de páginas achadas, como o plano pedia.
+- **`R`** (`src/viewer/comic/memory.rs`): a mesma thread, depois do `ComicInfo.xml`,
+  calcula a identidade pelos primeiros `MAX_BOOK_HASH` bytes e o tamanho, aos
+  pedaços (`reading::identity_of_file`, o mesmo hash de `reading::identity` sem
+  identificador, sem guardar o arquivo na memória). Com a identidade, um quadrinho
+  lembrado volta à página guardada, se o leitor ainda está na primeira. O lugar é
+  gravado ao fechar (`Drop`), como nos livros; com `reading_stats`, os segundos e as
+  sessões; `finished` quando a última página aparece. O nome (série e número, ou
+  título) só com `reading_titles`.
+- **`I`** troca as páginas por um relatório (`Viewer::comic_report_doc`), montado com
+  `DocEvents`: o texto do arquivo entra como texto, nunca como Markdown. Contêiner,
+  páginas e o que ficou de fora, a página na tela com o nome e o formato, o que é
+  guardado da leitura, e o que o `ComicInfo.xml` diz, com o aviso de leitura da
+  direita para a esquerda, a contagem de páginas que não bate e as páginas duplas
+  ignoradas. A linha de teclas ganhou `I report` e `R remember`.
+- **Testes:** o `ComicInfo.xml` (campos, páginas duplas, DTD recusado, campo longo e
+  com escape, raiz que não é `ComicInfo`, a entrada mais perto da raiz); no `Comic`,
+  o `ComicInfo.xml` lido, as páginas duplas nos pares e a identidade igual à de
+  `reading::identity`; no viewer, `R` guardando e voltando à página, o relatório com
+  `I` e `R` de novo esquecendo; e o tempo lido com a opção, sem palavras.
+
 ### Etapa 4 (2026-12-12): a capa no Autoview
 
 - **`comic::cover`** lê a capa (a primeira página na ordem natural) numa thread, de
