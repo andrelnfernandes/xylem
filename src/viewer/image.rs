@@ -432,6 +432,9 @@ pub struct Picture {
     /// Parts of it found by whoever read it, from 0 to 1 (left, top, right,
     /// bottom): the panels of a page of a comic, in the order they are read.
     parts: Vec<(f64, f64, f64, f64)>,
+    /// Two pages joined (see [`Picture::join`]): where the left one ends,
+    /// from 0 to 1 across.
+    spine: Option<f64>,
     /// Tells this picture from any other the program made.
     serial: u64,
     /// The size of the image in the file, the right way up: this picture may
@@ -478,6 +481,7 @@ impl Picture {
             fitted: RefCell::new(None),
             prepared: RefCell::new(None),
             parts: Vec::new(),
+            spine: None,
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
@@ -681,6 +685,11 @@ impl Picture {
         &self.parts
     }
 
+    /// Where the left page ends, from 0 to 1 across, in two pages joined.
+    pub fn spine(&self) -> Option<f64> {
+        self.spine
+    }
+
     pub fn set_parts(&mut self, parts: Vec<(f64, f64, f64, f64)>) {
         self.parts = parts;
     }
@@ -784,6 +793,7 @@ impl Picture {
             rgba.extend_from_slice(&b[row * rw..(row + 1) * rw]);
         }
         let mut joined = Picture::new(width, height, rgba, original);
+        joined.spine = Some(share);
         // A page whose panels were not found (art that runs to its edges,
         // with no gutters across it) is one panel, the whole page: `]` goes
         // through it too, and does not leap to the other page.
@@ -1760,6 +1770,8 @@ pub(crate) mod tests {
         let joined = Picture::join(&left, &right, None, u64::MAX);
         assert_eq!(joined.size(), (8, 6));
         assert_eq!(joined.original(), (8, 6));
+        assert_eq!(joined.spine(), Some(0.5));
+        assert_eq!(left.spine(), None);
         assert_eq!(joined_original((4, 6), (8, 12)), (8, 6));
         let at = |x: u32, y: u32| {
             let i = ((y * 8 + x) * 4) as usize;

@@ -1678,6 +1678,61 @@ mod tests {
         assert!(v.picture_view().bounds.unwrap().0 >= 0.5);
     }
 
+    /// `2`, `4`, `6` and `8` cut the pages into a grid that `]` and `[` go
+    /// through, from page to page, until `0`; on two pages side by side,
+    /// each page is cut.
+    #[test]
+    fn a_grid_chosen_by_the_reader_takes_the_place_of_the_panels() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let none = || page(200, 300, paper, &[]);
+        let two = page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let (_tmp, mut app) = comic_of(&[none(), two.clone()]);
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_panel())
+        };
+        let step = |app: &mut App, key: char| {
+            app.press(KeyCode::Char(key));
+            settle_picture(app);
+        };
+        step(&mut app, '4');
+        assert_eq!(at(&app), (1, Some((1, 4))));
+        let bounds = app.viewer.as_ref().unwrap().picture_view().bounds.unwrap();
+        assert!(bounds.0 == 0.0 && bounds.1 == 0.0 && bounds.2 < 0.6 && bounds.3 < 0.6);
+        let screen = draw(&mut app);
+        assert!(
+            screen
+                .iter()
+                .any(|r| r.contains("page 1 of 2, part 1 of 4")),
+            "{}",
+            screen.join("\n")
+        );
+        for _ in 0..4 {
+            step(&mut app, ']');
+        }
+        // The grid stays on the next page, whose panels were found.
+        assert_eq!(at(&app), (2, Some((1, 4))));
+        // 0: the page whole, and its panels again.
+        step(&mut app, '0');
+        assert_eq!(at(&app), (2, None));
+        assert!(!app.viewer.as_ref().unwrap().picture_view().enlarged());
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, Some((1, 2))));
+        // Two pages side by side: each one cut.
+        let (_tmp, mut app) = comic_spread(&[none(), none(), two], true);
+        step(&mut app, ']');
+        step(&mut app, '2');
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!((v.comic_right(), v.comic_panel()), (Some(3), Some((1, 4))));
+        for _ in 0..2 {
+            step(&mut app, ']');
+        }
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.comic_panel(), Some((3, 4)));
+        assert!(v.picture_view().bounds.unwrap().0 >= 0.5, "the right page");
+    }
+
     /// With the page whole first: `]` past the last panel shows the next
     /// page whole, and the next `]` its first panel; `[` goes back the same
     /// way.

@@ -654,6 +654,9 @@ pub struct Viewer {
     /// A comic (see `comic`): its pages, and the one on the screen, whose
     /// picture is `picture`.
     comic: Option<comic::Comic>,
+    /// A grid the reader cut the pages into (`2`, `4`, `6` or `8`), in
+    /// place of the panels found: it stays from page to page until `0`.
+    grid: Option<u8>,
     /// Two pages of the comic side by side (stage 6), when they show so:
     /// `picture` is them joined.
     pair: Option<Pair>,
@@ -2878,7 +2881,7 @@ impl Viewer {
                     index,
                     whole,
                     result,
-                } => self.comic_page_arrived(index, whole, result),
+                } => self.comic_page_arrived(index, whole, *result),
             }
         }
         if self.comic.as_mut().is_some_and(comic::Comic::sizes_changed) {
@@ -3110,11 +3113,11 @@ impl Viewer {
         let Some(c) = &self.comic else { return };
         let (current, last) = (c.current, c.len().saturating_sub(1));
         let shown = self.last_shown();
-        let Some(picture) = &self.picture else {
+        if self.picture.is_none() {
             self.note = Some(READING_IMAGE.into());
             return;
-        };
-        let count = picture.parts().len();
+        }
+        let count = self.panel_parts().len();
         let page_first = self.reader_options.page_first;
         // The page whole comes before its panels: back from the first panel,
         // the page whole; back from the page whole, the page before.
@@ -3158,11 +3161,11 @@ impl Viewer {
     /// The panel wanted of the page that just came: its first or its last;
     /// a page with no panels found says so and shows whole.
     fn show_wanted_panel(&mut self) {
-        let (Some(first), Some(picture)) = (self.panel_wanted, &self.picture) else {
+        let (Some(first), Some(_)) = (self.panel_wanted, &self.picture) else {
             return;
         };
         self.panel_wanted = None;
-        match picture.parts().len() {
+        match self.panel_parts().len() {
             0 => {
                 self.note =
                     Some("No panels found on this page: ] goes on, a drag picks one".into());
@@ -3177,7 +3180,7 @@ impl Viewer {
         let (Some(picture), Some(place)) = (&self.picture, self.picture_place) else {
             return;
         };
-        let Some(&(x0, y0, x1, y1)) = picture.parts().get(i) else {
+        let Some(&(x0, y0, x1, y1)) = self.panel_parts().get(i) else {
             return;
         };
         let original = picture.original();
@@ -3209,7 +3212,51 @@ impl Viewer {
     /// The panel that shows (from 1) and how many the page has.
     pub fn comic_panel(&self) -> Option<(usize, usize)> {
         let i = self.panel?;
-        Some((i + 1, self.picture.as_ref()?.parts().len()))
+        self.picture.as_ref()?;
+        Some((i + 1, self.panel_parts().len()))
+    }
+
+    /// The pages are cut into a grid (see [`Viewer::comic_panel`]: parts,
+    /// not panels).
+    pub fn comic_grid(&self) -> bool {
+        self.grid.is_some()
+    }
+
+    /// What `]` and `[` go through: the panels found on the page, or the
+    /// parts of the grid the reader chose, on each of two pages side by
+    /// side.
+    fn panel_parts(&self) -> Vec<(f64, f64, f64, f64)> {
+        let Some(picture) = &self.picture else {
+            return Vec::new();
+        };
+        let Some((rows, cols)) = self.grid.and_then(comic::panels::grid_shape) else {
+            return picture.parts().to_vec();
+        };
+        match picture.spine() {
+            Some(spine) => {
+                let mut parts = comic::panels::grid(rows, cols, 0.0, spine);
+                parts.extend(comic::panels::grid(rows, cols, spine, 1.0));
+                parts
+            }
+            None => comic::panels::grid(rows, cols, 0.0, 1.0),
+        }
+    }
+
+    /// `2`, `4`, `6` or `8`: the pages cut into a grid of that many parts,
+    /// and its first part shown; `0`, the panels found again and the page
+    /// whole.
+    fn set_grid(&mut self, grid: Option<u8>) {
+        self.grid = grid;
+        self.panel = None;
+        self.picked = false;
+        self.picture_view = image::View::default();
+        if grid.is_some() {
+            if self.picture.is_some() {
+                self.show_panel(0);
+            } else {
+                self.panel_wanted = Some(true);
+            }
+        }
     }
 
     /// A page read: it takes the screen if it is still the one wanted, or
@@ -3338,6 +3385,10 @@ impl Viewer {
             }
             KeyCode::Home => self.go_to_page(0, false),
             KeyCode::End => self.go_to_page(last, false),
+            KeyCode::Char(n @ ('2' | '4' | '6' | '8')) => {
+                self.set_grid(Some(n as u8 - b'0'));
+            }
+            KeyCode::Char('0') => self.set_grid(None),
             KeyCode::Char(']') => self.panel_step(true),
             KeyCode::Char('[') => self.panel_step(false),
             // As wide as the screen, to read; again, the page whole.
@@ -5234,6 +5285,7 @@ impl Viewer {
             book_picture_read: None,
             inline: InlinePictures::default(),
             comic: None,
+            grid: None,
             pair: None,
             comic_area: None,
             comic_check: false,

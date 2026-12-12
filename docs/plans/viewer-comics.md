@@ -654,6 +654,26 @@ warnings` e `cargo test`.
   opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
   seguir os quadros quando eles estão em uso.
 
+### A grade escolhida pelo leitor (2026-12-12)
+
+Ideia do autor, para as páginas cujos quadros não são achados: `2`, `4`, `6` e `8`
+dividem a página numa grade de partes iguais (2 x 1, 2 x 2, 3 x 2, 4 x 2, em linhas
+por colunas), e `0` volta ao normal.
+
+- **As partes** (`panels::grid`) vão na ordem de leitura, linha por linha e da
+  esquerda para a direita, e cada uma avança `OVERLAP` (5% da página) sobre as
+  vizinhas: um balão cortado numa borda aparece inteiro na parte seguinte.
+- **A grade toma o lugar dos quadros achados** para `]` e `[` (`Viewer::panel_parts`)
+  e fica de página em página, como o zoom, até `0`, que mostra a página inteira e
+  traz os quadros achados de volta. Misturar os dois na mesma leitura confundiria a
+  ordem.
+- **No par**, cada página é dividida, pela lombada que a imagem juntada guarda
+  (`Picture::spine`): as partes da esquerda, depois as da direita.
+- **O rodapé** diz `part 2 of 4`, e a linha de teclas ganhou `2 4 6 8 grid`.
+- **Testes:** as partes da grade (forma, ordem, sobreposição, dentro de uma página do
+  par) e, pelo mouse, a grade numa página, mantida na seguinte, desfeita com `0`, e
+  no par.
+
 ### Uma página do par sem quadros achados (2026-12-12)
 
 Visto pelo autor em A Cruz Sangrenta: a página da esquerda de um par tinha a arte

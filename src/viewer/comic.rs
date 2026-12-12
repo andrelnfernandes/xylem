@@ -302,7 +302,8 @@ pub enum Update {
     Page {
         index: usize,
         whole: bool,
-        result: PageRead,
+        /// Boxed: a picture is large, beside the other updates.
+        result: Box<PageRead>,
     },
 }
 
@@ -567,7 +568,7 @@ impl Comic {
                 return Some(Update::Page {
                     index,
                     whole: false,
-                    result,
+                    result: Box::new(result),
                 });
             }
         }
@@ -581,7 +582,7 @@ impl Comic {
         Some(Update::Page {
             index: pending.index,
             whole: pending.whole,
-            result,
+            result: Box::new(result),
         })
     }
 

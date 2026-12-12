@@ -4627,12 +4627,13 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 None => what,
             };
             let page = v.comic_page().map(|(n, of)| {
+                let part = if v.comic_grid() { "part" } else { "panel" };
                 let pages = match v.comic_right() {
                     Some(right) => format!("pages {n}–{right} of {of}"),
                     None => format!("page {n} of {of}"),
                 };
                 match v.comic_panel() {
-                    Some((p, ps)) => format!("{pages}, panel {p} of {ps}"),
+                    Some((p, ps)) => format!("{pages}, {part} {p} of {ps}"),
                     None => pages,
                 }
             });
@@ -4859,6 +4860,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             vec![
                 ("Space PgUp", "page"),
                 ("] [", "panel"),
+                ("2 4 6 8", "grid"),
                 ("W", "width"),
                 ("+ -", "zoom"),
                 ("0", "fit"),

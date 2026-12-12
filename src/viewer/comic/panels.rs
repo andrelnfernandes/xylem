@@ -236,8 +236,61 @@ impl Page<'_> {
     }
 }
 
+/// The parts of a grid: the keys `2`, `4`, `6` and `8`, for the pages
+/// whose panels are not found. Rows and columns for each.
+pub fn grid_shape(n: u8) -> Option<(u32, u32)> {
+    match n {
+        2 => Some((2, 1)),
+        4 => Some((2, 2)),
+        6 => Some((3, 2)),
+        8 => Some((4, 2)),
+        _ => None,
+    }
+}
+
+/// How far each part of a grid reaches into its neighbors, as a share of
+/// the page: what an even cut leaves at its edge (half a balloon) shows
+/// whole in the next part.
+pub const OVERLAP: f64 = 0.05;
+
+/// The parts of a page cut into a grid of `rows` by `cols`, in the order
+/// they are read (row by row, left to right), each reaching [`OVERLAP`]
+/// into its neighbors; the page goes from `x0` to `x1` across the picture
+/// (two pages side by side are one picture), from 0 to 1 down it.
+pub fn grid(rows: u32, cols: u32, x0: f64, x1: f64) -> Vec<(f64, f64, f64, f64)> {
+    let (rows, cols) = (rows.max(1), cols.max(1));
+    let width = x1 - x0;
+    let mut parts = Vec::new();
+    for r in 0..rows {
+        let top = (f64::from(r) / f64::from(rows) - OVERLAP).max(0.0);
+        let bottom = (f64::from(r + 1) / f64::from(rows) + OVERLAP).min(1.0);
+        for c in 0..cols {
+            let left = (f64::from(c) / f64::from(cols) - OVERLAP).max(0.0);
+            let right = (f64::from(c + 1) / f64::from(cols) + OVERLAP).min(1.0);
+            parts.push((x0 + left * width, top, x0 + right * width, bottom));
+        }
+    }
+    parts
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
+
+    #[test]
+    fn a_grid_cuts_the_page_in_the_order_it_is_read_with_some_overlap() {
+        assert_eq!(grid_shape(6), Some((3, 2)));
+        assert_eq!(grid_shape(3), None);
+        let two = grid(2, 1, 0.0, 1.0);
+        assert_eq!(two, vec![(0.0, 0.0, 1.0, 0.55), (0.0, 0.45, 1.0, 1.0)]);
+        let four = grid(2, 2, 0.0, 1.0);
+        // Row by row, left to right.
+        assert!(four[0].0 == 0.0 && four[1].0 > 0.4 && four[2].1 > 0.4);
+        // On the right page of two: within it.
+        for part in grid(4, 2, 0.5, 1.0) {
+            assert!(part.0 >= 0.5 && part.2 <= 1.0 && part.0 < part.2 && part.1 < part.3);
+        }
+        assert_eq!(grid(4, 2, 0.0, 1.0).len(), 8);
+    }
     use super::*;
 
     /// A page of `w` by `h` on `paper`, with `panels` (in its pixels) drawn
