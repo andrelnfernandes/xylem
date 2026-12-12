@@ -222,18 +222,30 @@ fn start(
 }
 
 /// The program that is the PDF process: this one. In the tests, the `xy`
-/// that `cargo test` builds next to them.
+/// that `cargo test` builds for the e2e tests (see [`test_program`]).
 fn program() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     if cfg!(test) {
-        let xy = me
-            .parent()?
-            .parent()?
-            .join(format!("xy{}", std::env::consts::EXE_SUFFIX));
-        assert!(xy.exists(), "{} is built by `cargo test`", xy.display());
-        return Some(xy);
+        return Some(test_program(&me));
     }
     Some(me)
+}
+
+/// The `xy` the unit tests start: no variable of Cargo names it for them,
+/// and where the test program is depends on the version of Cargo
+/// (`target/debug/deps/`, or `target/debug/build/xylem-fm/<hash>/out/` in
+/// the newer layout). So it is looked for in the folders above the test
+/// program, and then in the project's `target/debug`, for a `build-dir`
+/// apart.
+fn test_program(me: &Path) -> PathBuf {
+    let name = format!("xy{}", std::env::consts::EXE_SUFFIX);
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug");
+    me.ancestors()
+        .skip(1)
+        .chain(std::iter::once(project.as_path()))
+        .map(|dir| dir.join(&name))
+        .find(|xy| xy.is_file())
+        .unwrap_or_else(|| panic!("no {name} above {}: `cargo test` builds it", me.display()))
 }
 
 /// One running process.
