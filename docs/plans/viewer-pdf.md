@@ -1,0 +1,433 @@
+# PDF no viewer
+
+Pedido do autor em 2026-12-12, depois das imagens, dos livros e dos quadrinhos no
+viewer. **Aprovado pelo autor no mesmo dia**, com as sete escolhas de
+[Decidido pelo autor](#para-o-autor-decidir) como recomendadas.
+
+## Por quê
+
+No começo do projeto um leitor de PDF não fazia sentido: o Xylem não desenhava
+imagens. Agora o viewer mostra imagens (Kitty e Ghostty, meios blocos no resto), lê
+livros e lê quadrinhos página a página, em pares, com zoom e com `R`. Um PDF é, para
+quem lê, uma sequência de páginas desenhadas: o que falta é quem as desenhe, e isso
+agora existe em Rust puro.
+
+O autor pediu o básico de um bom leitor: zoom da página, rotação, duas páginas lado a
+lado, pesquisa no PDF inteiro, capítulos, ir para uma página e lembrar onde parou. Na
+mesma conversa, Claude acrescentou: ajustar à largura e à página, cortar as margens,
+seguir os links internos e voltar, rótulos de página, modo noturno, modo texto quando
+o terminal não tem gráficos, o relatório (`I`) e a senha.
+
+## A biblioteca: `hayro`
+
+[`hayro`](https://github.com/LaurenzV/hayro) 0.10 (Apache-2.0 OR MIT), do ecossistema
+do Typst: lê, interpreta e desenha PDF em Rust puro. Conferido em 2026-12-12 num
+projeto de teste em `~/.cache/xt-dev/pdfprobe`:
+
+- **Nenhum C:** 90 crates na árvore, nenhuma `-sys`, `cc` ou `bindgen`. JPEG
+  (`zune-jpeg`), JPEG 2000, JBIG2, CCITT, fontes Type1 e CFF e os CMaps são subcrates
+  em Rust. O binário musl estático continua possível.
+- **`unsafe`:** `hayro`, `hayro-interpret` e `vello_cpu` (o rasterizador) têm
+  `forbid(unsafe_code)`. O `hayro-syntax` só usa `unsafe` com a feature `unsafe`
+  (SIMD, `zlib-rs`), que fica desligada.
+- **O que dá:** a página em bitmap (`hayro::render`, `render_into` com uma
+  transformação, para desenhar só uma parte); cada glifo com o seu Unicode
+  (`Glyph::as_unicode`) e a sua posição, pelo `Device` de `hayro-interpret`; senha
+  (`Pdf::new_with_password`, RC4 e AES); `Metadata` (o dicionário Info); por página,
+  `media_box`, `crop_box` e `rotation`; e o acesso a qualquer objeto
+  (`XRef::get`, `root_id`), que é por onde se leem o sumário, os rótulos e os links.
+- **O que não dá pronto:** sumário (`Outlines`), rótulos de página (`PageLabels`),
+  destinos com nome (`Dests` e a árvore de nomes) e links. As chaves existem no
+  `hayro-syntax`; o código que percorre esses objetos é nosso (ver
+  [Sumário, rótulos e links](#sumário-rótulos-e-links)).
+- **O que o próprio projeto diz que falta:** ele se chama de experimental; sem
+  *blending*, isolamento e *knockout groups* (só a aparência de algumas páginas); o
+  desempenho ainda não foi trabalhado. Testado contra mais de 1400 PDFs.
+- **MSRV 1.92** (o toolchain daqui é o 1.99).
+- **Features:** as padrão, `embed-fonts` e `embed-cmaps`. Sem `embed-fonts`, um PDF
+  que usa as 14 fontes padrão sem embuti-las (comum em PDFs antigos) sai sem texto ou
+  com outra fonte; sem `embed-cmaps`, o texto em chinês, japonês e coreano. O peso
+  delas no binário é medido na etapa 1.
+
+### O que ficou de fora, e por quê
+
+| Crate | Por quê |
+|---|---|
+| `pdfium-render` | Liga ao PDFium (C++) |
+| `mupdf` | C, e AGPL-3.0 |
+| `pdf_oxide` | Muito grande (OCR, ML, assinaturas, Python), e a renderização é outra feature. Plano B só para o texto, se a ordem de leitura que sai dos glifos do `hayro` decepcionar |
+| `lopdf`, `pdf-extract` | Não desenham; junto do `hayro` seriam dois parsers do mesmo arquivo hostil |
+| `pdf` (pdf-rs) | Parado |
+
+## O PDF é o arquivo mais hostil do viewer
+
+Um PDF é um programa: fluxos comprimidos dentro de fluxos, objetos que se referem uns
+aos outros, fontes embutidas (outro parser), imagens em cinco formatos e uma linguagem
+de desenho sem limite de operações. Lendo o código do `hayro-syntax` 0.10:
+
+- **O Flate não tem teto de saída.** Um fluxo de 10 MB que se descomprime em vários
+  GB passa, e a memória acaba.
+- **`Pdf::new` quer o arquivo inteiro na memória** (`PdfData` é um `Arc<[u8]>`).
+- **Nada limita o tempo** de interpretar uma página: um fluxo com milhões de
+  operações, ou padrões aninhados, prendem a thread pelo tempo que quiserem.
+- **Pânico** num caso não previsto é possível, como em qualquer parser.
+
+Uma thread com `catch_unwind` resolve só o último. Por isso o plano é outro:
+
+### O desenho num processo à parte
+
+O mesmo binário, `xy`, chamado com um argumento escondido, como o `SSH_ASKPASS` já
+faz em `src/remote/mod.rs`. Ele lê o PDF e responde a pedidos por pipes. O viewer
+nunca abre o PDF com o `hayro`: só fala com esse processo.
+
+- **Os pedidos:** abrir (o caminho, e a senha, se houver, pelo pipe, nunca na linha de
+  comando); a estrutura (número de páginas, tamanhos, rótulos, sumário, links,
+  `PageLayout`, o relatório); desenhar a página N, numa escala e rotação, inteira ou
+  uma parte, num tamanho máximo; o texto da página N, com a caixa de cada caractere.
+- **Os tetos, impostos de fora:** no Linux e nos BSDs, `setrlimit` (`RLIMIT_AS`, a
+  memória, e `RLIMIT_CORE` zero) antes de ler o arquivo. No Windows, um *Job Object*
+  com limite de memória (a `windows-sys` precisa da feature
+  `Win32_System_JobObjects`). No macOS o `RLIMIT_AS` não é respeitado: o viewer mede a
+  memória do processo (`proc_pid_rusage`) enquanto espera a resposta e o mata acima do
+  teto. **Cada pedido tem um tempo máximo**; passou dele, o processo é morto.
+- **Morreu, recomeça:** um processo que morreu (pânico, memória, tempo) é trocado por
+  outro na próxima ação. A página que o matou diz `This page could not be drawn
+  (out of memory)` ou `(took too long)`, e as outras continuam sendo lidas. Três mortes
+  seguidas no mesmo PDF param a leitura, com a nota de por quê.
+- **A resposta também é hostil:** o viewer confere que o bitmap tem `largura ×
+  altura × 4` bytes e está abaixo do teto pedido, e que todo texto vem em UTF-8 válido;
+  o texto passa pelo filtro de controles e de direção antes da tela, como nos
+  quadrinhos.
+- **Esc cancela:** mata o processo se ele estiver no meio de um pedido que ninguém
+  espera mais. Virar dez páginas depressa desenha só a última, como nos quadrinhos.
+- **O processo não herda nada** além dos pipes: sem terminal, sem variáveis além das
+  necessárias.
+
+Em troca, há o custo de copiar o bitmap pelo pipe (uma página do tamanho de uma tela
+4K tem 33 MB; medir na etapa 1) e o de manter o processo. A alternativa, desenhar numa
+thread, é a [decisão 1](#para-o-autor-decidir).
+
+## Quando o arquivo é um PDF
+
+- **Pelos primeiros bytes:** `%PDF-` em qualquer lugar dos primeiros 1024 bytes (a
+  especificação permite lixo antes). A extensão não conta: um `.pdf` sem `%PDF-` abre
+  como abriria sem a extensão.
+- **Só com `V`** (como os quadrinhos, pelo `c_parsers`), com o arquivo no disco. Um PDF
+  dentro de um arquivo compactado ou numa máquina remota diz "A PDF inside an archive
+  or on a remote machine: copy it here first" e mostra os bytes.
+- **Tamanho máximo do arquivo:** um teto ([decisão 2](#para-o-autor-decidir)), porque
+  o processo lê o arquivo inteiro para a memória. Acima dele, a nota diz por quê e
+  mostra os bytes.
+- **Senha:** primeiro com a senha vazia (a maioria dos PDFs "protegidos" só tem a
+  senha do dono, que restringe imprimir e copiar, e abre sem pedir nada). Se não abrir,
+  o viewer pede a senha, como o `g` pede a página. A senha não é guardada em lugar
+  nenhum, nem no `reading.toml`. Três tentativas erradas mostram os bytes.
+- **Sem gráficos no terminal** (nem Kitty nem Ghostty), uma página de texto em meios
+  blocos é ilegível: o PDF abre no modo texto
+  ([decisão 4](#para-o-autor-decidir)), com a nota `T shows the pages`.
+
+## Como se lê
+
+As teclas seguem as dos quadrinhos e dos livros sempre que a função é a mesma. As
+novas estão na [decisão 3](#para-o-autor-decidir).
+
+| Tecla | O que faz |
+|---|---|
+| Space, PgDn | a página seguinte; numa página ampliada, desce e, no fim, vira |
+| PgUp, Backspace | a anterior; ampliada, sobe e, no topo, volta. Logo depois de um salto (sumário, link, `g`), Backspace volta para onde estava, como nos livros |
+| ← → | a anterior e a seguinte, com a página inteira na tela |
+| Home, End | a primeira e a última |
+| `g` | uma página: o número, o rótulo (`iv`, `A-3`) ou `40%` |
+| Tab | o sumário: ↑↓ escolhem, letras filtram, Enter vai, Esc fecha |
+| `]` `[` | o capítulo seguinte e o anterior |
+| `W` | a página na largura da tela |
+| `+` `-` `1` | maior, menor, 100% (um ponto do PDF a 1/72 de polegada, pelo tamanho da célula) |
+| `0` | a página inteira de novo |
+| arraste do mouse | aquela parte da página, do tamanho que couber; um clique, a página inteira |
+| `>` `<` | gira 90° no sentido do relógio e no contrário |
+| `X` | corta as margens brancas, e de novo as devolve |
+| `N` | modo noturno (cores invertidas), e de novo o normal |
+| `/` `\` | pesquisa para a frente e para trás no PDF inteiro; `}` e `{` vão ao resultado seguinte e ao anterior (`+` e `-`, que fazem isso nos livros, aqui são o zoom, como nos quadrinhos) |
+| `T` | o texto do PDF, e de novo as páginas |
+| `R` | lembra onde parou; de novo, esquece |
+| `I` | o relatório, e de novo as páginas |
+| `H` | os bytes, e de novo as páginas |
+| Esc | fecha |
+
+O rodapé diz `page 4 of 320`; com rótulos, `page iv (4 of 320)`; em par,
+`pages 4–5 of 320`; e o que estiver ligado: `width`, `200%`, `rotated 90°`,
+`cropped`, `night`, `match 3 of 41`.
+
+### Desenhar a página
+
+- **Sempre do tamanho da tela, nunca maior:** o PDF é vetorial, então o zoom não
+  amplia um bitmap; desenha de novo, na escala nova. Com zoom, o processo desenha só a
+  parte que aparece (`render_into` com a transformação da vista), do tamanho da área
+  do viewer em pixels. Nenhum desenho passa de `WHOLE_PIXELS` (24 milhões), e
+  o `hayro` não passa de 65535 pixels de lado (`u16`): a escala é cortada antes.
+- **Ao mover uma página ampliada** (setas, PgUp, PgDn), o pedaço já desenhado é
+  deslocado na hora e o pedaço novo é pedido; quem segura a seta não enfileira
+  desenhos: só o último é pedido.
+- **A vista é a dos quadrinhos** (`image::View`: escala, centro, largura, limites), e
+  o desenho, a `image::Picture`. O que muda é de onde vem a figura: em vez de
+  decodificar uma imagem, pede ao processo.
+- **A seguinte e a anterior** são desenhadas em segundo plano depois que a atual
+  aparece, no tamanho da tela; no máximo três páginas desenhadas em memória.
+- **O zoom fica ao virar a página**, como nos quadrinhos; a página nova abre no topo.
+- **Nos gráficos do terminal**, a página anterior é apagada ao virar
+  (`graphics::forget`).
+
+### Rotação
+
+- `>` e `<` giram a vista de 90 em 90 graus, somados à rotação que a página já tem
+  (`/Rotate`). Vale para todas as páginas do PDF até fechar.
+- `R` guarda a rotação junto da página (um PDF escaneado de lado), num campo novo do
+  `Record`, só escrito quando não é zero.
+
+### Cortar as margens
+
+- `X` acha, numa versão pequena da página já desenhada (como o corte XY dos quadrinhos
+  usa `Picture::small`), o retângulo do que não é fundo e passa a mostrar só ele. A
+  página inteira e a largura da tela passam a valer para esse retângulo.
+- O corte é calculado por página (as margens das pares e das ímpares diferem), com uma
+  folga de 2% para não colar no texto. Uma página sem nada (em branco) não é cortada.
+- O retângulo vem de pixels desenhados pelo próprio Xylem, não do arquivo: não há o que
+  o PDF minta aqui.
+
+### Modo noturno
+
+- `N` inverte as cores da figura antes de ir à tela, no viewer (não no processo): o
+  branco vira preto e o texto preto, claro. As imagens da página também se invertem;
+  é o que os leitores fazem. Vale até fechar o PDF.
+
+### Duas páginas lado a lado
+
+- **As regras dos quadrinhos** ([viewer-spread.md](viewer-spread.md), a etapa 6 de
+  [viewer-comics.md](viewer-comics.md)): a área mais larga que alta e
+  `reader_spread = "auto"`; o par é uma imagem só (`Picture::join`); a página
+  sozinha fica centrada; uma página mais larga que alta fica sozinha.
+- **Quais páginas vão juntas** vem do PDF quando ele diz: `/PageLayout` no catálogo
+  `TwoPageRight` ou `TwoColumnRight` põem a primeira sozinha (como um livro impresso:
+  1, 2-3, 4-5); `TwoPageLeft` e `TwoColumnLeft` juntam desde a primeira (1-2, 3-4).
+  Sem dizer, como um livro impresso ([decisão 5](#para-o-autor-decidir)).
+- **Da direita para a esquerda:** `/ViewerPreferences /Direction /R2L` liga a ordem do
+  mangá (a página menor à direita, setas invertidas), e `M` liga e desliga, como nos
+  quadrinhos.
+- **Os tamanhos das páginas** vêm da estrutura (o `crop_box` e a rotação de cada uma),
+  todos de uma vez ao abrir: não há o problema dos quadrinhos de só saber o tamanho
+  depois de ler a página.
+
+## Sumário, rótulos e links
+
+Código nosso, no processo, sobre os objetos do `hayro-syntax`. Tudo é hostil:
+
+- **O sumário (`/Outlines`):** a árvore de `First`, `Next` e `Kids`, com teto de
+  profundidade (32), de itens (10.000) e um conjunto dos objetos já visitados (um
+  `Next` que volta a um item anterior não gira para sempre). O título vem em
+  PDFDocEncoding ou UTF-16BE, é cortado em 256 caracteres e passa pelo filtro.
+- **O destino de cada item:** `/Dest` (uma lista com a página, ou um nome) ou `/A` com
+  `/S /GoTo`. Os nomes são procurados em `/Dests` do catálogo e na árvore de nomes
+  (`/Names /Dests`), com os mesmos tetos. Um item sem destino válido fica no sumário,
+  cinza, e Enter nele não faz nada. A posição dentro da página (`/XYZ` com o topo)
+  vale quando a página está na largura da tela: ela abre naquela altura.
+- **Tab** mostra o sumário como o dos livros (`src/viewer/reader.rs`), com o item da
+  página atual marcado. Sem sumário, Tab diz `This PDF has no contents`.
+- **`]` e `[`** vão ao item seguinte e ao anterior do sumário, na ordem das páginas,
+  em qualquer nível. Sem sumário, dizem o mesmo.
+- **Os rótulos (`/PageLabels`):** a árvore de números, com os mesmos tetos; cada
+  faixa com o estilo (`D`, `R`, `r`, `A`, `a`), o prefixo (cortado em 32
+  caracteres) e o começo (`/St`, conferido antes de somar, sem estourar). Os números
+  romanos e as letras são escritos por nós, com teto (acima de 3999 o romano vira o
+  número). `g` aceita o rótulo; dois rótulos iguais vão ao primeiro.
+- **Os links:** as anotações `/Link` de cada página, com o retângulo. Um clique num
+  link interno (`/Dest`, ou `/A` `/GoTo`) vai ao destino, e Backspace volta. Um link
+  externo (`/URI`) **não é aberto**: a nota mostra o endereço (filtrado), que o
+  leitor pode copiar da tela.
+  `/Launch`, `/GoToR`, `/JavaScript`, `/SubmitForm` e o resto **nunca são seguidos**; a
+  nota diz o que é, e o relatório os lista.
+
+## A pesquisa e o texto
+
+- **O texto de cada página** vem dos glifos (`Device::draw_glyph_run`), com a caixa de
+  cada caractere na página. A ordem é a do fluxo da página, juntada em linhas pela
+  posição: uma linha nova quando a base muda, um espaço quando o intervalo passa de
+  uma fração do tamanho da fonte. Ligaduras (`ﬁ`) viram as letras. Um hífen no fim da
+  linha fica como está (juntar palavras fica para depois).
+- **A pesquisa no PDF inteiro:** o processo extrai o texto das páginas em segundo
+  plano, da atual para a frente e depois do começo, e o viewer o guarda (até 64 MiB;
+  acima disso, as páginas mais distantes saem e são extraídas de novo se preciso). `/`
+  procura a partir da página atual; enquanto a extração não chega, a nota diz
+  `Searching page 120 of 320` e Esc para. As regras de comparação são as do viewer:
+  sem diferença de maiúsculas e de acentos, com F2 como sempre.
+- **O resultado é marcado na página:** a caixa dos caracteres encontrados vira um
+  retângulo pintado por cima da figura, no viewer (uma cor translúcida sobre os
+  pixels, antes de ir ao terminal). Com zoom, a vista vai até ele.
+- **Um PDF sem texto** (escaneado) diz `This PDF has no text (scanned pages?)` na
+  primeira pesquisa; OCR fica de fora.
+- **`T`, o modo texto:** o texto do PDF inteiro na janela de texto do viewer, uma
+  página depois da outra, com uma linha `— page iv (4) —` entre elas. Ali valem a
+  pesquisa, o filtro `&` e o Batch de sempre. `T` de novo volta às páginas, na página
+  em que o texto estava.
+
+## `R`, o relatório e o Autoview
+
+- **`R`**, como nos livros e nos quadrinhos, no `reading.toml`: `chapter = 0`, `line` =
+  o índice da página (a partir de 0), `farthest`, `finished` na última página, e a
+  rotação. **A identidade** é o hash dos primeiros `MAX_BOOK_HASH` bytes mais o
+  tamanho, como nos quadrinhos ([decisão 6](#para-o-autor-decidir)). O título, só com
+  `reading_titles`: o `/Title` do Info, filtrado; nunca o nome do arquivo.
+- **`I`, o relatório**, montado com os eventos do `markdown::Builder` como os outros
+  relatórios:
+  - versão do PDF, número de páginas, tamanho da primeira (em mm e polegadas);
+  - o Info: título, autor, assunto, criador, produtor, datas (filtrados e cortados);
+  - cifrado ou não, com que algoritmo, e as restrições do dono (imprimir, copiar);
+  - quantos itens no sumário, se há rótulos, `PageLayout` e `Direction`;
+  - **o que um PDF pode fazer e o Xylem não faz**, como aviso: JavaScript (no
+    `/Names /JavaScript`, no `/OpenAction`, em ações `/AA`), `/Launch`, arquivos
+    embutidos (`/EmbeddedFiles`, com nome e tamanho declarado), formulários
+    (`/AcroForm`, XFA), links externos (quantos, e os endereços, filtrados);
+  - quantas atualizações incrementais o arquivo tem (cada `startxref`): um PDF
+    assinado e depois alterado mostra uma página diferente da que foi assinada;
+  - quantas páginas não têm texto.
+- **O Autoview** mostra a primeira página pequena, desenhada pelo processo, com um
+  tempo máximo curto (2 s) e o teto de pixels do Autoview (`image::AUTOVIEW`). Passou
+  do tempo, ou o PDF é cifrado com senha, mostra o título e o número de páginas.
+
+## Fica de fora
+
+- Editar, anotar, preencher formulários, assinar, imprimir.
+- Executar JavaScript, abrir links externos, seguir `/Launch` e `/GoToR`, tocar mídia.
+- OCR.
+- Validar assinaturas digitais (o relatório só diz que existem).
+- Rolagem contínua (as páginas umas embaixo das outras): Space no fim da página já
+  vira; pode vir depois.
+- O leitor de quadrinhos dentro de um PDF de quadrinhos (`]` de quadro em quadro, a
+  grade): em PDF, `]` é capítulo. Fica para quando o autor quiser.
+- O conteúdo dos PDFs no índice do `W` (tantivy) e em `contains()`: o mesmo extrator
+  serve, mas é outro plano, junto de [query-metadata.md](query-metadata.md).
+- Copiar o texto de uma parte da página.
+- Restringir o processo com Landlock ou seccomp (no Linux, ele não precisaria abrir
+  nada além do PDF): depois, se valer.
+
+## Testes
+
+Os PDFs de teste são montados no próprio teste com a `pdf-writer` (do Typst, Rust
+puro, só como dependência de desenvolvimento), nunca guardados no repositório; a
+exceção é a da [decisão 7](#para-o-autor-decidir).
+
+- **O processo:** abrir, desenhar, extrair, morrer e recomeçar. Uma bomba de Flate
+  morre pelo teto de memória; uma página com milhões de operações, pelo tempo; nos
+  dois casos o viewer mostra a nota, a página seguinte abre e o Xylem não cai. Uma
+  resposta com o tamanho do bitmap errado é recusada.
+- **Hostis, no proptest:** bytes quaisquer e mutações de um PDF válido, pelo
+  processo: sempre uma resposta, um erro ou um tempo esgotado, nunca o Xylem caindo
+  ou esperando sem fim. Sumário com ciclo, com 100 níveis, com 100 mil itens;
+  árvore de nomes com ciclo; `/St` enorme; títulos com escapes e controles de
+  direção.
+- **A estrutura:** sumário com destinos explícitos, com nome e por `/GoTo`; rótulos
+  `i ii iii 1 2 A-1`; `g` com número, rótulo e porcentagem; `PageLayout` nos quatro
+  valores e `Direction /R2L`.
+- **O texto:** a ordem de duas colunas simples, ligaduras, acentos, a caixa de um
+  resultado no lugar certo, com e sem rotação.
+- **A vista:** a escala nunca passa do teto de pixels nem de 65535 de lado; o corte
+  das margens numa página com margem e numa em branco; a rotação somada ao `/Rotate`.
+- **As teclas:** as da tabela, Backspace depois de um salto e sem salto, o rodapé.
+- **`R`:** a página e a rotação guardadas e devolvidas.
+- **Medir em release**, num PDF de texto, num escaneado e num com muitos vetores (um
+  mapa): o tempo de abrir, de desenhar uma página do tamanho da tela, de extrair o
+  texto do PDF inteiro, a memória do processo e o peso do `hayro` no binário.
+
+## Etapas
+
+Cada etapa é um PR que passa em `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings` e `cargo test`.
+
+1. **O processo:** o argumento escondido, os pedidos, os tetos de memória e tempo
+   (Linux, Windows, macOS), morrer e recomeçar, a conferência das respostas, os
+   testes hostis. A `hayro` entra aqui. Medições anotadas neste plano.
+2. **`V` num PDF:** a detecção, a senha, a página do tamanho da tela, as teclas de
+   página, o rodapé, as vizinhas em segundo plano.
+3. **A vista:** `W`, `+` `-` `1` `0`, o arraste do mouse, desenhar só a parte
+   ampliada, a rotação, o corte das margens, o modo noturno.
+4. **A estrutura:** o sumário (Tab, `]` `[`), os rótulos e `g`, os links e Backspace.
+5. **O texto:** a extração, a pesquisa marcada na página, o modo texto (`T`), e o modo
+   texto ao abrir sem gráficos.
+6. **Duas páginas, `R`, `I` e o Autoview.**
+7. **Os manuais** nas seis línguas, por último, e o README e o site.
+
+## Para o autor decidir
+
+**Decidido pelo autor:** aprovado em 2026-12-12, as sete como recomendadas.
+
+1. **O desenho num processo à parte** (recomendado), contra numa thread do próprio
+   Xylem. Na thread é mais simples e mais rápido (sem copiar o bitmap), mas uma bomba
+   de Flate ou uma página sem fim derrubam ou travam o Xylem inteiro; só o pânico se
+   pega. Um PR ao `hayro` com teto no Flate ajudaria nos dois casos, mas não resolve o
+   tempo.
+2. **Os tetos:** recomendo 512 MiB para o arquivo, 2 GiB de memória para o processo,
+   10 s por página desenhada (o Esc corta antes) e 2 s no Autoview. São estimativas:
+   quem implementar mede e anota aqui.
+3. **As teclas novas:** `>` `<` para girar (`R` já é lembrar), `X` para cortar as
+   margens, `N` para o modo noturno, `T` para o texto, e Tab e `]` `[` como nos livros.
+   Os resultados da pesquisa vão com `}` `{` (como os trechos de um patch), porque
+   `+` e `-` ficam com o zoom, como nos quadrinhos; nos livros eles são a pesquisa.
+4. **Sem gráficos no terminal, abrir no modo texto** (recomendado), contra abrir em
+   meios blocos, que só servem para ver a forma da página.
+5. **Pares sem `/PageLayout`:** como um livro impresso, com a primeira sozinha
+   (recomendado, é o que os quadrinhos fazem), contra juntar desde a primeira (1-2,
+   3-4), que serve melhor a slides e artigos.
+6. **A identidade de `R`:** o hash do começo do arquivo mais o tamanho
+   (recomendado), contra o `/ID` do trailer, que sobrevive a pequenas edições mas
+   pode faltar ou se repetir entre PDFs feitos do mesmo modelo.
+7. **Um PDF cifrado para os testes:** a `pdf-writer` não cifra. Recomendo um PDF
+   pequeno, feito uma vez com o `qpdf`, em `demo/` (onde já estão os arquivos de
+   demonstração), com a senha no próprio teste.
+
+## Implementação
+
+### Etapa 1 (2026-12-12, branch `pdf-viewer`): o processo à parte
+
+- **Módulo:** `src/viewer/pdf/`. `protocol` tem os quadros e as mensagens; `worker`
+  é o processo; `limits`, os tetos de memória; `client`, o lado do viewer. O viewer
+  ainda não o usa (etapa 2): o módulo tem `allow(dead_code)` fora dos testes.
+- **O processo é `xy --pdf-worker MEMÓRIA CAMINHO`**, decidido no começo de `main`,
+  antes de qualquer outra coisa. O caminho vai na linha de comando (o sistema o passa
+  como está, sem conversão); a senha, só pelo pipe. **Um processo por PDF:** o `Pdf`
+  do `hayro` é "vazado" (`Box::leak`) para as páginas e o cache dele viverem com o
+  processo, que acaba com o PDF.
+- **Os pedidos desta etapa:** abrir (a versão e o tamanho de cada página, com o
+  `/Rotate`) e desenhar (página, escala, quartos de volta, uma parte ou a página
+  inteira, teto de pixels). Sumário, rótulos, links, texto e relatório entram nas
+  etapas deles.
+- **Os tetos:** no Linux e nos BSDs, `RLIMIT_AS` e `RLIMIT_CORE` zero, postos pelo
+  próprio processo antes de ler o arquivo. No Windows, um *Job Object* com limite de
+  memória, em que o processo entra (`AssignProcessToJobObject` sobre si mesmo). **No
+  macOS mudou do plano:** em vez de o viewer medir o processo, uma thread do próprio
+  processo olha o pico de memória residente (`getrusage`) a cada 20 ms e sai com o
+  código 86 acima do teto. Dá no mesmo e não precisa de código do macOS no viewer.
+  O macOS não foi compilado aqui; o Windows foi (`cargo check --target
+  x86_64-pc-windows-gnu`).
+- **Por que morreu:** "memory allocation of" no fim do stderr (o Rust aborta assim
+  quando o `RLIMIT_AS` recusa) ou o código 86 dão `OutOfMemory`; o tempo esgotado,
+  `TooLong`; o Esc, `Cancelled` (que não conta como morte); o resto, `Crashed`. Um
+  pânico dentro de um pedido é pego no processo e respondido como recusa, sem morte.
+- **Recomeçar:** o processo que morreu é trocado no próximo pedido, que abre o PDF de
+  novo. Se o arquivo mudou entretanto (outro número de páginas ou tamanhos), o PDF é
+  dado por perdido: as páginas já não seriam as mesmas. Três mortes seguidas, também.
+- **Achado no teste:** um milhão de retângulos dentro da página esgota 512 MiB, porque
+  o `vello_cpu` guarda os comandos até o fim do desenho. O teto de memória pega isso
+  também, e o teste do tempo usa retângulos fora da página.
+- **O PDF cifrado de `demo/`** (decisão 7) ficou para a etapa 2, que é onde a senha é
+  pedida: o `qpdf` não está instalado aqui.
+- **Medido em release** (desenho da página inteira com 2000 pixels de altura, cópia
+  pelo pipe incluída):
+
+  | PDF | Páginas | Abrir | Uma página | Memória do processo |
+  |---|---|---|---|---|
+  | Livro de texto (5,5 MB) | 442 | 7 ms | 23–32 ms | 66 MiB |
+  | Manual de 389 páginas (18 MB) | 389 | 16 ms | 28–83 ms | 90 MiB |
+  | Manual escaneado, colorido (2 MB) | 8 | 4 ms | 55–64 ms | 74 MiB |
+  | Quadrinho escaneado (14 MB) | 18 | 11 ms | 31–39 ms | 55 MiB |
+
+  O binário de release passou de 26,1 MB para 32,1 MB (+6,0 MB, 23%) com o `hayro` e
+  as fontes e CMaps embutidos.

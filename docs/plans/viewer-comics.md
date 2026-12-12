@@ -65,7 +65,9 @@ mesma regra que tira o C dos leitores de arquivos hostis.
 ## Não objetivos
 
 - RAR de verdade.
-- PDF de quadrinhos (precisa de biblioteca em C).
+- PDF de quadrinhos. Quando este plano foi escrito, isso pedia uma biblioteca em C.
+  Desde 2026-12-12 o `hayro` desenha PDF em Rust puro: ver
+  [viewer-pdf.md](viewer-pdf.md).
 - Editar, converter ou reempacotar.
 
 ## Etapas

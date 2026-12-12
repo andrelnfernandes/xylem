@@ -1,0 +1,537 @@
+//! The messages between the viewer and the process that reads the PDF
+//! (`xy --pdf-worker`). Each one is a frame: its length in four bytes
+//! (little endian) and then its bytes. Both sides read a frame only up to a
+//! ceiling given before reading it, and every number is checked when it is
+//! read: what the process answers comes from a hostile file.
+
+use std::io::{self, Read, Write};
+
+/// The largest PDF read (decision 2 of docs/plans/viewer-pdf.md).
+pub const MAX_FILE: u64 = 512 << 20;
+/// The memory of the process (decision 2).
+pub const MAX_MEMORY: u64 = 2 << 30;
+/// The most pixels a page is drawn with, whatever the request asks.
+pub const MAX_PIXELS: u64 = 24_000_000;
+/// hayro draws on a canvas of at most `u16::MAX` pixels a side.
+pub const MAX_SIDE: u32 = u16::MAX as u32;
+/// The most pages told about; a PDF with more is refused.
+pub const MAX_PAGES: usize = 1_000_000;
+/// The largest scale a page is drawn at (72 points an inch, so 64 is 4608
+/// dots an inch).
+pub const MAX_SCALE: f32 = 64.0;
+/// The largest request: a password and a few numbers.
+pub const MAX_REQUEST: u32 = 64 << 10;
+/// The largest answer to `open`: the size of each page, and the version.
+pub const MAX_DOCUMENT: u32 = 64 + 8 * MAX_PAGES as u32;
+/// The longest password (they are 127 bytes at most in PDF 2.0).
+pub const MAX_PASSWORD: usize = 1024;
+
+/// What the viewer asks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    /// Read the file given on the command line, with this password (empty:
+    /// none). Answered by `Opened` or `Failed`.
+    Open { password: String },
+    /// Answered by `Picture` or `Failed`.
+    Render(Render),
+}
+
+/// Draw a page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Render {
+    /// From 0.
+    pub page: u32,
+    /// Pixels a point (1 is 72 dots an inch).
+    pub scale: f32,
+    /// Quarter turns clockwise, on top of the page's own `/Rotate`.
+    pub turns: u8,
+    /// Only this part of the page, in the pixels of the whole page at this
+    /// scale and turned; `None`, the whole page.
+    pub region: Option<Region>,
+    /// The ceiling on the pixels drawn (`MAX_PIXELS` above it).
+    pub max_pixels: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What the process answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply {
+    Opened(Document),
+    Picture(Picture),
+    Failed(Refusal),
+}
+
+/// The PDF, as opened.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    /// `1.7`, `2.0`.
+    pub version: String,
+    /// The size of each page in points, with its `/Rotate` applied.
+    pub pages: Vec<(f32, f32)>,
+}
+
+/// A page drawn: RGBA, 4 bytes a pixel, row after row, opaque.
+#[derive(Clone, PartialEq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Picture({} x {})", self.width, self.height)
+    }
+}
+
+/// Why the process did not do what was asked, while still alive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Not a PDF that can be read.
+    Invalid,
+    /// It needs a password, or the one given is wrong.
+    Password,
+    /// Encrypted with something hayro does not read, or broken.
+    Encryption,
+    /// Larger than `MAX_FILE`, or more pages than `MAX_PAGES`.
+    TooBig,
+    /// The file could not be read.
+    Unreadable,
+    /// No such page.
+    NoPage,
+    /// The drawing asked for is larger than the ceilings, or empty.
+    TooLarge,
+    /// A request out of order (drawing before opening) or malformed.
+    BadRequest,
+    /// The reader panicked on this request; the process is still alive.
+    Panic,
+}
+
+impl Refusal {
+    fn code(self) -> u8 {
+        match self {
+            Refusal::Invalid => 1,
+            Refusal::Password => 2,
+            Refusal::Encryption => 3,
+            Refusal::TooBig => 4,
+            Refusal::Unreadable => 5,
+            Refusal::NoPage => 6,
+            Refusal::TooLarge => 7,
+            Refusal::BadRequest => 8,
+            Refusal::Panic => 9,
+        }
+    }
+
+    fn from_code(code: u8) -> Option<Refusal> {
+        Some(match code {
+            1 => Refusal::Invalid,
+            2 => Refusal::Password,
+            3 => Refusal::Encryption,
+            4 => Refusal::TooBig,
+            5 => Refusal::Unreadable,
+            6 => Refusal::NoPage,
+            7 => Refusal::TooLarge,
+            8 => Refusal::BadRequest,
+            9 => Refusal::Panic,
+            _ => return None,
+        })
+    }
+}
+
+const OPEN: u8 = 1;
+const RENDER: u8 = 2;
+const OPENED: u8 = 1;
+const PICTURE: u8 = 2;
+const FAILED: u8 = 3;
+
+/// The ceiling on the answer to a drawing of at most `max_pixels`.
+pub fn picture_limit(max_pixels: u64) -> u32 {
+    let pixels = max_pixels.min(MAX_PIXELS);
+    u32::try_from(16 + pixels * 4).unwrap_or(u32::MAX)
+}
+
+/// The pixels a drawing may have: what was asked, never above `MAX_PIXELS`.
+pub fn pixel_ceiling(asked: u64) -> u64 {
+    asked.min(MAX_PIXELS)
+}
+
+/// Writes one frame.
+pub fn write_frame(out: &mut impl Write, body: &[u8]) -> io::Result<()> {
+    let len = u32::try_from(body.len()).map_err(|_| bad("frame too long"))?;
+    out.write_all(&len.to_le_bytes())?;
+    out.write_all(body)?;
+    out.flush()
+}
+
+/// Reads one frame of at most `max` bytes; `None` at the end of the input
+/// before a frame starts.
+pub fn read_frame(input: &mut impl Read, max: u32) -> io::Result<Option<Vec<u8>>> {
+    read_frame_within(input, || max)
+}
+
+/// The same, with the ceiling asked for once the length has come: a thread
+/// that waits for answers learns the ceiling of the request sent meanwhile.
+pub fn read_frame_within(
+    input: &mut impl Read,
+    max: impl FnOnce() -> u32,
+) -> io::Result<Option<Vec<u8>>> {
+    let mut len = [0; 4];
+    let mut got = 0;
+    while got < 4 {
+        match input.read(&mut len[got..]) {
+            Ok(0) if got == 0 => return Ok(None),
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => got += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let len = u32::from_le_bytes(len);
+    if len > max() {
+        return Err(bad("frame over its ceiling"));
+    }
+    let mut body = vec![0; len as usize];
+    input.read_exact(&mut body)?;
+    Ok(Some(body))
+}
+
+fn bad(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what.to_string())
+}
+
+/// Reads the fields of a message, never past its end.
+struct Fields<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> Fields<'a> {
+    fn take(&mut self, n: usize) -> io::Result<&'a [u8]> {
+        if n > self.bytes.len() {
+            return Err(bad("message cut short"));
+        }
+        let (head, rest) = self.bytes.split_at(n);
+        self.bytes = rest;
+        Ok(head)
+    }
+
+    fn u8(&mut self) -> io::Result<u8> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> io::Result<u32> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u64(&mut self) -> io::Result<u64> {
+        let b = self.take(8)?;
+        let mut a = [0; 8];
+        a.copy_from_slice(b);
+        Ok(u64::from_le_bytes(a))
+    }
+
+    fn f32(&mut self) -> io::Result<f32> {
+        Ok(f32::from_bits(self.u32()?))
+    }
+
+    /// A text of at most `max` bytes, in UTF-8.
+    fn text(&mut self, max: usize) -> io::Result<String> {
+        let len = self.u32()? as usize;
+        if len > max {
+            return Err(bad("text too long"));
+        }
+        String::from_utf8(self.take(len)?.to_vec()).map_err(|_| bad("text not UTF-8"))
+    }
+
+    fn end(&self) -> io::Result<()> {
+        if self.bytes.is_empty() {
+            Ok(())
+        } else {
+            Err(bad("bytes after the message"))
+        }
+    }
+}
+
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+impl Request {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Request::Open { password } => {
+                out.push(OPEN);
+                put_text(&mut out, password);
+            }
+            Request::Render(r) => {
+                out.push(RENDER);
+                out.extend_from_slice(&r.page.to_le_bytes());
+                out.extend_from_slice(&r.scale.to_bits().to_le_bytes());
+                out.push(r.turns);
+                match r.region {
+                    None => out.push(0),
+                    Some(p) => {
+                        out.push(1);
+                        for n in [p.x, p.y, p.width, p.height] {
+                            out.extend_from_slice(&n.to_le_bytes());
+                        }
+                    }
+                }
+                out.extend_from_slice(&r.max_pixels.to_le_bytes());
+            }
+        }
+        out
+    }
+
+    pub fn decode(bytes: &[u8]) -> io::Result<Request> {
+        let mut f = Fields { bytes };
+        let request = match f.u8()? {
+            OPEN => Request::Open {
+                password: f.text(MAX_PASSWORD)?,
+            },
+            RENDER => {
+                let page = f.u32()?;
+                let scale = f.f32()?;
+                let turns = f.u8()?;
+                let region = match f.u8()? {
+                    0 => None,
+                    1 => Some(Region {
+                        x: f.u32()?,
+                        y: f.u32()?,
+                        width: f.u32()?,
+                        height: f.u32()?,
+                    }),
+                    _ => return Err(bad("unknown region")),
+                };
+                let max_pixels = f.u64()?;
+                Request::Render(Render {
+                    page,
+                    scale,
+                    turns,
+                    region,
+                    max_pixels,
+                })
+            }
+            _ => return Err(bad("unknown request")),
+        };
+        f.end()?;
+        Ok(request)
+    }
+}
+
+impl Reply {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Reply::Opened(d) => {
+                out.push(OPENED);
+                put_text(&mut out, &d.version);
+                out.extend_from_slice(&(d.pages.len() as u32).to_le_bytes());
+                for (w, h) in &d.pages {
+                    out.extend_from_slice(&w.to_bits().to_le_bytes());
+                    out.extend_from_slice(&h.to_bits().to_le_bytes());
+                }
+            }
+            Reply::Picture(p) => {
+                out.reserve(9 + p.rgba.len());
+                out.push(PICTURE);
+                out.extend_from_slice(&p.width.to_le_bytes());
+                out.extend_from_slice(&p.height.to_le_bytes());
+                out.extend_from_slice(&p.rgba);
+            }
+            Reply::Failed(r) => {
+                out.push(FAILED);
+                out.push(r.code());
+            }
+        }
+        out
+    }
+
+    /// Reads an answer, checking it against what may come back: a picture
+    /// of at most `max_pixels`, a page count of at most `MAX_PAGES`, sizes
+    /// that are numbers.
+    pub fn decode(bytes: &[u8], max_pixels: u64) -> io::Result<Reply> {
+        let mut f = Fields { bytes };
+        let reply = match f.u8()? {
+            OPENED => {
+                let version = f.text(16)?;
+                if !version.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+                    return Err(bad("version not a number"));
+                }
+                let count = f.u32()? as usize;
+                if count > MAX_PAGES || count.saturating_mul(8) != f.bytes.len() {
+                    return Err(bad("page count"));
+                }
+                let mut pages = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let (w, h) = (f.f32()?, f.f32()?);
+                    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+                        return Err(bad("page size"));
+                    }
+                    pages.push((w, h));
+                }
+                Reply::Opened(Document { version, pages })
+            }
+            PICTURE => {
+                let width = f.u32()?;
+                let height = f.u32()?;
+                let pixels = u64::from(width) * u64::from(height);
+                if width == 0
+                    || height == 0
+                    || width > MAX_SIDE
+                    || height > MAX_SIDE
+                    || pixels > pixel_ceiling(max_pixels)
+                    || f.bytes.len() as u64 != pixels * 4
+                {
+                    return Err(bad("picture size"));
+                }
+                let rgba = f.take(f.bytes.len())?.to_vec();
+                Reply::Picture(Picture {
+                    width,
+                    height,
+                    rgba,
+                })
+            }
+            FAILED => {
+                Reply::Failed(Refusal::from_code(f.u8()?).ok_or_else(|| bad("unknown refusal"))?)
+            }
+            _ => return Err(bad("unknown reply")),
+        };
+        f.end()?;
+        Ok(reply)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_go_and_come_back() {
+        for r in [
+            Request::Open {
+                password: "sésamo".into(),
+            },
+            Request::Render(Render {
+                page: 3,
+                scale: 1.5,
+                turns: 1,
+                region: Some(Region {
+                    x: 1,
+                    y: 2,
+                    width: 30,
+                    height: 40,
+                }),
+                max_pixels: 1000,
+            }),
+            Request::Render(Render {
+                page: 0,
+                scale: 2.0,
+                turns: 0,
+                region: None,
+                max_pixels: MAX_PIXELS,
+            }),
+        ] {
+            assert_eq!(Request::decode(&r.encode()).unwrap(), r);
+        }
+    }
+
+    #[test]
+    fn replies_go_and_come_back() {
+        for r in [
+            Reply::Opened(Document {
+                version: "1.7".into(),
+                pages: vec![(595.0, 842.0), (842.0, 595.0)],
+            }),
+            Reply::Picture(Picture {
+                width: 2,
+                height: 3,
+                rgba: (0..24).collect(),
+            }),
+            Reply::Failed(Refusal::Password),
+        ] {
+            assert_eq!(Reply::decode(&r.encode(), 6).unwrap(), r);
+        }
+    }
+
+    #[test]
+    fn a_picture_that_lies_about_its_size_is_refused() {
+        let good = Picture {
+            width: 2,
+            height: 3,
+            rgba: vec![0; 24],
+        };
+        // Above the pixels asked for.
+        assert!(Reply::decode(&Reply::Picture(good.clone()).encode(), 5).is_err());
+        // Fewer bytes, more bytes, and an empty side.
+        for (width, height, len) in [(2, 3, 23), (2, 3, 25), (0, 3, 0), (MAX_SIDE + 1, 1, 0)] {
+            let p = Picture {
+                width,
+                height,
+                rgba: vec![0; len],
+            };
+            assert!(
+                Reply::decode(&Reply::Picture(p).encode(), u64::MAX).is_err(),
+                "{width} x {height}, {len} bytes"
+            );
+        }
+    }
+
+    #[test]
+    fn a_document_that_lies_is_refused() {
+        let mut lying = Reply::Opened(Document {
+            version: "1.7".into(),
+            pages: vec![(595.0, 842.0)],
+        })
+        .encode();
+        // One page more than it carries.
+        lying[1 + 4 + 3] = 2;
+        assert!(Reply::decode(&lying, 0).is_err());
+        for size in [f32::NAN, f32::INFINITY, 0.0, -1.0] {
+            let r = Reply::Opened(Document {
+                version: "1.7".into(),
+                pages: vec![(size, 842.0)],
+            });
+            assert!(Reply::decode(&r.encode(), 0).is_err(), "{size}");
+        }
+        let escape = Reply::Opened(Document {
+            version: "\x1b[2J".into(),
+            pages: vec![],
+        });
+        assert!(Reply::decode(&escape.encode(), 0).is_err());
+    }
+
+    #[test]
+    fn frames_keep_to_their_ceiling() {
+        let mut out = Vec::new();
+        write_frame(&mut out, b"hello").unwrap();
+        write_frame(&mut out, b"").unwrap();
+        let mut input = &out[..];
+        assert_eq!(read_frame(&mut input, 5).unwrap().unwrap(), b"hello");
+        assert_eq!(read_frame(&mut input, 5).unwrap().unwrap(), b"");
+        assert_eq!(read_frame(&mut input, 5).unwrap(), None);
+        // Over the ceiling: refused before anything is allocated.
+        let mut input = &[0xff, 0xff, 0xff, 0x7f][..];
+        assert!(read_frame(&mut input, 1 << 20).is_err());
+        // Cut in the length and in the body.
+        assert!(read_frame(&mut &[1, 0][..], 9).is_err());
+        assert!(read_frame(&mut &[3, 0, 0, 0, 1][..], 9).is_err());
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn any_bytes_decode_or_fail_without_panic(bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..64)) {
+            let _ = Request::decode(&bytes);
+            let _ = Reply::decode(&bytes, 100);
+        }
+    }
+}

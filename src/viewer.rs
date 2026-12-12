@@ -19,6 +19,7 @@ pub mod office;
 mod package;
 mod parquet_pages;
 pub mod patch;
+pub mod pdf;
 pub mod reader;
 pub mod records;
 pub mod sql_filter;
