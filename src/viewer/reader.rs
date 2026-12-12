@@ -31,6 +31,8 @@ pub struct ReaderOptions {
     pub titles: bool,
     /// Comics: two pages side by side on a screen wider than high.
     pub spread: bool,
+    /// Comics: `]` and `[` show a new page whole before its panels.
+    pub page_first: bool,
 }
 
 impl ReaderOptions {
@@ -45,6 +47,7 @@ impl ReaderOptions {
         idle: 3,
         titles: false,
         spread: true,
+        page_first: false,
     };
 }
 

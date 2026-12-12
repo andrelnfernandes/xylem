@@ -227,6 +227,7 @@ impl App {
             idle: o.reading_idle,
             titles: o.reading_titles,
             spread: o.reader_spread,
+            page_first: o.comic_page_first,
         }
     }
 

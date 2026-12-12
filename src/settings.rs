@@ -52,6 +52,7 @@ pub enum Opt {
     ReaderPictures,
     RarReader,
     ReaderSpread,
+    ComicPageFirst,
     PruneConfirmation,
     HistorySkipAt,
     CompareIgnore2s,
@@ -269,6 +270,11 @@ pub const PAGES: &[Page] = &[
                 "Two pages side by side in comics, on a wide screen",
                 Opt::ReaderSpread,
             ),
+            (
+                'K',
+                "Comics: ] and [ show a new page whole before its panels",
+                Opt::ComicPageFirst,
+            ),
         ],
     ),
 ];
@@ -395,6 +401,7 @@ impl Opt {
             Opt::ReaderJustify => yes_no(o.reader_justify),
             Opt::ReaderPictures => yes_no(o.reader_pictures),
             Opt::ReaderSpread => yes_no(o.reader_spread),
+            Opt::ComicPageFirst => yes_no(o.comic_page_first),
             Opt::RarReader if o.rar_reader.trim().is_empty() => {
                 "(none: comics in RAR are not read)".into()
             }
@@ -500,6 +507,7 @@ impl Opt {
             Opt::ReaderJustify => o.reader_justify = !o.reader_justify,
             Opt::ReaderPictures => o.reader_pictures = !o.reader_pictures,
             Opt::ReaderSpread => o.reader_spread = !o.reader_spread,
+            Opt::ComicPageFirst => o.comic_page_first = !o.comic_page_first,
             Opt::ReadingWpm => o.reading_wpm = next_of(READING_SPEEDS, o.reading_wpm),
             Opt::ReadingStats => o.reading_stats = !o.reading_stats,
             Opt::ReadingIdle | Opt::ReadingTitles if !o.reading_stats => return false,

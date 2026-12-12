@@ -3102,8 +3102,10 @@ impl Viewer {
 
     /// `]` and `[`: the next panel of the page and the one before, found by
     /// its gutters (`comic::panels`); past the last, the first of the next
-    /// page, and before the first, the last of the page before. A page
-    /// with no panels found shows whole, and the next `]` goes on.
+    /// page, and before the first, the last of the page before. When the
+    /// reader asked for it (`page_first`), each page shows whole before its
+    /// panels, going forward and back alike. A page with no panels found
+    /// shows whole, and the next `]` goes on.
     fn panel_step(&mut self, forward: bool) {
         let Some(c) = &self.comic else { return };
         let (current, last) = (c.current, c.len().saturating_sub(1));
@@ -3113,8 +3115,18 @@ impl Viewer {
             return;
         };
         let count = picture.parts().len();
+        let page_first = self.reader_options.page_first;
+        // The page whole comes before its panels: back from the first panel,
+        // the page whole; back from the page whole, the page before.
+        if page_first && !forward && self.panel == Some(0) {
+            self.panel = None;
+            self.picked = false;
+            self.picture_view = image::View::default();
+            return;
+        }
         let next = match (self.panel, forward) {
             (None, true) => (count > 0).then_some(0),
+            (None, false) if page_first => None,
             (None, false) => count.checked_sub(1),
             (Some(i), true) => Some(i + 1),
             (Some(i), false) => i.checked_sub(1),
@@ -3135,8 +3147,12 @@ impl Viewer {
                 return;
             }
         }
-        self.panel_wanted = Some(forward);
-        self.show_wanted_panel();
+        // Forward, the page whole first: the next `]` goes to its first
+        // panel. Back, its last panel, which comes after it.
+        if !(page_first && forward) {
+            self.panel_wanted = Some(forward);
+            self.show_wanted_panel();
+        }
     }
 
     /// The panel wanted of the page that just came: its first or its last;

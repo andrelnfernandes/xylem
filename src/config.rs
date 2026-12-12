@@ -92,6 +92,9 @@ rar_reader = ""
 # Comics: two pages side by side, as the printed comic open, when the viewer is
 # wider than it is high (the cover, and a double page, alone in the middle).
 reader_spread = true
+# Comics: ] and [, going from panel to panel, show a new page whole before its
+# first panel (or, going back, before its last). Off: straight to the panel.
+comic_page_first = false
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book (remember where the reading stopped), also keep the time
@@ -311,6 +314,8 @@ pub struct Options {
     pub rar_reader: String,
     /// Comics: two pages side by side on a screen wider than high.
     pub reader_spread: bool,
+    /// Comics: `]` and `[` show a new page whole before its panels.
+    pub comic_page_first: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -398,6 +403,7 @@ impl Default for Options {
             reader_pictures: true,
             rar_reader: String::new(),
             reader_spread: true,
+            comic_page_first: false,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -474,6 +480,7 @@ impl Options {
             ("reader_pictures", Value::from(self.reader_pictures)),
             ("rar_reader", s(&self.rar_reader)),
             ("reader_spread", Value::from(self.reader_spread)),
+            ("comic_page_first", Value::from(self.comic_page_first)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),

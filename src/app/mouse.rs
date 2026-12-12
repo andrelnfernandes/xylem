@@ -1652,6 +1652,50 @@ mod tests {
         assert_eq!(at(&app), (1, None, None));
     }
 
+    /// With the page whole first: `]` past the last panel shows the next
+    /// page whole, and the next `]` its first panel; `[` goes back the same
+    /// way.
+    #[test]
+    fn the_panels_can_show_each_new_page_whole_first() {
+        use crate::viewer::comic::panels::tests::page;
+        let paper = [250, 250, 245];
+        let two = || page(200, 300, paper, &[(10, 10, 180, 130), (10, 155, 180, 135)]);
+        let (_tmp, mut app) = comic_of(&[two(), two()]);
+        app.viewer.as_mut().unwrap().reader_options.page_first = true;
+        let at = |app: &App| {
+            let v = app.viewer.as_ref().unwrap();
+            (v.comic_page().unwrap().0, v.comic_panel())
+        };
+        let step = |app: &mut App, key: char| {
+            app.press(KeyCode::Char(key));
+            settle_picture(app);
+        };
+        step(&mut app, ']');
+        step(&mut app, ']');
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        // The next page, whole.
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, None));
+        assert!(!app.viewer.as_ref().unwrap().picture_view().enlarged());
+        step(&mut app, ']');
+        assert_eq!(at(&app), (2, Some((1, 2))));
+        // Back the same way: the page whole, then the last panel of the
+        // page before.
+        step(&mut app, '[');
+        assert_eq!(at(&app), (2, None));
+        assert!(!app.viewer.as_ref().unwrap().picture_view().enlarged());
+        step(&mut app, '[');
+        assert_eq!(at(&app), (1, Some((2, 2))));
+        step(&mut app, '[');
+        step(&mut app, '[');
+        assert_eq!(at(&app), (1, None));
+        step(&mut app, '[');
+        assert_eq!(
+            app.viewer.as_ref().unwrap().note.as_deref(),
+            Some("The first page of the comic")
+        );
+    }
+
     /// `]` and `[` go from panel to panel, and on to the next page and back.
     #[test]
     fn the_panels_of_a_comic_are_read_one_by_one_across_its_pages() {

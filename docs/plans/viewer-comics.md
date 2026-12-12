@@ -654,6 +654,16 @@ warnings` e `cargo test`.
   opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
   seguir os quadros quando eles estão em uso.
 
+### A página inteira antes dos quadros (2026-12-12)
+
+Pedido do autor: ao passar de uma página para outra com `]`, ver a página inteira
+antes do primeiro quadro, à escolha. A opção `comic_page_first` (**K** em "Reading
+(ebooks)" no F12, padrão desligada, como era) faz cada página aparecer inteira antes
+dos quadros, nos dois sentidos, como o caminho inverso exato: para a frente, o último
+quadro, a página seguinte inteira, o primeiro quadro dela; para trás, o primeiro
+quadro, a página inteira, o último quadro da página anterior. Teste em
+`src/app/mouse.rs`.
+
 ### Etapa 4 (2026-12-12): a capa no Autoview
 
 - **`comic::cover`** lê a capa (a primeira página na ordem natural) numa thread, de
