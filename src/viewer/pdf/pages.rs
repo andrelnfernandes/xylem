@@ -50,13 +50,27 @@ pub fn scale(
 ) -> (f32, (u32, u32)) {
     let (w, h) = (f64::from(size.0.max(1.0)), f64::from(size.1.max(1.0)));
     let side = f64::from(MAX_SIDE.min(image::MAX_SIDE));
-    let largest = (MAX_PIXELS as f64 / (w * h))
+    let mut largest = (MAX_PIXELS as f64 / (w * h))
         .sqrt()
         .min(f64::from(MAX_SCALE))
         .min(side / w.max(h))
         // A pixel of the page each way, at least: a hostile size cannot
         // make it nothing.
         .max(1.0 / w.min(h));
+    // The process rounds each side, at the scale as it goes in the request
+    // (an `f32`): 4898.98 pixels a side of a page of 1000 points became
+    // 4899, and 4899 squared is over the ceiling, so the page was refused.
+    // A little smaller until it fits, rounded.
+    let fits = |scale: f64| {
+        let s = f64::from(scale as f32);
+        (w * s).round() * (h * s).round() <= MAX_PIXELS as f64
+    };
+    for _ in 0..64 {
+        if fits(largest) {
+            break;
+        }
+        largest *= 0.9999;
+    }
     let asked = match (whole, fit) {
         (true, _) => largest,
         (false, Some((fw, fh))) => (f64::from(fw) / w).min(f64::from(fh) / h),
@@ -482,6 +496,25 @@ mod tests {
         let mut rgba = vec![255, 255, 255, 255, 0, 10, 200, 255];
         night(&mut rgba);
         assert_eq!(rgba, [0, 0, 0, 255, 255, 245, 55, 255]);
+    }
+
+    #[test]
+    fn a_page_drawn_whole_keeps_to_the_ceiling_once_rounded() {
+        // A square page of 1000 points: whole, 4898.98 pixels a side,
+        // rounded by the process to 4899, and 4899 squared is over the
+        // ceiling (found in a real PDF, 2026-12-12).
+        for size in [
+            (1000.0, 1000.0),
+            (612.0, 792.0),
+            (595.0, 842.0),
+            (999.0, 1001.0),
+        ] {
+            let (s, original) = scale(size, Some((1920, 1080)), 0, true);
+            let w = (f64::from(size.0) * f64::from(s)).round() as u64;
+            let h = (f64::from(size.1) * f64::from(s)).round() as u64;
+            assert!(w * h <= MAX_PIXELS, "{size:?}: {w} x {h}");
+            assert!(u64::from(original.0) * u64::from(original.1) <= MAX_PIXELS);
+        }
     }
 
     #[test]
