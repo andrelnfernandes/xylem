@@ -262,10 +262,15 @@ fn go_through(mut file: File, archive: Archive, password: Password, through: &Th
                 state.error = Some(format!("Cannot read it: {}", super::clean(&why)));
                 state.done = true;
             }
-            None => {
+            // To the end, unless a page behind asked to start again while the
+            // last entries were passed: the reader has set `position` and
+            // `done` for that start, and writing the end over them would make
+            // it ask for another start.
+            None if state.start.is_none() => {
                 state.done = true;
                 state.position = usize::MAX;
             }
+            None => {}
         }
         shared.changed.notify_all();
     }
