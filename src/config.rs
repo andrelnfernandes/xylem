@@ -95,6 +95,11 @@ reader_spread = true
 # Comics: ] and [, going from panel to panel, show a new page whole before its
 # first panel (or, going back, before its last). Off: straight to the panel.
 comic_page_first = false
+# PDFs: the process that reads them shut in by the kernel on Linux (Landlock
+# and seccomp): it can read the PDF and answer, and nothing else. Off only to
+# get past a PDF that stops with "the reader tried something it may not do",
+# until a version that lets that call through.
+pdf_sandbox = true
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book or a comic (remember where the reading stopped), also keep
@@ -317,6 +322,8 @@ pub struct Options {
     pub reader_spread: bool,
     /// Comics: `]` and `[` show a new page whole before its panels.
     pub comic_page_first: bool,
+    /// PDFs: the process that reads them shut in by the kernel (Linux).
+    pub pdf_sandbox: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -405,6 +412,7 @@ impl Default for Options {
             rar_reader: String::new(),
             reader_spread: true,
             comic_page_first: false,
+            pdf_sandbox: true,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -482,6 +490,7 @@ impl Options {
             ("rar_reader", s(&self.rar_reader)),
             ("reader_spread", Value::from(self.reader_spread)),
             ("comic_page_first", Value::from(self.comic_page_first)),
+            ("pdf_sandbox", Value::from(self.pdf_sandbox)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),

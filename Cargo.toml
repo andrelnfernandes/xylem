@@ -96,6 +96,14 @@ hayro = "0.10"
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }
 
+# The PDF process shut in by the kernel (docs/plans/sandbox-pdf.md): Landlock
+# closes the file system and, on newer kernels, the network and signals;
+# seccomp lets through only the calls the reader makes. Both in Rust over
+# libc, with no C library (libseccomp is not used).
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
+seccompiler = "0.5.0"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",

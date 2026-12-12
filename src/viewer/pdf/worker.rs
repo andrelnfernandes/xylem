@@ -1,13 +1,15 @@
-//! The process that reads the PDF: `xy --pdf-worker MEMORY PATH`. It puts
-//! the ceiling on its own memory before reading the file, then answers the
-//! requests that come on stdin, one at a time, on stdout. It reads one PDF
-//! in its life: the viewer starts another for another file.
+//! The process that reads the PDF: `xy --pdf-worker MEMORY PATH [SHUT]`. It
+//! puts the ceiling on its own memory, opens the file, shuts itself in
+//! (`super::sandbox`; `SHUT` is `free` when the user turned that off) before
+//! reading a byte of it, then answers the requests that come on stdin, one
+//! at a time, on stdout. It reads one PDF in its life: the viewer starts
+//! another for another file.
 //!
 //! hayro has no ceiling on what a Flate stream inflates to, and nothing
 //! bounds the time a page takes; here that costs this process, never Xylem
 //! (docs/plans/viewer-pdf.md, "O desenho num processo à parte").
 
-use std::ffi::OsStr;
+use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -43,6 +45,14 @@ struct Opened {
     settings: InterpreterSettings,
 }
 
+/// The argument that leaves the process free, from the option
+/// `pdf_sandbox = false`.
+pub const FREE: &str = "free";
+
+/// The PDF, opened before the process is shut in, and its size then; or why
+/// it could not be.
+type Source = Result<(File, u64), Refusal>;
+
 /// Runs the process; the exit code.
 pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let memory = args
@@ -52,24 +62,59 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let Some(path) = args.next() else {
         return 2;
     };
+    let free = args.next().is_some_and(|a| a == FREE);
     limits::apply(memory);
-    // A panic is answered as a refusal; its message goes to stderr, which
-    // the viewer keeps only the end of.
+    // A panic is answered as a refusal. Its message alone goes to stderr,
+    // which the viewer keeps the end of: a backtrace would open files, which
+    // the process may no longer do.
+    std::panic::set_hook(Box::new(|info| {
+        let _ = writeln!(io::stderr(), "{info}");
+    }));
+    let source = open_file(std::path::Path::new(&path));
+    if !free {
+        super::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f));
+    }
+    #[cfg(debug_assertions)]
+    if let Some(what) = args.next() {
+        return probe(&what.to_string_lossy(), std::path::Path::new(&path));
+    }
     serve(
-        &path,
+        Some(source),
         &mut io::stdin().lock(),
         &mut BufWriter::new(io::stdout().lock()),
     );
     0
 }
 
-/// Answers requests until the input ends or the output breaks.
-fn serve(path: &OsStr, input: &mut impl Read, output: &mut impl Write) {
+/// For the tests (debug builds only): tries what the process must not do
+/// once shut in, says on stdout what it could, and ends. A forbidden call
+/// kills it (`SIGSYS`) before it says anything.
+#[cfg(debug_assertions)]
+fn probe(what: &str, path: &std::path::Path) -> i32 {
+    let done = match what {
+        "open" => File::open(path).is_ok(),
+        "create" => File::create(path.with_extension("probe")).is_ok(),
+        "connect" => {
+            std::net::TcpStream::connect("127.0.0.1:9").is_ok()
+                || std::net::TcpListener::bind("127.0.0.1:0").is_ok()
+        }
+        "spawn" => std::process::Command::new("true").status().is_ok(),
+        _ => return 2,
+    };
+    println!("{what} {}", if done { "done" } else { "refused" });
+    0
+}
+
+/// Answers requests until the input ends or the output breaks. `source` is
+/// taken by the first `Open`.
+fn serve(mut source: Option<Source>, input: &mut impl Read, output: &mut impl Write) {
     let mut opened: Option<Opened> = None;
     while let Ok(Some(frame)) = read_frame(input, MAX_REQUEST) {
         let reply = match Request::decode(&frame) {
-            Ok(request) => catch_unwind(AssertUnwindSafe(|| answer(path, &mut opened, request)))
-                .unwrap_or(Reply::Failed(Refusal::Panic)),
+            Ok(request) => catch_unwind(AssertUnwindSafe(|| {
+                answer(&mut source, &mut opened, request)
+            }))
+            .unwrap_or(Reply::Failed(Refusal::Panic)),
             Err(_) => Reply::Failed(Refusal::BadRequest),
         };
         if write_frame(output, &reply.encode()).is_err() {
@@ -78,13 +123,16 @@ fn serve(path: &OsStr, input: &mut impl Read, output: &mut impl Write) {
     }
 }
 
-fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply {
+fn answer(source: &mut Option<Source>, opened: &mut Option<Opened>, request: Request) -> Reply {
     match request {
         Request::Open { password } => {
             if opened.is_some() {
                 return Reply::Failed(Refusal::BadRequest);
             }
-            match open(path, &password) {
+            let Some(file) = source.take() else {
+                return Reply::Failed(Refusal::BadRequest);
+            };
+            match open(file, &password) {
                 Ok((now, document)) => {
                     *opened = Some(now);
                     Reply::Opened(document)
@@ -130,8 +178,8 @@ fn answer(path: &OsStr, opened: &mut Option<Opened>, request: Request) -> Reply 
     }
 }
 
-fn open(path: &OsStr, password: &str) -> Result<(Opened, Document), Refusal> {
-    let data = read_file(path.as_ref())?;
+fn open(source: Source, password: &str) -> Result<(Opened, Document), Refusal> {
+    let data = read_file(source)?;
     let pdf = Pdf::new_with_password(data, password).map_err(|e| match e {
         LoadPdfError::Decryption(DecryptionError::PasswordProtected) => Refusal::Password,
         LoadPdfError::Decryption(_) => Refusal::Encryption,
@@ -177,9 +225,16 @@ fn version_number(debug: &str) -> String {
     }
 }
 
-fn read_file(path: &std::path::Path) -> Result<Vec<u8>, Refusal> {
-    let file = std::fs::File::open(path).map_err(|_| Refusal::Unreadable)?;
+/// Opens the PDF and learns its size, before the process is shut in.
+fn open_file(path: &std::path::Path) -> Source {
+    let file = File::open(path).map_err(|_| Refusal::Unreadable)?;
     let declared = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+    Ok((file, declared))
+}
+
+/// Reads the PDF opened, within `MAX_FILE`: only `read` on its descriptor.
+fn read_file(source: Source) -> Result<Vec<u8>, Refusal> {
+    let (file, declared) = source?;
     if declared > MAX_FILE {
         return Err(Refusal::TooBig);
     }
@@ -400,7 +455,8 @@ mod tests {
         write_frame(&mut input, &render.encode()).unwrap();
         write_frame(&mut input, &[0xee]).unwrap();
         let mut output = Vec::new();
-        serve(OsStr::new("/nonexistent"), &mut &input[..], &mut output);
+        let source = open_file(std::path::Path::new("/nonexistent"));
+        serve(Some(source), &mut &input[..], &mut output);
         let mut answers = &output[..];
         for _ in 0..2 {
             let frame = read_frame(&mut answers, 64).unwrap().unwrap();

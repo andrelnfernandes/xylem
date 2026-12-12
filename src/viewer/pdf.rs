@@ -8,6 +8,7 @@ pub mod facts;
 pub mod limits;
 pub mod pages;
 pub mod protocol;
+pub mod sandbox;
 pub mod structure;
 #[cfg(test)]
 pub mod testing;
