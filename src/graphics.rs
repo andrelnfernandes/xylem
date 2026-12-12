@@ -519,7 +519,7 @@ fn transmit_as(
         if first {
             write!(
                 out,
-                "\x1b_Gq=2,i={id},a=T,U=1,f=32,t=d,{how}s={},v={},c={cols},r={rows},m={more};",
+                "\x1b_Gq=2,i={id},p=1,a=T,U=1,f=32,t=d,{how}s={},v={},c={cols},r={rows},m={more};",
                 size.0, size.1
             )?;
             first = false;
@@ -684,9 +684,12 @@ pub(crate) fn on_for_test(cell: (u16, u16)) {
     TEST_CELL.set(Some(cell));
 }
 
-fn show_with(
-    out: &mut impl Write,
-    picture: &Picture,
+/// Where a picture of `original` pixels, kept at `kept`, goes in a frame of
+/// `area` cells of `cell` pixels with `view`: what of it shows, and the plan
+/// of the cells.
+pub fn place(
+    original: (u32, u32),
+    kept: (u32, u32),
     area: (u16, u16),
     cell: (u16, u16),
     view: View,
@@ -697,7 +700,6 @@ fn show_with(
         u32::from(area.0.min(most)) * u32::from(cell.0),
         u32::from(area.1.min(most)) * u32::from(cell.1),
     );
-    let original = picture.original();
     if original.0 == 0 || original.1 == 0 {
         return None;
     }
@@ -705,10 +707,39 @@ fn show_with(
     let fit = (f64::from(frame.0) / f64::from(original.0))
         .min(f64::from(frame.1) / f64::from(original.1))
         .min(1.0);
-    let shown = image::layout(original, picture.size(), frame, fit, view)?;
-    let plan = plan(shown.out, area, cell)?;
+    let shown = image::layout(original, kept, frame, fit, view)?;
+    Some((plan(shown.out, area, cell)?, shown))
+}
+
+/// The size a picture of `original` pixels, kept at `kept`, is sent at when
+/// it shows whole in `area` cells of `cell` pixels: what
+/// [`Picture::prepare`] makes beforehand.
+pub fn whole_size(
+    original: (u32, u32),
+    kept: (u32, u32),
+    area: (u16, u16),
+    cell: (u16, u16),
+) -> Option<(u32, u32)> {
+    let (plan, _) = place(original, kept, area, cell, View::default())?;
+    Some((plan.width, plan.height))
+}
+
+fn show_with(
+    out: &mut impl Write,
+    picture: &Picture,
+    area: (u16, u16),
+    cell: (u16, u16),
+    view: View,
+) -> Option<(Plan, Shown)> {
+    let (plan, shown) = place(picture.original(), picture.size(), area, cell, view)?;
     let wanted = (picture.serial(), plan, shown.part);
     if memory(|m| m.shown) != Some(Some(wanted)) {
+        // The image held, and its placement, go first: a terminal that kept
+        // the placement of a picture sent before, of another size, could
+        // place the new one in it, shifted and cut (seen in Ghostty).
+        if memory(|m| m.shown.is_some()) == Some(true) {
+            delete(out).ok()?;
+        }
         let rgba = canvas(picture, &plan, shown.part);
         transmit(out, &rgba, plan.canvas, (plan.cols, plan.rows)).ok()?;
     }
@@ -1006,7 +1037,7 @@ mod tests {
 
     use crate::viewer::image::{self as pictures, Format};
 
-    fn picture(w: u32, h: u32) -> Picture {
+    pub(super) fn picture(w: u32, h: u32) -> Picture {
         let data = pictures::tests::encoded(Format::Png, w, h, |x, y| {
             [x as u8, y as u8, 7, if (x, y) == (0, 0) { 0 } else { 255 }]
         });
@@ -1092,7 +1123,7 @@ mod tests {
         assert_eq!(seqs.len(), 1);
         assert_eq!(
             seqs[0].0,
-            "q=2,i=5790028,a=T,U=1,f=32,t=d,s=8,v=4,c=2,r=1,m=0"
+            "q=2,i=5790028,p=1,a=T,U=1,f=32,t=d,s=8,v=4,c=2,r=1,m=0"
         );
         let got = pixels(&sent);
         assert_eq!(got.len(), 8 * 4 * 4);
@@ -1109,12 +1140,16 @@ mod tests {
         let picture = self::picture(300, 200);
         let mut sent = Vec::new();
         show_with(&mut sent, &picture, (200, 100), (10, 20), View::default()).unwrap();
-        let seqs = sequences(&sent);
+        let mut seqs = sequences(&sent);
+        // The picture sent before goes first, with its placement.
+        assert_eq!(seqs.remove(0).0, "q=2,a=d,d=I,i=5790028");
+        let start = sent.windows(2).position(|w| w == b"\x1b\\").unwrap() + 2;
+        let sent = sent[start..].to_vec();
         assert!(seqs.len() > 2, "{}", seqs.len());
         assert!(
             seqs[0]
                 .0
-                .starts_with("q=2,i=5790028,a=T,U=1,f=32,t=d,s=300,v=200,")
+                .starts_with("q=2,i=5790028,p=1,a=T,U=1,f=32,t=d,s=300,v=200,")
         );
         assert!(seqs[0].0.ends_with(",m=1"));
         for (keys, data) in &seqs[1..seqs.len() - 1] {
@@ -1144,7 +1179,10 @@ mod tests {
         assert!(again.is_empty());
         // A frame too small for it: sent again, smaller.
         show_with(&mut again, &one, (3, 10), (8, 16), View::default()).unwrap();
-        assert!(sequences(&again)[0].0.contains("s=24,v=16,c=3,r=1"));
+        // The one held is let go first, with its placement.
+        assert_eq!(sequences(&again)[0].0, "q=2,a=d,d=I,i=5790028");
+        assert!(sequences(&again)[1].0.contains("p=1,a=T"));
+        assert!(sequences(&again)[1].0.contains("s=24,v=16,c=3,r=1"));
         // Another picture in the same place: sent.
         let two = picture(40, 20);
         let mut other = Vec::new();
@@ -1160,6 +1198,7 @@ mod tests {
         let actual = View {
             scale: Some(1.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let mut sent = Vec::new();
         let (plan, shown) = show_with(&mut sent, &one, (2, 1), (10, 20), actual).unwrap();
@@ -1173,6 +1212,7 @@ mod tests {
         let right = View {
             scale: Some(1.0),
             center: (1.0, 0.5),
+            ..View::default()
         };
         let (_, shown) = show_with(&mut again, &one, (2, 1), (10, 20), right).unwrap();
         assert_eq!(shown.part, (20, 0, 20, 20));
@@ -1187,6 +1227,7 @@ mod tests {
         let large = View {
             scale: Some(4.0),
             center: (0.5, 0.5),
+            ..View::default()
         };
         let (plan, shown) = show_with(&mut whole, &one, (20, 10), (10, 20), large).unwrap();
         assert_eq!((shown.part, shown.out), ((0, 0, 40, 20), (160, 80)));
@@ -1229,7 +1270,7 @@ mod tests {
         assert_eq!(seqs.len(), 1);
         assert_eq!(
             seqs[0].0,
-            "q=2,i=5790208,a=T,U=1,f=32,t=d,s=2,v=3,c=1,r=1,m=0"
+            "q=2,i=5790208,p=1,a=T,U=1,f=32,t=d,s=2,v=3,c=1,r=1,m=0"
         );
         // The same one again, in this frame and in the next: nothing sent.
         let mut again = Vec::new();
@@ -1240,7 +1281,7 @@ mod tests {
         // Another one: another place.
         let second = show(&mut again, 8).unwrap();
         assert_eq!(second, [0x58, 0x5a, 0x01]);
-        assert!(sequences(&again)[0].0.starts_with("q=2,i=5790209,a=T"));
+        assert!(sequences(&again)[0].0.starts_with("q=2,i=5790209,p=1,a=T"));
         // What cannot be a picture is not sent.
         let mut none = Vec::new();
         assert_eq!(show_small_to(&mut none, 0, &rgba, (2, 3), (1, 1)), None);
@@ -1276,7 +1317,7 @@ mod tests {
         assert_eq!(color, [0x58, 0x5a, 0x00]);
         let seqs = sequences(&over);
         assert_eq!(seqs[0].0, "q=2,a=d,d=I,i=5790208");
-        assert!(seqs[1].0.starts_with("q=2,i=5790208,a=T"));
+        assert!(seqs[1].0.starts_with("q=2,i=5790208,p=1,a=T"));
         // The first is no longer held: asked for again, it is sent again,
         // but every place was drawn in this frame.
         assert_eq!(show(&mut Vec::new(), 1), None);
@@ -1316,5 +1357,41 @@ mod tests {
     fn with_the_graphics_off_nothing_is_shown_through_them() {
         assert!(!on());
         assert_eq!(show(&picture(8, 8), (20, 10), View::default()), None);
+    }
+}
+
+/// Whatever the zoom, the point, the part kept and the frame, a picture is
+/// placed and drawn without a panic: one closed Xylem while zooming
+/// (2026-12-11), from a `clamp` whose ends rounding had crossed.
+#[cfg(test)]
+mod no_panic {
+    use super::*;
+    use crate::viewer::image;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn any_view_of_any_picture_is_drawn(
+            size in (1u32..60, 1u32..90),
+            area in (1u16..40, 1u16..30),
+            cell in (1u16..12, 1u16..24),
+            scale in prop::option::of(0.01f64..20.0),
+            center in (-0.5f64..1.5, -0.5f64..1.5),
+            width in any::<bool>(),
+            bounds in prop::option::of((0.0f64..1.0, 0.0f64..1.0, 0.0f64..1.0, 0.0f64..1.0)),
+        ) {
+            let picture = tests::picture(size.0, size.1);
+            let view = View { scale, center, width, bounds };
+            let _ = show_with(&mut std::io::sink(), &picture, area, cell, view);
+            // In half blocks, and picking a part of what shows.
+            let frame = (u32::from(area.0), u32::from(area.1) * 2);
+            let fit = image::blocks_fit(picture.original(), frame);
+            if let Some(shown) = image::layout(picture.original(), picture.size(), frame, fit, view) {
+                let _ = picture.fit_part(area.0, area.1, [0, 0, 0], shown.part, shown.out);
+                let at = (center.0 * 100.0, center.1 * 100.0);
+                let a = image::picture_point(&shown, frame, at);
+                let _ = image::framing(a, (center.1, center.0), picture.original(), frame, fit);
+            }
+        }
     }
 }

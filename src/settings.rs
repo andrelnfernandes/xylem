@@ -50,6 +50,9 @@ pub enum Opt {
     ReadingIdle,
     ReadingTitles,
     ReaderPictures,
+    RarReader,
+    ReaderSpread,
+    ComicPageFirst,
     PruneConfirmation,
     HistorySkipAt,
     CompareIgnore2s,
@@ -257,6 +260,21 @@ pub const PAGES: &[Page] = &[
                 "Pictures inside the lines and between the paragraphs",
                 Opt::ReaderPictures,
             ),
+            (
+                'I',
+                "Program that reads comics in RAR, as 7-Zip (empty: none)",
+                Opt::RarReader,
+            ),
+            (
+                'J',
+                "Two pages side by side in comics, on a wide screen",
+                Opt::ReaderSpread,
+            ),
+            (
+                'K',
+                "Comics: ] and [ show a new page whole before its panels",
+                Opt::ComicPageFirst,
+            ),
         ],
     ),
 ];
@@ -382,6 +400,12 @@ impl Opt {
             },
             Opt::ReaderJustify => yes_no(o.reader_justify),
             Opt::ReaderPictures => yes_no(o.reader_pictures),
+            Opt::ReaderSpread => yes_no(o.reader_spread),
+            Opt::ComicPageFirst => yes_no(o.comic_page_first),
+            Opt::RarReader if o.rar_reader.trim().is_empty() => {
+                "(none: comics in RAR are not read)".into()
+            }
+            Opt::RarReader => o.rar_reader.clone(),
             Opt::ReadingWpm => format!("{} words per minute", o.reading_wpm),
             Opt::ReadingStats => yes_no(o.reading_stats),
             Opt::ReadingIdle | Opt::ReadingTitles if !o.reading_stats => "(needs E)".into(),
@@ -427,7 +451,12 @@ impl Opt {
     fn cycle(self, c: &mut Config) -> bool {
         let o = &mut c.options;
         match self {
-            Opt::Editor | Opt::Opener | Opt::BinaryEditor | Opt::GitTrusted | Opt::IndexIgnore => {
+            Opt::Editor
+            | Opt::Opener
+            | Opt::BinaryEditor
+            | Opt::RarReader
+            | Opt::GitTrusted
+            | Opt::IndexIgnore => {
                 return false;
             }
             Opt::EditorInFrame => o.editor_in_frame = !o.editor_in_frame,
@@ -477,6 +506,8 @@ impl Opt {
             Opt::ReaderParagraphs => o.reader_paragraphs = o.reader_paragraphs.next(),
             Opt::ReaderJustify => o.reader_justify = !o.reader_justify,
             Opt::ReaderPictures => o.reader_pictures = !o.reader_pictures,
+            Opt::ReaderSpread => o.reader_spread = !o.reader_spread,
+            Opt::ComicPageFirst => o.comic_page_first = !o.comic_page_first,
             Opt::ReadingWpm => o.reading_wpm = next_of(READING_SPEEDS, o.reading_wpm),
             Opt::ReadingStats => o.reading_stats = !o.reading_stats,
             Opt::ReadingIdle | Opt::ReadingTitles if !o.reading_stats => return false,
@@ -560,6 +591,7 @@ impl Settings {
                     match opt {
                         Opt::Opener => self.config.options.opener = text,
                         Opt::BinaryEditor => self.config.options.binary_editor = text,
+                        Opt::RarReader => self.config.options.rar_reader = text,
                         Opt::GitTrusted => {
                             let folders: Vec<String> = text
                                 .split(';')
@@ -659,6 +691,7 @@ impl Settings {
             let current = match opt {
                 Opt::Opener => self.config.options.opener.clone(),
                 Opt::BinaryEditor => self.config.options.binary_editor.clone(),
+                Opt::RarReader => self.config.options.rar_reader.clone(),
                 Opt::GitTrusted => self.config.options.git_trusted.join("; "),
                 Opt::IndexIgnore => self.config.options.index_ignore.join("; "),
                 _ => self.config.options.editor.clone(),

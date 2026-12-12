@@ -79,6 +79,10 @@
 <figcaption><strong>Images</strong> (PNG, JPEG, GIF, WebP and BMP) show as pictures: in Autoview (<kbd>F7</kbd>) as the cursor passes over them, and in the viewer, where <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>1</kbd> shows the actual size and the arrows move over the picture. Here they are drawn in half blocks, which any terminal shows; in Kitty and Ghostty the terminal draws them with the pixels of the screen, sharp enough to read a diagram.</figcaption>
 </figure>
 <figure class="shot">
+<a href="ASSETS/screenshots/demo-comics.gif"><div class="window"><img src="ASSETS/screenshots/demo-comics.gif" width="1104" height="772" loading="lazy" alt="A comic: its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic"></div></a>
+<figcaption><strong>Comics</strong> (CBZ, CB7, CBT, and CBR through 7-Zip) read as a comic is read: the cover in Autoview, two pages side by side as the printed comic lies open, and <kbd>]</kbd> from panel to panel, each one as large as it fits, from the left page to the right one. <kbd>R</kbd> remembers where you stopped and <kbd>I</kbd> shows the report on the comic. The episode is Pepper&amp;Carrot 6, by David Revoy (CC BY 4.0).</figcaption>
+</figure>
+<figure class="shot">
 <a href="ASSETS/screenshots/demo-duplicates.gif"><div class="window"><img src="ASSETS/screenshots/demo-duplicates.gif" width="1104" height="772" loading="lazy" alt="Groups of duplicate files, tagging all but one copy of each, and then two whole folders found to be equal"></div></a>
 <figcaption><strong>Duplicates</strong> (<kbd>Alt+D</kbd>) finds equal files and whole equal folders. <kbd>A</kbd> tags all but one copy of each group, and nothing is deleted until you say so.</figcaption>
 </figure>

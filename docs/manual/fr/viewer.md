@@ -185,7 +185,7 @@ Viennent ensuite la table des matières, sous forme de liens (Tab et Enter les s
 
 **Réglages** (page 5 de la [configuration](configuration.md)) : la largeur de la colonne (ou la fenêtre entière), paragraphes en retrait et accolés ou séparés par une ligne vide, texte justifié, la vitesse de lecture avec laquelle le temps restant est calculé, et les images sur la page. Avec Nerd Fonts activé (**M** à la page 2), les ornements sont des feuilles, la barre de progression est dessinée avec les glyphes de la police, et le pied de page et la table des matières reçoivent des icônes.
 
-**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. MOBI et AZW3 (Kindle), PDF et bandes dessinées (CBZ, CBR) ne sont pas lus ici : `O` dans la fenêtre de fichiers les ouvre dans un autre programme.
+**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. MOBI et AZW3 (Kindle) et PDF ne sont pas lus ici : `O` dans la fenêtre de fichiers les ouvre dans un autre programme. Les bandes dessinées ont [leur propre section](#bandes-dessinées).
 
 ## Norton Guides
 
@@ -232,6 +232,105 @@ L'image est lue par Xylem lui-même, sans programme extérieur. Ce qui part vers
 - **Parmi les fichiers marqués** (Ctrl+V), Espace passe au fichier suivant, comme `N`, et `P` au précédent : une image n'a rien à chercher, et `+` et `-` sont son zoom.
 
 Les fichiers SVG, HEIC, AVIF, TIFF et RAW d'appareil photo ne sont pas lus.
+
+## Bandes dessinées
+
+`V` sur une bande dessinée (`.cbz`, `.cbr`, `.cb7` ou `.cbt`) la lit comme on lit une bande dessinée : une page à la fois ou deux côte à côte, case par case, à la largeur de l'écran, et retient où vous vous êtes arrêté. Dans Kitty et Ghostty les pages s'affichent avec tous leurs pixels ; dans tout autre terminal, en demi-blocs. Ce que le fichier est à l'intérieur vient de ses premiers octets, pas de son nom : un `.cbr` qui est un ZIP est lu comme un ZIP, et un `.cbz` qui est un RAR, comme un RAR.
+
+| Touche | Action |
+|---|---|
+| Espace, PgSuiv | la page suivante ; sur une page agrandie, la descend d'abord, et tourne la page en bas ; en lisant case par case, la case suivante |
+| PgPréc, Retour arrière | la page précédente ; sur une page agrandie, la remonte d'abord ; en lisant case par case, la case précédente |
+| ← → | la page précédente et la suivante, tant que la page s'affiche entière |
+| Début, Fin | la première et la dernière page |
+| `g` | une page par son numéro |
+| `]` `[` | la case suivante et la précédente, en passant à la page suivante et en revenant |
+| `2` `4` `6` `8` | la page découpée en autant de parts, pour `]` et `[` |
+| `W` | la page à la largeur de l'écran |
+| `+` `-` `1` | plus grand, plus petit, un pixel de la page pour un pixel de l'écran |
+| `0` | la page entière à nouveau |
+| un glisser à la souris | cette partie de la page seule, aussi grande que possible ; un clic, la page entière |
+| `R` | retient où s'arrête la lecture ; de nouveau, l'oublie |
+| `I` | le rapport sur la bande dessinée ; de nouveau, les pages |
+| `M` | lire de droite à gauche (un manga) ; de nouveau, de gauche à droite |
+| Échap | ferme |
+
+Le pied de page dit où vous en êtes : `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6` ; l'en-tête, le nom de la page dans la bande dessinée.
+
+### Les pages
+
+- **Les pages** sont les images de la bande dessinée (JPEG, PNG, GIF, WebP, BMP), dans l'ordre naturel : `page2` avant `page10`, dossier par dossier, sans tenir compte de la casse. Les fichiers cachés, `__MACOSX` et `Thumbs.db` sont laissés de côté. Les images en AVIF, JPEG XL, TIFF ou HEIC ne sont pas lues, et une note dit combien ont été laissées de côté.
+- **Les trois pages suivantes sont lues d'avance** pendant que vous lisez celle à l'écran, et les deux précédentes restent, de sorte qu'une page tourne d'ordinaire aussitôt. Avec les graphismes du terminal, une page est gardée en taille réelle et préparée à la taille de l'écran en arrière-plan, de sorte que la tourner et l'agrandir ne demandent pas de seconde lecture ; une page de plus de 24 millions de pixels est gardée plus petite. Les pages gardées occupent au plus 384 Mio. Échap ferme la visionneuse aussitôt, quoi qu'il soit en train de lire.
+- **Une page qui ne peut pas être affichée** (pas une image, endommagée, plus de 64 Mio) le dit dans la note, et les autres pages sont toujours lues.
+- **Parmi les fichiers marqués** (Ctrl+V), Espace après la dernière page passe au fichier suivant.
+
+### À la largeur de l'écran, et le zoom
+
+Une page entière à la hauteur d'un terminal a des lettres trop petites pour être lues. **`W`** montre la page à la largeur de l'écran, qui est la façon de lire une bande dessinée : Espace descend la page et la tourne en bas, et PgPréc remonte et ouvre la page précédente par le bas. Le pied de page indique `width` et la taille en pourcentage. `W` de nouveau, ou `0`, montre la page entière.
+
+**`+`** et **`-`** agrandissent et réduisent, aussi à partir de la largeur, et les flèches se déplacent sur la page. Le zoom et la largeur restent d'une page à l'autre ; chaque nouvelle page s'ouvre en haut.
+
+### Case par case
+
+**`]`** montre la case suivante seule, aussi grande que l'écran le permet, et **`[`** la précédente ; après la dernière case d'une page vient la première de la suivante, et `[` revient de même. Les cases sont trouvées par les gouttières entre elles, les bandes unies de papier qui traversent la page, et lues de gauche à droite, de haut en bas. Le pied de page indique `panel 2 of 7`. Quand vous lisez case par case, **Espace** et **PgSuiv** vont aussi à la case suivante, et **PgPréc** et **Retour arrière** reviennent, de sorte que toute la bande dessinée se lit avec Espace seul ; `0`, `W` ou un glisser à la souris reviennent à la lecture par pages.
+
+Une page dont le dessin va jusqu'aux bords, ou sans gouttières qui la traversent, n'a pas de cases trouvées : elle s'affiche entière avec une note, et le `]` suivant continue. Pour ces pages il y a deux moyens :
+
+- **Un glisser à la souris** sur la page marque une partie, et cette partie s'affiche seule, sans rien de la page autour, aussi grande que possible, aussitôt. Les flèches et Espace ne se déplacent qu'à l'intérieur. Un clic, ou `0`, revient à la page entière, et tourner la page aussi. Cela marche pour toute image de la visionneuse, pas seulement les bandes dessinées.
+- **`2`, `4`, `6` et `8`** découpent la page en une grille d'autant de parts égales : `2` en une moitié haute et une basse, `4` en 2 sur 2, `6` en 3 rangées de 2, `8` en 4 rangées de 2. La première part s'affiche aussitôt, et `]` et `[` les parcourent rangée par rangée, de gauche à droite, puis passent à la page suivante. Chaque part déborde un peu sur ses voisines, de sorte qu'une bulle coupée à son bord apparaît entière dans la suivante. La grille reste de page en page, à la place des cases trouvées, jusqu'à ce que `0` montre la page entière et ramène les cases. Le pied de page indique `part 3 of 6`.
+
+Par défaut, `]` va directement de la dernière case d'une page à la première de la suivante. **Comics: ] and [ show a new page whole before its panels** (**K** à la page 5 de F12, `comic_page_first` dans le fichier) montre d'abord chaque nouvelle page entière, pour la voir avant de la lire : après la dernière case, `]` montre la page suivante entière et le `]` suivant sa première case, et `[` revient de même.
+
+### Deux pages côte à côte
+
+Quand la visionneuse est plus large que haute, la bande dessinée s'affiche comme l'imprimée ouverte : la couverture seule, puis les pages 2 et 3, 4 et 5, la paire à gauche, car un dessin traverse souvent les deux. Une page plus large que haute (une double page) s'affiche seule au milieu, comme la couverture, et la page suivante commence une nouvelle paire ; de même pour une page que le `ComicInfo.xml` de la bande dessinée marque comme double. Le pied de page indique `pages 4–5 of 24`.
+
+- **Espace, PgPréc et les flèches** tournent deux pages à la fois, et `g` montre la paire qui contient la page.
+- **Le zoom, `W`, la souris et la grille** prennent les deux pages comme une seule image, et **`]`** parcourt les cases de la page de gauche puis celles de droite. Une page de la paire sans cases trouvées compte comme une case, la page entière, et `]` la montre seule avant de continuer ; avec une grille, chaque page est découpée.
+- **Une visionneuse plus étroite** montre une page, celle qui était à gauche ; une plus large, de nouveau la paire qui la contient.
+- **Quelles pages vont ensemble** dépend de celles qui sont doubles : Xylem lit d'avance le début de chaque page pour le savoir. Un 7z solide l'apprend en le parcourant, et un RAR à la lecture de chaque page, de sorte que les paires après une double page peuvent changer une fois sa taille connue.
+
+**Two pages side by side in comics** (**J** à la page 5 de F12, `reader_spread` dans le fichier) le désactive : une page à la fois, quelle que soit la taille de la visionneuse.
+
+### Un manga, de droite à gauche
+
+Un manga se lit de droite à gauche : les pages se tournent vers la gauche, la page lue en premier est à droite de la paire, et les cases d'une rangée se lisent depuis la droite. Une bande dessinée dont le `ComicInfo.xml` le dit (`Manga` à `YesAndRightToLeft`) s'ouvre ainsi ; pour les nombreuses qui ne disent rien, **`M`** lit la bande dessinée de droite à gauche, et `M` de nouveau de gauche à droite. Le pied de page indique alors `right to left`.
+
+- **Les paires** sont les mêmes (la couverture seule, puis 2 et 3), avec la page lue en premier à droite.
+- **`]` et `[`, Espace et PgPréc** suivent l'ordre de lecture : de haut en bas, et depuis la droite dans une rangée de cases ; sur deux pages, celle de droite d'abord. La grille va de même.
+- **Les flèches s'inversent :** ← va à la page suivante et → à la précédente, puisque les pages se tournent vers la gauche.
+- **Gardé avec `R` :** dans une bande dessinée retenue, le sens choisi avec `M` est gardé avec sa page et revient à la réouverture. Dans une qui n'est pas retenue, il dure jusqu'à sa fermeture.
+
+### Où vous vous êtes arrêté, et le rapport
+
+**`R`** retient où s'arrête la lecture de la bande dessinée, comme pour un livre : rouverte, elle revient à cette page (sauf si vous en avez déjà tourné), et `R` de nouveau l'oublie. Avec **Keep the time spent reading**, le temps de lecture et les sessions sont aussi gardés, et la bande dessinée est marquée finie dès que sa dernière page s'affiche ; une bande dessinée n'a pas de mots, donc ni vitesse ni temps restant. Une bande dessinée est reconnue par un hachage de ses octets et de sa taille, jamais par son nom : déplacée ou renommée, c'est la même. Son nom, tiré de son `ComicInfo.xml` (la série et son numéro, ou le titre), n'est gardé qu'avec **Keep the titles of the books**. Tout cela est dans `reading.toml`, avec les livres (voir [Livres numériques](#livres-numériques)).
+
+**`I`** montre un rapport sur la bande dessinée à la place des pages, et `I` de nouveau y revient :
+
+- dans quoi elle est (ZIP, TAR, 7z, solide ou non, ou RAR et le programme qui le lit), combien de pages elle a et ce qui a été laissé de côté ;
+- la page à l'écran, son nom dans la bande dessinée et son format ;
+- ce qui est gardé de la lecture, et le temps de lecture ;
+- ce que dit son `ComicInfo.xml` : titre, série et numéro, volume, année, scénariste, dessinateur, éditeur et nombre de pages. Un nombre de pages qui ne correspond pas aux pages trouvées est signalé, de même qu'une bande dessinée qui dit se lire de droite à gauche (un manga). Le rapport dit aussi dans quel sens la bande dessinée est lue, et pourquoi.
+
+Les pages que `ComicInfo.xml` marque comme doubles ne comptent que s'il liste autant de pages que la bande dessinée en a, car son ordre est celui de qui l'a écrit. Il est lu comme les parties d'un livre : jusqu'à 1 Mio, sans DTD ni entités propres, seulement les champs ci-dessus, chacun raccourci et sans caractères de contrôle.
+
+### Dans l'Autoview
+
+L'Autoview montre la couverture (la première page) comme il montre toute image, dans ses limites : jusqu'à 16 Mio et 8 millions de pixels, et seulement aussi loin dans le fichier qu'un aperçu va (64 Mio d'autres entrées avant la couverture, dans un 7z solide). Une couverture plus grande, ou plus profonde, indique `V shows it as a comic`, de même qu'une bande dessinée en RAR : l'Autoview ne lance jamais le programme qui la lit. Les pages ne se tournent qu'avec `V`.
+
+### Ce qui est lu, et à quelle vitesse
+
+Une bande dessinée en ZIP, en TAR ou dans un 7z non solide va directement à chaque page. Dans un 7z solide (le choix par défaut de 7-Zip), on n'atteint une page qu'en décompressant celles d'avant, donc Xylem parcourt la bande dessinée une fois, vers l'avant, et garde les pages qu'il passe telles qu'elles sont dans le fichier, jusqu'à 256 Mio : avancer est rapide, revenir à une page gardée aussi, mais un saut loin devant attend les pages d'avant, et revenir au-delà de ce qui est gardé relit la bande dessinée depuis le début. Un TAR compressé (`.tar.gz` et semblables) n'est pas lu comme une bande dessinée.
+
+Une bande dessinée n'est lue que depuis un fichier de ce disque : une bande dessinée dans une archive ou sur une machine distante demande d'être copiée ici d'abord, et l'Autoview montre ses octets. Comme tout fichier, elle est tenue pour hostile : rien n'est extrait sur le disque, les noms qu'elle contient ne sont que des noms d'entrées, jamais des chemins, chaque page est lue jusqu'à 64 Mio et décodée dans les limites des images de la visionneuse, et tout texte qui en vient arrive à l'écran sans caractères de contrôle.
+
+### Bandes dessinées en RAR
+
+Beaucoup de fichiers `.cbz` sont des RAR à l'intérieur, et les `.cbr` presque toujours. Xylem ne lit pas le RAR lui-même : il n'existe pas de lecteur de RAR en Rust digne de confiance, et celui en C++ n'est pas lié à Xylem. Un RAR n'est lu que par un programme que vous indiquez, qui accepte les commandes de 7-Zip : **Program that reads comics in RAR** (**I** à la page 5 de F12, `rar_reader` dans le fichier), par exemple `7z`. Il est vide par défaut, et alors aucun programme ne s'exécute : la visionneuse dit que la bande dessinée est en RAR et où indiquer le programme, et montre ses octets. Le 7-Zip de Debian et d'Ubuntu ne lit le RAR qu'avec le paquet `7zip-rar` (`sudo apt install 7zip-rar`) ; sans lui, la note le dit.
+
+Le programme s'exécute dans un processus à part, sans entrée et avec un mot de passe vide, il n'attend donc jamais après vous. Ce qu'il donne est lu jusqu'à la limite d'une page, il a une minute pour répondre, et il est arrêté quand sa page est laissée derrière. Les noms qu'il donne ne sont pris que comme noms d'entrées de la bande dessinée.
+
+**Bien plus lent que les lecteurs intégrés à Xylem :** chaque page relance le programme, qui rouvre le RAR, et dans un RAR solide chaque page décompresse toutes celles d'avant. Il n'est là que parce que l'auteur aime beaucoup les bandes dessinées.
 
 ## Exécutables
 

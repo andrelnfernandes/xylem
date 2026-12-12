@@ -70,6 +70,10 @@ pub struct Record {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// A comic: read from right to left (`true`) or from left to right, when
+    /// the reader chose it with `M` against what the comic says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<bool>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -93,6 +97,7 @@ impl Record {
             chapter: self.chapter,
             line: self.line,
             at: self.at,
+            rtl: self.rtl,
             ..Record::default()
         };
         *self = keep;
@@ -214,6 +219,37 @@ pub fn identity(identifier: Option<&str>, size: u64, bytes: &[u8]) -> String {
     h.update(size.to_le_bytes());
     let digest = h.finalize();
     digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// [`identity`] of a file that says nothing of itself: of its first `limit`
+/// bytes and its size, read here a piece at a time (nothing large is held),
+/// giving up when `stop` is set.
+pub fn identity_of_file(
+    path: &std::path::Path,
+    limit: u64,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let mut h = Sha256::new();
+    h.update(b"bytes\0");
+    let mut read = file.take(limit);
+    let mut buf = vec![0; 1 << 20];
+    loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(std::io::Error::other("stopped"));
+        }
+        let n = read.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    h.update(b"\0");
+    h.update(size.to_le_bytes());
+    let digest = h.finalize();
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Seconds since 1970, now.

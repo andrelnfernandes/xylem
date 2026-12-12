@@ -815,7 +815,12 @@ impl App {
             PromptKind::ViewerGoto => {
                 let clean = text.trim().trim_start_matches(':').trim();
                 if let Some(v) = &mut self.viewer {
-                    if v.mode == ViewMode::Table {
+                    if v.mode == ViewMode::Image && v.comic_page().is_some() {
+                        match clean.parse::<usize>() {
+                            Ok(page) => v.goto_page(page),
+                            _ => v.note = Some(format!("Invalid page number: {text}")),
+                        }
+                    } else if v.mode == ViewMode::Table {
                         let rows = v.grid_rows();
                         if let Some(t) = &mut v.table {
                             match clean.parse::<usize>() {

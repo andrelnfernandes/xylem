@@ -117,6 +117,12 @@ sevenz-rust2 = { version = "0.24", default-features = false, features = ["compre
 tempfile = "3.27.0"
 
 # Binário de release menor e um pouco mais rápido.
+# The dependencies optimized in `cargo run` and `cargo test` too: decoding
+# and scaling a page of a comic took ten seconds without it. Xylem's own code
+# stays as debug builds keep it.
+[profile.dev.package."*"]
+opt-level = 3
+
 [profile.release]
 lto = true
 codegen-units = 1

@@ -182,7 +182,7 @@ Then come the contents, as links (Tab and Enter follow them), and the whole text
 
 **Settings** (page 5 of the [configuration](configuration.md)): the width of the column (or the whole window), paragraphs indented and touching or apart with a blank row, justified text, the reading speed the time left is counted with, and the pictures on the page. With Nerd Fonts on (**M** on page 2), the ornaments are leaves, the progress bar is drawn with the font's own glyphs, and the footer and the contents get icons.
 
-**What is read.** An FB2 is read in the encoding it declares (UTF-8, UTF-16, Windows-1251, KOI8-R and the others of `O`), and `T` shows its XML. An EPUB is a ZIP: every part is decompressed only up to a limit (64 MiB each, 256 MiB in all; 4 MiB in Autoview, which says `V shows it as a book` when a book is bigger), and an FB2 is read up to 64 MiB, and the report says when only the start of the book was read. No DTD is ever read or fetched, an XML with entities of its own is refused, the text never goes in as Markdown, and the addresses in a book are taken only as names of its own parts, never as paths on the disk. MOBI and AZW3 (Kindle), PDF and comic books (CBZ, CBR) are not read here: `O` in the file window opens them in another program.
+**What is read.** An FB2 is read in the encoding it declares (UTF-8, UTF-16, Windows-1251, KOI8-R and the others of `O`), and `T` shows its XML. An EPUB is a ZIP: every part is decompressed only up to a limit (64 MiB each, 256 MiB in all; 4 MiB in Autoview, which says `V shows it as a book` when a book is bigger), and an FB2 is read up to 64 MiB, and the report says when only the start of the book was read. No DTD is ever read or fetched, an XML with entities of its own is refused, the text never goes in as Markdown, and the addresses in a book are taken only as names of its own parts, never as paths on the disk. MOBI and AZW3 (Kindle) and PDF are not read here: `O` in the file window opens them in another program. Comic books have [a section of their own](#comics).
 
 ## Norton Guides
 
@@ -229,6 +229,105 @@ The image is read by Xylem itself, with no outside program. What goes to the ter
 - **Among the tagged files** (Ctrl+V), Space goes to the next file, as `N` does, and `P` to the one before: a picture has nothing to search, and `+` and `-` are its zoom.
 
 SVG, HEIC, AVIF, TIFF and camera raw files are not read.
+
+## Comics
+
+`V` on a comic book (`.cbz`, `.cbr`, `.cb7` or `.cbt`) reads it as a comic is read: a page at a time or two side by side, panel by panel, as wide as the screen, and it remembers where you stopped. In Kitty and Ghostty the pages show with every pixel; in any other terminal, in half blocks. What the file is inside comes from its first bytes, not from its name: a `.cbr` that is a ZIP is read as a ZIP, and a `.cbz` that is a RAR as a RAR.
+
+| Key | What it does |
+|---|---|
+| Space, PgDn | the next page; on a page enlarged, down it first, and the next page at its bottom; read panel by panel, the next panel |
+| PgUp, Backspace | the page before; on a page enlarged, up it first; read panel by panel, the panel before |
+| ← → | the page before and the next, while the page shows whole |
+| Home, End | the first and the last page |
+| `g` | a page by its number |
+| `]` `[` | the next and the previous panel, on to the next page and back |
+| `2` `4` `6` `8` | the page cut into that many parts, for `]` and `[` |
+| `W` | the page as wide as the screen |
+| `+` `-` `1` | larger, smaller, a pixel of the page to a pixel of the screen |
+| `0` | the page whole again |
+| a drag with the mouse | that part of the page alone, as large as fits; a click, the page whole |
+| `R` | remember where the reading stops; again, forget it |
+| `I` | the report on the comic; again, the pages |
+| `M` | read from right to left (a manga); again, from left to right |
+| Esc | close |
+
+The footer says where you are: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; the header, the name of the page in the comic.
+
+### The pages
+
+- **The pages** are the images in the comic (JPEG, PNG, GIF, WebP, BMP), in natural order: `page2` before `page10`, folder by folder, without regard to case. Hidden files, `__MACOSX` and `Thumbs.db` are left out. Images in AVIF, JPEG XL, TIFF or HEIC are not read, and a note says how many were left out.
+- **The next three pages are read ahead** while you read the one on the screen, and the two before it stay, so a page usually turns at once. With the terminal's graphics, a page is kept at its full size and made the size of the screen in the background, so turning it and zooming into it need no second reading; a page of more than 24 million pixels is kept smaller. The pages kept take at most 384 MiB. Esc closes the viewer at once, whatever is being read.
+- **A page that cannot be shown** (not an image, damaged, over 64 MiB) says so in the note, and the other pages are still read.
+- **Among the tagged files** (Ctrl+V), Space past the last page goes on to the next file.
+
+### As wide as the screen, and the zoom
+
+A whole page at the height of a terminal has letters too small to read. **`W`** shows the page as wide as the screen, which is how a comic is read: Space goes down the page and turns it at its bottom, and PgUp goes up and opens the page before at its bottom. The footer says `width` and the size in percent. `W` again, or `0`, shows the page whole.
+
+**`+`** and **`-`** enlarge and reduce, from the width too, and the arrows move over the page. The zoom and the width stay from page to page; each new page opens at its top.
+
+### Panel by panel
+
+**`]`** shows the next panel alone, as large as it fits the screen, and **`[`** the one before; after the last panel of a page comes the first of the next one, and `[` goes back the same way. The panels are found by the gutters between them, the plain strips of paper that run across the page, and read from left to right, from the top down. The footer says `panel 2 of 7`. Once you read panel by panel, **Space** and **PgDn** go on to the next panel too, and **PgUp** and **Backspace** back, so the whole comic reads with Space alone; `0`, `W` or a drag with the mouse go back to reading by pages.
+
+A page whose art runs to its edges, or has no gutters across it, has no panels found: it shows whole with a note, and the next `]` goes on. For such pages there are two ways:
+
+- **A drag with the mouse** over the page marks a part, and that part shows alone, with nothing of the page around it, as large as it fits, at once. The arrows and Space move only within it. A click, or `0`, shows the whole page again, and so does turning the page. It works for any picture in the viewer, not only comics.
+- **`2`, `4`, `6` and `8`** cut the page into a grid of that many equal parts: `2` into a top and a bottom half, `4` into 2 by 2, `6` into 3 rows of 2, `8` into 4 rows of 2. The first part shows at once, and `]` and `[` go through them row by row, left to right, and on to the next page. Each part reaches a little into its neighbors, so a balloon cut at its edge shows whole in the next one. The grid stays from page to page, in place of the panels found, until `0` shows the page whole and brings the panels back. The footer says `part 3 of 6`.
+
+By default `]` goes straight from the last panel of a page to the first of the next. **Comics: ] and [ show a new page whole before its panels** (**K** on page 5 of F12, `comic_page_first` in the file) shows each new page whole first, to see it before reading it: past the last panel, `]` shows the next page whole and the next `]` its first panel, and `[` goes back the same way.
+
+### Two pages side by side
+
+When the viewer is wider than it is high, a comic shows as the printed one lies open: the cover alone, then pages 2 and 3, 4 and 5, the even one on the left, since a drawing often runs across the two. A page wider than it is high (a double page) shows alone in the middle, as the cover does, and the next page starts a pair again; so does a page that the comic's `ComicInfo.xml` marks as a double page. The footer says `pages 4–5 of 24`.
+
+- **Space, PgUp and the arrows** turn two pages at a time, and `g` shows the pair that holds the page.
+- **The zoom, `W`, the mouse and the grid** take the two pages as one picture, and **`]`** goes through the panels of the left page and then those of the right one. A page of the pair with no panels found counts as one panel, the whole page, so `]` shows it alone before going on; with a grid, each page is cut.
+- **A narrower viewer** shows one page, the one that was on the left; a wider one, the pair that holds it again.
+- **Which pages go together** depends on which are double pages: Xylem reads the start of every page beforehand to know it. A solid 7z learns it as it goes through, and a RAR as each page is read, so the pairs after a double page may change once its size is known.
+
+**Two pages side by side in comics** (**J** on page 5 of F12, `reader_spread` in the file) turns it off: one page at a time, whatever the size of the viewer.
+
+### A manga, from right to left
+
+A manga is read from right to left: the pages turn to the left, the page read first is on the right of a pair, and the panels of a row are read from the right. A comic whose `ComicInfo.xml` says so (`Manga` set to `YesAndRightToLeft`) opens that way; for the many that say nothing, **`M`** reads the comic from right to left, and `M` again from left to right. The footer then says `right to left`.
+
+- **The pairs** are the same (the cover alone, then 2 and 3), with the page read first on the right.
+- **`]` and `[`, Space and PgUp** follow the order it is read in: from the top down, and from the right in a row of panels; on two pages, the right one first. The grid goes the same way.
+- **The arrows turn:** ← goes to the next page and → to the one before, since the pages turn to the left.
+- **Kept with `R`:** in a comic remembered, the way chosen with `M` is kept with its page, and comes back when it opens again. In one not remembered it lasts until the comic closes.
+
+### Where you stopped, and the report
+
+**`R`** remembers where the reading of the comic stops, as for a book: opened again, it goes back to that page (unless you have already turned some), and `R` again forgets it. With **Keep the time spent reading**, the time read and the sessions are kept too, and the comic is marked finished once its last page shows; a comic has no words, so there is no speed and no time left. A comic is known by a hash of its bytes and its size, never by its name: moved or renamed, it is the same comic. Its name, from its `ComicInfo.xml` (the series and its number, or the title), is kept only with **Keep the titles of the books**. All of it is in `reading.toml`, with the books (see [Ebooks](#ebooks)).
+
+**`I`** shows a report on the comic in place of the pages, and `I` again goes back to them:
+
+- what the comic is in (ZIP, TAR, 7z, solid or not, or RAR and the program that reads it), how many pages it has and what was left out;
+- the page on the screen, its name in the comic and its format;
+- what is kept of the reading, and the time read;
+- what its `ComicInfo.xml` says: title, series and number, volume, year, writer, penciller, publisher and page count. A page count that does not match the pages found is pointed out, and so is a comic that says it is read from right to left (a manga). The report also says which way the comic is read, and why.
+
+The pages that `ComicInfo.xml` marks as double pages count only when it lists as many pages as the comic has, since its order is that of whoever wrote it. It is read as the parts of a book are: up to 1 MiB, with no DTD and no entities of its own, only the fields above, each one cut short and with no control characters.
+
+### In Autoview
+
+Autoview shows the cover (the first page) as it shows any picture, within its limits: up to 16 MiB and 8 million pixels, and only as far into the file as a preview goes (64 MiB of other entries before the cover, in a solid 7z). A larger cover, or a deeper one, says `V shows it as a comic`, and so does a comic in RAR: Autoview never runs the program that reads it. The pages are turned only with `V`.
+
+### What is read, and how fast
+
+A comic in ZIP, in TAR or in a 7z that is not solid goes straight to each page. In a solid 7z (the default of 7-Zip) a page is only reached by decompressing the ones before it, so Xylem goes through the comic once, forward, and keeps the pages it passes as they are in the file, up to 256 MiB: going on is quick, and so is going back to a page kept, but a jump far ahead waits for the pages before it, and going back past what is kept reads the comic again from its start. A compressed TAR (`.tar.gz` and the like) is not read as a comic.
+
+A comic is read only from a file on this disk: one inside an archive or on a remote machine says to copy it here first, and Autoview shows its bytes. Like every file, it is taken as hostile: nothing is extracted to the disk, the names in it are only names of entries, never paths, each page is read up to 64 MiB and decoded within the limits of the viewer's pictures, and every text that comes from it reaches the screen with no control characters.
+
+### Comics in RAR
+
+Many `.cbz` files are RAR inside, and `.cbr` files almost always are. Xylem does not read RAR itself: there is no RAR reader in Rust that can be trusted, and the one in C++ is not linked into Xylem. A RAR is read only by a program you name, one that takes the commands of 7-Zip: **Program that reads comics in RAR** (**I** on page 5 of F12, `rar_reader` in the file), for example `7z`. It is empty by default, and then no program runs: the viewer says the comic is in RAR and where to name the program, and shows its bytes. The 7-Zip of Debian and Ubuntu reads RAR only with the package `7zip-rar` (`sudo apt install 7zip-rar`); without it, the note says so.
+
+The program runs in a process of its own, with no input and an empty password, so it never waits for you. What it gives is read up to the limit of a page, it has a minute to answer, and it is stopped when its page is left behind. The names it gives are taken only as names of entries in the comic.
+
+**Much slower than the readers built into Xylem:** each page starts the program again, which opens the RAR again, and in a solid RAR each page decompresses all the ones before it. It is here only because the author likes comics very much.
 
 ## Executables
 

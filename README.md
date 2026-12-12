@@ -90,7 +90,8 @@ In more detail:
   date, and the Table opens the list in the table viewer.
 - **Looking inside:** a text, hex and dump viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB and FB2
-  ebooks to read as a book, Norton Guides, Linux packages (`.deb`, `.rpm`,
+  ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read
+  panel by panel or two pages side by side, Norton Guides, Linux packages (`.deb`, `.rpm`,
   Arch), a table mode with a SQL filter for
   spreadsheets, CSV, JSON Lines, DBF, SQLite and Parquet, and Ctrl+B to turn
   those records or lines into a script, JSON, SQL or anything else,
@@ -142,6 +143,12 @@ the menus):
 preview, and each value escaped for that kind of file:
 
 ![A table of customers written by Batch as an HTML page, as a SQL script and as a SQLite database](docs/screenshots/demo-batch.gif)
+
+**Comics** in the viewer: the cover in Autoview, two pages side by side, panel by
+panel with `]`, and the report on the comic with `I`. The episode is
+[Pepper&Carrot](https://www.peppercarrot.com) 6, by David Revoy (CC BY 4.0):
+
+![A comic: its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic](docs/screenshots/demo-comics.gif)
 
 **Viewer** (`V`), with syntax colors:
 

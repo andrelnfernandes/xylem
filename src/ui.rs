@@ -4365,6 +4365,17 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     ];
     // An image of a book: the part of the book it is. The name comes from
     // the book, so nothing in it goes to the screen as it came.
+    // A page of a comic: its name in the archive, which came from the file.
+    if let Some(name) = v.comic_page_name().filter(|_| v.mode == ViewMode::Image) {
+        let name: String = name.chars().take(200).collect();
+        title.insert(
+            2,
+            Span::raw(format!(
+                ": {}",
+                crate::viewer::table::TableGrid::sanitize_cell(&name)
+            )),
+        );
+    }
     if let Some((_, _, part)) = v.book_picture() {
         let part: String = part.chars().take(200).collect();
         title.insert(
@@ -4607,8 +4618,33 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 .unwrap_or_default();
             // Enlarged: how much, in pixels of the screen for each of the
             // image.
-            match v.picture_zoom() {
+            let view = v.picture_view();
+            let what = match v.picture_zoom() {
+                Some(percent) if view.width && view.scale.is_none() => {
+                    format!("{what}  ·  width {percent}%")
+                }
                 Some(percent) => format!("{what}  ·  {percent}%"),
+                None => what,
+            };
+            let page = v.comic_page().map(|(n, of)| {
+                let part = if v.comic_grid() { "part" } else { "panel" };
+                let pages = match v.comic_right() {
+                    Some(right) => format!("pages {n}–{right} of {of}"),
+                    None => format!("page {n} of {of}"),
+                };
+                let pages = match v.comic_panel() {
+                    Some((p, ps)) => format!("{pages}, {part} {p} of {ps}"),
+                    None => pages,
+                };
+                if v.comic_rtl() {
+                    format!("{pages}  ·  right to left")
+                } else {
+                    pages
+                }
+            });
+            match page {
+                Some(page) if what.is_empty() => page,
+                Some(page) => format!("{page}  ·  {what}"),
                 None => what,
             }
         }
@@ -4825,6 +4861,19 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             || (v.mode != ViewMode::Table && v.text_changed())
         {
             vec![("R", "reload"), ("Esc", "close")]
+        } else if picture && v.comic_page().is_some() {
+            // All in 120 columns; `+` and `-` are those of any picture.
+            vec![
+                ("Space", "page"),
+                ("] [", "panel"),
+                ("2468", "grid"),
+                ("W", "width"),
+                ("0", "fit"),
+                ("g", "go to"),
+                ("I", "report"),
+                ("R", "remember"),
+                ("Esc", "close"),
+            ]
         } else if picture && tagged.is_some() {
             vec![
                 ("+ -", "zoom"),
@@ -6197,6 +6246,25 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
             .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
         if v.picture().is_some() {
             v.set_picture_shown(shown);
+            // The pixels of a cell: the terminal's, or two to a cell, one
+            // over the other, in half blocks.
+            let cell = crate::graphics::cell().unwrap_or((1, 2));
+            v.set_picture_place(shown.map(|_| crate::viewer::PicturePlace {
+                area: (inner.x, inner.y, inner.width, inner.height),
+                cell,
+            }));
+        }
+        // The part being picked with the mouse: its border, over the cells
+        // of the picture.
+        if let Some((x, y, w, h)) = v.picking() {
+            let part = Rect::new(x, y, w, h).intersection(inner);
+            if !part.is_empty() {
+                let t = theme();
+                frame.render_widget(
+                    Block::bordered().border_style(Style::new().fg(t.active_border)),
+                    part,
+                );
+            }
         }
         return;
     }
@@ -6385,7 +6453,7 @@ fn draw_picture(
     let frame = (u32::from(area.width), u32::from(area.height) * 2);
     let fit = image::blocks_fit(picture.original(), frame);
     let shown = image::layout(picture.original(), picture.size(), frame, fit, view)?;
-    let fitted = if view.scale.is_none() {
+    let fitted = if !view.enlarged() {
         picture.fit(area.width, area.height, bg)
     } else {
         picture.fit_part(area.width, area.height, bg, shown.part, shown.out)
@@ -7601,6 +7669,121 @@ mod tests {
             .flat_map(|y| (0..140).map(move |x| (x, y)))
             .map(|(x, y)| buf[(x, y)].symbol())
             .collect()
+    }
+
+    /// The cells of the picture on a screen: each row's first cell says
+    /// column 0 and they go on with no gap, in the middle of the frame.
+    fn picture_cells_hold_together(buf: &ratatui::buffer::Buffer, width: u16, height: u16) {
+        let mut rows = 0;
+        for y in 0..height {
+            let xs: Vec<u16> = (0..width)
+                .filter(|&x| buf[(x, y)].symbol().starts_with('\u{10EEEE}'))
+                .collect();
+            let Some(&first) = xs.first() else { continue };
+            rows += 1;
+            for (i, &x) in xs.iter().enumerate() {
+                assert_eq!(x, first + i as u16, "a gap in row {y}");
+                let row = buf[(x, y)].symbol().chars().nth(1).unwrap();
+                let expected = crate::graphics::placeholder(i as u16, 0);
+                let col = expected.chars().nth(2).unwrap();
+                assert_eq!(
+                    buf[(x, y)].symbol().chars().nth(2),
+                    Some(col),
+                    "row {y}, cell {i}"
+                );
+                let _ = row;
+            }
+            let (left, right) = (first, width - (first + xs.len() as u16));
+            assert!(
+                left.abs_diff(right) <= 2,
+                "row {y}: {left} cells left, {right} right"
+            );
+        }
+        assert!(rows > 0, "no picture");
+    }
+
+    #[test]
+    fn a_comic_page_zoomed_moved_and_fitted_again_is_drawn_whole_in_the_middle() {
+        use crate::viewer::{LoadOptions, ViewMode, Viewer};
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        use std::io::Write as _;
+        crate::graphics::on_for_test((10, 20));
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let page = |w: u32| {
+            crate::viewer::image::tests::encoded(
+                crate::viewer::image::Format::Png,
+                w,
+                150,
+                |x, _| [(x % 256) as u8, 0, 0, 255],
+            )
+        };
+        let mut out = std::io::Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(&mut out);
+        for (name, w) in [("1.png", 100), ("2.png", 95)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&page(w)).unwrap();
+        }
+        zip.finish().unwrap();
+        let path = tmp.path().join("c.cbz");
+        std::fs::write(&path, out.into_inner()).unwrap();
+        app.viewer = Some(Viewer::open(path, LoadOptions::view(1 << 20)).unwrap());
+        let settle = |app: &mut App| {
+            let v = app.viewer.as_mut().unwrap();
+            let started = std::time::Instant::now();
+            while v.table_busy() {
+                v.poll_table();
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                assert!(started.elapsed() < std::time::Duration::from_secs(60));
+            }
+        };
+        settle(&mut app);
+        assert_eq!(app.viewer.as_ref().unwrap().mode, ViewMode::Image);
+        let (w, h) = (160, 40);
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        let mut frame = |app: &mut App| {
+            crate::graphics::begin_frame();
+            term.draw(|f| draw(f, app)).unwrap();
+            term.backend().buffer().clone()
+        };
+        frame(&mut app);
+        picture_cells_hold_together(&frame(&mut app), w, h);
+        let keys = [
+            KeyCode::Char('+'),
+            KeyCode::Char('+'),
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Down,
+            KeyCode::Char('+'),
+            KeyCode::Left,
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char(' '),
+            KeyCode::Char('+'),
+            KeyCode::Right,
+            KeyCode::PageUp,
+            KeyCode::PageUp,
+        ];
+        for key in keys {
+            let v = app.viewer.as_mut().unwrap();
+            v.handle_key(KeyEvent::new(key, KeyModifiers::NONE));
+            settle(&mut app);
+            frame(&mut app);
+        }
+        // Back to the whole page.
+        for _ in 0..12 {
+            let v = app.viewer.as_mut().unwrap();
+            v.handle_key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE));
+            frame(&mut app);
+        }
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(v.note.as_deref(), Some("The whole picture shows already"));
+        assert_eq!(v.picture_zoom(), None);
+        picture_cells_hold_together(&frame(&mut app), w, h);
     }
 
     #[test]

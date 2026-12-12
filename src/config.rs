@@ -82,11 +82,25 @@ reader_justify = false
 # Pictures inside the lines of a book and figures between its paragraphs, with
 # the terminal's graphics. Off: the book is text, and A still opens each picture.
 reader_pictures = true
+# Program that reads comics in RAR (.cbr, or a .cbz that is a RAR inside), in a
+# process of its own: it must take the commands of 7-Zip, such as "7z" (with the
+# RAR codec: the package 7zip-rar on Debian and Ubuntu). Empty: no program is
+# run, and comics in RAR are not read. Much slower than the readers built into
+# Xylem (each page runs the program again); here only because the author likes
+# comics very much.
+rar_reader = ""
+# Comics: two pages side by side, as the printed comic open, when the viewer is
+# wider than it is high (the cover, and a double page, alone in the middle).
+reader_spread = true
+# Comics: ] and [, going from panel to panel, show a new page whole before its
+# first panel (or, going back, before its last). Off: straight to the panel.
+comic_page_first = false
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
-# With R in a book (remember where the reading stopped), also keep the time
-# spent reading it: sessions, speed, how far it went. Kept only for the books
-# remembered, in reading.toml in Xylem's state folder, known by a hash.
+# With R in a book or a comic (remember where the reading stopped), also keep
+# the time spent reading it: sessions, speed (books only), how far it went.
+# Kept only for those remembered, in reading.toml in Xylem's state folder,
+# known by a hash.
 reading_stats = false
 # Minutes without a key after which the reading clock stops.
 reading_idle = 3
@@ -296,6 +310,13 @@ pub struct Options {
     /// Ebooks: their pictures inside the lines and between the paragraphs,
     /// with the terminal's graphics; off, every picture is a line of text.
     pub reader_pictures: bool,
+    /// Comics in RAR: the program that reads them (see `viewer::comic`);
+    /// empty, none runs and they are not read.
+    pub rar_reader: String,
+    /// Comics: two pages side by side on a screen wider than high.
+    pub reader_spread: bool,
+    /// Comics: `]` and `[` show a new page whole before its panels.
+    pub comic_page_first: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -381,6 +402,9 @@ impl Default for Options {
             reader_paragraphs: Paragraphs::Book,
             reader_justify: false,
             reader_pictures: true,
+            rar_reader: String::new(),
+            reader_spread: true,
+            comic_page_first: false,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -455,6 +479,9 @@ impl Options {
             ("reader_paragraphs", s(self.reader_paragraphs.as_str())),
             ("reader_justify", Value::from(self.reader_justify)),
             ("reader_pictures", Value::from(self.reader_pictures)),
+            ("rar_reader", s(&self.rar_reader)),
+            ("reader_spread", Value::from(self.reader_spread)),
+            ("comic_page_first", Value::from(self.comic_page_first)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),
