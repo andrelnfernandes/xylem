@@ -1,0 +1,12 @@
+//! PDF in the viewer (docs/plans/viewer-pdf.md). A PDF is read and drawn
+//! only in a process apart, `xy --pdf-worker` (`worker`), with a ceiling on
+//! its memory (`limits`) and a deadline on each request (`client`); the two
+//! talk in frames (`protocol`). The viewer itself never parses the file.
+
+pub mod client;
+pub mod limits;
+pub mod pages;
+pub mod protocol;
+#[cfg(test)]
+pub mod testing;
+pub mod worker;

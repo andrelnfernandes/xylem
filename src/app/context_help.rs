@@ -104,7 +104,9 @@ impl App {
                 PromptKind::Chmod(_) | PromptKind::NewDate(_) => "attributes",
                 PromptKind::Prune { .. } => "delete",
                 PromptKind::SearchTagged { .. } => "search",
-                PromptKind::ViewerSearch { .. } | PromptKind::ViewerGoto => "viewer",
+                PromptKind::ViewerSearch { .. }
+                | PromptKind::ViewerGoto
+                | PromptKind::PdfPassword => "viewer",
                 PromptKind::ViewerSqlFilter => "tables",
                 PromptKind::ViewerLineFilter { .. } => "filter",
                 PromptKind::ViewerBatchFile | PromptKind::ViewerBatchMask { .. } => {

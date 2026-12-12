@@ -505,7 +505,9 @@ setas invertidas da direita para a esquerda, e o sentido guardado só com `R`.
 ## Não objetivos
 
 - RAR lido dentro do Xylem (só pelo programa externo).
-- PDF de quadrinhos (precisa de biblioteca em C).
+- PDF de quadrinhos. Quando este plano foi escrito, isso pedia uma biblioteca em C.
+  Desde 2026-12-12 o `hayro` desenha PDF em Rust puro: ver
+  [viewer-pdf.md](viewer-pdf.md).
 - Editar, converter ou reempacotar.
 - TAR comprimido, ZIP com senha.
 - **Um quadrinho dentro de outro arquivo compactado ou numa máquina remota:** o leitor

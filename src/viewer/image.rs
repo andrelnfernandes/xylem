@@ -26,6 +26,9 @@ pub enum Format {
     Gif,
     WebP,
     Bmp,
+    /// A page of a PDF, drawn by the PDF process (`super::pdf`): never told
+    /// by [`detect`] nor decoded here.
+    Pdf,
 }
 
 impl Format {
@@ -36,17 +39,19 @@ impl Format {
             Format::Gif => "GIF",
             Format::WebP => "WebP",
             Format::Bmp => "BMP",
+            Format::Pdf => "PDF",
         }
     }
 
-    fn decoder(self) -> ImageFormat {
-        match self {
+    fn decoder(self) -> Option<ImageFormat> {
+        Some(match self {
             Format::Png => ImageFormat::Png,
             Format::Jpeg => ImageFormat::Jpeg,
             Format::Gif => ImageFormat::Gif,
             Format::WebP => ImageFormat::WebP,
             Format::Bmp => ImageFormat::Bmp,
-        }
+            Format::Pdf => return None,
+        })
     }
 }
 
@@ -488,6 +493,20 @@ impl Picture {
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
+    }
+
+    /// A picture of pixels made elsewhere (a page of a PDF): RGBA, four
+    /// bytes a pixel, row by row. `original` is the size it would have whole.
+    /// `None` when the bytes are not that many.
+    pub fn from_rgba(
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        original: (u32, u32),
+    ) -> Option<Picture> {
+        let len = u64::from(width) * u64::from(height) * 4;
+        (width > 0 && height > 0 && rgba.len() as u64 == len)
+            .then(|| Picture::new(width, height, rgba, original))
     }
 
     /// The size of the image in the file, the right way up.
@@ -1008,7 +1027,7 @@ fn plain(e: impl std::fmt::Display) -> String {
 /// pixels or a side over [`MAX_SIDE`].
 pub fn size_of(head: &[u8]) -> Option<(u32, u32)> {
     let format = detect(head)?;
-    let reader = ImageReader::with_format(Cursor::new(head), format.decoder());
+    let reader = ImageReader::with_format(Cursor::new(head), format.decoder()?);
     let (width, height) = reader.into_dimensions().ok()?;
     let fits = |side: u32| (1..=MAX_SIDE).contains(&side);
     (fits(width) && fits(height)).then_some((width, height))
@@ -1017,7 +1036,8 @@ pub fn size_of(head: &[u8]) -> Option<(u32, u32)> {
 pub fn decode(data: &[u8], limits: Limits) -> Result<(Info, Picture), String> {
     let format = detect(data).ok_or("Not an image that can be shown")?;
     let name = format.name();
-    let mut reader = ImageReader::with_format(Cursor::new(data), format.decoder());
+    let decoder = format.decoder().ok_or("Not an image that can be shown")?;
+    let mut reader = ImageReader::with_format(Cursor::new(data), decoder);
     let mut bounds = ::image::Limits::default();
     bounds.max_image_width = Some(MAX_SIDE);
     bounds.max_image_height = Some(MAX_SIDE);
@@ -1128,7 +1148,7 @@ pub(crate) mod tests {
             _ => DynamicImage::ImageRgba8(img),
         };
         let mut out = Cursor::new(Vec::new());
-        img.write_to(&mut out, format.decoder()).unwrap();
+        img.write_to(&mut out, format.decoder().unwrap()).unwrap();
         out.into_inner()
     }
 

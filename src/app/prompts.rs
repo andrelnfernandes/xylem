@@ -100,6 +100,9 @@ pub(crate) enum PromptKind {
     Askpass {
         secret: bool,
     },
+    /// The password of a PDF in the viewer: shown masked, kept in no
+    /// history.
+    PdfPassword,
 }
 
 impl PromptKind {
@@ -132,6 +135,7 @@ impl PromptKind {
             | PromptKind::BookmarkSet
             | PromptKind::BookmarkName(_)
             | PromptKind::Askpass { .. }
+            | PromptKind::PdfPassword
             | PromptKind::Fuzzy(_) => {
                 return None;
             }
@@ -248,7 +252,10 @@ impl Prompt {
 
     /// A password: shown masked.
     pub fn is_secret(&self) -> bool {
-        matches!(self.kind, PromptKind::Askpass { secret: true })
+        matches!(
+            self.kind,
+            PromptKind::Askpass { secret: true } | PromptKind::PdfPassword
+        )
     }
 
     pub fn is_treespec(&self) -> bool {
@@ -749,6 +756,12 @@ impl App {
             }
             PromptKind::Askpass { .. } => {
                 self.answer_askpass(Some(&text));
+                Ok(())
+            }
+            PromptKind::PdfPassword => {
+                if let Some(v) = &mut self.viewer {
+                    v.give_pdf_password(text);
+                }
                 Ok(())
             }
             PromptKind::NewDate(paths) => self.new_date(&paths, &text),

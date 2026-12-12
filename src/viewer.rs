@@ -20,6 +20,7 @@ pub mod office;
 mod package;
 mod parquet_pages;
 pub mod patch;
+pub mod pdf;
 pub mod reader;
 pub mod records;
 pub mod sql_filter;
@@ -461,6 +462,11 @@ const TABLE_BUSY: &str = "A table left behind is still being read: try again soo
 const FILTERING: &str = "Filtering the whole table... Esc stops";
 const READING_IMAGE: &str = "Reading the image…";
 const READING_COMIC: &str = "Reading the comic…";
+const READING_PDF: &str = "Reading the PDF…";
+/// The passwords asked of a PDF before its bytes are shown.
+const PDF_TRIES: u8 = 3;
+/// A PDF whose file is not on this disk: inside an archive, or remote.
+const PDF_ELSEWHERE: &str = "A PDF inside an archive or on a remote machine: copy it here first";
 /// A comic in RAR, with no program named to read it.
 const RAR_NEEDS_A_PROGRAM: &str =
     "A comic in RAR: name the program that reads it (7z) in F12, Reading";
@@ -656,6 +662,10 @@ pub struct Viewer {
     comic: Option<comic::Comic>,
     /// `I` in a comic: its report is on the screen, in place of the pages.
     comic_report: bool,
+    /// A PDF that needs a password: the app asks for it (see
+    /// [`Viewer::take_password_request`]), and how many were tried.
+    pdf_password: bool,
+    pdf_tries: u8,
     /// The comic is being read panel by panel (`]`, `[`, the grid): Space
     /// and PgUp follow the panels, even on a page shown whole before them.
     by_panels: bool,
@@ -801,7 +811,7 @@ impl Viewer {
     /// rest of its text is read if the text or the hex is wanted.
     pub fn open(path: PathBuf, load: LoadOptions) -> io::Result<Self> {
         let mut v = Self::open_file(path, load)?;
-        if v.note.as_deref() == Some(COMIC_ELSEWHERE) {
+        if matches!(v.note.as_deref(), Some(COMIC_ELSEWHERE | PDF_ELSEWHERE)) {
             v.note = None;
         }
         v.start_comic();
@@ -836,7 +846,9 @@ impl Viewer {
         let package = windowed && linux_pkg::detect(&raw).is_some();
         // An image is a picture, not text: decoded from the file itself.
         let picture = windowed && image::detect(&raw).is_some();
-        if windowed && !compressed && !package && !picture {
+        // A PDF is drawn page by page from its file (see `start_comic`).
+        let pdf = windowed && load.c_parsers && pdf::pages::is_pdf(&raw);
+        if windowed && !compressed && !package && !picture && !pdf {
             return Ok(Self::open_window(path, size, raw, load));
         }
         let rest = if package {
@@ -1966,6 +1978,10 @@ impl Viewer {
         if load.c_parsers && load.tables && comic::is_comic(&path) && v.note.is_none() {
             v.note = Some(COMIC_ELSEWHERE.into());
         }
+        // So is a PDF, told by its first bytes (docs/plans/viewer-pdf.md).
+        if load.c_parsers && load.tables && pdf::pages::is_pdf(&v.data) && v.note.is_none() {
+            v.note = Some(PDF_ELSEWHERE.into());
+        }
         v.problem = problem;
         if v.render_markdown() {
             v.mode = ViewMode::Rendered;
@@ -2756,10 +2772,17 @@ impl Viewer {
             self.start_cover();
             return;
         }
-        if !(self.load.c_parsers && self.load.tables && self.on_disk)
-            || self.compression.is_some()
-            || !comic::is_comic(&self.path)
+        if !(self.load.c_parsers && self.load.tables && self.on_disk) || self.compression.is_some()
         {
+            return;
+        }
+        // A PDF, by its first bytes, whatever its name: drawn page by page
+        // in a process apart (docs/plans/viewer-pdf.md).
+        if pdf::pages::is_pdf(&self.data) {
+            self.start_pdf(String::new());
+            return;
+        }
+        if !comic::is_comic(&self.path) {
             return;
         }
         let Ok(head) = comic::head(&self.path) else {
@@ -2805,6 +2828,70 @@ impl Viewer {
         self.mode = ViewMode::Hex;
         self.top = 0;
         self.left = 0;
+    }
+
+    /// Reads the PDF with `password` (empty: none), as a comic is read.
+    fn start_pdf(&mut self, password: String) {
+        let source = comic::Source::Pdf { password };
+        self.comic = Some(comic::Comic::start(&self.path, source));
+        self.mode = ViewMode::Image;
+        self.top = 0;
+        self.left = 0;
+        self.note = Some(READING_PDF.into());
+    }
+
+    /// The PDF needs a password, or the one given was wrong: the app asks
+    /// for it, up to [`PDF_TRIES`] times; then its bytes.
+    fn pdf_password_wanted(&mut self) {
+        if self.pdf_tries >= PDF_TRIES {
+            self.comic_refused("No password given opened this PDF".into());
+            return;
+        }
+        self.pdf_password = true;
+        self.note = Some(if self.pdf_tries == 0 {
+            "This PDF needs a password".into()
+        } else {
+            "Not the password of this PDF".into()
+        });
+    }
+
+    /// The question the app asks, once, when the PDF needs a password.
+    pub fn take_password_request(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.pdf_password) {
+            return None;
+        }
+        Some(if self.pdf_tries == 0 {
+            "PASSWORD of this PDF: ".into()
+        } else {
+            format!(
+                "Not that one. PASSWORD of this PDF ({} of {PDF_TRIES}): ",
+                self.pdf_tries + 1
+            )
+        })
+    }
+
+    /// The password given for the PDF: it is opened again with it. It is
+    /// kept nowhere but in the reader of this PDF, while it is open.
+    pub fn give_pdf_password(&mut self, password: String) {
+        self.pdf_tries = self.pdf_tries.saturating_add(1);
+        self.start_pdf(password);
+    }
+
+    /// Esc at the question: its bytes.
+    pub fn refuse_pdf_password(&mut self) {
+        if self.is_pdf() {
+            self.comic_refused("This PDF needs a password".into());
+        }
+    }
+
+    /// A PDF read as a comic is.
+    pub fn is_pdf(&self) -> bool {
+        self.comic.as_ref().is_some_and(comic::Comic::is_pdf)
+    }
+
+    /// What the notes call what is read: `comic` or `PDF`.
+    fn comic_word(&self) -> &'static str {
+        self.comic.as_ref().map_or("comic", comic::Comic::word)
     }
 
     /// Autoview on a comic on this disk: its cover, read in another thread
@@ -2886,13 +2973,20 @@ impl Viewer {
         let current = c.current;
         if current == 0 && page > 0 {
             self.go_to_page(page, false);
-            self.note = Some(format!("Back at page {} (R forgets this comic)", page + 1));
+            self.note = Some(format!(
+                "Back at page {} (R forgets this {})",
+                page + 1,
+                self.comic_word()
+            ));
         } else {
             // Read the other way, as kept: the pair on the screen turns.
             if turned {
                 self.go_to_page(current, false);
             }
-            self.note = Some("This comic is remembered (R forgets it)".into());
+            self.note = Some(format!(
+                "This {} is remembered (R forgets it)",
+                self.comic_word()
+            ));
         }
         self.refresh_comic_report();
     }
@@ -2932,7 +3026,10 @@ impl Viewer {
             self.md = None;
             self.mode = ViewMode::Image;
             self.top = 0;
-            self.note = Some("The pages (I: the report on the comic)".into());
+            self.note = Some(format!(
+                "The pages (I: the report on the {})",
+                self.comic_word()
+            ));
             return;
         }
         let Some(doc) = self.comic_report_doc() else {
@@ -2943,7 +3040,10 @@ impl Viewer {
         self.mode = ViewMode::Rendered;
         self.top = 0;
         self.left = 0;
-        self.note = Some("The report on the comic (I: back to the pages)".into());
+        self.note = Some(format!(
+            "The report on the {} (I: back to the pages)",
+            self.comic_word()
+        ));
     }
 
     /// The report made again, if it is on the screen: something in it
@@ -2964,7 +3064,7 @@ impl Viewer {
         use doc_events::DocEvents;
         let c = self.comic.as_ref()?;
         let mut d = DocEvents::new(20_000);
-        d.heading(1, "Comic");
+        d.heading(1, if c.is_pdf() { "PDF" } else { "Comic" });
         d.field("Container", &c.container());
         d.field("Pages", &c.len().to_string());
         if c.skipped() > 0 {
@@ -3005,7 +3105,7 @@ impl Viewer {
             .as_ref()
             .and_then(|id| crate::reading::load().get(id).cloned());
         let kept = match (&c.memory.id, c.memory.remembered) {
-            (None, _) => "Not known yet (the comic is being read)".to_string(),
+            (None, _) => format!("Not known yet (the {} is being read)", c.word()),
             (Some(_), true) => "Remembered where the reading stops (R forgets it)".into(),
             (Some(_), false) => "Not remembered (R remembers where the reading stops)".into(),
         };
@@ -3017,43 +3117,47 @@ impl Viewer {
                 d.field("Finished", &crate::reading::day(r.finished));
             }
         }
-        d.heading(2, "ComicInfo.xml");
-        match &c.info {
-            None if !c.has_info() => d.paragraph("None in this comic."),
-            None => d.paragraph("Being read\u{2026}"),
-            Some(Err(why)) => d.paragraph(&format!("Could not be read: {why}")),
-            Some(Ok(info)) => {
-                let fields = info.fields();
-                if fields.is_empty() {
-                    d.paragraph("It says nothing known.");
-                }
-                for (name, value) in fields {
-                    d.field(name, value);
-                }
-                if let Some(count) = info.page_count.as_deref()
-                    && count.trim().parse::<usize>().ok() != Some(c.len())
-                {
-                    d.paragraph(&format!("It says {count} pages; {} were found.", c.len()));
-                }
-                if !info.double.is_empty() {
-                    match info.double_pages(c.len()) {
-                        Some(double) => {
-                            let list: Vec<String> = double
-                                .iter()
-                                .take(50)
-                                .map(|i| (i + 1).to_string())
-                                .collect();
-                            d.field("Double pages", &list.join(", "));
-                        }
-                        None => d.paragraph(&format!(
-                            "Its double pages are not used: it lists {} pages, and {} were found.",
-                            info.pages,
-                            c.len()
-                        )),
+        // A PDF has no ComicInfo.xml: what it says of itself comes with its
+        // report (docs/plans/viewer-pdf.md, stage 6).
+        if !c.is_pdf() {
+            d.heading(2, "ComicInfo.xml");
+            match &c.info {
+                None if !c.has_info() => d.paragraph("None in this comic."),
+                None => d.paragraph("Being read\u{2026}"),
+                Some(Err(why)) => d.paragraph(&format!("Could not be read: {why}")),
+                Some(Ok(info)) => {
+                    let fields = info.fields();
+                    if fields.is_empty() {
+                        d.paragraph("It says nothing known.");
                     }
-                }
-                if info.right_to_left() {
-                    d.paragraph("It says it is read from right to left (a manga).");
+                    for (name, value) in fields {
+                        d.field(name, value);
+                    }
+                    if let Some(count) = info.page_count.as_deref()
+                        && count.trim().parse::<usize>().ok() != Some(c.len())
+                    {
+                        d.paragraph(&format!("It says {count} pages; {} were found.", c.len()));
+                    }
+                    if !info.double.is_empty() {
+                        match info.double_pages(c.len()) {
+                            Some(double) => {
+                                let list: Vec<String> = double
+                                    .iter()
+                                    .take(50)
+                                    .map(|i| (i + 1).to_string())
+                                    .collect();
+                                d.field("Double pages", &list.join(", "));
+                            }
+                            None => d.paragraph(&format!(
+                                "Its double pages are not used: it lists {} pages, and {} were found.",
+                                info.pages,
+                                c.len()
+                            )),
+                        }
+                    }
+                    if info.right_to_left() {
+                        d.paragraph("It says it is read from right to left (a manga).");
+                    }
                 }
             }
         }
@@ -3071,12 +3175,12 @@ impl Viewer {
             changed = true;
             match update {
                 comic::Update::Listed(Ok(())) => {
-                    if self.note.as_deref() == Some(READING_COMIC) {
+                    if matches!(self.note.as_deref(), Some(READING_COMIC | READING_PDF)) {
                         self.note = None;
                     }
                     let skipped = self.comic.as_ref().map_or(0, comic::Comic::skipped);
                     if self.comic.as_ref().is_some_and(comic::Comic::is_empty) {
-                        self.comic_refused("No pages in this comic".into());
+                        self.comic_refused(format!("No pages in this {}", self.comic_word()));
                     } else {
                         self.go_to_page(0, false);
                         if skipped > 0 {
@@ -3087,8 +3191,15 @@ impl Viewer {
                     }
                 }
                 comic::Update::Listed(Err(why)) => {
-                    self.comic_refused(format!("Cannot read this comic: {why}"));
+                    // A PDF says it all already (see `pdf::pages::open_failure`).
+                    let why = if self.is_pdf() {
+                        why
+                    } else {
+                        format!("Cannot read this comic: {why}")
+                    };
+                    self.comic_refused(why);
                 }
+                comic::Update::Password => self.pdf_password_wanted(),
                 comic::Update::Described => {
                     self.comic_check = true;
                     self.refresh_comic_report();
@@ -3111,10 +3222,10 @@ impl Viewer {
         if self.note.is_none()
             && let Some(c) = self.comic.as_ref().filter(|c| c.reading())
         {
-            let reading = if c.listed() {
-                READING_IMAGE
-            } else {
-                READING_COMIC
+            let reading = match (c.listed(), c.is_pdf()) {
+                (true, _) => READING_IMAGE,
+                (false, true) => READING_PDF,
+                (false, false) => READING_COMIC,
             };
             self.note = Some(reading.into());
             changed = true;
@@ -3364,11 +3475,11 @@ impl Viewer {
             true if shown < last => self.go_to_page(shown + 1, false),
             false if current > 0 => self.go_to_page(current - 1, false),
             true => {
-                self.note = Some("The last page of the comic".into());
+                self.note = Some(format!("The last page of the {}", self.comic_word()));
                 return;
             }
             false => {
-                self.note = Some("The first page of the comic".into());
+                self.note = Some(format!("The first page of the {}", self.comic_word()));
                 return;
             }
         }
@@ -3563,6 +3674,11 @@ impl Viewer {
             return None;
         }
         let (current, last) = (c.current, c.len().saturating_sub(1));
+        // A PDF has no panels nor grid: its `]` and `[` will be its chapters
+        // (docs/plans/viewer-pdf.md, stage 4).
+        if c.is_pdf() && matches!(key.code, KeyCode::Char(']' | '[' | '2' | '4' | '6' | '8')) {
+            return Some(Action::None);
+        }
         // The page after those on the screen.
         let next = self.last_shown() + 1;
         // From right to left the pages turn to the left: ← goes on.
@@ -3607,10 +3723,10 @@ impl Viewer {
                     self.go_to_page(next, false);
                 } else if key.code == KeyCode::Char(' ') {
                     // Among tagged files, Space goes on to the next one.
-                    self.note = Some("The last page of the comic".into());
+                    self.note = Some(format!("The last page of the {}", self.comic_word()));
                     return Some(Action::NextFile);
                 } else {
-                    self.note = Some("The last page of the comic".into());
+                    self.note = Some(format!("The last page of the {}", self.comic_word()));
                 }
             }
             KeyCode::PageUp | KeyCode::Backspace => {
@@ -3619,21 +3735,21 @@ impl Viewer {
                 } else if current > 0 {
                     self.go_to_page(current - 1, enlarged);
                 } else {
-                    self.note = Some("The first page of the comic".into());
+                    self.note = Some(format!("The first page of the {}", self.comic_word()));
                 }
             }
             KeyCode::Right if !enlarged => {
                 if next <= last {
                     self.go_to_page(next, false);
                 } else {
-                    self.note = Some("The last page of the comic".into());
+                    self.note = Some(format!("The last page of the {}", self.comic_word()));
                 }
             }
             KeyCode::Left if !enlarged => {
                 if current > 0 {
                     self.go_to_page(current - 1, false);
                 } else {
-                    self.note = Some("The first page of the comic".into());
+                    self.note = Some(format!("The first page of the {}", self.comic_word()));
                 }
             }
             KeyCode::Home => self.go_to_page(0, false),
@@ -3707,7 +3823,10 @@ impl Viewer {
     /// The name of the page on the screen, as the archive has it.
     pub fn comic_page_name(&self) -> Option<&str> {
         let c = self.comic.as_ref()?;
-        c.page(c.current).map(|p| p.name.as_str())
+        // The pages of a PDF have no names (the footer says their number).
+        c.page(c.current)
+            .map(|p| p.name.as_str())
+            .filter(|n| !n.is_empty())
     }
 
     /// G in a comic: page `number` (from 1).
@@ -3716,7 +3835,10 @@ impl Viewer {
             return;
         };
         if number == 0 || number > total {
-            self.note = Some(format!("No page {number}: the comic has {total}"));
+            self.note = Some(format!(
+                "No page {number}: the {} has {total}",
+                self.comic_word()
+            ));
             return;
         }
         self.go_to_page(number - 1, false);
@@ -5564,6 +5686,8 @@ impl Viewer {
             inline: InlinePictures::default(),
             comic: None,
             comic_report: false,
+            pdf_password: false,
+            pdf_tries: 0,
             by_panels: false,
             grid: None,
             pair: None,
@@ -13543,5 +13667,147 @@ new mode 100755
         press(&mut v, KeyCode::Char(' '));
         wait_comic(&mut v);
         assert_eq!(page_width(&v), 2);
+    }
+
+    /// A PDF of `pages` pages, each the black square of the tests.
+    fn pdf_file(dir: &Path, name: &str, pages: usize) -> PathBuf {
+        let path = dir.join(name);
+        let streams = vec![(pdf::testing::SQUARE, false); pages];
+        std::fs::write(&path, pdf::testing::pdf(&streams)).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_pdf_opens_with_v_as_pages_turned_as_a_comic_is() {
+        let tmp = crate::testing::tempdir();
+        // Told by its first bytes, not by its name.
+        let path = pdf_file(tmp.path(), "report.bin", 3);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert!(v.is_pdf());
+        assert_eq!(v.mode, ViewMode::Image);
+        assert_eq!(v.comic_page(), Some((1, 3)));
+        let info = v.image_info().unwrap();
+        assert_eq!(info.format, image::Format::Pdf);
+        // Without graphics, drawn at `KEEP` pixels on its longest side; the
+        // header has no name for the page.
+        assert_eq!(v.picture().map(image::Picture::size), Some((791, 1024)));
+        assert_eq!(v.comic_page_name(), None);
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((2, 3)));
+        press(&mut v, KeyCode::End);
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((3, 3)));
+        press(&mut v, KeyCode::Right);
+        assert_eq!(v.note.as_deref(), Some("The last page of the PDF"));
+        press(&mut v, KeyCode::Home);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Left);
+        assert_eq!(v.note.as_deref(), Some("The first page of the PDF"));
+        v.goto_page(9);
+        assert_eq!(v.note.as_deref(), Some("No page 9: the PDF has 3"));
+        // No panels in a PDF: `]` and the grid do nothing.
+        press(&mut v, KeyCode::Char(']'));
+        press(&mut v, KeyCode::Char('4'));
+        assert_eq!((v.comic_page(), v.comic_grid()), (Some((1, 3)), false));
+        // I: its report.
+        press(&mut v, KeyCode::Char('I'));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("The report on the PDF (I: back to the pages)")
+        );
+        let doc = v.md.as_ref().unwrap();
+        let all: Vec<String> = (0..doc.line_count())
+            .map(|i| doc.line(i).to_string())
+            .collect();
+        let all = all.join("\n");
+        assert!(all.contains("PDF") && !all.contains("ComicInfo"), "{all}");
+    }
+
+    #[test]
+    fn a_pdf_asks_for_its_password_three_times_then_shows_its_bytes() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("secret.pdf");
+        let streams = [(pdf::testing::SQUARE, false)];
+        std::fs::write(&path, pdf::testing::encrypted(&streams, "sesame")).unwrap();
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(v.note.as_deref(), Some("This PDF needs a password"));
+        assert_eq!(
+            v.take_password_request().as_deref(),
+            Some("PASSWORD of this PDF: ")
+        );
+        // Asked once.
+        assert_eq!(v.take_password_request(), None);
+        for n in 2..=3 {
+            v.give_pdf_password("wrong".into());
+            wait_comic(&mut v);
+            assert_eq!(v.note.as_deref(), Some("Not the password of this PDF"));
+            let label = v.take_password_request().unwrap();
+            assert!(label.contains(&format!("({n} of 3)")), "{label}");
+        }
+        v.give_pdf_password("wrong".into());
+        wait_comic(&mut v);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("No password given opened this PDF: showing its bytes")
+        );
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert!(!v.is_pdf());
+        // The right one opens it.
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        wait_comic(&mut v);
+        assert!(v.take_password_request().is_some());
+        v.give_pdf_password("sesame".into());
+        wait_comic(&mut v);
+        assert_eq!(v.comic_page(), Some((1, 1)));
+        assert!(v.picture().is_some());
+        // Esc at the question: its bytes.
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert!(v.take_password_request().is_some());
+        v.refuse_pdf_password();
+        assert_eq!(
+            v.note.as_deref(),
+            Some("This PDF needs a password: showing its bytes")
+        );
+    }
+
+    #[test]
+    fn what_is_not_a_pdf_or_is_not_here_is_not_read_as_one() {
+        let tmp = crate::testing::tempdir();
+        // It starts as one, and is not.
+        let path = tmp.path().join("broken.pdf");
+        std::fs::write(&path, b"%PDF-1.7\nnothing more").unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        wait_comic(&mut v);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Not a PDF that can be read: showing its bytes")
+        );
+        assert_eq!(v.mode, ViewMode::Hex);
+        // Named so, and text.
+        let path = tmp.path().join("notes.pdf");
+        std::fs::write(&path, b"just words").unwrap();
+        let v = Viewer::open(path, LOAD).unwrap();
+        assert_eq!(
+            (v.mode, v.note.as_deref(), v.is_pdf()),
+            (ViewMode::Text, None, false)
+        );
+        // Autoview leaves it for V.
+        let path = pdf_file(tmp.path(), "a.pdf", 1);
+        let autoview = LoadOptions {
+            c_parsers: false,
+            ..LOAD
+        };
+        let v = Viewer::open(path.clone(), autoview).unwrap();
+        assert!(!v.is_pdf());
+        // From an archive or a remote machine: it says what to do.
+        let bytes = std::fs::read(&path).unwrap();
+        let v = Viewer::from_file(path, bytes.len() as u64, bytes, LOAD);
+        assert_eq!(v.note.as_deref(), Some(PDF_ELSEWHERE));
     }
 }
