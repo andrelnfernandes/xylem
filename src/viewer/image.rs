@@ -222,6 +222,9 @@ pub type Part = (u32, u32, u32, u32);
 
 /// A frame (its cells and the background), the part of the picture shown in
 /// it and at what size (`None`: the whole picture, fitted), and the result.
+/// A picture made smaller beforehand: its size and its pixels in RGBA.
+type Prepared = ((u32, u32), Vec<u8>);
+
 type LastFit = (u16, u16, [u8; 3], Option<(Part, (u32, u32))>, Arc<Fitted>);
 
 /// What of a picture the viewer shows: how large, and around which point.
@@ -235,6 +238,10 @@ pub struct View {
     /// With no `scale`: the picture as wide as the frame, its height going
     /// past it (W in a comic). The scale follows the frame as it changes.
     pub width: bool,
+    /// Only this part of the picture shows, from 0 to 1 (left, top, right,
+    /// bottom): a part picked with the mouse, with nothing of the page
+    /// around it.
+    pub bounds: Option<(f64, f64, f64, f64)>,
 }
 
 impl Default for View {
@@ -243,6 +250,7 @@ impl Default for View {
             scale: None,
             center: (0.5, 0.5),
             width: false,
+            bounds: None,
         }
     }
 }
@@ -310,12 +318,30 @@ pub fn layout(
         _ if view.width => (f64::from(frame.0) / f64::from(original.0)).min(MAX_SCALE),
         _ => fit,
     };
-    let axis = |size: u32, kept: u32, room: u32, center: f64| {
+    // The part that may show: the bounds, sane, or the whole picture.
+    let (lo, hi) = match view.bounds {
+        Some((x0, y0, x1, y1))
+            if [x0, y0, x1, y1].iter().all(|v| v.is_finite()) && x0 < x1 && y0 < y1 =>
+        {
+            (
+                (x0.clamp(0.0, 1.0), y0.clamp(0.0, 1.0)),
+                (x1.clamp(0.0, 1.0), y1.clamp(0.0, 1.0)),
+            )
+        }
+        _ => ((0.0, 0.0), (1.0, 1.0)),
+    };
+    let axis = |size: u32, kept: u32, room: u32, center: f64, lo: f64, hi: f64| {
         let size_f = f64::from(size);
+        let (first, last) = (
+            lo * size_f,
+            (hi * size_f).max(lo * size_f + 1.0).min(size_f),
+        );
         // Pixels of the image that fit across the frame at this scale.
-        let seen = (f64::from(room) / scale).min(size_f);
+        let seen = (f64::from(room) / scale).min(last - first);
         let center = if center.is_finite() { center } else { 0.5 };
-        let start = (center * size_f - seen / 2.0).clamp(0.0, size_f - seen);
+        // Never `clamp`: rounding can leave `last - seen` a hair under
+        // `first`, and `clamp` panics on that.
+        let start = (center * size_f - seen / 2.0).min(last - seen).max(first);
         let out = ((seen * scale).round() as u32).clamp(1, room);
         // The same part, in the pixels of the picture kept.
         let k = f64::from(kept) / size_f;
@@ -324,8 +350,8 @@ pub fn layout(
         let middle = (start + seen / 2.0) / size_f;
         (from, len, out, middle, seen / size_f)
     };
-    let (x, w, out_w, cx, span_x) = axis(original.0, kept.0, frame.0, view.center.0);
-    let (y, h, out_h, cy, span_y) = axis(original.1, kept.1, frame.1, view.center.1);
+    let (x, w, out_w, cx, span_x) = axis(original.0, kept.0, frame.0, view.center.0, lo.0, hi.0);
+    let (y, h, out_h, cy, span_y) = axis(original.1, kept.1, frame.1, view.center.1, lo.1, hi.1);
     Some(Shown {
         part: (x, y, w, h),
         out: (out_w, out_h),
@@ -357,9 +383,9 @@ pub fn picture_point(shown: &Shown, frame: (u32, u32), at: (f64, f64)) -> (f64, 
 }
 
 /// The view that shows the part of the picture between the corners `a` and
-/// `b` (each from 0 to 1, in any order) whole in a frame of `frame` pixels,
-/// as large as it fits, without stretching it, in the middle. A part that
-/// shows no more than the whole picture fitted gives the whole picture.
+/// `b` (each from 0 to 1, in any order), and nothing around it, whole in a
+/// frame of `frame` pixels: as large as it fits, without stretching it, in
+/// the middle. The whole picture, or nearly, gives the whole picture.
 pub fn framing(
     a: (f64, f64),
     b: (f64, f64),
@@ -370,21 +396,25 @@ pub fn framing(
     let side = |a: f64, b: f64| {
         let (lo, hi) = (a.min(b).clamp(0.0, 1.0), a.max(b).clamp(0.0, 1.0));
         let len = (hi - lo).max(MIN_PICK);
-        let middle = ((lo + hi) / 2.0).clamp(len / 2.0, 1.0 - len / 2.0);
+        let middle = ((lo + hi) / 2.0).min(1.0 - len / 2.0).max(len / 2.0);
         (middle, len)
     };
     let (cx, w) = side(a.0, b.0);
     let (cy, h) = side(a.1, b.1);
+    let bounds = (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0);
     let scale = (f64::from(frame.0) / (w * f64::from(original.0.max(1))))
         .min(f64::from(frame.1) / (h * f64::from(original.1.max(1))))
         .min(MAX_SCALE);
-    if !scale.is_finite() || scale <= fit * 1.0001 {
+    let whole = w >= 1.0 - MIN_PICK && h >= 1.0 - MIN_PICK;
+    if !scale.is_finite() || whole {
         return View::default();
     }
+    let scale = scale.max(fit);
     View {
         scale: Some(scale),
         center: (cx, cy),
         width: false,
+        bounds: Some(bounds),
     }
 }
 
@@ -396,6 +426,9 @@ pub struct Picture {
     rgba: Vec<u8>,
     /// The last frame it was fitted to.
     fitted: RefCell<Option<LastFit>>,
+    /// The whole picture made smaller beforehand, in the thread that read
+    /// it, for the size the screen will ask (see [`Picture::prepare`]).
+    prepared: RefCell<Option<Prepared>>,
     /// Tells this picture from any other the program made.
     serial: u64,
     /// The size of the image in the file, the right way up: this picture may
@@ -440,6 +473,7 @@ impl Picture {
             height,
             rgba,
             fitted: RefCell::new(None),
+            prepared: RefCell::new(None),
             serial: NEXT.fetch_add(1, Ordering::Relaxed),
             original,
         }
@@ -638,16 +672,62 @@ impl Picture {
 
     /// Its pixels in RGBA at `width` by `height`, for the terminal's
     /// graphics: as they are at its own size, else resampled.
+    /// Makes the whole picture `size` pixels beforehand, so that
+    /// [`Picture::scaled`] gives it at once when the screen asks that size.
+    pub fn prepare(&self, size: (u32, u32)) {
+        if size != (self.width, self.height) && size.0 > 0 && size.1 > 0 {
+            let rgba = self.scaled(size.0, size.1);
+            *self.prepared.borrow_mut() = Some((size, rgba));
+        }
+    }
+
+    /// Whether the picture was made `size` pixels beforehand.
+    #[cfg(test)]
+    pub fn prepared(&self) -> Option<(u32, u32)> {
+        self.prepared.borrow().as_ref().map(|(size, _)| *size)
+    }
+
     pub fn scaled(&self, width: u32, height: u32) -> Vec<u8> {
         if (width, height) == (self.width, self.height) {
             return self.rgba.clone();
         }
-        let Some(image) = ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-        else {
-            return vec![0; width as usize * height as usize * 4];
-        };
+        if let Some((size, rgba)) = &*self.prepared.borrow()
+            && *size == (width, height)
+        {
+            return rgba.clone();
+        }
         let filter = ::image::imageops::FilterType::CatmullRom;
-        ::image::imageops::resize(&image, width, height, filter).into_raw()
+        let blank = || vec![0; width as usize * height as usize * 4];
+        // In a debug build, the resizing of `DynamicImage`, which the image
+        // crate builds optimized (Cargo.toml): the generic one would be
+        // built here, unoptimized, and took 5 s for a page of 3840 x 5373.
+        // It needs the pixels copied.
+        #[cfg(debug_assertions)]
+        {
+            let Some(image) =
+                ::image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
+            else {
+                return blank();
+            };
+            let image = ::image::DynamicImage::ImageRgba8(image);
+            image
+                .resize_exact(width, height, filter)
+                .into_rgba8()
+                .into_raw()
+        }
+        // Optimized, the pixels are lent, never copied: a page of a comic is
+        // tens of MiB.
+        #[cfg(not(debug_assertions))]
+        {
+            let Some(image) = ::image::ImageBuffer::<::image::Rgba<u8>, &[u8]>::from_raw(
+                self.width,
+                self.height,
+                self.rgba.as_slice(),
+            ) else {
+                return blank();
+            };
+            ::image::imageops::resize(&image, width, height, filter).into_raw()
+        }
     }
 
     /// One pixel over the background `bg`, by its alpha, and that alpha.
@@ -1198,12 +1278,45 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn with_bounds_only_that_part_shows_and_the_frame_around_it_is_empty() {
+        // The upper right quarter of a tall page: 500 by 1000 of its pixels.
+        let view = View {
+            scale: Some(1.0),
+            bounds: Some((0.5, 0.0, 1.0, 0.5)),
+            ..View::default()
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, view).unwrap();
+        assert_eq!(shown.part, (500, 0, 500, 1000));
+        assert_eq!(shown.out, (500, 1000), "nothing of the page beside it");
+        assert!((shown.center.0 - 0.75).abs() < 1e-9);
+        // Enlarged past the frame, it still never leaves the part.
+        let large = View {
+            scale: Some(4.0),
+            center: (0.0, 1.0),
+            ..view
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, large).unwrap();
+        assert_eq!(shown.part, (500, 750, 250, 250));
+        // Bounds that make no sense: the whole picture, around its middle.
+        let nonsense = View {
+            bounds: Some((0.8, 0.0, 0.2, f64::NAN)),
+            ..view
+        };
+        let shown = layout((1000, 2000), (1000, 2000), (1000, 1000), 0.5, nonsense).unwrap();
+        assert_eq!(shown.part, (0, 500, 1000, 1000));
+    }
+
+    #[test]
     fn a_part_picked_shows_whole_in_the_frame_whichever_way_it_was_drawn() {
         // From the lower right to the upper left: half of each side.
         let view = framing((0.6, 0.6), (0.1, 0.1), (1000, 2000), (1000, 1000), 0.5);
         assert_eq!(view.scale, Some(1.0), "its height fits, its width has room");
         assert!((view.center.0 - 0.35).abs() < 1e-9 && (view.center.1 - 0.35).abs() < 1e-9);
         assert!(!view.width);
+        let (x0, y0, x1, y1) = view.bounds.unwrap();
+        for (got, want) in [(x0, 0.1), (y0, 0.1), (x1, 0.6), (y1, 0.6)] {
+            assert!((got - want).abs() < 1e-9, "{:?}", view.bounds);
+        }
         // A point is made a part of MIN_PICK, never an endless zoom.
         let dot = framing((0.5, 0.5), (0.5, 0.5), (1000, 2000), (1000, 1000), 0.5);
         assert_eq!(dot.scale, Some(MAX_SCALE.min(50.0)));

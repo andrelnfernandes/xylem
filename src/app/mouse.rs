@@ -1584,6 +1584,13 @@ mod tests {
         let picked = view(&app);
         assert!(picked.enlarged(), "{picked:?}");
         assert!(picked.center.0 < 0.5 && picked.center.1 < 0.5, "{picked:?}");
+        // Only the part picked shows, nothing of the page around it.
+        let (x0, y0, x1, y1) = picked.bounds.unwrap();
+        assert!(x0 < picked.center.0 && picked.center.0 < x1, "{picked:?}");
+        assert!(y0 < picked.center.1 && picked.center.1 < y1, "{picked:?}");
+        draw(&mut app);
+        let shown = app.viewer.as_ref().unwrap().picture_shown().unwrap();
+        assert!(shown.span.0 <= x1 - x0 + 1e-9 && shown.span.1 <= y1 - y0 + 1e-9);
         draw(&mut app);
         // The same part dragged the other way: the same view.
         click(&mut app, (mx, my));

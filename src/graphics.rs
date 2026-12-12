@@ -684,9 +684,12 @@ pub(crate) fn on_for_test(cell: (u16, u16)) {
     TEST_CELL.set(Some(cell));
 }
 
-fn show_with(
-    out: &mut impl Write,
-    picture: &Picture,
+/// Where a picture of `original` pixels, kept at `kept`, goes in a frame of
+/// `area` cells of `cell` pixels with `view`: what of it shows, and the plan
+/// of the cells.
+pub fn place(
+    original: (u32, u32),
+    kept: (u32, u32),
     area: (u16, u16),
     cell: (u16, u16),
     view: View,
@@ -697,7 +700,6 @@ fn show_with(
         u32::from(area.0.min(most)) * u32::from(cell.0),
         u32::from(area.1.min(most)) * u32::from(cell.1),
     );
-    let original = picture.original();
     if original.0 == 0 || original.1 == 0 {
         return None;
     }
@@ -705,8 +707,31 @@ fn show_with(
     let fit = (f64::from(frame.0) / f64::from(original.0))
         .min(f64::from(frame.1) / f64::from(original.1))
         .min(1.0);
-    let shown = image::layout(original, picture.size(), frame, fit, view)?;
-    let plan = plan(shown.out, area, cell)?;
+    let shown = image::layout(original, kept, frame, fit, view)?;
+    Some((plan(shown.out, area, cell)?, shown))
+}
+
+/// The size a picture of `original` pixels, kept at `kept`, is sent at when
+/// it shows whole in `area` cells of `cell` pixels: what
+/// [`Picture::prepare`] makes beforehand.
+pub fn whole_size(
+    original: (u32, u32),
+    kept: (u32, u32),
+    area: (u16, u16),
+    cell: (u16, u16),
+) -> Option<(u32, u32)> {
+    let (plan, _) = place(original, kept, area, cell, View::default())?;
+    Some((plan.width, plan.height))
+}
+
+fn show_with(
+    out: &mut impl Write,
+    picture: &Picture,
+    area: (u16, u16),
+    cell: (u16, u16),
+    view: View,
+) -> Option<(Plan, Shown)> {
+    let (plan, shown) = place(picture.original(), picture.size(), area, cell, view)?;
     let wanted = (picture.serial(), plan, shown.part);
     if memory(|m| m.shown) != Some(Some(wanted)) {
         // The image held, and its placement, go first: a terminal that kept
@@ -1012,7 +1037,7 @@ mod tests {
 
     use crate::viewer::image::{self as pictures, Format};
 
-    fn picture(w: u32, h: u32) -> Picture {
+    pub(super) fn picture(w: u32, h: u32) -> Picture {
         let data = pictures::tests::encoded(Format::Png, w, h, |x, y| {
             [x as u8, y as u8, 7, if (x, y) == (0, 0) { 0 } else { 255 }]
         });
@@ -1332,5 +1357,41 @@ mod tests {
     fn with_the_graphics_off_nothing_is_shown_through_them() {
         assert!(!on());
         assert_eq!(show(&picture(8, 8), (20, 10), View::default()), None);
+    }
+}
+
+/// Whatever the zoom, the point, the part kept and the frame, a picture is
+/// placed and drawn without a panic: one closed Xylem while zooming
+/// (2026-12-11), from a `clamp` whose ends rounding had crossed.
+#[cfg(test)]
+mod no_panic {
+    use super::*;
+    use crate::viewer::image;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn any_view_of_any_picture_is_drawn(
+            size in (1u32..60, 1u32..90),
+            area in (1u16..40, 1u16..30),
+            cell in (1u16..12, 1u16..24),
+            scale in prop::option::of(0.01f64..20.0),
+            center in (-0.5f64..1.5, -0.5f64..1.5),
+            width in any::<bool>(),
+            bounds in prop::option::of((0.0f64..1.0, 0.0f64..1.0, 0.0f64..1.0, 0.0f64..1.0)),
+        ) {
+            let picture = tests::picture(size.0, size.1);
+            let view = View { scale, center, width, bounds };
+            let _ = show_with(&mut std::io::sink(), &picture, area, cell, view);
+            // In half blocks, and picking a part of what shows.
+            let frame = (u32::from(area.0), u32::from(area.1) * 2);
+            let fit = image::blocks_fit(picture.original(), frame);
+            if let Some(shown) = image::layout(picture.original(), picture.size(), frame, fit, view) {
+                let _ = picture.fit_part(area.0, area.1, [0, 0, 0], shown.part, shown.out);
+                let at = (center.0 * 100.0, center.1 * 100.0);
+                let a = image::picture_point(&shown, frame, at);
+                let _ = image::framing(a, (center.1, center.0), picture.original(), frame, fit);
+            }
+        }
     }
 }

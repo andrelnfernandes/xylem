@@ -249,6 +249,9 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 /// A page decoded: what its header says and its picture.
 pub type Decoded = (image::Info, image::Picture);
 
+/// The cells of the frame a page is shown in, and the pixels of a cell.
+pub type Screen = ((u16, u16), (u16, u16));
+
 /// What reading a page gave: `None` when it was left behind before it began.
 pub type PageRead = Option<Result<Decoded, String>>;
 
@@ -258,6 +261,10 @@ struct Request {
     limits: image::Limits,
     /// Asked to enlarge it: never made smaller.
     whole: bool,
+    /// The frame of the screen, in cells, and the pixels of a cell, with the
+    /// terminal's graphics: the page is also made the size it shows at
+    /// there, whole, so the screen need not make it smaller.
+    screen: Option<Screen>,
     stop: Arc<AtomicBool>,
     reply: Sender<PageRead>,
 }
@@ -295,6 +302,8 @@ pub struct Comic {
     ahead: Option<Pending>,
     /// The side asked of the pages read ahead.
     ahead_keep: u32,
+    /// Where the pages show, for them to be made that size beforehand.
+    screen: Option<Screen>,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -342,6 +351,7 @@ impl Comic {
             reading: None,
             ahead: None,
             ahead_keep: 0,
+            screen: None,
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -490,6 +500,7 @@ impl Comic {
             page,
             limits,
             whole,
+            screen: self.screen,
             stop: stop.clone(),
             reply,
         };
@@ -504,6 +515,12 @@ impl Comic {
             rx,
             _stop: StopOnDrop(stop),
         })
+    }
+
+    /// Where the pages show (see [`Screen`]): the pages read from now on
+    /// are also made that size beforehand.
+    pub fn set_screen(&mut self, screen: Option<Screen>) {
+        self.screen = screen;
     }
 
     /// Keeps page `index`, decoded, if it is near the current one (see
@@ -629,7 +646,16 @@ fn decode_page(bytes: Vec<u8>, request: &Request) -> PageRead {
         keep: page_keep(request.limits.keep, request.whole, image::size_of(&bytes)),
         ..request.limits
     };
-    image::read(image::Source::Bytes(bytes), limits, &request.stop)
+    let read = image::read(image::Source::Bytes(bytes), limits, &request.stop);
+    // Made the size it shows at, here, rather than when the page turns.
+    if let (Some(Ok((_, picture))), Some((area, cell)), false) =
+        (&read, request.screen, request.whole)
+        && let Some(size) =
+            crate::graphics::whole_size(picture.original(), picture.size(), area, cell)
+    {
+        picture.prepare(size);
+    }
+    read
 }
 
 /// The side kept of a page of `size` when `asked` was asked: a page asked
@@ -891,6 +917,21 @@ pub(crate) mod tests {
         let first = page_result(&mut comic, 0).unwrap();
         comic.keep(0, first);
         assert_eq!(comic.kept(), 0);
+    }
+
+    #[test]
+    fn a_page_read_is_made_the_size_it_shows_at_beforehand() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = png(64, 64, [9, 9, 9]);
+        let mut comic = comic_at(dir.path(), &[("1.png", &page), ("2.png", &page)]);
+        // Before the screen is known, nothing is made beforehand.
+        let (_, first) = page_result(&mut comic, 0).unwrap();
+        assert_eq!(first.prepared(), None);
+        // A frame of 4 by 2 cells of 8 by 16 pixels: 32 by 32.
+        comic.set_screen(Some(((4, 2), (8, 16))));
+        let (_, second) = page_result(&mut comic, 1).unwrap();
+        assert_eq!(second.prepared(), Some((32, 32)));
+        assert_eq!(second.scaled(32, 32), first.scaled(32, 32));
     }
 
     #[test]

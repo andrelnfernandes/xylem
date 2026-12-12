@@ -2073,9 +2073,22 @@ impl Viewer {
     /// How large the picture is on the screen when it is not fitted whole:
     /// pixels of the screen (half a cell, in half blocks) for each of the
     /// image, in percent.
+    /// What the frame just drawn showed of the picture.
+    #[cfg(test)]
+    pub fn picture_shown(&self) -> Option<image::Shown> {
+        self.picture_shown
+    }
+
     /// Where the frame just drawn placed the picture.
     pub fn set_picture_place(&mut self, place: Option<PicturePlace>) {
         self.picture_place = place;
+        // The pages of a comic are made the size they show at as they are
+        // read, with the terminal's graphics (half blocks keep them small).
+        if let (Some(c), Some(p)) = (&mut self.comic, place)
+            && crate::graphics::on()
+        {
+            c.set_screen(Some(((p.area.2, p.area.3), p.cell)));
+        }
     }
 
     /// A picture is on the screen, and a part of it may be picked with the
@@ -2868,8 +2881,11 @@ impl Viewer {
         let enlarged = self.picture.is_some() && self.picture_view.enlarged();
         // How far down the page shows, when it is enlarged.
         let shown = self.picture_shown.filter(|_| enlarged);
-        let at_top = shown.is_none_or(|s| s.center.1 - s.span.1 / 2.0 <= 1e-6);
-        let at_bottom = shown.is_none_or(|s| s.center.1 + s.span.1 / 2.0 >= 1.0 - 1e-6);
+        // The top and the bottom of what may show: the page, or the part
+        // picked with the mouse.
+        let (top, bottom) = self.picture_view.bounds.map_or((0.0, 1.0), |b| (b.1, b.3));
+        let at_top = shown.is_none_or(|s| s.center.1 - s.span.1 / 2.0 <= top + 1e-6);
+        let at_bottom = shown.is_none_or(|s| s.center.1 + s.span.1 / 2.0 >= bottom - 1e-6);
         let step = shown.map_or(0.0, |s| s.span.1 * 0.9);
         match key.code {
             KeyCode::Char(' ') | KeyCode::PageDown => {
@@ -2971,8 +2987,10 @@ impl Viewer {
         }
         self.picture.as_ref()?;
         let shown = self.picture_shown?;
+        // The zoom of the keys starts from what shows, over the whole page.
         if matches!(key.code, KeyCode::Char('+' | '=' | '-' | '0' | '1')) {
             self.picked = false;
+            self.picture_view.bounds = None;
         }
         let view = &mut self.picture_view;
         match key.code {

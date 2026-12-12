@@ -461,6 +461,17 @@ warnings` e `cargo test`.
 - `picked` faz a troca de página voltar à página inteira; `+`, `-`, `0`, `1` e `W`
   desligam `picked`, então o zoom deles fica de uma página para a outra.
 - Vale para qualquer imagem do viewer, não só quadrinhos: custa o mesmo.
+- **Conferido pelo autor no Ghostty (2026-12-11):** um quadro alto numa tela larga
+  ampliava só 2x (a altura limita) e mostrava a largura inteira da página em volta, e
+  o leitor não reconheceu o quadro escolhido. Agora a vista guarda os limites da parte
+  (`View::bounds`): `layout` só mostra o que está dentro deles, com o quadro vazio em
+  volta, e as setas, PgUp, PgDn e Space andam só ali dentro. `+`, `-`, `0` e `1` tiram
+  os limites e partem do que aparece.
+- **O Xylem fechou durante um zoom (2026-12-11):** com os limites, `layout` fazia
+  `clamp(first, last - seen)`, e o arredondamento deixava `last - seen` um fio abaixo
+  de `first`; o `clamp` de `f64` entra em pânico nisso, também em release. Trocado por
+  `min` e `max`, e um `proptest` em `graphics` desenha qualquer vista de qualquer
+  figura, com e sem limites, sem pânico.
 
 ### Páginas inteiras e leitura adiante (2026-12-11)
 
@@ -475,6 +486,22 @@ warnings` e `cargo test`.
   guardada. Teto de `KEPT_BYTES` (384 MiB) além da página da tela: só lê outra se
   couber mais uma do tamanho da maior guardada; acima dele saem as mais distantes, e a
   que saiu (ou falhou) não é lida adiante de novo.
+
+### A página já do tamanho da tela (2026-12-11)
+
+- O autor via uns 3 s por página no `cargo run`. Medido numa página de 3840 x 5373:
+  decodificar 136 ms e reduzir para a tela 208 ms em release; 4,6 s e 5,8 s em debug.
+- A redução para a tela era feita no desenho, mesmo nas páginas lidas adiante. Agora
+  a thread que lê a página também a reduz para o tamanho em que ela aparece inteira
+  (`graphics::whole_size`, a partir do último quadro desenhado, guardado no
+  `Comic::set_screen`), e `Picture::scaled` devolve essa cópia na hora. Só com os
+  gráficos do terminal; nos meios blocos a figura já é pequena.
+- `Picture::scaled` não copia mais os pixels em release (empresta a fatia ao
+  `resize`).
+- `[profile.dev.package."*"] opt-level = 3` no `Cargo.toml`: decodificar caiu de 5 s
+  para 0,17 s em debug. A redução não caiu, porque o `resize` genérico é compilado no
+  próprio Xylem; em debug ela passa pelo `DynamicImage::resize_exact`, que a crate
+  `image` compila otimizada (0,25 s, com a cópia dos pixels).
 
 ### RAR pelo programa externo (2026-12-11)
 
