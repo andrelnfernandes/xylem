@@ -217,8 +217,23 @@ impl Reader {
                 // Solid archives only decode in order: walks up to the entry,
                 // reading through the ones before it (in a solid block they
                 // share one stream, so an unread entry would shift the next).
+                // Once found, every entry after it says stop at once: the
+                // reader of sevenz-rust2 0.24 goes on to the blocks that
+                // follow whatever the callback says, and would decompress
+                // the rest of the archive.
+                //
+                // A preview decodes in one thread: in several (the default,
+                // one per core) the decoder of LZMA2 goes on through the
+                // whole block ahead of the entry wanted, and the cover of a
+                // solid comic of 49 MB took 1.4 s instead of 10 ms.
+                if limit != u64::MAX {
+                    sevenz.set_thread_count(1);
+                }
                 sevenz
                     .for_each_entries(|info, data| {
+                        if written.is_some() {
+                            return Ok(false);
+                        }
                         if info.name() != name {
                             skip_past(info.size())?;
                             read_through(data, out)?;

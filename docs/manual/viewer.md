@@ -244,7 +244,8 @@ SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 - **Among the tagged files** (Ctrl+V), Space past the last page goes on to the next file.
 - **The next three pages are read ahead** while you read the one on the screen, and the one before stays, so a page usually turns at once. With the terminal's graphics, a page is kept at its full size, so zooming in needs no second reading; one of more than 24 million pixels is made smaller. The pages kept take at most 384 MiB. Each page is read and decoded in the background, and Esc closes the viewer at once.
 - **A page that cannot be shown** (not an image, damaged, over 64 MiB) says so in the note, and the other pages are still read.
-- **Only with V, and only a file on this disk:** a comic inside an archive or on a remote machine says to copy it here first, and Autoview shows its bytes.
+- **Only a file on this disk:** a comic inside an archive or on a remote machine says to copy it here first, and Autoview shows its bytes.
+- **Autoview shows the cover** (the first page), as it shows any picture, within its limits: up to 16 MiB and 8 million pixels, and only as far into the file as a preview goes (64 MiB of other entries before the cover, in a solid 7z or a compressed TAR). A larger cover, or a deeper one, says `V shows it as a comic`, and so does a comic in RAR: Autoview never runs the program that reads it. The pages are turned only with V.
 
 A comic in ZIP, in TAR or in a 7z that is not solid goes straight to each page. In a solid 7z (the default of 7-Zip) a page is only reached by decompressing the ones before it, so Xylem goes through the comic once, forward, and keeps the pages it passes as they are in the file, up to 256 MiB: going on is quick, and so is going back to a page kept, but a jump far ahead waits for the pages before it, and going back past what is kept reads the comic again from its start. A compressed TAR (`.tar.gz` and the like) is not read as a comic.
 

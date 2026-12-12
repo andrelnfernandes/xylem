@@ -764,6 +764,54 @@ fn read_page_solid(solid: &solid::Solid, request: &Request) -> PageRead {
     }
 }
 
+/// The end of what Autoview says of a cover it does not show: V does.
+pub const COVER_IN_V: &str = "V shows it as a comic";
+
+/// The cover of the comic at `path` (its first page in the natural order),
+/// for Autoview, which reads whatever the cursor passes over: within
+/// `limits`, and only as far into the archive as a preview goes
+/// (`archive::MAX_SKIP` before it, in a solid 7z or a compressed TAR). Read
+/// here, in the thread that calls it; nothing is kept and no program runs.
+pub fn cover(path: &Path, kind: Kind, limits: image::Limits, stop: &AtomicBool) -> PageRead {
+    let too_large = || format!("The cover is too large to show here: {COVER_IN_V}");
+    let bytes = crate::panic_guard::catch(|| -> Result<Vec<u8>, String> {
+        let mut reader = archive::Reader::open_as(path, kind).map_err(|e| e.to_string())?;
+        let entries = reader.list().map_err(|e| e.to_string())?;
+        let Some(first) = pages(entries).pages.into_iter().next() else {
+            return Err("No pages in this comic".into());
+        };
+        if first.size > limits.file {
+            return Err(too_large());
+        }
+        let mut out = Vec::new();
+        reader
+            .extract(&first.path, &mut out, limits.file + 1)
+            .map_err(|e| {
+                if e.to_string().contains("too deep") {
+                    format!("The cover is too deep in the comic to show here: {COVER_IN_V}")
+                } else {
+                    page_error(&e.to_string())
+                }
+            })?;
+        if out.len() as u64 > limits.file {
+            return Err(too_large());
+        }
+        Ok(out)
+    });
+    let bytes = match bytes {
+        None => return Some(Err("The comic is damaged".into())),
+        Some(Err(why)) => return Some(Err(clean(&why))),
+        Some(Ok(bytes)) => bytes,
+    };
+    if stop.load(AtomicOrdering::Relaxed) {
+        return None;
+    }
+    if image::detect(&bytes).is_none() {
+        return Some(Err("The cover is not an image that can be shown".into()));
+    }
+    image::read(image::Source::Bytes(bytes), limits, stop)
+}
+
 pub(crate) fn over_the_limit() -> String {
     format!("A page over the limit of {} MiB", MAX_PAGE >> 20)
 }
@@ -1136,6 +1184,52 @@ pub(crate) mod tests {
             assert_eq!(comic.spread_of(2), (2, None), "{path:?}");
             assert_eq!(comic.spread_of(4), (3, Some(4)), "{path:?}");
         }
+    }
+
+    #[test]
+    fn the_cover_is_read_alone_for_autoview_within_its_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, second) = (png(3, 5, [200, 0, 0]), png(4, 5, [0, 200, 0]));
+        // Named out of order: the cover is the first in the natural order.
+        let files: Vec<(&str, &[u8])> = vec![("p10.png", &second), ("p2.png", &first)];
+        let zip = dir.path().join("c.cbz");
+        std::fs::write(&zip, zip_of(&files)).unwrap();
+        let tar = dir.path().join("c.cbt");
+        std::fs::write(&tar, tar_of(&files)).unwrap();
+        let solid = dir.path().join("c.cb7");
+        sevenz_of(&solid, &files, true);
+        let stop = AtomicBool::new(false);
+        let limits = image::AUTOVIEW;
+        for (path, kind) in [(&zip, Kind::Zip), (&tar, Kind::Tar), (&solid, Kind::SevenZ)] {
+            let (info, _) = cover(path, kind, limits, &stop).unwrap().unwrap();
+            assert_eq!((info.width, info.height), (3, 5), "{path:?}");
+        }
+        // Over the bytes of Autoview: V shows it.
+        let small = image::Limits { file: 16, ..limits };
+        let why = cover(&zip, Kind::Zip, small, &stop).unwrap().unwrap_err();
+        assert!(why.ends_with(COVER_IN_V), "{why}");
+        // Deep in a solid 7z, behind what is not a page: V shows it.
+        let filler = vec![7u8; (archive::MAX_SKIP + 1) as usize];
+        let deep = dir.path().join("deep.cb7");
+        sevenz_of(&deep, &[("a.txt", &filler), ("p1.png", &first)], true);
+        let why = cover(&deep, Kind::SevenZ, limits, &stop)
+            .unwrap()
+            .unwrap_err();
+        assert!(
+            why.contains("too deep") && why.ends_with(COVER_IN_V),
+            "{why}"
+        );
+        // No pages, and a cover that is not an image.
+        let empty = dir.path().join("empty.cbz");
+        std::fs::write(&empty, zip_of(&[("notes.txt", b"text")])).unwrap();
+        let why = cover(&empty, Kind::Zip, limits, &stop)
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(why, "No pages in this comic");
+        let fake = dir.path().join("fake.cbz");
+        std::fs::write(&fake, zip_of(&[("1.jpg", b"not a picture")])).unwrap();
+        let why = cover(&fake, Kind::Zip, limits, &stop).unwrap().unwrap_err();
+        assert!(why.contains("not an image"), "{why}");
     }
 
     #[test]

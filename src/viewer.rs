@@ -240,6 +240,8 @@ struct TableTask {
 /// it can stop, and ends on its own.
 struct ImageTask {
     rx: Receiver<Option<Result<(image::Info, image::Picture), String>>>,
+    /// The cover of a comic, in Autoview: what goes wrong shows the bytes.
+    cover: bool,
     /// Tells a decoding that has not begun yet not to begin.
     _stop: StopOnDrop,
 }
@@ -2028,6 +2030,7 @@ impl Viewer {
         }
         self.image_task = Some(ImageTask {
             rx,
+            cover: false,
             _stop: StopOnDrop(stop),
         });
     }
@@ -2050,9 +2053,19 @@ impl Viewer {
             }
             Err(TryRecvError::Disconnected) => None,
         };
-        self.image_task = None;
+        let cover = self.image_task.take().is_some_and(|t| t.cover);
         if self.note.as_deref() == Some(READING_IMAGE) {
             self.note = None;
+        }
+        // The cover of a comic that cannot show: its bytes, and why.
+        if cover && !matches!(result, Some(Ok(_))) {
+            self.note = Some(match result {
+                Some(Err(why)) if why.ends_with(comic::COVER_IN_V) => why,
+                Some(Err(why)) => format!("{why}: showing its bytes"),
+                _ => "Could not read the cover: showing its bytes".into(),
+            });
+            self.mode = ViewMode::Hex;
+            return true;
         }
         if let Some(read) = self.book_picture_read.take() {
             self.book_picture_arrived(read, result);
@@ -2328,6 +2341,7 @@ impl Viewer {
         self.note = Some(READING_IMAGE.into());
         self.image_task = Some(ImageTask {
             rx,
+            cover: false,
             _stop: StopOnDrop(stop),
         });
         self.book_picture_read = Some(BookPictureRead {
@@ -2726,6 +2740,11 @@ impl Viewer {
     /// With V, a comic on this disk is read page by page: what it is inside
     /// comes from its first bytes (docs/plans/viewer-comics.md).
     fn start_comic(&mut self) {
+        // Autoview: the cover, as a picture.
+        if !self.load.c_parsers {
+            self.start_cover();
+            return;
+        }
         if !(self.load.c_parsers && self.load.tables && self.on_disk)
             || self.compression.is_some()
             || !comic::is_comic(&self.path)
@@ -2775,6 +2794,59 @@ impl Viewer {
         self.mode = ViewMode::Hex;
         self.top = 0;
         self.left = 0;
+    }
+
+    /// Autoview on a comic on this disk: its cover, read in another thread
+    /// within the limits of Autoview, shown as a picture. A RAR runs no
+    /// program here.
+    fn start_cover(&mut self) {
+        if !self.on_disk || self.compression.is_some() || !comic::is_comic(&self.path) {
+            return;
+        }
+        let Ok(head) = comic::head(&self.path) else {
+            return;
+        };
+        let kind = match comic::container(&head) {
+            Some(comic::Container::Zip) => crate::archive::Kind::Zip,
+            Some(comic::Container::SevenZ) => crate::archive::Kind::SevenZ,
+            Some(comic::Container::Tar) => crate::archive::Kind::Tar,
+            Some(comic::Container::Compressed) => {
+                self.note =
+                    Some("A compressed TAR is not read as a comic: showing its bytes".into());
+                return;
+            }
+            Some(comic::Container::Rar) => {
+                self.note = Some(match comic::rar_reader() {
+                    Some(_) => format!("A comic in RAR: {}", comic::COVER_IN_V),
+                    None => RAR_NEEDS_A_PROGRAM.into(),
+                });
+                return;
+            }
+            None => return,
+        };
+        let limits = image::Limits {
+            keep: if crate::graphics::on() {
+                image::KEEP_GRAPHICS
+            } else {
+                image::AUTOVIEW.keep
+            },
+            ..image::AUTOVIEW
+        };
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (flag, path) = (stop.clone(), self.path.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(comic::cover(&path, kind, limits, &flag));
+        });
+        self.note = Some(READING_IMAGE.into());
+        self.mode = ViewMode::Image;
+        self.top = 0;
+        self.left = 0;
+        self.image_task = Some(ImageTask {
+            rx,
+            cover: true,
+            _stop: StopOnDrop(stop),
+        });
     }
 
     /// The pages listed and read: true if there is something new to show.
@@ -12585,6 +12657,38 @@ new mode 100755
 
     fn page_width(v: &Viewer) -> u32 {
         v.image_info().map_or(0, |i| i.width)
+    }
+
+    #[test]
+    fn autoview_shows_the_cover_of_a_comic_as_a_picture() {
+        let tmp = crate::testing::tempdir();
+        let path = comic_file(tmp.path(), "issue.cbz", &[("p2.png", 2), ("p1.png", 1)]);
+        let mut v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        assert_eq!(v.mode, ViewMode::Image);
+        assert!(v.reading_picture());
+        wait_image(&mut v);
+        assert_eq!(
+            (v.mode, page_width(&v), v.note.as_deref()),
+            (ViewMode::Image, 1, None)
+        );
+        // No pages to turn: Autoview has no comic, only the picture.
+        assert!(v.comic.is_none());
+        // A comic whose cover cannot be shown: its bytes, and why.
+        let empty = tmp.path().join("empty.cbz");
+        std::fs::write(&empty, comic::tests::zip_of(&[("a.txt", b"text")])).unwrap();
+        let mut v = Viewer::open(empty, LoadOptions::autoview()).unwrap();
+        wait_image(&mut v);
+        assert_eq!(v.mode, ViewMode::Hex);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("No pages in this comic: showing its bytes")
+        );
+        // A RAR runs no program in Autoview.
+        let rar = tmp.path().join("issue.cbr");
+        std::fs::write(&rar, b"Rar!\x1a\x07\x01\x00rest of it").unwrap();
+        let v = Viewer::open(rar, LoadOptions::autoview()).unwrap();
+        assert!(!v.reading_picture());
+        assert!(v.note.is_some_and(|n| n.contains("RAR")));
     }
 
     #[test]

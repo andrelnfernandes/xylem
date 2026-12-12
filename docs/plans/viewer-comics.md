@@ -654,6 +654,33 @@ warnings` e `cargo test`.
   opção ou de saber que o livro é mangá, pelo `ComicInfo.xml` da etapa 5), e Space
   seguir os quadros quando eles estão em uso.
 
+### Etapa 4 (2026-12-12): a capa no Autoview
+
+- **`comic::cover`** lê a capa (a primeira página na ordem natural) numa thread, de
+  uma vez: abre o arquivo, lista as entradas, extrai a primeira página como uma prévia
+  e a decodifica nos limites de `image::AUTOVIEW` (16 MiB, 8 milhões de pixels). Não
+  usa o `Comic`: nada fica guardado, nada é lido adiante, e no 7z sólido não há
+  passada.
+- **O viewer** (`start_cover`) manda o resultado pelo `image_task` de uma imagem solta,
+  que o Autoview já acompanha (`poll_picture`). Se a capa não puder aparecer, a tela
+  volta aos bytes, com o motivo.
+- **`V shows it as a comic`:** uma capa acima do limite de bytes, uma funda demais
+  (mais de `MAX_SKIP` antes dela, num 7z sólido) e um RAR. **O Autoview nunca roda o
+  programa do RAR**, porque ele leria o que o cursor só atravessa.
+- **Dois defeitos achados nas prévias de 7z sólido**, em `archive::Reader::extract`,
+  que valem para qualquer prévia, não só a capa:
+  1. `ArchiveReader::new` liga o LZMA2 em uma thread por núcleo, e o decodificador
+     descomprime o bloco inteiro adiantado. A capa de A Besta (49 MB, um bloco só)
+     levava 1,4 s; numa thread só, 7 ms. Uma prévia agora decodifica numa thread.
+  2. `ArchiveReader::for_each_entries` da sevenz-rust2 0.24 ignora o "pare" do
+     callback e segue para os blocos seguintes; depois da entrada achada, cada entrada
+     seguinte era lida até o fim. Agora o callback devolve "pare" de imediato.
+- **Medido em release**, A Besta: a capa em 83 ms no CB7 sólido e em 72 ms no CBT,
+  quase tudo a decodificação do JPEG. Em debug, o mesmo.
+- **Testes:** a capa em ZIP, TAR e 7z sólido, a primeira na ordem natural; acima do
+  limite de bytes; funda demais; sem páginas; capa que não é imagem; no viewer, o
+  Autoview com a capa, os bytes com o motivo e o RAR sem programa.
+
 ### Etapa 6 (2026-12-12): duas páginas lado a lado
 
 - **Os pares** em `src/viewer/comic/spread.rs`: `spreads` e `spread_of`, funções puras
