@@ -716,6 +716,9 @@ pub struct Viewer {
     /// and the one to show once the page turned to arrives: its first
     /// (`true`) or its last.
     panel: Option<usize>,
+    /// The panel read before a click showed the page whole: `]` and `[`
+    /// go on from it.
+    panel_left: Option<usize>,
     panel_wanted: Option<bool>,
     /// The whole image was asked for, to enlarge it: asked once.
     whole_image_asked: bool,
@@ -2335,8 +2338,9 @@ impl Viewer {
             if self.picture_view.enlarged() {
                 self.picture_view = image::View::default();
                 self.picked = false;
-                self.panel = None;
-                self.by_panels = false;
+                // The page whole for a look: `]`, and Space while reading by
+                // panels, go on from this panel.
+                self.panel_left = self.panel.take().or(self.panel_left);
             }
             return;
         }
@@ -2362,6 +2366,7 @@ impl Viewer {
         self.picture_view = image::framing(from, to, picture.original(), frame, shown.fit);
         self.picked = self.picture_view.enlarged();
         self.panel = None;
+        self.panel_left = None;
         self.by_panels = false;
         if self.picked {
             self.want_whole_image();
@@ -3017,6 +3022,7 @@ impl Viewer {
             self.picture_view = image::View::default();
             self.picked = false;
             self.panel = None;
+            self.panel_left = None;
             self.by_panels = false;
         }
         self.pair = None;
@@ -4137,6 +4143,7 @@ impl Viewer {
         self.picture_shown = None;
         self.whole_image_asked = false;
         self.panel = None;
+        self.panel_left = None;
         self.panel_wanted = None;
         // A part picked with the mouse is of that page only.
         if self.picked {
@@ -4240,10 +4247,15 @@ impl Viewer {
         }
         let count = self.panel_parts().len();
         let page_first = self.reader_options.page_first;
+        // After a click showed the page whole, from the panel read before it.
+        if self.panel.is_none() {
+            self.panel = self.panel_left.take().filter(|i| *i < count);
+        }
         // The page whole comes before its panels: back from the first panel,
         // the page whole; back from the page whole, the page before.
         if page_first && !forward && self.panel == Some(0) {
             self.panel = None;
+            self.panel_left = None;
             self.picked = false;
             self.picture_view = image::View::default();
             return;
@@ -4374,6 +4386,7 @@ impl Viewer {
         self.grid = grid;
         self.by_panels = grid.is_some();
         self.panel = None;
+        self.panel_left = None;
         self.picked = false;
         self.picture_view = image::View::default();
         if grid.is_some() {
@@ -4646,6 +4659,7 @@ impl Viewer {
             KeyCode::Char('w' | 'W') => {
                 self.picked = false;
                 self.panel = None;
+                self.panel_left = None;
                 self.by_panels = false;
                 let view = &mut self.picture_view;
                 if view.width && view.scale.is_none() {
@@ -4743,6 +4757,7 @@ impl Viewer {
         if matches!(key.code, KeyCode::Char('+' | '=' | '-' | '0' | '1')) {
             self.picked = false;
             self.panel = None;
+            self.panel_left = None;
             self.picture_view.bounds = None;
         }
         let view = &mut self.picture_view;
@@ -6560,6 +6575,7 @@ impl Viewer {
             picking: None,
             picked: false,
             panel: None,
+            panel_left: None,
             panel_wanted: None,
             whole_image_asked: false,
             book_picture: None,

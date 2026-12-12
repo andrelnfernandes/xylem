@@ -271,7 +271,7 @@ Uma página inteira na altura de um terminal tem letras pequenas demais para ler
 
 ### Quadro a quadro
 
-**`]`** mostra o quadro seguinte sozinho, do maior tamanho que cabe na tela, e **`[`** o anterior; depois do último quadro de uma página vem o primeiro da seguinte, e `[` volta do mesmo jeito. Os quadros são achados pelas calhas entre eles, as faixas lisas de papel que atravessam a página, e lidos da esquerda para a direita, de cima para baixo. O rodapé diz `panel 2 of 7`. Quando você lê quadro a quadro, **Espaço** e **PgDn** também vão ao quadro seguinte, e **PgUp** e **Backspace** voltam, então a revista inteira se lê só com o Espaço; `0`, `W` ou um arraste com o mouse voltam à leitura por páginas.
+**`]`** mostra o quadro seguinte sozinho, do maior tamanho que cabe na tela, e **`[`** o anterior; depois do último quadro de uma página vem o primeiro da seguinte, e `[` volta do mesmo jeito. Os quadros são achados pelas calhas entre eles, as faixas lisas de papel que atravessam a página, e lidos da esquerda para a direita, de cima para baixo. O rodapé diz `panel 2 of 7`. Quando você lê quadro a quadro, **Espaço** e **PgDn** também vão ao quadro seguinte, e **PgUp** e **Backspace** voltam, então a revista inteira se lê só com o Espaço; `0`, `W` ou um arraste com o mouse voltam à leitura por páginas. Um clique mostra a página inteira para uma olhada, e `]`, `[` ou o Espaço seguem depois do quadro em que você estava.
 
 Uma página com arte que vaza até as bordas, ou sem calhas que a atravessem, não tem quadros achados: aparece inteira com um aviso, e o próximo `]` segue em frente. Para essas páginas há dois caminhos:
 
