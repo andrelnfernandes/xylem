@@ -4636,11 +4636,17 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                     Some((p, ps)) => format!("{pages}, {part} {p} of {ps}"),
                     None => pages,
                 };
-                if v.comic_rtl() {
+                let mut pages = if v.comic_rtl() {
                     format!("{pages}  ·  right to left")
                 } else {
                     pages
+                };
+                // A PDF turned, cropped or at night says so.
+                for word in v.pdf_view_words() {
+                    pages.push_str("  ·  ");
+                    pages.push_str(&word);
                 }
+                pages
             });
             match page {
                 Some(page) if what.is_empty() => page,
@@ -4862,13 +4868,15 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         {
             vec![("R", "reload"), ("Esc", "close")]
         } else if picture && v.is_pdf() && v.comic_page().is_some() {
+            // All in 120 columns; `+` `-` and `I` are as in a comic.
             vec![
                 ("Space", "page"),
                 ("W", "width"),
-                ("+ -", "zoom"),
                 ("0", "fit"),
+                ("> <", "turn"),
+                ("X", "margins"),
+                ("N", "night"),
                 ("g", "go to"),
-                ("I", "report"),
                 ("R", "remember"),
                 ("Esc", "close"),
             ]

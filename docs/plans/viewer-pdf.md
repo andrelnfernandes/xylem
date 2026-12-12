@@ -468,3 +468,38 @@ warnings` e `cargo test`.
   binário.
 - **Falta conferir no terminal do autor**, com os gráficos (Kitty, Ghostty): o e2e
   roda em meios blocos.
+
+### Etapa 3 (2026-12-12): girar, cortar as margens, modo noturno
+
+- **A vista do PDF** (`pdf::pages::View`: quartos de volta, margens cortadas, noite)
+  vai em cada pedido de página à thread que as lê. Mudar a vista esquece as páginas já
+  lidas e lê de novo as que estão na tela (`Comic::set_pdf_view`). Girar ou cortar
+  põe a página inteira de novo, porque mudam a forma dela; a noite mantém o zoom.
+- **`>` e `<`** giram de 90 em 90 graus, pelo processo à parte (o `Render.turns` da
+  etapa 1). Os tamanhos das páginas para os pares giram junto. `R` guarda a rotação
+  (`Record.turns`, escrito só quando não é zero) e a devolve ao abrir.
+- **`X`:** cada página é desenhada uma vez com 300 pixels no lado maior; o retângulo
+  da tinta (um canal abaixo de 230 sobre o branco), com 2% de folga, fica guardado
+  na thread por página e vira a parte desenhada (`Render.region`), girada com a
+  página. Uma página em branco não é cortada.
+- **`N`:** as cores invertidas na thread, logo depois do desenho.
+- **O rodapé** diz `turned 90°`, `margins cut`, `night`; a linha de teclas ganhou
+  `> < turn`, `X margins` e `N night` (e perdeu `+ -` e `I`, que são os dos
+  quadrinhos, para caber em 120 colunas).
+- **Medido em release, a página inteira para o zoom** (cerca de 21 milhões de
+  pixels, cópia pelo pipe incluída): 200–260 ms por página, e o processo chega a
+  230 MiB. Um livro de páginas largas (5,5 MB) passa do teto de 24 milhões a 5700
+  pixels de altura e é desenhado menor.
+- **Não feito:**
+  - *Desenhar só a parte ampliada*, em vez da página inteira com até 24 milhões de
+    pixels. **Decidido pelo autor em 2026-12-12: fica o zoom da página inteira**; a
+    parte ampliada pode vir depois, se fizer falta. O zoom de hoje funciona e fica nítido até umas cinco vezes a tela; a parte
+    ampliada daria nitidez sem limite e menos memória, mas muda o caminho de
+    exibição dos quadrinhos (`image::View` e a `Picture` inteira), que hoje supõe uma
+    figura da página toda.
+  - *`1` como 100% do impresso:* hoje, como nos quadrinhos, é um pixel da página
+    inteira para um pixel da tela.
+- **Achado:** o Esc ou uma página deixada para trás no meio de um desenho matam o
+  processo (etapa 1), e o próximo pedido abre o PDF de novo. Num PDF grande, virar
+  depressa custa reabrir o arquivo. Se pesar, o pedido abandonado pode terminar e
+  ser jogado fora, em vez de matar o processo.

@@ -4,11 +4,12 @@
 //! remembered as a comic's are. Each page is drawn by the PDF process at the
 //! size it shows at; asked whole (to enlarge it), at the most pixels allowed.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use super::client::{self, Failure, Pdf};
-use super::protocol::{MAX_PIXELS, MAX_SCALE, MAX_SIDE, Refusal, Render};
+use super::protocol::{MAX_PIXELS, MAX_SCALE, MAX_SIDE, Refusal, Region, Render};
 use crate::viewer::image;
 
 /// How far into the file `%PDF-` may be: the specification lets bytes come
@@ -71,24 +72,143 @@ pub fn scale(
     (scale as f32, original)
 }
 
-/// Draws page `index` (from 0) at `scale`: the picture, and what the header
-/// says of it. `None` when it was left behind (Esc, or the page turned).
-pub fn draw(
+/// How the pages of a PDF are shown, besides the zoom (stage 3): turned by
+/// quarter turns clockwise (`>` and `<`), with the white margins cut (`X`),
+/// and with the colors turned over (`N`, night).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct View {
+    pub turns: u8,
+    pub crop: bool,
+    pub night: bool,
+}
+
+/// A part of a page, from 0 to 1 across and down: left, top, right, bottom.
+pub type Part = (f64, f64, f64, f64);
+
+/// The side, in pixels, of the small drawing the margins are found on.
+const CROP_SIDE: f64 = 300.0;
+
+/// What is left of the margin around the ink, from 0 to 1 of the page: the
+/// text does not touch the edge of the screen.
+const CROP_ROOM: f64 = 0.02;
+
+/// A pixel is ink when one of its colors is under this (the page is drawn
+/// on white; anti-aliasing leaves near-white pixels at the edges).
+const INK: u8 = 230;
+
+/// Where the ink is on a page drawn as `rgba` (`width` x `height`, on
+/// white), with [`CROP_ROOM`] around it: `None` on a blank page.
+pub fn ink_part(rgba: &[u8], width: u32, height: u32) -> Option<Part> {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return None;
+    }
+    let ink = |x: usize, y: usize| {
+        let at = (y * w + x) * 4;
+        rgba[at..at + 3].iter().any(|&c| c < INK)
+    };
+    let rows: Vec<usize> = (0..h).filter(|&y| (0..w).any(|x| ink(x, y))).collect();
+    let (&top, &bottom) = (rows.first()?, rows.last()?);
+    let left = (0..w).find(|&x| (top..=bottom).any(|y| ink(x, y)))?;
+    let right = (0..w).rev().find(|&x| (top..=bottom).any(|y| ink(x, y)))?;
+    let (fw, fh) = (w as f64, h as f64);
+    Some((
+        (left as f64 / fw - CROP_ROOM).max(0.0),
+        (top as f64 / fh - CROP_ROOM).max(0.0),
+        ((right + 1) as f64 / fw + CROP_ROOM).min(1.0),
+        ((bottom + 1) as f64 / fh + CROP_ROOM).min(1.0),
+    ))
+}
+
+/// `part` of a page as it is once the page turns `turns` quarters
+/// clockwise.
+pub fn turn_part(part: Part, turns: u8) -> Part {
+    let (x0, y0, x1, y1) = part;
+    match turns % 4 {
+        1 => (1.0 - y1, x0, 1.0 - y0, x1),
+        2 => (1.0 - x1, 1.0 - y1, 1.0 - x0, 1.0 - y0),
+        3 => (y0, 1.0 - x1, y1, 1.0 - x0),
+        _ => part,
+    }
+}
+
+/// Where the ink is on page `index`, the page not turned: drawn small once
+/// and kept in `crops` (by the thread that reads the pages). `None` when it
+/// could not be drawn (Esc, or a failure, which the page itself will say).
+fn crop_of(
     pdf: &mut Pdf,
+    crops: &mut HashMap<usize, Part>,
     index: usize,
-    scale: f32,
-    original: (u32, u32),
+    size: (f32, f32),
     stop: &AtomicBool,
-) -> Option<Result<(image::Info, image::Picture), String>> {
+) -> Option<Part> {
+    if let Some(part) = crops.get(&index) {
+        return Some(*part);
+    }
+    let longest = f64::from(size.0.max(size.1).max(1.0));
     let render = Render {
         page: u32::try_from(index).ok()?,
-        scale,
+        scale: (CROP_SIDE / longest) as f32,
         turns: 0,
         region: None,
         max_pixels: MAX_PIXELS,
     };
+    let small = pdf.render(&render, client::DRAW_TIME, stop).ok()?;
+    let part = ink_part(&small.rgba, small.width, small.height).unwrap_or((0.0, 0.0, 1.0, 1.0));
+    crops.insert(index, part);
+    Some(part)
+}
+
+/// Draws page `index` (from 0) of `size` points as `view` says, the size it
+/// shows at (see [`scale`]), or whole to enlarge it: the picture, and what
+/// the header says of it. `None` when it was left behind (Esc, or the page
+/// turned).
+#[allow(clippy::too_many_arguments)]
+pub fn read(
+    pdf: &mut Pdf,
+    crops: &mut HashMap<usize, Part>,
+    index: usize,
+    view: View,
+    fit: Option<(u32, u32)>,
+    keep: u32,
+    whole: bool,
+    stop: &AtomicBool,
+) -> Option<Result<(image::Info, image::Picture), String>> {
+    let size = *pdf.pages().get(index)?;
+    let turned = if view.turns % 2 == 1 {
+        (size.1, size.0)
+    } else {
+        size
+    };
+    let part = if view.crop {
+        crop_of(pdf, crops, index, size, stop).map(|p| turn_part(p, view.turns))
+    } else {
+        None
+    };
+    let (pw, ph) = part.map_or((1.0, 1.0), |(x0, y0, x1, y1)| (x1 - x0, y1 - y0));
+    let shown = (
+        (f64::from(turned.0) * pw) as f32,
+        (f64::from(turned.1) * ph) as f32,
+    );
+    let (scale, original) = scale(shown, fit, keep, whole);
+    let region = part.map(|(x0, y0, _, _)| Region {
+        x: (x0 * f64::from(turned.0) * f64::from(scale)).round() as u32,
+        y: (y0 * f64::from(turned.1) * f64::from(scale)).round() as u32,
+        width: (f64::from(shown.0) * f64::from(scale)).round().max(1.0) as u32,
+        height: (f64::from(shown.1) * f64::from(scale)).round().max(1.0) as u32,
+    });
+    let render = Render {
+        page: u32::try_from(index).ok()?,
+        scale,
+        turns: view.turns % 4,
+        region,
+        max_pixels: MAX_PIXELS,
+    };
     match pdf.render(&render, client::DRAW_TIME, stop) {
-        Ok(p) => {
+        Ok(mut p) => {
+            if view.night {
+                night(&mut p.rgba);
+            }
             let info = image::Info {
                 format: image::Format::Pdf,
                 width: original.0,
@@ -102,6 +222,17 @@ pub fn draw(
         }
         Err(Failure::Cancelled) => None,
         Err(failure) => Some(Err(format!("This page could not be drawn: {failure}"))),
+    }
+}
+
+/// The colors turned over: white paper goes black and black ink light, for
+/// reading in the dark. The images of the page turn too, as in other
+/// readers.
+pub fn night(rgba: &mut [u8]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        for c in &mut pixel[..3] {
+            *c = 255 - *c;
+        }
     }
 }
 
@@ -141,6 +272,63 @@ mod tests {
         // A frame larger than the whole page: never more than whole.
         let (s, _) = scale(a4, Some((100_000, 100_000)), 0, false);
         assert!(f64::from(s) * 842.0 <= f64::from(original.1) + 1.0);
+    }
+
+    /// A white page of `w` x `h` with ink at the pixels given.
+    fn page(w: u32, h: u32, ink: &[(u32, u32)]) -> Vec<u8> {
+        let mut rgba = vec![255; (w * h * 4) as usize];
+        for &(x, y) in ink {
+            let at = ((y * w + x) * 4) as usize;
+            rgba[at..at + 3].copy_from_slice(&[0, 0, 0]);
+        }
+        rgba
+    }
+
+    #[test]
+    fn the_margins_are_where_there_is_no_ink() {
+        let near = |a: Part, b: Part| {
+            (a.0 - b.0).abs() < 1e-9
+                && (a.1 - b.1).abs() < 1e-9
+                && (a.2 - b.2).abs() < 1e-9
+                && (a.3 - b.3).abs() < 1e-9
+        };
+        // Ink from (20, 30) to (79, 59) of 100 x 100, with 2% around it.
+        let rgba = page(100, 100, &[(20, 30), (79, 59), (50, 45)]);
+        let part = ink_part(&rgba, 100, 100).unwrap();
+        assert!(near(part, (0.18, 0.28, 0.82, 0.62)), "{part:?}");
+        // Near white (anti-aliasing at an edge) is not ink.
+        let mut faint = page(10, 10, &[]);
+        faint[..3].copy_from_slice(&[240, 240, 240]);
+        assert_eq!(ink_part(&faint, 10, 10), None);
+        // At the edges: no room past the page.
+        let part = ink_part(&page(10, 10, &[(0, 0), (9, 9)]), 10, 10).unwrap();
+        assert!(near(part, (0.0, 0.0, 1.0, 1.0)), "{part:?}");
+        // Short bytes: nothing.
+        assert_eq!(ink_part(&[0; 8], 10, 10), None);
+    }
+
+    #[test]
+    fn a_part_turns_with_the_page() {
+        let part = (0.1, 0.2, 0.3, 0.6);
+        // A quarter turn clockwise: the top left goes to the top right.
+        assert_eq!(turn_part(part, 1), (0.4, 0.1, 0.8, 0.3));
+        let back = (0..4).fold(part, |p, _| turn_part(p, 1));
+        assert!((back.0 - part.0).abs() < 1e-9 && (back.3 - part.3).abs() < 1e-9);
+        for turns in 0..4 {
+            let a = (0..turns).fold(part, |p, _| turn_part(p, 1));
+            let b = turn_part(part, turns);
+            assert!(
+                (a.0 - b.0).abs() < 1e-9 && (a.2 - b.2).abs() < 1e-9,
+                "{turns}"
+            );
+        }
+    }
+
+    #[test]
+    fn night_turns_the_colors_over_and_keeps_alpha() {
+        let mut rgba = vec![255, 255, 255, 255, 0, 10, 200, 255];
+        night(&mut rgba);
+        assert_eq!(rgba, [0, 0, 0, 255, 255, 245, 55, 255]);
     }
 
     #[test]

@@ -465,6 +465,17 @@ const READING_COMIC: &str = "Reading the comic…";
 const READING_PDF: &str = "Reading the PDF…";
 /// The passwords asked of a PDF before its bytes are shown.
 const PDF_TRIES: u8 = 3;
+
+/// The note of `>` and `<` on a PDF turned `turns` quarters clockwise.
+fn turned_note(turns: u8) -> String {
+    match turns % 4 {
+        0 => "The pages the right way up (> and < turn them)".into(),
+        t => format!(
+            "The pages turned {}\u{b0} (> and < turn them)",
+            u16::from(t) * 90
+        ),
+    }
+}
 /// A PDF whose file is not on this disk: inside an archive, or remote.
 const PDF_ELSEWHERE: &str = "A PDF inside an archive or on a remote machine: copy it here first";
 /// A comic in RAR, with no program named to read it.
@@ -2884,6 +2895,54 @@ impl Viewer {
         }
     }
 
+    /// Shows the pages of the PDF as `view` says: the pages on the screen are
+    /// read again. A turn or a crop puts the page whole again, as it changes
+    /// its shape; the night keeps the zoom.
+    fn set_pdf_view(&mut self, view: pdf::pages::View) {
+        let Some(c) = &mut self.comic else { return };
+        let was = c.pdf_view();
+        if view == was {
+            return;
+        }
+        c.set_pdf_view(view);
+        if view.turns != was.turns {
+            c.memory.turns = view.turns;
+            c.memory.moved = true;
+        }
+        let current = c.current;
+        if (view.turns, view.crop) != (was.turns, was.crop) {
+            self.picture_view = image::View::default();
+            self.picked = false;
+            self.panel = None;
+            self.by_panels = false;
+        }
+        self.pair = None;
+        self.picture = None;
+        self.image_info = None;
+        self.comic_check = true;
+        self.go_to_page(current, false);
+    }
+
+    /// How the PDF on the screen is shown, for the footer: `turned 90°`,
+    /// `margins cut`, `night`.
+    pub fn pdf_view_words(&self) -> Vec<String> {
+        let Some(c) = self.comic.as_ref().filter(|c| c.is_pdf()) else {
+            return Vec::new();
+        };
+        let view = c.pdf_view();
+        let mut words = Vec::new();
+        if view.turns > 0 {
+            words.push(format!("turned {}\u{b0}", u16::from(view.turns) * 90));
+        }
+        if view.crop {
+            words.push("margins cut".into());
+        }
+        if view.night {
+            words.push("night".into());
+        }
+        words
+    }
+
     /// A PDF read as a comic is.
     pub fn is_pdf(&self) -> bool {
         self.comic.as_ref().is_some_and(comic::Comic::is_pdf)
@@ -2964,6 +3023,9 @@ impl Viewer {
         let page = record.line.min(c.len().saturating_sub(1));
         let turned = record.rtl.is_some() && c.memory.rtl.is_none();
         c.memory.rtl = c.memory.rtl.or(record.rtl);
+        // A PDF turned, as it was kept, unless the reader turned it already.
+        let turns =
+            (c.is_pdf() && record.turns > 0 && c.pdf_view().turns == 0).then_some(record.turns % 4);
         c.memory.remembered = true;
         c.memory.page = c.current;
         c.memory.farthest = record.farthest;
@@ -2971,6 +3033,10 @@ impl Viewer {
             c.memory.start_clock(idle, std::time::Instant::now());
         }
         let current = c.current;
+        let view = c.pdf_view();
+        if let Some(turns) = turns {
+            self.set_pdf_view(pdf::pages::View { turns, ..view });
+        }
         if current == 0 && page > 0 {
             self.go_to_page(page, false);
             self.note = Some(format!(
@@ -3675,9 +3741,43 @@ impl Viewer {
         }
         let (current, last) = (c.current, c.len().saturating_sub(1));
         // A PDF has no panels nor grid: its `]` and `[` will be its chapters
-        // (docs/plans/viewer-pdf.md, stage 4).
-        if c.is_pdf() && matches!(key.code, KeyCode::Char(']' | '[' | '2' | '4' | '6' | '8')) {
-            return Some(Action::None);
+        // (docs/plans/viewer-pdf.md, stage 4). It turns, loses its margins
+        // and goes dark.
+        if c.is_pdf() {
+            let mut view = c.pdf_view();
+            let note = match key.code {
+                KeyCode::Char(']' | '[' | '2' | '4' | '6' | '8') => return Some(Action::None),
+                KeyCode::Char('>') => {
+                    view.turns = (view.turns + 1) % 4;
+                    turned_note(view.turns)
+                }
+                KeyCode::Char('<') => {
+                    view.turns = (view.turns + 3) % 4;
+                    turned_note(view.turns)
+                }
+                KeyCode::Char('x' | 'X') => {
+                    view.crop = !view.crop;
+                    if view.crop {
+                        "The white margins cut (X: the whole page)".into()
+                    } else {
+                        "The whole page (X: the white margins cut)".into()
+                    }
+                }
+                KeyCode::Char('n' | 'N') => {
+                    view.night = !view.night;
+                    if view.night {
+                        "Night: the colors turned over (N: as printed)".into()
+                    } else {
+                        "As printed (N: night)".into()
+                    }
+                }
+                _ => String::new(),
+            };
+            if !note.is_empty() {
+                self.set_pdf_view(view);
+                self.note = Some(note);
+                return Some(Action::None);
+            }
         }
         // The page after those on the screen.
         let next = self.last_shown() + 1;
@@ -13809,5 +13909,75 @@ new mode 100755
         let bytes = std::fs::read(&path).unwrap();
         let v = Viewer::from_file(path, bytes.len() as u64, bytes, LOAD);
         assert_eq!(v.note.as_deref(), Some(PDF_ELSEWHERE));
+    }
+
+    /// The color of the top left corner of the picture on the screen.
+    fn corner(v: &Viewer) -> [u8; 3] {
+        let rgba = v.picture().unwrap().scaled(10, 10);
+        [rgba[0], rgba[1], rgba[2]]
+    }
+
+    #[test]
+    fn a_pdf_turns_loses_its_margins_and_goes_dark() {
+        let _kept = KeptBooks::new();
+        let tmp = crate::testing::tempdir();
+        let path = pdf_file(tmp.path(), "a.pdf", 2);
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 10;
+        v.width = 80;
+        wait_comic(&mut v);
+        let size = |v: &Viewer| v.picture().map(image::Picture::size);
+        assert_eq!(size(&v), Some((791, 1024)));
+        // A quarter turn: as wide as it was tall.
+        press(&mut v, KeyCode::Char('>'));
+        wait_comic(&mut v);
+        assert_eq!(size(&v), Some((1024, 791)));
+        assert_eq!(v.pdf_view_words(), ["turned 90\u{b0}"]);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("The pages turned 90\u{b0} (> and < turn them)")
+        );
+        press(&mut v, KeyCode::Char('<'));
+        press(&mut v, KeyCode::Char('<'));
+        wait_comic(&mut v);
+        assert_eq!(v.pdf_view_words(), ["turned 270\u{b0}"]);
+        press(&mut v, KeyCode::Char('>'));
+        wait_comic(&mut v);
+        assert_eq!(size(&v), Some((791, 1024)));
+        assert!(v.pdf_view_words().is_empty());
+        // X: only where the ink is (the square at the bottom left and the
+        // line of text above it), as large as fits.
+        press(&mut v, KeyCode::Char('x'));
+        wait_comic(&mut v);
+        // The ink is some 280 points wide (the square, then "Xylem" from
+        // 200) and 430 high (from the text to the foot of the page).
+        let (w, h) = size(&v).unwrap();
+        let shape = f64::from(w) / f64::from(h);
+        assert!(h == 1024 && (shape - 0.65).abs() < 0.05, "{w} x {h}");
+        assert_eq!(v.pdf_view_words(), ["margins cut"]);
+        press(&mut v, KeyCode::Char('X'));
+        wait_comic(&mut v);
+        assert_eq!(size(&v), Some((791, 1024)));
+        // N: the white paper goes black.
+        assert_eq!(corner(&v), [255, 255, 255]);
+        press(&mut v, KeyCode::Char('n'));
+        wait_comic(&mut v);
+        assert_eq!(corner(&v), [0, 0, 0]);
+        assert_eq!(v.pdf_view_words(), ["night"]);
+        press(&mut v, KeyCode::Char('n'));
+        wait_comic(&mut v);
+        assert_eq!(corner(&v), [255, 255, 255]);
+        // R keeps the turn: opened again, the pages are turned.
+        press(&mut v, KeyCode::Char('>'));
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char('R'));
+        drop(v);
+        assert_eq!(crate::reading::load().books[0].turns, 1);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        v.page = 10;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert_eq!(v.pdf_view_words(), ["turned 90\u{b0}"]);
+        assert_eq!(size(&v), Some((1024, 791)));
     }
 }

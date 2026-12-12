@@ -59,8 +59,9 @@ impl std::fmt::Debug for Source {
     }
 }
 
-/// What opening a PDF gave: its pages, or why not.
-type PdfOpened = Result<Pages, super::pdf::client::Failure>;
+/// What opening a PDF gave: its pages and their sizes in points, or why
+/// not.
+type PdfOpened = Result<(Pages, Vec<(f32, f32)>), super::pdf::client::Failure>;
 
 /// The pages being listed.
 enum Listed {
@@ -307,6 +308,8 @@ struct Request {
     /// terminal's graphics: the page is also made the size it shows at
     /// there, whole, so the screen need not make it smaller.
     screen: Option<Screen>,
+    /// How a page of a PDF is shown: turned, cropped, at night.
+    view: super::pdf::pages::View,
     /// Where the size of the page decoded goes.
     sizes: Sizes,
     stop: Arc<AtomicBool>,
@@ -383,6 +386,9 @@ pub struct Comic {
     ahead_keep: u32,
     /// Where the pages show, for them to be made that size beforehand.
     screen: Option<Screen>,
+    /// A PDF: how its pages are shown, and their sizes in points.
+    pdf_view: super::pdf::pages::View,
+    pdf_sizes: Vec<(f32, f32)>,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -456,6 +462,8 @@ impl Comic {
             source,
             ahead_keep: 0,
             screen: None,
+            pdf_view: Default::default(),
+            pdf_sizes: Vec::new(),
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -568,6 +576,33 @@ impl Comic {
         self.pages.info.is_some()
     }
 
+    /// How the pages of a PDF are shown (`>` `<`, `X`, `N`).
+    pub fn pdf_view(&self) -> super::pdf::pages::View {
+        self.pdf_view
+    }
+
+    /// Shows the pages of the PDF as `view` says from now on: nothing read
+    /// before is kept, and the sizes are those of the pages turned (until
+    /// each is drawn, which says its own, cropped or not).
+    pub fn set_pdf_view(&mut self, view: super::pdf::pages::View) {
+        if view == self.pdf_view {
+            return;
+        }
+        self.pdf_view = view;
+        self.reading = None;
+        self.ahead = None;
+        self.reading_partner = None;
+        self.kept.clear();
+        self.missed.clear();
+        self.sizes = Sizes::default();
+        for (page, (w, h)) in self.pages.pages.iter().zip(&self.pdf_sizes) {
+            let (w, h) = (w.round().max(1.0) as u32, h.round().max(1.0) as u32);
+            let size = if view.turns % 2 == 1 { (h, w) } else { (w, h) };
+            self.sizes.header_says(&page.path, size);
+        }
+        self.sizes_seen = u64::MAX;
+    }
+
     /// A PDF, read as a comic is.
     pub fn is_pdf(&self) -> bool {
         matches!(self.source, Source::Pdf { .. })
@@ -662,7 +697,10 @@ impl Comic {
                     Err(TryRecvError::Disconnected) => Err("the listing stopped".into()),
                 },
                 Listed::Pdf { rx, .. } => match rx.try_recv() {
-                    Ok(Ok(pages)) => Ok(pages),
+                    Ok(Ok((pages, sizes))) => {
+                        self.pdf_sizes = sizes;
+                        Ok(pages)
+                    }
                     Ok(Err(super::pdf::client::Failure::Refused(
                         super::pdf::protocol::Refusal::Password,
                     ))) => {
@@ -815,6 +853,7 @@ impl Comic {
             limits,
             whole,
             screen: self.screen,
+            view: self.pdf_view,
             sizes: self.sizes.clone(),
             stop: stop.clone(),
             reply,
@@ -889,13 +928,16 @@ fn reader(
     std::thread::spawn(move || {
         let mut reader = None;
         // A PDF is opened first, and its pages told; then they are drawn.
+        // Where the ink is on each page is found once, for `X`.
         let mut pdf = None;
+        let mut crops = std::collections::HashMap::new();
         if let (Source::Pdf { password }, Some((told, stop))) = (&source, opened) {
             match super::pdf::pages::open(&path, password, &stop) {
                 Ok(opened) => {
                     let pages = pdf_pages(&opened, &sizes);
+                    let points = opened.pages().to_vec();
                     pdf = Some(opened);
-                    if told.send(Ok(pages)).is_err() {
+                    if told.send(Ok((pages, points))).is_err() {
                         return;
                     }
                 }
@@ -920,7 +962,7 @@ fn reader(
                 }
                 Source::Program(name) => read_page_with(name, &path, &request),
                 Source::Pdf { .. } => match &mut pdf {
-                    Some(pdf) => read_page_pdf(pdf, &request),
+                    Some(pdf) => read_page_pdf(pdf, &mut crops, &request),
                     None => Some(Err("The PDF is not open".into())),
                 },
             };
@@ -1083,22 +1125,33 @@ fn pdf_pages(pdf: &super::pdf::client::Pdf, sizes: &Sizes) -> Pages {
 }
 
 /// Draws a page of a PDF the size it shows at, or whole to enlarge it.
-fn read_page_pdf(pdf: &mut super::pdf::client::Pdf, request: &Request) -> PageRead {
+fn read_page_pdf(
+    pdf: &mut super::pdf::client::Pdf,
+    crops: &mut std::collections::HashMap<usize, super::pdf::pages::Part>,
+    request: &Request,
+) -> PageRead {
     let index = request
         .page
         .path
         .to_str()
         .and_then(|n| n.parse::<usize>().ok())
         .and_then(|n| n.checked_sub(1))?;
-    let size = *pdf.pages().get(index)?;
     let fit = request.screen.map(|((cols, rows), (cw, ch))| {
         (
             u32::from(cols) * u32::from(cw),
             u32::from(rows) * u32::from(ch),
         )
     });
-    let (scale, original) = super::pdf::pages::scale(size, fit, request.limits.keep, request.whole);
-    let read = super::pdf::pages::draw(pdf, index, scale, original, &request.stop);
+    let read = super::pdf::pages::read(
+        pdf,
+        crops,
+        index,
+        request.view,
+        fit,
+        request.limits.keep,
+        request.whole,
+        &request.stop,
+    );
     if let Some(Ok((_, picture))) = &read {
         request
             .sizes
