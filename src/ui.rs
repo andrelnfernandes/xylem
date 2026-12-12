@@ -4876,13 +4876,13 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         {
             vec![("R", "reload"), ("Esc", "close")]
         } else if picture && v.is_pdf() && v.comic_page().is_some() {
-            // All in 120 columns; Space, `0`, `+` `-`, `R` and `I` are as in
-            // a comic.
+            // All in 120 columns; Space, `0`, `+` `-`, `I` and `>` `<` (turn)
+            // are as in a comic or in the manual.
             vec![
                 ("Tab", "contents"),
                 ("] [", "chapter"),
                 ("W", "width"),
-                ("> <", "turn"),
+                ("R", "remember"),
                 ("X", "crop"),
                 ("N", "night"),
                 ("g", "go to"),

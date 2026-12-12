@@ -29,6 +29,11 @@ impl Xy {
 
     /// The same, with more environment variables.
     fn start_with(home: &Path, args: &[&str], env: &[(&str, &str)]) -> Xy {
+        Self::start_program(Path::new(env!("CARGO_BIN_EXE_xy")), home, args, env)
+    }
+
+    /// The same, from the program at `program`.
+    fn start_program(program: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) -> Xy {
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: ROWS,
@@ -37,7 +42,7 @@ impl Xy {
                 pixel_height: 0,
             })
             .unwrap();
-        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_xy"));
+        let mut cmd = CommandBuilder::new(program);
         cmd.args(args);
         cmd.env_clear();
         for (name, value) in [
@@ -1019,6 +1024,30 @@ fn v_on_a_pdf_draws_its_pages_in_a_process_apart_and_turns_them() {
     xy.wait_for("pages 2\u{2013}3 of 3");
     xy.press("\x1b[H");
     xy.wait_for("page 1 of 3");
+    xy.press("\x1b");
+    xy.quit();
+}
+
+#[test]
+fn a_pdf_opens_after_the_program_file_was_replaced() {
+    // Found on 2026-12-12: a new build replaced target/debug/xy while xy
+    // was open, and no PDF could be read any more, its process started from
+    // a file deleted. The same happens when a package upgrade replaces
+    // /usr/bin/xy. Here: xy runs from a second name of its file, which is
+    // taken away before the PDF opens.
+    let home = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let project = home.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("doc.pdf"), pdf_of(2)).unwrap();
+    let program = home.path().join("xy");
+    std::fs::hard_link(env!("CARGO_BIN_EXE_xy"), &program).unwrap();
+    let mut xy = Xy::start_program(&program, home.path(), &[project.to_str().unwrap()], &[]);
+    xy.wait_for("doc.pdf");
+    std::fs::remove_file(&program).unwrap();
+    xy.press("\r");
+    xy.press("v");
+    xy.wait_for("The text of the PDF");
+    xy.wait_for("Xylem");
     xy.press("\x1b");
     xy.quit();
 }

@@ -285,10 +285,19 @@ fn start(
 
 /// The program that is the PDF process: this one. In the tests, the `xy`
 /// that `cargo test` builds for the e2e tests (see [`test_program`]).
+///
+/// On Linux, `/proc/self/exe`: the program running, even once its file was
+/// replaced (an upgrade of the package, a new build) and the path of
+/// `current_exe` names a file deleted. So the PDF process is always of the
+/// same version as the viewer that speaks to it.
 fn program() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     if cfg!(test) {
         return Some(test_program(&me));
+    }
+    let running = Path::new("/proc/self/exe");
+    if cfg!(any(target_os = "linux", target_os = "android")) && running.exists() {
+        return Some(running.to_path_buf());
     }
     Some(me)
 }

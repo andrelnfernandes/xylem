@@ -579,3 +579,14 @@ warnings` e `cargo test`.
   antes); levar a vista até o resultado quando a página está ampliada; voltar do texto
   para a página onde a leitura estava no texto (volta à página onde `T` foi apertado);
   juntar as palavras partidas por hífen no fim da linha.
+- **A linha de teclas do PDF** trocou `> < turn` por `R remember` (pedido do autor em
+  2026-12-12: o `R` funcionava, mas não aparecia). `>` e `<` continuam.
+- **O processo à parte é iniciado por `/proc/self/exe` no Linux** (achado pelo autor
+  em 2026-12-12): uma compilação nova trocou o `target/debug/xy` com o Xylem aberto,
+  o caminho de `current_exe` passou a ser um arquivo apagado, e nenhum PDF abria mais
+  ("the reader could not be started"). Uma atualização do pacote faria o mesmo com o
+  `/usr/bin/xy`. `/proc/self/exe` é o programa que está rodando, mesmo apagado, e o
+  processo à parte é sempre da mesma versão que o viewer. No Windows o programa em uso
+  não pode ser trocado; no macOS fica o `current_exe` (um processo de outra versão
+  responderia algo que a conferência das respostas recusa). Um e2e roda o `xy` por um
+  segundo nome do arquivo, tirado antes de abrir o PDF.
