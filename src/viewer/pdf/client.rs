@@ -46,6 +46,9 @@ pub enum Failure {
     GaveUp,
     /// It could not be started.
     Start,
+    /// It tried a call the kernel does not let it make, shut in as it is
+    /// (`super::sandbox`), and was killed.
+    Forbidden,
 }
 
 impl std::fmt::Display for Failure {
@@ -66,6 +69,7 @@ impl std::fmt::Display for Failure {
             Failure::Cancelled => "cancelled",
             Failure::GaveUp => "the reader stopped too many times on this PDF",
             Failure::Start => "the reader could not be started",
+            Failure::Forbidden => "the reader tried something it may not do, and was stopped",
         };
         f.write_str(text)
     }
@@ -311,7 +315,7 @@ fn start(
 /// replaced (an upgrade of the package, a new build) and the path of
 /// `current_exe` names a file deleted. So the PDF process is always of the
 /// same version as the viewer that speaks to it.
-fn program() -> Option<PathBuf> {
+pub(super) fn program() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     if cfg!(test) {
         return Some(test_program(&me));
@@ -340,6 +344,29 @@ fn test_program(me: &Path) -> PathBuf {
         .unwrap_or_else(|| panic!("no {name} above {}: `cargo test` builds it", me.display()))
 }
 
+/// Whether the process is shut in (`pdf_sandbox`, on unless the user turned
+/// it off).
+static SHUT: AtomicBool = AtomicBool::new(true);
+
+/// Sets whether the next processes are shut in.
+pub fn set_sandbox(on: bool) {
+    SHUT.store(on, Ordering::Relaxed);
+}
+
+/// Whether the process ended by a call seccomp forbids (`SIGSYS`).
+pub(super) fn killed_by_the_sandbox(status: Option<std::process::ExitStatus>) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.and_then(|s| s.signal()) == Some(nix::libc::SIGSYS)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        false
+    }
+}
+
 /// One running process.
 struct Process {
     child: Child,
@@ -362,6 +389,9 @@ impl Process {
             .stderr(Stdio::piped())
             // Nothing of Xylem's environment: the process needs none.
             .env_clear();
+        if !SHUT.load(Ordering::Relaxed) {
+            command.arg(super::worker::FREE);
+        }
         #[cfg(windows)]
         if let Some(root) = std::env::var_os("SystemRoot") {
             command.env("SystemRoot", root);
@@ -467,6 +497,8 @@ impl Process {
         };
         if said_memory || status.and_then(|s| s.code()) == Some(OUT_OF_MEMORY) {
             Failure::OutOfMemory
+        } else if killed_by_the_sandbox(status) {
+            Failure::Forbidden
         } else {
             Failure::Crashed
         }
