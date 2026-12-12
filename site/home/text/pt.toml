@@ -79,7 +79,7 @@ howto = "[Como copiar arquivos de um servidor](howto-ssh-copy.md)"
 [[band]]
 title = "Abre qualquer arquivo"
 points = [
-  "Formata Markdown, JSON com cores, documentos do Office, ebooks, certificados e pacotes Linux; o resto abre como texto ou em hexadecimal.",
+  "Formata Markdown, JSON com cores, documentos do Office, ebooks, quadrinhos, certificados e pacotes Linux; o resto abre como texto ou em hexadecimal.",
   "Um texto de milhões de linhas, como um log, filtrado por texto ou expressão regular: só as linhas que batem, e quantas são.",
   "Ver um arquivo não executa nada dele, e cada leitor para num limite de tamanho.",
 ]

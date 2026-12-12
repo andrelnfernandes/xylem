@@ -234,31 +234,92 @@ SVG-, HEIC-, AVIF-, TIFF- und Kamera-RAW-Dateien werden nicht gelesen.
 
 ## Comics
 
-`V` auf einem Comic (`.cbz`, `.cbr`, `.cb7` oder `.cbt`) liest ihn Seite für Seite, jede Seite ein Bild wie unter [Bilder](#bilder). Was die Datei innen ist, ergibt sich aus ihren ersten Bytes, nicht aus ihrem Namen: Ein `.cbr`, das ein ZIP ist, wird als ZIP gelesen.
+`V` auf einem Comic (`.cbz`, `.cbr`, `.cb7` oder `.cbt`) liest ihn, wie man einen Comic liest: eine Seite auf einmal oder zwei nebeneinander, Panel für Panel, in Bildschirmbreite, und merkt sich, wo Sie aufgehört haben. In Kitty und Ghostty erscheinen die Seiten mit allen Pixeln, in jedem anderen Terminal in Halbblöcken. Was die Datei innen ist, ergibt sich aus ihren ersten Bytes, nicht aus ihrem Namen: Ein `.cbr`, das ein ZIP ist, wird als ZIP gelesen, und ein `.cbz`, das ein RAR ist, als RAR.
 
-- **Die Seiten** sind die Bilder darin (JPEG, PNG, GIF, WebP, BMP), in natürlicher Reihenfolge: `page2` vor `page10`, Ordner für Ordner, ohne Rücksicht auf Groß- und Kleinschreibung. Versteckte Dateien, `__MACOSX` und `Thumbs.db` bleiben außen vor. Bilder in AVIF, JPEG XL, TIFF oder HEIC werden nicht gelesen, und eine Notiz sagt, wie viele weggelassen wurden.
-- **Space** und **PgDn** gehen zur nächsten Seite, **PgUp** und **Backspace** zur vorigen, **Home** und **End** zur ersten und zur letzten, und **`g`** fragt nach einer Seitenzahl. Wenn die Seite ganz zu sehen ist, blättern auch **←** und **→**. Die Fußzeile sagt `page 3 of 24`, die Kopfzeile den Namen der Seite im Comic.
-- **`W`** zeigt die Seite in der Breite des Bildschirms, so wie man einen Comic liest: Space geht sie hinunter und blättert an ihrem unteren Ende um. Die Fußzeile sagt `width` und die Größe in Prozent. Noch einmal `W` oder `0` zeigt die ganze Seite; `+` und `-` gehen von der Breite aus.
-- **Ziehen mit der Maus** über die Seite markiert ein Panel, und das Panel wird sofort allein gezeigt, ohne den Rest der Seite, so groß, wie es auf den Bildschirm passt. Die Pfeiltasten und Space bewegen sich nur darin. Ein Klick oder `0` zeigt wieder die ganze Seite, ebenso das Umblättern. Das geht mit jedem Bild im Viewer, nicht nur mit Comics.
-- **`]` und `[`** gehen von Panel zu Panel: das nächste wird allein gezeigt, so groß, wie es passt, und nach dem letzten Panel kommt das erste der nächsten Seite (`[` geht ebenso zurück). Die Panels werden an den Zwischenräumen zwischen ihnen erkannt; eine Seite, deren Bild bis an den Rand geht oder keine Zwischenräume hat, wird ganz gezeigt, mit einem Hinweis, und das nächste `]` geht weiter; dort wählt Ziehen mit der Maus ein Panel. Die Fußzeile sagt `panel 2 of 5`. Panels werden von links nach rechts gelesen. **Comics: ] and [ show a new page whole before its panels** (**K** auf Seite 5 von F12, `comic_page_first` in der Datei) zeigt jede neue Seite zuerst ganz: Nach dem letzten Panel zeigt `]` die nächste Seite ganz und das nächste `]` ihr erstes Panel, und `[` geht ebenso zurück.
-- **`2`, `4`, `6` und `8`** teilen die Seite in ein Raster aus so vielen gleich großen Teilen, für die Seiten, deren Panels nicht gefunden werden: `2` in eine obere und eine untere Hälfte, `4` in 2 mal 2, `6` in 3 Reihen zu 2, `8` in 4 Reihen zu 2. Der erste Teil erscheint sofort, und `]` und `[` gehen in Lesereihenfolge durch sie, Reihe für Reihe, von links nach rechts, und weiter zur nächsten Seite. Jeder Teil reicht ein wenig in seine Nachbarn, sodass eine am Rand geschnittene Sprechblase im nächsten ganz zu sehen ist. Das Raster bleibt von Seite zu Seite statt der gefundenen Panels, bis **`0`** die Seite ganz zeigt und die Panels zurückbringt. Bei zwei Seiten nebeneinander wird jede Seite geteilt. Die Fußzeile sagt `part 2 of 4`.
-- **Zwei Seiten nebeneinander**, wie ein aufgeschlagenes gedrucktes Comic, wenn der Viewer breiter als hoch ist: das Cover allein, dann die Seiten 2 und 3, 4 und 5, die gerade links, denn eine Zeichnung läuft oft über beide. Eine Seite, die breiter als hoch ist (eine Doppelseite), wird allein in der Mitte gezeigt, wie das Cover, und die nächste Seite beginnt wieder ein Paar. Leertaste, Bild↑ und die Pfeile blättern zwei Seiten auf einmal um, `g` zeigt das Paar mit der Seite, und die Fußzeile sagt `pages 4–5 of 24`. Zoom, `W`, die Maus und `]` nehmen beide als ein Bild: `]` geht durch die Panels der linken Seite, dann durch die der rechten. Ein schmalerer Viewer zeigt eine Seite, die, die links war. **Two pages side by side in comics** (**J** auf Seite 5 von F12, `reader_spread` in der Datei) schaltet es ab. Um zu wissen, welche Seiten zusammengehören, liest Xylem vorab den Anfang jeder Seite; ein solides 7z erfährt es beim Durchgehen und ein RAR, wenn jede Seite gelesen wird, sodass sich die Paare nach einer Doppelseite ändern können, sobald ihre Größe bekannt ist. In einem Paar zählt eine Seite, deren Panels nicht gefunden wurden (Zeichnung bis zum Rand), als ein Panel, die ganze Seite, sodass `]` sie zeigt, bevor es weitergeht.
-- **`R`** merkt sich, wo die Lektüre des Comics endet, wie bei einem Buch: Wieder geöffnet, geht er zu dieser Seite zurück, und `R` vergisst ihn wieder. Mit **Keep the time spent reading** werden auch die Lesezeit und die Sitzungen behalten (ein Comic hat keine Wörter, also gibt es keine Geschwindigkeit und keine Restzeit). Ein Comic wird an einem Hash seiner Bytes und seiner Größe erkannt, nie an seinem Namen, und sein Titel (aus `ComicInfo.xml`) wird nur mit **Keep the titles of the books** behalten.
-- **`I`** zeigt statt der Seiten einen Bericht über den Comic, und `I` führt zurück: worin er steckt (ZIP, TAR, 7z, solide oder nicht, oder RAR), wie viele Seiten es gibt und was ausgelassen wurde, die Seite auf dem Bildschirm, was von der Lektüre behalten wird und was seine `ComicInfo.xml` sagt (Titel, Serie und Nummer, Band, Jahr, Autor, Zeichner, Verlag, Seitenzahl). Ein Comic, der von rechts nach links gelesen wird (ein Manga), sagt es dort: Xylem blättert seine Seiten noch nicht so um. Die Seiten, die er als Doppelseiten markiert, werden allein gezeigt, wenn er so viele Seiten aufführt, wie der Comic hat. `ComicInfo.xml` wird wie die Teile eines Buches gelesen: bis 1 MiB, ohne DTD und ohne eigene Entitäten, jedes Feld gekürzt.
-- **Vergrößert** (`+`) gehen Space und PgDn die Seite hinunter und blättern erst an ihrem unteren Ende um; PgUp geht hinauf, und die vorige Seite öffnet sich an ihrem unteren Ende. Die Vergrößerung bleibt von Seite zu Seite.
-- **Unter den markierten Dateien** (Ctrl+V) geht Space nach der letzten Seite zur nächsten Datei.
-- **Die nächsten drei Seiten werden im Voraus gelesen**, während du die auf dem Bildschirm liest, und die vorige bleibt erhalten, deshalb blättert eine Seite meist sofort um. Mit der Grafik des Terminals wird eine Seite in voller Größe behalten, sodass der Zoom sie nicht erneut lesen muss; eine Seite mit mehr als 24 Millionen Pixeln wird verkleinert. Die behaltenen Seiten belegen höchstens 384 MiB. Jede Seite wird im Hintergrund gelesen und dekodiert, und Esc schließt den Viewer sofort.
-- **Eine Seite, die nicht gezeigt werden kann** (kein Bild, beschädigt, über 64 MiB), sagt das in der Notiz, und die anderen Seiten werden weiter gelesen.
-- **Nur eine Datei auf dieser Festplatte:** Ein Comic in einem Archiv oder auf einem entfernten Rechner bittet darum, ihn zuerst hierher zu kopieren, und Autoview zeigt seine Bytes.
-- **Autoview zeigt das Cover** (die erste Seite), wie jedes Bild, innerhalb seiner Grenzen: bis 16 MiB und 8 Millionen Pixel, und nur so weit in die Datei hinein, wie eine Vorschau geht (64 MiB anderer Einträge vor dem Cover, in einem soliden 7z oder einem komprimierten TAR). Ein größeres oder tiefer liegendes Cover sagt `V shows it as a comic`, ebenso ein Comic in RAR: Autoview startet nie das Programm, das ihn liest. Umgeblättert wird nur mit V.
+| Taste | Funktion |
+|---|---|
+| Leertaste, Bild↓ | die nächste Seite; auf einer vergrößerten Seite erst nach unten, am Ende zur nächsten |
+| Bild↑, Rücktaste | die vorige Seite; auf einer vergrößerten Seite erst nach oben |
+| ← → | die vorige und die nächste Seite, solange die Seite ganz zu sehen ist |
+| Pos1, Ende | die erste und die letzte Seite |
+| `g` | eine Seite nach ihrer Nummer |
+| `]` `[` | das nächste und das vorige Panel, weiter zur nächsten Seite und zurück |
+| `2` `4` `6` `8` | die Seite in so viele Teile geteilt, für `]` und `[` |
+| `W` | die Seite in Bildschirmbreite |
+| `+` `-` `1` | größer, kleiner, ein Pixel der Seite auf ein Pixel des Bildschirms |
+| `0` | wieder die ganze Seite |
+| Ziehen mit der Maus | dieser Teil der Seite allein, so groß, wie er passt; ein Klick, die ganze Seite |
+| `R` | merkt sich, wo die Lektüre endet; noch einmal, vergisst es |
+| `I` | der Bericht über den Comic; noch einmal, die Seiten |
+| Esc | schließt |
 
-Ein Comic in ZIP, in TAR oder in einem nicht soliden 7z geht direkt zu jeder Seite. In einem soliden 7z (der Standard von 7-Zip) erreicht man eine Seite nur, indem die Seiten davor entpackt werden; deshalb geht Xylem den Comic einmal vorwärts durch und behält die Seiten, an denen es vorbeikommt, so wie sie in der Datei stehen, bis zu 256 MiB: Weiterblättern geht schnell, ebenso das Zurückgehen zu einer behaltenen Seite, aber ein Sprung weit nach vorn wartet auf die Seiten davor, und zurück über das Behaltene hinaus liest den Comic erneut von vorn. Ein komprimiertes TAR (`.tar.gz` und ähnliche) wird nicht als Comic gelesen.
+Die Fußzeile sagt, wo Sie sind: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; die Kopfzeile den Namen der Seite im Comic.
 
-**Comics in RAR.** Viele `.cbz`-Dateien sind innen RAR, und `.cbr`-Dateien fast immer. Xylem liest RAR nicht selbst: Es gibt keinen vertrauenswürdigen RAR-Leser in Rust, und der in C++ wird nicht in Xylem eingebunden. Ein RAR wird nur von einem Programm gelesen, das du angibst und das die Befehle von 7-Zip versteht: **Program that reads comics in RAR** (**I** auf Seite 5 von F12, `rar_reader` in der Datei), zum Beispiel `7z`. Standardmäßig ist es leer, und dann läuft kein Programm: Der Viewer sagt, dass der Comic in RAR ist und wo das Programm angegeben wird, und zeigt seine Bytes. Das 7-Zip von Debian und Ubuntu liest RAR nur mit dem Paket `7zip-rar` (`sudo apt install 7zip-rar`); ohne es sagt die Notiz das.
+### Die Seiten
 
-Das Programm läuft in einem eigenen Prozess, ohne Eingabe und mit leerem Passwort, und wartet daher nie auf dich. Was es liefert, wird bis zur Grenze einer Seite gelesen, es hat eine Minute für die Antwort und wird angehalten, wenn seine Seite verlassen wird. Die Namen, die es liefert, gelten nur als Namen von Einträgen im Comic.
+- **Die Seiten** sind die Bilder im Comic (JPEG, PNG, GIF, WebP, BMP), in natürlicher Reihenfolge: `seite2` vor `seite10`, Ordner für Ordner, ohne Rücksicht auf Groß- und Kleinschreibung. Versteckte Dateien, `__MACOSX` und `Thumbs.db` bleiben außen vor. Bilder in AVIF, JPEG XL, TIFF oder HEIC werden nicht gelesen, und ein Hinweis sagt, wie viele ausgelassen wurden.
+- **Die nächsten drei Seiten werden vorausgelesen**, während Sie die auf dem Bildschirm lesen, und die zwei davor bleiben, sodass eine Seite meist sofort umblättert. Mit der Grafik des Terminals wird eine Seite in voller Größe behalten und im Hintergrund auf Bildschirmgröße gebracht, sodass Umblättern und Vergrößern kein zweites Lesen brauchen; eine Seite mit mehr als 24 Millionen Pixeln wird kleiner behalten. Die behaltenen Seiten belegen höchstens 384 MiB. Esc schließt den Betrachter sofort, was auch gerade gelesen wird.
+- **Eine Seite, die nicht gezeigt werden kann** (kein Bild, beschädigt, über 64 MiB), sagt es im Hinweis, und die anderen Seiten werden weiter gelesen.
+- **Unter den markierten Dateien** (Ctrl+V) geht die Leertaste nach der letzten Seite zur nächsten Datei.
 
-**Viel langsamer als die in Xylem eingebauten Leser:** Jede Seite startet das Programm neu, das das RAR erneut öffnet, und in einem soliden RAR entpackt jede Seite alle vorherigen. Es ist nur hier, weil der Autor Comics sehr mag.
+### In Bildschirmbreite, und der Zoom
+
+Eine ganze Seite in der Höhe eines Terminals hat Buchstaben, die zu klein zum Lesen sind. **`W`** zeigt die Seite in Bildschirmbreite, so wie man einen Comic liest: Die Leertaste geht die Seite hinunter und blättert an ihrem Ende um, und Bild↑ geht hinauf und öffnet die vorige Seite an ihrem Ende. Die Fußzeile sagt `width` und die Größe in Prozent. `W` noch einmal, oder `0`, zeigt die ganze Seite.
+
+**`+`** und **`-`** vergrößern und verkleinern, auch ausgehend von der Breite, und die Pfeile bewegen sich über die Seite. Zoom und Breite bleiben von Seite zu Seite; jede neue Seite öffnet oben.
+
+### Panel für Panel
+
+**`]`** zeigt das nächste Panel allein, so groß, wie es auf den Bildschirm passt, und **`[`** das vorige; nach dem letzten Panel einer Seite kommt das erste der nächsten, und `[` geht ebenso zurück. Die Panels werden an den Stegen zwischen ihnen gefunden, den glatten Papierstreifen, die die Seite durchqueren, und von links nach rechts, von oben nach unten gelesen. Die Fußzeile sagt `panel 2 of 7`.
+
+Eine Seite, deren Zeichnung bis an die Ränder geht oder die keine durchgehenden Stege hat, hat keine gefundenen Panels: Sie erscheint ganz mit einem Hinweis, und das nächste `]` geht weiter. Für solche Seiten gibt es zwei Wege:
+
+- **Ziehen mit der Maus** über die Seite markiert einen Teil, und dieser Teil erscheint allein, ohne etwas von der Seite drumherum, so groß, wie er passt, sofort. Pfeile und Leertaste bewegen sich nur darin. Ein Klick, oder `0`, zeigt wieder die ganze Seite, ebenso das Umblättern. Das geht bei jedem Bild im Betrachter, nicht nur bei Comics.
+- **`2`, `4`, `6` und `8`** teilen die Seite in ein Raster aus so vielen gleich großen Teilen: `2` in eine obere und eine untere Hälfte, `4` in 2 mal 2, `6` in 3 Reihen zu 2, `8` in 4 Reihen zu 2. Der erste Teil erscheint sofort, und `]` und `[` gehen Reihe für Reihe, von links nach rechts, durch sie und weiter zur nächsten Seite. Jeder Teil reicht ein wenig in seine Nachbarn, sodass eine am Rand geschnittene Sprechblase im nächsten ganz zu sehen ist. Das Raster bleibt von Seite zu Seite statt der gefundenen Panels, bis `0` die Seite ganz zeigt und die Panels zurückbringt. Die Fußzeile sagt `part 3 of 6`.
+
+Standardmäßig geht `]` direkt vom letzten Panel einer Seite zum ersten der nächsten. **Comics: ] and [ show a new page whole before its panels** (**K** auf Seite 5 von F12, `comic_page_first` in der Datei) zeigt jede neue Seite zuerst ganz, um sie vor dem Lesen zu sehen: Nach dem letzten Panel zeigt `]` die nächste Seite ganz und das nächste `]` ihr erstes Panel, und `[` geht ebenso zurück.
+
+### Zwei Seiten nebeneinander
+
+Wenn der Betrachter breiter als hoch ist, erscheint der Comic wie das aufgeschlagene gedruckte Heft: das Cover allein, dann die Seiten 2 und 3, 4 und 5, die gerade links, denn eine Zeichnung läuft oft über beide. Eine Seite, die breiter als hoch ist (eine Doppelseite), erscheint allein in der Mitte, wie das Cover, und die nächste Seite beginnt wieder ein Paar; ebenso eine Seite, die die `ComicInfo.xml` des Comics als Doppelseite markiert. Die Fußzeile sagt `pages 4–5 of 24`.
+
+- **Leertaste, Bild↑ und die Pfeile** blättern zwei Seiten auf einmal um, und `g` zeigt das Paar mit der Seite.
+- **Zoom, `W`, die Maus und das Raster** nehmen die beiden Seiten als ein Bild, und **`]`** geht durch die Panels der linken Seite, dann durch die der rechten. Eine Seite des Paars ohne gefundene Panels zählt als ein Panel, die ganze Seite, sodass `]` sie allein zeigt, bevor es weitergeht; mit einem Raster wird jede Seite geteilt.
+- **Ein schmalerer Betrachter** zeigt eine Seite, die, die links war; ein breiterer wieder das Paar, das sie enthält.
+- **Welche Seiten zusammengehören**, hängt davon ab, welche Doppelseiten sind: Xylem liest dafür vorab den Anfang jeder Seite. Ein solides 7z erfährt es beim Durchgehen und ein RAR, wenn jede Seite gelesen wird, sodass sich die Paare nach einer Doppelseite ändern können, sobald ihre Größe bekannt ist.
+
+**Two pages side by side in comics** (**J** auf Seite 5 von F12, `reader_spread` in der Datei) schaltet es ab: eine Seite auf einmal, wie groß der Betrachter auch ist.
+
+### Wo Sie aufgehört haben, und der Bericht
+
+**`R`** merkt sich, wo die Lektüre des Comics endet, wie bei einem Buch: Wieder geöffnet, geht er zu dieser Seite zurück (außer Sie haben schon umgeblättert), und `R` vergisst ihn wieder. Mit **Keep the time spent reading** werden auch die Lesezeit und die Sitzungen behalten, und der Comic gilt als zu Ende gelesen, sobald seine letzte Seite erscheint; ein Comic hat keine Wörter, also gibt es keine Geschwindigkeit und keine Restzeit. Ein Comic wird an einem Hash seiner Bytes und seiner Größe erkannt, nie an seinem Namen: verschoben oder umbenannt, ist er derselbe Comic. Sein Name aus seiner `ComicInfo.xml` (die Serie und ihre Nummer, oder der Titel) wird nur mit **Keep the titles of the books** behalten. All das steht in `reading.toml`, bei den Büchern (siehe [E-Books](#e-books)).
+
+**`I`** zeigt statt der Seiten einen Bericht über den Comic, und `I` führt zu ihnen zurück:
+
+- worin der Comic steckt (ZIP, TAR, 7z, solide oder nicht, oder RAR und das Programm, das es liest), wie viele Seiten er hat und was ausgelassen wurde;
+- die Seite auf dem Bildschirm, ihr Name im Comic und ihr Format;
+- was von der Lektüre behalten wird, und die Lesezeit;
+- was seine `ComicInfo.xml` sagt: Titel, Serie und Nummer, Band, Jahr, Autor, Zeichner, Verlag und Seitenzahl. Eine Seitenzahl, die nicht zu den gefundenen Seiten passt, wird angezeigt, ebenso ein Comic, der von rechts nach links gelesen wird (ein Manga): Xylem blättert seine Seiten noch nicht so um.
+
+Die Seiten, die `ComicInfo.xml` als Doppelseiten markiert, zählen nur, wenn sie so viele Seiten aufführt, wie der Comic hat, denn ihre Reihenfolge ist die dessen, der sie geschrieben hat. Sie wird wie die Teile eines Buches gelesen: bis 1 MiB, ohne DTD und ohne eigene Entitäten, nur die Felder oben, jedes gekürzt und ohne Steuerzeichen.
+
+### Im Autoview
+
+Autoview zeigt das Cover (die erste Seite), wie es jedes Bild zeigt, innerhalb seiner Grenzen: bis 16 MiB und 8 Millionen Pixel, und nur so weit in die Datei hinein, wie eine Vorschau geht (64 MiB anderer Einträge vor dem Cover, in einem soliden 7z). Ein größeres oder tiefer liegendes Cover sagt `V shows it as a comic`, ebenso ein Comic in RAR: Autoview startet nie das Programm, das ihn liest. Umgeblättert wird nur mit `V`.
+
+### Was gelesen wird, und wie schnell
+
+Ein Comic in ZIP, in TAR oder in einem nicht soliden 7z geht direkt zu jeder Seite. In einem soliden 7z (der Standard von 7-Zip) erreicht man eine Seite nur, indem man die vorigen entpackt, also geht Xylem den Comic einmal vorwärts durch und behält die Seiten, an denen es vorbeikommt, so wie sie in der Datei stehen, bis 256 MiB: Weitergehen ist schnell, ebenso das Zurückgehen zu einer behaltenen Seite, aber ein weiter Sprung nach vorn wartet auf die Seiten davor, und zurück über das Behaltene hinaus liest den Comic noch einmal von vorn. Ein komprimiertes TAR (`.tar.gz` und Ähnliches) wird nicht als Comic gelesen.
+
+Ein Comic wird nur aus einer Datei auf dieser Festplatte gelesen: Einer in einem Archiv oder auf einem entfernten Rechner bittet darum, ihn zuerst hierher zu kopieren, und Autoview zeigt seine Bytes. Wie jede Datei gilt er als feindlich: Nichts wird auf die Festplatte entpackt, die Namen darin sind nur Namen von Einträgen, nie Pfade, jede Seite wird bis 64 MiB gelesen und innerhalb der Grenzen der Bilder des Betrachters dekodiert, und jeder Text, der aus ihm kommt, erreicht den Bildschirm ohne Steuerzeichen.
+
+### Comics in RAR
+
+Viele `.cbz`-Dateien sind innen RAR, und `.cbr`-Dateien fast immer. Xylem liest RAR nicht selbst: Es gibt keinen vertrauenswürdigen RAR-Leser in Rust, und der in C++ wird nicht in Xylem eingebunden. Ein RAR wird nur von einem Programm gelesen, das Sie angeben und das die Befehle von 7-Zip versteht: **Program that reads comics in RAR** (**I** auf Seite 5 von F12, `rar_reader` in der Datei), zum Beispiel `7z`. Standardmäßig ist es leer, und dann läuft kein Programm: Der Betrachter sagt, dass der Comic in RAR ist und wo das Programm anzugeben ist, und zeigt seine Bytes. Das 7-Zip von Debian und Ubuntu liest RAR nur mit dem Paket `7zip-rar` (`sudo apt install 7zip-rar`); ohne es sagt der Hinweis das.
+
+Das Programm läuft in einem eigenen Prozess, ohne Eingabe und mit leerem Passwort, sodass es nie auf Sie wartet. Was es liefert, wird bis zur Grenze einer Seite gelesen, es hat eine Minute für die Antwort, und es wird gestoppt, wenn seine Seite zurückgelassen wird. Die Namen, die es liefert, gelten nur als Namen von Einträgen im Comic.
+
+**Viel langsamer als die in Xylem eingebauten Leser:** Jede Seite startet das Programm erneut, das das RAR erneut öffnet, und in einem soliden RAR entpackt jede Seite alle vorigen. Es ist nur hier, weil der Autor Comics sehr mag.
 
 ## Ausführbare Dateien
 

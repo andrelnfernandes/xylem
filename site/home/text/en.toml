@@ -81,7 +81,7 @@ howto = "[How to copy files from a server](howto-ssh-copy.md)"
 [[band]]
 title = "Opens any file"
 points = [
-  "Formats Markdown, JSON with colors, Office documents, ebooks, certificates and Linux packages; anything else opens as text or in hex.",
+  "Formats Markdown, JSON with colors, Office documents, ebooks, comics, certificates and Linux packages; anything else opens as text or in hex.",
   "A text of millions of lines, such as a log, filtered by text or a regular expression: only the lines that match, and how many.",
   "Viewing a file runs nothing from it, and every reader stops at a size limit.",
 ]

@@ -92,7 +92,8 @@ Em mais detalhe:
   arquivos por data, e a Tabela abre a lista no visualizador de tabelas.
 - **Olhar dentro:** um visualizador de texto, hex e dump com busca, filtro de linhas
   com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB e
-  FB2 para ler como livro, Norton Guides, pacotes Linux (`.deb`, `.rpm`,
+  FB2 para ler como livro, quadrinhos (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos
+  quadro a quadro ou com duas páginas lado a lado, Norton Guides, pacotes Linux (`.deb`, `.rpm`,
   Arch), um modo tabela com filtro SQL
   para planilhas, CSV, JSON Lines, DBF, SQLite e Parquet, Ctrl+B para transformar
   esses registros ou linhas em um script, JSON, SQL ou o que for, Autoview ao lado da lista,

@@ -97,9 +97,10 @@ reader_spread = true
 comic_page_first = false
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
-# With R in a book (remember where the reading stopped), also keep the time
-# spent reading it: sessions, speed, how far it went. Kept only for the books
-# remembered, in reading.toml in Xylem's state folder, known by a hash.
+# With R in a book or a comic (remember where the reading stopped), also keep
+# the time spent reading it: sessions, speed (books only), how far it went.
+# Kept only for those remembered, in reading.toml in Xylem's state folder,
+# known by a hash.
 reading_stats = false
 # Minutes without a key after which the reading clock stops.
 reading_idle = 3

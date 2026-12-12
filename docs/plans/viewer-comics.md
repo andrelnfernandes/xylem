@@ -694,6 +694,19 @@ quadro, a página seguinte inteira, o primeiro quadro dela; para trás, o primei
 quadro, a página inteira, o último quadro da página anterior. Teste em
 `src/app/mouse.rs`.
 
+### Etapa 9 (2026-12-12): o manual
+
+A seção de quadrinhos do manual foi reescrita inteira, nas seis línguas, como uma
+vitrine do leitor: uma abertura com o que ele faz, a tabela de teclas, e as
+subseções as páginas, a largura e o zoom, quadro a quadro (com o arraste do mouse e
+a grade), duas páginas lado a lado, `R` e `I`, o Autoview, o que é lido e com que
+rapidez (com o arquivo hostil), e o RAR. Corrigido no caminho: o Autoview não lê um
+TAR comprimido como quadrinho, e o texto anterior dizia que sim. A página de
+configuração liga às opções novas da página 5 do F12; o README (inglês e
+português), a página inicial do site e o comentário de `reading_stats` em
+`src/config.rs` passaram a falar dos quadrinhos. O site foi montado e o verificador
+de links passou.
+
 ### Etapa 5 (2026-12-12): `R`, a página de informação e o `ComicInfo.xml`
 
 - **`ComicInfo.xml`** (`src/viewer/comic/info.rs`): achado pelo nome, sem diferença de

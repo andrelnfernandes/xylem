@@ -234,31 +234,92 @@ Los archivos SVG, HEIC, AVIF, TIFF y RAW de cámara no se leen.
 
 ## Cómics
 
-`V` sobre un cómic (`.cbz`, `.cbr`, `.cb7` o `.cbt`) lo lee página a página, cada página una imagen como en [Imágenes](#imágenes). Lo que el archivo es por dentro sale de sus primeros bytes, no de su nombre: un `.cbr` que es un ZIP se lee como ZIP.
+`V` sobre un cómic (`.cbz`, `.cbr`, `.cb7` o `.cbt`) lo lee como se lee un cómic: una página a la vez o dos lado a lado, viñeta por viñeta, al ancho de la pantalla, y recuerda dónde te detuviste. En Kitty y Ghostty las páginas se ven con todos sus píxeles; en cualquier otro terminal, en medios bloques. Lo que el archivo es por dentro viene de sus primeros bytes, no de su nombre: un `.cbr` que es un ZIP se lee como ZIP, y un `.cbz` que es un RAR, como RAR.
 
-- **Las páginas** son las imágenes que contiene (JPEG, PNG, GIF, WebP, BMP), en orden natural: `page2` antes de `page10`, carpeta por carpeta, sin distinguir mayúsculas. Los archivos ocultos, `__MACOSX` y `Thumbs.db` quedan fuera. Las imágenes en AVIF, JPEG XL, TIFF o HEIC no se leen, y una nota dice cuántas quedaron fuera.
-- **Space** y **PgDn** van a la página siguiente, **PgUp** y **Backspace** a la anterior, **Home** y **End** a la primera y a la última, y **`g`** pide un número de página. Con la página entera en pantalla, **←** y **→** también la pasan. El pie dice `page 3 of 24`, y la cabecera el nombre de la página en el cómic.
-- **`W`** muestra la página al ancho de la pantalla, que es como se lee un cómic: Space baja por ella y la pasa al llegar al final. El pie dice `width` y el tamaño en porcentaje. `W` otra vez, o `0`, muestra la página entera; `+` y `-` parten del ancho.
-- **Arrastrar con el ratón** sobre la página marca una viñeta, y la viñeta se muestra al instante sola, sin nada de la página alrededor, tan grande como cabe en la pantalla. Las flechas y Space se mueven solo dentro de ella. Un clic, o `0`, vuelve a mostrar la página entera, y también pasar de página. Sirve para cualquier imagen del visor, no solo para cómics.
-- **`]` y `[`** van de viñeta en viñeta: la siguiente se muestra sola, tan grande como cabe, y después de la última viñeta viene la primera de la página siguiente (`[` vuelve igual). Las viñetas se encuentran por los espacios entre ellas, así que una página cuyo dibujo llega a los bordes, o sin esos espacios, se muestra entera con un aviso, y el siguiente `]` sigue adelante; ahí, arrastrar con el ratón elige una viñeta. El pie dice `panel 2 of 5`. Las viñetas se leen de izquierda a derecha. **Comics: ] and [ show a new page whole before its panels** (**K** en la página 5 de F12, `comic_page_first` en el archivo) muestra cada página nueva entera primero: después de la última viñeta, `]` muestra la página siguiente entera y el siguiente `]` su primera viñeta, y `[` vuelve igual.
-- **`2`, `4`, `6` y `8`** cortan la página en una cuadrícula de esa cantidad de partes iguales, para las páginas cuyas viñetas no se encuentran: `2` en una mitad de arriba y otra de abajo, `4` en 2 por 2, `6` en 3 filas de 2, `8` en 4 filas de 2. La primera parte aparece enseguida, y `]` y `[` las recorren en orden de lectura, fila por fila, de izquierda a derecha, y siguen a la página siguiente. Cada parte entra un poco en sus vecinas, así que un globo cortado en su borde se ve entero en la siguiente. La cuadrícula se mantiene de página en página, en lugar de las viñetas encontradas, hasta que **`0`** muestra la página entera y devuelve las viñetas. Con dos páginas lado a lado, se corta cada página. El pie dice `part 2 of 4`.
-- **Dos páginas lado a lado**, como el cómic impreso abierto, cuando el visor es más ancho que alto: la portada sola, luego las páginas 2 y 3, 4 y 5, la par a la izquierda, porque un dibujo a menudo atraviesa las dos. Una página más ancha que alta (una doble página) se muestra sola en el centro, como la portada, y la página siguiente empieza otro par. Espacio, RePág y las flechas pasan dos páginas a la vez, `g` muestra el par que contiene la página, y el pie dice `pages 4–5 of 24`. El zoom, `W`, el ratón y `]` toman las dos como una sola imagen: `]` recorre las viñetas de la página izquierda y luego las de la derecha. Un visor más estrecho muestra una página, la que estaba a la izquierda. **Two pages side by side in comics** (**J** en la página 5 de F12, `reader_spread` en el archivo) lo desactiva. Para saber qué páginas van juntas, Xylem lee de antemano el comienzo de cada página; un 7z sólido lo averigua al recorrerlo, y un RAR al leer cada página, así que los pares después de una doble página pueden cambiar cuando se conoce su tamaño. En un par, una página cuyas viñetas no se encontraron (dibujo que llega a los bordes) cuenta como una viñeta, la página entera, así que `]` la muestra antes de seguir.
-- **`R`** recuerda dónde se detiene la lectura del cómic, como en un libro: al abrirlo de nuevo vuelve a esa página, y `R` otra vez lo olvida. Con **Keep the time spent reading** también se guardan el tiempo leído y las sesiones (un cómic no tiene palabras, así que no hay velocidad ni tiempo restante). Un cómic se conoce por un hash de sus bytes y su tamaño, nunca por su nombre, y su título (de `ComicInfo.xml`) solo se guarda con **Keep the titles of the books**.
-- **`I`** muestra un informe del cómic en lugar de las páginas, y `I` otra vez vuelve: en qué está (ZIP, TAR, 7z, sólido o no, o RAR), cuántas páginas y qué quedó fuera, la página en pantalla, qué se guarda de la lectura y qué dice su `ComicInfo.xml` (título, serie y número, volumen, año, guionista, dibujante, editorial, número de páginas). Un cómic que se lee de derecha a izquierda (un manga) lo dice ahí: Xylem todavía no pasa sus páginas así. Las páginas que marca como dobles se muestran solas, cuando enumera tantas páginas como tiene el cómic. `ComicInfo.xml` se lee como las partes de un libro: hasta 1 MiB, sin DTD y sin entidades propias, cada campo recortado.
-- **Con zoom** (`+`), Space y PgDn bajan por la página y solo la pasan al llegar al final; PgUp sube, y la página anterior se abre por el final. El zoom se mantiene de una página a otra.
-- **Entre los archivos marcados** (Ctrl+V), Space después de la última página pasa al archivo siguiente.
-- **Las tres páginas siguientes se leen por adelantado** mientras lees la de la pantalla, y la anterior se conserva, así que una página suele pasar al instante. Con los gráficos del terminal, la página se guarda a tamaño completo, y el zoom no necesita leerla de nuevo; una de más de 24 millones de píxeles se reduce. Las páginas guardadas ocupan como máximo 384 MiB. Cada página se lee y se decodifica en segundo plano, y Esc cierra el visor al instante.
-- **Una página que no se puede mostrar** (no es una imagen, está dañada, pasa de 64 MiB) lo dice en la nota, y las demás páginas se siguen leyendo.
-- **Solo un archivo de este disco:** un cómic dentro de un archivo comprimido o en una máquina remota pide copiarlo aquí primero, y Autoview muestra sus bytes.
-- **Autoview muestra la portada** (la primera página), como muestra cualquier imagen, dentro de sus límites: hasta 16 MiB y 8 millones de píxeles, y solo hasta donde llega una vista previa dentro del archivo (64 MiB de otras entradas antes de la portada, en un 7z sólido o un TAR comprimido). Una portada más grande, o más profunda, dice `V shows it as a comic`, y lo mismo un cómic en RAR: Autoview nunca ejecuta el programa que lo lee. Las páginas solo se pasan con V.
+| Tecla | Qué hace |
+|---|---|
+| Espacio, AvPág | la página siguiente; en una página ampliada, primero baja por ella, y pasa al llegar al final |
+| RePág, Retroceso | la página anterior; en una página ampliada, primero sube por ella |
+| ← → | la página anterior y la siguiente, mientras la página se ve entera |
+| Inicio, Fin | la primera y la última página |
+| `g` | una página por su número |
+| `]` `[` | la viñeta siguiente y la anterior, pasando a la página siguiente y volviendo |
+| `2` `4` `6` `8` | la página cortada en esa cantidad de partes, para `]` y `[` |
+| `W` | la página al ancho de la pantalla |
+| `+` `-` `1` | más grande, más pequeña, un píxel de la página por un píxel de la pantalla |
+| `0` | la página entera otra vez |
+| un arrastre con el ratón | esa parte de la página sola, tan grande como cabe; un clic, la página entera |
+| `R` | recuerda dónde se detiene la lectura; otra vez, lo olvida |
+| `I` | el informe del cómic; otra vez, las páginas |
+| Esc | cierra |
 
-Un cómic en ZIP, en TAR o en un 7z no sólido va directo a cada página. En un 7z sólido (el predeterminado de 7-Zip) solo se llega a una página descomprimiendo las anteriores, así que Xylem recorre el cómic una vez, hacia delante, y guarda las páginas por las que pasa tal como están en el archivo, hasta 256 MiB: avanzar es rápido, y volver a una página guardada también, pero un salto muy adelante espera a las páginas anteriores, y volver más allá de lo guardado lee el cómic otra vez desde el principio. Un TAR comprimido (`.tar.gz` y similares) no se lee como cómic.
+El pie dice dónde estás: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; el encabezado, el nombre de la página dentro del cómic.
 
-**Cómics en RAR.** Muchos archivos `.cbz` son RAR por dentro, y los `.cbr` casi siempre. Xylem no lee RAR por sí mismo: no hay un lector de RAR en Rust en el que se pueda confiar, y el de C++ no se enlaza en Xylem. Un RAR solo lo lee un programa que tú indicas, que acepte las órdenes de 7-Zip: **Program that reads comics in RAR** (**I** en la página 5 de F12, `rar_reader` en el archivo), por ejemplo `7z`. Por defecto está vacío, y entonces no se ejecuta ningún programa: el visor dice que el cómic está en RAR y dónde indicar el programa, y muestra sus bytes. El 7-Zip de Debian y Ubuntu solo lee RAR con el paquete `7zip-rar` (`sudo apt install 7zip-rar`); sin él, la nota lo dice.
+### Las páginas
 
-El programa se ejecuta en un proceso propio, sin entrada y con contraseña vacía, así que nunca se queda esperándote. Lo que devuelve se lee hasta el límite de una página, tiene un minuto para responder y se detiene cuando su página queda atrás. Los nombres que devuelve se toman solo como nombres de entradas del cómic.
+- **Las páginas** son las imágenes del cómic (JPEG, PNG, GIF, WebP, BMP), en orden natural: `pagina2` antes que `pagina10`, carpeta por carpeta, sin distinguir mayúsculas. Los archivos ocultos, `__MACOSX` y `Thumbs.db` quedan fuera. Las imágenes en AVIF, JPEG XL, TIFF o HEIC no se leen, y un aviso dice cuántas quedaron fuera.
+- **Las tres páginas siguientes se leen por adelantado** mientras lees la de la pantalla, y las dos anteriores se guardan, así que la página suele pasar al instante. Con los gráficos del terminal, la página se guarda a tamaño completo y se prepara al tamaño de la pantalla en segundo plano, así que pasarla y ampliarla no piden una segunda lectura; una página de más de 24 millones de píxeles se guarda más pequeña. Las páginas guardadas ocupan como mucho 384 MiB. Esc cierra el visor al instante, se esté leyendo lo que sea.
+- **Una página que no se puede mostrar** (no es una imagen, está dañada, pasa de 64 MiB) lo dice en el aviso, y las demás páginas se siguen leyendo.
+- **Entre los archivos marcados** (Ctrl+V), Espacio después de la última página pasa al archivo siguiente.
 
-**Mucho más lento que los lectores propios de Xylem:** cada página vuelve a ejecutar el programa, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Está aquí solo porque al autor le gustan mucho los cómics.
+### Al ancho de la pantalla, y el zoom
+
+Una página entera a la altura de un terminal tiene letras demasiado pequeñas para leer. **`W`** muestra la página al ancho de la pantalla, que es como se lee un cómic: Espacio baja por la página y la pasa al llegar al final, y RePág sube y abre la página anterior por el final. El pie dice `width` y el tamaño en porcentaje. `W` otra vez, o `0`, muestra la página entera.
+
+**`+`** y **`-`** amplían y reducen, también desde el ancho, y las flechas se mueven por la página. El zoom y el ancho se mantienen de una página a otra; cada página nueva se abre arriba.
+
+### Viñeta por viñeta
+
+**`]`** muestra la viñeta siguiente sola, tan grande como cabe en la pantalla, y **`[`** la anterior; después de la última viñeta de una página viene la primera de la siguiente, y `[` vuelve igual. Las viñetas se encuentran por las calles entre ellas, las franjas lisas de papel que atraviesan la página, y se leen de izquierda a derecha, de arriba abajo. El pie dice `panel 2 of 7`.
+
+Una página cuyo dibujo llega hasta los bordes, o sin calles que la atraviesen, no tiene viñetas encontradas: se muestra entera con un aviso, y el siguiente `]` sigue adelante. Para esas páginas hay dos caminos:
+
+- **Un arrastre con el ratón** sobre la página marca una parte, y esa parte se muestra sola, sin nada de la página alrededor, tan grande como cabe, al instante. Las flechas y Espacio se mueven solo dentro de ella. Un clic, o `0`, vuelve a la página entera, y pasar la página también. Funciona en cualquier imagen del visor, no solo en los cómics.
+- **`2`, `4`, `6` y `8`** cortan la página en una cuadrícula de esa cantidad de partes iguales: `2` en una mitad de arriba y otra de abajo, `4` en 2 por 2, `6` en 3 filas de 2, `8` en 4 filas de 2. La primera parte aparece enseguida, y `]` y `[` las recorren fila por fila, de izquierda a derecha, y siguen a la página siguiente. Cada parte entra un poco en sus vecinas, así que un globo cortado en su borde se ve entero en la siguiente. La cuadrícula se mantiene de página en página, en lugar de las viñetas encontradas, hasta que `0` muestra la página entera y devuelve las viñetas. El pie dice `part 3 of 6`.
+
+Por defecto, `]` va directo de la última viñeta de una página a la primera de la siguiente. **Comics: ] and [ show a new page whole before its panels** (**K** en la página 5 de F12, `comic_page_first` en el archivo) muestra antes cada página nueva entera, para verla antes de leerla: después de la última viñeta, `]` muestra la página siguiente entera y el siguiente `]` su primera viñeta, y `[` vuelve igual.
+
+### Dos páginas lado a lado
+
+Cuando el visor es más ancho que alto, el cómic se muestra como el impreso abierto: la portada sola, luego las páginas 2 y 3, 4 y 5, la par a la izquierda, porque un dibujo a menudo atraviesa las dos. Una página más ancha que alta (una doble página) se muestra sola en el centro, como la portada, y la página siguiente empieza otro par; lo mismo una página que el `ComicInfo.xml` del cómic marca como doble. El pie dice `pages 4–5 of 24`.
+
+- **Espacio, RePág y las flechas** pasan dos páginas a la vez, y `g` muestra el par que contiene la página.
+- **El zoom, `W`, el ratón y la cuadrícula** toman las dos páginas como una sola imagen, y **`]`** recorre las viñetas de la página izquierda y luego las de la derecha. Una página del par sin viñetas encontradas cuenta como una viñeta, la página entera, así que `]` la muestra sola antes de seguir; con una cuadrícula, se corta cada página.
+- **Un visor más estrecho** muestra una página, la que estaba a la izquierda; uno más ancho, otra vez el par que la contiene.
+- **Qué páginas van juntas** depende de cuáles son dobles: Xylem lee de antemano el comienzo de cada página para saberlo. Un 7z sólido lo averigua al recorrerlo, y un RAR al leer cada página, así que los pares después de una doble página pueden cambiar cuando se conoce su tamaño.
+
+**Two pages side by side in comics** (**J** en la página 5 de F12, `reader_spread` en el archivo) lo desactiva: una página a la vez, sea cual sea el tamaño del visor.
+
+### Dónde te detuviste, y el informe
+
+**`R`** recuerda dónde se detiene la lectura del cómic, como en un libro: al abrirlo de nuevo vuelve a esa página (salvo que ya hayas pasado alguna), y `R` otra vez lo olvida. Con **Keep the time spent reading** también se guardan el tiempo leído y las sesiones, y el cómic queda marcado como terminado cuando aparece su última página; un cómic no tiene palabras, así que no hay velocidad ni tiempo restante. Un cómic se conoce por un hash de sus bytes y su tamaño, nunca por su nombre: movido o renombrado, es el mismo cómic. Su nombre, de su `ComicInfo.xml` (la serie y su número, o el título), solo se guarda con **Keep the titles of the books**. Todo está en `reading.toml`, con los libros (ver [Libros electrónicos](#libros-electrónicos)).
+
+**`I`** muestra un informe del cómic en lugar de las páginas, e `I` otra vez vuelve a ellas:
+
+- en qué está el cómic (ZIP, TAR, 7z, sólido o no, o RAR y el programa que lo lee), cuántas páginas tiene y qué quedó fuera;
+- la página en pantalla, su nombre dentro del cómic y su formato;
+- qué se guarda de la lectura, y el tiempo leído;
+- qué dice su `ComicInfo.xml`: título, serie y número, volumen, año, guionista, dibujante, editorial y número de páginas. Se señala un número de páginas que no coincide con las páginas encontradas, y también un cómic que se lee de derecha a izquierda (un manga): Xylem todavía no pasa sus páginas así.
+
+Las páginas que `ComicInfo.xml` marca como dobles solo cuentan cuando enumera tantas páginas como tiene el cómic, porque su orden es el de quien lo escribió. Se lee como las partes de un libro: hasta 1 MiB, sin DTD y sin entidades propias, solo los campos de arriba, cada uno recortado y sin caracteres de control.
+
+### En Autoview
+
+Autoview muestra la portada (la primera página) como muestra cualquier imagen, dentro de sus límites: hasta 16 MiB y 8 millones de píxeles, y solo hasta donde llega una vista previa dentro del archivo (64 MiB de otras entradas antes de la portada, en un 7z sólido). Una portada más grande, o más profunda, dice `V shows it as a comic`, y lo mismo un cómic en RAR: Autoview nunca ejecuta el programa que lo lee. Las páginas solo se pasan con `V`.
+
+### Qué se lee, y con qué rapidez
+
+Un cómic en ZIP, en TAR o en un 7z que no es sólido va directo a cada página. En un 7z sólido (lo predeterminado de 7-Zip) a una página solo se llega descomprimiendo las anteriores, así que Xylem recorre el cómic una vez, hacia adelante, y guarda las páginas por las que pasa tal como están en el archivo, hasta 256 MiB: seguir adelante es rápido, y volver a una página guardada también, pero un salto lejos espera a las páginas anteriores, y volver más atrás de lo guardado lee el cómic otra vez desde el principio. Un TAR comprimido (`.tar.gz` y similares) no se lee como cómic.
+
+Un cómic solo se lee desde un archivo de este disco: uno dentro de un archivo comprimido o en una máquina remota pide copiarlo aquí primero, y Autoview muestra sus bytes. Como todo archivo, se trata como hostil: no se extrae nada al disco, los nombres dentro de él son solo nombres de entradas, nunca rutas, cada página se lee hasta 64 MiB y se decodifica dentro de los límites de las imágenes del visor, y todo texto que viene de él llega a la pantalla sin caracteres de control.
+
+### Cómics en RAR
+
+Muchos archivos `.cbz` son RAR por dentro, y los `.cbr` casi siempre. Xylem no lee RAR por sí mismo: no hay un lector de RAR en Rust en el que se pueda confiar, y el de C++ no se enlaza en Xylem. Un RAR solo lo lee un programa que tú indiques, uno que acepte los comandos de 7-Zip: **Program that reads comics in RAR** (**I** en la página 5 de F12, `rar_reader` en el archivo), por ejemplo `7z`. Por defecto está vacío, y entonces no se ejecuta ningún programa: el visor dice que el cómic está en RAR y dónde indicar el programa, y muestra sus bytes. El 7-Zip de Debian y Ubuntu solo lee RAR con el paquete `7zip-rar` (`sudo apt install 7zip-rar`); sin él, el aviso lo dice.
+
+El programa se ejecuta en un proceso propio, sin entrada y con una contraseña vacía, así que nunca se queda esperándote. Lo que entrega se lee hasta el límite de una página, tiene un minuto para responder, y se detiene cuando su página queda atrás. Los nombres que da se toman solo como nombres de entradas del cómic.
+
+**Mucho más lento que los lectores incorporados en Xylem:** cada página vuelve a ejecutar el programa, que vuelve a abrir el RAR, y en un RAR sólido cada página descomprime todas las anteriores. Está aquí solo porque al autor le gustan mucho los cómics.
 
 ## Ejecutables
 

@@ -233,31 +233,92 @@ Arquivos SVG, HEIC, AVIF, TIFF e RAW de câmera não são lidos.
 
 ## Quadrinhos
 
-`V` numa revista em quadrinhos (`.cbz`, `.cbr`, `.cb7` ou `.cbt`) a lê página por página, cada página uma figura como em [Imagens](#imagens). O que o arquivo é por dentro vem dos primeiros bytes, não do nome: um `.cbr` que é ZIP é lido como ZIP.
+`V` numa revista em quadrinhos (`.cbz`, `.cbr`, `.cb7` ou `.cbt`) a lê como se lê um quadrinho: uma página de cada vez ou duas lado a lado, quadro a quadro, na largura da tela, e lembra onde você parou. No Kitty e no Ghostty as páginas aparecem com todos os pixels; em qualquer outro terminal, em meios blocos. O que o arquivo é por dentro vem dos primeiros bytes, não do nome: um `.cbr` que é ZIP é lido como ZIP, e um `.cbz` que é RAR, como RAR.
 
-- **As páginas** são as imagens que ele tem (JPEG, PNG, GIF, WebP, BMP), em ordem natural: `page2` antes de `page10`, pasta por pasta, sem diferença de maiúsculas. Arquivos ocultos, `__MACOSX` e `Thumbs.db` ficam de fora. Imagens em AVIF, JPEG XL, TIFF ou HEIC não são lidas, e uma nota diz quantas ficaram de fora.
-- **Space** e **PgDn** vão para a página seguinte, **PgUp** e **Backspace** para a anterior, **Home** e **End** para a primeira e a última, e **`g`** pede o número da página. Com a página inteira na tela, **←** e **→** também viram a página. O rodapé diz `page 3 of 24`, e o cabeçalho o nome da página na revista.
-- **`W`** mostra a página na largura da tela, que é como se lê um quadrinho: Space desce por ela e a vira no fim. O rodapé diz `width` e o tamanho em porcentagem. `W` de novo, ou `0`, mostra a página inteira; `+` e `-` partem da largura.
-- **Arrastar com o mouse** sobre a página marca um quadro, e o quadro aparece na hora sozinho, sem nada da página em volta, do maior tamanho que cabe na tela. As setas e o Space se movem só dentro dele. Um clique, ou `0`, mostra a página inteira de novo, e virar a página também. Funciona com qualquer imagem do viewer, não só com quadrinhos.
-- **`]` e `[`** vão de quadro em quadro: o seguinte aparece sozinho, do maior tamanho que cabe, e depois do último quadro vem o primeiro da página seguinte (`[` volta do mesmo jeito). Os quadros são achados pelas calhas entre eles, então uma página cujo desenho vai até a borda, ou que não tem calhas, aparece inteira com um aviso, e o próximo `]` segue adiante; ali, arrastar com o mouse escolhe um quadro. O rodapé diz `panel 2 of 5`. Os quadros são lidos da esquerda para a direita. **Comics: ] and [ show a new page whole before its panels** (**K** na página 5 do F12, `comic_page_first` no arquivo) mostra primeiro cada página nova inteira: depois do último quadro, `]` mostra a página seguinte inteira e o próximo `]` o primeiro quadro dela, e `[` volta do mesmo jeito.
-- **`2`, `4`, `6` e `8`** dividem a página numa grade de tantas partes iguais, para as páginas cujos quadros não são achados: `2` em uma metade de cima e uma de baixo, `4` em 2 por 2, `6` em 3 linhas de 2, `8` em 4 linhas de 2. A primeira parte aparece na hora, e `]` e `[` as percorrem na ordem de leitura, linha por linha, da esquerda para a direita, e seguem para a página seguinte. Cada parte avança um pouco sobre as vizinhas, então um balão cortado na borda aparece inteiro na seguinte. A grade fica de página em página, no lugar dos quadros achados, até que **`0`** mostre a página inteira e traga os quadros de volta. Com duas páginas lado a lado, cada página é dividida. O rodapé diz `part 2 of 4`.
-- **Duas páginas lado a lado**, como o quadrinho impresso aberto, quando o viewer é mais largo que alto: a capa sozinha, depois as páginas 2 e 3, 4 e 5, a par à esquerda, porque um desenho muitas vezes atravessa as duas. Uma página mais larga que alta (uma página dupla) aparece sozinha no meio, como a capa, e a página seguinte começa um par novo. Espaço, PgUp e as setas viram duas páginas de cada vez, `g` mostra o par que contém a página, e o rodapé diz `pages 4–5 of 24`. O zoom, o `W`, o mouse e o `]` tomam as duas como uma imagem só: `]` percorre os quadros da página da esquerda e depois os da direita. Um viewer mais estreito mostra uma página, a que estava à esquerda. **Two pages side by side in comics** (**J** na página 5 do F12, `reader_spread` no arquivo) desliga isso. Para saber que páginas vão juntas, o Xylem lê antes o começo de cada página; um 7z sólido descobre isso ao percorrê-lo, e um RAR ao ler cada página, então os pares depois de uma página dupla podem mudar quando o tamanho dela fica conhecido. Num par, uma página cujos quadros não foram achados (desenho que vaza até as bordas) conta como um quadro, a página inteira, então `]` a mostra antes de seguir.
-- **`R`** lembra onde a leitura da revista parou, como num livro: aberta de novo, ela volta àquela página, e `R` de novo a esquece. Com **Keep the time spent reading**, o tempo lido e as sessões também são guardados (uma revista não tem palavras, então não há velocidade nem tempo restante). Uma revista é reconhecida por um hash dos seus bytes e do seu tamanho, nunca pelo nome, e o título dela (do `ComicInfo.xml`) só é guardado com **Keep the titles of the books**.
-- **`I`** mostra um relatório da revista no lugar das páginas, e `I` de novo volta: em que ela está (ZIP, TAR, 7z, sólido ou não, ou RAR), quantas páginas e o que ficou de fora, a página na tela, o que é guardado da leitura e o que o `ComicInfo.xml` dela diz (título, série e número, volume, ano, roteirista, desenhista, editora, número de páginas). Uma revista que se lê da direita para a esquerda (um mangá) diz isso ali: o Xylem ainda não vira as páginas assim. As páginas que ele marca como duplas aparecem sozinhas, quando ele lista tantas páginas quanto a revista tem. O `ComicInfo.xml` é lido como as partes de um livro: até 1 MiB, sem DTD e sem entidades próprias, cada campo cortado.
-- **Com zoom** (`+`), Space e PgDn descem pela página e só a viram no fim dela; PgUp sobe, e a página anterior abre no fim. O zoom fica de uma página para a outra.
-- **Entre os arquivos marcados** (Ctrl+V), Space depois da última página vai para o próximo arquivo.
-- **As três páginas seguintes são lidas adiante** enquanto você lê a da tela, e a anterior fica guardada, então a página costuma virar na hora. Com os gráficos do terminal, a página fica no tamanho inteiro, e o zoom não precisa lê-la de novo; uma de mais de 24 milhões de pixels é reduzida. As páginas guardadas ocupam no máximo 384 MiB. Cada página é lida e decodificada em segundo plano, e Esc fecha o viewer na hora.
-- **Uma página que não pode ser mostrada** (não é imagem, está danificada, passa de 64 MiB) diz isso na nota, e as outras páginas continuam sendo lidas.
-- **Só um arquivo deste disco:** uma revista dentro de um arquivo compactado ou numa máquina remota diz para copiá-la para cá antes, e o Autoview mostra os bytes dela.
-- **O Autoview mostra a capa** (a primeira página), como mostra qualquer imagem, dentro dos limites dele: até 16 MiB e 8 milhões de pixels, e só até onde uma prévia vai dentro do arquivo (64 MiB de outras entradas antes da capa, num 7z sólido ou num TAR comprimido). Uma capa maior, ou mais funda, diz `V shows it as a comic`, e uma revista em RAR também: o Autoview nunca roda o programa que a lê. As páginas só viram com V.
+| Tecla | O que faz |
+|---|---|
+| Espaço, PgDn | a página seguinte; numa página ampliada, desce por ela antes, e vira no fim |
+| PgUp, Backspace | a página anterior; numa página ampliada, sobe por ela antes |
+| ← → | a página anterior e a seguinte, enquanto a página aparece inteira |
+| Home, End | a primeira e a última página |
+| `g` | uma página pelo número |
+| `]` `[` | o quadro seguinte e o anterior, passando para a próxima página e voltando |
+| `2` `4` `6` `8` | a página dividida em tantas partes, para `]` e `[` |
+| `W` | a página na largura da tela |
+| `+` `-` `1` | maior, menor, um pixel da página para um pixel da tela |
+| `0` | a página inteira de novo |
+| um arraste com o mouse | aquela parte da página sozinha, do maior tamanho que cabe; um clique, a página inteira |
+| `R` | lembra onde a leitura para; de novo, esquece |
+| `I` | o relatório da revista; de novo, as páginas |
+| Esc | fecha |
 
-Um quadrinho em ZIP, em TAR ou num 7z não sólido vai direto a cada página. Num 7z sólido (o padrão do 7-Zip), só se chega a uma página descomprimindo as anteriores; por isso o Xylem percorre o quadrinho uma vez, para a frente, e guarda as páginas por onde passa como estão no arquivo, até 256 MiB: seguir adiante é rápido, e voltar a uma página guardada também, mas um salto para muito à frente espera as páginas anteriores, e voltar além do que está guardado lê o quadrinho de novo desde o início. Um TAR comprimido (`.tar.gz` e parecidos) não é lido como quadrinho.
+O rodapé diz onde você está: `page 3 of 24`, `pages 4–5 of 24`, `panel 2 of 7`, `part 3 of 6`; o cabeçalho, o nome da página dentro da revista.
 
-**Quadrinhos em RAR.** Muitos arquivos `.cbz` são RAR por dentro, e os `.cbr` quase sempre são. O Xylem não lê RAR sozinho: não há leitor de RAR em Rust confiável, e o que existe, em C++, não é ligado ao Xylem. Um RAR só é lido por um programa que você informa, que entenda os comandos do 7-Zip: **Program that reads comics in RAR** (**I** na página 5 do F12, `rar_reader` no arquivo), por exemplo `7z`. O padrão é em branco, e então nenhum programa roda: o viewer diz que a revista é RAR e onde informar o programa, e mostra os bytes dela. O 7-Zip do Debian e do Ubuntu só lê RAR com o pacote `7zip-rar` (`sudo apt install 7zip-rar`); sem ele, a nota diz isso.
+### As páginas
 
-O programa roda num processo à parte, sem entrada e com senha vazia, então nunca fica esperando você. O que ele devolve é lido até o limite de uma página, ele tem um minuto para responder e é parado quando a página dele fica para trás. Os nomes que ele devolve são tomados só como nomes de entradas da revista.
+- **As páginas** são as imagens da revista (JPEG, PNG, GIF, WebP, BMP), em ordem natural: `pagina2` antes de `pagina10`, pasta por pasta, sem diferença de maiúsculas. Arquivos ocultos, `__MACOSX` e `Thumbs.db` ficam de fora. Imagens em AVIF, JPEG XL, TIFF ou HEIC não são lidas, e um aviso diz quantas ficaram de fora.
+- **As três páginas seguintes são lidas adiante** enquanto você lê a da tela, e as duas anteriores ficam guardadas, então a página costuma virar na hora. Com os gráficos do terminal, a página é guardada no tamanho inteiro e preparada no tamanho da tela em segundo plano, então virá-la e ampliá-la não pedem uma segunda leitura; uma página de mais de 24 milhões de pixels é guardada menor. As páginas guardadas ocupam no máximo 384 MiB. O Esc fecha o viewer na hora, seja o que for que esteja sendo lido.
+- **Uma página que não pode ser mostrada** (não é imagem, está danificada, passa de 64 MiB) diz isso no aviso, e as outras páginas continuam sendo lidas.
+- **Entre os arquivos marcados** (Ctrl+V), Espaço depois da última página vai para o arquivo seguinte.
 
-**Bem mais lento que os leitores do próprio Xylem:** cada página roda o programa de novo, que abre o RAR de novo, e num RAR sólido cada página descomprime todas as anteriores. Ele só está aqui porque o autor gosta muito de quadrinhos.
+### Na largura da tela, e o zoom
+
+Uma página inteira na altura de um terminal tem letras pequenas demais para ler. **`W`** mostra a página na largura da tela, que é como um quadrinho se lê: Espaço desce pela página e vira no fim dela, e PgUp sobe e abre a página anterior pelo fim. O rodapé diz `width` e o tamanho em porcentagem. `W` de novo, ou `0`, mostra a página inteira.
+
+**`+`** e **`-`** ampliam e reduzem, também a partir da largura, e as setas andam pela página. O zoom e a largura ficam de uma página para a outra; cada página nova abre no topo.
+
+### Quadro a quadro
+
+**`]`** mostra o quadro seguinte sozinho, do maior tamanho que cabe na tela, e **`[`** o anterior; depois do último quadro de uma página vem o primeiro da seguinte, e `[` volta do mesmo jeito. Os quadros são achados pelas calhas entre eles, as faixas lisas de papel que atravessam a página, e lidos da esquerda para a direita, de cima para baixo. O rodapé diz `panel 2 of 7`.
+
+Uma página com arte que vaza até as bordas, ou sem calhas que a atravessem, não tem quadros achados: aparece inteira com um aviso, e o próximo `]` segue em frente. Para essas páginas há dois caminhos:
+
+- **Um arraste com o mouse** sobre a página marca uma parte, e essa parte aparece sozinha, sem nada da página em volta, do maior tamanho que cabe, na hora. As setas e o Espaço andam só dentro dela. Um clique, ou `0`, volta à página inteira, e virar a página também. Funciona em qualquer imagem do viewer, não só nos quadrinhos.
+- **`2`, `4`, `6` e `8`** dividem a página numa grade de tantas partes iguais: `2` numa metade de cima e uma de baixo, `4` em 2 por 2, `6` em 3 linhas de 2, `8` em 4 linhas de 2. A primeira parte aparece na hora, e `]` e `[` as percorrem linha por linha, da esquerda para a direita, e seguem para a página seguinte. Cada parte avança um pouco sobre as vizinhas, então um balão cortado na borda aparece inteiro na parte seguinte. A grade fica de página em página, no lugar dos quadros achados, até que `0` mostre a página inteira e traga os quadros de volta. O rodapé diz `part 3 of 6`.
+
+Por padrão, `]` vai direto do último quadro de uma página ao primeiro da seguinte. **Comics: ] and [ show a new page whole before its panels** (**K** na página 5 do F12, `comic_page_first` no arquivo) mostra antes cada página nova inteira, para vê-la antes de lê-la: depois do último quadro, `]` mostra a página seguinte inteira e o próximo `]` o primeiro quadro dela, e `[` volta do mesmo jeito.
+
+### Duas páginas lado a lado
+
+Quando o viewer é mais largo que alto, a revista aparece como a impressa aberta: a capa sozinha, depois as páginas 2 e 3, 4 e 5, a par à esquerda, porque um desenho muitas vezes atravessa as duas. Uma página mais larga que alta (uma página dupla) aparece sozinha no meio, como a capa, e a página seguinte começa um par novo; o mesmo vale para uma página que o `ComicInfo.xml` da revista marca como dupla. O rodapé diz `pages 4–5 of 24`.
+
+- **Espaço, PgUp e as setas** viram duas páginas de cada vez, e `g` mostra o par que contém a página.
+- **O zoom, o `W`, o mouse e a grade** tomam as duas páginas como uma imagem só, e **`]`** percorre os quadros da página da esquerda e depois os da direita. Uma página do par sem quadros achados conta como um quadro, a página inteira, então `]` a mostra sozinha antes de seguir; com uma grade, cada página é dividida.
+- **Um viewer mais estreito** mostra uma página, a que estava à esquerda; um mais largo, de novo o par que a contém.
+- **Que páginas vão juntas** depende de quais são duplas: o Xylem lê antes o começo de cada página para saber. Um 7z sólido descobre isso ao percorrê-lo, e um RAR ao ler cada página, então os pares depois de uma página dupla podem mudar quando o tamanho dela fica conhecido.
+
+**Two pages side by side in comics** (**J** na página 5 do F12, `reader_spread` no arquivo) desliga isso: uma página de cada vez, seja qual for o tamanho do viewer.
+
+### Onde você parou, e o relatório
+
+**`R`** lembra onde a leitura da revista parou, como num livro: aberta de novo, ela volta àquela página (a não ser que você já tenha virado alguma), e `R` de novo a esquece. Com **Keep the time spent reading**, o tempo lido e as sessões também são guardados, e a revista fica marcada como terminada quando a última página aparece; uma revista não tem palavras, então não há velocidade nem tempo restante. Uma revista é reconhecida por um hash dos seus bytes e do seu tamanho, nunca pelo nome: movida ou renomeada, é a mesma revista. O nome dela, do `ComicInfo.xml` (a série e o número, ou o título), só é guardado com **Keep the titles of the books**. Tudo isso fica no `reading.toml`, junto com os livros (veja [Ebooks](#ebooks)).
+
+**`I`** mostra um relatório da revista no lugar das páginas, e `I` de novo volta a elas:
+
+- em que a revista está (ZIP, TAR, 7z, sólido ou não, ou RAR e o programa que o lê), quantas páginas tem e o que ficou de fora;
+- a página na tela, o nome dela dentro da revista e o formato;
+- o que é guardado da leitura, e o tempo lido;
+- o que o `ComicInfo.xml` dela diz: título, série e número, volume, ano, roteirista, desenhista, editora e número de páginas. Um número de páginas que não bate com as páginas achadas é apontado, e também uma revista que se lê da direita para a esquerda (um mangá): o Xylem ainda não vira as páginas assim.
+
+As páginas que o `ComicInfo.xml` marca como duplas só contam quando ele lista tantas páginas quanto a revista tem, porque a ordem dele é a de quem o escreveu. Ele é lido como as partes de um livro: até 1 MiB, sem DTD e sem entidades próprias, só os campos acima, cada um cortado e sem caracteres de controle.
+
+### No Autoview
+
+O Autoview mostra a capa (a primeira página) como mostra qualquer imagem, dentro dos limites dele: até 16 MiB e 8 milhões de pixels, e só até onde uma prévia vai dentro do arquivo (64 MiB de outras entradas antes da capa, num 7z sólido). Uma capa maior, ou mais funda, diz `V shows it as a comic`, e uma revista em RAR também: o Autoview nunca roda o programa que a lê. As páginas só viram com `V`.
+
+### O que é lido, e com que rapidez
+
+Uma revista em ZIP, em TAR ou num 7z que não é sólido vai direto a cada página. Num 7z sólido (o padrão do 7-Zip) uma página só é alcançada descomprimindo as anteriores, então o Xylem percorre a revista uma vez, para a frente, e guarda as páginas por onde passa como estão no arquivo, até 256 MiB: seguir em frente é rápido, e voltar a uma página guardada também, mas um salto para longe espera as páginas antes dele, e voltar além do que está guardado lê a revista de novo desde o começo. Um TAR comprimido (`.tar.gz` e parecidos) não é lido como quadrinho.
+
+Uma revista só é lida de um arquivo deste disco: uma dentro de um arquivo compactado ou numa máquina remota diz para copiá-la para cá antes, e o Autoview mostra os bytes dela. Como todo arquivo, ela é tratada como hostil: nada é extraído para o disco, os nomes dentro dela são só nomes de entradas, nunca caminhos, cada página é lida até 64 MiB e decodificada dentro dos limites das imagens do viewer, e todo texto que vem dela chega à tela sem caracteres de controle.
+
+### Quadrinhos em RAR
+
+Muitos arquivos `.cbz` são RAR por dentro, e os `.cbr` quase sempre são. O Xylem não lê RAR sozinho: não há leitor de RAR em Rust confiável, e o que existe, em C++, não é ligado ao Xylem. Um RAR só é lido por um programa que você indicar, um que aceite os comandos do 7-Zip: **Program that reads comics in RAR** (**I** na página 5 do F12, `rar_reader` no arquivo), por exemplo `7z`. Por padrão fica vazio, e então nenhum programa roda: o viewer diz que a revista está em RAR e onde indicar o programa, e mostra os bytes dela. O 7-Zip do Debian e do Ubuntu só lê RAR com o pacote `7zip-rar` (`sudo apt install 7zip-rar`); sem ele, o aviso diz isso.
+
+O programa roda num processo próprio, sem entrada e com senha vazia, então nunca fica esperando você. O que ele entrega é lido até o limite de uma página, ele tem um minuto para responder, e é parado quando a página dele fica para trás. Os nomes que ele dá são tomados só como nomes de entradas da revista.
+
+**Muito mais lento que os leitores embutidos no Xylem:** cada página roda o programa de novo, que abre o RAR de novo, e num RAR sólido cada página descomprime todas as anteriores. Está aqui só porque o autor gosta muito de quadrinhos.
 
 ## Executáveis
 
