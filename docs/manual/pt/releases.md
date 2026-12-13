@@ -50,6 +50,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   texto longo inteiro. A busca acha uma linha como a tela a mostra, como
   `voted: false`. [JSON, YAML e TOML](viewer.md#json-yaml-e-toml)
 
+- No Arch Linux, o AUR tem o `xylem-bin`, o binário estático do release,
+  mantido por Amir Husayn Panahifar desde a 0.8.0: `yay -S xylem-bin`.
+  Obrigado a ele. [Instalação](start.md)
+
 **Mudou.**
 
 - `H` no visualizador vai ao hex de qualquer outra vista; no hex segue para o

@@ -52,6 +52,10 @@ completas de cada versión se encuentran en
   un texto largo entero. La búsqueda encuentra una fila como la muestra la
   pantalla, como `voted: false`. [JSON, YAML y TOML](viewer.md#json-yaml-y-toml)
 
+- En Arch Linux, el AUR tiene `xylem-bin`, el binario estático del release,
+  mantenido por Amir Husayn Panahifar desde la 0.8.0: `yay -S xylem-bin`.
+  Gracias a él. [Instalación](start.md)
+
 **Cambios.**
 
 - `H` en el visor va al hex desde cualquier otra vista; en el hex sigue al

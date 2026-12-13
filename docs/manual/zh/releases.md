@@ -14,6 +14,8 @@
 - PDF 由单独的进程读取，有 2 GiB 内存，每页 10 秒；在 Linux 上，进程在读取文件的任何一个字节之前先把自己关起来：Landlock 取消它对文件的一切权限，seccomp 只放行阅读器要用的调用。在配置文件中设置 `pdf_sandbox = false` 可将其关闭。[PDF](viewer.md#pdf)
 - 在 JSON、YAML 或 TOML 文件的树中，`c` 复制光标所在节点的值（对象或列表以 JSON 形式），就像 `k` 复制其路径，长文本也会完整复制。搜索会按屏幕显示的样子查找一行，例如 `voted: false`。[查看器](viewer.md)
 
+- 在 Arch Linux 上，AUR 中有 `xylem-bin`，即发布页面上的静态二进制文件，自 0.8.0 起由 Amir Husayn Panahifar 维护：`yay -S xylem-bin`。感谢他。[安装](start.md)
+
 **变更。**
 
 - 查看器中的 `H` 从任何其他视图进入十六进制；在十六进制中再按进入 dump，在 dump 中回到文件打开时的视图。菜单行列出该文件的其他视图，每个都标有其按键。[查看器](viewer.md)

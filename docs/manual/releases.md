@@ -51,6 +51,10 @@ of each version are on
   a long text whole. A search finds a row as the screen shows it, such as
   `voted: false`. [JSON, YAML and TOML](viewer.md#json-yaml-and-toml)
 
+- On Arch Linux, the AUR has `xylem-bin`, the static binary of the release,
+  maintained by Amir Husayn Panahifar since 0.8.0: `yay -S xylem-bin`. Thanks to
+  him. [Install](start.md)
+
 **Changed.**
 
 - `H` in the viewer goes to hex from any other view; in hex it goes on to the

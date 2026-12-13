@@ -56,6 +56,10 @@ vollständigen Versionshinweise finden sich unter
   Bildschirm sie zeigt, etwa `voted: false`.
   [JSON, YAML und TOML](viewer.md#json-yaml-und-toml)
 
+- Unter Arch Linux hat das AUR `xylem-bin`, die statische Binärdatei des
+  Releases, gepflegt von Amir Husayn Panahifar seit 0.8.0: `yay -S xylem-bin`.
+  Danke an ihn. [Installation](start.md)
+
 **Geändert.**
 
 - `H` im Viewer geht von jeder anderen Ansicht zu Hex; in Hex weiter zum

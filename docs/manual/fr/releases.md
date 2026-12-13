@@ -55,6 +55,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   la montre, comme `voted: false`.
   [JSON, YAML et TOML](viewer.md#json-yaml-et-toml)
 
+- Sous Arch Linux, l'AUR a `xylem-bin`, le binaire statique de la release,
+  maintenu par Amir Husayn Panahifar depuis la 0.8.0 : `yay -S xylem-bin`.
+  Merci à lui. [Installation](start.md)
+
 **Changements.**
 
 - `H` dans la visionneuse va à l'hexadécimal depuis n'importe quelle autre
