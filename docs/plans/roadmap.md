@@ -134,6 +134,15 @@ Não concorre com as frentes acima, e cada item é pequeno:
   ([git-graph.md](git-graph.md)); `+` sem logar os arquivos das subpastas
   ([release-branch.md](release-branch.md)); Tags-Only fora do Showall
   ([showall-tagged.md](showall-tagged.md)).
+- **Sixel, anotado em 2026-12-13:** hoje as imagens e páginas do viewer (PDF,
+  quadrinhos, imagens e, depois, o ebook em páginas) usam só o protocolo do Kitty com
+  células de marcação, e só no Kitty e no Ghostty; nos outros terminais saem em
+  meios-blocos. O Sixel levaria os gráficos ao WezTerm, Konsole, foot, xterm, Windows
+  Terminal (1.22+), VS Code e iTerm2. Custos: paleta de até 256 cores (pontilhado nas
+  fotos), a imagem inteira reenviada a cada troca de página ou rolagem (pesa via ssh),
+  e sem células de marcação o Xylem apaga e redesenha a imagem quando algo a cobre.
+  Ordem: Kitty onde houver, Sixel nos outros terminais gráficos, meios-blocos ou modo
+  texto no resto.
 - **Extras:** pastas inteiras nos duplicados da nuvem; o parser do
   help no `pulldown-cmark`; Parquet e XLSX como saída do Batch.
 
