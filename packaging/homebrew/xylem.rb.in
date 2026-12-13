@@ -1,0 +1,25 @@
+# The formula of the Homebrew tap (docs/plans/packaging-homebrew.md), filled by
+# render.sh for each version and pushed to andrelnfernandes/homebrew-xylem by
+# the release workflow. It builds Xylem from the source of the tag.
+class Xylem < Formula
+  desc "Terminal file manager: one tree for the whole disk, tags across folders"
+  homepage "https://andrelnfernandes.github.io/xylem/"
+  url "https://github.com/andrelnfernandes/xylem/archive/refs/tags/v@VERSION@.tar.gz"
+  sha256 "@SHA256@"
+  license "MIT"
+  head "https://github.com/andrelnfernandes/xylem.git", branch: "main"
+
+  # SQLite and zstd are compiled from C too: the compiler comes with the
+  # Xcode Command Line Tools on macOS, and with Homebrew's gcc on Linux.
+  depends_on "rust" => :build
+
+  def install
+    system "cargo", "install", *std_cargo_args
+    # The man page, written by the binary just built.
+    (man1/"xy.1").write Utils.safe_popen_read(bin/"xy", "--man")
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/xy --version")
+  end
+end

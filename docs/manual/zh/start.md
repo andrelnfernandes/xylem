@@ -2,7 +2,7 @@
 
 ## 安装
 
-Xylem 运行在 Linux（x86_64 与 ARM64）上。Windows 构建版本已通过测试，但尚未经过日常实际使用；参见 [Windows](windows.md)。在 macOS 上用 Cargo 安装（见下文）；没有现成的二进制文件。
+Xylem 运行在 Linux（x86_64 与 ARM64）上。Windows 构建版本已通过测试，但尚未经过日常实际使用；参见 [Windows](windows.md)。在 macOS 上用 Homebrew 或 Cargo 安装（见下文）；没有现成的二进制文件。
 
 **二进制文件。** 从 `https://github.com/andrelnfernandes/xylem/releases` 下载适合您系统的压缩包，解压后将 `xy` 放置在 `PATH` 包含的目录中：
 
@@ -21,6 +21,18 @@ sudo dnf install ./xylem-fm-*.x86_64.rpm
 ```
 
 由于安装包并非来自软件源，因此不会自动更新。安装新版本请按同样方式操作。
+
+**Homebrew**（macOS 和 Linux），来自 Xylem 自己的 tap。它从源代码编译 Xylem，所以安装需要几分钟；`brew upgrade` 会带来下一个版本：
+
+```bash
+brew install andrelnfernandes/xylem/xylem
+```
+
+**Arch Linux。** AUR 中有 `xylem-bin`，即发布页面上的静态二进制文件，自 0.8.0 起由 Amir Husayn Panahifar 维护，在此致谢：
+
+```bash
+yay -S xylem-bin
+```
 
 **Cargo。** 需要 Rust 和 C 编译器（用于 SQLite 和 zstd）。crate 名称为 `xylem-fm`；安装的命令为 `xy`：
 

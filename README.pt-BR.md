@@ -41,7 +41,8 @@ xy
 Sem Rust? A
 [release mais recente](https://github.com/andrelnfernandes/xylem/releases/latest)
 tem binários estáticos para Linux (x86_64 e ARM64), pacotes `.deb` e `.rpm`, e
-uma versão experimental para Windows. Os detalhes estão em [Instalação](#instalação).
+uma versão experimental para Windows; no macOS e no Linux há também o Homebrew,
+e no Arch o AUR. Os detalhes estão em [Instalação](#instalação).
 
 Cinco teclas para começar:
 
@@ -223,6 +224,22 @@ O pacote se chama `xylem-fm`, como no crates.io. Ele vem da página de
 Releases, não de um repositório, então não se atualiza sozinho: instale o
 próximo do mesmo jeito. Para remover, `sudo apt remove xylem-fm` ou
 `sudo dnf remove xylem-fm`.
+
+**Homebrew (macOS e Linux):** pelo tap do próprio Xylem. Ele compila o Xylem
+da fonte, então a instalação leva alguns minutos; `brew upgrade` traz a versão
+seguinte:
+
+```bash
+brew install andrelnfernandes/xylem/xylem
+```
+
+**Arch Linux:** o AUR tem o `xylem-bin`, que instala o binário estático da
+página de Releases, mantido por Amir Husayn Panahifar desde a 0.8.0. Obrigado,
+Amir!
+
+```bash
+yay -S xylem-bin     # ou outro auxiliar do AUR
+```
 
 **Com o Cargo** (requer Rust, via [rustup](https://rustup.rs), e um compilador
 C, para o SQLite e o zstd), a partir do
