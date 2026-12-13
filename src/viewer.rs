@@ -3288,6 +3288,16 @@ impl Viewer {
         self.comic.as_ref().is_some_and(comic::Comic::is_pdf)
     }
 
+    /// A search goes through the pages: those of a PDF, or of a book laid
+    /// out in pages.
+    fn searches_pages(&self) -> bool {
+        self.mode == ViewMode::Image
+            && self
+                .comic
+                .as_ref()
+                .is_some_and(|c| c.is_pdf() || c.is_book())
+    }
+
     /// Goes to page `index` of the PDF by a jump (contents, link, `g`):
     /// Backspace there comes back.
     fn pdf_jump(&mut self, index: usize, why: &str) {
@@ -3491,7 +3501,11 @@ impl Viewer {
     fn pdf_texts(&mut self) -> Option<&mut pdf::texts::Texts> {
         if self.pdf_texts.is_none() {
             let c = self.comic.as_ref()?;
-            let texts = pdf::texts::Texts::start(c.path(), c.pdf_password()?);
+            let texts = if c.is_book() {
+                pdf::texts::Texts::start_book(c.path(), c.book_laid()?)
+            } else {
+                pdf::texts::Texts::start(c.path(), c.pdf_password()?)
+            };
             self.pdf_texts = Some(texts);
         }
         self.pdf_texts.as_mut()
@@ -3553,8 +3567,11 @@ impl Viewer {
         let total = len;
         loop {
             if find.looked >= len || find.page >= len {
+                let book = self.comic.as_ref().is_some_and(comic::Comic::is_book);
                 self.note = Some(if find.any_text {
                     "Not found".into()
+                } else if book {
+                    "This book has no text in its pages".into()
                 } else {
                     "This PDF has no text (scanned pages?)".into()
                 });
@@ -4251,6 +4268,14 @@ impl Viewer {
                     self.pair = None;
                     self.picture = None;
                     self.image_info = None;
+                    // The text read for the search, and its match, were of
+                    // the pages before.
+                    self.pdf_texts = None;
+                    self.pdf_find = None;
+                    self.pdf_hit = None;
+                    if let Some(c) = &mut self.comic {
+                        c.set_pdf_marks(None);
+                    }
                     if self.mode == ViewMode::Image {
                         let current = self.comic.as_ref().map_or(0, |c| c.current);
                         self.go_to_page(current, false);
@@ -4756,7 +4781,19 @@ impl Viewer {
         // larger and smaller, night; no panels, grid nor turns.
         if c.is_book() {
             let mut view = c.pdf_view();
+            if key.code == KeyCode::Esc && self.pdf_find.is_some() {
+                self.pdf_find = None;
+                self.note = Some("Search stopped".into());
+                return Some(Action::None);
+            }
             match key.code {
+                KeyCode::Char(c @ ('}' | '{')) => {
+                    match self.pdf_pattern.clone() {
+                        Some(pattern) => self.pdf_search_next(pattern, c == '}'),
+                        None => self.note = Some("Nothing searched yet: / searches".into()),
+                    }
+                    return Some(Action::None);
+                }
                 KeyCode::Tab => {
                     self.open_pdf_contents();
                     return Some(Action::None);
@@ -8498,7 +8535,7 @@ impl Viewer {
     /// New search, from the start/end of the file or the current page.
     pub fn search(&mut self, pattern: &Pattern, forward: bool, from: SearchFrom) -> bool {
         self.forward = forward;
-        if self.is_pdf() && self.mode == ViewMode::Image {
+        if self.searches_pages() {
             self.pdf_search(pattern.clone(), forward, from);
             return true;
         }
@@ -8536,7 +8573,7 @@ impl Viewer {
     /// Next match after the last one found (or the page).
     pub fn search_next(&mut self, pattern: &Pattern, forward: bool) -> bool {
         self.forward = forward;
-        if self.is_pdf() && self.mode == ViewMode::Image {
+        if self.searches_pages() {
             self.pdf_search_next(pattern.clone(), forward);
             return true;
         }
@@ -15082,6 +15119,57 @@ new mode 100755
             wait_comic(&mut v);
             assert!(serial(&v) > mark, "{:?}", v.comic_page());
         }
+    }
+
+    #[test]
+    fn a_search_goes_through_the_pages_of_a_book_and_marks_the_match() {
+        BOOK_PAGES.set(true);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        let pattern = |text: &str| {
+            Pattern::new(&SearchSpec {
+                text: text.into(),
+                case_sensitive: false,
+                hex: false,
+                unicode: false,
+            })
+            .unwrap()
+        };
+        let chapter = |v: &Viewer| {
+            let c = v.comic.as_ref().unwrap();
+            c.book_start(c.current).unwrap().chapter
+        };
+        // Words that go across a line are found.
+        let wanted = pattern("paragraph 30 of the chapter two, with words enough");
+        assert!(v.search(&wanted, true, SearchFrom::Page));
+        wait_comic(&mut v);
+        assert_eq!(chapter(&v), 1);
+        assert!(
+            v.note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("Found on page")),
+            "{:?}",
+            v.note
+        );
+        assert!(marked(&v));
+        press(&mut v, KeyCode::Char('}'));
+        wait_comic(&mut v);
+        assert_eq!(v.note.as_deref(), Some("Not found"));
+        // In a larger type the pages are others: the search reads them anew.
+        press(&mut v, KeyCode::Char('+'));
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Home);
+        wait_comic(&mut v);
+        assert!(v.search(&wanted, true, SearchFrom::Page));
+        wait_comic(&mut v);
+        assert_eq!(chapter(&v), 1);
+        assert!(marked(&v));
     }
 
     #[test]

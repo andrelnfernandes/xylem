@@ -1223,6 +1223,11 @@ impl Comic {
             .unwrap_or(0)
     }
 
+    /// The page the book is laid out in, once it is.
+    pub fn book_laid(&self) -> Option<BookPage> {
+        self.book.laid
+    }
+
     /// Where page `index` of the book starts.
     pub fn book_start(&self, index: usize) -> Option<BookStart> {
         self.book.starts.get(index).copied()
@@ -1597,6 +1602,7 @@ fn read_page_book(book: &mut super::typeset::client::Pages, request: &Request) -
         .and_then(|n| n.checked_sub(1))?;
     match book.render(index, &request.stop) {
         Ok(mut p) => {
+            super::pdf::pages::paint_marks(&mut p.rgba, p.width, p.height, &request.marks, 0, None);
             if request.view.night {
                 super::pdf::pages::night(&mut p.rgba);
             }

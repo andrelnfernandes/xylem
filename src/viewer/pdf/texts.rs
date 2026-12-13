@@ -67,6 +67,41 @@ impl Texts {
                 }
             }
         });
+        Self::with(asks, read, stop)
+    }
+
+    /// Opens the book at `path` again, in a process of its own laid out in
+    /// pages of `page` (as the pages on the screen), in a thread.
+    pub fn start_book(path: &Path, page: crate::viewer::typeset::protocol::Page) -> Texts {
+        use crate::viewer::typeset::client::Pages;
+        let (asks, asked) = mpsc::channel::<usize>();
+        let (sent, read) = mpsc::channel::<Read>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (path, flag) = (path.to_path_buf(), stop.clone());
+        std::thread::spawn(move || {
+            let mut book = Pages::open(&path, &flag).and_then(|mut b| {
+                b.typeset(page, &flag)?;
+                Ok(b)
+            });
+            for index in asked {
+                if flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                let got = match &mut book {
+                    Ok(book) => u32::try_from(index)
+                        .map_err(|_| "no such page".to_string())
+                        .and_then(|p| book.text(p, &flag).map_err(|f| f.to_string())),
+                    Err(f) => Err(f.to_string()),
+                };
+                if sent.send((index, got)).is_err() {
+                    return;
+                }
+            }
+        });
+        Self::with(asks, read, stop)
+    }
+
+    fn with(asks: Sender<usize>, read: Receiver<Read>, stop: Arc<AtomicBool>) -> Texts {
         Texts {
             asks,
             read,
@@ -196,7 +231,9 @@ pub fn find(
 }
 
 /// The boxes of the characters `start..end` of the page, one for each line
-/// they go across.
+/// they go across: a line end, or a character wholly below the box so far,
+/// starts another. A box of no size (a space put between lines) is passed
+/// over.
 pub fn areas(text: &PageText, (start, end): (usize, usize)) -> Vec<Area> {
     let mut out: Vec<Area> = Vec::new();
     let mut line: Option<Area> = None;
@@ -210,6 +247,12 @@ pub fn areas(text: &PageText, (start, end): (usize, usize)) -> Vec<Area> {
         if c == '\n' {
             out.extend(line.take());
             continue;
+        }
+        if b.0 == b.2 && b.1 == b.3 {
+            continue;
+        }
+        if line.is_some_and(|l| b.1 >= l.3) {
+            out.extend(line.take());
         }
         line = Some(match line {
             None => *b,
@@ -245,6 +288,26 @@ mod tests {
             unicode: false,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn a_match_across_two_lines_is_marked_on_each() {
+        // "ab" on a line, "cd" on the one under it, joined by a space of no
+        // size.
+        let text = PageText {
+            text: "ab cd".into(),
+            boxes: vec![
+                (0.1, 0.0, 0.2, 0.1),
+                (0.2, 0.0, 0.3, 0.1),
+                (0.0, 0.1, 0.0, 0.1),
+                (0.0, 0.1, 0.1, 0.2),
+                (0.1, 0.1, 0.2, 0.2),
+            ],
+        };
+        assert_eq!(
+            areas(&text, (1, 4)),
+            [(0.2, 0.0, 0.3, 0.1), (0.0, 0.1, 0.1, 0.2)]
+        );
     }
 
     #[test]

@@ -7,7 +7,9 @@ use vello_cpu::color::palette::css::{BLACK, WHITE};
 use vello_cpu::kurbo::{Affine, Rect};
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
+use super::blocks::OBJECT;
 use super::layout::Typeset;
+use crate::viewer::pdf::text::{MAX_CHARS, PageText};
 
 /// The most pixels of a page drawn, and the longest side.
 pub const MAX_PIXELS: u64 = 24_000_000;
@@ -159,6 +161,70 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
     })
 }
 
+/// The text of page `index` of `t`, for the search, with the box of each
+/// character on the page (from 0 to 1): the lines of a block joined by a
+/// space, so that words across a line are found; the blocks by a line end.
+/// An image in a line has no character.
+pub fn page_text(t: &Typeset, index: usize) -> Option<PageText> {
+    let s = &t.settings;
+    let page = t.pages.get(index)?;
+    let (pw, ph) = (s.width.max(1.0), s.height.max(1.0));
+    let mut out = PageText::default();
+    let push = |out: &mut PageText, c: char, b: (f32, f32, f32, f32)| {
+        if out.boxes.len() < MAX_CHARS {
+            out.text.push(c);
+            out.boxes.push((b.0 / pw, b.1 / ph, b.2 / pw, b.3 / ph));
+        }
+    };
+    for (n, p) in page.placed.iter().enumerate() {
+        let laid = &t.laid[p.block];
+        let Some(first) = laid.layout.lines().nth(p.lines.start) else {
+            continue;
+        };
+        let ox = s.margin + laid.left;
+        let oy = s.margin + p.y - first.metrics().block_min_coord;
+        if n > 0 {
+            let at = oy + first.metrics().block_min_coord;
+            push(&mut out, '\n', (ox, at, ox, at));
+        }
+        for line in laid.layout.lines().skip(p.lines.start).take(p.lines.len()) {
+            let m = line.metrics();
+            let (top, bottom) = (oy + m.block_min_coord, oy + m.block_max_coord);
+            let start = ox + m.offset;
+            if !out.text.is_empty() && !out.text.ends_with([' ', '\n']) {
+                push(&mut out, ' ', (start, top, start, top));
+            }
+            for item in line.items() {
+                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
+                    continue;
+                };
+                let mut x = ox + run.offset();
+                for cluster in run.run().visual_clusters() {
+                    let advance = cluster.advance();
+                    let chars: Vec<char> = laid
+                        .text
+                        .get(cluster.text_range())
+                        .unwrap_or("")
+                        .chars()
+                        .filter(|c| *c != OBJECT)
+                        .collect();
+                    if chars.is_empty() {
+                        x += advance;
+                        continue;
+                    }
+                    let each = advance / chars.len() as f32;
+                    for c in chars {
+                        let c = if c.is_whitespace() { ' ' } else { c };
+                        push(&mut out, c, (x, top, x + each, bottom));
+                        x += each;
+                    }
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
 /// `pixels`, of `size`, over the page at `at`: its transparent parts show
 /// the paper.
 fn paste(page: &mut [u8], width: u32, at: (u32, u32), size: (u32, u32), pixels: &[u8]) {
@@ -185,6 +251,60 @@ mod tests {
     use super::super::fonts::Fonts;
     use super::super::layout::{self, Settings};
     use super::*;
+
+    #[test]
+    fn the_text_of_a_page_has_a_box_for_each_character_where_it_is_drawn() {
+        let mut fonts = Fonts::new();
+        let s = Settings {
+            width: 600.0,
+            height: 800.0,
+            margin: 40.0,
+            size: 20.0,
+            justify: true,
+        };
+        let t = layout::typeset(&layout::tests::chapter(40), &mut fonts, s);
+        let text = page_text(&t, 0).unwrap();
+        assert_eq!(text.text.chars().count(), text.boxes.len());
+        assert!(
+            text.text.starts_with("Chapter One\nLorem ipsum dolor"),
+            "{}",
+            text.text
+        );
+        // A paragraph is one line of the text, its lines joined by spaces.
+        let first = text.text.split('\n').nth(1).unwrap();
+        assert!(first.contains("veniam, quis nostrud"), "{first}");
+        assert!(!text.text.contains("  "));
+        // Every box is inside the text column, where the ink is.
+        let (l, r) = (40.0 / 600.0 - 0.01, 560.0 / 600.0 + 0.01);
+        for (c, b) in text.text.chars().zip(&text.boxes) {
+            assert!(b.0 >= l && b.2 <= r && b.0 <= b.2, "{c:?} {b:?}");
+            assert!(
+                b.1 >= 40.0 / 800.0 - 0.01 && b.3 <= 760.0 / 800.0 + 0.01,
+                "{c:?} {b:?}"
+            );
+        }
+        // The words of the first line of the heading: left to right.
+        let xs: Vec<f32> = text.boxes[..7].iter().map(|b| b.0).collect();
+        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{xs:?}");
+        // A word's box is over its ink, and the room after the line is not.
+        let p = page(&t, 0).unwrap();
+        let ink = |b: (f32, f32, f32, f32)| {
+            let (x0, x1) = ((b.0 * 600.0) as u32, (b.2 * 600.0) as u32);
+            let (y0, y1) = ((b.1 * 800.0) as u32, (b.3 * 800.0) as u32);
+            (y0..y1)
+                .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| p.rgba[((y * 600 + x) * 4) as usize] < 128)
+                .count()
+        };
+        let at = text.text.find("Lorem").unwrap();
+        let word = text.text[..at].chars().count();
+        let b = crate::viewer::pdf::texts::areas(&text, (word, word + 5));
+        assert_eq!(b.len(), 1);
+        assert!(ink(b[0]) > 100, "{b:?}");
+        let after = (b[0].2, b[0].1, b[0].2 + (b[0].2 - b[0].0), b[0].3);
+        assert!(ink(b[0]) > ink(after) / 2);
+        assert!(page_text(&t, t.pages.len()).is_none());
+    }
 
     #[test]
     fn a_page_is_ink_inside_the_margins_and_paper_outside() {

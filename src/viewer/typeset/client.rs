@@ -11,7 +11,8 @@ use super::protocol::{
 };
 use super::worker::ARG;
 use crate::viewer::pdf::client::{Failure, MAX_DEATHS, Process};
-use crate::viewer::pdf::protocol::Picture;
+use crate::viewer::pdf::protocol::{MAX_TEXT, Picture};
+use crate::viewer::pdf::text::PageText;
 
 /// The time to open the book, to lay it all out, and to draw a page.
 pub const OPEN_TIME: Duration = Duration::from_secs(30);
@@ -88,6 +89,28 @@ impl Pages {
                 self.deaths = 0;
                 Ok(p)
             }
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => self.crashed(),
+        }
+    }
+
+    /// The text of page `index` of the book as last laid out, for the
+    /// search.
+    pub fn text(&mut self, index: u32, stop: &AtomicBool) -> Result<PageText, Failure> {
+        if self.page.is_none() {
+            return Err(Failure::Refused(
+                crate::viewer::pdf::protocol::Refusal::BadRequest,
+            ));
+        }
+        self.alive(stop)?;
+        match self.ask(
+            &Request::Text { page: index },
+            MAX_TEXT,
+            None,
+            DRAW_TIME,
+            stop,
+        )? {
+            Reply::Text(t) => Ok(t),
             Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
             _ => self.crashed(),
         }

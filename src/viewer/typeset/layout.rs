@@ -50,6 +50,8 @@ pub struct Laid {
     pub picture: Option<(String, f32, f32)>,
     /// The addresses of the images in its lines, by the id of their box.
     pub images: Vec<String>,
+    /// Its text, for the search (empty for an image or a rule).
+    pub text: String,
     /// The width of the block, in pixels.
     pub width: f32,
 }
@@ -209,6 +211,7 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
                 left,
                 picture,
                 images: Vec::new(),
+                text: String::new(),
                 width,
             });
             continue;
@@ -221,6 +224,7 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
             left,
             picture: None,
             images: block.images.iter().map(|i| i.address.clone()).collect(),
+            text: block.text.clone(),
             width,
         });
     }

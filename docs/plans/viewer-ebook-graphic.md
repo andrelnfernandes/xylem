@@ -516,6 +516,36 @@ Feita pelo roteiro acima, aprovado pelo autor.
 - **Falta nesta etapa:** o `float` (o Parley 0.14 tem caixas flutuantes, mas pedem que
   as linhas sejam quebradas por nós), os links, as notas e a pesquisa nas páginas.
 
+### Etapa 4, terceira parte (2026-12-13, branch `ebook-pages`): a pesquisa nas páginas
+
+- **As teclas e a tela são as do PDF:** `/` e `\` procuram a partir da página na tela,
+  `}` e `{` vão ao resultado seguinte e ao anterior, Esc para uma pesquisa em curso, e
+  o resultado fica marcado em amarelo translúcido na página (e escurece com `N`, como
+  o resto). A pesquisa não dá a volta no livro.
+- **O texto vem de um segundo processo do livro**, com a mesma prisão, aberto na
+  primeira pesquisa e composto nas mesmas páginas da tela, como no PDF: as páginas
+  continuam virando enquanto ele lê. Ele responde a um pedido novo, `Text { page }`,
+  com o texto da página e a caixa de cada caractere (de 0 a 1 da página). A resposta
+  é conferida como a do PDF: no máximo 200.000 caracteres, uma caixa para cada um,
+  cada número dentro da página.
+- **O texto de uma página:** as linhas de um bloco unidas por um espaço, para achar
+  palavras que passam de uma linha à outra; os blocos separados por quebras de linha,
+  e cada bloco é procurado sozinho. A caixa de cada caractere vem dos clusters do
+  Parley (a justificação incluída); uma imagem na linha não tem caractere. Um
+  resultado que passa de uma linha à outra ganha uma marca em cada linha (isso também
+  vale para o PDF: um caractere todo abaixo da caixa anterior começa outra).
+- **Com `+`, `-` ou outra janela**, as páginas são outras: o processo do texto, o
+  resultado e a marca são descartados, e a pesquisa seguinte começa de novo.
+- **Testes:** o texto da página (os blocos, as linhas unidas, as caixas dentro da
+  coluna, da esquerda para a direita, a caixa de uma palavra sobre a tinta dela), o
+  pedido de ida e volta e no processo, um resultado em duas linhas, e a pesquisa no
+  visor: uma frase que passa de uma linha à outra, a marca, `}` sem outro resultado, e
+  a mesma pesquisa depois de `+`.
+- **Limites:** um texto da direita para a esquerda sai na ordem visual de cada linha,
+  e um parágrafo que passa de uma página à outra é procurado em cada página
+  separadamente.
+- **Falta nesta etapa:** o `float`, os links e as notas.
+
 ### A escolha da fonte (aprovada em 2026-12-13, para a etapa 5)
 
 Pedido do autor: trocar a fonte do livro como no Kindle, com as fontes da máquina, sem

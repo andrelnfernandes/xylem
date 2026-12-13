@@ -8,6 +8,7 @@ use std::io;
 use crate::viewer::pdf::protocol::{
     Fields, MAX_PIXELS, MAX_SIDE, Picture, Refusal, bad, put_f32, put_text,
 };
+use crate::viewer::pdf::text::{MAX_CHARS, PageText};
 
 /// The largest book read: as for a PDF.
 pub const MAX_FILE: u64 = crate::viewer::pdf::protocol::MAX_FILE;
@@ -62,6 +63,9 @@ pub enum Request {
     Typeset(Page),
     /// Draw a page of the book as last laid out: `Picture` or `Failed`.
     Render { page: u32 },
+    /// The text of a page as last laid out, for the search: `Text` or
+    /// `Failed`.
+    Text { page: u32 },
 }
 
 /// An entry of the contents.
@@ -99,16 +103,19 @@ pub enum Reply {
     Opened(Opened),
     Typeset(Vec<Start>),
     Picture(Picture),
+    Text(PageText),
     Failed(Refusal),
 }
 
 const OPEN: u8 = 1;
 const TYPESET: u8 = 2;
 const RENDER: u8 = 3;
+const TEXT: u8 = 4;
 const OPENED: u8 = 1;
 const LAID: u8 = 2;
 const PICTURE: u8 = 3;
 const FAILED: u8 = 4;
+const TEXTED: u8 = 5;
 
 impl Request {
     pub fn encode(&self) -> Vec<u8> {
@@ -125,6 +132,10 @@ impl Request {
             }
             Request::Render { page } => {
                 out.push(RENDER);
+                out.extend_from_slice(&page.to_le_bytes());
+            }
+            Request::Text { page } => {
+                out.push(TEXT);
                 out.extend_from_slice(&page.to_le_bytes());
             }
         }
@@ -149,6 +160,7 @@ impl Request {
                 Request::Typeset(page)
             }
             RENDER => Request::Render { page: f.u32()? },
+            TEXT => Request::Text { page: f.u32()? },
             _ => return Err(bad("unknown request")),
         };
         f.end()?;
@@ -193,6 +205,16 @@ impl Reply {
                 out.extend_from_slice(&p.width.to_le_bytes());
                 out.extend_from_slice(&p.height.to_le_bytes());
                 out.extend_from_slice(&p.rgba);
+            }
+            Reply::Text(t) => {
+                out.push(TEXTED);
+                put_text(&mut out, &t.text);
+                out.extend_from_slice(&(t.boxes.len() as u32).to_le_bytes());
+                for b in &t.boxes {
+                    for v in [b.0, b.1, b.2, b.3] {
+                        put_f32(&mut out, v);
+                    }
+                }
             }
             Reply::Failed(r) => {
                 out.push(FAILED);
@@ -268,6 +290,18 @@ impl Reply {
                     rgba,
                 })
             }
+            TEXTED => {
+                let text = f.text(MAX_CHARS * 4)?;
+                let n = f.count(MAX_CHARS, 16)?;
+                if n != text.chars().count() {
+                    return Err(bad("a box for each character"));
+                }
+                let mut boxes = Vec::with_capacity(n);
+                for _ in 0..n {
+                    boxes.push((f.share()?, f.share()?, f.share()?, f.share()?));
+                }
+                Reply::Text(PageText { text, boxes })
+            }
             FAILED => {
                 Reply::Failed(Refusal::from_code(f.u8()?).ok_or_else(|| bad("unknown refusal"))?)
             }
@@ -304,6 +338,7 @@ mod tests {
             Request::Open,
             Request::Typeset(page()),
             Request::Render { page: 7 },
+            Request::Text { page: 3 },
         ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }

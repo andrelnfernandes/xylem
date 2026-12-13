@@ -310,7 +310,7 @@ const MARK_ALPHA: u32 = 110;
 
 /// Paints `marks` (boxes of the page as drawn) over a picture of `width` x
 /// `height`, in translucent yellow, where they fall on it.
-fn paint_marks(
+pub(crate) fn paint_marks(
     rgba: &mut [u8],
     width: u32,
     height: u32,

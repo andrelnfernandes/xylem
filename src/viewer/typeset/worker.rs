@@ -165,6 +165,16 @@ fn answer(
             },
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Text { page } => match read {
+            Some(r) => match r.pages.get(page as usize) {
+                Some(&(c, p)) => match super::draw::page_text(&r.chapters[c], p) {
+                    Some(text) => Reply::Text(text),
+                    None => Reply::Failed(Refusal::NoPage),
+                },
+                None => Reply::Failed(Refusal::NoPage),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
         Request::Render { page } => match read {
             Some(r) => match r.pages.get(page as usize) {
                 Some(&(c, p)) => {
@@ -336,6 +346,8 @@ mod tests {
                 Request::Typeset(page()),
                 Request::Render { page: 0 },
                 Request::Render { page: 1_000_000 },
+                Request::Text { page: 1 },
+                Request::Text { page: 1_000_000 },
             ],
         );
         let Reply::Opened(opened) = &replies[0] else {
@@ -360,6 +372,13 @@ mod tests {
         assert_eq!((p.width, p.height), (400, 600));
         assert!(p.rgba.chunks(4).any(|px| px[0] < 128), "no ink");
         assert_eq!(replies[3], Reply::Failed(Refusal::NoPage));
+        // The text of a page, a box for each character, as the viewer reads it.
+        let Reply::Text(t) = &replies[4] else {
+            panic!("{:?}", replies[4])
+        };
+        assert!(t.text.contains("of the chapter One"), "{}", t.text);
+        assert_eq!(t.text.chars().count(), t.boxes.len());
+        assert_eq!(replies[5], Reply::Failed(Refusal::NoPage));
     }
 
     #[test]
