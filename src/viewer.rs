@@ -4246,6 +4246,11 @@ impl Viewer {
                     self.comic_refused(why);
                 }
                 comic::Update::Relaid => {
+                    // What was on the screen is of the book as it was laid
+                    // out before: gone, never kept as a page of this one.
+                    self.pair = None;
+                    self.picture = None;
+                    self.image_info = None;
                     if self.mode == ViewMode::Image {
                         let current = self.comic.as_ref().map_or(0, |c| c.current);
                         self.go_to_page(current, false);
@@ -15037,6 +15042,46 @@ new mode 100755
         let back = v.comic_page().unwrap().0;
         assert!(back.abs_diff(at) <= 1, "{back} for {at}");
         crate::reading::TEST_PATH.with(|p| *p.borrow_mut() = None);
+    }
+
+    #[test]
+    fn after_plus_every_page_of_the_book_is_drawn_in_the_new_type() {
+        BOOK_PAGES.set(true);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        // Pages read ahead, then back to the second one.
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char(' '));
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Backspace);
+        wait_comic(&mut v);
+        // Every picture made from now on has a larger serial than this one.
+        let mark = image::Picture::from_rgba(1, 1, vec![0; 4], (1, 1))
+            .unwrap()
+            .serial();
+        press(&mut v, KeyCode::Char('+'));
+        wait_comic(&mut v);
+        let serial = |v: &Viewer| v.picture().map_or(0, image::Picture::serial);
+        // The page on the screen is drawn again in the new type, and so is
+        // every page turned to, not one kept from before.
+        assert!(serial(&v) > mark);
+        for _ in 0..3 {
+            press(&mut v, KeyCode::Backspace);
+            wait_comic(&mut v);
+            assert!(serial(&v) > mark, "{:?}", v.comic_page());
+        }
+        for _ in 0..6 {
+            press(&mut v, KeyCode::Char(' '));
+            wait_comic(&mut v);
+            assert!(serial(&v) > mark, "{:?}", v.comic_page());
+        }
     }
 
     #[test]
