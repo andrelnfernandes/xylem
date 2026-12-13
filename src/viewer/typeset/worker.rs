@@ -49,6 +49,48 @@ struct Read_ {
     chapters: Vec<Typeset>,
     /// Each page of the book: its chapter and its page in it.
     pages: Vec<(usize, usize)>,
+    /// Images decoded at the size they show at, by address and size.
+    pictures: Pictures,
+}
+
+/// The images of the book decoded at the size of a page, kept within
+/// [`KEPT_PICTURES`] bytes: a page turned back to is drawn without decoding
+/// them again.
+#[derive(Default)]
+struct Pictures {
+    kept: std::collections::HashMap<(String, (u32, u32)), Vec<u8>>,
+    bytes: usize,
+}
+
+/// The most bytes of images kept decoded.
+const KEPT_PICTURES: usize = 256 << 20;
+
+/// What an image of the book may be: as with V, at most 64 million pixels and
+/// 512 MiB for its decoder.
+const PICTURE_LIMITS: crate::viewer::image::Limits = crate::viewer::image::VIEW;
+
+impl Pictures {
+    /// The image at `path` of `book` at `size`, RGBA.
+    fn get(&mut self, book: &Book, path: &str, size: (u32, u32)) -> Option<Vec<u8>> {
+        let key = (path.to_string(), size);
+        if let Some(pixels) = self.kept.get(&key) {
+            return Some(pixels.clone());
+        }
+        let bytes = book.images.get(path)?;
+        let limits = crate::viewer::image::Limits {
+            keep: size.0.max(size.1).max(1),
+            ..PICTURE_LIMITS
+        };
+        let (_, picture) = crate::viewer::image::decode(bytes, limits).ok()?;
+        let pixels = picture.scaled(size.0, size.1);
+        if self.bytes + pixels.len() > KEPT_PICTURES {
+            self.kept.clear();
+            self.bytes = 0;
+        }
+        self.bytes += pixels.len();
+        self.kept.insert(key, pixels.clone());
+        Some(pixels)
+    }
 }
 
 /// Runs the process; the exit code.
@@ -125,14 +167,18 @@ fn answer(
         },
         Request::Render { page } => match read {
             Some(r) => match r.pages.get(page as usize) {
-                Some(&(c, p)) => match super::draw::page(&r.chapters[c], p) {
-                    Some(d) => Reply::Picture(Picture {
-                        width: d.width,
-                        height: d.height,
-                        rgba: d.rgba,
-                    }),
-                    None => Reply::Failed(Refusal::TooLarge),
-                },
+                Some(&(c, p)) => {
+                    match super::draw::page_with(&r.chapters[c], p, &mut |path, size| {
+                        r.pictures.get(&r.book, path, size)
+                    }) {
+                        Some(d) => Reply::Picture(Picture {
+                            width: d.width,
+                            height: d.height,
+                            rgba: d.rgba,
+                        }),
+                        None => Reply::Failed(Refusal::TooLarge),
+                    }
+                }
                 None => Reply::Failed(Refusal::NoPage),
             },
             None => Reply::Failed(Refusal::BadRequest),
@@ -172,6 +218,7 @@ fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
             book,
             chapters: Vec::new(),
             pages: Vec::new(),
+            pictures: Pictures::default(),
         },
         opened,
     ))
@@ -313,6 +360,37 @@ mod tests {
         assert_eq!((p.width, p.height), (400, 600));
         assert!(p.rgba.chunks(4).any(|px| px[0] < 128), "no ink");
         assert_eq!(replies[3], Reply::Failed(Refusal::NoPage));
+    }
+
+    #[test]
+    fn the_images_of_a_book_are_drawn_on_its_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        let red = crate::viewer::comic::tests::png(40, 30, [220, 0, 0]);
+        let book = crate::viewer::epub::test_books::picture_book(
+            "<p>A red square:</p><img src=\"../Images/red.png\"/>\
+             <img src=\"../Images/missing.png\"/><img src=\"https://example.com/x.png\"/>",
+            &[("OEBPS/Images/red.png", &red)],
+        );
+        std::fs::write(&path, book).unwrap();
+        let replies = talk(
+            &path,
+            &[
+                Request::Open,
+                Request::Typeset(page()),
+                Request::Render { page: 0 },
+            ],
+        );
+        let Reply::Picture(p) = &replies[2] else {
+            panic!("{:?}", replies[2])
+        };
+        // 40 x 30 pixels at a type of 18: 45 x 34 pixels of red.
+        let red = p
+            .rgba
+            .chunks(4)
+            .filter(|px| px[0] > 180 && px[1] < 60 && px[2] < 60)
+            .count();
+        assert!((1300..1700).contains(&red), "{red} red pixels");
     }
 
     #[test]

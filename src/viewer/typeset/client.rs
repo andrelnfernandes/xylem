@@ -286,10 +286,40 @@ mod tests {
         };
         let starts = pages.typeset(page, &NO).unwrap();
         eprintln!("{} pages laid out in {:?}", starts.len(), laying.elapsed());
-        for i in [0, starts.len() as u32 / 2, starts.len() as u32 - 1] {
+        // The pages asked for (`XY_PAGES=1,2,30`), else the first, the middle
+        // and the last, written as PNG to `~/.cache/xt-dev/book-pages/`.
+        let asked: Vec<u32> = std::env::var("XY_PAGES")
+            .ok()
+            .map(|v| {
+                v.split(',')
+                    .filter_map(|n| n.trim().parse::<u32>().ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let wanted = if asked.is_empty() {
+            vec![1, starts.len() as u32 / 2 + 1, starts.len() as u32]
+        } else {
+            asked
+        };
+        let dir =
+            std::path::Path::new(&std::env::var("HOME").unwrap()).join(".cache/xt-dev/book-pages");
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in wanted {
             let drawing = std::time::Instant::now();
-            pages.render(i, &NO).unwrap();
-            eprintln!("page {} drawn in {:?}", i + 1, drawing.elapsed());
+            let Ok(p) = pages.render(n.saturating_sub(1), &NO) else {
+                eprintln!("page {n}: not drawn");
+                continue;
+            };
+            let out = dir.join(format!("page-{n}.png"));
+            image::RgbaImage::from_raw(p.width, p.height, p.rgba)
+                .unwrap()
+                .save(&out)
+                .unwrap();
+            eprintln!(
+                "page {n} drawn in {:?}: {}",
+                drawing.elapsed(),
+                out.display()
+            );
         }
     }
 }

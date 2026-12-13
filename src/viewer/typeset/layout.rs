@@ -45,6 +45,22 @@ pub struct Laid {
     pub layout: Layout<()>,
     /// Its left edge inside the text column, in pixels.
     pub left: f32,
+    /// An image: its address in the book and the size it is shown at, in
+    /// pixels of the page, centred in the block's width.
+    pub picture: Option<(String, f32, f32)>,
+    /// The width of the block, in pixels.
+    pub width: f32,
+}
+
+/// An image on a page: its block, and its place and size in the text
+/// column, in pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pictured {
+    pub block: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 /// Lines `lines` of block `block` on a page, the top of the first at `y`
@@ -62,6 +78,7 @@ pub struct Placed {
 pub struct Page {
     pub placed: Vec<Placed>,
     pub rules: Vec<(f32, f32, f32)>,
+    pub pictures: Vec<Pictured>,
 }
 
 /// A chapter laid out in pages.
@@ -83,11 +100,15 @@ impl Typeset {
         let ends: Vec<usize> = self
             .laid
             .iter()
-            .map(|l| {
-                l.layout
+            .map(|l| match l.picture {
+                // An image counts as a character: the pages it starts are
+                // told apart.
+                Some(_) => 1,
+                None => l
+                    .layout
                     .lines()
                     .last()
-                    .map_or(0, |line| line.text_range().end)
+                    .map_or(0, |line| line.text_range().end),
             })
             .collect();
         let total: usize = ends.iter().sum();
@@ -95,24 +116,40 @@ impl Typeset {
         for (i, end) in ends.iter().enumerate() {
             before[i + 1] = before[i] + end;
         }
+        let mut last = 0.0;
         self.pages
             .iter()
             .map(|page| {
-                let Some(first) = page.placed.first() else {
-                    return 0.0;
-                };
-                let within = self.laid.get(first.block).map_or(0, |l| {
-                    l.layout
-                        .lines()
-                        .nth(first.lines.start)
-                        .map_or(0, |line| line.text_range().start)
+                let text = page.placed.first().map(|first| {
+                    let within = self.laid.get(first.block).map_or(0, |l| {
+                        l.layout
+                            .lines()
+                            .nth(first.lines.start)
+                            .map_or(0, |line| line.text_range().start)
+                    });
+                    (
+                        first.block,
+                        before.get(first.block).copied().unwrap_or(total) + within,
+                    )
                 });
-                let at = before.get(first.block).copied().unwrap_or(total) + within;
-                if total == 0 {
+                // An image before the first line: the place of its block.
+                let picture = page
+                    .pictures
+                    .first()
+                    .map(|p| (p.block, before.get(p.block).copied().unwrap_or(total)));
+                let Some((_, at)) = [text, picture]
+                    .into_iter()
+                    .flatten()
+                    .min_by_key(|(b, _)| *b)
+                else {
+                    return last;
+                };
+                last = if total == 0 {
                     0.0
                 } else {
                     (at as f64 / total as f64) as f32
-                }
+                };
+                last
             })
             .collect()
     }
@@ -159,12 +196,29 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
         let column = s.column();
         let left = block.look.left.clamp(0.0, column * 0.8);
         let width = (column - left - block.look.right.max(0.0)).max(column * 0.2);
+        if block.kind == Kind::Image {
+            let picture = block
+                .picture
+                .and_then(|size| shown_size(size, &s, width))
+                .map(|(w, h)| (block.text.clone(), w, h));
+            lines += 1;
+            laid.push(Laid {
+                kind: block.kind,
+                layout: Layout::new(),
+                left,
+                picture,
+                width,
+            });
+            continue;
+        }
         let layout = lay_block(block, fonts, width);
         lines += layout.len();
         laid.push(Laid {
             kind: block.kind,
             layout,
             left,
+            picture: None,
+            width,
         });
     }
     let pages = paginate(&blocks[..laid.len()], &laid, &s);
@@ -174,6 +228,20 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
         pages,
         cut,
     }
+}
+
+/// The size an image of `size` pixels is shown at on the page: a pixel of
+/// it is a pixel of CSS (sixteen of them the size of the text), never wider
+/// than `width` nor taller than the page's text, its proportions kept.
+fn shown_size(size: (u32, u32), s: &Settings, width: f32) -> Option<(f32, f32)> {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    if w < 1.0 || h < 1.0 {
+        return None;
+    }
+    let css = s.size / 16.0;
+    let (w, h) = (w * css, h * css);
+    let scale = (width / w).min(s.rows() / h).min(1.0);
+    Some(((w * scale).max(1.0), (h * scale).max(1.0)))
 }
 
 /// A CSS list of families, as Parley takes it, ending in Xylem's serif.
@@ -277,7 +345,7 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
     let empty = |pages: &Vec<Page>| {
         pages
             .last()
-            .is_none_or(|p| p.placed.is_empty() && p.rules.is_empty())
+            .is_none_or(|p| p.placed.is_empty() && p.rules.is_empty() && p.pictures.is_empty())
     };
     for (b, block) in laid.iter().enumerate() {
         let look = &blocks[b].look;
@@ -291,6 +359,29 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
         } else {
             look.above.clamp(0.0, rows)
         };
+        if block.kind == Kind::Image {
+            // An image not found or not read takes no room.
+            let Some((_, w, h)) = &block.picture else {
+                continue;
+            };
+            if y + gap + h > rows && !empty(&pages) {
+                pages.push(Page::default());
+                y = 0.0;
+            } else {
+                y += gap;
+            }
+            if let Some(page) = pages.last_mut() {
+                page.pictures.push(Pictured {
+                    block: b,
+                    x: block.left + (block.width - w).max(0.0) / 2.0,
+                    y,
+                    width: *w,
+                    height: *h,
+                });
+            }
+            y += h;
+            continue;
+        }
         if block.kind == Kind::Rule {
             if y + gap > rows {
                 pages.push(Page::default());
@@ -379,6 +470,67 @@ pub mod tests {
                  eiusmod tempor incididunt ut labore et <b>dolore magna</b> aliqua. Ut enim \
                  ad minim veniam, quis nostrud exercitation ullamco laboris.</p>";
         chapter_with(&format!("<h1>Chapter One</h1>{}", p.repeat(paragraphs)), "")
+    }
+
+    /// A chapter with images of `sizes` among its paragraphs, found.
+    fn pictured(sizes: &[(u32, u32)]) -> Vec<Block> {
+        let mut body = String::from("<p>Words before the images.</p>");
+        for (n, _) in sizes.iter().enumerate() {
+            body.push_str(&format!("<img src=\"{n}.png\"/><p>After image {n}.</p>"));
+        }
+        let mut blocks = chapter_with(&body, "");
+        let mut found = sizes.iter();
+        for b in &mut blocks {
+            if b.kind == Kind::Image {
+                b.picture = found.next().copied();
+            }
+        }
+        blocks
+    }
+
+    #[test]
+    fn an_image_is_shown_as_large_as_its_pixels_within_the_column_and_page() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        // 400 x 300 pixels at a type of 20 (a pixel of CSS is 1.25): 500 x 375,
+        // centred in the column of 520.
+        let t = typeset(&pictured(&[(400, 300)]), &mut fonts, s);
+        let p = &t.pages[0].pictures[0];
+        assert_eq!((p.width, p.height), (500.0, 375.0));
+        assert_eq!(p.x, 10.0);
+        // As wide as the column, and as tall as the page: made smaller, its
+        // proportions kept.
+        let t = typeset(&pictured(&[(2000, 1000), (500, 4000)]), &mut fonts, s);
+        let all: Vec<&Pictured> = t.pages.iter().flat_map(|p| &p.pictures).collect();
+        assert_eq!((all[0].width, all[0].height), (520.0, 260.0));
+        assert!((all[1].height - s.rows()).abs() < 0.01);
+        assert!((all[1].width - s.rows() / 8.0).abs() < 0.01);
+        // The tall one did not fit under the first: a page of its own, which
+        // starts after the place of the page before it.
+        let page = t
+            .pages
+            .iter()
+            .position(|p| {
+                p.pictures
+                    .iter()
+                    .any(|q| (q.height - s.rows()).abs() < 0.01)
+            })
+            .unwrap();
+        assert!(page > 0);
+        let starts = t.starts();
+        assert!(starts[page] > starts[page - 1], "{starts:?}");
+    }
+
+    #[test]
+    fn an_image_not_found_takes_no_room() {
+        let mut fonts = Fonts::new();
+        let mut blocks = pictured(&[(400, 300)]);
+        for b in &mut blocks {
+            b.picture = None;
+        }
+        let t = typeset(&blocks, &mut fonts, settings());
+        assert!(t.pages.iter().all(|p| p.pictures.is_empty()));
+        assert_eq!(t.pages.len(), 1);
     }
 
     #[test]

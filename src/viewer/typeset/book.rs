@@ -22,6 +22,10 @@ pub struct Book {
     pub faces: usize,
     /// The contents: level, title and chapter.
     pub toc: Vec<(usize, String, Option<usize>)>,
+    /// The images of the book, by their part's name, and the size each
+    /// header says (only those that say one, in a format read).
+    pub images: HashMap<String, Vec<u8>>,
+    pub sizes: HashMap<String, (u32, u32)>,
 }
 
 impl Book {
@@ -55,6 +59,14 @@ impl Book {
             sheets: source.sheets,
             faces,
             toc: source.toc,
+            sizes: source
+                .images
+                .iter()
+                .filter_map(|(path, bytes)| {
+                    crate::viewer::image::size_of(bytes).map(|size| (path.clone(), size))
+                })
+                .collect(),
+            images: source.images,
         }
     }
 
@@ -79,7 +91,23 @@ impl Book {
             })
             .collect();
         let styles = css::styles(&tree, &sheets, settings.base(), deadline);
-        let blocks = blocks::blocks(&tree, &styles);
+        let mut blocks = blocks::blocks(&tree, &styles);
+        // Each image found in the book by its address, with its size; one
+        // that is not there, or not read, is left out.
+        blocks.retain_mut(|b| {
+            if b.kind != blocks::Kind::Image {
+                return true;
+            }
+            let Some(part) = locate(path, &b.text) else {
+                return false;
+            };
+            let Some(&size) = self.sizes.get(&part) else {
+                return false;
+            };
+            b.text = part;
+            b.picture = Some(size);
+            true
+        });
         Ok(layout::typeset(&blocks, fonts, settings))
     }
 }

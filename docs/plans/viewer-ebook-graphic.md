@@ -453,3 +453,35 @@ Feita pelo roteiro acima, aprovado pelo autor.
   Um teste ignorado (`book_process_measure`) mede um livro de verdade pelo processo.
 - **Ainda não:** a pesquisa nas páginas, os links e as figuras (etapa 4); o FB2 em
   páginas; e o leitor visto num terminal com gráficos pelo autor.
+
+### Etapa 4, primeira parte (2026-12-13, branch `ebook-pages`): as figuras
+
+- **As imagens do pacote** vão ao processo do livro com o resto (`pages_source`): as que
+  o manifesto lista como `image/*` (não SVG), até 4.000, 32 MiB cada e 256 MiB ao todo,
+  nunca as cifradas. O tamanho de cada uma vem do cabeçalho (`image::size_of`).
+- **Cada `<img src>`, e cada `<image href>` dentro de um `<svg>`** (uma capa costuma vir
+  assim; o SVG mesmo não é desenhado), vira um bloco de imagem, com as margens e as
+  quebras do elemento. O endereço é achado no livro como os das fontes (`locate`, nunca
+  fora dele); uma imagem que não está lá, ou num formato não lido, não ocupa lugar.
+- **O tamanho na página:** um pixel da imagem é um pixel de CSS (16 deles são o tamanho
+  da letra), nunca mais largo que o bloco nem mais alto que a página de texto, com as
+  proporções; centrada. Uma imagem que não cabe embaixo do que veio antes vai para a
+  página seguinte. Uma página que começa por uma imagem tem o lugar do bloco dela no
+  texto (a imagem conta como um caractere, para as páginas de imagens seguidas não
+  terem o mesmo lugar).
+- **O desenho:** o processo decodifica a imagem com os limites do `V` (64 milhões de
+  pixels, 512 MiB para o decodificador), no tamanho em que aparece, e a cola sobre o
+  papel (a transparência mostra o papel). As imagens já decodificadas ficam guardadas,
+  até 256 MiB, para uma página de volta não decodificar de novo. Tudo dentro da prisão:
+  a lista do seccomp não precisou mudar.
+- **Visto** no The Grand Design: a capa, a página de rosto, a ilustração de abertura, a
+  imagem do título do capítulo (antes, uma página em branco), a charge e o mapa com as
+  legendas. A capitular, que o livro põe dentro da linha, sai por enquanto como um
+  bloco acima do parágrafo. Também compõem e desenham sem erro O Hobbit, O Castelo
+  Animado, Modern C e The Golden Ratio.
+- **Testes:** o bloco de imagem (`<img>`, `<image>` num SVG, endereço vazio), o tamanho
+  (pelos pixels, pela coluna, pela página), a imagem que não cabe numa página nova, a
+  que não foi achada, e uma imagem desenhada de verdade pelo processo.
+- **Falta nesta etapa:** a imagem pequena dentro da linha (a capitular, um ícone), a
+  largura pedida pelo CSS ou pelo atributo (`width: 50%`), e depois os links, as notas e
+  a pesquisa nas páginas.

@@ -21,8 +21,18 @@ pub struct Picture {
 }
 
 /// Page `index` of `t`, or `None` when there is no such page or it is larger
-/// than the ceilings.
+/// than the ceilings. Its images are left blank.
+#[cfg(test)]
 pub fn page(t: &Typeset, index: usize) -> Option<Picture> {
+    page_with(t, index, &mut |_, _| None)
+}
+
+/// The pixels of an image of the book, by its address, at a size: RGBA,
+/// row by row; `None` when it cannot be read.
+pub type Pictures<'a> = dyn FnMut(&str, (u32, u32)) -> Option<Vec<u8>> + 'a;
+
+/// Page `index` of `t`, its images from `pictures`.
+pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Option<Picture> {
     let s = &t.settings;
     let page = t.pages.get(index)?;
     let (width, height) = (s.width.round() as u32, s.height.round() as u32);
@@ -97,11 +107,50 @@ pub fn page(t: &Typeset, index: usize) -> Option<Picture> {
             ..Default::default()
         },
     );
+    let mut rgba = pixmap.data_as_u8_slice().to_vec();
+    for p in &page.pictures {
+        let Some((path, _, _)) = &t.laid[p.block].picture else {
+            continue;
+        };
+        let x = (s.margin + p.x).round().max(0.0) as u32;
+        let y = (s.margin + p.y).round().max(0.0) as u32;
+        let w = (p.width.round() as u32).min(width.saturating_sub(x));
+        let h = (p.height.round() as u32).min(height.saturating_sub(y));
+        if w == 0 || h == 0 {
+            continue;
+        }
+        if let Some(pixels) = pictures(path, (w, h))
+            && pixels.len() as u64 == u64::from(w) * u64::from(h) * 4
+        {
+            paste(&mut rgba, width, (x, y), (w, h), &pixels);
+        }
+    }
     Some(Picture {
         width,
         height,
-        rgba: pixmap.data_as_u8_slice().to_vec(),
+        rgba,
     })
+}
+
+/// `pixels`, of `size`, over the page at `at`: its transparent parts show
+/// the paper.
+fn paste(page: &mut [u8], width: u32, at: (u32, u32), size: (u32, u32), pixels: &[u8]) {
+    for row in 0..size.1 {
+        for col in 0..size.0 {
+            let from = ((row * size.0 + col) * 4) as usize;
+            let to = (((at.1 + row) * width + at.0 + col) * 4) as usize;
+            let (Some(src), Some(dst)) = (pixels.get(from..from + 4), page.get_mut(to..to + 4))
+            else {
+                continue;
+            };
+            let a = u16::from(src[3]);
+            for c in 0..3 {
+                let blended = (u16::from(src[c]) * a + u16::from(dst[c]) * (255 - a)) / 255;
+                dst[c] = blended as u8;
+            }
+            dst[3] = 255;
+        }
+    }
 }
 
 #[cfg(test)]

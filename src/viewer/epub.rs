@@ -89,6 +89,8 @@ pub struct PagesSource {
     /// The contents: the level (1 at the top), the title and the chapter
     /// each entry leads to.
     pub toc: Vec<(usize, String, Option<usize>)>,
+    /// The images the book lists, by their part's name.
+    pub images: HashMap<String, Vec<u8>>,
 }
 
 /// The most style sheets and fonts taken from a book, and the most bytes of
@@ -99,6 +101,9 @@ pub const MAX_SHEETS_BYTES: usize = 4 << 20;
 pub const MAX_FONTS: usize = 64;
 pub const MAX_FONT_BYTES: usize = 16 << 20;
 pub const MAX_FONTS_BYTES: usize = 64 << 20;
+pub const MAX_IMAGES: usize = 4000;
+pub const MAX_IMAGE_BYTES: usize = 32 << 20;
+pub const MAX_IMAGES_BYTES: usize = 256 << 20;
 
 /// The chapters, sheets, fonts and contents of an EPUB, with the limits of
 /// the book read as text; encrypted chapters and those that are not XHTML
@@ -150,7 +155,7 @@ pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSo
             (e.level, e.title, chapter)
         })
         .collect();
-    let (mut sheet_bytes, mut font_bytes) = (0usize, 0usize);
+    let (mut sheet_bytes, mut font_bytes, mut image_bytes) = (0usize, 0usize, 0usize);
     for id in &opf.order {
         if pkg.late() {
             break;
@@ -161,7 +166,18 @@ pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSo
         let Some(path) = &item.path else { continue };
         let lower = path.to_ascii_lowercase();
         let media = item.media.to_ascii_lowercase();
-        if media == "text/css" || lower.ends_with(".css") {
+        if media.starts_with("image/") && !media.contains("svg") {
+            if out.images.len() >= MAX_IMAGES
+                || image_bytes >= MAX_IMAGES_BYTES
+                || encrypted.contains(path)
+            {
+                continue;
+            }
+            if let Some(bytes) = pkg.bytes(path).filter(|b| b.len() <= MAX_IMAGE_BYTES) {
+                image_bytes += bytes.len();
+                out.images.insert(path.clone(), bytes);
+            }
+        } else if media == "text/css" || lower.ends_with(".css") {
             if out.sheets.len() >= MAX_SHEETS || sheet_bytes >= MAX_SHEETS_BYTES {
                 continue;
             }

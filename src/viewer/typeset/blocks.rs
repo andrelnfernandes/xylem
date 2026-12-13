@@ -2,8 +2,8 @@
 //! ([`super::css`]), turned into blocks of styled text: a block for each
 //! element that is one (`display: block` or `list-item`), with the runs of
 //! its text set in the style of the inline elements they are in, the margins
-//! of the blocks around it, and its breaks. Images are left out for now
-//! (stage 4).
+//! of the blocks around it, and its breaks. An image is a block of its own,
+//! by the address the book gives it (stage 4).
 
 use std::ops::Range;
 
@@ -55,6 +55,9 @@ pub enum Kind {
     Text,
     /// A horizontal rule; no text.
     Rule,
+    /// An image: its address in the book is the text of the block, and its
+    /// size in pixels `picture`, once the book found it.
+    Image,
 }
 
 /// How a block is laid out.
@@ -86,7 +89,12 @@ pub struct Block {
     pub text: String,
     pub runs: Vec<(Range<usize>, Run)>,
     pub look: Look,
+    /// An image: its size in pixels, when it is in the book and read.
+    pub picture: Option<(u32, u32)>,
 }
+
+/// The longest address of an image taken.
+const MAX_ADDRESS: usize = 2048;
 
 /// The blocks of a chapter whose elements have `styles`.
 pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
@@ -157,6 +165,11 @@ impl Builder<'_> {
         }
         let st = &self.styles[i];
         let name = self.tree.elements[i].name.as_str();
+        // An SVG is not drawn, but the images inside it are (a cover is often
+        // an `<image>` in an `<svg>`).
+        if name == "svg" && st.display == Display::None {
+            return self.svg_images(i, i, depth);
+        }
         if st.display == Display::None {
             return;
         }
@@ -171,12 +184,22 @@ impl Builder<'_> {
                     text: String::new(),
                     runs: Vec::new(),
                     look,
+                    picture: None,
                 });
                 self.above = st.margin[2];
                 return;
             }
-            // Images, in stage 4.
-            "img" | "image" => return,
+            "img" | "image" => {
+                let src = if name == "img" {
+                    self.tree.attr(i, "src")
+                } else {
+                    self.tree.attr(i, "href")
+                };
+                let Some(src) = src.map(str::trim).filter(|s| !s.is_empty()) else {
+                    return;
+                };
+                return self.image(cut(src, MAX_ADDRESS).to_string(), i);
+            }
             _ => {}
         }
         let block = matches!(st.display, Display::Block | Display::ListItem);
@@ -216,6 +239,45 @@ impl Builder<'_> {
         self.right -= st.margin[1];
         self.above = self.above.max(st.margin[2]);
         self.break_before |= st.break_after;
+    }
+
+    /// The `<image>` elements inside the SVG `svg`, each a block in the
+    /// style of the SVG.
+    fn svg_images(&mut self, svg: usize, i: usize, depth: usize) {
+        if depth > MAX_DEPTH || self.full() {
+            return;
+        }
+        for child in &self.tree.elements[i].children {
+            let Child::Element(e) = *child else { continue };
+            if self.tree.elements[e].name == "image" {
+                if let Some(src) = self.tree.attr(e, "href").map(str::trim)
+                    && !src.is_empty()
+                {
+                    let src = cut(src, MAX_ADDRESS).to_string();
+                    self.image(src, svg);
+                }
+            } else {
+                self.svg_images(svg, e, depth + 1);
+            }
+        }
+    }
+
+    /// An image at `src`, a block of its own in the style of element `i`.
+    fn image(&mut self, src: String, i: usize) {
+        let st = &self.styles[i];
+        self.flush();
+        let mut look = self.look_of(st);
+        look.above = self.above.max(st.margin[0]);
+        look.break_before = std::mem::take(&mut self.break_before) || st.break_before;
+        self.blocks.push(Block {
+            kind: Kind::Image,
+            text: src,
+            runs: Vec::new(),
+            look,
+            picture: None,
+        });
+        self.above = st.margin[2];
+        self.break_before = st.break_after;
     }
 
     fn children(&mut self, i: usize, depth: usize) {
@@ -338,6 +400,7 @@ impl Builder<'_> {
             text,
             runs,
             look,
+            picture: None,
         });
     }
 }
@@ -407,6 +470,26 @@ pub mod tests {
             .collect()
     }
 
+    #[test]
+    fn an_image_is_a_block_of_its_own_by_its_address() {
+        let b = chapter_with(
+            "<p>Before <img src=\"../Images/a.png\" alt=\"a\"/> after.</p>\
+             <svg><image href=\"cover.jpg\"/></svg><img src=\"\"/>",
+            "",
+        );
+        let kinds: Vec<_> = b.iter().map(|b| (b.kind, b.text.as_str())).collect();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::Text, "Before"),
+                (Kind::Image, "../Images/a.png"),
+                (Kind::Text, "after."),
+                (Kind::Image, "cover.jpg"),
+            ]
+        );
+        // The book finds its size; until then, none.
+        assert!(b.iter().all(|b| b.picture.is_none()));
+    }
     #[test]
     fn a_chapter_reads_into_blocks_with_their_looks() {
         let b = chapter_with(
