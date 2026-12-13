@@ -146,6 +146,9 @@ Não concorre com as frentes acima, e cada item é pequeno:
 - **Zoom do PDF pelo mouse, anotado em 2026-12-13:** ampliar uma área da página do PDF
   marcando-a com o mouse ainda deixa as imagens um pouco serrilhadas. O autor decidiu
   não gastar tempo com isso por enquanto.
+- **`+` e `-` no EPUB em páginas, anotado em 2026-12-13:** mudar o tamanho da letra
+  recompõe o livro e, em alguns casos, a tela vai para outra página, perto da que
+  estava, em vez de ficar no mesmo trecho. Será corrigido no futuro.
 - **Extras:** pastas inteiras nos duplicados da nuvem; o parser do
   help no `pulldown-cmark`; Parquet e XLSX como saída do Batch.
 
