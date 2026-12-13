@@ -1,7 +1,8 @@
 //! The ceiling on the memory of the PDF process, put by the process on
 //! itself before it reads the file.
 //!
-//! - Linux and the BSDs: `RLIMIT_AS`. An allocation above it fails, and Rust
+//! - Linux and FreeBSD: `RLIMIT_AS` (`RLIMIT_VMEM` on FreeBSD); NetBSD and
+//!   OpenBSD: `RLIMIT_DATA`. An allocation above it fails, and Rust
 //!   aborts with "memory allocation of N bytes failed", which the viewer
 //!   reads on stderr.
 //! - macOS does not hold to `RLIMIT_AS`: a thread looks at the peak resident
@@ -20,11 +21,29 @@ pub fn apply(memory: u64) {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 mod imp {
-    use nix::sys::resource::{Resource, setrlimit};
+    use nix::sys::resource::{Resource, rlim_t, setrlimit};
+
+    /// The ceiling on the address space. `nix` names it `RLIMIT_VMEM` on
+    /// FreeBSD, where `RLIMIT_AS` is an alias of it, and leaves it out on
+    /// NetBSD and OpenBSD: there the data segment, which `malloc` grows.
+    #[cfg(not(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")))]
+    const ADDRESS_SPACE: Resource = Resource::RLIMIT_AS;
+    #[cfg(target_os = "freebsd")]
+    const ADDRESS_SPACE: Resource = Resource::RLIMIT_VMEM;
+    #[cfg(any(target_os = "netbsd", target_os = "openbsd"))]
+    const ADDRESS_SPACE: Resource = Resource::RLIMIT_DATA;
 
     pub fn apply(memory: u64) {
         let _ = setrlimit(Resource::RLIMIT_CORE, 0, 0);
-        let _ = setrlimit(Resource::RLIMIT_AS, memory, memory);
+        let memory = limit(memory);
+        let _ = setrlimit(ADDRESS_SPACE, memory, memory);
+    }
+
+    /// `memory` as an `rlim_t`, which is `u64` on Linux and `i64` on the
+    /// BSDs: a value above its range is its largest.
+    #[allow(clippy::useless_conversion, clippy::unnecessary_fallible_conversions)]
+    fn limit(memory: u64) -> rlim_t {
+        rlim_t::try_from(memory).unwrap_or(rlim_t::MAX)
     }
 }
 
