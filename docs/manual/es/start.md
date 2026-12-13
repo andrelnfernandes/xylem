@@ -3,8 +3,8 @@
 ## Instalación
 
 Xylem se ejecuta en Linux (x86_64 y ARM64). La compilación para Windows pasa
-las pruebas pero no ha sido utilizada en el día a día; consulta [Windows](windows.md). En macOS se instala con Cargo (más abajo); no hay
-un binario listo para él.
+las pruebas pero no ha sido utilizada en el día a día; consulta [Windows](windows.md). En macOS se instala con Homebrew o con Cargo (más
+abajo); no hay un binario listo para él.
 
 **Binario.** Descarga el archivo comprimido para tu sistema desde
 `https://github.com/andrelnfernandes/xylem/releases`, extráelo y coloca `xy`
@@ -28,6 +28,22 @@ sudo dnf install ./xylem-fm-*.x86_64.rpm
 
 El paquete no proviene de un repositorio de distribución, por lo que no se
 actualiza automáticamente. Instala las versiones posteriores del mismo modo.
+
+**Homebrew** (macOS y Linux), desde el tap del propio Xylem. Compila Xylem desde
+su código fuente, así que la instalación tarda unos minutos; `brew upgrade` trae
+la versión siguiente:
+
+```bash
+brew install andrelnfernandes/xylem/xylem
+```
+
+**Arch Linux.** El AUR tiene `xylem-bin`, el binario estático de la página de
+releases, mantenido por Amir Husayn Panahifar desde la 0.8.0, con nuestro
+agradecimiento:
+
+```bash
+yay -S xylem-bin
+```
 
 **Cargo.** Requiere Rust y un compilador de C (para SQLite y zstd). El crate es
 `xylem-fm`; el comando instalado es `xy`:

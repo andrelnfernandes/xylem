@@ -40,7 +40,8 @@ xy
 No Rust? The
 [latest release](https://github.com/andrelnfernandes/xylem/releases/latest)
 has static binaries for Linux (x86_64 and ARM64), `.deb` and `.rpm` packages,
-and an experimental Windows build. [Installation](#installation) has the details.
+and an experimental Windows build; on macOS and Linux there is Homebrew too, and
+on Arch the AUR. [Installation](#installation) has the details.
 
 Five keys to start:
 
@@ -220,6 +221,22 @@ The package is called `xylem-fm`, as on crates.io. It comes from the
 Releases page, not from a repository, so it is not updated by itself: install
 the next one the same way. To remove it, `sudo apt remove xylem-fm` or
 `sudo dnf remove xylem-fm`.
+
+**Homebrew (macOS and Linux):** from Xylem's own tap. It builds Xylem from
+its source, so installing takes a few minutes; `brew upgrade` brings the next
+version:
+
+```bash
+brew install andrelnfernandes/xylem/xylem
+```
+
+**Arch Linux:** the AUR has `xylem-bin`, which installs the static binary of
+the Releases page, maintained by Amir Husayn Panahifar since 0.8.0. Thank you,
+Amir!
+
+```bash
+yay -S xylem-bin     # or another AUR helper
+```
 
 **With Cargo** (needs Rust, via [rustup](https://rustup.rs), and a C compiler,
 for SQLite and zstd), from

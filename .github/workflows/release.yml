@@ -5,7 +5,9 @@ name: Release
 # packages (Linux), their SHA-256 sums and the notes in
 # .github/release-notes/<tag>.md (if any), and
 # publishes the crate on crates.io (when the CARGO_REGISTRY_TOKEN secret is
-# set), and rebuilds the website, so that latest.txt says the new version.
+# set), rebuilds the website, so that latest.txt says the new version, and
+# updates the formula of the Homebrew tap (when the HOMEBREW_TAP_TOKEN secret
+# is set; docs/plans/packaging-homebrew.md).
 
 on:
   push:
@@ -136,3 +138,36 @@ jobs:
             exit 0
           fi
           cargo publish --locked
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # The tap is andrelnfernandes/homebrew-xylem. The token is fine-grained,
+      # with contents: write on that repository only, and goes to git alone:
+      # no action of others sees it.
+      - name: The formula of the Homebrew tap
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "No HOMEBREW_TAP_TOKEN secret: skipping the Homebrew tap"
+            exit 0
+          fi
+          sh packaging/homebrew/render.sh "$GITHUB_REF_NAME" > xylem.rb
+          git clone --depth 1 "https://x-access-token:$TOKEN@github.com/andrelnfernandes/homebrew-xylem.git" tap
+          mkdir -p tap/Formula
+          cp xylem.rb tap/Formula/xylem.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/xylem.rb
+          if git diff --cached --quiet; then
+            echo "The formula already says $GITHUB_REF_NAME"
+            exit 0
+          fi
+          git commit -m "xylem ${GITHUB_REF_NAME#v}"
+          git push

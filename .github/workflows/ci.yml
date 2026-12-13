@@ -111,6 +111,39 @@ jobs:
   # the version on the website tells every user to update. Only the diff is
   # read; nothing of the pull request runs. A pull request can remove this job
   # from its own copy of ci.yml: CODEOWNERS is what blocks the merge.
+  # The formula of the Homebrew tap (packaging/homebrew), built from the
+  # source of the last tag on a Mac, tested and audited: only when a pull
+  # request changes it, since the build takes minutes.
+  homebrew:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Whether the formula changed
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE...$HEAD" | grep -q '^packaging/homebrew/'; then
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "The formula did not change: nothing to build"
+          fi
+      - name: Build, test and audit the formula
+        if: steps.changed.outputs.yes
+        run: |
+          tag=$(git describe --tags --abbrev=0 "$GITHUB_SHA")
+          sh packaging/homebrew/render.sh "$tag" > xylem.rb
+          ruby -c xylem.rb
+          brew tap-new --no-git local/xylem
+          cp xylem.rb "$(brew --repository local/xylem)/Formula/xylem.rb"
+          brew install --build-from-source local/xylem/xylem
+          brew test local/xylem/xylem
+          brew audit --strict --formula local/xylem/xylem
+
   version-guard:
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-latest
