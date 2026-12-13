@@ -69,6 +69,8 @@ búsqueda. Además, ninguno de los demás reúne en un mismo programa:
   empaquetado de los ejecutables, los nombres que revisar en un parche, sin
   ejecutar nada de lo que contienen;
 - archivos y carpetas duplicados, incluso en Google Drive sin descargarlos;
+- cómics leídos viñeta por viñeta, y PDF leídos en Rust por un proceso que, en
+  Linux, el kernel encierra antes de que lea un byte del archivo;
 - una terminal integrada cuyo árbol sigue el `cd` del shell;
 - los archivos de fuera tratados como hostiles en todas partes, con un límite
   para todo lo que se lee ([Seguridad](security.md)).

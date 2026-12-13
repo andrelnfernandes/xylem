@@ -68,6 +68,8 @@ mesmo programa:
   empacotamento de executáveis, os nomes a conferir num patch, sem rodar nada
   do que há neles;
 - arquivos e pastas duplicados, até no Google Drive, sem baixá-los;
+- quadrinhos lidos quadro a quadro, e PDFs lidos em Rust por um processo que,
+  no Linux, o kernel prende antes de ele ler um byte do arquivo;
 - um terminal integrado cuja árvore acompanha o `cd` do shell;
 - arquivos de fora tratados como hostis em toda parte, com limite em tudo o que
   é lido ([Segurança](security.md)).

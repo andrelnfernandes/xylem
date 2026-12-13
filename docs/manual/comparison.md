@@ -66,6 +66,8 @@ here has in the same program:
   text of Office documents, the protections and signs of packing of
   executables, the names to check in a patch, with nothing in them run;
 - duplicate files and folders, even on Google Drive without downloading them;
+- comics read panel by panel, and PDFs read in Rust by a process that, on
+  Linux, the kernel shuts in before it reads a byte of the file;
 - a built-in terminal whose tree follows the shell's `cd`;
 - files from outside treated as hostile everywhere, with a limit on
   everything read ([Security](security.md)).

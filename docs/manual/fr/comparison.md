@@ -72,6 +72,9 @@ autres ne réunit dans un même programme :
   vérifier dans un patch, sans rien exécuter de leur contenu ;
 - les fichiers et dossiers en double, même sur Google Drive sans les
   télécharger ;
+- des bandes dessinées lues case par case, et des PDF lus en Rust par un
+  processus que, sous Linux, le noyau enferme avant qu'il lise un octet du
+  fichier ;
 - un terminal intégré dont l'arborescence suit le `cd` du shell ;
 - les fichiers venus de l'extérieur traités partout comme hostiles, avec une
   limite sur tout ce qui est lu ([Sécurité](security.md)).

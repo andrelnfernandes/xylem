@@ -5,6 +5,67 @@ cambió para quien usaba la versión anterior y las teclas que cambiaron. Las no
 completas de cada versión se encuentran en
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0
+
+**Novedades.**
+
+- `V` en una imagen PNG, JPEG, GIF, WebP o BMP muestra la imagen. En Kitty y
+  Ghostty la dibuja el propio terminal con todos sus píxeles (comprimida para
+  Kitty, y para Ghostty desde la 1.4.0); en los demás, en medios bloques. `+`
+  y `-` amplían y reducen, las flechas se mueven por la imagen, y un arrastre
+  con el ratón muestra esa parte sola. Autoview también muestra imágenes
+  (hasta 8 millones de píxeles y 16 MiB), y Espacio recorre las imágenes
+  marcadas. **Pictures in the viewer** (F12, `pictures`) en `blocks` nunca
+  pregunta al terminal y usa siempre medios bloques.
+  [El visor](viewer.md#imágenes)
+- Los libros electrónicos muestran sus imágenes, en Kitty y Ghostty: las
+  pequeñas de un EPUB o un FictionBook dentro de sus líneas, una fórmula en el
+  color del texto, las demás como figuras entre los párrafos. `A` abre la
+  imagen de la página, y `]` `[` recorren las imágenes del libro. **Pictures
+  inside the lines and between the paragraphs** (F12, `reader_pictures`) las
+  desactiva. [Las imágenes de un libro](viewer.md#las-imágenes-de-un-libro)
+- Los cómics (`.cbz`, `.cb7`, `.cbt`, sólidos o no, y `.cbr` mediante un
+  programa que indiques, como 7-Zip) se leen como se lee un cómic: una página
+  cada vez o dos lado a lado, como el cómic impreso abierto, `W` al ancho de
+  la pantalla, `]` `[` viñeta por viñeta (halladas por las calles entre
+  ellas), una parte elegida con el ratón, una cuadrícula de 2, 4, 6 u 8 partes
+  para páginas sin viñetas halladas, y Espacio siguiendo las viñetas una vez
+  que las lees. `M` lee un manga de derecha a izquierda, como puede decir su
+  `ComicInfo.xml`; `R` recuerda la página, `I` muestra el informe, y Autoview
+  muestra la portada. [Cómics](viewer.md#cómics)
+- Los PDF se leen en el visor, en Rust (hayro), sin biblioteca en C: las
+  páginas como las de un cómic, giradas (`>` `<`), sin márgenes (`X`), de
+  noche (`N`), dos lado a lado como pide el PDF; el índice (Tab, `]` `[`), las
+  etiquetas de las páginas en `g`, los enlaces a sus páginas seguidos con un
+  clic y nunca a una dirección; `/` en todo su texto, el resultado marcado en
+  la página, y `T` el texto solo; contraseñas; `R`; un informe (`I`) con lo
+  que el PDF podría hacer y Xylem nunca hace (JavaScript, programas, archivos
+  dentro, formularios); la primera página en Autoview. Sin los gráficos del
+  terminal, un PDF se abre en su texto. [PDF](viewer.md#pdf)
+- El PDF lo lee un proceso aparte, con 2 GiB de memoria y 10 segundos por
+  página, y en Linux se encierra antes de leer un byte del archivo: Landlock
+  le quita todo derecho sobre archivos, y seccomp solo deja pasar las llamadas
+  que hace el lector. `pdf_sandbox = false` en el archivo de configuración lo
+  desactiva. [PDF](viewer.md#qué-se-lee-y-los-límites)
+- En el árbol de un archivo JSON, YAML o TOML, `c` copia el valor del nodo
+  bajo el cursor (un objeto o una lista como JSON), como `k` copia su ruta, y
+  un texto largo entero. La búsqueda encuentra una fila como la muestra la
+  pantalla, como `voted: false`. [JSON, YAML y TOML](viewer.md#json-yaml-y-toml)
+
+- En Arch Linux, el AUR tiene `xylem-bin`, el binario estático del release,
+  mantenido por Amir Husayn Panahifar desde la 0.8.0: `yay -S xylem-bin`.
+  Gracias a él. [Instalación](start.md)
+
+**Cambios.**
+
+- `H` en el visor va al hex desde cualquier otra vista; en el hex sigue al
+  dump, y en el dump vuelve a la vista en que se abrió el archivo. La línea de
+  menú nombra las otras vistas del archivo, cada una con su tecla.
+  [El visor](viewer.md)
+- Espacio en una imagen ya no abre la búsqueda: una imagen no tiene nada que
+  buscar. Entre los archivos marcados (Ctrl+V), Espacio y `+` van al archivo
+  siguiente y `-` al anterior.
+
 ## 0.10.0
 
 **Novedades.**

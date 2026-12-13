@@ -5,6 +5,71 @@ sich für bisherige Nutzer geändert hat und welche Tasten umbelegt wurden. Die
 vollständigen Versionshinweise finden sich unter
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0
+
+**Neu.**
+
+- `V` auf einem PNG-, JPEG-, GIF-, WebP- oder BMP-Bild zeigt das Bild. In
+  Kitty und Ghostty zeichnet das Terminal es selbst mit allen Pixeln
+  (komprimiert für Kitty, und für Ghostty ab 1.4.0); anderswo in Halbblöcken.
+  `+` und `-` vergrößern und verkleinern, die Pfeile bewegen sich über das
+  Bild, und Ziehen mit der Maus zeigt diesen Teil allein. Der Autoview zeigt
+  auch Bilder (bis 8 Millionen Pixel und 16 MiB), und die Leertaste geht
+  durch die markierten Bilder. **Pictures in the viewer** (F12, `pictures`)
+  auf `blocks` fragt das Terminal nie und nimmt immer Halbblöcke.
+  [Der Viewer](viewer.md#bilder)
+- E-Books zeigen ihre Bilder, in Kitty und Ghostty: die kleinen eines EPUB
+  oder FictionBook in ihren Zeilen, eine Formel in der Farbe des Textes, die
+  anderen als Abbildungen zwischen den Absätzen. `A` öffnet das Bild der
+  Seite, und `]` `[` gehen durch die Bilder des Buchs. **Pictures inside the
+  lines and between the paragraphs** (F12, `reader_pictures`) schaltet sie
+  ab. [Die Bilder eines Buchs](viewer.md#die-bilder-eines-buchs)
+- Comics (`.cbz`, `.cb7`, `.cbt`, solid oder nicht, und `.cbr` über ein
+  Programm, das Sie angeben, etwa 7-Zip) werden gelesen, wie man einen Comic
+  liest: eine Seite nach der anderen oder zwei nebeneinander wie das
+  aufgeschlagene Heft, `W` in Bildschirmbreite, `]` `[` Panel für Panel (an
+  den Zwischenräumen erkannt), ein mit der Maus gewählter Teil, ein Raster aus
+  2, 4, 6 oder 8 Teilen für Seiten ohne erkannte Panels, und die Leertaste
+  folgt den Panels, sobald Sie sie lesen. `M` liest einen Manga von rechts
+  nach links, wie es seine `ComicInfo.xml` sagen kann; `R` merkt sich die
+  Seite, `I` zeigt den Bericht, und der Autoview zeigt das Cover.
+  [Comics](viewer.md#comics)
+- PDFs werden im Viewer gelesen, in Rust (hayro), ohne C-Bibliothek: die
+  Seiten wie die eines Comics, gedreht (`>` `<`), ohne ihre Ränder (`X`), bei
+  Nacht (`N`), zwei nebeneinander, wie das PDF es verlangt; das
+  Inhaltsverzeichnis (Tab, `]` `[`), die Bezeichnungen der Seiten in `g`,
+  Links zu seinen Seiten mit einem Klick verfolgt und nie zu einer Adresse;
+  `/` in seinem ganzen Text, der Treffer auf der Seite markiert, und `T` der
+  Text allein; Passwörter; `R`; ein Bericht (`I`) mit dem, was das PDF tun
+  könnte und Xylem nie tut (JavaScript, Programme, Dateien darin, Formulare);
+  die erste Seite im Autoview. Ohne die Grafik des Terminals öffnet sich ein
+  PDF in seinem Text. [PDF](viewer.md#pdf)
+- Das PDF liest ein eigener Prozess, mit 2 GiB Speicher und 10 Sekunden pro
+  Seite, und unter Linux sperrt er sich ein, bevor er ein Byte der Datei
+  liest: Landlock nimmt ihm jedes Recht auf Dateien, und seccomp lässt nur die
+  Aufrufe durch, die der Leser macht. `pdf_sandbox = false` in der
+  Konfigurationsdatei schaltet das ab.
+  [PDF](viewer.md#was-gelesen-wird-und-die-grenzen)
+- Im Baum einer JSON-, YAML- oder TOML-Datei kopiert `c` den Wert des Knotens
+  unter dem Cursor (ein Objekt oder eine Liste als JSON), wie `k` seinen Pfad
+  kopiert, und einen langen Text ganz. Die Suche findet eine Zeile so, wie der
+  Bildschirm sie zeigt, etwa `voted: false`.
+  [JSON, YAML und TOML](viewer.md#json-yaml-und-toml)
+
+- Unter Arch Linux hat das AUR `xylem-bin`, die statische Binärdatei des
+  Releases, gepflegt von Amir Husayn Panahifar seit 0.8.0: `yay -S xylem-bin`.
+  Danke an ihn. [Installation](start.md)
+
+**Geändert.**
+
+- `H` im Viewer geht von jeder anderen Ansicht zu Hex; in Hex weiter zum
+  Dump, und im Dump zurück zur Ansicht, in der die Datei geöffnet wurde. Die
+  Menüzeile nennt die anderen Ansichten der Datei, jede mit ihrer Taste.
+  [Der Viewer](viewer.md)
+- Die Leertaste auf einem Bild öffnet nicht mehr die Suche: ein Bild hat
+  nichts zu durchsuchen. Unter den markierten Dateien (Ctrl+V) gehen
+  Leertaste und `+` zur nächsten Datei und `-` zur vorigen.
+
 ## 0.10.0
 
 **Neu.**

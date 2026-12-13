@@ -72,6 +72,9 @@ anderen in einem einzigen Programm:
   einem Patch, ohne dass etwas darin ausgeführt wird;
 - doppelte Dateien und Ordner, sogar auf Google Drive, ohne sie
   herunterzuladen;
+- Comics, Panel für Panel gelesen, und PDFs, in Rust gelesen von einem
+  Prozess, den unter Linux der Kernel einsperrt, bevor er ein Byte der Datei
+  liest;
 - ein integriertes Terminal, dessen Baum dem `cd` der Shell folgt;
 - Dateien von außen werden überall als feindlich behandelt, mit einer Grenze
   für alles, was gelesen wird ([Sicherheit](security.md)).
