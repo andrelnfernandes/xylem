@@ -1,22 +1,25 @@
-//! Ebooks drawn as pages, with real fonts (docs/plans/viewer-ebook-graphic.md,
-//! stage 1, the prototype): the XHTML of a chapter read into blocks of styled
-//! text ([`blocks`]), laid out by Parley into lines and pages ([`layout`]),
-//! and each page drawn by vello_cpu into a picture ([`draw`]).
+//! Ebooks drawn as pages, with real fonts (docs/plans/viewer-ebook-graphic.md):
+//! the XHTML of a chapter read into a tree ([`tree`]), styled by its CSS
+//! ([`css`]) into blocks of styled text ([`blocks`]), laid out by Parley into
+//! lines and pages ([`layout`]), and each page drawn by vello_cpu into a
+//! picture ([`draw`]), with the book's own fonts ([`fonts`], [`book`]).
 //!
-//! The book is hostile: the XHTML goes through the reader of the other
-//! ebooks (no DTD, a limit on its nesting and on its time), every text is
-//! cut to a ceiling, and the fonts are only Xylem's own for now.
-
-// Nothing of the program calls it yet: the reader does in stage 3.
-#![cfg_attr(not(test), allow(dead_code))]
+//! All of it runs in a process apart, shut in by the kernel ([`worker`]),
+//! which the viewer asks for pages ([`client`], [`protocol`]): the book is
+//! hostile, its XHTML, its CSS and above all its fonts. The XHTML goes
+//! through the reader of the other ebooks (no DTD, a limit on its nesting
+//! and on its time), and every text, rule and font is cut to a ceiling.
 
 pub mod blocks;
 pub mod book;
+pub mod client;
 pub mod css;
 pub mod draw;
 pub mod fonts;
 pub mod layout;
+pub mod protocol;
 pub mod tree;
+pub mod worker;
 
 #[cfg(test)]
 mod measure {

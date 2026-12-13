@@ -356,3 +356,100 @@ Também feita com o autor fora; as decisões estão marcadas como na etapa 1.
 - **Próxima:** a etapa 3, o leitor: ligar tudo ao viewer num processo à parte, com a
   prisão, paginação, duas páginas, `+` `-`, `R` comum aos dois modos e `T` entre texto
   e páginas.
+
+### Etapa 3: o roteiro (proposto em 2026-12-13)
+
+O leitor de páginas já existe: os quadrinhos e o PDF passam pelo `comic::Comic`, que
+vira páginas, mostra duas lado a lado, lê adiante, guarda o lugar com `R`, tem o `I` e o
+mouse. O livro entra como mais uma fonte de páginas dele, como o PDF entrou.
+
+- **3a. O processo do livro: `xy --book-worker MEM PATH [free]`**, no molde do PDF:
+  - Lê o arquivo inteiro para a memória (até 512 MiB, como o PDF) e só então se prende
+    (`pdf::sandbox`, o mesmo Landlock e seccomp, agora sem nenhum arquivo aberto: o
+    ZIP é lido da memória). Teto de memória pelo `pdf::limits`.
+  - As mensagens nos mesmos quadros do PDF (`read_frame`, `write_frame`), com os
+    pedidos:
+    - `Open`: lê o pacote (`epub::pages_source`, um FB2 fica para depois) e registra as
+      fontes; responde quantos capítulos e o sumário (título, capítulo).
+    - `Typeset { largura, altura, margem, tamanho, justificado }`: compõe o livro
+      inteiro (medido: 50 a 300 ms); responde, para cada página, o capítulo e onde
+      ela começa no texto do capítulo, de 0 a 1.
+    - `Render { página }`: a figura da página.
+  - O `Process` do cliente do PDF passa a servir aos dois (o argumento e os bytes de
+    cada pedido); o do livro tem os mesmos prazos, mortes e `Failure`.
+- **3b. No leitor:**
+  - `comic::Source::Book`: as páginas só são compostas quando o tamanho do quadro é
+    conhecido; um quadro novo (outro tamanho do terminal, uma ou duas páginas) ou `+`
+    e `-` (o tamanho da letra, em passos) compõe de novo, e a página na tela passa a
+    ser a que contém o mesmo lugar do texto.
+  - Duas páginas lado a lado num quadro mais largo que alto, cada uma com metade da
+    largura; uma só, com a largura toda (até uma largura de leitura confortável,
+    centrada).
+  - `V` num EPUB, num terminal com gráficos, abre as páginas; sem gráficos, o texto,
+    como hoje. `T` troca entre os dois, no mesmo lugar: o capítulo e a fração do
+    texto dele, nos dois sentidos.
+  - `R`: o registro do livro de hoje (capítulo e linha), o mesmo nos dois modos; nas
+    páginas, a linha vem da fração do capítulo, e volta a ela ao abrir.
+  - `Tab`: o sumário do livro, que leva à primeira página do capítulo.
+  - `N` (noite), `I` e o mouse como no PDF.
+- **3c. Testes, verificações e esta seção**, com as medidas.
+
+Ficam para depois: o FB2 em páginas (o `T` dele continua mostrando o XML até lá), e a
+fração dentro do capítulo como lugar exato (ela erra por uma página, no máximo, porque o
+texto do modo texto e o das páginas não são contados igual).
+
+### Etapa 3 (2026-12-13, branch `ebook-pages`): o leitor
+
+Feita pelo roteiro acima, aprovado pelo autor.
+
+- **O processo do livro** (`typeset/worker.rs`, `protocol.rs`, `client.rs`):
+  `xy --book-worker MEM PATH [free]`. Abre o arquivo, se prende com o mesmo Landlock e
+  seccomp do PDF (`pdf::sandbox`, sem mudar a lista de chamadas), lê o arquivo inteiro
+  (até 512 MiB) só com `read`, e lê o ZIP da memória. Os pedidos `Open`, `Typeset` e
+  `Render` vão nos quadros do PDF; cada resposta é conferida ao chegar (contagens que
+  os bytes não comportam, lugares fora de 0 a 1, capítulos inexistentes no sumário, uma
+  figura de outro tamanho que a página pedida). O `Process` do cliente do PDF passou a
+  servir aos dois (`Process::start(arg, ...)`, `ask_frame`); o do livro abre de novo e
+  recompõe na página de antes quando o processo morre, até três mortes seguidas.
+- **Os capítulos numerados como no modo texto:** `pages_source` agora tem um capítulo
+  para cada parte do spine (vazio quando cifrado ou não XHTML), e traz o sumário com o
+  capítulo de cada entrada.
+- **Onde cada página começa:** `Typeset::starts`, a fração dos bytes do texto do
+  capítulo antes da primeira linha da página; não muda com o tamanho da página nem da
+  letra, e é o que liga as páginas ao texto.
+- **No leitor de páginas** (`comic::Source::Book`): a lista de páginas só fica pronta
+  quando o livro é composto pela primeira vez; outro tamanho de quadro, uma ou duas
+  páginas, ou `+` `-` pedem outra composição (uma de cada vez; a última pedida vence),
+  e a página na tela passa a ser a que contém o mesmo lugar (`Update::Relaid`). O
+  sumário do livro vira o sumário do PDF, com a primeira página de cada capítulo, e
+  assim `Tab`, `]` e `[` são os do PDF.
+- **No viewer:**
+  - `V` num EPUB (não FB2, não comprimido, no disco), num terminal com gráficos: o
+    texto é lido como sempre e o livro abre nas páginas (`start_book`).
+  - **A página:** o quadro inteiro, ou metade dele quando duas páginas cabem lado a
+    lado (a opção `spread` e um quadro mais largo que alto); uma página sozinha nunca é
+    mais larga que 4/5 da altura. A letra é a altura da célula vezes o `+` `-` (passos
+    de 15%, de 50% a 300%; `0` volta a 100%); a margem, duas vezes a letra, até 1/8 da
+    largura.
+  - **`T`** troca entre as páginas e o texto: das páginas, o texto na linha que
+    corresponde à fração da página no capítulo; do texto, a página que contém a
+    fração da linha.
+  - **`R` e o relógio da leitura** são os do texto, nos dois modos: nas páginas, o
+    viewer põe o texto na linha da página, faz o que o texto faz, e volta
+    (`with_book_text`). Ao abrir um livro lembrado, as páginas abrem no lugar
+    guardado.
+  - **`I`** mostra o relatório do livro, que é o do texto. **`N`** inverte as cores.
+    `+` `-` `0` mudam a letra; os números, `>` `<` e `X` não fazem nada num livro.
+  - Uma falha do processo do livro volta ao texto, com a razão no rodapé.
+- **Medido** com os livros do autor, pelo processo preso (Landlock ABI 8 e seccomp), no
+  build de debug que os testes usam (o de release é umas quatro vezes mais rápido):
+  The Grand Design abre em 49 ms, compõe 163 páginas em 272 ms e desenha uma página em
+  8 a 17 ms; O Hobbit compõe 367 páginas em 436 ms; Modern C, 713 páginas em 1,25 s.
+- **Testes:** o protocolo (ida e volta, respostas que mentem), o processo (abrir,
+  compor, desenhar, pedidos fora de ordem, o que não é livro), o cliente (pelo processo
+  de verdade, preso), e o viewer (abrir nas páginas com gráficos e no texto sem eles;
+  `T` nos dois sentidos no mesmo lugar; `Tab` até o capítulo; `+` com mais páginas no
+  mesmo capítulo; `I`; `R` guardado nas páginas e o livro reaberto na mesma página).
+  Um teste ignorado (`book_process_measure`) mede um livro de verdade pelo processo.
+- **Ainda não:** a pesquisa nas páginas, os links e as figuras (etapa 4); o FB2 em
+  páginas; e o leitor visto num terminal com gráficos pelo autor.

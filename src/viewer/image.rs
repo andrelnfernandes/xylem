@@ -29,6 +29,9 @@ pub enum Format {
     /// A page of a PDF, drawn by the PDF process (`super::pdf`): never told
     /// by [`detect`] nor decoded here.
     Pdf,
+    /// A page of an EPUB, laid out and drawn by the book's process
+    /// (`super::typeset`): never told nor decoded here either.
+    Book,
 }
 
 impl Format {
@@ -40,6 +43,7 @@ impl Format {
             Format::WebP => "WebP",
             Format::Bmp => "BMP",
             Format::Pdf => "PDF",
+            Format::Book => "EPUB",
         }
     }
 
@@ -50,7 +54,7 @@ impl Format {
             Format::Gif => ImageFormat::Gif,
             Format::WebP => ImageFormat::WebP,
             Format::Bmp => ImageFormat::Bmp,
-            Format::Pdf => return None,
+            Format::Pdf | Format::Book => return None,
         })
     }
 }

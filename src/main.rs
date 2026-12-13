@@ -137,11 +137,16 @@ fn show_man_page(page: &str) {
 }
 
 fn main() -> anyhow::Result<()> {
-    // The process that reads a PDF for the viewer (docs/plans/viewer-pdf.md):
-    // before anything else, so it touches no terminal and no configuration.
+    // The processes that read a PDF and lay out a book for the viewer
+    // (docs/plans/viewer-pdf.md, viewer-ebook-graphic.md): before anything
+    // else, so they touch no terminal and no configuration.
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() == Some(std::ffi::OsStr::new(viewer::pdf::worker::ARG)) {
+    let first = args.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new(viewer::pdf::worker::ARG)) {
         std::process::exit(viewer::pdf::worker::run(args));
+    }
+    if first.as_deref() == Some(std::ffi::OsStr::new(viewer::typeset::worker::ARG)) {
+        std::process::exit(viewer::typeset::worker::run(args));
     }
     // Run by ssh as SSH_ASKPASS for a connection Xylem started: the question
     // is the only argument, and the answer goes to stdout.

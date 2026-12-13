@@ -1,0 +1,331 @@
+//! The process that lays out and draws a book: `xy --book-worker MEMORY
+//! PATH [free]`, as the PDF's (`crate::viewer::pdf::worker`). It puts the
+//! ceiling on its own memory, opens the file, shuts itself in
+//! (`crate::viewer::pdf::sandbox`) before reading a byte of it, then
+//! answers the requests on stdin, one at a time, on stdout. The whole book
+//! is read into memory: the ZIP, its XHTML, its CSS and its fonts are only
+//! ever read from there.
+
+use std::fs::File;
+use std::io::{self, BufWriter, Cursor, Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
+
+use super::book::Book;
+use super::fonts::Fonts;
+use super::layout::{Settings, Typeset};
+use super::protocol::{
+    Entry, MAX_CHAPTERS, MAX_ENTRIES, MAX_FILE, MAX_PAGES, MAX_REQUEST, Opened, Page, Reply,
+    Request, Start,
+};
+use crate::viewer::epub::Limits;
+use crate::viewer::pdf::limits;
+use crate::viewer::pdf::protocol::{Picture, Refusal, read_frame, write_frame};
+use crate::viewer::pdf::sandbox::Shut;
+
+/// The argument that starts this process.
+pub const ARG: &str = "--book-worker";
+
+/// The limits of the book read: those of the measure of the prototype,
+/// over what the viewer reads as text, since this process is shut in.
+const LIMITS: Limits = Limits {
+    part: 64 << 20,
+    total: 256 << 20,
+    time: Duration::from_secs(30),
+    budget: 256 << 20,
+};
+
+/// The time the whole book has to be laid out: past it, the chapters left
+/// are laid out with Xylem's own sheet alone (see `css::styles`).
+const TYPESET_TIME: Duration = Duration::from_secs(20);
+
+/// The book opened before the process is shut in, and its size then.
+type Source = Result<(File, u64), Refusal>;
+
+/// The book, read, and as last laid out.
+struct Read_ {
+    fonts: Fonts,
+    book: Book,
+    chapters: Vec<Typeset>,
+    /// Each page of the book: its chapter and its page in it.
+    pages: Vec<(usize, usize)>,
+}
+
+/// Runs the process; the exit code.
+pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
+    let memory = args
+        .next()
+        .and_then(|m| m.to_str()?.parse::<u64>().ok())
+        .unwrap_or(super::protocol::MAX_MEMORY);
+    let Some(path) = args.next() else {
+        return 2;
+    };
+    let free = args
+        .next()
+        .is_some_and(|a| a == crate::viewer::pdf::worker::FREE);
+    limits::apply(memory);
+    std::panic::set_hook(Box::new(|info| {
+        let _ = writeln!(io::stderr(), "{info}");
+    }));
+    let source = open_file(std::path::Path::new(&path));
+    let shut = if free {
+        Shut::default()
+    } else {
+        crate::viewer::pdf::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+    };
+    serve(
+        Some((source, shut)),
+        &mut io::stdin().lock(),
+        &mut BufWriter::new(io::stdout().lock()),
+    );
+    0
+}
+
+/// Answers requests until the input ends or the output breaks.
+fn serve(mut source: Option<(Source, Shut)>, input: &mut impl Read, output: &mut impl Write) {
+    let mut read: Option<Read_> = None;
+    while let Ok(Some(frame)) = read_frame(input, MAX_REQUEST) {
+        let reply = match Request::decode(&frame) {
+            Ok(request) => {
+                catch_unwind(AssertUnwindSafe(|| answer(&mut source, &mut read, request)))
+                    .unwrap_or(Reply::Failed(Refusal::Panic))
+            }
+            Err(_) => Reply::Failed(Refusal::BadRequest),
+        };
+        if write_frame(output, &reply.encode()).is_err() {
+            return;
+        }
+    }
+}
+
+fn answer(
+    source: &mut Option<(Source, Shut)>,
+    read: &mut Option<Read_>,
+    request: Request,
+) -> Reply {
+    match request {
+        Request::Open => {
+            let Some((file, shut)) = source.take() else {
+                return Reply::Failed(Refusal::BadRequest);
+            };
+            match open(file, shut) {
+                Ok((now, opened)) => {
+                    *read = Some(now);
+                    Reply::Opened(opened)
+                }
+                Err(refusal) => Reply::Failed(refusal),
+            }
+        }
+        Request::Typeset(page) => match read {
+            Some(r) => match typeset(r, page) {
+                Ok(starts) => Reply::Typeset(starts),
+                Err(refusal) => Reply::Failed(refusal),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Render { page } => match read {
+            Some(r) => match r.pages.get(page as usize) {
+                Some(&(c, p)) => match super::draw::page(&r.chapters[c], p) {
+                    Some(d) => Reply::Picture(Picture {
+                        width: d.width,
+                        height: d.height,
+                        rgba: d.rgba,
+                    }),
+                    None => Reply::Failed(Refusal::TooLarge),
+                },
+                None => Reply::Failed(Refusal::NoPage),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+    }
+}
+
+/// Reads the book and registers its fonts.
+fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
+    let data = read_file(source)?;
+    let pages = crate::viewer::epub::pages_source(Cursor::new(data), LIMITS)
+        .map_err(|_| Refusal::Invalid)?;
+    let mut fonts = Fonts::new();
+    let book = Book::new(pages, &mut fonts);
+    let chapters = book.chapters.len().min(MAX_CHAPTERS);
+    let toc = book
+        .toc
+        .iter()
+        .take(MAX_ENTRIES)
+        .map(|(level, title, chapter)| Entry {
+            level: (*level).clamp(1, 255) as u8,
+            title: cut(title, 256),
+            chapter: chapter
+                .filter(|c| *c < chapters)
+                .and_then(|c| u32::try_from(c).ok()),
+        })
+        .collect();
+    let opened = Opened {
+        chapters: chapters as u32,
+        toc,
+        faces: book.faces as u32,
+        shut,
+    };
+    Ok((
+        Read_ {
+            fonts,
+            book,
+            chapters: Vec::new(),
+            pages: Vec::new(),
+        },
+        opened,
+    ))
+}
+
+/// Lays the whole book out in pages of `page`: where each page starts.
+fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
+    let settings = Settings {
+        width: page.width as f32,
+        height: page.height as f32,
+        margin: page.margin,
+        size: page.size,
+        justify: page.justify,
+    };
+    let deadline = Instant::now() + TYPESET_TIME;
+    r.chapters.clear();
+    r.pages.clear();
+    let mut starts = Vec::new();
+    for c in 0..r.book.chapters.len().min(MAX_CHAPTERS) {
+        let laid = r
+            .book
+            .chapter(c, &mut r.fonts, settings, deadline)
+            .unwrap_or_else(|_| super::layout::typeset(&[], &mut r.fonts, settings));
+        for (p, at) in laid.starts().into_iter().enumerate() {
+            if r.pages.len() >= MAX_PAGES {
+                break;
+            }
+            r.pages.push((c, p));
+            starts.push(Start {
+                chapter: c as u32,
+                at: at.clamp(0.0, 1.0),
+            });
+        }
+        r.chapters.push(laid);
+    }
+    Ok(starts)
+}
+
+/// `text` cut to `max` characters.
+fn cut(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+/// Opens the book and learns its size, before the process is shut in.
+fn open_file(path: &std::path::Path) -> Source {
+    let file = File::open(path).map_err(|_| Refusal::Unreadable)?;
+    let declared = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+    Ok((file, declared))
+}
+
+/// Reads the book opened, within `MAX_FILE`: only `read` on its descriptor.
+fn read_file(source: Source) -> Result<Vec<u8>, Refusal> {
+    let (file, declared) = source?;
+    if declared > MAX_FILE {
+        return Err(Refusal::TooBig);
+    }
+    let mut data = Vec::with_capacity(declared as usize);
+    file.take(MAX_FILE + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| Refusal::Unreadable)?;
+    if data.len() as u64 > MAX_FILE {
+        return Err(Refusal::TooBig);
+    }
+    Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Talks to `serve` as the viewer would, through bytes.
+    fn talk(book: &std::path::Path, requests: &[Request]) -> Vec<Reply> {
+        let mut input = Vec::new();
+        for r in requests {
+            write_frame(&mut input, &r.encode()).unwrap();
+        }
+        let mut output = Vec::new();
+        serve(
+            Some((open_file(book), Shut::default())),
+            &mut input.as_slice(),
+            &mut output,
+        );
+        let mut replies = Vec::new();
+        let mut out = output.as_slice();
+        let mut size = None;
+        for r in requests {
+            let frame = read_frame(&mut out, u32::MAX).unwrap().unwrap();
+            if let Request::Typeset(p) = r {
+                size = Some((p.width, p.height));
+            }
+            replies.push(Reply::decode(&frame, size).unwrap());
+        }
+        replies
+    }
+
+    fn page() -> Page {
+        Page {
+            width: 400,
+            height: 600,
+            margin: 30.0,
+            size: 18.0,
+            justify: true,
+        }
+    }
+
+    #[test]
+    fn a_book_is_opened_laid_out_and_drawn() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, crate::viewer::epub::test_books::long_book()).unwrap();
+        let replies = talk(
+            &path,
+            &[
+                Request::Open,
+                Request::Typeset(page()),
+                Request::Render { page: 0 },
+                Request::Render { page: 1_000_000 },
+            ],
+        );
+        let Reply::Opened(opened) = &replies[0] else {
+            panic!("{:?}", replies[0])
+        };
+        assert!(opened.chapters >= 2);
+        let Reply::Typeset(starts) = &replies[1] else {
+            panic!("{:?}", replies[1])
+        };
+        assert!(starts.len() > 2, "{starts:?}");
+        // In order: chapter by chapter, and forward within each.
+        for w in starts.windows(2) {
+            assert!(
+                (w[0].chapter, w[0].at) < (w[1].chapter, w[1].at),
+                "{starts:?}"
+            );
+        }
+        assert_eq!(starts[0].at, 0.0);
+        let Reply::Picture(p) = &replies[2] else {
+            panic!("{:?}", replies[2])
+        };
+        assert_eq!((p.width, p.height), (400, 600));
+        assert!(p.rgba.chunks(4).any(|px| px[0] < 128), "no ink");
+        assert_eq!(replies[3], Reply::Failed(Refusal::NoPage));
+    }
+
+    #[test]
+    fn what_is_not_a_book_or_out_of_order_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, b"not a zip at all").unwrap();
+        let replies = talk(
+            &path,
+            &[Request::Typeset(page()), Request::Open, Request::Open],
+        );
+        assert_eq!(replies[0], Reply::Failed(Refusal::BadRequest));
+        assert_eq!(replies[1], Reply::Failed(Refusal::Invalid));
+        assert_eq!(replies[2], Reply::Failed(Refusal::BadRequest));
+    }
+}

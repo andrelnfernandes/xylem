@@ -310,7 +310,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    fn code(self) -> u8 {
+    pub(crate) fn code(self) -> u8 {
         match self {
             Refusal::Invalid => 1,
             Refusal::Password => 2,
@@ -324,7 +324,7 @@ impl Refusal {
         }
     }
 
-    fn from_code(code: u8) -> Option<Refusal> {
+    pub(crate) fn from_code(code: u8) -> Option<Refusal> {
         Some(match code {
             1 => Refusal::Invalid,
             2 => Refusal::Password,
@@ -405,17 +405,21 @@ pub fn read_frame_within(
     Ok(Some(body))
 }
 
-fn bad(what: &str) -> io::Error {
+pub(crate) fn bad(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.to_string())
 }
 
 /// Reads the fields of a message, never past its end.
-struct Fields<'a> {
-    bytes: &'a [u8],
+pub(crate) struct Fields<'a> {
+    pub(crate) bytes: &'a [u8],
 }
 
 impl<'a> Fields<'a> {
-    fn take(&mut self, n: usize) -> io::Result<&'a [u8]> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Fields { bytes }
+    }
+
+    pub(crate) fn take(&mut self, n: usize) -> io::Result<&'a [u8]> {
         if n > self.bytes.len() {
             return Err(bad("message cut short"));
         }
@@ -424,28 +428,28 @@ impl<'a> Fields<'a> {
         Ok(head)
     }
 
-    fn u8(&mut self) -> io::Result<u8> {
+    pub(crate) fn u8(&mut self) -> io::Result<u8> {
         Ok(self.take(1)?[0])
     }
 
-    fn u32(&mut self) -> io::Result<u32> {
+    pub(crate) fn u32(&mut self) -> io::Result<u32> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn u64(&mut self) -> io::Result<u64> {
+    pub(crate) fn u64(&mut self) -> io::Result<u64> {
         let b = self.take(8)?;
         let mut a = [0; 8];
         a.copy_from_slice(b);
         Ok(u64::from_le_bytes(a))
     }
 
-    fn f32(&mut self) -> io::Result<f32> {
+    pub(crate) fn f32(&mut self) -> io::Result<f32> {
         Ok(f32::from_bits(self.u32()?))
     }
 
     /// A number from 0 to 1 (a little past, for a link at the edge).
-    fn share(&mut self) -> io::Result<f32> {
+    pub(crate) fn share(&mut self) -> io::Result<f32> {
         let v = self.f32()?;
         if v.is_finite() && (-1.0..=2.0).contains(&v) {
             Ok(v)
@@ -456,7 +460,7 @@ impl<'a> Fields<'a> {
 
     /// A count of at most `max` items, each at least `least` bytes long:
     /// what is left must hold them, so a lying count allocates nothing.
-    fn count(&mut self, max: usize, least: usize) -> io::Result<usize> {
+    pub(crate) fn count(&mut self, max: usize, least: usize) -> io::Result<usize> {
         let n = self.u32()? as usize;
         if n > max || n.saturating_mul(least) > self.bytes.len() {
             return Err(bad("count"));
@@ -465,7 +469,7 @@ impl<'a> Fields<'a> {
     }
 
     /// A text of at most `max` bytes, in UTF-8.
-    fn text(&mut self, max: usize) -> io::Result<String> {
+    pub(crate) fn text(&mut self, max: usize) -> io::Result<String> {
         let len = self.u32()? as usize;
         if len > max {
             return Err(bad("text too long"));
@@ -473,7 +477,7 @@ impl<'a> Fields<'a> {
         String::from_utf8(self.take(len)?.to_vec()).map_err(|_| bad("text not UTF-8"))
     }
 
-    fn end(&self) -> io::Result<()> {
+    pub(crate) fn end(&self) -> io::Result<()> {
         if self.bytes.is_empty() {
             Ok(())
         } else {
@@ -482,7 +486,7 @@ impl<'a> Fields<'a> {
     }
 }
 
-fn put_f32(out: &mut Vec<u8>, v: f32) {
+pub(crate) fn put_f32(out: &mut Vec<u8>, v: f32) {
     out.extend_from_slice(&v.to_bits().to_le_bytes());
 }
 
@@ -497,7 +501,7 @@ fn put_some(out: &mut Vec<u8>, v: Option<f32>) {
     }
 }
 
-fn put_text(out: &mut Vec<u8>, text: &str) {
+pub(crate) fn put_text(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(&(text.len() as u32).to_le_bytes());
     out.extend_from_slice(text.as_bytes());
 }

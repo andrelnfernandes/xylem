@@ -77,11 +77,18 @@ pub enum PictureAt {
 /// (docs/plans/viewer-ebook-graphic.md): the XHTML of its chapters in the
 /// order of its spine, its style sheets and its fonts, each by its part's
 /// name. The fonts the book obfuscates come out as they were before.
+///
+/// The chapters are numbered as the book read as text numbers them (every
+/// part of the spine once), so that a place kept in one is the same place
+/// in the other: a chapter that cannot be read has an empty text.
 #[derive(Debug, Default)]
 pub struct PagesSource {
     pub chapters: Vec<(String, String)>,
     pub sheets: HashMap<String, String>,
     pub fonts: HashMap<String, Vec<u8>>,
+    /// The contents: the level (1 at the top), the title and the chapter
+    /// each entry leads to.
+    pub toc: Vec<(usize, String, Option<usize>)>,
 }
 
 /// The most style sheets and fonts taken from a book, and the most bytes of
@@ -93,11 +100,9 @@ pub const MAX_FONTS: usize = 64;
 pub const MAX_FONT_BYTES: usize = 16 << 20;
 pub const MAX_FONTS_BYTES: usize = 64 << 20;
 
-/// The chapters, sheets and fonts of an EPUB, with the limits of the book
-/// read as text; encrypted chapters and those that are not XHTML are left
-/// out, and so are fonts too large or of a kind not read.
-// Called by the reader of the book as pages, in stage 3.
-#[cfg_attr(not(test), allow(dead_code))]
+/// The chapters, sheets, fonts and contents of an EPUB, with the limits of
+/// the book read as text; encrypted chapters and those that are not XHTML
+/// are empty, and fonts too large or of a kind not read are left out.
 pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSource, String> {
     let mut pkg = Package::open(reader, limits)
         .map_err(|_| "Not an EPUB this viewer can read".to_string())?;
@@ -128,16 +133,23 @@ pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSo
             continue;
         };
         let Some(path) = &item.path else { continue };
-        if !seen.insert(path.clone())
-            || encrypted.contains(path)
-            || !(item.media.contains("html") || item.media.contains("xml"))
-        {
+        if !seen.insert(path.clone()) {
             continue;
         }
-        if let Some(text) = pkg.text(path) {
-            out.chapters.push((path.clone(), text));
-        }
+        let readable = !encrypted.contains(path)
+            && (item.media.contains("html") || item.media.contains("xml"));
+        let text = readable.then(|| pkg.text(path)).flatten();
+        out.chapters.push((path.clone(), text.unwrap_or_default()));
     }
+    out.toc = contents(&mut pkg, &opf)
+        .into_iter()
+        .map(|e| {
+            let chapter = e
+                .target
+                .and_then(|(p, _)| out.chapters.iter().position(|(c, _)| *c == p));
+            (e.level, e.title, chapter)
+        })
+        .collect();
     let (mut sheet_bytes, mut font_bytes) = (0usize, 0usize);
     for id in &opf.order {
         if pkg.late() {
@@ -3200,6 +3212,44 @@ pub mod test_books {
         ];
         parts.extend_from_slice(files);
         zip_bytes(&parts)
+    }
+
+    /// A book of three chapters long enough for several pages each, with a
+    /// nav that leads to the second and the third.
+    pub fn long_book() -> Vec<u8> {
+        let manifest = r#"
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="two.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c3" href="three.xhtml" media-type="application/xhtml+xml"/>"#;
+        let spine = r#"<itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/>"#;
+        let nav = page(
+            r#"<nav epub:type="toc"><ol>
+  <li><a href="two.xhtml">Second</a></li>
+  <li><a href="three.xhtml">Third</a></li>
+</ol></nav>"#,
+        );
+        let chapter = |name: &str| {
+            let mut body = format!("<h1>{name}</h1>");
+            for i in 0..40 {
+                body.push_str(&format!(
+                    "<p>Paragraph {i} of the chapter {name}, with words enough to fill a \
+                     few lines of a narrow page and to go on to the next one.</p>"
+                ));
+            }
+            page(&body)
+        };
+        let (one, two, three) = (chapter("One"), chapter("Two"), chapter("Three"));
+        let opf = opf("3.0", manifest, spine);
+        zip(&[
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", &opf),
+            ("OEBPS/nav.xhtml", &nav),
+            ("OEBPS/one.xhtml", &one),
+            ("OEBPS/two.xhtml", &two),
+            ("OEBPS/three.xhtml", &three),
+        ])
     }
 
     /// An EPUB 3 book: a nav, two chapters and a style sheet.

@@ -20,6 +20,8 @@ pub struct Book {
     pub sheets: HashMap<String, String>,
     /// How many faces of the book's own fonts were registered.
     pub faces: usize,
+    /// The contents: level, title and chapter.
+    pub toc: Vec<(usize, String, Option<usize>)>,
 }
 
 impl Book {
@@ -52,6 +54,7 @@ impl Book {
             chapters: source.chapters,
             sheets: source.sheets,
             faces,
+            toc: source.toc,
         }
     }
 

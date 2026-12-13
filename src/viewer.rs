@@ -464,6 +464,7 @@ const FILTERING: &str = "Filtering the whole table... Esc stops";
 const READING_IMAGE: &str = "Reading the image…";
 const READING_COMIC: &str = "Reading the comic…";
 const READING_PDF: &str = "Reading the PDF…";
+const READING_BOOK: &str = "Laying out the book in pages…";
 /// The passwords asked of a PDF before its bytes are shown.
 const PDF_TRIES: u8 = 3;
 
@@ -492,6 +493,30 @@ thread_local! {
     /// one asks for the text first, as a terminal without them gets.
     static PDF_TEXT_FIRST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[cfg(test)]
+thread_local! {
+    /// The tests open an EPUB as its text, as a terminal without graphics
+    /// does; one asks for its pages.
+    static BOOK_PAGES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// An EPUB opens on its pages: the terminal draws graphics (decision 4 of
+/// docs/plans/viewer-ebook-graphic.md). Without them, its text, as before.
+fn book_pages_first() -> bool {
+    #[cfg(test)]
+    {
+        BOOK_PAGES.get()
+    }
+    #[cfg(not(test))]
+    {
+        crate::graphics::on()
+    }
+}
+
+/// The steps of `+` and `-` on the type of a book in pages, and how far.
+const BOOK_STEP: f32 = 1.15;
+const BOOK_SCALES: (f32, f32) = (0.5, 3.0);
 
 /// A PDF opens on its text, not its pages: the terminal draws no graphics
 /// (decision 4 of docs/plans/viewer-pdf.md), and pages in half blocks are
@@ -773,6 +798,8 @@ pub struct Viewer {
     /// back to.
     pdf_reading_text: Option<PdfTextRead>,
     pdf_text_back: Option<usize>,
+    /// An EPUB in pages: the size of its type against the cells (`+` `-`).
+    book_scale: f32,
     /// The comic is being read panel by panel (`]`, `[`, the grid): Space
     /// and PgUp follow the panels, even on a page shown whole before them.
     by_panels: bool,
@@ -922,6 +949,7 @@ impl Viewer {
             v.note = None;
         }
         v.start_comic();
+        v.start_book();
         Ok(v)
     }
 
@@ -2280,6 +2308,7 @@ impl Viewer {
         {
             self.comic_area = Some(p);
             self.comic_check = true;
+            self.ask_book_page();
         }
         // The pages of a comic are made the size they show at as they are
         // read, with the terminal's graphics (half blocks keep them small).
@@ -2979,6 +3008,188 @@ impl Viewer {
         self.note = Some(READING_PDF.into());
     }
 
+    /// With V, in a terminal with graphics, an EPUB read here (its text
+    /// already laid out for `T`) is also laid out in pages, in a process
+    /// apart, and opens on them (docs/plans/viewer-ebook-graphic.md).
+    fn start_book(&mut self) {
+        if !(self.epub && !self.fb2 && self.load.c_parsers && self.on_disk)
+            || self.compression.is_some()
+            || self.comic.is_some()
+            || self.md.is_none()
+            || !book_pages_first()
+        {
+            return;
+        }
+        let mut comic = comic::Comic::start(&self.path, comic::Source::Book);
+        if let Some(page) = self.book_page() {
+            comic.set_book_page(page);
+        }
+        self.comic = Some(comic);
+        self.mode = ViewMode::Image;
+        self.left = 0;
+        self.note = Some(READING_BOOK.into());
+    }
+
+    /// An EPUB in pages, whether they or its text are on the screen.
+    fn is_book_pages(&self) -> bool {
+        self.comic.as_ref().is_some_and(comic::Comic::is_book)
+    }
+
+    /// The page a book is laid out in: the frame of the pages (half of it
+    /// when two show side by side), and the type the size of a cell's
+    /// height times `+` and `-`. Before the first frame, the terminal's.
+    fn book_page(&self) -> Option<comic::BookPage> {
+        let (cols, rows, cell) = match self.comic_area {
+            Some(p) => (p.area.2, p.area.3, p.cell),
+            None => {
+                let (cols, rows) = ratatui::crossterm::terminal::size().unwrap_or((80, 24));
+                let cell = crate::graphics::cell().unwrap_or((10, 20));
+                (cols, rows.saturating_sub(3), cell)
+            }
+        };
+        let (width, height) = (
+            u32::from(cols) * u32::from(cell.0),
+            u32::from(rows) * u32::from(cell.1),
+        );
+        if width < 64 || height < 64 {
+            return None;
+        }
+        let two = self.reader_options.spread && width > height;
+        // One page alone is never wider than a page of a book.
+        let width = if two {
+            width / 2
+        } else {
+            width.min(height * 4 / 5).max(1)
+        };
+        let size = f32::from(cell.1) * self.book_scale;
+        let margin = (size * 2.0).min(width as f32 / 8.0);
+        let page = comic::BookPage {
+            width,
+            height,
+            margin,
+            size,
+            justify: self.reader_options.justify,
+        };
+        page.fits().then_some(page)
+    }
+
+    /// The frame or the type changed: the book is laid out again for it.
+    fn ask_book_page(&mut self) {
+        if !self.is_book_pages() {
+            return;
+        }
+        if let Some(page) = self.book_page()
+            && let Some(c) = &mut self.comic
+        {
+            c.set_book_page(page);
+        }
+    }
+
+    /// The chapter and the line of the text (as [`reading_place`] says
+    /// them) where page `index` of the book starts.
+    ///
+    /// [`reading_place`]: Self::reading_place
+    fn book_place_of_page(&self, index: usize) -> Option<(usize, usize)> {
+        let start = self.comic.as_ref()?.book_start(index)?;
+        let chapter = start.chapter as usize;
+        let lines = self.chapter_lines(chapter)?;
+        let line = (f64::from(start.at) * lines as f64).round() as usize;
+        Some((chapter, line.min(lines.saturating_sub(1))))
+    }
+
+    /// The page of the book that holds line `line` of chapter `chapter`.
+    fn book_page_of_place(&self, (chapter, line): (usize, usize)) -> Option<usize> {
+        let lines = self.chapter_lines(chapter)?.max(1);
+        let at = (line as f64 / lines as f64).clamp(0.0, 1.0) as f32;
+        let c = self.comic.as_ref()?;
+        Some(c.book_page_of(u32::try_from(chapter).ok()?, at))
+    }
+
+    /// The lines of the text of chapter `chapter`.
+    fn chapter_lines(&self, chapter: usize) -> Option<usize> {
+        let (md, r) = (self.md.as_ref()?, self.reader.as_ref()?);
+        let start = md.place(&r.chapters.get(chapter)?.place)?;
+        let end = r
+            .chapters
+            .get(chapter + 1)
+            .and_then(|c| md.place(&c.place))
+            .unwrap_or_else(|| md.line_count());
+        Some(end.saturating_sub(start))
+    }
+
+    /// `f` done on the text of a book in pages, at the place of the page on
+    /// the screen: what is kept of the reading (`R`, the clock) is the
+    /// text's, the same in both.
+    fn with_book_text<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let (mode, top) = (self.mode, self.top);
+        let current = self.comic.as_ref().map_or(0, |c| c.current);
+        if mode == ViewMode::Image
+            && let Some((chapter, line)) = self.book_place_of_page(current)
+        {
+            self.mode = ViewMode::Rendered;
+            self.go_to_place(chapter, line);
+        }
+        let out = f(self);
+        self.mode = mode;
+        if mode == ViewMode::Image {
+            self.top = top;
+        }
+        out
+    }
+
+    /// `T` in an EPUB in pages: its text, at the place of the page; again,
+    /// the pages, at the place of the text.
+    fn toggle_book_pages(&mut self) {
+        if self.mode == ViewMode::Image {
+            let current = self.comic.as_ref().map_or(0, |c| c.current);
+            let place = self.book_place_of_page(current);
+            self.mode = ViewMode::Rendered;
+            if let Some((chapter, line)) = place {
+                self.go_to_place(chapter, line);
+            }
+            self.note = Some("The text (T: the pages)".into());
+            return;
+        }
+        let place = self.reading_place();
+        self.mode = ViewMode::Image;
+        self.left = 0;
+        let listed = self
+            .comic
+            .as_ref()
+            .is_some_and(|c| c.listed() && !c.is_empty());
+        if listed && let Some(index) = place.and_then(|p| self.book_page_of_place(p)) {
+            self.go_to_page(index, false);
+        }
+        self.note = Some("The pages (T: the text)".into());
+    }
+
+    /// `+` and `-` in a book in pages: the type larger or smaller, the book
+    /// laid out again; `0`, as it was.
+    fn book_scale_key(&mut self, code: KeyCode) {
+        let (low, high) = BOOK_SCALES;
+        let scale = match code {
+            KeyCode::Char('+' | '=') => (self.book_scale * BOOK_STEP).min(high),
+            KeyCode::Char('-') => (self.book_scale / BOOK_STEP).max(low),
+            _ => 1.0,
+        };
+        if (scale - self.book_scale).abs() < 1e-4 {
+            self.note = Some(if code == KeyCode::Char('-') {
+                "As small as the type goes".into()
+            } else if code == KeyCode::Char('0') {
+                "The type is at its size already".into()
+            } else {
+                "As large as the type goes".into()
+            });
+            return;
+        }
+        self.book_scale = scale;
+        self.ask_book_page();
+        self.note = Some(format!(
+            "The type at {}% (+ - 0)",
+            (scale * 100.0).round() as u32
+        ));
+    }
+
     /// The PDF needs a password, or the one given was wrong: the app asks
     /// for it, up to [`PDF_TRIES`] times; then its bytes.
     fn pdf_password_wanted(&mut self) {
@@ -3205,7 +3416,7 @@ impl Viewer {
     fn open_pdf_contents(&mut self) {
         let (names, current) = self.pdf_contents_names();
         if names.is_empty() {
-            self.note = Some("This PDF has no contents".into());
+            self.note = Some(format!("This {} has no contents", self.comic_word()));
             return;
         }
         self.pdf_contents = Some(table::SheetList::new(&names, current));
@@ -3239,7 +3450,12 @@ impl Viewer {
                     chosen.and_then(|i| self.comic.as_ref()?.pdf_structure().contents.get(i)?.page);
                 match page {
                     Some(page) => self.pdf_jump(page as usize, "Contents"),
-                    None => self.note = Some("This entry leads nowhere in the PDF".into()),
+                    None => {
+                        self.note = Some(format!(
+                            "This entry leads nowhere in the {}",
+                            self.comic_word()
+                        ));
+                    }
                 }
             }
             _ => {}
@@ -3264,7 +3480,7 @@ impl Viewer {
         match target {
             Some(page) => self.go_to_page(page, false),
             None if c.pdf_structure().contents.is_empty() => {
-                self.note = Some("This PDF has no contents".into());
+                self.note = Some(format!("This {} has no contents", c.word()));
             }
             None if forward => self.note = Some("No chapter after this page".into()),
             None => self.note = Some("No chapter before this page".into()),
@@ -3985,13 +4201,28 @@ impl Viewer {
             changed = true;
             match update {
                 comic::Update::Listed(Ok(())) => {
-                    if matches!(self.note.as_deref(), Some(READING_COMIC | READING_PDF)) {
+                    if matches!(
+                        self.note.as_deref(),
+                        Some(READING_COMIC | READING_PDF | READING_BOOK)
+                    ) {
                         self.note = None;
                     }
                     let skipped = self.comic.as_ref().map_or(0, comic::Comic::skipped);
                     let text_first = self.is_pdf() && pdf_text_first();
                     if self.comic.as_ref().is_some_and(comic::Comic::is_empty) {
                         self.comic_refused(format!("No pages in this {}", self.comic_word()));
+                    } else if self.is_book_pages() {
+                        // At the place of the text: where the reading stopped,
+                        // or where `T` left it.
+                        let index = self
+                            .reading_place()
+                            .and_then(|p| self.book_page_of_place(p))
+                            .unwrap_or(0);
+                        if self.mode == ViewMode::Image {
+                            self.go_to_page(index, false);
+                        } else if let Some(c) = &mut self.comic {
+                            c.current = index;
+                        }
                     } else {
                         self.go_to_page(0, false);
                         if skipped > 0 {
@@ -4013,6 +4244,12 @@ impl Viewer {
                         format!("Cannot read this comic: {why}")
                     };
                     self.comic_refused(why);
+                }
+                comic::Update::Relaid => {
+                    if self.mode == ViewMode::Image {
+                        let current = self.comic.as_ref().map_or(0, |c| c.current);
+                        self.go_to_page(current, false);
+                    }
                 }
                 comic::Update::Password => self.pdf_password_wanted(),
                 comic::Update::Described => {
@@ -4050,6 +4287,16 @@ impl Viewer {
 
     /// The comic cannot be read: its bytes, and why.
     fn comic_refused(&mut self, why: String) {
+        // A book has its text to fall back on.
+        if self.is_book_pages() {
+            self.comic = None;
+            self.pair = None;
+            self.picture = None;
+            self.image_info = None;
+            self.mode = ViewMode::Rendered;
+            self.note = Some(format!("{why}: showing its text"));
+            return;
+        }
         self.comic = None;
         self.pair = None;
         self.picture = None;
@@ -4500,6 +4747,43 @@ impl Viewer {
             return None;
         }
         let (current, last) = (c.current, c.len().saturating_sub(1));
+        // A book in pages: its contents and chapters as a PDF's, its type
+        // larger and smaller, night; no panels, grid nor turns.
+        if c.is_book() {
+            let mut view = c.pdf_view();
+            match key.code {
+                KeyCode::Tab => {
+                    self.open_pdf_contents();
+                    return Some(Action::None);
+                }
+                KeyCode::Char(']') => {
+                    self.pdf_chapter(true);
+                    return Some(Action::None);
+                }
+                KeyCode::Char('[') => {
+                    self.pdf_chapter(false);
+                    return Some(Action::None);
+                }
+                KeyCode::Char('+' | '=' | '-' | '0') => {
+                    self.book_scale_key(key.code);
+                    return Some(Action::None);
+                }
+                KeyCode::Char('2' | '4' | '6' | '8' | '>' | '<' | 'x' | 'X' | '1') => {
+                    return Some(Action::None);
+                }
+                KeyCode::Char('n' | 'N') => {
+                    view.night = !view.night;
+                    self.set_pdf_view(view);
+                    self.note = Some(if view.night {
+                        "Night: the colors turned over (N: as printed)".into()
+                    } else {
+                        "As printed (N: night)".into()
+                    });
+                    return Some(Action::None);
+                }
+                _ => {}
+            }
+        }
         // A PDF has no panels nor grid: its `]` and `[` will be its chapters
         // (docs/plans/viewer-pdf.md, stage 4). It turns, loses its margins
         // and goes dark.
@@ -6614,6 +6898,7 @@ impl Viewer {
             pdf_hit: None,
             pdf_reading_text: None,
             pdf_text_back: None,
+            book_scale: 1.0,
             by_panels: false,
             grid: None,
             pair: None,
@@ -7464,10 +7749,39 @@ impl Viewer {
             self.toggle_remember(now);
             return Action::None;
         }
-        let comic = self
-            .comic
-            .as_ref()
-            .is_some_and(|c| c.listed() && !c.is_empty());
+        // An EPUB in pages: `T` goes between them and its text; `R` and the
+        // clock are the text's, at the place of the page (`with_book_text`).
+        let book = self.is_book_pages();
+        let book_pages = book && self.mode == ViewMode::Image;
+        if book
+            && plain
+            && !overlay
+            && self.pdf_contents.is_none()
+            && matches!(key.code, KeyCode::Char('t' | 'T'))
+            && matches!(self.mode, ViewMode::Image | ViewMode::Rendered)
+        {
+            self.toggle_book_pages();
+            return Action::None;
+        }
+        if book_pages && plain && matches!(key.code, KeyCode::Char('r' | 'R')) {
+            self.with_book_text(|v| v.toggle_remember(now));
+            return Action::None;
+        }
+        // `I`: the report on the book is its text's, in the text.
+        if book_pages && plain && matches!(key.code, KeyCode::Char('i' | 'I')) {
+            self.toggle_book_pages();
+            return self.key(key);
+        }
+        if book_pages {
+            let action = self.key(key);
+            self.with_book_text(|v| v.after_reading_key(key, now));
+            return action;
+        }
+        let comic = !book
+            && self
+                .comic
+                .as_ref()
+                .is_some_and(|c| c.listed() && !c.is_empty());
         if comic && plain && matches!(key.code, KeyCode::Char('r' | 'R')) {
             self.toggle_comic_memory(now);
             return Action::None;
@@ -14621,6 +14935,118 @@ new mode 100755
         let streams = vec![(pdf::testing::SQUARE, false); pages];
         std::fs::write(&path, pdf::testing::pdf(&streams)).unwrap();
         path
+    }
+
+    #[test]
+    fn an_epub_opens_as_pages_with_graphics_and_t_goes_to_its_text_and_back() {
+        BOOK_PAGES.set(true);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert!(v.is_book_pages());
+        assert_eq!(v.mode, ViewMode::Image);
+        let (first, pages) = v.comic_page().unwrap();
+        assert_eq!(first, 1);
+        assert!(pages > 3, "{pages} pages");
+        assert_eq!(v.image_info().unwrap().format, image::Format::Book);
+        // To the last page; T shows the text at its place, in the last
+        // chapter, and T again the pages at the same page.
+        press(&mut v, KeyCode::End);
+        wait_comic(&mut v);
+        let last = v.comic_page().unwrap().0;
+        press(&mut v, KeyCode::Char('T'));
+        assert_eq!(v.mode, ViewMode::Rendered);
+        assert_eq!(v.note.as_deref(), Some("The text (T: the pages)"));
+        assert_eq!(v.reading_place().map(|p| p.0), Some(2));
+        press(&mut v, KeyCode::Char('T'));
+        wait_comic(&mut v);
+        assert_eq!(v.mode, ViewMode::Image);
+        let back = v.comic_page().unwrap().0;
+        assert!(back + 1 >= last, "{back} for {last}");
+        // Tab: the contents of the book lead to its chapters.
+        press(&mut v, KeyCode::Home);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Tab);
+        assert!(v.pdf_contents.is_some());
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Enter);
+        wait_comic(&mut v);
+        let third = v.comic_page().unwrap().0;
+        let start = v.comic.as_ref().unwrap().book_start(third - 1).unwrap();
+        assert_eq!((start.chapter, start.at), (2, 0.0));
+        // Larger type: more pages, at the same place.
+        let before = v.comic_page().unwrap().1;
+        press(&mut v, KeyCode::Char('+'));
+        assert_eq!(v.note.as_deref(), Some("The type at 115% (+ - 0)"));
+        wait_comic(&mut v);
+        let (now, after) = v.comic_page().unwrap();
+        assert!(after > before, "{after} after {before}");
+        let start = v.comic.as_ref().unwrap().book_start(now - 1).unwrap();
+        assert_eq!(start.chapter, 2);
+        press(&mut v, KeyCode::Char('0'));
+        assert_eq!(v.note.as_deref(), Some("The type at 100% (+ - 0)"));
+        // I: the report on the book, in its text; T back to the pages.
+        press(&mut v, KeyCode::Char('I'));
+        assert_eq!(v.mode, ViewMode::Rendered);
+        assert!(!v.reading());
+        assert!(v.md.is_some());
+        press(&mut v, KeyCode::Char('I'));
+        assert!(v.reading());
+        press(&mut v, KeyCode::Char('T'));
+        assert_eq!(v.mode, ViewMode::Image);
+    }
+
+    #[test]
+    fn r_in_the_pages_of_a_book_keeps_the_place_of_the_text() {
+        let tmp = crate::testing::tempdir();
+        let kept = tmp.path().join("reading.toml");
+        crate::reading::TEST_PATH.with(|p| *p.borrow_mut() = Some(kept.clone()));
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let open = || {
+            BOOK_PAGES.set(true);
+            let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+            BOOK_PAGES.set(false);
+            v.page = 20;
+            v.width = 80;
+            wait_comic(&mut v);
+            v
+        };
+        let mut v = open();
+        press(&mut v, KeyCode::End);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Left);
+        wait_comic(&mut v);
+        let at = v.comic_page().unwrap().0;
+        press(&mut v, KeyCode::Char('R'));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Remembering where you stop (R forgets)")
+        );
+        let store = crate::reading::load();
+        let record = store.books.first().unwrap();
+        assert_eq!(record.chapter, 2);
+        drop(v);
+        // Opened again: at the page it was left at.
+        let v = open();
+        let back = v.comic_page().unwrap().0;
+        assert!(back.abs_diff(at) <= 1, "{back} for {at}");
+        crate::reading::TEST_PATH.with(|p| *p.borrow_mut() = None);
+    }
+
+    #[test]
+    fn without_graphics_an_epub_opens_as_its_text() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let v = Viewer::open(path, LOAD).unwrap();
+        assert!(!v.is_book_pages());
+        assert_eq!(v.mode, ViewMode::Rendered);
     }
 
     #[test]

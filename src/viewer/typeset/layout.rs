@@ -70,7 +70,52 @@ pub struct Typeset {
     pub laid: Vec<Laid>,
     pub pages: Vec<Page>,
     /// The lines were over [`MAX_LINES`]: the end of the chapter was left.
+    /// Read by the tests; the report will tell it.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub cut: bool,
+}
+
+impl Typeset {
+    /// Where each page starts in the text of the chapter, from 0 to 1, by
+    /// the bytes of the text before its first line: a place that does not
+    /// change with the size of the page or of the type.
+    pub fn starts(&self) -> Vec<f32> {
+        let ends: Vec<usize> = self
+            .laid
+            .iter()
+            .map(|l| {
+                l.layout
+                    .lines()
+                    .last()
+                    .map_or(0, |line| line.text_range().end)
+            })
+            .collect();
+        let total: usize = ends.iter().sum();
+        let mut before = vec![0usize; ends.len() + 1];
+        for (i, end) in ends.iter().enumerate() {
+            before[i + 1] = before[i] + end;
+        }
+        self.pages
+            .iter()
+            .map(|page| {
+                let Some(first) = page.placed.first() else {
+                    return 0.0;
+                };
+                let within = self.laid.get(first.block).map_or(0, |l| {
+                    l.layout
+                        .lines()
+                        .nth(first.lines.start)
+                        .map_or(0, |line| line.text_range().start)
+                });
+                let at = before.get(first.block).copied().unwrap_or(total) + within;
+                if total == 0 {
+                    0.0
+                } else {
+                    (at as f64 / total as f64) as f32
+                }
+            })
+            .collect()
+    }
 }
 
 impl Settings {
