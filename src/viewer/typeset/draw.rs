@@ -1,0 +1,161 @@
+//! A page of a chapter laid out, drawn by vello_cpu: black glyphs on white
+//! paper, with the lines under and through the text that asked for them, and
+//! the rules across the column. Glyphs are drawn without hinting, which
+//! reads no instructions of the font.
+
+use vello_cpu::color::palette::css::{BLACK, WHITE};
+use vello_cpu::kurbo::{Affine, Rect};
+use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+
+use super::layout::Typeset;
+
+/// The most pixels of a page drawn, and the longest side.
+pub const MAX_PIXELS: u64 = 24_000_000;
+pub const MAX_SIDE: u32 = u16::MAX as u32;
+
+/// A page drawn: RGBA, 4 bytes a pixel, opaque.
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Page `index` of `t`, or `None` when there is no such page or it is larger
+/// than the ceilings.
+pub fn page(t: &Typeset, index: usize) -> Option<Picture> {
+    let s = &t.settings;
+    let page = t.pages.get(index)?;
+    let (width, height) = (s.width.round() as u32, s.height.round() as u32);
+    if width == 0
+        || height == 0
+        || width > MAX_SIDE
+        || height > MAX_SIDE
+        || u64::from(width) * u64::from(height) > MAX_PIXELS
+    {
+        return None;
+    }
+    let mut ctx = RenderContext::new(width as u16, height as u16);
+    let mut resources = Resources::default();
+    ctx.set_paint(BLACK);
+    let thin = (s.size / 16.0).max(1.0);
+    for p in &page.placed {
+        let laid = &t.laid[p.block];
+        let mut lines = laid.layout.lines().skip(p.lines.start).take(p.lines.len());
+        let Some(first) = laid.layout.lines().nth(p.lines.start) else {
+            continue;
+        };
+        // The layout's own coordinates of the first line, moved to its place
+        // on the page.
+        let ox = f64::from(s.margin + laid.left);
+        let oy = f64::from(s.margin + p.y - first.metrics().block_min_coord);
+        for line in lines.by_ref() {
+            for item in line.items() {
+                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
+                    continue;
+                };
+                let glyphs = run.positioned_glyphs().map(|g| vello_cpu::Glyph {
+                    id: g.id,
+                    x: g.x,
+                    y: g.y,
+                });
+                ctx.set_transform(Affine::translate((ox, oy)));
+                let size = run.run().font_size();
+                let _ = ctx
+                    .glyph_run(&mut resources, run.run().font())
+                    .font_size(size)
+                    .hint(false)
+                    .fill_glyphs(glyphs);
+                let style = run.style();
+                let x0 = f64::from(run.offset());
+                let x1 = x0 + f64::from(run.advance());
+                let base = f64::from(run.baseline());
+                let t = f64::from((size / 16.0).max(1.0));
+                if style.underline.is_some() {
+                    let y = base + f64::from(size) * 0.12;
+                    ctx.fill_rect(&Rect::new(x0, y, x1, y + t));
+                }
+                if style.strikethrough.is_some() {
+                    let y = base - f64::from(size) * 0.3;
+                    ctx.fill_rect(&Rect::new(x0, y, x1, y + t));
+                }
+            }
+        }
+    }
+    ctx.set_transform(Affine::IDENTITY);
+    for y in &page.rules {
+        let y = f64::from(s.margin + y);
+        let (x0, x1) = (f64::from(s.margin), f64::from(s.width - s.margin));
+        ctx.fill_rect(&Rect::new(x0, y, x1, y + f64::from(thin)));
+    }
+    ctx.flush();
+    let mut pixmap = Pixmap::new(width as u16, height as u16);
+    ctx.render_with(
+        &mut pixmap,
+        &mut resources,
+        RasterizerSettings {
+            target_init: TargetInit::Clear(WHITE),
+            ..Default::default()
+        },
+    );
+    Some(Picture {
+        width,
+        height,
+        rgba: pixmap.data_as_u8_slice().to_vec(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fonts::Fonts;
+    use super::super::layout::{self, Settings};
+    use super::*;
+
+    #[test]
+    fn a_page_is_ink_inside_the_margins_and_paper_outside() {
+        let mut fonts = Fonts::new();
+        let s = Settings {
+            width: 600.0,
+            height: 800.0,
+            margin: 40.0,
+            size: 20.0,
+            justify: true,
+        };
+        let blocks = layout::tests::chapter(40);
+        let t = layout::typeset(&blocks, &mut fonts, s);
+        let p = page(&t, 0).unwrap();
+        assert_eq!((p.width, p.height), (600, 800));
+        let dark = |x: u32, y: u32| {
+            let at = ((y * p.width + x) * 4) as usize;
+            p.rgba[at] < 128
+        };
+        let mut ink = 0;
+        let mut outside = 0;
+        for y in 0..p.height {
+            for x in 0..p.width {
+                if dark(x, y) {
+                    let inside = (35..565).contains(&x) && (30..770).contains(&y);
+                    if inside {
+                        ink += 1;
+                    } else {
+                        outside += 1;
+                    }
+                }
+            }
+        }
+        assert!(ink > 20_000, "{ink} dark pixels of text");
+        assert_eq!(outside, 0, "ink in the margins");
+        // Every pixel is opaque.
+        assert!(p.rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
+        // No such page, and a page over the ceilings.
+        assert!(page(&t, t.pages.len()).is_none());
+        let huge = layout::typeset(
+            &blocks,
+            &mut fonts,
+            Settings {
+                width: 70_000.0,
+                ..s
+            },
+        );
+        assert!(page(&huge, 0).is_none());
+    }
+}

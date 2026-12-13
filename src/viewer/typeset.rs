@@ -1,0 +1,96 @@
+//! Ebooks drawn as pages, with real fonts (docs/plans/viewer-ebook-graphic.md,
+//! stage 1, the prototype): the XHTML of a chapter read into blocks of styled
+//! text ([`blocks`]), laid out by Parley into lines and pages ([`layout`]),
+//! and each page drawn by vello_cpu into a picture ([`draw`]).
+//!
+//! The book is hostile: the XHTML goes through the reader of the other
+//! ebooks (no DTD, a limit on its nesting and on its time), every text is
+//! cut to a ceiling, and the fonts are only Xylem's own for now.
+
+// Nothing of the program calls it yet: the reader does in stage 3.
+#![cfg_attr(not(test), allow(dead_code))]
+
+pub mod blocks;
+pub mod draw;
+pub mod fonts;
+pub mod layout;
+
+#[cfg(test)]
+mod measure {
+    use std::time::{Duration, Instant};
+
+    use super::{blocks, draw, fonts::Fonts, layout};
+    use crate::viewer::epub::Limits;
+
+    /// The limits of a book read with V.
+    const LIMITS: Limits = Limits {
+        part: 64 << 20,
+        total: 256 << 20,
+        time: Duration::from_secs(30),
+        budget: 256 << 20,
+    };
+
+    /// The prototype measured on a real book: `XY_BOOK=book.epub cargo test
+    /// --release typeset_measure -- --ignored --nocapture`. Lays out every
+    /// chapter at a page of 1000 x 1400 pixels and writes the first pages of
+    /// the longest chapter as PNG to `~/.cache/xt-dev/book-pages/`.
+    #[test]
+    #[ignore]
+    fn typeset_measure() {
+        let Some(path) = std::env::var_os("XY_BOOK") else {
+            eprintln!("XY_BOOK not set");
+            return;
+        };
+        let started = Instant::now();
+        let file = std::fs::File::open(&path).unwrap();
+        let chapters = crate::viewer::epub::chapter_texts(file, LIMITS).unwrap();
+        let read = started.elapsed();
+        let mut fonts = Fonts::new();
+        let s = layout::Settings {
+            width: 1000.0,
+            height: 1400.0,
+            margin: 70.0,
+            size: 28.0,
+            justify: true,
+        };
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (mut pages, mut lines, mut blocks_n) = (0, 0, 0);
+        let mut longest: Option<layout::Typeset> = None;
+        let laying = Instant::now();
+        for (_, xhtml) in &chapters {
+            let Ok(b) = blocks::read(xhtml, deadline) else {
+                continue;
+            };
+            blocks_n += b.len();
+            let t = layout::typeset(&b, &mut fonts, s);
+            pages += t.pages.len();
+            lines += t.laid.iter().map(|l| l.layout.len()).sum::<usize>();
+            if longest
+                .as_ref()
+                .is_none_or(|l| l.pages.len() < t.pages.len())
+            {
+                longest = Some(t);
+            }
+        }
+        let laid = laying.elapsed();
+        eprintln!(
+            "{} chapters read in {read:?}; {blocks_n} blocks, {lines} lines, {pages} pages laid out in {laid:?}",
+            chapters.len()
+        );
+        let Some(t) = longest else { return };
+        let dir =
+            std::path::Path::new(&std::env::var("HOME").unwrap()).join(".cache/xt-dev/book-pages");
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..t.pages.len().min(4) {
+            let drawing = Instant::now();
+            let p = draw::page(&t, i).unwrap();
+            let took = drawing.elapsed();
+            let out = dir.join(format!("page-{}.png", i + 1));
+            image::RgbaImage::from_raw(p.width, p.height, p.rgba)
+                .unwrap()
+                .save(&out)
+                .unwrap();
+            eprintln!("page {} drawn in {took:?}: {}", i + 1, out.display());
+        }
+    }
+}

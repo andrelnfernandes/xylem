@@ -73,6 +73,51 @@ pub enum PictureAt {
     Nowhere,
 }
 
+/// The XHTML of the chapters of an EPUB, in the order of its spine, each
+/// with its part's name: for the book drawn as pages
+/// (docs/plans/viewer-ebook-graphic.md). The same limits as the book read
+/// as text; encrypted chapters and those that are not XHTML are left out.
+// Called by the reader of the book as pages, in stage 3.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn chapter_texts<R: Read + Seek>(
+    reader: R,
+    limits: Limits,
+) -> Result<Vec<(String, String)>, String> {
+    let mut pkg = Package::open(reader, limits)
+        .map_err(|_| "Not an EPUB this viewer can read".to_string())?;
+    let container = pkg
+        .text("META-INF/container.xml")
+        .ok_or("No META-INF/container.xml: not an EPUB")?;
+    let opf_path = rootfile(&container, pkg.deadline).ok_or("The EPUB names no package file")?;
+    let opf_text = pkg
+        .text(&opf_path)
+        .ok_or_else(|| format!("No {opf_path} in the EPUB"))?;
+    let opf = Opf::read(&opf_text, &opf_path, pkg.deadline);
+    let mut found = Findings::default();
+    let encrypted = encryption(&mut pkg, &mut found);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for idref in &opf.spine {
+        if out.len() >= MAX_CHAPTERS || pkg.late() {
+            break;
+        }
+        let Some(item) = opf.manifest.get(idref) else {
+            continue;
+        };
+        let Some(path) = &item.path else { continue };
+        if !seen.insert(path.clone())
+            || encrypted.contains(path)
+            || !(item.media.contains("html") || item.media.contains("xml"))
+        {
+            continue;
+        }
+        if let Some(text) = pkg.text(path) {
+            out.push((path.clone(), text));
+        }
+    }
+    Ok(out)
+}
+
 /// The place the link of image `index` of a book leads to: no heading, note
 /// or chapter has a place of this form.
 pub fn picture_place(index: usize) -> String {

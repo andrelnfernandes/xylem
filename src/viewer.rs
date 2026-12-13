@@ -29,6 +29,7 @@ pub mod table_window;
 pub mod tabular_loader;
 pub mod text_window;
 pub mod tree;
+pub mod typeset;
 
 use std::fs::File;
 use std::io::{self, Read};
