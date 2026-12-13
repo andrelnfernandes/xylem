@@ -793,6 +793,8 @@ pub struct Viewer {
     /// off), and how many were.
     join_paragraphs: bool,
     joined: usize,
+    /// The font a book in pages is set in (`Y`).
+    book_font: typeset::protocol::Font,
     /// A search in a PDF going through its pages, and the term searched.
     pdf_find: Option<PdfFind>,
     pdf_pattern: Option<Pattern>,
@@ -3025,7 +3027,12 @@ impl Viewer {
         {
             return;
         }
-        let mut comic = comic::Comic::start(&self.path, comic::Source::Book);
+        let mut comic = comic::Comic::start(
+            &self.path,
+            comic::Source::Book {
+                fonts: typeset::choice::wanted(),
+            },
+        );
         if let Some(page) = self.book_page() {
             comic.set_book_page(page);
         }
@@ -3075,6 +3082,7 @@ impl Viewer {
             size,
             justify: self.reader_options.justify,
             join: self.join_paragraphs,
+            font: self.book_font,
         };
         page.fits().then_some(page)
     }
@@ -3210,6 +3218,42 @@ impl Viewer {
                 "The paragraphs as the book has them (J: join those a conversion cut)".into()
             }
         });
+    }
+
+    /// `Y` in a book in pages: the next font of the text, among the book's
+    /// own, Noto Serif and the families of `book_fonts`; the book laid out
+    /// again, at the same place.
+    fn next_book_font(&mut self) {
+        use typeset::protocol::Font;
+        let Some(fonts) = self.comic.as_ref().and_then(|c| c.book_fonts()).cloned() else {
+            self.note = Some("The book is still being opened".into());
+            return;
+        };
+        let mut cycle = vec![
+            (Font::BOOK, "the book's own".to_string()),
+            (Font::SERIF, "Noto Serif".to_string()),
+        ];
+        cycle.extend(
+            fonts
+                .chosen
+                .iter()
+                .map(|(n, name)| (Font::chosen(*n), name.clone())),
+        );
+        let at = cycle
+            .iter()
+            .position(|(f, _)| *f == self.book_font)
+            .unwrap_or(0);
+        let (font, name) = cycle[(at + 1) % cycle.len()].clone();
+        self.book_font = font;
+        self.ask_book_page();
+        let mut note = format!("The font: {name} (Y: the next)");
+        if fonts.chosen.is_empty() && fonts.missing.is_empty() {
+            note.push_str("; book_fonts in the configuration adds others");
+        }
+        if !fonts.missing.is_empty() {
+            note.push_str(&format!("; not found: {}", fonts.missing.join(", ")));
+        }
+        self.note = Some(note);
     }
 
     /// `+` and `-` in a book in pages: the type larger or smaller, the book
@@ -4923,6 +4967,10 @@ impl Viewer {
                 }
                 KeyCode::Char('j' | 'J') => {
                     self.toggle_join();
+                    return Some(Action::None);
+                }
+                KeyCode::Char('Y') => {
+                    self.next_book_font();
                     return Some(Action::None);
                 }
                 KeyCode::Tab => {
@@ -7073,6 +7121,7 @@ impl Viewer {
             pdf_texts: None,
             join_paragraphs: true,
             joined: 0,
+            book_font: typeset::protocol::Font::BOOK,
             pdf_find: None,
             pdf_pattern: None,
             pdf_hit: None,
@@ -15420,6 +15469,42 @@ new mode 100755
         assert!(v.is_book_pages() && v.mode == ViewMode::Image);
         assert!(!joined(&v));
         assert!(v.picture().is_some());
+    }
+
+    #[test]
+    fn y_goes_through_the_book_s_fonts_noto_serif_and_those_chosen() {
+        use typeset::protocol::Font;
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.epub");
+        std::fs::write(&path, epub::test_books::long_book()).unwrap();
+        let font = tmp.path().join("Chosen Face.ttf");
+        std::fs::write(&font, typeset::fonts::tests::BOLD).unwrap();
+        let missing = "No Family Is Named Like This 0x5eed";
+        typeset::choice::set_wanted(&[font.to_string_lossy().into_owned(), missing.into()]);
+        BOOK_PAGES.set(true);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        typeset::choice::set_wanted(&[]);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        let not_found = format!("; not found: {missing}");
+        for (font, name) in [
+            (Font::SERIF, "Noto Serif"),
+            (Font::chosen(0), "Chosen Face"),
+            (Font::BOOK, "the book's own"),
+        ] {
+            press(&mut v, KeyCode::Char('Y'));
+            assert_eq!(v.book_font, font);
+            assert_eq!(
+                v.note.as_deref(),
+                Some(format!("The font: {name} (Y: the next){not_found}").as_str())
+            );
+            wait_comic(&mut v);
+            assert!(v.picture().is_some(), "{name}");
+        }
+        // y still copies the path.
+        assert_eq!(press(&mut v, KeyCode::Char('y')), Action::CopyPath);
     }
 
     #[test]

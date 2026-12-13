@@ -356,6 +356,7 @@ mod tests {
             size: 20.0,
             justify: true,
             join: true,
+            font: Default::default(),
         };
         let t = layout::typeset(&layout::tests::chapter(40), &mut fonts, s);
         let text = page_text(&t, 0).unwrap();
@@ -411,6 +412,7 @@ mod tests {
             size: 20.0,
             justify: true,
             join: true,
+            font: Default::default(),
         };
         let blocks = layout::tests::chapter(40);
         let t = layout::typeset(&blocks, &mut fonts, s);

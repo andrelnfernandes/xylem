@@ -108,6 +108,40 @@ impl Fonts {
     }
 }
 
+impl Fonts {
+    /// A font file of family `n` of those the person chose (`book_fonts`),
+    /// under a name of Xylem's own, [`chosen_family`], so that no family of
+    /// the book is taken for it. Its weight and slant are its own. As
+    /// hostile as a font of the book: read here, shut in, within
+    /// [`MAX_FONT`]. False when it is not a font that can be read.
+    pub fn register_chosen(&mut self, data: &[u8], n: usize) -> bool {
+        let Some(data) = sfnt(data) else {
+            return false;
+        };
+        if data.len() > MAX_FONT {
+            return false;
+        }
+        let family = chosen_family(n);
+        let blob = Blob::new(Arc::new(data.into_owned()));
+        let info = FontInfoOverride {
+            family_name: Some(&family),
+            ..Default::default()
+        };
+        !self
+            .fonts
+            .collection
+            .register_fonts(blob, Some(info))
+            .is_empty()
+    }
+}
+
+/// The name family `n` of those the person chose is registered under: no
+/// sheet of a book names it (a book's families are kept in lowercase, and
+/// this one has a character no CSS name has unquoted).
+pub fn chosen_family(n: usize) -> String {
+    format!("Xylem\u{1}chosen {n}")
+}
+
 /// Undoes the obfuscation of a font (not DRM: its key is in the book). IDPF:
 /// the first 1040 bytes XOR the SHA-1 of the book's identifier, its white
 /// space taken out. Adobe: the first 1024 bytes XOR the 16 bytes of the

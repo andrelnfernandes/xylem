@@ -47,8 +47,9 @@ pub enum Source {
     /// this password (empty: none).
     Pdf { password: String },
     /// An EPUB, laid out in pages the size of the frame and drawn by its
-    /// process (`super::typeset`, docs/plans/viewer-ebook-graphic.md).
-    Book,
+    /// process (`super::typeset`, docs/plans/viewer-ebook-graphic.md); with
+    /// the fonts the person may set it in (`book_fonts`).
+    Book { fonts: Vec<String> },
 }
 
 impl std::fmt::Debug for Source {
@@ -58,7 +59,7 @@ impl std::fmt::Debug for Source {
             Source::Archive(kind) => write!(f, "Archive({kind:?})"),
             Source::Program(name) => write!(f, "Program({name:?})"),
             Source::Pdf { .. } => f.write_str("Pdf"),
-            Source::Book => f.write_str("Book"),
+            Source::Book { .. } => f.write_str("Book"),
         }
     }
 }
@@ -83,10 +84,20 @@ pub struct PdfStructure {
 
 /// Where the thread that reads a book tells what it opened, and what stops
 /// it.
-type BookTold = (
-    Sender<Result<super::typeset::protocol::Opened, super::pdf::client::Failure>>,
-    Arc<AtomicBool>,
-);
+type BookTold = (Sender<BookOpened>, Arc<AtomicBool>);
+
+/// A book as its process opened it, with the fonts the person chose.
+type BookOpened =
+    Result<(super::typeset::protocol::Opened, BookFonts), super::pdf::client::Failure>;
+
+/// The families of `book_fonts`: those the book's process could read (the
+/// number of each among those found, and its name), and the entries not
+/// found on this machine.
+#[derive(Debug, Clone, Default)]
+pub struct BookFonts {
+    pub chosen: Vec<(usize, String)>,
+    pub missing: Vec<String>,
+}
 
 /// What a PDF says of itself, for the report, or why it could not be read.
 pub type PdfFacts = Result<Vec<(super::pdf::protocol::Fact, String)>, String>;
@@ -114,7 +125,7 @@ enum Listed {
     /// Opened by the thread that then lays it out and draws its pages: listed
     /// once it is first laid out.
     Book {
-        rx: Receiver<Result<super::typeset::protocol::Opened, super::pdf::client::Failure>>,
+        rx: Receiver<BookOpened>,
         _stop: StopOnDrop,
     },
 }
@@ -379,6 +390,7 @@ type Laid = Receiver<Result<Vec<BookStart>, super::pdf::client::Failure>>;
 #[derive(Default)]
 struct BookState {
     opened: Option<super::typeset::protocol::Opened>,
+    fonts: BookFonts,
     /// The page asked to lay it out in, and the one it is laid out in.
     wanted: Option<BookPage>,
     laid: Option<BookPage>,
@@ -516,7 +528,7 @@ impl Comic {
                     _stop: StopOnDrop(stop),
                 }
             }
-            Source::Book => {
+            Source::Book { .. } => {
                 let (tx, rx) = mpsc::channel();
                 let stop = Arc::new(AtomicBool::new(false));
                 book_told = Some((tx, stop.clone()));
@@ -779,21 +791,26 @@ impl Comic {
     pub fn word(&self) -> &'static str {
         match self.source {
             Source::Pdf { .. } => "PDF",
-            Source::Book => "book",
+            Source::Book { .. } => "book",
             _ => "comic",
         }
     }
 
+    /// The fonts the person chose for a book, once it is open.
+    pub fn book_fonts(&self) -> Option<&BookFonts> {
+        self.book.opened.as_ref().map(|_| &self.book.fonts)
+    }
+
     /// An EPUB laid out in pages.
     pub fn is_book(&self) -> bool {
-        matches!(self.source, Source::Book)
+        matches!(self.source, Source::Book { .. })
     }
 
     /// What the comic is in, in words, for its report.
     pub fn container(&self) -> String {
         match &self.source {
             Source::Pdf { .. } => "PDF".into(),
-            Source::Book => "EPUB".into(),
+            Source::Book { .. } => "EPUB".into(),
             Source::Archive(Kind::Zip) => "ZIP".into(),
             Source::Archive(Kind::Tar) => "TAR".into(),
             Source::Archive(Kind::SevenZ) if self.solid.load(AtomicOrdering::Relaxed) => {
@@ -867,8 +884,9 @@ impl Comic {
     pub fn poll(&mut self) -> Option<Update> {
         if let Some(Listed::Book { rx, .. }) = &self.listing {
             match rx.try_recv() {
-                Ok(Ok(opened)) => {
+                Ok(Ok((opened, fonts))) => {
                     self.book.opened = Some(opened);
+                    self.book.fonts = fonts;
                     self.ask_typeset();
                 }
                 Ok(Err(failure)) => {
@@ -1292,10 +1310,16 @@ fn reader(
         let mut reader = None;
         // A book is opened first; then laid out and drawn as asked.
         let mut book = None;
-        if let (Source::Book, Some((told, stop))) = (&source, book_told) {
-            match super::typeset::client::Pages::open(&path, &stop) {
+        if let (Source::Book { fonts }, Some((told, stop))) = (&source, book_told) {
+            let (families, missing) = super::typeset::choice::find(fonts);
+            let memory = super::typeset::protocol::MAX_MEMORY;
+            match super::typeset::client::Pages::open_with(&path, memory, families, &stop) {
                 Ok(opened) => {
-                    if told.send(Ok(opened.opened().clone())).is_err() {
+                    let fonts = BookFonts {
+                        chosen: opened.chosen().to_vec(),
+                        missing,
+                    };
+                    if told.send(Ok((opened.opened().clone(), fonts))).is_err() {
                         return;
                     }
                     book = Some(opened);
@@ -1385,7 +1409,7 @@ fn reader(
                     Some(pdf) => read_page_pdf(pdf, &mut cache, &request),
                     None => Some(Err("The PDF is not open".into())),
                 },
-                Source::Book => match &mut book {
+                Source::Book { .. } => match &mut book {
                     Some(b) => read_page_book(b, &request),
                     None => Some(Err("The book is not open".into())),
                 },
@@ -1452,7 +1476,7 @@ fn read_info(
         .unwrap_or_else(|| Err("the comic is damaged".into())),
         Source::Program(name) => program::extract(name, path, entry, info::MAX_XML + 1, stop),
         Source::Pdf { .. } => Err("a PDF has no ComicInfo.xml".into()),
-        Source::Book => Err("a book has no ComicInfo.xml".into()),
+        Source::Book { .. } => Err("a book has no ComicInfo.xml".into()),
     }
     .map_err(|e| clean(&e))?;
     info::parse(&bytes)

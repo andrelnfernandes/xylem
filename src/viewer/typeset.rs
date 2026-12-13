@@ -12,6 +12,7 @@
 
 pub mod blocks;
 pub mod book;
+pub mod choice;
 pub mod client;
 pub mod css;
 pub mod draw;
@@ -65,6 +66,7 @@ mod measure {
             size: 28.0,
             justify: true,
             join: true,
+            font: Default::default(),
         };
         let deadline = Instant::now() + Duration::from_secs(60);
         let (mut pages, mut lines, mut blocks_n) = (0, 0, 0);

@@ -20,8 +20,14 @@ pub const MAX_PAGES: usize = 200_000;
 pub const MAX_CHAPTERS: usize = 10_000;
 pub const MAX_ENTRIES: usize = 10_000;
 const MAX_TITLE_BYTES: usize = 4 * 256;
-/// The largest request.
-pub const MAX_REQUEST: u32 = 1024;
+/// The largest font file the viewer sends of those the person chose
+/// (`book_fonts`): as for a font of the book.
+pub const MAX_FACE: usize = super::fonts::MAX_FONT;
+/// The most families the person may choose among, besides the book's own
+/// fonts and Noto Serif.
+pub const MAX_FAMILIES: usize = 16;
+/// The largest request: a font file the person chose.
+pub const MAX_REQUEST: u32 = (MAX_FACE + 64) as u32;
 /// The largest answer to `Open`.
 pub const MAX_OPENED: u32 = (16 + MAX_ENTRIES * (1 + 4 + MAX_TITLE_BYTES + 5)) as u32;
 /// The largest answer to `Typeset`: a chapter and a place for each page.
@@ -39,6 +45,30 @@ pub struct Page {
     pub justify: bool,
     /// The paragraphs a conversion cut joined.
     pub join: bool,
+    /// The font of the text: [`Font::BOOK`], [`Font::SERIF`], or a family
+    /// the person chose.
+    pub font: Font,
+}
+
+/// The font the text of a book is set in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Font(pub u8);
+
+impl Font {
+    /// The book's own fonts, and Noto Serif for what they leave out.
+    pub const BOOK: Font = Font(0);
+    /// Noto Serif for all of it.
+    pub const SERIF: Font = Font(1);
+
+    /// Family `n` of those the person chose.
+    pub fn chosen(n: usize) -> Font {
+        Font(2 + n.min(MAX_FAMILIES - 1) as u8)
+    }
+
+    /// The family of those the person chose, if it is one.
+    pub fn family(self) -> Option<usize> {
+        (self.0 >= 2).then(|| usize::from(self.0 - 2))
+    }
 }
 
 impl Page {
@@ -70,6 +100,9 @@ pub enum Request {
     Text { page: u32 },
     /// The links on a page as last laid out: `Links` or `Failed`.
     Links { page: u32 },
+    /// A font file of family `family` of those the person chose, read by
+    /// the viewer and never looked into there: `Faced` or `Failed`.
+    Face { family: u8, data: Vec<u8> },
 }
 
 /// A link on a page: its box (from 0 to 1 of the page), its text (at most
@@ -142,6 +175,8 @@ pub enum Reply {
     Picture(Picture),
     Text(PageText),
     Links(Vec<Link>),
+    /// Whether the font file was one that can be read.
+    Faced(bool),
     Failed(Refusal),
 }
 
@@ -150,12 +185,14 @@ const TYPESET: u8 = 2;
 const RENDER: u8 = 3;
 const TEXT: u8 = 4;
 const LINKS: u8 = 5;
+const FACE: u8 = 6;
 const OPENED: u8 = 1;
 const LAID: u8 = 2;
 const PICTURE: u8 = 3;
 const FAILED: u8 = 4;
 const TEXTED: u8 = 5;
 const LINKED: u8 = 6;
+const FACED: u8 = 7;
 
 impl Request {
     pub fn encode(&self) -> Vec<u8> {
@@ -169,6 +206,7 @@ impl Request {
                 put_f32(&mut out, p.margin);
                 put_f32(&mut out, p.size);
                 out.push(u8::from(p.justify) | (u8::from(p.join) << 1));
+                out.push(p.font.0);
             }
             Request::Render { page } => {
                 out.push(RENDER);
@@ -181,6 +219,13 @@ impl Request {
             Request::Links { page } => {
                 out.push(LINKS);
                 out.extend_from_slice(&page.to_le_bytes());
+            }
+            Request::Face { family, data } => {
+                out.reserve(6 + data.len());
+                out.push(FACE);
+                out.push(*family);
+                out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                out.extend_from_slice(data);
             }
         }
         out
@@ -196,6 +241,10 @@ impl Request {
                 if flags > 3 {
                     return Err(bad("page flags"));
                 }
+                let font = Font(f.u8()?);
+                if font.family().is_some_and(|n| n >= MAX_FAMILIES) {
+                    return Err(bad("font"));
+                }
                 let page = Page {
                     width,
                     height,
@@ -203,6 +252,7 @@ impl Request {
                     size,
                     justify: flags & 1 != 0,
                     join: flags & 2 != 0,
+                    font,
                 };
                 if !page.fits() {
                     return Err(bad("page size"));
@@ -212,6 +262,20 @@ impl Request {
             RENDER => Request::Render { page: f.u32()? },
             TEXT => Request::Text { page: f.u32()? },
             LINKS => Request::Links { page: f.u32()? },
+            FACE => {
+                let family = f.u8()?;
+                if usize::from(family) >= MAX_FAMILIES {
+                    return Err(bad("family"));
+                }
+                let len = f.u32()? as usize;
+                if len > MAX_FACE {
+                    return Err(bad("face"));
+                }
+                Request::Face {
+                    family,
+                    data: f.take(len)?.to_vec(),
+                }
+            }
             _ => return Err(bad("unknown request")),
         };
         f.end()?;
@@ -305,6 +369,10 @@ impl Reply {
                         }
                     }
                 }
+            }
+            Reply::Faced(read) => {
+                out.push(FACED);
+                out.push(u8::from(*read));
             }
             Reply::Failed(r) => {
                 out.push(FAILED);
@@ -434,6 +502,11 @@ impl Reply {
                 }
                 Reply::Links(links)
             }
+            FACED => Reply::Faced(match f.u8()? {
+                0 => false,
+                1 => true,
+                _ => return Err(bad("faced")),
+            }),
             FAILED => {
                 Reply::Failed(Refusal::from_code(f.u8()?).ok_or_else(|| bad("unknown refusal"))?)
             }
@@ -462,6 +535,7 @@ mod tests {
             size: 20.0,
             justify: true,
             join: true,
+            font: Font::chosen(3),
         }
     }
 
@@ -473,6 +547,10 @@ mod tests {
             Request::Render { page: 7 },
             Request::Text { page: 3 },
             Request::Links { page: 4 },
+            Request::Face {
+                family: 2,
+                data: b"OTTO and the rest".to_vec(),
+            },
         ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }
@@ -497,6 +575,10 @@ mod tests {
             },
             Page {
                 margin: -1.0,
+                ..page()
+            },
+            Page {
+                font: Font(2 + MAX_FAMILIES as u8),
                 ..page()
             },
         ] {
@@ -539,7 +621,13 @@ mod tests {
             rgba: vec![255; 8],
         });
         let failed = Reply::Failed(Refusal::NoPage);
-        for r in [opened, laid, failed] {
+        for r in [
+            opened,
+            laid,
+            failed,
+            Reply::Faced(true),
+            Reply::Faced(false),
+        ] {
             assert_eq!(Reply::decode(&r.encode(), None).unwrap(), r);
         }
         assert_eq!(

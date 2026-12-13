@@ -189,6 +189,10 @@ fn answer(
             },
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Face { family, data } => match read {
+            Some(r) => Reply::Faced(r.fonts.register_chosen(&data, usize::from(family))),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
         Request::Render { page } => match read {
             Some(r) => match r.pages.get(page as usize) {
                 Some(&(c, p)) => {
@@ -259,6 +263,7 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
         size: page.size,
         justify: page.justify,
         join: page.join,
+        font: page.font,
     };
     let deadline = Instant::now() + TYPESET_TIME;
     r.chapters.clear();
@@ -429,6 +434,7 @@ mod tests {
             size: 18.0,
             justify: true,
             join: true,
+            font: Default::default(),
         }
     }
 

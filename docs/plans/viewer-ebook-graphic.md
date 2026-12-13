@@ -739,3 +739,43 @@ tem" e "não é / punição" agora são um parágrafo cada. Continuam separados,
 desenho previa, "como faz / Dante)" (maiúscula) e "confirmada 2 / nas obras" (o número
 de página do PDF).
 
+
+### Etapa 5, parte 2 (2026-12-13, branch `ebook-pages`): a escolha da fonte
+
+Como aprovado em "A escolha da fonte", na tecla `Y`, com uma diferença no caminho dos
+arquivos (abaixo).
+
+- **A opção `book_fonts`**, só no arquivo de configuração, vazia por padrão: nomes de
+  família ou caminhos de `.ttf`, `.otf` e `.ttc` (`~/` para a pasta pessoal), até 16.
+  Um nome é procurado pelo `fc-match` nos quatro estilos (regular, itálico, negrito,
+  negrito itálico). O regular tem de ser da família pedida, porque o fontconfig responde
+  com outra quando não há. Um estilo que cai em outra família fica de fora, e cada
+  arquivo entra uma vez. O app guarda a opção como guarda `pdf_sandbox`, antes de abrir
+  o arquivo; a procura roda na linha de execução que abre o livro, fora da tela.
+- **O caminho dos arquivos:** o desenho dizia que o processo do livro abriria os
+  arquivos antes de se prender. Em vez disso, o viewer lê os bytes de cada arquivo (até
+  16 MiB, sem olhar dentro) e os manda num pedido novo, `Face`. O processo, já preso,
+  lê a fonte como lê as do livro (skrifa, o mesmo teto, WOFF também) e responde se ela
+  serve. A segurança é a mesma: nenhuma fonte é interpretada fora do processo preso.
+  Não foi preciso mudar os argumentos do processo nem o que o Landlock deixa abrir, e
+  funciona igual no Windows e no macOS. Um processo que morre e começa de novo recebe os
+  arquivos de novo.
+- **O nome registrado** é de Xylem (`Xylem\u{1}chosen N`), que nenhuma folha de estilo
+  de um livro nomeia. O peso e a inclinação são os da própria fonte.
+- **A página** leva a fonte num byte a mais do pedido de composição: 0 é a do livro, 1 é
+  a Noto Serif, e 2 em diante são as famílias escolhidas. Quando a escolha não é a do
+  livro, toda corrida de texto usa só a família escolhida, com a Noto Serif para o que
+  ela não tem.
+- **`Y`**, nas páginas, passa pela fonte do livro, pela Noto Serif e pelas famílias que
+  o processo conseguiu ler, e compõe de novo no mesmo lugar. O `y` continua copiando o
+  caminho. O rodapé diz a fonte e, no lugar do relatório (`I`), o que não foi achado
+  ("not found: ..."). Sem `book_fonts`, lembra que a opção existe.
+- **Visto:** O Castelo Animado em DejaVu Serif (pelo nome; o DejaVu Serif desta máquina
+  não tem itálico, então a família ficou com dois arquivos) e The Grand Design em
+  DejaVu Sans (pelo caminho, no lugar das quatro fontes do livro), os dois com o
+  processo preso (Landlock 8 e seccomp). O teste de medida ganhou `XY_FONT`.
+- **Testes:** o protocolo (o pedido `Face`, a resposta `Faced`, uma fonte fora da
+  faixa recusada); o layout (a fonte do livro, a Noto Serif, a escolhida, e uma
+  escolhida que não foi lida); o processo (só a família com um arquivo legível entra, e
+  a página sai diferente); a procura (um caminho, um nome não achado, o escape do
+  padrão do fontconfig); e `Y` no viewer.

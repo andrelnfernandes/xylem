@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use super::choice::Family;
 use super::protocol::{
-    Link, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened, Page, Reply, Request,
-    Start, picture_limit,
+    Link, MAX_FAMILIES, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened, Page, Reply,
+    Request, Start, picture_limit,
 };
 use super::worker::ARG;
 use crate::viewer::pdf::client::{Failure, MAX_DEATHS, Process};
@@ -29,24 +30,80 @@ pub struct Pages {
     page: Option<Page>,
     process: Option<Process>,
     deaths: u32,
+    /// The families the person chose (`book_fonts`), as found; their files
+    /// are sent again to a process started again.
+    families: Vec<Family>,
+    /// Those of them the process could read: the number of each among
+    /// `families`, and its name.
+    chosen: Vec<(usize, String)>,
 }
 
 impl Pages {
     /// Starts the process and opens the book at `path`.
     pub fn open(path: &Path, stop: &AtomicBool) -> Result<Pages, Failure> {
-        Self::open_with(path, MAX_MEMORY, stop)
+        Self::open_with(path, MAX_MEMORY, Vec::new(), stop)
     }
 
-    pub fn open_with(path: &Path, memory: u64, stop: &AtomicBool) -> Result<Pages, Failure> {
+    /// Starts the process, opens the book, and gives the process the files
+    /// of `families`.
+    pub fn open_with(
+        path: &Path,
+        memory: u64,
+        families: Vec<Family>,
+        stop: &AtomicBool,
+    ) -> Result<Pages, Failure> {
         let (process, opened) = start(path, memory, stop)?;
-        Ok(Pages {
+        let mut pages = Pages {
             path: path.to_path_buf(),
             memory,
             opened,
             page: None,
             process: Some(process),
             deaths: 0,
-        })
+            families,
+            chosen: Vec::new(),
+        };
+        pages.chosen = pages.send_faces(stop)?;
+        Ok(pages)
+    }
+
+    /// The families the person chose that the process could read: the
+    /// number of each among those found, and its name.
+    pub fn chosen(&self) -> &[(usize, String)] {
+        &self.chosen
+    }
+
+    /// Sends the files of each family chosen to the process: those of
+    /// which at least one file is a font it can read.
+    fn send_faces(&mut self, stop: &AtomicBool) -> Result<Vec<(usize, String)>, Failure> {
+        let mut read = Vec::new();
+        for (n, family) in self
+            .families
+            .clone()
+            .into_iter()
+            .enumerate()
+            .take(MAX_FAMILIES)
+        {
+            let mut any = false;
+            for file in &family.files {
+                let Some(data) = super::choice::read(file) else {
+                    continue;
+                };
+                let request = Request::Face {
+                    family: n as u8,
+                    data,
+                };
+                match self.ask(&request, 16, None, OPEN_TIME, stop)? {
+                    Reply::Faced(ok) => any |= ok,
+                    Reply::Failed(_) => {}
+                    _ => return self.crashed(),
+                }
+            }
+            if any {
+                read.push((n, family.name));
+            }
+        }
+        Ok(read)
     }
 
     pub fn opened(&self) -> &Opened {
@@ -169,6 +226,7 @@ impl Pages {
             return Err(Failure::GaveUp);
         }
         self.process = Some(process);
+        self.send_faces(stop)?;
         if let Some(page) = self.page {
             match self.ask(
                 &Request::Typeset(page),
@@ -258,6 +316,7 @@ mod tests {
             size: 16.0,
             justify: false,
             join: true,
+            font: Default::default(),
         }
     }
 
@@ -289,6 +348,39 @@ mod tests {
     }
 
     #[test]
+    fn the_fonts_chosen_go_to_the_process_and_those_it_cannot_read_stay_out() {
+        use super::super::choice::Family;
+        use super::super::protocol::Font;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, crate::viewer::epub::test_books::long_book()).unwrap();
+        let good = dir.path().join("good.ttf");
+        std::fs::write(&good, super::super::fonts::tests::BOLD).unwrap();
+        let bad = dir.path().join("bad.ttf");
+        std::fs::write(&bad, b"OTTO, but nothing of a font").unwrap();
+        let families = vec![
+            Family {
+                name: "Bad".into(),
+                files: vec![bad.clone()],
+            },
+            Family {
+                name: "Good".into(),
+                files: vec![bad, good, dir.path().join("gone.ttf")],
+            },
+        ];
+        let mut pages = Pages::open_with(&path, MAX_MEMORY, families, &NO).unwrap();
+        assert_eq!(pages.chosen(), [(1, "Good".to_string())]);
+        let mut drawn = |font: Font| {
+            pages.typeset(Page { font, ..page() }, &NO).unwrap();
+            pages.render(1, &NO).unwrap().rgba
+        };
+        let serif = drawn(Font::SERIF);
+        assert_ne!(drawn(Font::chosen(1)), serif);
+        // A family the process could not read: Noto Serif.
+        assert_eq!(drawn(Font::chosen(0)), serif);
+    }
+
+    #[test]
     fn what_is_not_a_book_is_refused_in_words() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("b.epub");
@@ -304,7 +396,8 @@ mod tests {
 
     /// A real book through the process, shut in: `XY_BOOK=book.epub cargo
     /// test book_process_measure -- --ignored --nocapture`; `XY_PAGES` the
-    /// pages drawn, `XY_FIND` a text whose pages are drawn.
+    /// pages drawn, `XY_FIND` a text whose pages are drawn, `XY_FONT` a
+    /// family or a file the text is set in (as `book_fonts` has them).
     #[test]
     #[ignore]
     fn book_process_measure() {
@@ -313,7 +406,15 @@ mod tests {
             return;
         };
         let started = std::time::Instant::now();
-        let mut pages = Pages::open(Path::new(&path), &NO).unwrap();
+        let wanted: Vec<String> = std::env::var("XY_FONT").into_iter().collect();
+        let (families, missing) = super::super::choice::find(&wanted);
+        eprintln!("fonts found: {families:?}, not found: {missing:?}");
+        let mut pages = Pages::open_with(Path::new(&path), MAX_MEMORY, families, &NO).unwrap();
+        eprintln!("fonts read: {:?}", pages.chosen());
+        let font = match pages.chosen().first() {
+            Some((n, _)) => super::super::protocol::Font::chosen(*n),
+            None => Default::default(),
+        };
         let o = pages.opened();
         eprintln!(
             "opened in {:?}: {} chapters, {} contents, {} faces, {:?}",
@@ -331,6 +432,7 @@ mod tests {
             size: 28.0,
             justify: true,
             join: true,
+            font,
         };
         let starts = pages.typeset(page, &NO).unwrap();
         eprintln!("{} pages laid out in {:?}", starts.len(), laying.elapsed());

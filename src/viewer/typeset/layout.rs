@@ -18,7 +18,8 @@ use parley::{
 
 use super::blocks::{Block, Image, Kind, OBJECT};
 use super::css::{Align, Extent, Float, Raise};
-use super::fonts::Fonts;
+use super::fonts::{Fonts, chosen_family};
+use super::protocol::Font;
 
 /// The most lines of a chapter laid out: past them, the rest is left.
 pub const MAX_LINES: usize = 200_000;
@@ -40,6 +41,9 @@ pub struct Settings {
     pub justify: bool,
     /// The paragraphs a conversion cut joined (see [`crate::viewer::joins`]).
     pub join: bool,
+    /// The font of the text: the book's, Noto Serif, or one the person
+    /// chose.
+    pub font: Font,
 }
 
 /// A block laid out, and where it stands in the column.
@@ -338,15 +342,21 @@ fn shown_size(image: &Image, s: &Settings, width: f32) -> Option<(f32, f32)> {
     (w >= 0.5 && h >= 0.5).then_some((w.max(1.0), h.max(1.0)))
 }
 
-/// A CSS list of families, as Parley takes it, ending in Xylem's serif.
-fn families(names: &[String]) -> FontFamily<'static> {
-    let mut list: Vec<FontFamilyName<'static>> = names
-        .iter()
-        .map(|n| match GenericFamily::parse(n) {
-            Some(g) => FontFamilyName::Generic(g),
-            None => FontFamilyName::Named(Cow::Owned(n.clone())),
-        })
-        .collect();
+/// A CSS list of families, as Parley takes it, ending in Xylem's serif;
+/// or, when the person chose another font than the book's, that one alone
+/// (Noto Serif for what it has no glyph of).
+fn families(names: &[String], font: Font) -> FontFamily<'static> {
+    let mut list: Vec<FontFamilyName<'static>> = match font.family() {
+        _ if font == Font::BOOK => names
+            .iter()
+            .map(|n| match GenericFamily::parse(n) {
+                Some(g) => FontFamilyName::Generic(g),
+                None => FontFamilyName::Named(Cow::Owned(n.clone())),
+            })
+            .collect(),
+        Some(n) => vec![FontFamilyName::Named(Cow::Owned(chosen_family(n)))],
+        None => Vec::new(),
+    };
     list.push(FontFamilyName::Generic(GenericFamily::Serif));
     FontFamily::List(Cow::Owned(list))
 }
@@ -362,9 +372,7 @@ fn lay_block(
     let mut builder = fonts
         .layout
         .ranged_builder(&mut fonts.fonts, &block.text, 1.0, true);
-    builder.push_default(StyleProperty::FontFamily(FontFamily::Single(
-        FontFamilyName::Generic(GenericFamily::Serif),
-    )));
+    builder.push_default(StyleProperty::FontFamily(families(&[], s.font)));
     builder.push_default(StyleProperty::FontSize(look.size.clamp(MIN_SIZE, MAX_SIZE)));
     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(
         look.line.clamp(1.0, MAX_SIZE * 5.0),
@@ -372,7 +380,7 @@ fn lay_block(
     for (range, run) in &block.runs {
         let range = range.clone();
         builder.push(
-            StyleProperty::FontFamily(families(&run.family)),
+            StyleProperty::FontFamily(families(&run.family, s.font)),
             range.clone(),
         );
         builder.push(
@@ -681,6 +689,7 @@ pub mod tests {
             size: 20.0,
             justify: true,
             join: true,
+            font: Default::default(),
         }
     }
 
@@ -738,6 +747,37 @@ pub mod tests {
         assert!(page > 0);
         let starts = t.starts();
         assert!(starts[page] > starts[page - 1], "{starts:?}");
+    }
+
+    #[test]
+    fn the_text_is_set_in_the_font_chosen_and_the_book_keeps_its_own() {
+        use super::super::fonts::tests::BOLD;
+        let mut fonts = Fonts::new();
+        assert!(fonts.register_face(BOLD, "book face", 400, false));
+        // Bold, wider than the regular: the book's own, then the person's.
+        assert!(fonts.register_chosen(BOLD, 2));
+        assert!(!fonts.register_chosen(b"not a font", 3));
+        let blocks = chapter_with(
+            "<p class=\"own\">Words of a book.</p><div>Words of a book.</div>",
+            ".own { font-family: \"book face\", serif }",
+        );
+        let wide = |fonts: &mut Fonts, font: Font| {
+            let s = Settings {
+                justify: false,
+                font,
+                ..settings()
+            };
+            let t = typeset(&blocks, fonts, s);
+            (t.laid[0].layout.width(), t.laid[1].layout.width())
+        };
+        let (own, plain) = wide(&mut fonts, Font::BOOK);
+        assert!(own > plain * 1.05, "{own} {plain}");
+        let serif = wide(&mut fonts, Font::SERIF);
+        assert_eq!(serif, (plain, plain));
+        let chosen = wide(&mut fonts, Font::chosen(2));
+        assert_eq!(chosen, (own, own));
+        // A family chosen but not read: Noto Serif.
+        assert_eq!(wide(&mut fonts, Font::chosen(3)), (plain, plain));
     }
 
     /// The boxes of the images in the lines of `t`: their id, line, size.

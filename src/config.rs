@@ -82,6 +82,12 @@ reader_justify = false
 # Pictures inside the lines of a book and figures between its paragraphs, with
 # the terminal's graphics. Off: the book is text, and A still opens each picture.
 reader_pictures = true
+# Ebooks in pages: the fonts Y goes through, after the book's own and Noto
+# Serif. Each is a family's name, found with fc-match (fontconfig, on Linux
+# and the BSDs), or the path of a .ttf, .otf or .ttc file. Example:
+# ["Literata", "~/fonts/Inter.ttf"]. Read by the book's process, shut in, as
+# hostile as the book's own fonts. Over SSH, the server's fonts.
+book_fonts = []
 # Program that reads comics in RAR (.cbr, or a .cbz that is a RAR inside), in a
 # process of its own: it must take the commands of 7-Zip, such as "7z" (with the
 # RAR codec: the package 7zip-rar on Debian and Ubuntu). Empty: no program is
@@ -315,6 +321,8 @@ pub struct Options {
     /// Ebooks: their pictures inside the lines and between the paragraphs,
     /// with the terminal's graphics; off, every picture is a line of text.
     pub reader_pictures: bool,
+    /// Ebooks in pages: the families `Y` goes through (names or paths).
+    pub book_fonts: Vec<String>,
     /// Comics in RAR: the program that reads them (see `viewer::comic`);
     /// empty, none runs and they are not read.
     pub rar_reader: String,
@@ -409,6 +417,7 @@ impl Default for Options {
             reader_paragraphs: Paragraphs::Book,
             reader_justify: false,
             reader_pictures: true,
+            book_fonts: Vec::new(),
             rar_reader: String::new(),
             reader_spread: true,
             comic_page_first: false,
@@ -487,6 +496,10 @@ impl Options {
             ("reader_paragraphs", s(self.reader_paragraphs.as_str())),
             ("reader_justify", Value::from(self.reader_justify)),
             ("reader_pictures", Value::from(self.reader_pictures)),
+            (
+                "book_fonts",
+                Value::Array(self.book_fonts.iter().map(String::as_str).collect()),
+            ),
             ("rar_reader", s(&self.rar_reader)),
             ("reader_spread", Value::from(self.reader_spread)),
             ("comic_page_first", Value::from(self.comic_page_first)),
