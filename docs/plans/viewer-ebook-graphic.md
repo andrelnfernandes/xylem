@@ -274,3 +274,85 @@ tomadas estão marcadas com **Decidido na ausência do autor**, para ele rever.
 - **Conclusão da etapa 1:** o caminho B se confirma. O Parley e o `vello_cpu` dão um
   livro impresso de boa qualidade, rápido o bastante para compor o livro inteiro na
   abertura. Próxima: a etapa 2 (o CSS e as fontes do livro).
+
+### Etapa 2 (2026-12-13, branch `ebook-pages`): o CSS e as fontes do livro
+
+Também feita com o autor fora; as decisões estão marcadas como na etapa 1.
+
+- **`tree.rs`:** o XHTML do capítulo vira uma árvore de elementos e textos (o CSS
+  precisa dos pais e do irmão anterior de cada elemento), com as folhas que o capítulo
+  cita, na ordem: `<link rel="stylesheet">` e o texto dos `<style>`. Tetos: 200 mil
+  elementos, 8 MiB de texto, 64 folhas, 1 MiB de `<style>`.
+- **`css.rs`:** a cascata.
+  - **Decidido na ausência do autor: o `simplecss`** (Linebender, MIT/Apache, sem
+    `unsafe`), e não o `cssparser`, citado no estudo: o `simplecss` já lê CSS 2.1,
+    ordena as regras por especificidade e compara os seletores (elemento, classe, id,
+    atributo, descendente, filho, irmão adjacente, `:first-child`, `:lang`) com a
+    árvore, por um `Element` que escrevemos sobre ela. Ele pula as regras com `@`: o
+    `@font-face` é lido à parte (`font_faces`), com o `DeclarationTokenizer` dele.
+  - **A ordem:** a folha própria do Xylem para o HTML (`USER_AGENT`: o que é bloco, o
+    que some, títulos, negrito, itálico, citações, listas, `p + p` com recuo, como num
+    livro impresso), as folhas do livro na ordem do capítulo, o atributo `style`, e os
+    `!important` por último.
+  - **As propriedades:** `display` (bloco, em linha, item de lista, nenhum),
+    `font-family`, `font-size` (px, pt, pc, in, cm, mm, em, rem, ex, %, as palavras
+    `small` a `xx-large`, `smaller`, `larger`), `font-weight` (inclusive `bolder` e
+    `lighter`), `font-style`, `font-variant: small-caps` (pela variante `smcp` da
+    fonte), `text-align`, `text-indent`, `line-height`, `letter-spacing`,
+    `text-transform`, `white-space`, `text-decoration`, `vertical-align`, `margin` e os
+    quatro lados, `page-break-before/after` e `break-before/after`, e `inherit`. O
+    resto é ignorado.
+  - **Os pixels:** 16 pixels de CSS são o tamanho do texto de um parágrafo na página
+    (`medium`); `%` horizontal é da largura da coluna.
+  - **Tetos:** 4.000 regras por capítulo, 64 declarações num `style`; tamanho de fonte
+    de 6 a 200 px; comprimentos até 10.000 px; margens até meia coluna e 20 linhas;
+    nenhum bloco mais estreito que um quinto da coluna; e, passado o prazo, as regras
+    do livro deixam de ser comparadas (fica a folha do Xylem).
+- **`blocks.rs`** reescrito: os blocos saem dos estilos calculados (cada elemento de
+  bloco ou item de lista é um bloco; os trechos, no estilo dos elementos em linha em
+  que estão), com as margens dos blocos em volta somadas, o espaço acima do bloco (o
+  maior entre a margem de baixo do anterior e a de cima dele) e as quebras de página.
+- **`layout.rs`:** cada trecho na sua família (a lista do CSS, terminada pela serifada
+  do Xylem), tamanho, peso, inclinação, versalete, espaçamento, sobrescrito e
+  subscrito; cada bloco no seu alinhamento, recuo, altura de linha e margens; a quebra
+  de página pedida pelo livro.
+- **As fontes do livro** (`fonts.rs`, `book.rs`, `epub::pages_source`):
+  - `pages_source` entrega os capítulos, as folhas (até 200, 1 MiB cada, 4 MiB ao
+    todo) e as fontes do pacote (até 64, 16 MiB cada, 64 MiB ao todo), as ofuscadas
+    já desofuscadas: IDPF (os primeiros 1040 bytes com o SHA-1 do identificador, sem
+    os espaços) e Adobe (os primeiros 1024 com os 16 bytes do UUID). O SHA-1 vem do
+    crate `sha1` 0.11, que usa o mesmo `digest` do `sha2` que já estava na árvore.
+  - Cada `@font-face` de cada folha é registrado com o nome de família que a folha
+    usa, o peso e a inclinação dele; o arquivo é achado no livro pelo endereço,
+    relativo à folha, nunca fora do livro (`locate`).
+  - TTF, OTF, coleções e WOFF (desempacotado aqui: cada tabela inflada pelo `flate2`,
+    até 64 tabelas e 16 MiB). WOFF2 fica para a etapa 5, como no estudo.
+- **Medido** (release, página de 1000 x 1400, 28 px):
+
+  | Livro | Folhas | Fontes do livro | Páginas | Compor tudo |
+  |---|---|---|---|---|
+  | O Hobbit | 1 | nenhuma | 367 | 108 ms |
+  | The Grand Design | 1 | 4 (ofuscadas, registradas) | 163 | 66 ms |
+  | Purgatório | 1 | nenhuma | 264 | 84 ms |
+  | O Castelo Animado | 2 | nenhuma | 461 | 99 ms |
+  | Modern C | 1 | 1 WOFF2 (não lida) | 713 | 305 ms |
+  | Freakonomics | 1 | nenhuma | 490 | 124 ms |
+
+  O total de páginas mudou da etapa 1 porque agora as margens, os tamanhos e as
+  quebras são os do livro.
+- **Visto nas páginas** do The Grand Design: o texto na fonte do próprio livro
+  (desofuscada), a epígrafe recuada e em itálico, a assinatura alinhada à direita, o
+  começo do capítulo e os nomes em versalete. A primeira página do capítulo sai em
+  branco: o título é uma imagem dentro do `<h1>` (etapa 4) e o parágrafo seguinte pede
+  uma quebra de página; a capitular também é imagem.
+- **Testes:** a árvore (elementos, irmãos, pais, folhas, tetos), a cascata (a folha do
+  Xylem, especificidade, ordem, `!important`, `style`, unidades, herança, valores
+  hostis cortados, `display: none`, quebras, `text-transform`, `@font-face`), os
+  blocos a partir do CSS (alinhamento, margens, recuo, versalete, quebra), a
+  composição (quebra pedida, sem espaço no topo da página, alinhado à direita,
+  margens), o WOFF (as mesmas tabelas, os mesmos bytes; o que não é fonte e um WOFF
+  que mente, recusados), a desofuscação (as duas, ida e volta), os endereços (nunca
+  fora do livro) e um capítulo composto na fonte do livro, vinda de um WOFF.
+- **Próxima:** a etapa 3, o leitor: ligar tudo ao viewer num processo à parte, com a
+  prisão, paginação, duas páginas, `+` `-`, `R` comum aos dois modos e `T` entre texto
+  e páginas.

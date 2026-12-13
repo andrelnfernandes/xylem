@@ -99,6 +99,10 @@ hayro = "0.10"
 # through hayro, draws the glyphs with its `text` feature.
 parley = { version = "0.14", default-features = false, features = ["std"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "text"] }
+# The book's CSS (CSS 2.1, selectors matched against the chapter's elements)
+# and the key of its obfuscated fonts (SHA-1 of the book's identifier).
+simplecss = "0.2"
+sha1 = "0.11"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }

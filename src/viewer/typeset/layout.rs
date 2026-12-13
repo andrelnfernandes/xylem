@@ -1,20 +1,23 @@
 //! Blocks laid out by Parley into lines, and the lines into pages.
 //!
-//! The look is that of a printed book until the CSS of the book is read
-//! (stage 2): paragraphs touching, the first line indented after another
-//! paragraph, justified or not; headings larger and bold, with room above;
-//! quotes and list items set in. A page holds whole lines; a heading is not
-//! left alone at the foot of a page, nor the first line of a paragraph.
+//! Each block is set as its CSS says ([`super::css`], [`super::blocks`]):
+//! its families, sizes, weights, slant, small capitals, lines under and
+//! through, raised and lowered runs; its alignment, first-line indent,
+//! height of line and margins. A page holds whole lines; a break the book
+//! asks for starts a new page; a heading is not left alone at the foot of a
+//! page, nor the first line of a paragraph.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, IndentOptions, Layout,
-    LineHeight, StyleProperty, VerticalAlign,
+    Alignment, AlignmentOptions, FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight,
+    GenericFamily, IndentOptions, Layout, LineHeight, StyleProperty, VerticalAlign,
 };
 
 use super::blocks::{Block, Kind};
-use super::fonts::{Fonts, SERIF};
+use super::css::{Align, Raise};
+use super::fonts::Fonts;
 
 /// The most lines of a chapter laid out: past them, the rest is left.
 pub const MAX_LINES: usize = 200_000;
@@ -30,13 +33,13 @@ pub struct Settings {
     pub height: f32,
     /// The margin on each side, in pixels.
     pub margin: f32,
-    /// The size of the text of a paragraph, in pixels.
+    /// The size of the text of a paragraph (`medium`), in pixels.
     pub size: f32,
-    /// Paragraphs justified.
+    /// Paragraphs justified, unless the book says otherwise.
     pub justify: bool,
 }
 
-/// A block laid out, and where it stands in the flow.
+/// A block laid out, and where it stands in the column.
 pub struct Laid {
     pub kind: Kind,
     pub layout: Layout<()>,
@@ -53,11 +56,12 @@ pub struct Placed {
     pub y: f32,
 }
 
-/// What a page holds: runs of lines, and rules across the column at a height.
+/// What a page holds: runs of lines, and rules across the column at a height
+/// (from its left to its right edge, in the column).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Page {
     pub placed: Vec<Placed>,
-    pub rules: Vec<f32>,
+    pub rules: Vec<(f32, f32, f32)>,
 }
 
 /// A chapter laid out in pages.
@@ -79,28 +83,14 @@ impl Settings {
     pub fn rows(&self) -> f32 {
         (self.height - 2.0 * self.margin).max(1.0)
     }
-}
 
-/// The size of a block's text, as a share of the paragraph's.
-fn scale(kind: Kind) -> f32 {
-    match kind {
-        Kind::Heading(1) => 1.8,
-        Kind::Heading(2) => 1.5,
-        Kind::Heading(3) => 1.25,
-        Kind::Heading(4) => 1.1,
-        Kind::Pre => 0.9,
-        _ => 1.0,
-    }
-}
-
-/// The room above and below a block, in lines of paragraph text.
-fn room(kind: Kind) -> (f32, f32) {
-    match kind {
-        Kind::Heading(1 | 2) => (2.0, 1.0),
-        Kind::Heading(_) => (1.5, 0.5),
-        Kind::Quote | Kind::Pre => (0.5, 0.5),
-        Kind::Rule => (1.0, 1.0),
-        _ => (0.0, 0.0),
+    /// What the CSS measures lengths against.
+    pub fn base(&self) -> super::css::Base {
+        super::css::Base {
+            size: self.size.clamp(MIN_SIZE, MAX_SIZE),
+            column: self.column(),
+            justify: self.justify,
+        }
     }
 }
 
@@ -111,23 +101,20 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
         margin: settings.margin.max(0.0),
         ..settings
     };
-    let line = s.size * 1.4;
     let mut laid: Vec<Laid> = Vec::with_capacity(blocks.len());
     let mut lines = 0;
     let mut cut = false;
-    for (i, block) in blocks.iter().enumerate() {
+    for block in blocks {
         if lines >= MAX_LINES {
             cut = true;
             break;
         }
-        let indent_first =
-            block.kind == Kind::Paragraph && i > 0 && blocks[i - 1].kind == Kind::Paragraph;
-        let left = match block.kind {
-            Kind::Quote => 2.0 * s.size,
-            Kind::Item => 1.5 * s.size,
-            _ => 0.0,
-        };
-        let layout = lay_block(block, fonts, &s, s.column() - left, indent_first);
+        // A block is never narrower than a fifth of the column, whatever its
+        // margins.
+        let column = s.column();
+        let left = block.look.left.clamp(0.0, column * 0.8);
+        let width = (column - left - block.look.right.max(0.0)).max(column * 0.2);
+        let layout = lay_block(block, fonts, width);
         lines += layout.len();
         laid.push(Laid {
             kind: block.kind,
@@ -135,7 +122,7 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
             left,
         });
     }
-    let pages = paginate(&laid, &s, line);
+    let pages = paginate(&blocks[..laid.len()], &laid, &s);
     Typeset {
         settings: s,
         laid,
@@ -144,60 +131,92 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
     }
 }
 
+/// A CSS list of families, as Parley takes it, ending in Xylem's serif.
+fn families(names: &[String]) -> FontFamily<'static> {
+    let mut list: Vec<FontFamilyName<'static>> = names
+        .iter()
+        .map(|n| match GenericFamily::parse(n) {
+            Some(g) => FontFamilyName::Generic(g),
+            None => FontFamilyName::Named(Cow::Owned(n.clone())),
+        })
+        .collect();
+    list.push(FontFamilyName::Generic(GenericFamily::Serif));
+    FontFamily::List(Cow::Owned(list))
+}
+
 /// One block laid out at `width`.
-fn lay_block(
-    block: &Block,
-    fonts: &mut Fonts,
-    s: &Settings,
-    width: f32,
-    indent: bool,
-) -> Layout<()> {
-    let size = s.size * scale(block.kind);
-    let heading = matches!(block.kind, Kind::Heading(_));
+fn lay_block(block: &Block, fonts: &mut Fonts, width: f32) -> Layout<()> {
+    let look = &block.look;
     let mut builder = fonts
         .layout
         .ranged_builder(&mut fonts.fonts, &block.text, 1.0, true);
-    builder.push_default(StyleProperty::FontFamily(FontFamily::named(SERIF)));
-    builder.push_default(StyleProperty::FontSize(size));
-    builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
-        if heading { 1.2 } else { 1.4 },
+    builder.push_default(StyleProperty::FontFamily(FontFamily::Single(
+        FontFamilyName::Generic(GenericFamily::Serif),
     )));
-    if heading {
-        builder.push_default(StyleProperty::FontWeight(FontWeight::BOLD));
-    }
-    for (range, look) in &block.runs {
+    builder.push_default(StyleProperty::FontSize(look.size.clamp(MIN_SIZE, MAX_SIZE)));
+    builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(
+        look.line.clamp(1.0, MAX_SIZE * 5.0),
+    )));
+    for (range, run) in &block.runs {
         let range = range.clone();
-        if look.bold {
-            builder.push(StyleProperty::FontWeight(FontWeight::BOLD), range.clone());
+        builder.push(
+            StyleProperty::FontFamily(families(&run.family)),
+            range.clone(),
+        );
+        builder.push(
+            StyleProperty::FontSize(run.size.clamp(MIN_SIZE, MAX_SIZE)),
+            range.clone(),
+        );
+        if run.weight != 400 {
+            builder.push(
+                StyleProperty::FontWeight(FontWeight::new(f32::from(run.weight))),
+                range.clone(),
+            );
         }
-        if look.italic {
+        if run.italic {
             builder.push(StyleProperty::FontStyle(FontStyle::Italic), range.clone());
         }
-        if look.sup || look.sub {
-            builder.push(StyleProperty::FontSize(size * 0.7), range.clone());
-            let align = if look.sup {
-                VerticalAlign::SUPER
-            } else {
-                VerticalAlign::SUB
-            };
-            builder.push(StyleProperty::VerticalAlign(align), range.clone());
-        } else if look.small {
-            builder.push(StyleProperty::FontSize(size * 0.85), range.clone());
+        if run.small_caps {
+            builder.push(
+                StyleProperty::FontFeatures(FontFeatures::from("\"smcp\" on")),
+                range.clone(),
+            );
         }
-        if look.underline {
+        match run.raise {
+            Raise::Super => builder.push(
+                StyleProperty::VerticalAlign(VerticalAlign::SUPER),
+                range.clone(),
+            ),
+            Raise::Sub => builder.push(
+                StyleProperty::VerticalAlign(VerticalAlign::SUB),
+                range.clone(),
+            ),
+            Raise::Baseline => {}
+        }
+        if run.letter_spacing != 0.0 {
+            builder.push(
+                StyleProperty::LetterSpacing(run.letter_spacing),
+                range.clone(),
+            );
+        }
+        if run.underline {
             builder.push(StyleProperty::Underline(true), range.clone());
         }
-        if look.strike {
+        if run.strike {
             builder.push(StyleProperty::Strikethrough(true), range.clone());
         }
     }
     let mut layout = builder.build(&block.text);
-    if indent {
-        layout.set_text_indent(1.5 * size, IndentOptions::default());
+    if look.indent != 0.0 {
+        layout.set_text_indent(look.indent, IndentOptions::default());
     }
-    let align = match block.kind {
-        Kind::Paragraph | Kind::Quote | Kind::Item if s.justify => Alignment::Justify,
-        _ => Alignment::Start,
+    let align = match look.align {
+        Align::Start => Alignment::Start,
+        Align::End => Alignment::End,
+        Align::Left => Alignment::Left,
+        Align::Right => Alignment::Right,
+        Align::Center => Alignment::Center,
+        Align::Justify => Alignment::Justify,
     };
     layout.set_alignment(align, AlignmentOptions::default());
     layout.break_all_lines(Some(width.max(1.0)));
@@ -205,26 +224,39 @@ fn lay_block(
 }
 
 /// The lines of the blocks put on pages, top to bottom.
-fn paginate(laid: &[Laid], s: &Settings, line: f32) -> Vec<Page> {
+fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
     let rows = s.rows();
+    let column = s.column();
     let mut pages = vec![Page::default()];
     let mut y = 0.0f32;
-    // The room owed below the block before.
-    let mut owed = 0.0f32;
+    let empty = |pages: &Vec<Page>| {
+        pages
+            .last()
+            .is_none_or(|p| p.placed.is_empty() && p.rules.is_empty())
+    };
     for (b, block) in laid.iter().enumerate() {
-        let (above, below) = room(block.kind);
-        let gap = (above * line).max(owed);
-        owed = below * line;
+        let look = &blocks[b].look;
+        if look.break_before && !empty(&pages) {
+            pages.push(Page::default());
+            y = 0.0;
+        }
+        // At the top of a page, no room above.
+        let gap = if empty(&pages) {
+            0.0
+        } else {
+            look.above.clamp(0.0, rows)
+        };
         if block.kind == Kind::Rule {
-            let at = y + gap;
-            if at > rows && !pages.last().is_some_and(|p| p.placed.is_empty()) {
+            if y + gap > rows {
                 pages.push(Page::default());
                 y = 0.0;
             } else {
-                y = at;
+                y += gap;
             }
+            let right = column - look.right.max(0.0);
             if let Some(page) = pages.last_mut() {
-                page.rules.push(y);
+                page.rules
+                    .push((y, block.left, right.max(block.left + 1.0)));
             }
             continue;
         }
@@ -236,17 +268,11 @@ fn paginate(laid: &[Laid], s: &Settings, line: f32) -> Vec<Page> {
         if heights.is_empty() {
             continue;
         }
-        let empty = |pages: &Vec<Page>| {
-            pages
-                .last()
-                .is_none_or(|p| p.placed.is_empty() && p.rules.is_empty())
-        };
-        // At the top of a page, no room above.
-        let gap = if empty(&pages) { 0.0 } else { gap };
-        // A heading keeps two lines of what follows with it; a paragraph
-        // does not leave its first line alone at the foot of the page.
-        let keep = if matches!(block.kind, Kind::Heading(_)) {
-            heights.iter().sum::<f32>() + 2.0 * line
+        // A heading keeps two lines of what follows with it; a paragraph does
+        // not leave its first line alone at the foot of the page.
+        let next = blocks.get(b + 1).map_or(0.0, |n| 2.0 * n.look.line);
+        let keep = if look.heading.is_some() {
+            heights.iter().sum::<f32>() + next
         } else {
             heights[0] + heights.get(1).copied().unwrap_or(0.0)
         };
@@ -282,11 +308,7 @@ fn paginate(laid: &[Laid], s: &Settings, line: f32) -> Vec<Page> {
             });
         }
     }
-    if pages.len() > 1
-        && pages
-            .last()
-            .is_some_and(|p| p.placed.is_empty() && p.rules.is_empty())
-    {
+    if pages.len() > 1 && empty(&pages) {
         pages.pop();
     }
     pages
@@ -294,9 +316,8 @@ fn paginate(laid: &[Laid], s: &Settings, line: f32) -> Vec<Page> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::blocks::{self, Look};
+    use super::super::blocks::tests::chapter_with;
     use super::*;
-    use std::time::{Duration, Instant};
 
     pub fn settings() -> Settings {
         Settings {
@@ -312,9 +333,7 @@ pub mod tests {
         let p = "<p>Lorem ipsum dolor sit amet, <em>consectetur adipiscing</em> elit, sed do \
                  eiusmod tempor incididunt ut labore et <b>dolore magna</b> aliqua. Ut enim \
                  ad minim veniam, quis nostrud exercitation ullamco laboris.</p>";
-        let body = format!("<h1>Chapter One</h1>{}", p.repeat(paragraphs));
-        let xhtml = format!("<html><body>{body}</body></html>");
-        blocks::read(&xhtml, Instant::now() + Duration::from_secs(5)).unwrap()
+        chapter_with(&format!("<h1>Chapter One</h1>{}", p.repeat(paragraphs)), "")
     }
 
     #[test]
@@ -324,7 +343,6 @@ pub mod tests {
         let t = typeset(&chapter(40), &mut fonts, s);
         assert!(t.pages.len() > 2, "{} pages", t.pages.len());
         assert!(!t.cut);
-        // Every line of every block is on exactly one page, in order.
         let mut seen = vec![0usize; t.laid.len()];
         for page in &t.pages {
             let mut bottom = 0.0f32;
@@ -355,7 +373,6 @@ pub mod tests {
         let p = &t.laid[2];
         let lines: Vec<_> = p.layout.lines().collect();
         assert!(lines.len() > 2);
-        // Every line but the last spans the column (the first one indented).
         for line in &lines[1..lines.len() - 1] {
             let m = line.metrics();
             // The space that hangs past the end is not ink.
@@ -366,7 +383,6 @@ pub mod tests {
                 s.column()
             );
         }
-        // The heading is larger than a paragraph.
         let h = t.laid[0]
             .layout
             .lines()
@@ -375,7 +391,6 @@ pub mod tests {
             .metrics()
             .line_height;
         assert!(h > lines[0].metrics().line_height);
-        // The bold run is set in another font than the regular text.
         let mut fonts_seen = std::collections::HashSet::new();
         for line in &lines {
             for item in line.items() {
@@ -388,7 +403,29 @@ pub mod tests {
             fonts_seen.len() >= 3,
             "regular, italic and bold: {fonts_seen:?}"
         );
-        let _ = Look::default();
+    }
+
+    #[test]
+    fn the_books_breaks_and_margins_place_the_blocks() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let blocks = chapter_with(
+            "<p>One.</p><h2 style=\"page-break-before: always\">Two</h2>\
+             <p class=\"r\">Right.</p><p class=\"in\">In.</p>",
+            ".r { text-align: right } .in { margin-left: 100px; margin-top: 3em }",
+        );
+        let t = typeset(&blocks, &mut fonts, s);
+        assert_eq!(t.pages.len(), 2, "the heading starts a page");
+        assert_eq!(t.pages[1].placed[0].block, 1);
+        assert_eq!(t.pages[1].placed[0].y, 0.0, "no room at the top of a page");
+        // Right aligned: the line ends at the column's edge.
+        let r = t.laid[2].layout.lines().next().unwrap();
+        let m = r.metrics();
+        assert!((m.offset + m.advance - s.column()).abs() < 1.0, "{m:?}");
+        // Set in by its margin (100 CSS pixels), with room above.
+        assert_eq!(t.laid[3].left, 125.0);
+        let (y2, y3) = (t.pages[1].placed[1].y, t.pages[1].placed[2].y);
+        assert!(y3 - y2 > 60.0, "{y2} {y3}");
     }
 
     /// The room justification adds to a line: the advance of its glyph runs

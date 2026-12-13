@@ -73,16 +73,32 @@ pub enum PictureAt {
     Nowhere,
 }
 
-/// The XHTML of the chapters of an EPUB, in the order of its spine, each
-/// with its part's name: for the book drawn as pages
-/// (docs/plans/viewer-ebook-graphic.md). The same limits as the book read
-/// as text; encrypted chapters and those that are not XHTML are left out.
+/// What the book drawn as pages needs of an EPUB
+/// (docs/plans/viewer-ebook-graphic.md): the XHTML of its chapters in the
+/// order of its spine, its style sheets and its fonts, each by its part's
+/// name. The fonts the book obfuscates come out as they were before.
+#[derive(Debug, Default)]
+pub struct PagesSource {
+    pub chapters: Vec<(String, String)>,
+    pub sheets: HashMap<String, String>,
+    pub fonts: HashMap<String, Vec<u8>>,
+}
+
+/// The most style sheets and fonts taken from a book, and the most bytes of
+/// each and of all.
+pub const MAX_SHEETS: usize = 200;
+pub const MAX_SHEET_BYTES: usize = 1 << 20;
+pub const MAX_SHEETS_BYTES: usize = 4 << 20;
+pub const MAX_FONTS: usize = 64;
+pub const MAX_FONT_BYTES: usize = 16 << 20;
+pub const MAX_FONTS_BYTES: usize = 64 << 20;
+
+/// The chapters, sheets and fonts of an EPUB, with the limits of the book
+/// read as text; encrypted chapters and those that are not XHTML are left
+/// out, and so are fonts too large or of a kind not read.
 // Called by the reader of the book as pages, in stage 3.
 #[cfg_attr(not(test), allow(dead_code))]
-pub fn chapter_texts<R: Read + Seek>(
-    reader: R,
-    limits: Limits,
-) -> Result<Vec<(String, String)>, String> {
+pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSource, String> {
     let mut pkg = Package::open(reader, limits)
         .map_err(|_| "Not an EPUB this viewer can read".to_string())?;
     let container = pkg
@@ -95,10 +111,17 @@ pub fn chapter_texts<R: Read + Seek>(
     let opf = Opf::read(&opf_text, &opf_path, pkg.deadline);
     let mut found = Findings::default();
     let encrypted = encryption(&mut pkg, &mut found);
+    let obfuscated = obfuscated_fonts(&mut pkg);
+    let identifier = opf
+        .meta
+        .iter()
+        .find(|(l, _)| l == "Identifier")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let mut out = PagesSource::default();
     let mut seen = HashSet::new();
-    let mut out = Vec::new();
     for idref in &opf.spine {
-        if out.len() >= MAX_CHAPTERS || pkg.late() {
+        if out.chapters.len() >= MAX_CHAPTERS || pkg.late() {
             break;
         }
         let Some(item) = opf.manifest.get(idref) else {
@@ -112,10 +135,82 @@ pub fn chapter_texts<R: Read + Seek>(
             continue;
         }
         if let Some(text) = pkg.text(path) {
-            out.push((path.clone(), text));
+            out.chapters.push((path.clone(), text));
+        }
+    }
+    let (mut sheet_bytes, mut font_bytes) = (0usize, 0usize);
+    for id in &opf.order {
+        if pkg.late() {
+            break;
+        }
+        let Some(item) = opf.manifest.get(id) else {
+            continue;
+        };
+        let Some(path) = &item.path else { continue };
+        let lower = path.to_ascii_lowercase();
+        let media = item.media.to_ascii_lowercase();
+        if media == "text/css" || lower.ends_with(".css") {
+            if out.sheets.len() >= MAX_SHEETS || sheet_bytes >= MAX_SHEETS_BYTES {
+                continue;
+            }
+            if let Some(css) = pkg.text(path).filter(|c| c.len() <= MAX_SHEET_BYTES) {
+                sheet_bytes += css.len();
+                out.sheets.insert(path.clone(), css);
+            }
+        } else if media.starts_with("font/")
+            || media.contains("opentype")
+            || media.contains("truetype")
+            || media.contains("woff")
+            || media.contains("font")
+            || [".ttf", ".otf", ".woff"].iter().any(|e| lower.ends_with(e))
+        {
+            if out.fonts.len() >= MAX_FONTS
+                || font_bytes >= MAX_FONTS_BYTES
+                || encrypted.contains(path)
+            {
+                continue;
+            }
+            let Some(mut bytes) = pkg.bytes(path).filter(|b| b.len() <= MAX_FONT_BYTES) else {
+                continue;
+            };
+            if let Some(algorithm) = obfuscated.get(path) {
+                super::typeset::fonts::deobfuscate(&mut bytes, algorithm, &identifier);
+            }
+            font_bytes += bytes.len();
+            out.fonts.insert(path.clone(), bytes);
         }
     }
     Ok(out)
+}
+
+/// The fonts `META-INF/encryption.xml` says are obfuscated, with the
+/// algorithm of each (IDPF or Adobe): obfuscation is not DRM, and is undone.
+fn obfuscated_fonts<R: Read + Seek>(pkg: &mut Package<R>) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let Some(text) = pkg.text("META-INF/encryption.xml") else {
+        return out;
+    };
+    let mut xml = Xml::html(&text, pkg.deadline);
+    let mut algorithm = String::new();
+    while let Ok(Some(ev)) = xml.next() {
+        match ev {
+            Ev::Start(n, _) if n == "EncryptedData" => algorithm.clear(),
+            Ev::Start(n, a) | Ev::Empty(n, a) if n == "EncryptionMethod" => {
+                algorithm = attr(&a, "Algorithm").unwrap_or("").to_string();
+            }
+            Ev::Start(n, a) | Ev::Empty(n, a) if n == "CipherReference" => {
+                let Some(uri) = attr(&a, "URI") else { continue };
+                if super::typeset::fonts::OBFUSCATIONS.contains(&algorithm.as_str())
+                    && let Some(p) = resolve("", &percent_decode(uri))
+                    && out.len() < MAX_FONTS
+                {
+                    out.insert(p, algorithm.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// The place the link of image `index` of a book leads to: no heading, note

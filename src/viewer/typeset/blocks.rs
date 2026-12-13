@@ -1,238 +1,262 @@
-//! The XHTML of a chapter read into blocks of styled text: paragraphs,
-//! headings, quotes, list items, preformatted text and rules, each with the
-//! runs of its text that are bold, italic, raised and so on.
-//!
-//! This is the user agent's own idea of HTML, before any CSS of the book
-//! (stage 2): `<h2>` is a heading, `<em>` is italic. What is not text (the
-//! head, scripts, styles) is left out, and images too, for now.
+//! The elements of a chapter, each with the style the CSS gave it
+//! ([`super::css`]), turned into blocks of styled text: a block for each
+//! element that is one (`display: block` or `list-item`), with the runs of
+//! its text set in the style of the inline elements they are in, the margins
+//! of the blocks around it, and its breaks. Images are left out for now
+//! (stage 4).
 
 use std::ops::Range;
-use std::time::Instant;
 
-use crate::viewer::package::{Ev, Xml};
+use super::css::{Align, Display, Raise, Style, Transform};
+use super::tree::{Child, Tree};
 
 /// The most blocks of a chapter, the most bytes of the text of one block, and
 /// of all the blocks of a chapter.
 pub const MAX_BLOCKS: usize = 100_000;
 pub const MAX_BLOCK_TEXT: usize = 64 * 1024;
 pub const MAX_CHAPTER_TEXT: usize = 8 << 20;
+/// How deep the elements are followed.
+pub const MAX_DEPTH: usize = 256;
 
-/// How a run of text looks.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Look {
-    pub bold: bool,
+/// How a run of text is set.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    /// The families asked for, lower case, generic ones included.
+    pub family: Vec<String>,
+    pub size: f32,
+    pub weight: u16,
     pub italic: bool,
-    pub mono: bool,
-    pub sup: bool,
-    pub sub: bool,
+    pub small_caps: bool,
     pub underline: bool,
     pub strike: bool,
-    pub small: bool,
+    pub raise: Raise,
+    pub letter_spacing: f32,
+}
+
+impl Run {
+    fn of(s: &Style) -> Run {
+        Run {
+            family: s.family.clone(),
+            size: s.size,
+            weight: s.weight,
+            italic: s.italic,
+            small_caps: s.small_caps,
+            underline: s.underline,
+            strike: s.strike,
+            raise: s.raise,
+            letter_spacing: s.letter_spacing,
+        }
+    }
 }
 
 /// What a block is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    Paragraph,
-    /// From 1 to 6.
-    Heading(u8),
-    Quote,
-    /// An item of a list, its marker at the start of its text.
-    Item,
-    /// Text whose spaces and line ends are kept.
-    Pre,
+    Text,
     /// A horizontal rule; no text.
     Rule,
 }
 
-/// A block of text: its kind, its text, and the runs of it, in order and
-/// covering it all, each with its look.
+/// How a block is laid out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub align: Align,
+    /// The first line's indent, in pixels.
+    pub indent: f32,
+    /// The height of a line, in pixels.
+    pub line: f32,
+    /// The size of its text, in pixels.
+    pub size: f32,
+    /// Its edges inside the text column, in pixels.
+    pub left: f32,
+    pub right: f32,
+    /// The room above it, in pixels.
+    pub above: f32,
+    /// A new page before it.
+    pub break_before: bool,
+    /// A heading (1 to 6), kept with what follows.
+    pub heading: Option<u8>,
+}
+
+/// A block: its kind, its text, the runs of the text (in order, covering it
+/// all) and how it is laid out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub kind: Kind,
     pub text: String,
-    pub runs: Vec<(Range<usize>, Look)>,
+    pub runs: Vec<(Range<usize>, Run)>,
+    pub look: Look,
 }
 
-/// The blocks of a chapter, or why its XHTML cannot be read.
-pub fn read(xhtml: &str, deadline: Instant) -> Result<Vec<Block>, String> {
-    let mut xml = Xml::html(xhtml, deadline);
-    let mut r = Reader::default();
-    while let Some(ev) = xml.next()? {
-        if r.blocks.len() >= MAX_BLOCKS || r.total >= MAX_CHAPTER_TEXT {
-            break;
-        }
-        match ev {
-            Ev::Start(name, _) => r.start(&name),
-            Ev::Empty(name, _) => r.empty(&name),
-            Ev::End(name) => r.end(&name),
-            Ev::Text(text) => r.text(&text),
-        }
+/// The blocks of a chapter whose elements have `styles`.
+pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
+    let mut b = Builder {
+        tree,
+        styles,
+        blocks: Vec::new(),
+        text: String::new(),
+        runs: Vec::new(),
+        look: None,
+        above: 0.0,
+        break_before: false,
+        left: 0.0,
+        right: 0.0,
+        lists: Vec::new(),
+        space: false,
+        total: 0,
+    };
+    if !tree.elements.is_empty() {
+        b.element(0, 0);
     }
-    r.flush();
-    Ok(r.blocks)
+    b.flush();
+    b.blocks
 }
 
-/// The elements that make a block of their own.
-fn block_kind(name: &str) -> Option<Kind> {
-    Some(match name {
-        "p" | "div" | "section" | "article" | "header" | "footer" | "aside" | "nav" | "main"
-        | "figure" | "figcaption" | "caption" | "td" | "th" | "dt" | "dd" | "address"
-        | "center" | "body" => Kind::Paragraph,
-        "h1" => Kind::Heading(1),
-        "h2" => Kind::Heading(2),
-        "h3" => Kind::Heading(3),
-        "h4" => Kind::Heading(4),
-        "h5" => Kind::Heading(5),
-        "h6" => Kind::Heading(6),
-        "blockquote" => Kind::Quote,
-        "li" => Kind::Item,
-        "pre" => Kind::Pre,
-        _ => return None,
-    })
-}
-
-/// What an inline element changes in the look.
-fn styled(name: &str, look: &mut Look) -> bool {
-    match name {
-        "b" | "strong" => look.bold = true,
-        "i" | "em" | "cite" | "var" | "dfn" => look.italic = true,
-        "code" | "tt" | "kbd" | "samp" => look.mono = true,
-        "sup" => look.sup = true,
-        "sub" => look.sub = true,
-        "u" | "ins" => look.underline = true,
-        "s" | "strike" | "del" => look.strike = true,
-        "small" => look.small = true,
-        _ => return false,
-    }
-    true
-}
-
-/// Elements whose text is never shown.
-fn hidden(name: &str) -> bool {
-    matches!(
-        name,
-        "head" | "script" | "style" | "title" | "template" | "noscript"
-    )
-}
-
-#[derive(Default)]
-struct Reader {
+struct Builder<'a> {
+    tree: &'a Tree,
+    styles: &'a [Style],
     blocks: Vec<Block>,
-    /// The kinds of the blocks open, the innermost last.
-    kinds: Vec<Kind>,
-    /// The looks of the inline elements open, by their names.
-    looks: Vec<(String, Look)>,
-    /// How deep inside hidden elements.
-    hidden: usize,
-    /// The marker of the next item, and how many items each open list had.
-    lists: Vec<(bool, usize)>,
     text: String,
-    runs: Vec<(Range<usize>, Look)>,
+    runs: Vec<(Range<usize>, Run)>,
+    /// How the block being read is laid out: that of the innermost block
+    /// element around it.
+    look: Option<Look>,
+    /// The room owed above the next block, and a break owed before it.
+    above: f32,
+    break_before: bool,
+    /// The margins of the blocks open, added up.
+    left: f32,
+    right: f32,
+    /// The lists open: numbered or not, and how many items so far.
+    lists: Vec<(bool, usize)>,
     /// A space is owed before the next word.
     space: bool,
     total: usize,
 }
 
-impl Reader {
-    fn look(&self) -> Look {
-        self.looks.last().map(|(_, l)| *l).unwrap_or_default()
+fn heading(name: &str) -> Option<u8> {
+    match name {
+        "h1" => Some(1),
+        "h2" => Some(2),
+        "h3" => Some(3),
+        "h4" => Some(4),
+        "h5" => Some(5),
+        "h6" => Some(6),
+        _ => None,
+    }
+}
+
+impl Builder<'_> {
+    fn full(&self) -> bool {
+        self.blocks.len() >= MAX_BLOCKS || self.total >= MAX_CHAPTER_TEXT
     }
 
-    fn kind(&self) -> Kind {
-        self.kinds.last().copied().unwrap_or(Kind::Paragraph)
-    }
-
-    fn start(&mut self, name: &str) {
-        if hidden(name) {
-            self.hidden += 1;
+    fn element(&mut self, i: usize, depth: usize) {
+        if depth > MAX_DEPTH || self.full() {
+            return;
+        }
+        let st = &self.styles[i];
+        let name = self.tree.elements[i].name.as_str();
+        if st.display == Display::None {
             return;
         }
         match name {
-            "ol" | "ul" => {
-                self.flush();
-                self.lists.push((name == "ol", 0));
-                return;
-            }
-            "br" => return self.push("\n"),
-            "hr" => return self.empty(name),
-            _ => {}
-        }
-        if let Some(kind) = block_kind(name) {
-            self.flush();
-            // Inside a quote, the paragraphs are the quote's.
-            let kind = match (kind, self.kind()) {
-                (Kind::Paragraph, Kind::Quote) => Kind::Quote,
-                (Kind::Paragraph, Kind::Item) => Kind::Item,
-                (kind, _) => kind,
-            };
-            self.kinds.push(kind);
-            if kind == Kind::Item && name == "li" {
-                let marker = match self.lists.last_mut() {
-                    Some((true, n)) => {
-                        *n += 1;
-                        format!("{n}. ")
-                    }
-                    _ => "\u{2022} ".to_string(),
-                };
-                self.push(&marker);
-            }
-            return;
-        }
-        let mut look = self.look();
-        if styled(name, &mut look) {
-            self.looks.push((name.to_string(), look));
-        }
-    }
-
-    fn empty(&mut self, name: &str) {
-        match name {
-            "br" => self.push("\n"),
+            "br" => return self.push("\n", st),
             "hr" => {
                 self.flush();
+                let mut look = self.look_of(st);
+                look.above = self.above.max(st.margin[0]);
                 self.blocks.push(Block {
                     kind: Kind::Rule,
                     text: String::new(),
                     runs: Vec::new(),
+                    look,
                 });
+                self.above = st.margin[2];
+                return;
             }
+            // Images, in stage 4.
+            "img" | "image" => return,
             _ => {}
         }
-    }
-
-    fn end(&mut self, name: &str) {
-        if hidden(name) {
-            self.hidden = self.hidden.saturating_sub(1);
-            return;
+        let block = matches!(st.display, Display::Block | Display::ListItem);
+        if !block {
+            return self.children(i, depth);
         }
-        if matches!(name, "ol" | "ul") {
-            self.flush();
+        self.flush();
+        self.above = self.above.max(st.margin[0]);
+        self.break_before |= st.break_before;
+        self.left += st.margin[3];
+        self.right += st.margin[1];
+        let list = matches!(name, "ol" | "ul");
+        if list {
+            self.lists.push((name == "ol", 0));
+        }
+        let outer = self.look.replace(Look {
+            heading: heading(name),
+            ..self.look_of(st)
+        });
+        if st.display == Display::ListItem {
+            let marker = match self.lists.last_mut() {
+                Some((true, n)) => {
+                    *n += 1;
+                    format!("{n}. ")
+                }
+                _ => "\u{2022} ".to_string(),
+            };
+            self.push(&marker, st);
+        }
+        self.children(i, depth);
+        self.flush();
+        self.look = outer;
+        if list {
             self.lists.pop();
-            return;
         }
-        if block_kind(name).is_some() {
-            self.flush();
-            self.kinds.pop();
-            return;
-        }
-        if let Some(at) = self.looks.iter().rposition(|(n, _)| n == name) {
-            self.looks.truncate(at);
+        self.left -= st.margin[3];
+        self.right -= st.margin[1];
+        self.above = self.above.max(st.margin[2]);
+        self.break_before |= st.break_after;
+    }
+
+    fn children(&mut self, i: usize, depth: usize) {
+        let st = &self.styles[i];
+        for child in &self.tree.elements[i].children {
+            match child {
+                Child::Element(e) => self.element(*e, depth + 1),
+                Child::Text(t) => self.text(t, st),
+            }
         }
     }
 
-    fn text(&mut self, text: &str) {
-        if self.hidden > 0 {
-            return;
+    /// How a block in style `st` is laid out, where the blocks open put it.
+    fn look_of(&self, st: &Style) -> Look {
+        Look {
+            align: st.align,
+            indent: st.indent,
+            line: st.line_px(),
+            size: st.size,
+            left: self.left,
+            right: self.right,
+            above: 0.0,
+            break_before: false,
+            heading: None,
         }
-        if self.kind() == Kind::Pre {
-            return self.push(text);
+    }
+
+    fn text(&mut self, text: &str, st: &Style) {
+        let text = match st.transform {
+            Transform::None => std::borrow::Cow::Borrowed(text),
+            Transform::Upper => text.to_uppercase().into(),
+            Transform::Lower => text.to_lowercase().into(),
+            Transform::Capitalize => capitalize(text).into(),
+        };
+        if st.pre {
+            return self.push(&text, st);
         }
-        for (i, word) in text
-            .split(|c: char| c.is_whitespace() && c != '\u{a0}')
-            .enumerate()
-        {
+        let white = |c: char| c.is_whitespace() && c != '\u{a0}';
+        for (n, word) in text.split(white).enumerate() {
             // Each piece after the first had white space before it.
-            if i > 0 {
+            if n > 0 {
                 self.space = true;
             }
             if word.is_empty() {
@@ -240,25 +264,25 @@ impl Reader {
             }
             if self.space && !self.text.is_empty() && !self.text.ends_with(['\n', ' ']) {
                 // The space between two words goes with the word before.
-                let before = self.runs.last().map(|(_, l)| *l).unwrap_or_default();
-                self.push_as(" ", before);
+                let before = self.runs.last().map(|(_, r)| r.clone());
+                match before {
+                    Some(run) => self.push_run(" ", run),
+                    None => self.push(" ", st),
+                }
             }
             self.space = false;
-            self.push(word);
-            self.space = false;
+            self.push(word, st);
         }
-        // A text ending in a space owes one to the next.
-        if text.ends_with(|c: char| c.is_whitespace() && c != '\u{a0}') {
+        if text.ends_with(white) {
             self.space = true;
         }
     }
 
-    /// Adds `s` to the block being read, in the look of the moment.
-    fn push(&mut self, s: &str) {
-        self.push_as(s, self.look());
+    fn push(&mut self, s: &str, st: &Style) {
+        self.push_run(s, Run::of(st));
     }
 
-    fn push_as(&mut self, s: &str, look: Look) {
+    fn push_run(&mut self, s: &str, run: Run) {
         let room = MAX_BLOCK_TEXT.saturating_sub(self.text.len());
         let s = cut(s, room);
         if s.is_empty() {
@@ -268,8 +292,8 @@ impl Reader {
         self.text.push_str(s);
         self.total += s.len();
         match self.runs.last_mut() {
-            Some((range, l)) if *l == look => range.end = self.text.len(),
-            _ => self.runs.push((start..self.text.len(), look)),
+            Some((range, r)) if *r == run => range.end = self.text.len(),
+            _ => self.runs.push((start..self.text.len(), run)),
         }
     }
 
@@ -289,12 +313,51 @@ impl Reader {
             range.end = range.end.min(trimmed);
             range.start < range.end
         });
+        let mut look = self.look.clone().unwrap_or(Look {
+            align: Align::Start,
+            indent: 0.0,
+            line: runs.first().map_or(16.0, |(_, r)| r.size * 1.4),
+            size: runs.first().map_or(16.0, |(_, r)| r.size),
+            left: self.left,
+            right: self.right,
+            above: 0.0,
+            break_before: false,
+            heading: None,
+        });
+        look.above = self.above;
+        look.break_before = self.break_before;
+        // The indent is the first line's of the element: text after a block
+        // inside it does not take it again.
+        if let Some(open) = &mut self.look {
+            open.indent = 0.0;
+        }
+        self.above = 0.0;
+        self.break_before = false;
         self.blocks.push(Block {
-            kind: self.kind(),
+            kind: Kind::Text,
             text,
             runs,
+            look,
         });
     }
+}
+
+/// Each word with its first letter in capitals.
+fn capitalize(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = true;
+    for c in text.chars() {
+        if start && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+            start = false;
+        } else {
+            out.push(c);
+            if c.is_whitespace() {
+                start = true;
+            }
+        }
+    }
+    out
 }
 
 /// `s` cut to at most `room` bytes, at a character boundary.
@@ -310,52 +373,68 @@ fn cut(s: &str, room: usize) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
+    use super::super::css::{self, Base};
+    use super::super::tree;
     use super::*;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    fn blocks(body: &str) -> Vec<Block> {
-        let xhtml = format!(
-            "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">\
-             <head><title>T</title><style>p {{ color: red }}</style></head><body>{body}</body></html>"
-        );
-        read(&xhtml, Instant::now() + Duration::from_secs(5)).unwrap()
+    pub const BASE: Base = Base {
+        size: 20.0,
+        column: 520.0,
+        justify: true,
+    };
+
+    pub fn chapter_with(body: &str, sheet: &str) -> Vec<Block> {
+        let later = Instant::now() + Duration::from_secs(5);
+        let t = tree::read(
+            &format!(
+                "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">\
+                 <head><title>T</title><style>p {{ color: red }}</style></head><body>{body}</body></html>"
+            ),
+            later,
+        )
+        .unwrap();
+        let s = css::styles(&t, &[sheet], BASE, later);
+        blocks(&t, &s)
     }
 
-    fn looked(b: &Block, look: impl Fn(&Look) -> bool) -> Vec<&str> {
+    fn looked(b: &Block, look: impl Fn(&Run) -> bool) -> Vec<&str> {
         b.runs
             .iter()
-            .filter(|(_, l)| look(l))
+            .filter(|(_, r)| look(r))
             .map(|(r, _)| b.text[r.clone()].trim())
             .collect()
     }
 
     #[test]
     fn a_chapter_reads_into_blocks_with_their_looks() {
-        let b = blocks(
+        let b = chapter_with(
             "<h1>Chapter  One</h1>\n<p>It was <em>a dark</em> and <b>stormy</b>\n night.</p>\
              <p>H<sub>2</sub>O and E = mc<sup>2</sup>, <code>x</code>.</p><hr/>\
              <blockquote><p>A quote.</p></blockquote>",
+            "",
         );
         let kinds: Vec<Kind> = b.iter().map(|b| b.kind).collect();
         assert_eq!(
             kinds,
-            [
-                Kind::Heading(1),
-                Kind::Paragraph,
-                Kind::Paragraph,
-                Kind::Rule,
-                Kind::Quote
-            ]
+            [Kind::Text, Kind::Text, Kind::Text, Kind::Rule, Kind::Text]
         );
+        assert_eq!(b[0].look.heading, Some(1));
         assert_eq!(b[0].text, "Chapter One");
+        assert_eq!(b[0].runs[0].1.size, 36.0);
         assert_eq!(b[1].text, "It was a dark and stormy night.");
-        assert_eq!(looked(&b[1], |l| l.italic), ["a dark"]);
-        assert_eq!(looked(&b[1], |l| l.bold), ["stormy"]);
-        assert_eq!(looked(&b[2], |l| l.sub), ["2"]);
-        assert_eq!(looked(&b[2], |l| l.sup), ["2"]);
-        assert_eq!(looked(&b[2], |l| l.mono), ["x"]);
-        // The runs cover the text, in order.
+        assert_eq!(looked(&b[1], |r| r.italic), ["a dark"]);
+        assert_eq!(looked(&b[1], |r| r.weight == 700), ["stormy"]);
+        assert_eq!(looked(&b[2], |r| r.raise == Raise::Sub), ["2"]);
+        assert_eq!(looked(&b[2], |r| r.raise == Raise::Super), ["2"]);
+        assert_eq!(looked(&b[2], |r| r.family[0] == "monospace"), ["x"]);
+        // Paragraphs touch; the second is indented; the heading has room.
+        assert_eq!(b[1].look.indent, 0.0);
+        assert_eq!(b[2].look.indent, 30.0);
+        assert!(b[0].look.above > 0.0);
+        // The quote is set in from both sides.
+        assert_eq!((b[4].look.left, b[4].look.right), (40.0, 40.0));
         for block in &b {
             let mut at = 0;
             for (range, _) in &block.runs {
@@ -367,10 +446,31 @@ mod tests {
     }
 
     #[test]
-    fn lists_get_markers_and_hidden_things_stay_out() {
-        let b = blocks(
+    fn the_books_css_sets_the_blocks() {
+        let b = chapter_with(
+            "<p class=\"epi\">Words.</p><div class=\"hide\">x</div>\
+             <h2 class=\"ch\">Two</h2><p class=\"first\">Start <span class=\"sc\">here</span>.</p>",
+            ".epi { text-align: right; font-style: italic; margin-left: 30% }
+             .hide { display: none } .ch { page-break-before: always; text-transform: uppercase }
+             .first { text-indent: 0; margin-top: 2em } .sc { font-variant: small-caps }",
+        );
+        let texts: Vec<&str> = b.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["Words.", "TWO", "Start here."]);
+        assert_eq!(b[0].look.align, Align::Right);
+        assert_eq!(b[0].look.left, 156.0);
+        assert!(b[0].runs[0].1.italic);
+        assert!(b[1].look.break_before);
+        assert_eq!(b[2].look.indent, 0.0);
+        assert_eq!(b[2].look.above, 40.0);
+        assert_eq!(looked(&b[2], |r| r.small_caps), ["here"]);
+    }
+
+    #[test]
+    fn lists_and_hidden_things() {
+        let b = chapter_with(
             "<ol><li>one</li><li>two</li></ol><ul><li>dot</li></ul>\
              <script>alert(1)</script><p>after<br/>break</p><pre>a  b\n c</pre>",
+            "",
         );
         let texts: Vec<&str> = b.iter().map(|b| b.text.as_str()).collect();
         assert_eq!(
@@ -383,16 +483,15 @@ mod tests {
                 "a  b\n c"
             ]
         );
-        assert_eq!(b[4].kind, Kind::Pre);
     }
 
     #[test]
     fn a_hostile_chapter_keeps_to_the_ceilings() {
         let long = "word ".repeat(40_000);
-        let b = blocks(&format!("<p>{long}</p>"));
+        let b = chapter_with(&format!("<p>{long}</p>"), "");
         assert!(b[0].text.len() <= MAX_BLOCK_TEXT);
-        // A DTD is refused, as everywhere.
-        let dtd = "<!DOCTYPE x [<!ENTITY a \"b\">]><html><body><p>&a;</p></body></html>";
-        assert!(read(dtd, Instant::now() + Duration::from_secs(5)).is_err());
+        let deep = "<div>".repeat(250);
+        let b = chapter_with(&format!("{deep}x"), "");
+        assert!(b.len() <= 1);
     }
 }

@@ -11,15 +11,18 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 pub mod blocks;
+pub mod book;
+pub mod css;
 pub mod draw;
 pub mod fonts;
 pub mod layout;
+pub mod tree;
 
 #[cfg(test)]
 mod measure {
     use std::time::{Duration, Instant};
 
-    use super::{blocks, draw, fonts::Fonts, layout};
+    use super::{draw, fonts::Fonts, layout};
     use crate::viewer::epub::Limits;
 
     /// The limits of a book read with V.
@@ -43,9 +46,15 @@ mod measure {
         };
         let started = Instant::now();
         let file = std::fs::File::open(&path).unwrap();
-        let chapters = crate::viewer::epub::chapter_texts(file, LIMITS).unwrap();
+        let source = crate::viewer::epub::pages_source(file, LIMITS).unwrap();
+        let (sheets, font_files) = (source.sheets.len(), source.fonts.len());
         let read = started.elapsed();
         let mut fonts = Fonts::new();
+        let book = super::book::Book::new(source, &mut fonts);
+        eprintln!(
+            "{sheets} sheets, {font_files} font files, {} faces registered",
+            book.faces
+        );
         let s = layout::Settings {
             width: 1000.0,
             height: 1400.0,
@@ -57,12 +66,11 @@ mod measure {
         let (mut pages, mut lines, mut blocks_n) = (0, 0, 0);
         let mut longest: Option<layout::Typeset> = None;
         let laying = Instant::now();
-        for (_, xhtml) in &chapters {
-            let Ok(b) = blocks::read(xhtml, deadline) else {
+        for i in 0..book.chapters.len() {
+            let Ok(t) = book.chapter(i, &mut fonts, s, deadline) else {
                 continue;
             };
-            blocks_n += b.len();
-            let t = layout::typeset(&b, &mut fonts, s);
+            blocks_n += t.laid.len();
             pages += t.pages.len();
             lines += t.laid.iter().map(|l| l.layout.len()).sum::<usize>();
             if longest
@@ -75,7 +83,7 @@ mod measure {
         let laid = laying.elapsed();
         eprintln!(
             "{} chapters read in {read:?}; {blocks_n} blocks, {lines} lines, {pages} pages laid out in {laid:?}",
-            chapters.len()
+            book.chapters.len()
         );
         let Some(t) = longest else { return };
         let dir =

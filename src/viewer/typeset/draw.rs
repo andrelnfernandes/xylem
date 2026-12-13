@@ -82,9 +82,9 @@ pub fn page(t: &Typeset, index: usize) -> Option<Picture> {
         }
     }
     ctx.set_transform(Affine::IDENTITY);
-    for y in &page.rules {
+    for &(y, left, right) in &page.rules {
         let y = f64::from(s.margin + y);
-        let (x0, x1) = (f64::from(s.margin), f64::from(s.width - s.margin));
+        let (x0, x1) = (f64::from(s.margin + left), f64::from(s.margin + right));
         ctx.fill_rect(&Rect::new(x0, y, x1, y + f64::from(thin)));
     }
     ctx.flush();
