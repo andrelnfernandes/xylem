@@ -37,6 +37,8 @@ pub struct Page {
     pub margin: f32,
     pub size: f32,
     pub justify: bool,
+    /// The paragraphs a conversion cut joined.
+    pub join: bool,
 }
 
 impl Page {
@@ -166,7 +168,7 @@ impl Request {
                 out.extend_from_slice(&p.height.to_le_bytes());
                 put_f32(&mut out, p.margin);
                 put_f32(&mut out, p.size);
-                out.push(u8::from(p.justify));
+                out.push(u8::from(p.justify) | (u8::from(p.join) << 1));
             }
             Request::Render { page } => {
                 out.push(RENDER);
@@ -189,12 +191,18 @@ impl Request {
         let request = match f.u8()? {
             OPEN => Request::Open,
             TYPESET => {
+                let (width, height, margin, size) = (f.u32()?, f.u32()?, f.f32()?, f.f32()?);
+                let flags = f.u8()?;
+                if flags > 3 {
+                    return Err(bad("page flags"));
+                }
                 let page = Page {
-                    width: f.u32()?,
-                    height: f.u32()?,
-                    margin: f.f32()?,
-                    size: f.f32()?,
-                    justify: f.u8()? != 0,
+                    width,
+                    height,
+                    margin,
+                    size,
+                    justify: flags & 1 != 0,
+                    join: flags & 2 != 0,
                 };
                 if !page.fits() {
                     return Err(bad("page size"));
@@ -453,6 +461,7 @@ mod tests {
             margin: 40.0,
             size: 20.0,
             justify: true,
+            join: true,
         }
     }
 

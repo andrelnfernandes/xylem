@@ -127,6 +127,9 @@ pub struct Block {
     pub images: Vec<Image>,
     pub links: Vec<Link>,
     pub ids: Vec<(String, usize)>,
+    /// The element and class of the block element it is in (`p.text`): two
+    /// paragraphs of the same style are told by it.
+    pub origin: String,
 }
 
 /// The longest address of an image taken.
@@ -147,6 +150,7 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         all_links: 0,
         all_ids: 0,
         floating: Float::None,
+        origin: String::new(),
         look: None,
         above: 0.0,
         break_before: false,
@@ -180,6 +184,8 @@ struct Builder<'a> {
     all_ids: usize,
     /// Inside an element set to a side (`float`): its images go there.
     floating: Float,
+    /// The element and class of the innermost block element open.
+    origin: String,
     /// How the block being read is laid out: that of the innermost block
     /// element around it.
     look: Option<Look>,
@@ -253,6 +259,7 @@ impl Builder<'_> {
                         .into_iter()
                         .map(|(id, _)| (id, 0))
                         .collect(),
+                    origin: self.origin.clone(),
                 });
                 self.above = st.margin[2];
                 return;
@@ -300,6 +307,8 @@ impl Builder<'_> {
             heading: heading(name),
             ..self.look_of(st)
         });
+        let class = self.tree.attr(i, "class").unwrap_or("").trim();
+        let outer_origin = std::mem::replace(&mut self.origin, format!("{name}.{class}"));
         if st.display == Display::ListItem {
             let marker = match self.lists.last_mut() {
                 Some((true, n)) => {
@@ -313,6 +322,7 @@ impl Builder<'_> {
         self.children(i, depth);
         self.flush();
         self.look = outer;
+        self.origin = outer_origin;
         if list {
             self.lists.pop();
         }
@@ -601,6 +611,7 @@ impl Builder<'_> {
             images,
             links,
             ids,
+            origin: self.origin.clone(),
         });
     }
 
@@ -628,11 +639,68 @@ impl Builder<'_> {
                 }],
                 links: Vec::new(),
                 ids,
+                origin: self.origin.clone(),
             });
             self.above = st.margin[2];
             self.break_before = st.break_after;
         }
     }
+}
+
+/// The paragraphs of `blocks` a conversion cut, joined (see
+/// [`crate::viewer::joins`]): a text block that goes on in the next, of the
+/// same element, class and look, with no break between them, takes it in
+/// after a space, and the next loses its first-line indent. How many were.
+pub fn join_cut(blocks: &mut Vec<Block>) -> usize {
+    let mut joined = 0;
+    let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
+    for b in std::mem::take(blocks) {
+        let goes_on = out.last().is_some_and(|a| {
+            a.kind == Kind::Text
+                && b.kind == Kind::Text
+                && a.origin == b.origin
+                && !b.look.break_before
+                && a.look.heading.is_none()
+                && b.look.heading.is_none()
+                && a.look.align == b.look.align
+                && a.look.size == b.look.size
+                && a.look.left == b.look.left
+                && a.look.right == b.look.right
+                && a.text.len() + 1 + b.text.len() <= MAX_BLOCK_TEXT
+                && crate::viewer::joins::cut(&a.text, a.text.chars().count(), &b.text)
+        });
+        let Some(a) = out.last_mut().filter(|_| goes_on) else {
+            out.push(b);
+            continue;
+        };
+        joined += 1;
+        // The space goes with the last run before it.
+        a.text.push(' ');
+        if let Some((range, _)) = a.runs.last_mut() {
+            range.end = a.text.len();
+        }
+        let shift = a.text.len();
+        a.text.push_str(&b.text);
+        for (range, run) in b.runs {
+            let range = range.start + shift..range.end + shift;
+            match a.runs.last_mut() {
+                Some((r, last)) if *last == run && r.end == range.start => r.end = range.end,
+                _ => a.runs.push((range, run)),
+            }
+        }
+        a.images.extend(b.images.into_iter().map(|i| Image {
+            at: i.at + shift,
+            ..i
+        }));
+        a.links.extend(b.links.into_iter().map(|l| Link {
+            range: l.range.start + shift..l.range.end + shift,
+            ..l
+        }));
+        a.ids
+            .extend(b.ids.into_iter().map(|(id, at)| (id, at + shift)));
+    }
+    *blocks = out;
+    joined
 }
 
 /// A note of the book (an `aside` whose `epub:type` is a footnote, an
@@ -803,6 +871,40 @@ pub mod tests {
                 ("", vec![(0, Float::None)]),
             ]
         );
+    }
+
+    #[test]
+    fn paragraphs_a_conversion_cut_are_joined_with_their_runs_and_links() {
+        let long = "Dante disse que Ulisses, depois de tantas viagens e de tantos anos longe de \
+                    casa e da mulher, partira de novo com os poucos companheiros que lhe \
+                    restavam e afirmara ter viajado até";
+        let mut b = chapter_with(
+            &format!(
+                "<p>{long}</p><p>o <em>Purgatório</em> (<a href=\"#x\">Inferno</a> XXVI).</p>\
+                 <p>{long}</p><p class=\"c\">o fim, numa legenda.</p>\
+                 <p>Nel mezzo del cammin di nostra vita</p><p>mi ritrovai per una selva oscura</p>"
+            ),
+            "",
+        );
+        assert_eq!(join_cut(&mut b), 1);
+        let texts: Vec<&str> = b.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts.len(), 5, "{texts:?}");
+        assert!(
+            texts[0].ends_with("viajado até o Purgatório (Inferno XXVI)."),
+            "{}",
+            texts[0]
+        );
+        // The runs still cover the text, the italic and the link where they were.
+        let mut at = 0;
+        for (range, _) in &b[0].runs {
+            assert_eq!(range.start, at);
+            at = range.end;
+        }
+        assert_eq!(at, b[0].text.len());
+        assert_eq!(looked(&b[0], |r| r.italic), ["Purgatório"]);
+        assert_eq!(&b[0].text[b[0].links[0].range.clone()], "Inferno");
+        assert!(texts[1].ends_with("até") && texts[2].starts_with("o fim"));
+        assert_eq!(texts[4], "mi ritrovai per una selva oscura");
     }
 
     #[test]

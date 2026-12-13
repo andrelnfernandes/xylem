@@ -257,6 +257,7 @@ mod tests {
             margin: 20.0,
             size: 16.0,
             justify: false,
+            join: true,
         }
     }
 
@@ -302,7 +303,8 @@ mod tests {
     }
 
     /// A real book through the process, shut in: `XY_BOOK=book.epub cargo
-    /// test book_process_measure -- --ignored --nocapture`.
+    /// test book_process_measure -- --ignored --nocapture`; `XY_PAGES` the
+    /// pages drawn, `XY_FIND` a text whose pages are drawn.
     #[test]
     #[ignore]
     fn book_process_measure() {
@@ -328,6 +330,7 @@ mod tests {
             margin: 70.0,
             size: 28.0,
             justify: true,
+            join: true,
         };
         let starts = pages.typeset(page, &NO).unwrap();
         eprintln!("{} pages laid out in {:?}", starts.len(), laying.elapsed());
@@ -341,10 +344,27 @@ mod tests {
                     .collect()
             })
             .unwrap_or_default();
-        let wanted = if asked.is_empty() {
-            vec![1, starts.len() as u32 / 2 + 1, starts.len() as u32]
-        } else {
-            asked
+        // The pages with a text (`XY_FIND=words`), from their text.
+        let found: Vec<u32> = std::env::var("XY_FIND")
+            .ok()
+            .map(|find| {
+                (0..starts.len() as u32)
+                    .filter(|n| {
+                        pages
+                            .text(*n, &NO)
+                            .is_ok_and(|t| t.text.replace('\n', " ").contains(&find))
+                    })
+                    .map(|n| n + 1)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if std::env::var_os("XY_FIND").is_some() {
+            eprintln!("found on pages {found:?}");
+        }
+        let wanted = match (asked.is_empty(), found.is_empty()) {
+            (false, _) => asked,
+            (true, false) => found,
+            (true, true) => vec![1, starts.len() as u32 / 2 + 1, starts.len() as u32],
         };
         let dir =
             std::path::Path::new(&std::env::var("HOME").unwrap()).join(".cache/xt-dev/book-pages");

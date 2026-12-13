@@ -38,6 +38,8 @@ pub struct Settings {
     pub size: f32,
     /// Paragraphs justified, unless the book says otherwise.
     pub justify: bool,
+    /// The paragraphs a conversion cut joined (see [`crate::viewer::joins`]).
+    pub join: bool,
 }
 
 /// A block laid out, and where it stands in the column.
@@ -678,6 +680,7 @@ pub mod tests {
             margin: 40.0,
             size: 20.0,
             justify: true,
+            join: true,
         }
     }
 

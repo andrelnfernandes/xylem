@@ -64,6 +64,7 @@ mod measure {
             margin: 70.0,
             size: 28.0,
             justify: true,
+            join: true,
         };
         let deadline = Instant::now() + Duration::from_secs(60);
         let (mut pages, mut lines, mut blocks_n) = (0, 0, 0);

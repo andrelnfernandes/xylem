@@ -299,6 +299,9 @@ pub struct Book {
     /// The place of each note of `notes`, by its part and fragment: for a
     /// call in the pages of the book.
     pub note_places: HashMap<(String, String), Box<str>>,
+    /// How many paragraphs a conversion cut were joined (see
+    /// [`super::joins`]).
+    pub joined: usize,
     /// The images, in the order of the text: the link of each one leads to
     /// [`picture_place`] of its number here.
     pub pictures: Vec<PictureAt>,
@@ -360,7 +363,7 @@ pub fn render_with<R: Read + Seek>(
     width: usize,
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
-    render_pictured(reader, limits, width, None, reading)
+    render_pictured(reader, limits, width, None, true, reading)
 }
 
 /// A screen that draws pictures: the size of a cell in pixels, and how
@@ -381,6 +384,7 @@ pub fn render_pictured<R: Read + Seek>(
     limits: Limits,
     width: usize,
     screen: Option<PictureScreen>,
+    join: bool,
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
     let cell = screen.map(|s| s.cell);
@@ -421,6 +425,7 @@ pub fn render_pictured<R: Read + Seek>(
 
     let mut w = Writer::new();
     w.pictures_open = true;
+    w.join = join;
     // For a screen that draws pictures, the size of each image the book
     // lists, from its first bytes: what tells a figure from an image that
     // goes inside a line, before the chapters are read.
@@ -892,6 +897,7 @@ fn assemble(
         toc,
         notes,
         note_places,
+        joined: w.joined,
         pictures: std::mem::take(&mut w.pictures),
         picture_cells,
         picture_figures,
@@ -1932,8 +1938,20 @@ enum Frame {
 /// list inside a table is not).
 struct Open {
     name: String,
+    /// Its `class`, to tell paragraphs of the same style apart from others.
+    class: Box<str>,
     frame: Frame,
     wrote: bool,
+}
+
+/// The paragraph last ended, for the next to go on in it if a conversion
+/// cut them (see [`super::joins`]): its last event, its element and class,
+/// the end of its text, and how many characters it has.
+struct LastPara {
+    end: usize,
+    origin: String,
+    tail: String,
+    chars: usize,
 }
 
 /// The block being written: a paragraph, a heading, or the text of an item
@@ -2020,6 +2038,17 @@ struct Writer {
     table_figures: Vec<(String, String)>,
     next_picture: Option<PictureAt>,
     pictures: Vec<PictureAt>,
+    /// Join the paragraphs a conversion cut, and how many were; the element
+    /// and class of the paragraph being written, the end of its text and its
+    /// characters; the one last ended; and whether the text coming goes on
+    /// in it.
+    join: bool,
+    joined: usize,
+    para_origin: String,
+    para_tail: String,
+    para_chars: usize,
+    last_para: Option<LastPara>,
+    joining: bool,
 }
 
 impl Writer {
@@ -2066,6 +2095,13 @@ impl Writer {
             table_figures: Vec::new(),
             next_picture: None,
             pictures: Vec::new(),
+            join: false,
+            joined: 0,
+            para_origin: String::new(),
+            para_tail: String::new(),
+            para_chars: 0,
+            last_para: None,
+            joining: false,
         }
     }
 
@@ -2129,6 +2165,8 @@ impl Writer {
     }
 
     fn begin_chapter(&mut self, part: &str, place: Box<str>) {
+        // A paragraph does not go on in another chapter.
+        self.last_para = None;
         self.part = part.to_string();
         self.chapter_places.insert(part.to_string(), place.clone());
         self.place = place;
@@ -2304,7 +2342,7 @@ impl Writer {
 
     fn start_element(&mut self, name: String, a: &[(String, String)]) {
         if self.skip > 0 {
-            self.push_open(name, Frame::Skip, false);
+            self.push_open(name, "".into(), Frame::Skip, false);
             self.skip += 1;
             return;
         }
@@ -2476,7 +2514,8 @@ impl Writer {
             Frame::List(_) | Frame::Item(_) | Frame::Quote(_) => !self.in_table(),
             _ => true,
         };
-        self.push_open(name, frame, wrote);
+        let class = attr(a, "class").unwrap_or("").trim().into();
+        self.push_open(name, class, frame, wrote);
     }
 
     fn quote(&mut self, note: bool) -> Frame {
@@ -2490,8 +2529,13 @@ impl Writer {
         Frame::Quote(note && !self.in_table())
     }
 
-    fn push_open(&mut self, name: String, frame: Frame, wrote: bool) {
-        self.open.push(Open { name, frame, wrote });
+    fn push_open(&mut self, name: String, class: Box<str>, frame: Frame, wrote: bool) {
+        self.open.push(Open {
+            name,
+            class,
+            frame,
+            wrote,
+        });
     }
 
     /// The place of a heading with an id: the chapter's, if it comes first.
@@ -2868,7 +2912,14 @@ impl Writer {
             }
             return;
         }
+        self.joining = self.join
+            && self.block.is_none()
+            && self
+                .last_para
+                .as_ref()
+                .is_some_and(|lp| super::joins::cut(&lp.tail, lp.chars, &text));
         self.ensure_block();
+        self.joining = false;
         let mut body = text.as_str();
         if let Some(rest) = body.strip_prefix(' ') {
             if !self.fresh {
@@ -2889,6 +2940,21 @@ impl Writer {
         }
         if self.para_text.len() < 16 {
             self.para_text.push_str(body);
+        }
+        if spaced {
+            self.para_tail.push(' ');
+            self.para_chars += 1;
+        }
+        self.para_tail.push_str(body);
+        self.para_chars += body.chars().count();
+        let over = self.para_tail.chars().count().saturating_sub(16);
+        if over > 0 {
+            let at = self
+                .para_tail
+                .char_indices()
+                .nth(over)
+                .map_or(0, |(i, _)| i);
+            self.para_tail.drain(..at);
         }
         self.space = trailing;
         self.fresh = false;
@@ -2939,6 +3005,50 @@ impl Writer {
             }
         }
         if kind == Block::Paragraph {
+            let origin = self
+                .open
+                .iter()
+                .rev()
+                .find(|o| matches!(o.frame, Frame::Block))
+                .map(|o| format!("{}.{}", o.name, o.class))
+                .unwrap_or_default();
+            // The text coming goes on in the paragraph just ended, of the same
+            // element and class: its end is taken back.
+            let goes_on = std::mem::take(&mut self.joining)
+                && self
+                    .last_para
+                    .as_ref()
+                    .is_some_and(|lp| lp.origin == origin && lp.end + 1 == self.d.events.len())
+                && matches!(
+                    self.d.events.last(),
+                    Some((Event::End(TagEnd::Paragraph), _))
+                );
+            if goes_on {
+                self.d.events.pop();
+                self.last_para = None;
+                self.joined += 1;
+                self.block = Some(kind);
+                self.fresh = false;
+                self.space = true;
+                let looks: Vec<Tag<'static>> = self
+                    .open
+                    .iter_mut()
+                    .filter_map(|o| match &o.frame {
+                        Frame::Inline(tag) => {
+                            o.wrote = true;
+                            Some(tag.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                for tag in looks {
+                    self.d.start(tag);
+                }
+                return;
+            }
+            self.para_origin = origin;
+            self.para_tail.clear();
+            self.para_chars = 0;
             self.para_at = self.d.events.len();
             self.para_text.clear();
         }
@@ -2994,6 +3104,17 @@ impl Writer {
                 if is_scene(&self.para_text) && self.para_at <= self.d.events.len() {
                     self.d.events.truncate(self.para_at);
                     self.d.rule();
+                    self.last_para = None;
+                } else if matches!(
+                    self.d.events.last(),
+                    Some((Event::End(TagEnd::Paragraph), _))
+                ) {
+                    self.last_para = Some(LastPara {
+                        end: self.d.events.len() - 1,
+                        origin: self.para_origin.clone(),
+                        tail: self.para_tail.clone(),
+                        chars: self.para_chars,
+                    });
                 }
                 self.para_text.clear();
             }
@@ -3458,7 +3579,7 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
         let none = |_: Option<&str>| crate::reading::Summary::default();
         let read = |cell: Option<(u16, u16)>| {
             let screen = cell.map(|cell| PictureScreen { cell, rows: 30 });
-            render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap()
+            render_pictured(Cursor::new(&book), LIMITS, 70, screen, true, &none).unwrap()
         };
         let pictured = read(Some((9, 22)));
         assert_eq!(
@@ -3536,7 +3657,7 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
             cell: (9, 22),
             rows: 32,
         });
-        let book = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        let book = render_pictured(Cursor::new(&book), LIMITS, 70, screen, true, &none).unwrap();
         // The image an `svg` wraps is an image of the book as any other.
         let part = |p: &str| PictureAt::Part(p.to_string());
         assert_eq!(
@@ -3685,7 +3806,8 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
             cell: (9, 22),
             rows: 32,
         });
-        let pictured = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        let pictured =
+            render_pictured(Cursor::new(&book), LIMITS, 70, screen, true, &none).unwrap();
         // The two figures are images of the book; the formula in a cell is
         // only text, as every image in a table was.
         let part = PictureAt::Part("OEBPS/Images/figure.png".to_string());
@@ -3709,7 +3831,7 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
         assert!(placed[0].row < row_of("Its caption.") && row_of("Its caption.") < placed[1].row);
         assert!(placed[1].row < row_of("After."));
         // With no pictures on the screen, the tables are as they were.
-        let plain = render_pictured(Cursor::new(&book), LIMITS, 70, None, &none).unwrap();
+        let plain = render_pictured(Cursor::new(&book), LIMITS, 70, None, true, &none).unwrap();
         assert!(plain.pictures.is_empty());
         let text = lines(&plain.reading).join("\n");
         assert!(text.contains("[image: ../Images/figure.png]"), "{text}");
@@ -3729,7 +3851,8 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
             cell: (9, 22),
             rows: 32,
         });
-        let mut book = render_pictured(Cursor::new(&book), LIMITS, 70, screen, &none).unwrap();
+        let mut book =
+            render_pictured(Cursor::new(&book), LIMITS, 70, screen, true, &none).unwrap();
         let doc = &mut book.reading;
         let rows = doc.row_count();
         assert_eq!(
@@ -3861,6 +3984,48 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
             .find(|j| doc.line(j.line).contains("a jump"))
             .unwrap();
         assert_eq!(jump.to, later.to);
+    }
+
+    #[test]
+    fn paragraphs_a_conversion_cut_are_joined_and_verses_are_not() {
+        let long = "Dante disse que Ulisses, depois de tantas viagens e de tantos anos longe \
+                    de casa e da mulher, partira de novo com os poucos companheiros que lhe \
+                    restavam e afirmara ter viajado até";
+        let one = page(&format!(
+            r#"<h1>Canto</h1><p class="t">{long}</p><p class="t">o Purgatório (Inferno XXVI).</p>
+<p class="t">{long}</p><p class="c">o fim, numa legenda.</p>
+<p class="v">Nel mezzo del cammin di nostra vita</p><p class="v">mi ritrovai per una selva oscura</p>"#
+        ));
+        let bytes = zip(&[
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER),
+            (
+                "OEBPS/content.opf",
+                &opf(
+                    "3.0",
+                    r#"<item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/>"#,
+                    r#"<itemref idref="c1"/>"#,
+                ),
+            ),
+            ("OEBPS/one.xhtml", &one),
+        ]);
+        let none = |_: Option<&str>| crate::reading::Summary::default();
+        let book =
+            render_pictured(Cursor::new(bytes.clone()), LIMITS, 2000, None, true, &none).unwrap();
+        let text = lines(&book.reading).join("\n");
+        assert!(
+            text.contains("viajado até o Purgatório (Inferno XXVI)."),
+            "{text}"
+        );
+        // Another class (a caption) and the verses stay apart.
+        assert!(text.contains("viajado até\n"), "{text}");
+        assert!(text.contains("vita\n"), "{text}");
+        assert_eq!(book.joined, 1);
+        // Turned off, the book is as it has it.
+        let book = render_pictured(Cursor::new(bytes), LIMITS, 2000, None, false, &none).unwrap();
+        let text = lines(&book.reading).join("\n");
+        assert!(!text.contains("até o Purgatório"), "{text}");
+        assert_eq!(book.joined, 0);
     }
 
     #[test]

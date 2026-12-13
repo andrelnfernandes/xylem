@@ -92,6 +92,9 @@ impl Book {
             .collect();
         let styles = css::styles(&tree, &sheets, settings.base(), deadline);
         let mut blocks = blocks::blocks(&tree, &styles);
+        if settings.join {
+            blocks::join_cut(&mut blocks);
+        }
         // Each image found in the book by its address, with its size. An
         // image alone that is not there, or not read, is left out; one in a
         // line takes no room.

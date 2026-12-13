@@ -355,6 +355,7 @@ mod tests {
             margin: 40.0,
             size: 20.0,
             justify: true,
+            join: true,
         };
         let t = layout::typeset(&layout::tests::chapter(40), &mut fonts, s);
         let text = page_text(&t, 0).unwrap();
@@ -409,6 +410,7 @@ mod tests {
             margin: 40.0,
             size: 20.0,
             justify: true,
+            join: true,
         };
         let blocks = layout::tests::chapter(40);
         let t = layout::typeset(&blocks, &mut fonts, s);

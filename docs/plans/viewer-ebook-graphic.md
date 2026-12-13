@@ -672,3 +672,57 @@ separado de verdade.
   "XIX)."); e os números de página e cabeçalhos do PDF que a conversão deixou no meio do
   texto ("12", "Purgatório"), que tirar seria arriscado (um número sozinho pode ser do
   livro).
+
+### Etapa 5: o roteiro (aprovado em 2026-12-13)
+
+O estado de cada item no começo da etapa: o marcador de uma lista entra no texto como
+uma palavra, sem recuo pendurado nem `list-style-type`; cada célula de uma tabela é um
+parágrafo; o Parley já quebra a linha num hífen opcional (`&shy;`) mas não desenha o
+hífen; o Brotli que o WOFF2 pede já está na árvore (pelo leitor de PDF), faltando
+remontar `glyf` e `loca`.
+
+Seis partes, cada uma com o seu commit:
+
+1. **Os parágrafos cortados**, nos dois modos, como aprovado acima; a tecla que desliga
+   é `J`.
+2. **A escolha da fonte**, como aprovada acima, mas na tecla `Y`: o `F` já procura
+   desde o começo no visor.
+3. **As listas:** o marcador pendurado fora do texto, `list-style-type` (disc, circle,
+   square, decimal, letras, romanos, none), `start` e `value`.
+4. **As tabelas:** colunas da largura do conteúdo, cada célula composta na sua largura,
+   a altura da linha da tabela pela célula mais alta, e uma linha da tabela nunca
+   cortada entre duas páginas.
+5. **O hífen:** desenhado no fim da linha quebrada num `&shy;` do livro. A hifenização
+   por dicionário fica de fora por ora (aumenta o binário e pede saber a língua do
+   livro).
+6. **WOFF2**, com os tetos das outras fontes do livro e testes com arquivos malformados.
+
+### Etapa 5, parte 1 (2026-12-13, branch `ebook-pages`): os parágrafos cortados
+
+- **A regra num lugar só,** `src/viewer/joins.rs`, que os dois modos chamam: o
+  parágrafo de antes tem pelo menos 150 caracteres e não termina com `.` `!` `?` `:`
+  `…` (com aspas ou parêntese que fecham depois deles), e o seguinte começa com letra
+  minúscula. Os dois têm o mesmo elemento e a mesma classe (`p.calibre2`).
+- **No modo texto** (`epub.rs`): cada parágrafo guarda o elemento e a classe do bloco em
+  que está, o fim do seu texto e quantos caracteres tem. Quando o texto do parágrafo
+  seguinte chega e a regra vale, o fim do parágrafo anterior é retirado e o texto
+  continua depois de um espaço, sem recuo. Um parágrafo não continua em outro capítulo,
+  nem depois de uma quebra de cena. FB2 fica de fora.
+- **Nas páginas** (`blocks::join_cut`): os blocos de texto seguidos com a mesma origem e
+  o mesmo alinhamento, tamanho e margens, sem quebra de página pedida entre eles e sem
+  título, se juntam pela mesma regra. As corridas de estilo, as imagens, os links e os
+  `id` do segundo vêm atrás, deslocados. A página pede a junção num bit novo do pedido
+  de composição.
+- **Ligado por padrão; `J`** desliga e liga, nos dois modos. O texto é lido de novo e as
+  páginas são compostas de novo, no mesmo lugar, e o relógio da leitura continua. O
+  rodapé diz quantos parágrafos foram juntados, ou que estão como o livro os tem.
+- **Visto** no Purgatório: "afirmara ter viajado até" / "o Purgatório (Inferno XXVI)"
+  agora é um parágrafo só, nas páginas (página 23). O corte "Marco Polo" /
+  "[Longfellow 67]" fica, porque o segundo começa com `[`, como o desenho previa para
+  o que não começa com minúscula.
+- **O teste de medida** ganhou `XY_FIND`: desenha as páginas em que um texto aparece.
+- **Testes:** a regra (o corte, cada pontuação de fim, o parêntese sem ponto, a
+  maiúscula, o número, o travessão, o verso curto); o modo texto (junta, não junta uma
+  legenda de outra classe nem os versos, desligado não junta); as páginas (as corridas,
+  o itálico e o link no lugar); e `J` nos dois modos.
+

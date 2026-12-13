@@ -8,6 +8,7 @@ pub mod comic;
 pub mod doc_events;
 pub mod epub;
 pub mod image;
+pub mod joins;
 pub mod jupyter;
 pub mod line_filter;
 pub mod lines;
@@ -788,6 +789,10 @@ pub struct Viewer {
     pdf_back: Option<(usize, usize)>,
     /// The text of the pages of a PDF, read in the background (stage 5).
     pdf_texts: Option<pdf::texts::Texts>,
+    /// The paragraphs a conversion cut are joined in a book (`J` turns it
+    /// off), and how many were.
+    join_paragraphs: bool,
+    joined: usize,
     /// A search in a PDF going through its pages, and the term searched.
     pdf_find: Option<PdfFind>,
     pdf_pattern: Option<Pattern>,
@@ -3069,6 +3074,7 @@ impl Viewer {
             margin,
             size,
             justify: self.reader_options.justify,
+            join: self.join_paragraphs,
         };
         page.fits().then_some(page)
     }
@@ -3161,6 +3167,49 @@ impl Viewer {
             self.go_to_page(index, false);
         }
         self.note = Some("The pages (T: the text)".into());
+    }
+
+    /// `J` in a book: the paragraphs a conversion cut joined, or as the book
+    /// has them. The text is read again, and the pages laid out again, at
+    /// the same place; what is kept of the reading (the clock) goes on.
+    fn toggle_join(&mut self) {
+        self.join_paragraphs = !self.join_paragraphs;
+        let pages = self.mode == ViewMode::Image;
+        let place = if pages { None } else { self.reading_place() };
+        let mode = self.mode;
+        let note = self.note.take();
+        let mut old = self.reader.take();
+        if !self.render_epub() {
+            self.reader = old;
+            self.note = note;
+            return;
+        }
+        self.mode = mode;
+        if let (Some(old), Some(new)) = (old.as_mut(), self.reader.as_mut()) {
+            new.clock = old.clock.take();
+            new.ended = std::mem::take(&mut old.ended);
+            new.moved |= old.moved;
+            new.farthest = new.farthest.max(old.farthest);
+            // The new one keeps the reading when the viewer closes.
+            old.remembered = false;
+        }
+        drop(old);
+        if let Some((chapter, line)) = place {
+            self.go_to_place(chapter, line);
+        }
+        self.ask_book_page();
+        self.note = Some(match (self.join_paragraphs, self.joined) {
+            (true, 0) => {
+                "No paragraph cut by a conversion was found (J: as the book has them)".into()
+            }
+            (true, 1) => "1 paragraph a conversion cut was joined (J: as the book has them)".into(),
+            (true, n) => {
+                format!("{n} paragraphs a conversion cut were joined (J: as the book has them)")
+            }
+            (false, _) => {
+                "The paragraphs as the book has them (J: join those a conversion cut)".into()
+            }
+        });
     }
 
     /// `+` and `-` in a book in pages: the type larger or smaller, the book
@@ -4872,6 +4921,10 @@ impl Viewer {
                     self.open_page_notes();
                     return Some(Action::None);
                 }
+                KeyCode::Char('j' | 'J') => {
+                    self.toggle_join();
+                    return Some(Action::None);
+                }
                 KeyCode::Tab => {
                     self.open_pdf_contents();
                     return Some(Action::None);
@@ -6006,6 +6059,7 @@ impl Viewer {
         let (stats, titles) = (self.reader_options.stats, self.reader_options.titles);
         let id = std::cell::RefCell::new(None::<String>);
         let (size, data, path, cut) = (self.size, &self.data, self.path.clone(), self.cut);
+        let join = self.join_paragraphs;
         let lookup = |identifier: Option<&str>| {
             let bytes;
             let bytes: &[u8] = if identifier.is_some_and(|i| !i.trim().is_empty()) || !cut {
@@ -6060,6 +6114,7 @@ impl Viewer {
                     limits,
                     width,
                     screen,
+                    join,
                     &lookup,
                 )
             })
@@ -6072,6 +6127,7 @@ impl Viewer {
                     limits,
                     width,
                     screen,
+                    join,
                     &lookup,
                 )
             })
@@ -6088,6 +6144,7 @@ impl Viewer {
                         .get_or_insert_with(|| format!("{w}: I shows the report"));
                 }
                 let at = book.at;
+                self.joined = book.joined;
                 let (mut reader, doc) = reader::Reader::new(book);
                 reader.id = id.into_inner();
                 reader.remembered = at.is_some();
@@ -6596,6 +6653,7 @@ impl Viewer {
             KeyCode::Char(' ') if plain => self.scroll_down(self.page.max(1)),
             KeyCode::Tab => self.open_contents(),
             KeyCode::Enter => self.open_notes(),
+            KeyCode::Char('j' | 'J') if plain && !self.fb2 => self.toggle_join(),
             KeyCode::Backspace => self.jump_back(),
             KeyCode::Char('z' | 'Z') if plain => {
                 if let Some(r) = &mut self.reader {
@@ -7013,6 +7071,8 @@ impl Viewer {
             pdf_contents: None,
             pdf_back: None,
             pdf_texts: None,
+            join_paragraphs: true,
+            joined: 0,
             pdf_find: None,
             pdf_pattern: None,
             pdf_hit: None,
@@ -15319,6 +15379,47 @@ new mode 100755
         wait_comic(&mut v);
         press(&mut v, KeyCode::Enter);
         assert_eq!(v.note.as_deref(), Some("No notes are called on this page"));
+    }
+
+    #[test]
+    fn j_turns_the_joining_of_cut_paragraphs_off_and_on_in_both_modes() {
+        let long = "Dante disse que Ulisses, depois de tantas viagens e de tantos anos longe de \
+                    casa e da mulher, partira de novo com os poucos companheiros que lhe \
+                    restavam e afirmara ter viajado até";
+        let book = epub::test_books::picture_book(
+            &format!("<p>{long}</p><p>o Purgatório (Inferno XXVI).</p>"),
+            &[],
+        );
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("cut.epub");
+        std::fs::write(&path, &book).unwrap();
+        let joined = |v: &Viewer| v.joined == 1;
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        assert!(joined(&v));
+        press(&mut v, KeyCode::Char('j'));
+        assert!(!joined(&v));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("The paragraphs as the book has them (J: join those a conversion cut)")
+        );
+        press(&mut v, KeyCode::Char('J'));
+        assert!(joined(&v));
+        assert_eq!(
+            v.note.as_deref(),
+            Some("1 paragraph a conversion cut was joined (J: as the book has them)")
+        );
+        // In pages: laid out again, the text with them.
+        BOOK_PAGES.set(true);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Char('j'));
+        wait_comic(&mut v);
+        assert!(v.is_book_pages() && v.mode == ViewMode::Image);
+        assert!(!joined(&v));
+        assert!(v.picture().is_some());
     }
 
     #[test]

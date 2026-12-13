@@ -258,6 +258,7 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
         margin: page.margin,
         size: page.size,
         justify: page.justify,
+        join: page.join,
     };
     let deadline = Instant::now() + TYPESET_TIME;
     r.chapters.clear();
@@ -427,6 +428,7 @@ mod tests {
             margin: 30.0,
             size: 18.0,
             justify: true,
+            join: true,
         }
     }
 
