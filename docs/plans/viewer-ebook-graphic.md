@@ -168,8 +168,9 @@ links e as caixas dos caracteres, para a pesquisa e para o `R`).
 3. **O leitor:** paginação, duas páginas, `+` `-`, margens, `R` comum aos dois modos,
   sumário, a tecla que troca de modo.
 4. **Figuras, links, notas e pesquisa** na página.
-5. **Listas, tabelas, hifenização, WOFF2, e a escolha da fonte** (as fontes do sistema
-  que a pessoa configurar, com `F`; ver "A escolha da fonte", abaixo).
+5. **Listas, tabelas, hifenização, WOFF2, a escolha da fonte** (as fontes do sistema
+  que a pessoa configurar, com `F`; ver "A escolha da fonte", abaixo) **e os parágrafos
+  cortados pela conversão** (ver "Os parágrafos cortados", abaixo).
 6. **Os manuais** nas seis línguas.
 
 Ficam fora, de começo: livros de página fixa, escrita vertical e ruby, SVG, MathML.
@@ -513,3 +514,32 @@ embutir mais fontes no Xylem.
     qual.
 - **Por SSH** valem as fontes do servidor, onde o processo do livro roda.
 - **O binário não cresce.**
+
+### Os parágrafos cortados (aprovado em 2026-12-13, para a etapa 5)
+
+Visto pelo autor no Purgatório: um EPUB convertido de um PDF tem um `<p>` para cada
+pedaço de texto entre as quebras de página do original, e o parágrafo se parte no meio
+da frase ("afirmara ter viajado até" / "o Purgatório ( Inferno XXVI)..."). O leitor
+obedece ao livro; a correção é juntar o que a conversão partiu, sem juntar o que é
+separado de verdade.
+
+- **Dois parágrafos seguidos se juntam** quando:
+  1. o primeiro não termina com pontuação de fim de frase (`.` `!` `?` `:` `…`, nem com
+     aspas ou parêntese que fecham depois dela);
+  2. o segundo começa com letra minúscula;
+  3. os dois têm o mesmo estilo (o mesmo elemento, a mesma classe, o mesmo estilo
+     calculado), para não juntar um parágrafo com uma legenda, uma citação ou um
+     título;
+  4. o primeiro é longo (várias linhas na página). É o que protege a poesia: um verso
+     termina muitas vezes sem pontuação e o seguinte começa com minúscula, mas é
+     curto; o parágrafo cortado pela página costuma ser longo.
+- **Junta-se com um espaço**, e o segundo perde o recuo de primeira linha.
+- **Ligado por padrão**, com uma tecla que desliga no livro aberto (a decidir qual) e
+  compõe de novo; o rodapé diz quantos parágrafos foram juntados.
+- **Vale para os dois modos**, o de páginas e o de texto, para que mostrem o mesmo
+  livro e o `T` e o `R` continuem no mesmo lugar.
+- **Fica de fora:** um parágrafo curto cortado pela página (continua separado, um erro
+  raro e inofensivo); o corte antes de um nome ou número com maiúscula ("(século" /
+  "XIX)."); e os números de página e cabeçalhos do PDF que a conversão deixou no meio do
+  texto ("12", "Purgatório"), que tirar seria arriscado (um número sozinho pode ser do
+  livro).
