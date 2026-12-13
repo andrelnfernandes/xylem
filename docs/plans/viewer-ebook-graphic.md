@@ -168,7 +168,8 @@ links e as caixas dos caracteres, para a pesquisa e para o `R`).
 3. **O leitor:** paginação, duas páginas, `+` `-`, margens, `R` comum aos dois modos,
   sumário, a tecla que troca de modo.
 4. **Figuras, links, notas e pesquisa** na página.
-5. **Listas, tabelas, hifenização, WOFF2.**
+5. **Listas, tabelas, hifenização, WOFF2, e a escolha da fonte** (as fontes do sistema
+  que a pessoa configurar, com `F`; ver "A escolha da fonte", abaixo).
 6. **Os manuais** nas seis línguas.
 
 Ficam fora, de começo: livros de página fixa, escrita vertical e ruby, SVG, MathML.
@@ -485,3 +486,30 @@ Feita pelo roteiro acima, aprovado pelo autor.
 - **Falta nesta etapa:** a imagem pequena dentro da linha (a capitular, um ícone), a
   largura pedida pelo CSS ou pelo atributo (`width: 50%`), e depois os links, as notas e
   a pesquisa nas páginas.
+
+### A escolha da fonte (aprovada em 2026-12-13, para a etapa 5)
+
+Pedido do autor: trocar a fonte do livro como no Kindle, com as fontes da máquina, sem
+embutir mais fontes no Xylem.
+
+- **O padrão não muda** (decisão 2): o livro sai na fonte que ele traz, e no que não
+  traz, na Noto Serif embutida; igual em toda máquina e por SSH.
+- **A opção `book_fonts`**, só no arquivo de configuração: uma lista de famílias que a
+  pessoa quer poder usar (`book_fonts = ["Literata", "Inter"]`), ou de caminhos de
+  arquivos `.ttf` e `.otf`. Vazia por padrão.
+- **A tecla `F`**, nas páginas, alterna entre a fonte do livro, a Noto Serif e as
+  famílias da opção, e compõe o livro de novo, no mesmo lugar, como `+` e `-`. A escolha
+  vale para o texto do livro; os títulos e as capitulares feitos de imagem ficam como
+  são.
+- **Uma fonte do sistema é tratada como hostil**, como as do livro: um arquivo em
+  `~/.local/share/fonts` pode ter vindo de qualquer lugar. Por isso:
+  - o viewer nunca interpreta uma fonte: o caminho de cada família vem do `fc-match`
+    (fontconfig, um programa à parte, no Linux e nos BSDs), ou é o caminho que a pessoa
+    escreveu; no macOS e no Windows, só caminhos;
+  - o processo do livro recebe os caminhos, abre os arquivos antes de se prender (como
+    abre o livro) e só os lê preso, com os tetos das fontes do livro (16 MiB cada, até
+    os quatro estilos de cada família, TTF, OTF e coleções);
+  - um arquivo que não abre, ou não é uma fonte, fica de fora, e o relatório (`I`) diz
+    qual.
+- **Por SSH** valem as fontes do servidor, onde o processo do livro roda.
+- **O binário não cresce.**
