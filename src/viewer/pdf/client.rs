@@ -167,6 +167,11 @@ impl Pdf {
         }
     }
 
+    /// How the process is shut in.
+    pub fn shut(&self) -> super::sandbox::Shut {
+        self.document.shut
+    }
+
     /// How the pages go together, and whether it reads from right to left.
     pub fn layout(&self) -> (Layout, bool) {
         (self.document.layout, self.document.rtl)
@@ -351,6 +356,11 @@ static SHUT: AtomicBool = AtomicBool::new(true);
 /// Sets whether the next processes are shut in.
 pub fn set_sandbox(on: bool) {
     SHUT.store(on, Ordering::Relaxed);
+}
+
+/// Whether the processes are shut in (`pdf_sandbox`).
+pub fn sandbox_on() -> bool {
+    SHUT.load(Ordering::Relaxed)
 }
 
 /// Whether the process ended by a call seccomp forbids (`SIGSYS`).

@@ -142,7 +142,10 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   Screenshots). F4 zeigt alle Themen mit einer Vorschau an.
 - `[options]`: die Optionen des Konfigurationsbildschirms und einige, die es
   nur in der Datei gibt: `scan_max_files` (10000), die Höchstzahl der Dateien,
-  deren Inhalt der [Scan](views.md#scan) liest.
+  deren Inhalt der [Scan](views.md#scan) liest, und `pdf_sandbox` (`true`), das
+  den Prozess, der PDFs liest, unter Linux einsperrt ([PDF](viewer.md#pdf));
+  `false` nur, um an einem PDF vorbeizukommen, das mit "the reader tried
+  something it may not do" anhält.
 - `[colors]`: einzelne Farben aufbauend auf dem Thema, als Namen (`"yellow"`),
   `"#rrggbb"` oder Farbindex von 0 bis 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: Tasten in beiden Fenstern oder

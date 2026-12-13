@@ -200,3 +200,18 @@ O processo do texto (`pdf::texts`) e o do Autoview (`pdf::pages::cover`) são o 
   298–312 ms num livro).
 - **Para a etapa 2:** o relatório (`I`) dizer como o leitor está preso (um byte no
   `Document`), e o manual nas seis línguas, com a opção `pdf_sandbox`.
+
+### Etapa 2 (2026-12-12): o relatório e o manual
+
+- **O `Document`** (a resposta ao `Open`) leva como o processo está preso: a ABI do
+  Landlock (0, nenhuma) e o filtro do seccomp, um byte cada, conferidos como o resto.
+  O worker passa o `Shut` do começo do processo até o `Open`.
+- **O relatório (`I`)** tem a linha `Reader`: `Shut in by the kernel: Landlock (ABI 6)
+  and seccomp`, só o seccomp, só o Landlock, ou `Not shut in` e o porquê (fora do
+  Linux, `pdf_sandbox` desligada, um kernel sem os dois).
+- **O manual**, nas seis línguas: um item "preso, no Linux" nos limites do PDF, a
+  linha do relatório, e `pdf_sandbox` entre as opções só do arquivo em
+  `configuration.md`.
+- **O backlog:** o item dos leitores presos diz que o do PDF está feito; ficam o
+  SQLite e o Parquet (que antes precisam de um processo próprio), o Windows e o
+  macOS.

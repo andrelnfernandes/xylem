@@ -468,8 +468,10 @@ planned yet; each one needs a spec and a threat model before any code.
   promise that looking runs nothing one that can be checked, and it would let
   SQLite and Parquet's zstd (Security, item 5) go back to Autoview before a
   Rust replacement exists. Linux only, and the larger of the two: the readers
-  would have to run in a process of their own. The PDF reader already does
-  (`xy --pdf-worker`, with its memory and time limits): it is the cheapest
-  place to start. Mentioned in passing in
+  would have to run in a process of their own. Done for the PDF reader
+  (`xy --pdf-worker`, [docs/plans/sandbox-pdf.md](docs/plans/sandbox-pdf.md)):
+  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Left: the
+  same for SQLite and Parquet, which first need a process of their own; Windows
+  and macOS. Mentioned in passing in
   [docs/plans/viewers.md](docs/plans/viewers.md) and
   [docs/plans/query-metadata.md](docs/plans/query-metadata.md).

@@ -137,6 +137,8 @@ pub struct Document {
     pub layout: Layout,
     /// Read from right to left: `/ViewerPreferences /Direction /R2L`.
     pub rtl: bool,
+    /// How the process is shut in (`super::sandbox`).
+    pub shut: super::sandbox::Shut,
 }
 
 /// `/PageLayout` of the catalog: how the PDF asks to be shown.
@@ -587,6 +589,9 @@ impl Reply {
                 put_text(&mut out, &d.version);
                 out.push(d.layout.code());
                 out.push(u8::from(d.rtl));
+                // The Landlock ABI, 0 for none, and the seccomp filter.
+                out.push(d.shut.landlock.map_or(0, |abi| abi.max(1)));
+                out.push(u8::from(d.shut.seccomp));
                 out.extend_from_slice(&(d.pages.len() as u32).to_le_bytes());
                 for (w, h) in &d.pages {
                     out.extend_from_slice(&w.to_bits().to_le_bytes());
@@ -687,6 +692,16 @@ impl Reply {
                     1 => true,
                     _ => return Err(bad("direction")),
                 };
+                let landlock = match f.u8()? {
+                    0 => None,
+                    abi => Some(abi),
+                };
+                let seccomp = match f.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(bad("seccomp")),
+                };
+                let shut = super::sandbox::Shut { landlock, seccomp };
                 let count = f.u32()? as usize;
                 if count > MAX_PAGES || count.saturating_mul(8) != f.bytes.len() {
                     return Err(bad("page count"));
@@ -704,6 +719,7 @@ impl Reply {
                     pages,
                     layout,
                     rtl,
+                    shut,
                 })
             }
             PICTURE => {
@@ -853,6 +869,10 @@ mod tests {
                 pages: vec![(595.0, 842.0), (842.0, 595.0)],
                 layout: Layout::TwoPageLeft,
                 rtl: true,
+                shut: super::super::sandbox::Shut {
+                    landlock: Some(6),
+                    seccomp: true,
+                },
             }),
             Reply::Facts(vec![
                 (Fact::Title, "Título".into()),
@@ -952,8 +972,14 @@ mod tests {
             ..Default::default()
         })
         .encode();
-        // One page more than it carries; a layout and a direction unknown.
-        for (at, value) in [(1 + 4 + 3 + 2, 2), (1 + 4 + 3, 7), (1 + 4 + 3 + 1, 2)] {
+        // One page more than it carries; a layout, a direction and a filter
+        // unknown.
+        for (at, value) in [
+            (1 + 4 + 3 + 4, 2),
+            (1 + 4 + 3, 7),
+            (1 + 4 + 3 + 1, 2),
+            (1 + 4 + 3 + 3, 2),
+        ] {
             let mut lying = good.clone();
             lying[at] = value;
             assert!(Reply::decode(&lying, 0).is_err(), "{at}");

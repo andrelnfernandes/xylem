@@ -401,6 +401,7 @@ La mayoría de los PDF llamados protegidos solo restringen imprimir y copiar, y 
 - cómo está cifrado (RC4 o AES, y cuántos bits), si se pidió una contraseña, y lo que su dueño no permite (imprimir, modificar, copiar, notas y formularios);
 - lo que un PDF puede hacer y Xylem nunca hace: JavaScript (en sus nombres, al abrirse, en las acciones de sus páginas), programas que iniciar, archivos dentro de él (con el tamaño que declara cada uno), formularios (también XFA), y los enlaces que van fuera, con sus direcciones;
 - cuántas veces se modificó el archivo después de escrito: cada cambio se añade al final del archivo, así que un PDF firmado y luego modificado muestra páginas distintas de las que se firmaron;
+- cómo está encerrado el proceso que lo lee;
 - lo que se guarda de la lectura, y el tiempo leído.
 
 Las páginas se recorren para el informe durante 2 segundos como máximo; pasado eso, el informe dice que solo se vieron las primeras páginas.
@@ -413,6 +414,7 @@ Autoview muestra la primera página, dibujada pequeña (8 millones de píxeles c
 
 Un PDF lo lee hayro, un lector escrito en Rust, en un proceso aparte (`xy --pdf-worker`), porque un PDF se toma como hostil: sus flujos comprimidos no tienen límite propio, y una página puede tardar lo que quiera en dibujarse.
 
+- **Encerrado, en Linux:** una vez abierto el PDF, el proceso se encierra antes de leer un byte de él. Landlock le quita todo derecho sobre archivos (y, en los kernels más nuevos, sobre la red y sobre las señales a otros procesos), y seccomp solo deja pasar las llamadas que hace el lector: leer el PDF y las peticiones, escribir las respuestas, memoria nunca ejecutable. Cualquier otra llamada mata el proceso, y la página dice `the reader tried something it may not do, and was stopped`. El informe (`I`) dice cómo está encerrado el lector. Si un PDF se detiene así en todas las páginas, `pdf_sandbox = false` en el archivo de configuración deja libre el proceso (consulta [Configuración](configuration.md)).
 - **Memoria:** el proceso tiene 2 GiB. En Linux y los BSD el kernel le niega más; en Windows, un job object; en macOS el proceso se vigila a sí mismo y termina al pasarse.
 - **Tiempo:** 10 segundos para abrir el PDF y 10 para dibujar una página. Esc cierra el visor al instante, y detiene lo que se está dibujando.
 - **Cuando el proceso termina mal** (sin memoria, sin tiempo, con un fallo), la página dice por qué, y la página siguiente lo inicia de nuevo. Tres veces seguidas, o un archivo que cambió mientras tanto, y el PDF se da por perdido.
