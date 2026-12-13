@@ -49,6 +49,10 @@ struct Read_ {
     chapters: Vec<Typeset>,
     /// Each page of the book: its chapter and its page in it.
     pages: Vec<(usize, usize)>,
+    /// The page each id of the book is on, by its part and id; and the first
+    /// page of each chapter, by its part.
+    ids: std::collections::HashMap<(String, String), u32>,
+    firsts: std::collections::HashMap<String, u32>,
     /// Images decoded at the size they show at, by address and size.
     pictures: Pictures,
 }
@@ -175,6 +179,16 @@ fn answer(
             },
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Links { page } => match read {
+            Some(r) => match r.pages.get(page as usize) {
+                Some(&(c, p)) => match links(r, c, p) {
+                    Some(links) => Reply::Links(links),
+                    None => Reply::Failed(Refusal::NoPage),
+                },
+                None => Reply::Failed(Refusal::NoPage),
+            },
+            None => Reply::Failed(Refusal::BadRequest),
+        },
         Request::Render { page } => match read {
             Some(r) => match r.pages.get(page as usize) {
                 Some(&(c, p)) => {
@@ -228,6 +242,8 @@ fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
             book,
             chapters: Vec::new(),
             pages: Vec::new(),
+            ids: std::collections::HashMap::new(),
+            firsts: std::collections::HashMap::new(),
             pictures: Pictures::default(),
         },
         opened,
@@ -246,12 +262,25 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
     let deadline = Instant::now() + TYPESET_TIME;
     r.chapters.clear();
     r.pages.clear();
+    r.ids.clear();
+    r.firsts.clear();
     let mut starts = Vec::new();
     for c in 0..r.book.chapters.len().min(MAX_CHAPTERS) {
         let laid = r
             .book
             .chapter(c, &mut r.fonts, settings, deadline)
             .unwrap_or_else(|_| super::layout::typeset(&[], &mut r.fonts, settings));
+        let first = r.pages.len() as u32;
+        let part = r.book.chapters[c].0.clone();
+        r.firsts.entry(part.clone()).or_insert(first);
+        for (b, l) in laid.laid.iter().enumerate() {
+            for (id, at) in &l.ids {
+                if let Some(p) = laid.page_of(b, *at) {
+                    let page = first.saturating_add(p as u32);
+                    r.ids.entry((part.clone(), id.clone())).or_insert(page);
+                }
+            }
+        }
         for (p, at) in laid.starts().into_iter().enumerate() {
             if r.pages.len() >= MAX_PAGES {
                 break;
@@ -265,6 +294,73 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
         r.chapters.push(laid);
     }
     Ok(starts)
+}
+
+/// The links on page `p` of chapter `c`, each led to its part, fragment and
+/// page; an address outside the book is only said.
+fn links(r: &Read_, c: usize, p: usize) -> Option<Vec<super::protocol::Link>> {
+    use super::protocol::{Link, MAX_ADDRESS, MAX_LINKS, Target};
+    let t = &r.chapters[c];
+    let from = &r.book.chapters[c].0;
+    let pages = r.pages.len() as u32;
+    let found = super::draw::page_links(t, p)?;
+    let out = found
+        .into_iter()
+        .take(MAX_LINKS)
+        .filter_map(|(block, n, area)| {
+            let link = t.laid.get(block)?.links.get(n)?;
+            let href = link.href.trim();
+            let outside =
+                href.contains("://") || href.starts_with("mailto:") || href.starts_with("//");
+            let to = if outside {
+                Target::Uri(cut_bytes(href, MAX_ADDRESS))
+            } else {
+                let fragment = href
+                    .split_once('#')
+                    .map(|(_, f)| f.to_string())
+                    .filter(|f| !f.is_empty());
+                let part = if href.starts_with('#') {
+                    from.clone()
+                } else {
+                    super::book::locate(from, href)?
+                };
+                let page = fragment
+                    .as_ref()
+                    .and_then(|f| r.ids.get(&(part.clone(), f.clone())))
+                    .or_else(|| r.firsts.get(&part))
+                    .copied()
+                    .filter(|page| *page < pages);
+                Target::Place {
+                    part: cut_bytes(&part, MAX_ADDRESS),
+                    fragment: fragment.map(|f| cut_bytes(&f, MAX_ADDRESS)),
+                    page,
+                }
+            };
+            let label = t.laid[block]
+                .text
+                .get(link.range.clone())
+                .unwrap_or("")
+                .chars()
+                .take(super::protocol::MAX_LABEL)
+                .collect();
+            Some(Link {
+                area,
+                label,
+                call: link.call,
+                to,
+            })
+        })
+        .collect();
+    Some(out)
+}
+
+/// `text` cut to at most `max` bytes, at a character boundary.
+fn cut_bytes(text: &str, max: usize) -> String {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
 }
 
 /// `text` cut to `max` characters.
@@ -423,6 +519,75 @@ mod tests {
             .filter(|px| px[0] < 60 && px[1] > 160 && px[2] < 60)
             .count();
         assert!((64..=100).contains(&green), "{green} green pixels");
+    }
+
+    #[test]
+    fn the_links_of_a_page_lead_to_their_notes_pages_and_addresses() {
+        use super::super::protocol::{Link, Target};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        let filler =
+            "<p>Words to fill the page and push what follows to another one.</p>".repeat(60);
+        let book = crate::viewer::epub::test_books::picture_book(
+            &format!(
+                "<p>A call<a epub:type=\"noteref\" href=\"#fn1\">1</a>, <a href=\"#far\">a link</a> \
+                 and <a href=\"https://example.com/x\">out</a>.</p>{filler}<p id=\"far\">Far.</p>\
+                 <aside epub:type=\"footnote\" id=\"fn1\"><p>The note.</p></aside>"
+            ),
+            &[],
+        );
+        std::fs::write(&path, book).unwrap();
+        let replies = talk(
+            &path,
+            &[
+                Request::Open,
+                Request::Typeset(page()),
+                Request::Links { page: 0 },
+                Request::Links { page: 1_000_000 },
+            ],
+        );
+        let Reply::Typeset(starts) = &replies[1] else {
+            panic!("{:?}", replies[1])
+        };
+        let Reply::Links(links) = &replies[2] else {
+            panic!("{:?}", replies[2])
+        };
+        let found: Vec<(&str, bool, &Target)> = links
+            .iter()
+            .map(
+                |Link {
+                     label, call, to, ..
+                 }| (label.as_str(), *call, to),
+            )
+            .collect();
+        let part = "OEBPS/Text/one.xhtml".to_string();
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert_eq!(
+            found[0],
+            (
+                "1",
+                true,
+                &Target::Place {
+                    part: part.clone(),
+                    fragment: Some("fn1".into()),
+                    page: Some(0)
+                }
+            )
+        );
+        let Target::Place {
+            page: Some(far), ..
+        } = found[1].2
+        else {
+            panic!("{found:?}")
+        };
+        assert!(*far > 0 && (*far as usize) < starts.len(), "{far}");
+        assert_eq!(found[2].2, &Target::Uri("https://example.com/x".into()));
+        // Each box is on the page, one line high.
+        for l in links {
+            assert!(l.area.0 < l.area.2 && l.area.1 < l.area.3, "{l:?}");
+            assert!(l.area.3 - l.area.1 < 0.1, "{l:?}");
+        }
+        assert_eq!(replies[3], Reply::Failed(Refusal::NoPage));
     }
 
     #[test]

@@ -20,6 +20,11 @@ pub const MAX_CHAPTER_TEXT: usize = 8 << 20;
 pub const MAX_DEPTH: usize = 256;
 /// The most images in the lines of one block.
 pub const MAX_INLINE_IMAGES: usize = 256;
+/// The most links and ids kept of a chapter, and the longest of each kept.
+pub const MAX_LINKS: usize = 20_000;
+pub const MAX_IDS: usize = 50_000;
+const MAX_ID: usize = 256;
+
 /// What stands for an image in the text of a block.
 pub const OBJECT: char = '\u{fffc}';
 
@@ -97,8 +102,19 @@ pub struct Image {
     pub height: Option<Extent>,
 }
 
+/// A link in the text of a block: its bytes there, the address it leads to
+/// as the book writes it, and whether it calls a note (`epub:type`
+/// `noteref`, a class that says so, or a superscript in it or around it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub range: Range<usize>,
+    pub href: String,
+    pub call: bool,
+}
+
 /// A block: its kind, its text, the runs of the text (in order, covering it
-/// all), how it is laid out, and its images.
+/// all), how it is laid out, its images, its links, and the ids of the
+/// elements that start in it, each at its byte.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub kind: Kind,
@@ -106,6 +122,8 @@ pub struct Block {
     pub runs: Vec<(Range<usize>, Run)>,
     pub look: Look,
     pub images: Vec<Image>,
+    pub links: Vec<Link>,
+    pub ids: Vec<(String, usize)>,
 }
 
 /// The longest address of an image taken.
@@ -120,6 +138,11 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         text: String::new(),
         runs: Vec::new(),
         images: Vec::new(),
+        links: Vec::new(),
+        open_links: Vec::new(),
+        ids: Vec::new(),
+        all_links: 0,
+        all_ids: 0,
         look: None,
         above: 0.0,
         break_before: false,
@@ -144,6 +167,13 @@ struct Builder<'a> {
     runs: Vec<(Range<usize>, Run)>,
     /// The images among its text, each with the element whose style it has.
     images: Vec<(Image, usize)>,
+    /// Its links, those still open (where they start, how many blocks there
+    /// were then), and the ids that start in it; how many of each so far.
+    links: Vec<Link>,
+    open_links: Vec<(usize, usize, String, bool)>,
+    ids: Vec<(String, usize)>,
+    all_links: usize,
+    all_ids: usize,
     /// How the block being read is laid out: that of the innermost block
     /// element around it.
     look: Option<Look>,
@@ -188,8 +218,17 @@ impl Builder<'_> {
         if name == "svg" && st.display == Display::None {
             return self.svg_images(i, i, depth);
         }
-        if st.display == Display::None {
+        if st.display == Display::None || is_note(self.tree, i) {
             return;
+        }
+        if let Some(id) = self.tree.attr(i, "id").map(str::trim)
+            && !id.is_empty()
+            && self.all_ids < MAX_IDS
+            && matches!(st.display, Display::Inline)
+        {
+            self.all_ids += 1;
+            self.ids
+                .push((cut(id, MAX_ID).to_string(), self.text.len()));
         }
         match name {
             "br" => return self.push("\n", st),
@@ -203,6 +242,11 @@ impl Builder<'_> {
                     runs: Vec::new(),
                     look,
                     images: Vec::new(),
+                    links: Vec::new(),
+                    ids: std::mem::take(&mut self.ids)
+                        .into_iter()
+                        .map(|(id, _)| (id, 0))
+                        .collect(),
                 });
                 self.above = st.margin[2];
                 return;
@@ -222,9 +266,45 @@ impl Builder<'_> {
         }
         let block = matches!(st.display, Display::Block | Display::ListItem);
         if !block {
-            return self.children(i, depth);
+            let href = (name == "a")
+                .then(|| self.tree.attr(i, "href"))
+                .flatten()
+                .map(str::trim)
+                .filter(|h| !h.is_empty() && self.all_links < MAX_LINKS);
+            let Some(href) = href else {
+                return self.children(i, depth);
+            };
+            let call = self.calls_note(i);
+            let href = cut(href, MAX_ADDRESS).to_string();
+            self.open_links
+                .push((self.text.len(), self.blocks.len(), href, call));
+            self.children(i, depth);
+            if let Some((start, blocks, href, call)) = self.open_links.pop() {
+                // A space owed before the link's first word is not its own.
+                let start = if self.text[start..].starts_with(' ') {
+                    start + 1
+                } else {
+                    start
+                };
+                if blocks == self.blocks.len() && start < self.text.len() {
+                    self.all_links += 1;
+                    self.links.push(Link {
+                        range: start..self.text.len(),
+                        href,
+                        call,
+                    });
+                }
+            }
+            return;
         }
         self.flush();
+        if let Some(id) = self.tree.attr(i, "id").map(str::trim)
+            && !id.is_empty()
+            && self.all_ids < MAX_IDS
+        {
+            self.all_ids += 1;
+            self.ids.push((cut(id, MAX_ID).to_string(), 0));
+        }
         self.above = self.above.max(st.margin[0]);
         self.break_before |= st.break_before;
         self.left += st.margin[3];
@@ -257,6 +337,34 @@ impl Builder<'_> {
         self.right -= st.margin[1];
         self.above = self.above.max(st.margin[2]);
         self.break_before |= st.break_after;
+    }
+
+    /// Whether the link `i` calls a note: its `epub:type` or class says so,
+    /// or a superscript is around it or in it.
+    fn calls_note(&self, i: usize) -> bool {
+        let t = self.tree;
+        let typed = t
+            .attr(i, "type")
+            .is_some_and(|v| v.split_whitespace().any(|v| v == "noteref"));
+        let class = t.attr(i, "class").is_some_and(|c| {
+            let c = c.to_ascii_lowercase();
+            c.contains("noteref") || c.contains("footnote")
+        });
+        let mut around = false;
+        let mut at = t.elements[i].parent;
+        for _ in 0..MAX_DEPTH {
+            let Some(p) = at else { break };
+            if t.elements[p].name == "sup" {
+                around = true;
+                break;
+            }
+            at = t.elements[p].parent;
+        }
+        let inside = t.elements[i]
+            .children
+            .iter()
+            .any(|c| matches!(c, Child::Element(e) if t.elements[*e].name == "sup"));
+        typed || class || around || inside
     }
 
     /// The `<image>` elements inside the SVG `svg`, each a block in the
@@ -402,6 +510,7 @@ impl Builder<'_> {
         if alone {
             self.text.clear();
             self.runs.clear();
+            self.links.clear();
             return self.flush_images();
         }
         let trimmed = self.text.trim_end_matches([' ', '\n']).len();
@@ -436,12 +545,28 @@ impl Builder<'_> {
             .into_iter()
             .map(|(image, _)| image)
             .collect();
+        let mut links = std::mem::take(&mut self.links);
+        links.retain_mut(|l| {
+            l.range.end = l.range.end.min(trimmed);
+            l.range.start < l.range.end
+        });
+        let ids = std::mem::take(&mut self.ids)
+            .into_iter()
+            .map(|(id, at)| (id, at.min(trimmed)))
+            .collect();
+        // A link still open goes on in the next block from its start.
+        for open in &mut self.open_links {
+            open.0 = 0;
+            open.1 = self.blocks.len() + 1;
+        }
         self.blocks.push(Block {
             kind: Kind::Text,
             text,
             runs,
             look,
             images,
+            links,
+            ids,
         });
     }
 
@@ -453,17 +578,33 @@ impl Builder<'_> {
             let mut look = self.look_of(st);
             look.above = self.above.max(st.margin[0]);
             look.break_before = std::mem::take(&mut self.break_before) || st.break_before;
+            let ids = std::mem::take(&mut self.ids)
+                .into_iter()
+                .map(|(id, _)| (id, 0))
+                .collect();
             self.blocks.push(Block {
                 kind: Kind::Image,
                 text: String::new(),
                 runs: Vec::new(),
                 look,
                 images: vec![Image { at: 0, ..image }],
+                links: Vec::new(),
+                ids,
             });
             self.above = st.margin[2];
             self.break_before = st.break_after;
         }
     }
+}
+
+/// A note of the book (an `aside` whose `epub:type` is a footnote, an
+/// endnote or a note): not in the text, as in the book to read.
+fn is_note(tree: &Tree, i: usize) -> bool {
+    tree.elements[i].name == "aside"
+        && tree.attr(i, "type").is_some_and(|t| {
+            t.split_whitespace()
+                .any(|t| matches!(t, "footnote" | "endnote" | "note" | "rearnote"))
+        })
 }
 
 /// Each word with its first letter in capitals.
@@ -596,6 +737,35 @@ pub mod tests {
                 (Some(Extent::Share(0.5)), Some(Extent::Px(40.0))),
             ]
         );
+    }
+
+    #[test]
+    fn links_ids_and_notes_of_a_chapter() {
+        let b = chapter_with(
+            "<p id=\"top\">A call<a epub:type=\"noteref\" href=\"#fn1\">1</a>, \
+             <sup><a href=\"notes.xhtml#n2\">2</a></sup> and <a class=\"x\" href=\"two.xhtml\">the \
+             <em>next</em> chapter</a><span id=\"mid\">.</span></p>\
+             <aside epub:type=\"footnote\" id=\"fn1\"><p>The note.</p></aside><p>After.</p>",
+            "",
+        );
+        let texts: Vec<&str> = b.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["A call1, 2 and the next chapter.", "After."]);
+        let links: Vec<(&str, &str, bool)> = b[0]
+            .links
+            .iter()
+            .map(|l| (&b[0].text[l.range.clone()], l.href.as_str(), l.call))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("1", "#fn1", true),
+                ("2", "notes.xhtml#n2", true),
+                ("the next chapter", "two.xhtml", false),
+            ]
+        );
+        let at = b[0].text.len() - 1;
+        assert_eq!(b[0].ids, [("top".to_string(), 0), ("mid".to_string(), at)]);
+        assert!(b[1].ids.is_empty() && b[1].links.is_empty());
     }
 
     #[test]

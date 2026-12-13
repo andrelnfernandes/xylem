@@ -7,7 +7,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::protocol::{
-    MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened, Page, Reply, Request, Start, picture_limit,
+    Link, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened, Page, Reply, Request,
+    Start, picture_limit,
 };
 use super::worker::ARG;
 use crate::viewer::pdf::client::{Failure, MAX_DEATHS, Process};
@@ -111,6 +112,27 @@ impl Pages {
             stop,
         )? {
             Reply::Text(t) => Ok(t),
+            Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
+            _ => self.crashed(),
+        }
+    }
+
+    /// The links on page `index` of the book as last laid out.
+    pub fn links(&mut self, index: u32, stop: &AtomicBool) -> Result<Vec<Link>, Failure> {
+        if self.page.is_none() {
+            return Err(Failure::Refused(
+                crate::viewer::pdf::protocol::Refusal::BadRequest,
+            ));
+        }
+        self.alive(stop)?;
+        match self.ask(
+            &Request::Links { page: index },
+            MAX_LINKS_REPLY,
+            None,
+            DRAW_TIME,
+            stop,
+        )? {
+            Reply::Links(links) => Ok(links),
             Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
             _ => self.crashed(),
         }

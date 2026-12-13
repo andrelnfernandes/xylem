@@ -6273,6 +6273,7 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
         let shown = v
             .picture()
             .filter(|_| v.pdf_contents.is_none())
+            .filter(|_| !v.reader.as_ref().is_some_and(|r| r.notes_view.is_some()))
             .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
         if v.picture().is_some() {
             v.set_picture_shown(shown);

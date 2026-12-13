@@ -546,6 +546,41 @@ Feita pelo roteiro acima, aprovado pelo autor.
   separadamente.
 - **Falta nesta etapa:** o `float`, os links e as notas.
 
+### Etapa 4, quarta parte (2026-12-13, branch `ebook-pages`): as notas e os links
+
+- **As notas saem das páginas,** como no livro para ler: um `aside` cujo `epub:type` é
+  `footnote`, `endnote`, `note` ou `rearnote` não é composto.
+- **Os blocos guardam os links** (`<a href>`): os bytes do texto, o endereço como o
+  livro escreve, e se é a chamada de uma nota (`epub:type` `noteref`, uma classe com
+  `noteref` ou `footnote`, ou um `<sup>` em volta ou dentro dele, a regra do modo
+  texto mais o `<sup>` dentro). Guardam também os `id` dos elementos e o byte onde
+  começam. Até 20.000 links e 50.000 `id` por capítulo, 2.048 bytes por endereço.
+- **O processo sabe a página de cada `id`:** ao compor, cada `id` de cada capítulo vai
+  para a página que tem o byte dele; cada capítulo, para a primeira página dele.
+- **Um pedido novo, `Links { page }`,** devolve os links da página: a caixa de cada um
+  (uma por linha, de 0 a 1 da página), o texto (até 64 caracteres), se é chamada de
+  nota, e o destino: a parte e o fragmento achados no livro (`locate`, nunca fora
+  dele) e a página deles, ou um endereço de fora. A resposta é conferida: até 4.096
+  links, cada número dentro da página, cada texto limitado.
+- **No visor,** a página do livro chega com os links dela, como a do PDF:
+  - **um clique numa chamada** mostra a nota numa caixa sobre a página (a página some
+    embaixo, para os gráficos do terminal não a desenharem por cima). O texto da nota é
+    o do livro para ler (`reader.notes`), achado pela parte e pelo fragmento (um mapa
+    novo, `note_places`). Uma nota que o modo texto não conhece leva à página dela;
+  - **Enter** mostra numa caixa as notas chamadas nas páginas da tela, cada uma uma vez,
+    ou diz `No notes are called on this page`. ↑↓ rolam, outra tecla fecha;
+  - **um clique num link do livro** vai à página dele, e Backspace volta;
+  - **um endereço de fora** só é mostrado (`Xylem opens no address`); um lugar que
+    não está nas páginas diz `This link leads nowhere in the book`.
+- **Medido:** o The Grand Design e O Hobbit compõem no mesmo tempo de antes.
+- **Testes:** os links, os `id` e a nota escondida nos blocos; os links de uma página
+  pelo processo (a nota, o link para outra página, o endereço de fora, as caixas); o
+  pedido de ida e volta; e no visor, Enter com a nota, a tecla que fecha, o link
+  seguido e Backspace, e a página sem chamada.
+- **Limites:** um link numa imagem (uma capa que leva ao começo) não é clicável; um
+  link que começa num bloco e termina em outro fica só na parte do segundo.
+- **Falta nesta etapa:** o `float`.
+
 ### A escolha da fonte (aprovada em 2026-12-13, para a etapa 5)
 
 Pedido do autor: trocar a fonte do livro como no Kindle, com as fontes da máquina, sem

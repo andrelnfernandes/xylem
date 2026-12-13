@@ -161,13 +161,69 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
     })
 }
 
+/// What [`each_char`] meets on a page: a block's first line, any other
+/// line, or a character (its block, its byte there, its box in pixels).
+enum Met {
+    Block(f32, f32),
+    Line(f32, f32),
+    Char(usize, usize, char, (f32, f32, f32, f32)),
+}
+
+/// Goes through the lines of page `index` of `t`, top to bottom, and the
+/// characters of each, left to right, with the box of each in pixels of the
+/// page (an image in a line has none). `None` when there is no such page.
+fn each_char(t: &Typeset, index: usize, mut f: impl FnMut(Met)) -> Option<()> {
+    let s = &t.settings;
+    let page = t.pages.get(index)?;
+    for p in &page.placed {
+        let laid = &t.laid[p.block];
+        let Some(first) = laid.layout.lines().nth(p.lines.start) else {
+            continue;
+        };
+        let ox = s.margin + laid.left;
+        let oy = s.margin + p.y - first.metrics().block_min_coord;
+        f(Met::Block(ox, oy + first.metrics().block_min_coord));
+        for line in laid.layout.lines().skip(p.lines.start).take(p.lines.len()) {
+            let m = line.metrics();
+            let (top, bottom) = (oy + m.block_min_coord, oy + m.block_max_coord);
+            f(Met::Line(ox + m.offset, top));
+            for item in line.items() {
+                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
+                    continue;
+                };
+                let mut x = ox + run.offset();
+                for cluster in run.run().visual_clusters() {
+                    let advance = cluster.advance();
+                    let range = cluster.text_range();
+                    let text = laid.text.get(range.clone()).unwrap_or("");
+                    let count = text.chars().filter(|c| *c != OBJECT).count();
+                    if count == 0 {
+                        x += advance;
+                        continue;
+                    }
+                    let each = advance / count as f32;
+                    for (at, c) in text.char_indices().filter(|(_, c)| *c != OBJECT) {
+                        f(Met::Char(
+                            p.block,
+                            range.start + at,
+                            c,
+                            (x, top, x + each, bottom),
+                        ));
+                        x += each;
+                    }
+                }
+            }
+        }
+    }
+    Some(())
+}
+
 /// The text of page `index` of `t`, for the search, with the box of each
 /// character on the page (from 0 to 1): the lines of a block joined by a
 /// space, so that words across a line are found; the blocks by a line end.
 /// An image in a line has no character.
 pub fn page_text(t: &Typeset, index: usize) -> Option<PageText> {
     let s = &t.settings;
-    let page = t.pages.get(index)?;
     let (pw, ph) = (s.width.max(1.0), s.height.max(1.0));
     let mut out = PageText::default();
     let push = |out: &mut PageText, c: char, b: (f32, f32, f32, f32)| {
@@ -176,54 +232,74 @@ pub fn page_text(t: &Typeset, index: usize) -> Option<PageText> {
             out.boxes.push((b.0 / pw, b.1 / ph, b.2 / pw, b.3 / ph));
         }
     };
-    for (n, p) in page.placed.iter().enumerate() {
-        let laid = &t.laid[p.block];
-        let Some(first) = laid.layout.lines().nth(p.lines.start) else {
-            continue;
-        };
-        let ox = s.margin + laid.left;
-        let oy = s.margin + p.y - first.metrics().block_min_coord;
-        if n > 0 {
-            let at = oy + first.metrics().block_min_coord;
-            push(&mut out, '\n', (ox, at, ox, at));
-        }
-        for line in laid.layout.lines().skip(p.lines.start).take(p.lines.len()) {
-            let m = line.metrics();
-            let (top, bottom) = (oy + m.block_min_coord, oy + m.block_max_coord);
-            let start = ox + m.offset;
-            if !out.text.is_empty() && !out.text.ends_with([' ', '\n']) {
-                push(&mut out, ' ', (start, top, start, top));
+    each_char(t, index, |met| match met {
+        Met::Block(x, y) => {
+            if !out.text.is_empty() {
+                push(&mut out, '\n', (x, y, x, y));
             }
-            for item in line.items() {
-                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
-                    continue;
-                };
-                let mut x = ox + run.offset();
-                for cluster in run.run().visual_clusters() {
-                    let advance = cluster.advance();
-                    let chars: Vec<char> = laid
-                        .text
-                        .get(cluster.text_range())
-                        .unwrap_or("")
-                        .chars()
-                        .filter(|c| *c != OBJECT)
-                        .collect();
-                    if chars.is_empty() {
-                        x += advance;
-                        continue;
-                    }
-                    let each = advance / chars.len() as f32;
-                    for c in chars {
-                        let c = if c.is_whitespace() { ' ' } else { c };
-                        push(&mut out, c, (x, top, x + each, bottom));
-                        x += each;
+        }
+        Met::Line(x, y) => {
+            if !out.text.is_empty() && !out.text.ends_with([' ', '\n']) {
+                push(&mut out, ' ', (x, y, x, y));
+            }
+        }
+        Met::Char(_, _, c, b) => {
+            let c = if c.is_whitespace() { ' ' } else { c };
+            push(&mut out, c, b);
+        }
+    })?;
+    Some(out)
+}
+
+/// The links on page `index` of `t`: for each, its block, its number among
+/// the links of the block, and its box on the page (from 0 to 1), one for
+/// each line it is on.
+pub fn page_links(t: &Typeset, index: usize) -> Option<Vec<PageLink>> {
+    let s = &t.settings;
+    let (pw, ph) = (s.width.max(1.0), s.height.max(1.0));
+    let mut out: Vec<PageLink> = Vec::new();
+    let mut line = 0usize;
+    let mut last_line = usize::MAX;
+    each_char(t, index, |met| match met {
+        Met::Block(..) | Met::Line(..) => line += 1,
+        Met::Char(block, at, c, b) => {
+            if c.is_whitespace() {
+                return;
+            }
+            let Some(n) = t.laid[block]
+                .links
+                .iter()
+                .position(|l| l.range.contains(&at))
+            else {
+                return;
+            };
+            let b = (b.0 / pw, b.1 / ph, b.2 / pw, b.3 / ph);
+            match out.last_mut() {
+                Some((lb, ln, area)) if *lb == block && *ln == n && last_line == line => {
+                    *area = (
+                        area.0.min(b.0),
+                        area.1.min(b.1),
+                        area.2.max(b.2),
+                        area.3.max(b.3),
+                    );
+                }
+                _ => {
+                    if out.len() < MAX_PAGE_LINKS {
+                        out.push((block, n, b));
                     }
                 }
             }
+            last_line = line;
         }
-    }
+    })?;
     Some(out)
 }
+
+/// A link on a page: its block, its number there, and its box.
+pub type PageLink = (usize, usize, (f32, f32, f32, f32));
+
+/// The most links read on a page.
+pub const MAX_PAGE_LINKS: usize = 4096;
 
 /// `pixels`, of `size`, over the page at `at`: its transparent parts show
 /// the paper.

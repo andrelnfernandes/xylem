@@ -2366,8 +2366,8 @@ impl Viewer {
             return;
         };
         if a == b {
-            // A link of a PDF under the click: where it leads.
-            if self.is_pdf() {
+            // A link of a PDF or a book under the click: where it leads.
+            if self.is_pdf() || self.is_book_pages() {
                 let (ax, ay, aw, ah) = place.area;
                 let (cw, ch) = (f64::from(place.cell.0), f64::from(place.cell.1));
                 let frame = (
@@ -3329,6 +3329,67 @@ impl Viewer {
                     kind => format!("A link to the action {kind}: Xylem does not do it"),
                 });
             }
+            image::LinkTo::Note {
+                call,
+                part,
+                fragment,
+                page,
+            } => {
+                let text = self.note_text(&part, &fragment);
+                match (text, page) {
+                    (Some(text), _) => {
+                        if let Some(r) = &mut self.reader {
+                            r.notes_view = Some((vec![(call, text)], 0));
+                        }
+                    }
+                    (None, Some(index)) => self.pdf_jump(index, "Note"),
+                    (None, None) => self.note = Some("This note is not in the book".into()),
+                }
+            }
+            image::LinkTo::Nowhere => {
+                self.note = Some("This link leads nowhere in the book".into());
+            }
+        }
+    }
+
+    /// The text of the note of a book at `part`, `fragment`, as the book to
+    /// read has it.
+    fn note_text(&self, part: &str, fragment: &str) -> Option<String> {
+        let r = self.reader.as_ref()?;
+        let place = r
+            .note_places
+            .get(&(part.to_string(), fragment.to_string()))?;
+        r.notes.get(place).cloned()
+    }
+
+    /// Enter in a book in pages: the notes called on the pages on the
+    /// screen, in a box over them.
+    fn open_page_notes(&mut self) {
+        let links: Vec<image::LinkTo> = self
+            .picture()
+            .map(|p| p.links().iter().map(|l| l.to.clone()).collect())
+            .unwrap_or_default();
+        let mut seen = std::collections::HashSet::new();
+        let notes: Vec<(String, String)> = links
+            .iter()
+            .filter_map(|to| match to {
+                image::LinkTo::Note {
+                    call,
+                    part,
+                    fragment,
+                    ..
+                } => {
+                    if !seen.insert((part.clone(), fragment.clone())) {
+                        return None;
+                    }
+                    Some((call.clone(), self.note_text(part, fragment)?))
+                }
+                _ => None,
+            })
+            .collect();
+        match &mut self.reader {
+            Some(r) if !notes.is_empty() => r.notes_view = Some((notes, 0)),
+            _ => self.note = Some("No notes are called on this page".into()),
         }
     }
 
@@ -4781,6 +4842,19 @@ impl Viewer {
         // larger and smaller, night; no panels, grid nor turns.
         if c.is_book() {
             let mut view = c.pdf_view();
+            if self.reader.as_ref().is_some_and(|r| r.notes_view.is_some()) {
+                self.notes_key(key);
+                return Some(Action::None);
+            }
+            if let Some((from, to)) = self.pdf_back
+                && key.code == KeyCode::Backspace
+                && c.current == to
+            {
+                self.pdf_back = None;
+                self.go_to_page(from, false);
+                self.note = Some(format!("Back at page {}", from + 1));
+                return Some(Action::None);
+            }
             if key.code == KeyCode::Esc && self.pdf_find.is_some() {
                 self.pdf_find = None;
                 self.note = Some("Search stopped".into());
@@ -4792,6 +4866,10 @@ impl Viewer {
                         Some(pattern) => self.pdf_search_next(pattern, c == '}'),
                         None => self.note = Some("Nothing searched yet: / searches".into()),
                     }
+                    return Some(Action::None);
+                }
+                KeyCode::Enter => {
+                    self.open_page_notes();
                     return Some(Action::None);
                 }
                 KeyCode::Tab => {
@@ -15170,6 +15248,77 @@ new mode 100755
         wait_comic(&mut v);
         assert_eq!(chapter(&v), 1);
         assert!(marked(&v));
+    }
+
+    #[test]
+    fn enter_shows_the_notes_of_a_page_of_a_book_and_its_links_are_followed() {
+        BOOK_PAGES.set(true);
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("notes.epub");
+        let filler =
+            "<p>Words to fill the page and push what follows to another one.</p>".repeat(60);
+        let book = epub::test_books::picture_book(
+            &format!(
+                "<p>A call<a epub:type=\"noteref\" href=\"#fn1\">1</a> and <a href=\"#far\">a link</a>.</p>\
+                 {filler}<p id=\"far\">Far.</p>\
+                 <aside epub:type=\"footnote\" id=\"fn1\"><p>The aside note.</p></aside>"
+            ),
+            &[],
+        );
+        std::fs::write(&path, book).unwrap();
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        // The first page of the chapter, after the title page.
+        while v.picture().is_some_and(|p| {
+            !p.links()
+                .iter()
+                .any(|l| matches!(l.to, image::LinkTo::Note { .. }))
+        }) {
+            press(&mut v, KeyCode::Char(' '));
+            wait_comic(&mut v);
+        }
+        let from = v.comic.as_ref().unwrap().current;
+        press(&mut v, KeyCode::Enter);
+        let notes = v.reader.as_ref().unwrap().notes_view.clone();
+        assert_eq!(
+            notes.map(|(n, _)| n),
+            Some(vec![("1".to_string(), "The aside note.".to_string())])
+        );
+        // Any other key closes them, and turns no page.
+        press(&mut v, KeyCode::Char('x'));
+        assert!(v.reader.as_ref().unwrap().notes_view.is_none());
+        assert_eq!(v.comic.as_ref().unwrap().current, from);
+        // The link leads to the page of its place; Backspace comes back.
+        let to = v
+            .picture()
+            .unwrap()
+            .links()
+            .iter()
+            .find(|l| matches!(l.to, image::LinkTo::Page { .. }))
+            .map(|l| l.to.clone())
+            .unwrap();
+        v.follow_link(to);
+        wait_comic(&mut v);
+        let there = v.comic.as_ref().unwrap().current;
+        assert!(there > from);
+        assert!(
+            v.note
+                .as_deref()
+                .is_some_and(|n| n.ends_with("(Backspace: back)")),
+            "{:?}",
+            v.note
+        );
+        press(&mut v, KeyCode::Backspace);
+        wait_comic(&mut v);
+        assert_eq!(v.comic.as_ref().unwrap().current, from);
+        // A page with no call says so.
+        v.go_to_page(there, false);
+        wait_comic(&mut v);
+        press(&mut v, KeyCode::Enter);
+        assert_eq!(v.note.as_deref(), Some("No notes are called on this page"));
     }
 
     #[test]

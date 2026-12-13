@@ -296,6 +296,9 @@ pub struct Book {
     pub toc: Vec<TocEntry>,
     /// The text of each note, by the place its call leads to (`n12`).
     pub notes: HashMap<Box<str>, String>,
+    /// The place of each note of `notes`, by its part and fragment: for a
+    /// call in the pages of the book.
+    pub note_places: HashMap<(String, String), Box<str>>,
     /// The images, in the order of the text: the link of each one leads to
     /// [`picture_place`] of its number here.
     pub pictures: Vec<PictureAt>,
@@ -874,12 +877,21 @@ fn assemble(
                 .and_then(|(p, f)| w.place_for(p, f.as_deref())),
         })
         .collect();
+    let note_places = notes
+        .keys()
+        .filter_map(|place| {
+            let n: usize = place.strip_prefix('n')?.parse().ok()?;
+            let (part, frag) = w.keys.get(n)?;
+            Some(((part.clone(), frag.clone()?), place.clone()))
+        })
+        .collect();
     Book {
         report,
         reading,
         chapters: book_chapters,
         toc,
         notes,
+        note_places,
         pictures: std::mem::take(&mut w.pictures),
         picture_cells,
         picture_figures,

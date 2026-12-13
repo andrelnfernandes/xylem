@@ -52,6 +52,9 @@ pub struct Laid {
     pub images: Vec<String>,
     /// Its text, for the search (empty for an image or a rule).
     pub text: String,
+    /// Its links, and the ids that start in it (see [`Block`]).
+    pub links: Vec<super::blocks::Link>,
+    pub ids: Vec<(String, usize)>,
     /// The width of the block, in pixels.
     pub width: f32,
 }
@@ -159,6 +162,35 @@ impl Typeset {
     }
 }
 
+impl Typeset {
+    /// The page that holds byte `at` of block `block`: the one with its line,
+    /// or its image; else the first page after it.
+    pub fn page_of(&self, block: usize, at: usize) -> Option<usize> {
+        let laid = self.laid.get(block)?;
+        for (n, page) in self.pages.iter().enumerate() {
+            if page.pictures.iter().any(|p| p.block == block) {
+                return Some(n);
+            }
+            for p in page.placed.iter().filter(|p| p.block == block) {
+                let last = laid
+                    .layout
+                    .lines()
+                    .nth(p.lines.end.saturating_sub(1))
+                    .map_or(0, |l| l.text_range().end);
+                if at < last || p.lines.end >= laid.layout.len() {
+                    return Some(n);
+                }
+            }
+            if page.placed.iter().any(|p| p.block > block)
+                || page.pictures.iter().any(|p| p.block > block)
+            {
+                return Some(n);
+            }
+        }
+        self.pages.len().checked_sub(1)
+    }
+}
+
 impl Settings {
     /// The width of the text column.
     pub fn column(&self) -> f32 {
@@ -212,6 +244,8 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
                 picture,
                 images: Vec::new(),
                 text: String::new(),
+                links: Vec::new(),
+                ids: block.ids.clone(),
                 width,
             });
             continue;
@@ -225,6 +259,8 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
             picture: None,
             images: block.images.iter().map(|i| i.address.clone()).collect(),
             text: block.text.clone(),
+            links: block.links.clone(),
+            ids: block.ids.clone(),
             width,
         });
     }

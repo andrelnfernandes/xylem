@@ -1615,7 +1615,11 @@ fn read_page_book(book: &mut super::typeset::client::Pages, request: &Request) -
                 frames: None,
             };
             let original = (p.width, p.height);
-            let picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            let mut picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            // Its links, if they can be read: else the page shows without.
+            if let Ok(links) = book.links(index, &request.stop) {
+                picture.set_links(links.into_iter().map(book_link).collect());
+            }
             request.sizes.page_decoded(&request.page.path, original);
             Some(Ok((info, picture)))
         }
@@ -1624,6 +1628,37 @@ fn read_page_book(book: &mut super::typeset::client::Pages, request: &Request) -
             "This page could not be drawn: {}",
             super::typeset::client::failure_text(&failure)
         ))),
+    }
+}
+
+/// A link of a page of a book, as the viewer follows it: a call of a note,
+/// a page of the book, an address outside, or nowhere.
+fn book_link(l: super::typeset::protocol::Link) -> image::Link {
+    use super::typeset::protocol::Target;
+    let (x0, y0, x1, y1) = l.area;
+    let to = match l.to {
+        Target::Uri(uri) => image::LinkTo::Uri(uri),
+        Target::Place {
+            part,
+            fragment: Some(fragment),
+            page,
+        } if l.call => image::LinkTo::Note {
+            call: l.label,
+            part,
+            fragment,
+            page: page.map(|p| p as usize),
+        },
+        Target::Place {
+            page: Some(page), ..
+        } => image::LinkTo::Page {
+            index: page as usize,
+            down: None,
+        },
+        Target::Place { page: None, .. } => image::LinkTo::Nowhere,
+    };
+    image::Link {
+        area: (f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)),
+        to,
     }
 }
 

@@ -66,7 +66,42 @@ pub enum Request {
     /// The text of a page as last laid out, for the search: `Text` or
     /// `Failed`.
     Text { page: u32 },
+    /// The links on a page as last laid out: `Links` or `Failed`.
+    Links { page: u32 },
 }
+
+/// A link on a page: its box (from 0 to 1 of the page), its text (at most
+/// [`MAX_LABEL`] characters), whether it calls a note, and where it leads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub area: (f32, f32, f32, f32),
+    pub label: String,
+    pub call: bool,
+    pub to: Target,
+}
+
+/// The most characters of the text of a link sent.
+pub const MAX_LABEL: usize = 64;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// A place of the book: its part and its fragment, and the page (from
+    /// 0) it is on, when the book was laid out with it.
+    Place {
+        part: String,
+        fragment: Option<String>,
+        page: Option<u32>,
+    },
+    /// An address outside the book: shown, never opened.
+    Uri(String),
+}
+
+/// The most links of a page, and the longest address of one.
+pub const MAX_LINKS: usize = 4096;
+pub const MAX_ADDRESS: usize = 2048;
+/// The ceiling on the answer of the links of a page.
+pub const MAX_LINKS_REPLY: u32 =
+    (16 + MAX_LINKS * (16 + 2 + 3 * (4 + MAX_ADDRESS) + 5 + 4 + MAX_LABEL * 4)) as u32;
 
 /// An entry of the contents.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +139,7 @@ pub enum Reply {
     Typeset(Vec<Start>),
     Picture(Picture),
     Text(PageText),
+    Links(Vec<Link>),
     Failed(Refusal),
 }
 
@@ -111,11 +147,13 @@ const OPEN: u8 = 1;
 const TYPESET: u8 = 2;
 const RENDER: u8 = 3;
 const TEXT: u8 = 4;
+const LINKS: u8 = 5;
 const OPENED: u8 = 1;
 const LAID: u8 = 2;
 const PICTURE: u8 = 3;
 const FAILED: u8 = 4;
 const TEXTED: u8 = 5;
+const LINKED: u8 = 6;
 
 impl Request {
     pub fn encode(&self) -> Vec<u8> {
@@ -136,6 +174,10 @@ impl Request {
             }
             Request::Text { page } => {
                 out.push(TEXT);
+                out.extend_from_slice(&page.to_le_bytes());
+            }
+            Request::Links { page } => {
+                out.push(LINKS);
                 out.extend_from_slice(&page.to_le_bytes());
             }
         }
@@ -161,6 +203,7 @@ impl Request {
             }
             RENDER => Request::Render { page: f.u32()? },
             TEXT => Request::Text { page: f.u32()? },
+            LINKS => Request::Links { page: f.u32()? },
             _ => return Err(bad("unknown request")),
         };
         f.end()?;
@@ -213,6 +256,45 @@ impl Reply {
                 for b in &t.boxes {
                     for v in [b.0, b.1, b.2, b.3] {
                         put_f32(&mut out, v);
+                    }
+                }
+            }
+            Reply::Links(links) => {
+                out.push(LINKED);
+                out.extend_from_slice(&(links.len() as u32).to_le_bytes());
+                for l in links {
+                    for v in [l.area.0, l.area.1, l.area.2, l.area.3] {
+                        put_f32(&mut out, v);
+                    }
+                    put_text(&mut out, &l.label);
+                    out.push(u8::from(l.call));
+                    match &l.to {
+                        Target::Place {
+                            part,
+                            fragment,
+                            page,
+                        } => {
+                            out.push(1);
+                            put_text(&mut out, part);
+                            match fragment {
+                                Some(f) => {
+                                    out.push(1);
+                                    put_text(&mut out, f);
+                                }
+                                None => out.push(0),
+                            }
+                            match page {
+                                Some(p) => {
+                                    out.push(1);
+                                    out.extend_from_slice(&p.to_le_bytes());
+                                }
+                                None => out.push(0),
+                            }
+                        }
+                        Target::Uri(uri) => {
+                            out.push(2);
+                            put_text(&mut out, uri);
+                        }
                     }
                 }
             }
@@ -302,6 +384,48 @@ impl Reply {
                 }
                 Reply::Text(PageText { text, boxes })
             }
+            LINKED => {
+                let n = f.count(MAX_LINKS, 16 + 2 + 4)?;
+                let mut links = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let area = (f.share()?, f.share()?, f.share()?, f.share()?);
+                    let label = f.text(MAX_LABEL * 4)?;
+                    let call = match f.u8()? {
+                        0 => false,
+                        1 => true,
+                        _ => return Err(bad("call")),
+                    };
+                    let to = match f.u8()? {
+                        1 => {
+                            let part = f.text(MAX_ADDRESS)?;
+                            let fragment = match f.u8()? {
+                                0 => None,
+                                1 => Some(f.text(MAX_ADDRESS)?),
+                                _ => return Err(bad("fragment")),
+                            };
+                            let page = match f.u8()? {
+                                0 => None,
+                                1 => Some(f.u32()?).filter(|p| (*p as usize) < MAX_PAGES),
+                                _ => return Err(bad("page")),
+                            };
+                            Target::Place {
+                                part,
+                                fragment,
+                                page,
+                            }
+                        }
+                        2 => Target::Uri(f.text(MAX_ADDRESS)?),
+                        _ => return Err(bad("link")),
+                    };
+                    links.push(Link {
+                        area,
+                        label,
+                        call,
+                        to,
+                    });
+                }
+                Reply::Links(links)
+            }
             FAILED => {
                 Reply::Failed(Refusal::from_code(f.u8()?).ok_or_else(|| bad("unknown refusal"))?)
             }
@@ -339,6 +463,7 @@ mod tests {
             Request::Typeset(page()),
             Request::Render { page: 7 },
             Request::Text { page: 3 },
+            Request::Links { page: 4 },
         ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }
