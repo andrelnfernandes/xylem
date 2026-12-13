@@ -48,6 +48,22 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
     let mut resources = Resources::default();
     ctx.set_paint(BLACK);
     let thin = (s.size / 16.0).max(1.0);
+    // The images to paste once the text is drawn: their address, and their
+    // place and size on the page.
+    let mut images: Vec<(&str, f32, f32, f32, f32)> = page
+        .pictures
+        .iter()
+        .filter_map(|p| {
+            let (path, _, _) = t.laid[p.block].picture.as_ref()?;
+            Some((
+                path.as_str(),
+                s.margin + p.x,
+                s.margin + p.y,
+                p.width,
+                p.height,
+            ))
+        })
+        .collect();
     for p in &page.placed {
         let laid = &t.laid[p.block];
         let mut lines = laid.layout.lines().skip(p.lines.start).take(p.lines.len());
@@ -60,8 +76,19 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
         let oy = f64::from(s.margin + p.y - first.metrics().block_min_coord);
         for line in lines.by_ref() {
             for item in line.items() {
-                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
-                    continue;
+                let run = match item {
+                    parley::PositionedLayoutItem::GlyphRun(run) => run,
+                    parley::PositionedLayoutItem::InlineBox(b) => {
+                        let path = usize::try_from(b.id)
+                            .ok()
+                            .and_then(|id| laid.images.get(id));
+                        if let Some(path) = path {
+                            let x = ox as f32 + b.x;
+                            let y = oy as f32 + b.y;
+                            images.push((path.as_str(), x, y, b.width, b.height));
+                        }
+                        continue;
+                    }
                 };
                 let glyphs = run.positioned_glyphs().map(|g| vello_cpu::Glyph {
                     id: g.id,
@@ -108,14 +135,14 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
         },
     );
     let mut rgba = pixmap.data_as_u8_slice().to_vec();
-    for p in &page.pictures {
-        let Some((path, _, _)) = &t.laid[p.block].picture else {
+    for (path, x, y, w, h) in images {
+        if !(w >= 1.0 && h >= 1.0) {
             continue;
-        };
-        let x = (s.margin + p.x).round().max(0.0) as u32;
-        let y = (s.margin + p.y).round().max(0.0) as u32;
-        let w = (p.width.round() as u32).min(width.saturating_sub(x));
-        let h = (p.height.round() as u32).min(height.saturating_sub(y));
+        }
+        let x = x.round().max(0.0) as u32;
+        let y = y.round().max(0.0) as u32;
+        let w = (w.round() as u32).min(width.saturating_sub(x));
+        let h = (h.round() as u32).min(height.saturating_sub(y));
         if w == 0 || h == 0 {
             continue;
         }

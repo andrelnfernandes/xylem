@@ -92,21 +92,21 @@ impl Book {
             .collect();
         let styles = css::styles(&tree, &sheets, settings.base(), deadline);
         let mut blocks = blocks::blocks(&tree, &styles);
-        // Each image found in the book by its address, with its size; one
-        // that is not there, or not read, is left out.
-        blocks.retain_mut(|b| {
-            if b.kind != blocks::Kind::Image {
-                return true;
+        // Each image found in the book by its address, with its size. An
+        // image alone that is not there, or not read, is left out; one in a
+        // line takes no room.
+        for b in &mut blocks {
+            for image in &mut b.images {
+                let found = locate(path, &image.address)
+                    .and_then(|part| self.sizes.get(&part).map(|&size| (part, size)));
+                if let Some((part, size)) = found {
+                    image.address = part;
+                    image.picture = Some(size);
+                }
             }
-            let Some(part) = locate(path, &b.text) else {
-                return false;
-            };
-            let Some(&size) = self.sizes.get(&part) else {
-                return false;
-            };
-            b.text = part;
-            b.picture = Some(size);
-            true
+        }
+        blocks.retain(|b| {
+            b.kind != blocks::Kind::Image || b.images.iter().all(|i| i.picture.is_some())
         });
         Ok(layout::typeset(&blocks, fonts, settings))
     }

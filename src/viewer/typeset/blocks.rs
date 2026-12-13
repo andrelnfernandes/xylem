@@ -2,12 +2,13 @@
 //! ([`super::css`]), turned into blocks of styled text: a block for each
 //! element that is one (`display: block` or `list-item`), with the runs of
 //! its text set in the style of the inline elements they are in, the margins
-//! of the blocks around it, and its breaks. An image is a block of its own,
-//! by the address the book gives it (stage 4).
+//! of the blocks around it, and its breaks. An image alone in its block is a
+//! block of its own; one among words is set in the line, at a U+FFFC that
+//! stands for it in the text (stage 4).
 
 use std::ops::Range;
 
-use super::css::{Align, Display, Raise, Style, Transform};
+use super::css::{Align, Display, Extent, Raise, Style, Transform};
 use super::tree::{Child, Tree};
 
 /// The most blocks of a chapter, the most bytes of the text of one block, and
@@ -17,6 +18,10 @@ pub const MAX_BLOCK_TEXT: usize = 64 * 1024;
 pub const MAX_CHAPTER_TEXT: usize = 8 << 20;
 /// How deep the elements are followed.
 pub const MAX_DEPTH: usize = 256;
+/// The most images in the lines of one block.
+pub const MAX_INLINE_IMAGES: usize = 256;
+/// What stands for an image in the text of a block.
+pub const OBJECT: char = '\u{fffc}';
 
 /// How a run of text is set.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,8 +60,7 @@ pub enum Kind {
     Text,
     /// A horizontal rule; no text.
     Rule,
-    /// An image: its address in the book is the text of the block, and its
-    /// size in pixels `picture`, once the book found it.
+    /// An image alone, its one entry of `images`; no text.
     Image,
 }
 
@@ -81,16 +85,27 @@ pub struct Look {
     pub heading: Option<u8>,
 }
 
+/// An image: where it stands in the text of its block (at an [`OBJECT`]),
+/// its address, its size in pixels once the book found it, and the size the
+/// CSS asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Image {
+    pub at: usize,
+    pub address: String,
+    pub picture: Option<(u32, u32)>,
+    pub width: Option<Extent>,
+    pub height: Option<Extent>,
+}
+
 /// A block: its kind, its text, the runs of the text (in order, covering it
-/// all) and how it is laid out.
+/// all), how it is laid out, and its images.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub kind: Kind,
     pub text: String,
     pub runs: Vec<(Range<usize>, Run)>,
     pub look: Look,
-    /// An image: its size in pixels, when it is in the book and read.
-    pub picture: Option<(u32, u32)>,
+    pub images: Vec<Image>,
 }
 
 /// The longest address of an image taken.
@@ -104,6 +119,7 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         blocks: Vec::new(),
         text: String::new(),
         runs: Vec::new(),
+        images: Vec::new(),
         look: None,
         above: 0.0,
         break_before: false,
@@ -126,6 +142,8 @@ struct Builder<'a> {
     blocks: Vec<Block>,
     text: String,
     runs: Vec<(Range<usize>, Run)>,
+    /// The images among its text, each with the element whose style it has.
+    images: Vec<(Image, usize)>,
     /// How the block being read is laid out: that of the innermost block
     /// element around it.
     look: Option<Look>,
@@ -184,7 +202,7 @@ impl Builder<'_> {
                     text: String::new(),
                     runs: Vec::new(),
                     look,
-                    picture: None,
+                    images: Vec::new(),
                 });
                 self.above = st.margin[2];
                 return;
@@ -262,22 +280,42 @@ impl Builder<'_> {
         }
     }
 
-    /// An image at `src`, a block of its own in the style of element `i`.
+    /// An image at `src`, in the style of element `i`, put in the text of
+    /// the block being read; [`Builder::flush`] makes it a block of its own
+    /// if it is alone there.
     fn image(&mut self, src: String, i: usize) {
+        if self.images.len() >= MAX_INLINE_IMAGES {
+            return;
+        }
         let st = &self.styles[i];
-        self.flush();
-        let mut look = self.look_of(st);
-        look.above = self.above.max(st.margin[0]);
-        look.break_before = std::mem::take(&mut self.break_before) || st.break_before;
-        self.blocks.push(Block {
-            kind: Kind::Image,
-            text: src,
-            runs: Vec::new(),
-            look,
+        self.owed_space(st);
+        let at = self.text.len();
+        let mut object = [0; 4];
+        self.push(OBJECT.encode_utf8(&mut object), st);
+        if self.text.len() == at {
+            return;
+        }
+        let image = Image {
+            at,
+            address: src,
             picture: None,
-        });
-        self.above = st.margin[2];
-        self.break_before = st.break_after;
+            width: st.width,
+            height: st.height,
+        };
+        self.images.push((image, i));
+    }
+
+    /// The space owed before the next word or image, if there is one.
+    fn owed_space(&mut self, st: &Style) {
+        if self.space && !self.text.is_empty() && !self.text.ends_with(['\n', ' ']) {
+            // The space between two words goes with the word before.
+            let before = self.runs.last().map(|(_, r)| r.clone());
+            match before {
+                Some(run) => self.push_run(" ", run),
+                None => self.push(" ", st),
+            }
+        }
+        self.space = false;
     }
 
     fn children(&mut self, i: usize, depth: usize) {
@@ -312,6 +350,12 @@ impl Builder<'_> {
             Transform::Lower => text.to_lowercase().into(),
             Transform::Capitalize => capitalize(text).into(),
         };
+        // The book's own U+FFFC would be taken for an image.
+        let text = if text.contains(OBJECT) {
+            text.replace(OBJECT, "").into()
+        } else {
+            text
+        };
         if st.pre {
             return self.push(&text, st);
         }
@@ -324,15 +368,7 @@ impl Builder<'_> {
             if word.is_empty() {
                 continue;
             }
-            if self.space && !self.text.is_empty() && !self.text.ends_with(['\n', ' ']) {
-                // The space between two words goes with the word before.
-                let before = self.runs.last().map(|(_, r)| r.clone());
-                match before {
-                    Some(run) => self.push_run(" ", run),
-                    None => self.push(" ", st),
-                }
-            }
-            self.space = false;
+            self.owed_space(st);
             self.push(word, st);
         }
         if text.ends_with(white) {
@@ -359,15 +395,16 @@ impl Builder<'_> {
         }
     }
 
-    /// Ends the block being read, if it has text.
+    /// Ends the block being read, if it has text or images.
     fn flush(&mut self) {
         self.space = false;
-        let trimmed = self.text.trim_end_matches([' ', '\n']).len();
-        if trimmed == 0 {
+        let alone = self.text.chars().all(|c| matches!(c, OBJECT | ' ' | '\n'));
+        if alone {
             self.text.clear();
             self.runs.clear();
-            return;
+            return self.flush_images();
         }
+        let trimmed = self.text.trim_end_matches([' ', '\n']).len();
         let mut text = std::mem::take(&mut self.text);
         text.truncate(trimmed);
         let mut runs = std::mem::take(&mut self.runs);
@@ -395,13 +432,37 @@ impl Builder<'_> {
         }
         self.above = 0.0;
         self.break_before = false;
+        let images = std::mem::take(&mut self.images)
+            .into_iter()
+            .map(|(image, _)| image)
+            .collect();
         self.blocks.push(Block {
             kind: Kind::Text,
             text,
             runs,
             look,
-            picture: None,
+            images,
         });
+    }
+
+    /// The images of a block with no words, each a block of its own with the
+    /// margins and breaks of its element.
+    fn flush_images(&mut self) {
+        for (image, i) in std::mem::take(&mut self.images) {
+            let st = &self.styles[i];
+            let mut look = self.look_of(st);
+            look.above = self.above.max(st.margin[0]);
+            look.break_before = std::mem::take(&mut self.break_before) || st.break_before;
+            self.blocks.push(Block {
+                kind: Kind::Image,
+                text: String::new(),
+                runs: Vec::new(),
+                look,
+                images: vec![Image { at: 0, ..image }],
+            });
+            self.above = st.margin[2];
+            self.break_before = st.break_after;
+        }
     }
 }
 
@@ -471,25 +532,72 @@ pub mod tests {
     }
 
     #[test]
-    fn an_image_is_a_block_of_its_own_by_its_address() {
+    fn an_image_alone_is_a_block_and_one_among_words_is_in_the_line() {
         let b = chapter_with(
             "<p>Before <img src=\"../Images/a.png\" alt=\"a\"/> after.</p>\
-             <svg><image href=\"cover.jpg\"/></svg><img src=\"\"/>",
-            "",
+             <div class=\"fig\"> <img src=\"b.png\"/> </div>\
+             <svg><image href=\"cover.jpg\"/></svg><img src=\"\"/><p>x\u{fffc}y</p>",
+            ".fig { margin-top: 2em }",
         );
         let kinds: Vec<_> = b.iter().map(|b| (b.kind, b.text.as_str())).collect();
         assert_eq!(
             kinds,
             [
-                (Kind::Text, "Before"),
-                (Kind::Image, "../Images/a.png"),
-                (Kind::Text, "after."),
-                (Kind::Image, "cover.jpg"),
+                (Kind::Text, "Before \u{fffc} after."),
+                (Kind::Image, ""),
+                (Kind::Image, ""),
+                (Kind::Text, "xy"),
             ]
         );
+        let addresses: Vec<_> = b
+            .iter()
+            .map(|b| {
+                b.images
+                    .iter()
+                    .map(|i| (i.at, i.address.as_str()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            addresses,
+            [
+                vec![(7, "../Images/a.png")],
+                vec![(0, "b.png")],
+                vec![(0, "cover.jpg")],
+                vec![],
+            ]
+        );
+        // The image alone has the room above of the block it is in.
+        assert_eq!(b[1].look.above, 40.0);
         // The book finds its size; until then, none.
-        assert!(b.iter().all(|b| b.picture.is_none()));
+        assert!(
+            b.iter()
+                .flat_map(|b| &b.images)
+                .all(|i| i.picture.is_none())
+        );
     }
+
+    #[test]
+    fn an_image_takes_the_size_the_css_or_its_attributes_ask() {
+        let b = chapter_with(
+            "<p><img class=\"half\" src=\"a.png\"/></p><p><img width=\"300\" height=\"50%\" src=\"b.png\"/></p>\
+             <p><img class=\"half\" width=\"10\" style=\"height: 2em\" src=\"c.png\"/></p>",
+            ".half { width: 50%; height: auto }",
+        );
+        let sizes: Vec<_> = b
+            .iter()
+            .map(|b| (b.images[0].width, b.images[0].height))
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                (Some(Extent::Share(0.5)), None),
+                (Some(Extent::Px(375.0)), Some(Extent::Share(0.5))),
+                (Some(Extent::Share(0.5)), Some(Extent::Px(40.0))),
+            ]
+        );
+    }
+
     #[test]
     fn a_chapter_reads_into_blocks_with_their_looks() {
         let b = chapter_with(

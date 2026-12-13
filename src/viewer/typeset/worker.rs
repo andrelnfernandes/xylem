@@ -367,10 +367,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("b.epub");
         let red = crate::viewer::comic::tests::png(40, 30, [220, 0, 0]);
+        let green = crate::viewer::comic::tests::png(8, 8, [0, 200, 0]);
         let book = crate::viewer::epub::test_books::picture_book(
             "<p>A red square:</p><img src=\"../Images/red.png\"/>\
-             <img src=\"../Images/missing.png\"/><img src=\"https://example.com/x.png\"/>",
-            &[("OEBPS/Images/red.png", &red)],
+             <img src=\"../Images/missing.png\"/><img src=\"https://example.com/x.png\"/>\
+             <p>A green dot <img src=\"../Images/green.png\"/> in a line, \
+             <img src=\"../Images/missing.png\"/> and none.</p>",
+            &[
+                ("OEBPS/Images/red.png", &red),
+                ("OEBPS/Images/green.png", &green),
+            ],
         );
         std::fs::write(&path, book).unwrap();
         let replies = talk(
@@ -391,6 +397,13 @@ mod tests {
             .filter(|px| px[0] > 180 && px[1] < 60 && px[2] < 60)
             .count();
         assert!((1300..1700).contains(&red), "{red} red pixels");
+        // 8 x 8 in the line: 9 x 9 of green.
+        let green = p
+            .rgba
+            .chunks(4)
+            .filter(|px| px[0] < 60 && px[1] > 160 && px[2] < 60)
+            .count();
+        assert!((64..=100).contains(&green), "{green} green pixels");
     }
 
     #[test]

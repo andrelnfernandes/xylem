@@ -488,6 +488,34 @@ Feita pelo roteiro acima, aprovado pelo autor.
   largura pedida pelo CSS ou pelo atributo (`width: 50%`), e depois os links, as notas e
   a pesquisa nas páginas.
 
+### Etapa 4, segunda parte (2026-12-13, branch `ebook-pages`): a imagem na linha e o tamanho pedido
+
+- **Na linha ou sozinha:** uma imagem entra no texto do bloco onde está, num U+FFFC
+  que a representa, e o Parley a compõe como uma caixa do tamanho dela, na linha de
+  base, que a linha cresce para conter. Se o bloco não tem outra coisa além de imagens,
+  espaços e quebras (o `<p class="center"><img/></p>` de uma figura, a capa), cada
+  imagem vira um bloco dela, centrado, como na primeira parte. Um U+FFFC do próprio
+  livro é tirado do texto; até 256 imagens por bloco.
+- **O tamanho pedido:** `width` e `height` do CSS, e os atributos `width` e `height`
+  de `<img>` e `<svg>` (abaixo de toda folha, como no navegador): pixels de CSS, ou uma
+  fração da largura do bloco (`width`) ou da altura do texto da página (`height`), até
+  dez vezes. A imagem cabe no que pede com as proporções (nunca distorcida); se pede
+  as duas, a menor escala vale. Depois, nunca mais larga que o bloco nem mais alta que
+  a página. Pedir é também poder aumentar (`width: 100%` numa imagem pequena).
+- **Não achada:** sozinha, não ocupa lugar; na linha, é uma caixa sem tamanho.
+- **O desenho:** as imagens da linha são coladas, com as da página, depois do texto,
+  na posição que o Parley deu à caixa.
+- **Visto** no The Grand Design: a capitular de cada capítulo (um `<img>` dentro de um
+  `<span>` com `float: left`) agora fica na primeira linha do parágrafo, com o resto da
+  linha ao lado dela, e não mais num bloco acima. O texto ainda não a contorna: o
+  `float` está para depois.
+- **Testes:** a imagem sozinha e a na linha, o U+FFFC do livro, os tamanhos pedidos
+  pelo CSS e pelos atributos, a caixa na linha (e a da imagem não achada), o encaixe
+  (metade da coluna, a altura da página, 100 × 100, três vezes a coluna, 1em na linha),
+  e uma imagem desenhada pelo processo dentro da linha.
+- **Falta nesta etapa:** o `float` (o Parley 0.14 tem caixas flutuantes, mas pedem que
+  as linhas sejam quebradas por nós), os links, as notas e a pesquisa nas páginas.
+
 ### A escolha da fonte (aprovada em 2026-12-13, para a etapa 5)
 
 Pedido do autor: trocar a fonte do livro como no Kindle, com as fontes da máquina, sem

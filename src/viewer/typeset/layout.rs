@@ -12,11 +12,11 @@ use std::ops::Range;
 
 use parley::{
     Alignment, AlignmentOptions, FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight,
-    GenericFamily, IndentOptions, Layout, LineHeight, StyleProperty, VerticalAlign,
+    GenericFamily, IndentOptions, InlineBox, Layout, LineHeight, StyleProperty, VerticalAlign,
 };
 
-use super::blocks::{Block, Kind};
-use super::css::{Align, Raise};
+use super::blocks::{Block, Image, Kind, OBJECT};
+use super::css::{Align, Extent, Raise};
 use super::fonts::Fonts;
 
 /// The most lines of a chapter laid out: past them, the rest is left.
@@ -48,6 +48,8 @@ pub struct Laid {
     /// An image: its address in the book and the size it is shown at, in
     /// pixels of the page, centred in the block's width.
     pub picture: Option<(String, f32, f32)>,
+    /// The addresses of the images in its lines, by the id of their box.
+    pub images: Vec<String>,
     /// The width of the block, in pixels.
     pub width: f32,
 }
@@ -197,27 +199,28 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
         let left = block.look.left.clamp(0.0, column * 0.8);
         let width = (column - left - block.look.right.max(0.0)).max(column * 0.2);
         if block.kind == Kind::Image {
-            let picture = block
-                .picture
-                .and_then(|size| shown_size(size, &s, width))
-                .map(|(w, h)| (block.text.clone(), w, h));
+            let picture = block.images.first().and_then(|image| {
+                shown_size(image, &s, width).map(|(w, h)| (image.address.clone(), w, h))
+            });
             lines += 1;
             laid.push(Laid {
                 kind: block.kind,
                 layout: Layout::new(),
                 left,
                 picture,
+                images: Vec::new(),
                 width,
             });
             continue;
         }
-        let layout = lay_block(block, fonts, width);
+        let layout = lay_block(block, fonts, width, &s);
         lines += layout.len();
         laid.push(Laid {
             kind: block.kind,
             layout,
             left,
             picture: None,
+            images: block.images.iter().map(|i| i.address.clone()).collect(),
             width,
         });
     }
@@ -230,18 +233,39 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
     }
 }
 
-/// The size an image of `size` pixels is shown at on the page: a pixel of
-/// it is a pixel of CSS (sixteen of them the size of the text), never wider
-/// than `width` nor taller than the page's text, its proportions kept.
-fn shown_size(size: (u32, u32), s: &Settings, width: f32) -> Option<(f32, f32)> {
-    let (w, h) = (size.0 as f32, size.1 as f32);
+/// The size an image is shown at on the page, in a block `width` wide: a
+/// pixel of it is a pixel of CSS (sixteen of them the size of the text),
+/// unless the CSS asks for a width or a height (a share of the block's width,
+/// or of the page's text height); it is fitted in what it asks, its
+/// proportions kept, and never wider than `width` nor taller than the page's
+/// text. `None` when it is not found, or of no size.
+fn shown_size(image: &Image, s: &Settings, width: f32) -> Option<(f32, f32)> {
+    let (w, h) = image.picture?;
+    let (w, h) = (w as f32, h as f32);
     if w < 1.0 || h < 1.0 {
         return None;
     }
     let css = s.size / 16.0;
     let (w, h) = (w * css, h * css);
+    let asked = |e: Option<Extent>, of: f32| {
+        e.map(|e| match e {
+            Extent::Px(px) => px,
+            Extent::Share(share) => share * of,
+        })
+    };
+    let fit = match (asked(image.width, width), asked(image.height, s.rows())) {
+        (Some(aw), Some(ah)) => (aw / w).min(ah / h),
+        (Some(aw), None) => aw / w,
+        (None, Some(ah)) => ah / h,
+        (None, None) => 1.0,
+    };
+    if !fit.is_finite() || fit <= 0.0 {
+        return None;
+    }
+    let (w, h) = (w * fit, h * fit);
     let scale = (width / w).min(s.rows() / h).min(1.0);
-    Some(((w * scale).max(1.0), (h * scale).max(1.0)))
+    let (w, h) = (w * scale, h * scale);
+    (w >= 0.5 && h >= 0.5).then_some((w.max(1.0), h.max(1.0)))
 }
 
 /// A CSS list of families, as Parley takes it, ending in Xylem's serif.
@@ -258,7 +282,7 @@ fn families(names: &[String]) -> FontFamily<'static> {
 }
 
 /// One block laid out at `width`.
-fn lay_block(block: &Block, fonts: &mut Fonts, width: f32) -> Layout<()> {
+fn lay_block(block: &Block, fonts: &mut Fonts, width: f32, s: &Settings) -> Layout<()> {
     let look = &block.look;
     let mut builder = fonts
         .layout
@@ -318,6 +342,26 @@ fn lay_block(block: &Block, fonts: &mut Fonts, width: f32) -> Layout<()> {
         if run.strike {
             builder.push(StyleProperty::Strikethrough(true), range.clone());
         }
+    }
+    // Each image in a line is a box of its size, at the character that
+    // stands for it; one not found is a box of no size.
+    for (id, image) in block.images.iter().enumerate() {
+        if !block
+            .text
+            .get(image.at..)
+            .is_some_and(|t| t.starts_with(OBJECT))
+        {
+            continue;
+        }
+        let (w, h) = shown_size(image, s, width).unwrap_or((0.0, 0.0));
+        builder.push_inline_box(InlineBox {
+            id: id as u64,
+            index: image.at,
+            width: w,
+            height: h,
+            baseline: None,
+            vertical_align: VerticalAlign::BASELINE,
+        });
     }
     let mut layout = builder.build(&block.text);
     if look.indent != 0.0 {
@@ -482,7 +526,7 @@ pub mod tests {
         let mut found = sizes.iter();
         for b in &mut blocks {
             if b.kind == Kind::Image {
-                b.picture = found.next().copied();
+                b.images[0].picture = found.next().copied();
             }
         }
         blocks
@@ -521,12 +565,88 @@ pub mod tests {
         assert!(starts[page] > starts[page - 1], "{starts:?}");
     }
 
+    /// The boxes of the images in the lines of `t`: their id, line, size.
+    fn boxes(t: &Typeset, block: usize) -> Vec<(u64, usize, f32, f32)> {
+        let mut out = Vec::new();
+        for (n, line) in t.laid[block].layout.lines().enumerate() {
+            for item in line.items() {
+                if let parley::PositionedLayoutItem::InlineBox(b) = item {
+                    out.push((b.id, n, b.width, b.height));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn an_image_among_words_is_set_in_the_line_as_tall_as_it_is() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let mut blocks = chapter_with(
+            "<p>An icon <img src=\"i.png\"/> in a line, and <img src=\"gone.png\"/> one not found.</p>",
+            "",
+        );
+        blocks[0].images[0].picture = Some((16, 48));
+        let t = typeset(&blocks, &mut fonts, s);
+        assert_eq!(t.laid[0].images, ["i.png", "gone.png"]);
+        // 16 x 48 pixels of CSS at a type of 20: 20 x 60; the one not found
+        // has no size.
+        assert_eq!(boxes(&t, 0), [(0, 0, 20.0, 60.0), (1, 0, 0.0, 0.0)]);
+        let line = t.laid[0]
+            .layout
+            .lines()
+            .next()
+            .unwrap()
+            .metrics()
+            .line_height;
+        assert!(line >= 60.0, "{line}");
+    }
+
+    #[test]
+    fn an_image_is_fitted_in_the_size_the_css_asks() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let mut blocks = chapter_with(
+            "<div><img style=\"width: 50%\" src=\"a.png\"/></div>\
+             <div><img style=\"height: 100%\" src=\"b.png\"/></div>\
+             <div><img width=\"100\" height=\"100\" src=\"c.png\"/></div>\
+             <div><img style=\"width: 300%\" src=\"d.png\"/></div>\
+             <p>A word <img style=\"height: 1em\" src=\"e.png\"/>.</p>",
+            "",
+        );
+        for b in &mut blocks {
+            for i in &mut b.images {
+                i.picture = Some((40, 20));
+            }
+        }
+        let t = typeset(&blocks, &mut fonts, s);
+        let all: Vec<(f32, f32)> = t
+            .pages
+            .iter()
+            .flat_map(|p| &p.pictures)
+            .map(|p| (p.width, p.height))
+            .collect();
+        let near =
+            |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+        // Half the column; the page's height, but no wider than the column;
+        // fitted in 125 x 125 (100 pixels of CSS); the column at most.
+        assert!(near(all[0], (260.0, 130.0)), "{all:?}");
+        assert!(near(all[1], (520.0, 260.0)), "{all:?}");
+        assert!(near(all[2], (125.0, 62.5)), "{all:?}");
+        assert!(near(all[3], (520.0, 260.0)), "{all:?}");
+        // In a line, as tall as the text.
+        let b = boxes(&t, 4);
+        assert!(near((b[0].2, b[0].3), (40.0, 20.0)), "{b:?}");
+    }
+
     #[test]
     fn an_image_not_found_takes_no_room() {
         let mut fonts = Fonts::new();
         let mut blocks = pictured(&[(400, 300)]);
         for b in &mut blocks {
-            b.picture = None;
+            for i in &mut b.images {
+                i.picture = None;
+            }
         }
         let t = typeset(&blocks, &mut fonts, settings());
         assert!(t.pages.iter().all(|p| p.pictures.is_empty()));

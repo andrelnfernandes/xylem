@@ -97,6 +97,15 @@ pub enum Transform {
     Capitalize,
 }
 
+/// The width or height an image is asked to have: pixels of the page, or a
+/// share (1 is all) of the width of its block or of the height of the page's
+/// text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Extent {
+    Px(f32),
+    Share(f32),
+}
+
 /// The style an element is set in, its lengths in pixels of the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
@@ -123,6 +132,9 @@ pub struct Style {
     pub margin: [f32; 4],
     pub break_before: bool,
     pub break_after: bool,
+    /// The size an image is asked to have; `None` is `auto`.
+    pub width: Option<Extent>,
+    pub height: Option<Extent>,
 }
 
 /// What lengths are measured against: the size of the text of a paragraph
@@ -160,6 +172,8 @@ impl Style {
             margin: [0.0; 4],
             break_before: false,
             break_after: false,
+            width: None,
+            height: None,
         }
     }
 
@@ -172,6 +186,8 @@ impl Style {
             margin: [0.0; 4],
             break_before: false,
             break_after: false,
+            width: None,
+            height: None,
             ..self.clone()
         }
     }
@@ -255,6 +271,22 @@ pub fn styles(
         let parent = tree.elements[i].parent.map_or(&root, |p| &out[p]);
         let mut style = parent.inherit();
         let node = Node { tree, i };
+        // The `width` and `height` attributes of an image, in pixels of CSS
+        // or a share: below every sheet.
+        let name = tree.elements[i].name.as_str();
+        if name.eq_ignore_ascii_case("img") || name.eq_ignore_ascii_case("svg") {
+            for property in ["width", "height"] {
+                if let Some(v) = tree.attr(i, property).map(str::trim) {
+                    let v = v.to_ascii_lowercase();
+                    let v = if v.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+                        format!("{v}px")
+                    } else {
+                        v
+                    };
+                    apply(&mut style, parent, property, &v, base);
+                }
+            }
+        }
         let mut important: Vec<(&str, &str)> = Vec::new();
         let sheets: &[&StyleSheet] = if late { &[&ua] } else { &[&ua, &book] };
         for sheet in sheets {
@@ -529,6 +561,16 @@ fn apply(style: &mut Style, parent: &Style, name: &str, value: &str, base: Base)
                 style.margin[side] = margin_clamp(n, base);
             }
         }
+        "width" => {
+            if let Some(e) = extent(v, style.size, base) {
+                style.width = e;
+            }
+        }
+        "height" => {
+            if let Some(e) = extent(v, style.size, base) {
+                style.height = e;
+            }
+        }
         "page-break-before" | "break-before" => {
             style.break_before =
                 matches!(v, "always" | "page" | "left" | "right" | "recto" | "verso")
@@ -539,6 +581,22 @@ fn apply(style: &mut Style, parent: &Style, name: &str, value: &str, base: Base)
         }
         _ => {}
     }
+}
+
+/// The longest share of a block an image may ask for (ten times its width).
+const MAX_SHARE: f32 = 10.0;
+
+/// A width or height: `Some(None)` for `auto`, `None` when not understood.
+fn extent(v: &str, em: f32, base: Base) -> Option<Option<Extent>> {
+    if v == "auto" {
+        return Some(None);
+    }
+    if let Some(n) = v.strip_suffix('%') {
+        let n: f32 = n.trim().parse().ok().filter(|n: &f32| n.is_finite())?;
+        return Some(Some(Extent::Share((n / 100.0).clamp(0.0, MAX_SHARE))));
+    }
+    let px = length(v, em, 0.0, base)?;
+    Some(Some(Extent::Px(px.max(0.0))))
 }
 
 /// Margins: a book may set them in thousands of pixels; none is wider than
