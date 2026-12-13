@@ -27,6 +27,7 @@ use super::protocol::{
     Document, MAX_FILE, MAX_PAGES, MAX_REQUEST, MAX_SCALE, MAX_SIDE, Picture, Refusal, Region,
     Render, Reply, Request, pixel_ceiling, read_frame, write_frame,
 };
+use super::sandbox::Shut;
 
 /// How long the pages are looked through for the report: what is left
 /// after it is said to be left.
@@ -71,15 +72,17 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
         let _ = writeln!(io::stderr(), "{info}");
     }));
     let source = open_file(std::path::Path::new(&path));
-    if !free {
-        super::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f));
-    }
+    let shut = if free {
+        Shut::default()
+    } else {
+        super::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+    };
     #[cfg(debug_assertions)]
     if let Some(what) = args.next() {
         return probe(&what.to_string_lossy(), std::path::Path::new(&path));
     }
     serve(
-        Some(source),
+        Some((source, shut)),
         &mut io::stdin().lock(),
         &mut BufWriter::new(io::stdout().lock()),
     );
@@ -106,8 +109,8 @@ fn probe(what: &str, path: &std::path::Path) -> i32 {
 }
 
 /// Answers requests until the input ends or the output breaks. `source` is
-/// taken by the first `Open`.
-fn serve(mut source: Option<Source>, input: &mut impl Read, output: &mut impl Write) {
+/// taken by the first `Open`, with how the process is shut in.
+fn serve(mut source: Option<(Source, Shut)>, input: &mut impl Read, output: &mut impl Write) {
     let mut opened: Option<Opened> = None;
     while let Ok(Some(frame)) = read_frame(input, MAX_REQUEST) {
         let reply = match Request::decode(&frame) {
@@ -123,16 +126,20 @@ fn serve(mut source: Option<Source>, input: &mut impl Read, output: &mut impl Wr
     }
 }
 
-fn answer(source: &mut Option<Source>, opened: &mut Option<Opened>, request: Request) -> Reply {
+fn answer(
+    source: &mut Option<(Source, Shut)>,
+    opened: &mut Option<Opened>,
+    request: Request,
+) -> Reply {
     match request {
         Request::Open { password } => {
             if opened.is_some() {
                 return Reply::Failed(Refusal::BadRequest);
             }
-            let Some(file) = source.take() else {
+            let Some((file, shut)) = source.take() else {
                 return Reply::Failed(Refusal::BadRequest);
             };
-            match open(file, &password) {
+            match open(file, &password, shut) {
                 Ok((now, document)) => {
                     *opened = Some(now);
                     Reply::Opened(document)
@@ -178,7 +185,7 @@ fn answer(source: &mut Option<Source>, opened: &mut Option<Opened>, request: Req
     }
 }
 
-fn open(source: Source, password: &str) -> Result<(Opened, Document), Refusal> {
+fn open(source: Source, password: &str, shut: Shut) -> Result<(Opened, Document), Refusal> {
     let data = read_file(source)?;
     let pdf = Pdf::new_with_password(data, password).map_err(|e| match e {
         LoadPdfError::Decryption(DecryptionError::PasswordProtected) => Refusal::Password,
@@ -204,6 +211,7 @@ fn open(source: Source, password: &str) -> Result<(Opened, Document), Refusal> {
         pages: sizes,
         layout,
         rtl,
+        shut,
     };
     Ok((
         Opened {
@@ -456,7 +464,11 @@ mod tests {
         write_frame(&mut input, &[0xee]).unwrap();
         let mut output = Vec::new();
         let source = open_file(std::path::Path::new("/nonexistent"));
-        serve(Some(source), &mut &input[..], &mut output);
+        serve(
+            Some((source, Shut::default())),
+            &mut &input[..],
+            &mut output,
+        );
         let mut answers = &output[..];
         for _ in 0..2 {
             let frame = read_frame(&mut answers, 64).unwrap().unwrap();

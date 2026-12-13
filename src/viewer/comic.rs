@@ -73,6 +73,8 @@ pub struct PdfStructure {
     /// `/Direction /R2L`.
     pub rtl: bool,
     pub version: String,
+    /// How its process is shut in.
+    pub shut: super::pdf::sandbox::Shut,
 }
 
 /// What a PDF says of itself, for the report, or why it could not be read.
@@ -1078,6 +1080,7 @@ fn reader(path: PathBuf, source: Source, sizes: Sizes, opened: Option<PdfTold>) 
                         layout,
                         rtl,
                         version: opened.version().to_string(),
+                        shut: opened.shut(),
                     };
                     pdf = Some(opened);
                     if told.send(Ok((pages, points, structure))).is_err() {

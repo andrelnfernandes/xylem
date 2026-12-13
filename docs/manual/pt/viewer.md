@@ -400,6 +400,7 @@ A maioria dos PDFs ditos protegidos só restringe imprimir e copiar, e abre sem 
 - como ele é cifrado (RC4 ou AES, e quantos bits), se uma senha foi pedida, e o que o dono não permite (imprimir, alterar, copiar, notas e formulários);
 - o que um PDF pode fazer e o Xylem nunca faz: JavaScript (nos nomes, ao abrir, nas ações das páginas), programas a iniciar, arquivos dentro dele (com o tamanho que cada um declara), formulários (XFA também), e os links que vão para fora, com os endereços;
 - quantas vezes o arquivo foi alterado depois de escrito: cada alteração é somada ao fim do arquivo, e um PDF assinado e depois alterado mostra páginas diferentes das que foram assinadas;
+- como o processo que o lê está preso;
 - o que é guardado da leitura, e o tempo lido.
 
 As páginas são percorridas para o relatório por 2 segundos no máximo; passado isso, o relatório diz que só as primeiras páginas foram vistas.
@@ -412,6 +413,7 @@ O Autoview mostra a primeira página, desenhada pequena (8 milhões de pixels no
 
 Um PDF é lido pelo hayro, um leitor escrito em Rust, num processo à parte (`xy --pdf-worker`), porque um PDF é tomado como hostil: os fluxos comprimidos dele não têm limite próprio, e uma página pode demorar o quanto quiser para ser desenhada.
 
+- **Preso, no Linux:** depois de abrir o PDF, o processo se prende antes de ler um byte dele. O Landlock tira todo direito sobre arquivos (e, nos kernels mais novos, sobre a rede e sobre sinais a outros processos), e o seccomp só deixa passar as chamadas que o leitor faz: ler o PDF e os pedidos, escrever as respostas, memória nunca executável. Qualquer outra chamada mata o processo, e a página diz `the reader tried something it may not do, and was stopped`. O relatório (`I`) diz como o leitor está preso. Se um PDF parar assim em todas as páginas, `pdf_sandbox = false` no arquivo de configuração deixa o processo solto (veja [Configuração](configuration.md)).
 - **Memória:** o processo tem 2 GiB. No Linux e nos BSDs, o kernel recusa o que passar disso; no Windows, um job object; no macOS, o processo se observa e termina acima disso.
 - **Tempo:** 10 segundos para abrir o PDF e 10 para desenhar uma página. Esc fecha o viewer na hora, e para o que está sendo desenhado.
 - **Quando o processo termina mal** (sem memória, sem tempo, com falha), a página diz por quê, e a próxima página o inicia de novo. Três vezes seguidas, ou um arquivo que mudou nesse meio-tempo, e o PDF é dado por perdido.

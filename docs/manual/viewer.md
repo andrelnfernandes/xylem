@@ -399,6 +399,7 @@ Most PDFs said to be protected only restrict printing and copying, and open with
 - how it is encrypted (RC4 or AES, and how many bits), whether a password was asked, and what its owner does not allow (printing, changing, copying, notes and forms);
 - what a PDF can do and Xylem never does: JavaScript (in its names, on opening, in the actions of its pages), programs to start, files inside it (with the size each one declares), forms (XFA too), and the links that go outside, with their addresses;
 - how many times the file was changed after it was written: each change is added to the end of the file, so a PDF signed and then changed shows pages other than the ones signed;
+- how the process that reads it is shut in;
 - what is kept of the reading, and the time read.
 
 The pages are looked through for the report for 2 seconds at most; past that, the report says that only the first pages were seen.
@@ -411,6 +412,7 @@ Autoview shows the first page, drawn small (8 million pixels at most), by a proc
 
 A PDF is read by hayro, a reader written in Rust, in a process apart (`xy --pdf-worker`), since a PDF is taken as hostile: its compressed streams have no limit of their own, and a page may take as long as it likes to draw.
 
+- **Shut in, on Linux:** once the PDF is open, the process shuts itself in before it reads a byte of it. Landlock takes away every right on files (and, on newer kernels, on the network and on signals to other processes), and seccomp lets through only the calls the reader makes: reading the PDF and the requests, writing the answers, memory never executable. Any other call kills the process, and the page says `the reader tried something it may not do, and was stopped`. The report (`I`) says how the reader is shut in. If a PDF stops that way on every page, `pdf_sandbox = false` in the configuration file leaves the process free (see [Configuration](configuration.md)).
 - **Memory:** the process has 2 GiB. On Linux and the BSDs the kernel refuses it more; on Windows, a job object does; on macOS the process watches itself and ends past it.
 - **Time:** 10 seconds to open the PDF and 10 to draw a page. Esc closes the viewer at once, and stops what is being drawn.
 - **When the process ends badly** (out of memory, out of time, failed), the page says why, and the next page starts it again. Three times in a row, or a file that changed meanwhile, and the PDF is given up.

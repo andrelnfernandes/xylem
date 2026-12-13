@@ -135,7 +135,9 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   F4 shows them all, with a preview.
 - `[options]`: the options of the configuration screen, and a few that are
   only in the file: `scan_max_files` (10000), the most files whose contents
-  the [Scan](views.md#scan) reads.
+  the [Scan](views.md#scan) reads, and `pdf_sandbox` (`true`), which shuts in
+  the process that reads PDFs on Linux ([PDF](viewer.md#pdf)); `false` only to
+  get past a PDF that stops with "the reader tried something it may not do".
 - `[colors]`: individual colors on top of the theme, as names (`"yellow"`),
   `"#rrggbb"` or indexes from 0 to 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: rebind keys in both windows or

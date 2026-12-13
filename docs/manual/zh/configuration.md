@@ -71,7 +71,7 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 ```
 
 - `theme`：`classic`（蓝底白字与黄字）、`dark`、`light`、`mono`（使用终端自身的颜色）、`norton`、`solarized`、`gruvbox`、`nord`、`slate`（Windows Terminal 风格）、`graphite`（macOS 深色风格）、`daylight`（macOS 浅色风格）或 `vivid`（高对比度鲜艳色彩，适合演示与截图）。按 F4 可预览并选择所有主题。
-- `[options]`：配置界面中的各项开关与设置，以及几项只在文件中提供的选项：`scan_max_files`（10000），即[扫描](views.md#扫描)最多读取内容的文件数。
+- `[options]`：配置界面中的各项开关与设置，以及几项只在文件中提供的选项：`scan_max_files`（10000），即[扫描](views.md#扫描)最多读取内容的文件数；以及 `pdf_sandbox`（`true`），在 Linux 上把读取 PDF 的进程关起来（[PDF](viewer.md#pdf)），只有在某个 PDF 因 "the reader tried something it may not do" 而停下时才设为 `false`。
 - `[colors]`：在当前主题基础上单独覆盖个别颜色，可使用颜色名称（如 `"yellow"`）、十六进制 `"#rrggbb"` 或 0 到 255 的色表索引。
 - `[keys.any]`、`[keys.tree]`、`[keys.files]`：重新绑定两个窗口通用或单个窗口专用（优先级更高）的按键。例如 `"f3" = "view"`、`"ctrl+r" = "relog"`；设为 `"none"` 可禁用某个按键。帮助中的按键列表（按 **K**）会显示包含您自定义修改在内的当前生效按键。
 - `[editors]`：为不同文件类型指定专用编辑器（如 `"*.png *.jpg" = "gimp %f"`、`binary = "hexedit"`）；详见 [编辑](execute.md)。

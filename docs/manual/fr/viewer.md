@@ -402,6 +402,7 @@ La plupart des PDF dits protégés ne font que restreindre l'impression et la co
 - comment il est chiffré (RC4 ou AES, et combien de bits), si un mot de passe a été demandé, et ce que son propriétaire n'autorise pas (imprimer, modifier, copier, notes et formulaires) ;
 - ce qu'un PDF peut faire et que Xylem ne fait jamais : JavaScript (dans ses noms, à l'ouverture, dans les actions de ses pages), des programmes à lancer, des fichiers à l'intérieur (avec la taille que chacun déclare), des formulaires (XFA aussi), et les liens qui vont dehors, avec leurs adresses ;
 - combien de fois le fichier a été modifié après avoir été écrit : chaque modification s'ajoute à la fin du fichier, donc un PDF signé puis modifié montre d'autres pages que celles qui ont été signées ;
+- comment le processus qui le lit est enfermé ;
 - ce qui est gardé de la lecture, et le temps de lecture.
 
 Les pages sont parcourues pour le rapport pendant 2 secondes au plus ; au-delà, le rapport dit que seules les premières pages ont été vues.
@@ -414,6 +415,7 @@ L'Autoview montre la première page, dessinée en petit (8 millions de pixels au
 
 Un PDF est lu par hayro, un lecteur écrit en Rust, dans un processus à part (`xy --pdf-worker`), car un PDF est tenu pour hostile : ses flux compressés n'ont pas de limite propre, et une page peut prendre autant de temps qu'elle veut à se dessiner.
 
+- **Enfermé, sous Linux :** une fois le PDF ouvert, le processus s'enferme avant d'en lire un octet. Landlock lui retire tout droit sur les fichiers (et, sur les noyaux récents, sur le réseau et les signaux aux autres processus), et seccomp ne laisse passer que les appels que fait le lecteur : lire le PDF et les requêtes, écrire les réponses, une mémoire jamais exécutable. Tout autre appel tue le processus, et la page indique `the reader tried something it may not do, and was stopped`. Le rapport (`I`) dit comment le lecteur est enfermé. Si un PDF s'arrête ainsi à chaque page, `pdf_sandbox = false` dans le fichier de configuration laisse le processus libre (voir [Configuration](configuration.md)).
 - **Mémoire :** le processus a 2 Gio. Sous Linux et les BSD, le noyau lui refuse davantage ; sous Windows, un job object ; sous macOS, le processus se surveille lui-même et s'arrête au-delà.
 - **Temps :** 10 secondes pour ouvrir le PDF et 10 pour dessiner une page. Échap ferme la visionneuse aussitôt, et arrête ce qui est en train d'être dessiné.
 - **Quand le processus finit mal** (plus de mémoire, plus de temps, un échec), la page dit pourquoi, et la page suivante le relance. Trois fois de suite, ou un fichier qui a changé entre-temps, et le PDF est abandonné.

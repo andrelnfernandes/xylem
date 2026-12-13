@@ -533,6 +533,25 @@ fn turned_note(turns: u8) -> String {
     }
 }
 /// A PDF whose file is not on this disk: inside an archive, or remote.
+/// How the process that reads the PDF is shut in, for its report
+/// (docs/plans/sandbox-pdf.md).
+fn pdf_shut_in(shut: pdf::sandbox::Shut) -> String {
+    match (shut.landlock, shut.seccomp) {
+        (Some(abi), true) => {
+            format!("Shut in by the kernel: Landlock (ABI {abi}) and seccomp")
+        }
+        (None, true) => "Shut in by the kernel: seccomp (no Landlock here)".into(),
+        (Some(abi), false) => format!("Shut in by the kernel: Landlock (ABI {abi})"),
+        (None, false) if !cfg!(target_os = "linux") => {
+            "Not shut in: Xylem does that only on Linux".into()
+        }
+        (None, false) if !pdf::client::sandbox_on() => {
+            "Not shut in: pdf_sandbox is off in the configuration".into()
+        }
+        (None, false) => "Not shut in: this kernel has neither Landlock nor seccomp".into(),
+    }
+}
+
 const PDF_ELSEWHERE: &str = "A PDF inside an archive or on a remote machine: copy it here first";
 /// A comic in RAR, with no program named to read it.
 const RAR_NEEDS_A_PROGRAM: &str =
@@ -3838,6 +3857,7 @@ impl Viewer {
         if s.rtl {
             d.field("Direction", "Right to left (/R2L)");
         }
+        d.field("Reader", &pdf_shut_in(s.shut));
         let without = self.pdf_texts.as_ref().map(pdf::texts::Texts::without_text);
         match without {
             Some((read, empty)) if read == c.len() => {
@@ -14710,7 +14730,30 @@ new mode 100755
         ] {
             assert!(all.contains(said), "{said}: {all}");
         }
+        // The process that read it is shut in, on Linux.
+        if cfg!(target_os = "linux") {
+            assert!(all.contains("Shut in by the kernel"), "{all}");
+        }
         assert!(!all.contains('\x1b'), "{all}");
+    }
+
+    #[test]
+    fn the_report_says_how_the_pdf_reader_is_shut_in() {
+        use pdf::sandbox::Shut;
+        let shut = |landlock, seccomp| pdf_shut_in(Shut { landlock, seccomp });
+        assert_eq!(
+            shut(Some(6), true),
+            "Shut in by the kernel: Landlock (ABI 6) and seccomp"
+        );
+        assert_eq!(
+            shut(None, true),
+            "Shut in by the kernel: seccomp (no Landlock here)"
+        );
+        assert_eq!(
+            shut(Some(3), false),
+            "Shut in by the kernel: Landlock (ABI 3)"
+        );
+        assert!(shut(None, false).starts_with("Not shut in"));
     }
 
     #[test]
