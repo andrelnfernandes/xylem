@@ -11,12 +11,13 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight,
-    GenericFamily, IndentOptions, InlineBox, Layout, LineHeight, StyleProperty, VerticalAlign,
+    Alignment, AlignmentOptions, FloatedBox, FontFamily, FontFamilyName, FontFeatures, FontStyle,
+    FontWeight, GenericFamily, IndentOptions, InlineBox, Layout, LineHeight, StyleProperty,
+    VerticalAlign, YieldData,
 };
 
 use super::blocks::{Block, Image, Kind, OBJECT};
-use super::css::{Align, Extent, Raise};
+use super::css::{Align, Extent, Float, Raise};
 use super::fonts::Fonts;
 
 /// The most lines of a chapter laid out: past them, the rest is left.
@@ -52,11 +53,36 @@ pub struct Laid {
     pub images: Vec<String>,
     /// Its text, for the search (empty for an image or a rule).
     pub text: String,
+    /// The images set to a side, the lines going round them: the id of each
+    /// (its number among the images), and its place and size, from the
+    /// block's left edge and the top of its first line.
+    pub floats: Vec<Floated>,
     /// Its links, and the ids that start in it (see [`Block`]).
     pub links: Vec<super::blocks::Link>,
     pub ids: Vec<(String, usize)>,
     /// The width of the block, in pixels.
     pub width: f32,
+}
+
+/// An image set to a side in a block: its id, and its place and size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Floated {
+    pub id: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Laid {
+    /// How far below the top of its first line the block's images set to a
+    /// side reach.
+    pub fn floats_bottom(&self) -> f32 {
+        self.floats
+            .iter()
+            .map(|f| f.y + f.height)
+            .fold(0.0, f32::max)
+    }
 }
 
 /// An image on a page: its block, and its place and size in the text
@@ -244,13 +270,14 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
                 picture,
                 images: Vec::new(),
                 text: String::new(),
+                floats: Vec::new(),
                 links: Vec::new(),
                 ids: block.ids.clone(),
                 width,
             });
             continue;
         }
-        let layout = lay_block(block, fonts, width, &s);
+        let (layout, floats) = lay_block(block, fonts, width, &s);
         lines += layout.len();
         laid.push(Laid {
             kind: block.kind,
@@ -259,6 +286,7 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
             picture: None,
             images: block.images.iter().map(|i| i.address.clone()).collect(),
             text: block.text.clone(),
+            floats,
             links: block.links.clone(),
             ids: block.ids.clone(),
             width,
@@ -321,8 +349,13 @@ fn families(names: &[String]) -> FontFamily<'static> {
     FontFamily::List(Cow::Owned(list))
 }
 
-/// One block laid out at `width`.
-fn lay_block(block: &Block, fonts: &mut Fonts, width: f32, s: &Settings) -> Layout<()> {
+/// One block laid out at `width`, and its images set to a side.
+fn lay_block(
+    block: &Block,
+    fonts: &mut Fonts,
+    width: f32,
+    s: &Settings,
+) -> (Layout<()>, Vec<Floated>) {
     let look = &block.look;
     let mut builder = fonts
         .layout
@@ -385,7 +418,22 @@ fn lay_block(block: &Block, fonts: &mut Fonts, width: f32, s: &Settings) -> Layo
     }
     // Each image in a line is a box of its size, at the character that
     // stands for it; one not found is a box of no size.
+    // An image set to a side is a floated box where it comes, the lines
+    // broken round it below.
+    let mut sides: Vec<(usize, Float, f32, f32)> = Vec::new();
     for (id, image) in block.images.iter().enumerate() {
+        if image.float != Float::None {
+            if let Some((w, h)) = shown_size(image, s, width * 0.8)
+                && block.text.is_char_boundary(image.at.min(block.text.len()))
+            {
+                builder.push_floated_box(FloatedBox {
+                    id: id as u64,
+                    index: image.at.min(block.text.len()),
+                });
+                sides.push((id, image.float, w, h));
+            }
+            continue;
+        }
         if !block
             .text
             .get(image.at..)
@@ -416,8 +464,84 @@ fn lay_block(block: &Block, fonts: &mut Fonts, width: f32, s: &Settings) -> Layo
         Align::Justify => Alignment::Justify,
     };
     layout.set_alignment(align, AlignmentOptions::default());
-    layout.break_all_lines(Some(width.max(1.0)));
-    layout
+    if sides.is_empty() {
+        layout.break_all_lines(Some(width.max(1.0)));
+        return (layout, Vec::new());
+    }
+    let floats = break_round(&mut layout, width.max(1.0), &sides, look.size);
+    (layout, floats)
+}
+
+/// Breaks the lines of `layout`, `width` wide, round the images set to a
+/// side `sides` (id, side, width, height): each goes at the top of the line
+/// it comes in, at its side, past those already there; a line beside it is
+/// as much narrower, and never narrower than a fifth of the width. A gap of
+/// a quarter of the size of the text keeps the text off it.
+fn break_round(
+    layout: &mut Layout<()>,
+    width: f32,
+    sides: &[(usize, Float, f32, f32)],
+    size: f32,
+) -> Vec<Floated> {
+    let gap = size * 0.25;
+    let mut placed: Vec<(Float, Floated)> = Vec::new();
+    let mut lines = layout.break_lines();
+    let state = lines.state_mut();
+    state.set_layout_max_advance(width);
+    state.set_line_max_advance(width);
+    // The room beside the images still reaching down to `y`.
+    let room = |placed: &[(Float, Floated)], y: f32| {
+        let reach = |side: Float| {
+            placed
+                .iter()
+                .filter(|(s, f)| *s == side && f.y + f.height > y)
+                .map(|(_, f)| f.width + gap)
+                .sum::<f32>()
+        };
+        let (left, right) = (reach(Float::Left), reach(Float::Right));
+        let left = left.min(width * 0.8);
+        let right = right.min(width * 0.8 - left);
+        (left, (width - left - right).max(width * 0.2))
+    };
+    let mut guard = 0usize;
+    while let Some(event) = lines.break_next() {
+        guard += 1;
+        if guard > MAX_LINES {
+            break;
+        }
+        let y = match event {
+            YieldData::FloatedBox(data) => {
+                let y = lines.committed_y() as f32;
+                if let Some(&(id, side, w, h)) = sides.iter().find(|(id, ..)| *id as u64 == data.id)
+                {
+                    let (left, advance) = room(&placed, y);
+                    let x = match side {
+                        Float::Right => left + advance - w,
+                        _ => left,
+                    };
+                    placed.push((
+                        side,
+                        Floated {
+                            id,
+                            x: x.max(0.0),
+                            y,
+                            width: w,
+                            height: h,
+                        },
+                    ));
+                }
+                y
+            }
+            YieldData::LineBreak(data) => data.line_y_end as f32,
+            YieldData::MaxHeightExceeded(_) => lines.committed_y() as f32,
+        };
+        let (left, advance) = room(&placed, y);
+        let state = lines.state_mut();
+        state.set_line_x(left);
+        state.set_line_max_advance(advance);
+    }
+    lines.finish();
+    placed.into_iter().map(|(_, f)| f).collect()
 }
 
 /// The lines of the blocks put on pages, top to bottom.
@@ -496,6 +620,8 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
         } else {
             heights[0] + heights.get(1).copied().unwrap_or(0.0)
         };
+        // An image set to a side is not cut by the foot of the page.
+        let keep = keep.max(block.floats_bottom());
         if y + gap + keep.min(rows) > rows && !empty(&pages) {
             pages.push(Page::default());
             y = 0.0;
@@ -504,6 +630,7 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
         }
         let mut first = 0;
         let mut top = y;
+        let start = y;
         for (i, h) in heights.iter().enumerate() {
             if y + h > rows && i > first {
                 if let Some(page) = pages.last_mut() {
@@ -526,6 +653,11 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
                 lines: first..heights.len(),
                 y: top,
             });
+        }
+        // An image set to a side taller than the block's lines: what follows
+        // comes under it.
+        if first == 0 {
+            y = y.max(start + block.floats_bottom()).min(rows.max(y));
         }
     }
     if pages.len() > 1 && empty(&pages) {
@@ -677,6 +809,85 @@ pub mod tests {
         // In a line, as tall as the text.
         let b = boxes(&t, 4);
         assert!(near((b[0].2, b[0].3), (40.0, 20.0)), "{b:?}");
+    }
+
+    #[test]
+    fn the_lines_go_round_an_image_set_to_a_side() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let p = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod \
+                 tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, \
+                 quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo.";
+        let mut blocks = chapter_with(
+            &format!(
+                "<p><span style=\"float: left\"><img src=\"w.png\"/></span>{p}</p>\
+                 <p><img style=\"float: right\" src=\"r.png\"/>{p}</p>"
+            ),
+            "",
+        );
+        for b in &mut blocks {
+            for i in &mut b.images {
+                i.picture = Some((64, 64));
+            }
+        }
+        assert_eq!(
+            blocks[0].text,
+            p.split_whitespace().collect::<Vec<_>>().join(" ")
+        );
+        let t = typeset(&blocks, &mut fonts, s);
+        let column = s.column();
+        // 64 pixels of CSS at a type of 20: 80 x 80, at the left of the first
+        // line; the lines beside it start past it, and end at the column's
+        // edge; those below it start at the edge.
+        let f = &t.laid[0].floats;
+        assert_eq!(f.len(), 1);
+        assert_eq!(
+            (f[0].x, f[0].y, f[0].width, f[0].height),
+            (0.0, 0.0, 80.0, 80.0)
+        );
+        let lines: Vec<_> = t.laid[0].layout.lines().collect();
+        assert!(lines.len() > 4, "{}", lines.len());
+        let mut beside = 0;
+        for line in &lines[..lines.len() - 1] {
+            let m = line.metrics();
+            let left = m.inline_min_coord + m.offset;
+            // The space that hangs past the end is not ink.
+            let right = left + m.advance + extra(line) - m.hanging_advance;
+            if m.block_min_coord < 80.0 {
+                beside += 1;
+                assert!(left >= 80.0, "{m:?}");
+            } else {
+                assert!(left < 1.0, "{m:?}");
+            }
+            assert!(
+                right > column - 6.0 && right < column + 1.0,
+                "{m:?} {column}"
+            );
+        }
+        assert!(beside >= 2, "{beside}");
+        // On the right: the lines beside it end before it.
+        let f = &t.laid[1].floats;
+        assert!((f[0].x + f[0].width - column).abs() < 0.01, "{f:?}");
+        let first = *t.laid[1].layout.lines().next().unwrap().metrics();
+        assert!(first.inline_min_coord.abs() < 1.0, "{first:?}");
+        assert!(first.inline_max_coord <= column - 80.0 + 1.0, "{first:?}");
+    }
+
+    #[test]
+    fn what_follows_an_image_set_to_a_side_comes_under_it() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let mut blocks = chapter_with(
+            "<p><img style=\"float: left\" src=\"w.png\"/>Short.</p><p>Next.</p>",
+            "",
+        );
+        blocks[0].images[0].picture = Some((64, 160));
+        let t = typeset(&blocks, &mut fonts, s);
+        // 80 x 200 beside one line: the next paragraph starts under it.
+        assert_eq!(t.laid[0].floats_bottom(), 200.0);
+        let next = &t.pages[0].placed[1];
+        assert_eq!(next.block, 1);
+        assert!(next.y >= 200.0, "{next:?}");
     }
 
     #[test]

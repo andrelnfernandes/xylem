@@ -581,6 +581,42 @@ Feita pelo roteiro acima, aprovado pelo autor.
   link que começa num bloco e termina em outro fica só na parte do segundo.
 - **Falta nesta etapa:** o `float`.
 
+### Etapa 4, quinta parte (2026-12-13, branch `ebook-pages`): a imagem num lado, o texto em volta
+
+- **O CSS lê `float`** (`left`, `right`, `inline-start`, `inline-end`, `none`). Uma
+  imagem com `float`, ou dentro de um elemento da linha com `float` (a capitular do The
+  Grand Design é um `<img>` num `<span class="dropcaps">` com `float: left`), fica num
+  lado: não tem caractere no texto, só o lugar onde vem. Se o bloco não tem palavras
+  para contornar a imagem, ela vira uma imagem sozinha, centrada, como antes.
+- **A composição:** a imagem é uma caixa flutuante do Parley 0.14 (`FloatedBox`). As
+  linhas são quebradas uma a uma (`break_lines`); onde a caixa vem, ela fica no alto da
+  linha, no seu lado e depois das que já estão lá, e cada linha ao lado dela começa
+  depois dela (ou acaba antes, à direita), com um respiro de um quarto do tamanho da
+  letra (`set_line_x`, `set_line_max_advance`). Uma linha nunca fica mais estreita
+  que um quinto da coluna. A imagem tem no máximo quatro quintos da largura do bloco.
+  A justificação e o recuo da primeira linha seguem valendo.
+- **A página:** um parágrafo com uma imagem num lado não começa num pé de página onde
+  ela não cabe inteira, e o que vem depois começa embaixo dela quando ela é mais alta
+  que o parágrafo. A imagem é desenhada com as linhas onde ela começa.
+- **Visto** no The Grand Design: a capitular de cada capítulo fica à esquerda, com as
+  duas primeiras linhas ao lado e o resto do parágrafo embaixo, como no livro impresso.
+  O Hobbit, O Castelo Animado, The Golden Ratio, Freakonomics e Statistics for
+  Epidemiology compõem sem erro e nos mesmos tempos de antes.
+- **Testes:** a imagem num lado nos blocos (pelo elemento em volta, por ela mesma, e
+  sozinha), as linhas ao lado de uma imagem à esquerda e de uma à direita (com a
+  justificação), o bloco seguinte embaixo de uma imagem alta, e uma imagem num lado
+  desenhada pelo processo.
+- **Limites:** um texto num lado (uma letra grande num `<span>` com `float`, sem
+  imagem) continua na linha; uma imagem num lado não passa para o parágrafo seguinte
+  (o seguinte começa embaixo dela); um bloco inteiro com `float` (um `<div>`) é
+  composto como um bloco comum.
+- **Notado, sem relação com o `float`:** a folha do próprio Xylem recua o parágrafo
+  que vem depois de outro (`p + p`), e um livro que não recua o primeiro parágrafo de
+  um capítulo por não dizer nada (como a classe `nonindent` do The Grand Design, que
+  só justifica) sai com esse recuo.
+- **A etapa 4 está completa:** as figuras, a imagem na linha, o tamanho pedido, a
+  pesquisa, as notas, os links e a imagem num lado.
+
 ### A escolha da fonte (aprovada em 2026-12-13, para a etapa 5)
 
 Pedido do autor: trocar a fonte do livro como no Kindle, com as fontes da máquina, sem

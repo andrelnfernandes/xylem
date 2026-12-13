@@ -483,14 +483,18 @@ mod tests {
         let path = dir.path().join("b.epub");
         let red = crate::viewer::comic::tests::png(40, 30, [220, 0, 0]);
         let green = crate::viewer::comic::tests::png(8, 8, [0, 200, 0]);
+        let blue = crate::viewer::comic::tests::png(16, 16, [0, 0, 220]);
         let book = crate::viewer::epub::test_books::picture_book(
             "<p>A red square:</p><img src=\"../Images/red.png\"/>\
              <img src=\"../Images/missing.png\"/><img src=\"https://example.com/x.png\"/>\
              <p>A green dot <img src=\"../Images/green.png\"/> in a line, \
-             <img src=\"../Images/missing.png\"/> and none.</p>",
+             <img src=\"../Images/missing.png\"/> and none.</p>\
+             <p><img style=\"float: left\" src=\"../Images/blue.png\"/>Words round a blue \
+             square set to the left of them, words enough to go past it.</p>",
             &[
                 ("OEBPS/Images/red.png", &red),
                 ("OEBPS/Images/green.png", &green),
+                ("OEBPS/Images/blue.png", &blue),
             ],
         );
         std::fs::write(&path, book).unwrap();
@@ -519,6 +523,13 @@ mod tests {
             .filter(|px| px[0] < 60 && px[1] > 160 && px[2] < 60)
             .count();
         assert!((64..=100).contains(&green), "{green} green pixels");
+        // 16 x 16 set to the left: 18 x 18 of blue.
+        let blue = p
+            .rgba
+            .chunks(4)
+            .filter(|px| px[0] < 60 && px[1] < 60 && px[2] > 180)
+            .count();
+        assert!((289..=361).contains(&blue), "{blue} blue pixels");
     }
 
     #[test]

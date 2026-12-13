@@ -76,6 +76,24 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
         // on the page.
         let ox = f64::from(s.margin + laid.left);
         let oy = f64::from(s.margin + p.y - first.metrics().block_min_coord);
+        // The images set to a side that start beside these lines.
+        let top = if p.lines.start == 0 {
+            f32::NEG_INFINITY
+        } else {
+            first.metrics().block_min_coord
+        };
+        let bottom = laid
+            .layout
+            .lines()
+            .nth(p.lines.end.saturating_sub(1))
+            .map_or(top, |l| l.metrics().block_max_coord);
+        for f in laid.floats.iter().filter(|f| f.y >= top && f.y < bottom) {
+            if let Some(path) = laid.images.get(f.id) {
+                let x = ox as f32 + f.x;
+                let y = oy as f32 + f.y;
+                images.push((path.as_str(), x, y, f.width, f.height));
+            }
+        }
         for line in lines.by_ref() {
             for item in line.items() {
                 let run = match item {

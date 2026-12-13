@@ -97,6 +97,14 @@ pub enum Transform {
     Capitalize,
 }
 
+/// A box set to a side, the text going round it (`float`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Float {
+    None,
+    Left,
+    Right,
+}
+
 /// The width or height an image is asked to have: pixels of the page, or a
 /// share (1 is all) of the width of its block or of the height of the page's
 /// text.
@@ -135,6 +143,7 @@ pub struct Style {
     /// The size an image is asked to have; `None` is `auto`.
     pub width: Option<Extent>,
     pub height: Option<Extent>,
+    pub float: Float,
 }
 
 /// What lengths are measured against: the size of the text of a paragraph
@@ -174,6 +183,7 @@ impl Style {
             break_after: false,
             width: None,
             height: None,
+            float: Float::None,
         }
     }
 
@@ -188,6 +198,7 @@ impl Style {
             break_after: false,
             width: None,
             height: None,
+            float: Float::None,
             ..self.clone()
         }
     }
@@ -559,6 +570,14 @@ fn apply(style: &mut Style, parent: &Style, name: &str, value: &str, base: Base)
             };
             if let Some(n) = length(v, style.size, base.column, base) {
                 style.margin[side] = margin_clamp(n, base);
+            }
+        }
+        "float" => {
+            style.float = match v {
+                "left" | "inline-start" => Float::Left,
+                "right" | "inline-end" => Float::Right,
+                "none" => Float::None,
+                _ => style.float,
             }
         }
         "width" => {

@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use super::css::{Align, Display, Extent, Raise, Style, Transform};
+use super::css::{Align, Display, Extent, Float, Raise, Style, Transform};
 use super::tree::{Child, Tree};
 
 /// The most blocks of a chapter, the most bytes of the text of one block, and
@@ -100,6 +100,9 @@ pub struct Image {
     pub picture: Option<(u32, u32)>,
     pub width: Option<Extent>,
     pub height: Option<Extent>,
+    /// Set to a side, the lines going round it: then it has no character in
+    /// the text, and `at` is where it comes.
+    pub float: Float,
 }
 
 /// A link in the text of a block: its bytes there, the address it leads to
@@ -143,6 +146,7 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         ids: Vec::new(),
         all_links: 0,
         all_ids: 0,
+        floating: Float::None,
         look: None,
         above: 0.0,
         break_before: false,
@@ -174,6 +178,8 @@ struct Builder<'a> {
     ids: Vec<(String, usize)>,
     all_links: usize,
     all_ids: usize,
+    /// Inside an element set to a side (`float`): its images go there.
+    floating: Float,
     /// How the block being read is laid out: that of the innermost block
     /// element around it.
     look: Option<Look>,
@@ -266,35 +272,12 @@ impl Builder<'_> {
         }
         let block = matches!(st.display, Display::Block | Display::ListItem);
         if !block {
-            let href = (name == "a")
-                .then(|| self.tree.attr(i, "href"))
-                .flatten()
-                .map(str::trim)
-                .filter(|h| !h.is_empty() && self.all_links < MAX_LINKS);
-            let Some(href) = href else {
-                return self.children(i, depth);
-            };
-            let call = self.calls_note(i);
-            let href = cut(href, MAX_ADDRESS).to_string();
-            self.open_links
-                .push((self.text.len(), self.blocks.len(), href, call));
-            self.children(i, depth);
-            if let Some((start, blocks, href, call)) = self.open_links.pop() {
-                // A space owed before the link's first word is not its own.
-                let start = if self.text[start..].starts_with(' ') {
-                    start + 1
-                } else {
-                    start
-                };
-                if blocks == self.blocks.len() && start < self.text.len() {
-                    self.all_links += 1;
-                    self.links.push(Link {
-                        range: start..self.text.len(),
-                        href,
-                        call,
-                    });
-                }
+            let outer = self.floating;
+            if st.float != Float::None {
+                self.floating = st.float;
             }
+            self.inline(i, depth);
+            self.floating = outer;
             return;
         }
         self.flush();
@@ -337,6 +320,41 @@ impl Builder<'_> {
         self.right -= st.margin[1];
         self.above = self.above.max(st.margin[2]);
         self.break_before |= st.break_after;
+    }
+
+    /// An inline element `i`: its children in the text, a link kept with
+    /// its bytes.
+    fn inline(&mut self, i: usize, depth: usize) {
+        let name = self.tree.elements[i].name.as_str();
+        let href = (name == "a")
+            .then(|| self.tree.attr(i, "href"))
+            .flatten()
+            .map(str::trim)
+            .filter(|h| !h.is_empty() && self.all_links < MAX_LINKS);
+        let Some(href) = href else {
+            return self.children(i, depth);
+        };
+        let call = self.calls_note(i);
+        let href = cut(href, MAX_ADDRESS).to_string();
+        self.open_links
+            .push((self.text.len(), self.blocks.len(), href, call));
+        self.children(i, depth);
+        if let Some((start, blocks, href, call)) = self.open_links.pop() {
+            // A space owed before the link's first word is not its own.
+            let start = if self.text[start..].starts_with(' ') {
+                start + 1
+            } else {
+                start
+            };
+            if blocks == self.blocks.len() && start < self.text.len() {
+                self.all_links += 1;
+                self.links.push(Link {
+                    range: start..self.text.len(),
+                    href,
+                    call,
+                });
+            }
+        }
     }
 
     /// Whether the link `i` calls a note: its `epub:type` or class says so,
@@ -396,19 +414,32 @@ impl Builder<'_> {
             return;
         }
         let st = &self.styles[i];
-        self.owed_space(st);
+        let float = match st.float {
+            Float::None => self.floating,
+            side => side,
+        };
         let at = self.text.len();
-        let mut object = [0; 4];
-        self.push(OBJECT.encode_utf8(&mut object), st);
-        if self.text.len() == at {
-            return;
+        if float == Float::None {
+            self.owed_space(st);
+            let at = self.text.len();
+            let mut object = [0; 4];
+            self.push(OBJECT.encode_utf8(&mut object), st);
+            if self.text.len() == at {
+                return;
+            }
         }
+        let at = if float == Float::None {
+            self.text.len() - OBJECT.len_utf8()
+        } else {
+            at
+        };
         let image = Image {
             at,
             address: src,
             picture: None,
             width: st.width,
             height: st.height,
+            float,
         };
         self.images.push((image, i));
     }
@@ -543,7 +574,10 @@ impl Builder<'_> {
         self.break_before = false;
         let images = std::mem::take(&mut self.images)
             .into_iter()
-            .map(|(image, _)| image)
+            .map(|(image, _)| Image {
+                at: image.at.min(trimmed),
+                ..image
+            })
             .collect();
         let mut links = std::mem::take(&mut self.links);
         links.retain_mut(|l| {
@@ -587,7 +621,11 @@ impl Builder<'_> {
                 text: String::new(),
                 runs: Vec::new(),
                 look,
-                images: vec![Image { at: 0, ..image }],
+                images: vec![Image {
+                    at: 0,
+                    float: Float::None,
+                    ..image
+                }],
                 links: Vec::new(),
                 ids,
             });
@@ -735,6 +773,34 @@ pub mod tests {
                 (Some(Extent::Share(0.5)), None),
                 (Some(Extent::Px(375.0)), Some(Extent::Share(0.5))),
                 (Some(Extent::Share(0.5)), Some(Extent::Px(40.0))),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_image_set_to_a_side_has_no_character_in_the_text() {
+        let b = chapter_with(
+            "<p><span class=\"drop\"><img src=\"w.png\"/></span>e begin.</p>\
+             <p>Text <img style=\"float: right\" src=\"r.png\"/>here.</p>\
+             <div class=\"drop\"><img src=\"alone.png\"/></div>",
+            ".drop { float: left }",
+        );
+        let found: Vec<(&str, Vec<(usize, Float)>)> = b
+            .iter()
+            .map(|b| {
+                (
+                    b.text.as_str(),
+                    b.images.iter().map(|i| (i.at, i.float)).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("e begin.", vec![(0, Float::Left)]),
+                ("Text here.", vec![(4, Float::Right)]),
+                // With no words to go round, it is an image of its own.
+                ("", vec![(0, Float::None)]),
             ]
         );
     }
