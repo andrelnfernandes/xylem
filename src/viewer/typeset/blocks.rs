@@ -667,7 +667,12 @@ pub fn join_cut(blocks: &mut Vec<Block>) -> usize {
                 && a.look.left == b.look.left
                 && a.look.right == b.look.right
                 && a.text.len() + 1 + b.text.len() <= MAX_BLOCK_TEXT
-                && crate::viewer::joins::cut(&a.text, a.text.chars().count(), &b.text)
+                && crate::viewer::joins::cut(
+                    &a.text,
+                    a.text.chars().count(),
+                    &b.text,
+                    b.text.chars().count(),
+                )
         });
         let Some(a) = out.last_mut().filter(|_| goes_on) else {
             out.push(b);

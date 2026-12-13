@@ -726,3 +726,16 @@ Seis partes, cada uma com o seu commit:
   legenda de outra classe nem os versos, desligado não junta); as páginas (as corridas,
   o itálico e o link no lugar); e `J` nos dois modos.
 
+**Ajuste de 2026-12-13, pedido pelo autor** (cortes que ficaram no Purgatório, rodando
+o modo texto): em quatro dos cinco casos vistos o primeiro pedaço era curto ("Apesar de
+ter dado nome aos personagens e lugares, é preciso" / "conhecê-los..."): o parágrafo
+começava no pé da página do PDF. A condição 4 passa de "o primeiro é longo" para **"os
+dois juntos têm pelo menos 150 caracteres"**: dois versos quase nunca chegam a isso, um
+parágrafo cortado sim. No modo texto, por isso, a junção é decidida quando o segundo
+parágrafo termina: o fim do primeiro e o começo do segundo viram o espaço entre eles.
+Três pedaços seguidos (curto, médio, longo) viram um. No Purgatório, "é preciso /
+conhecê-los", "até onde / sabemos", "tempo em / uma ou mais", "cumprindo penas / que
+tem" e "não é / punição" agora são um parágrafo cada. Continuam separados, como o
+desenho previa, "como faz / Dante)" (maiúscula) e "confirmada 2 / nas obras" (o número
+de página do PDF).
+

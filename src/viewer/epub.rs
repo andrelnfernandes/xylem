@@ -2049,6 +2049,9 @@ struct Writer {
     para_chars: usize,
     last_para: Option<LastPara>,
     joining: bool,
+    /// The paragraph being written may go on in the one before: the last
+    /// event of that one, the first of this one, and that one's characters.
+    pending: Option<(usize, usize, usize)>,
 }
 
 impl Writer {
@@ -2102,6 +2105,7 @@ impl Writer {
             para_chars: 0,
             last_para: None,
             joining: false,
+            pending: None,
         }
     }
 
@@ -2167,6 +2171,7 @@ impl Writer {
     fn begin_chapter(&mut self, part: &str, place: Box<str>) {
         // A paragraph does not go on in another chapter.
         self.last_para = None;
+        self.pending = None;
         self.part = part.to_string();
         self.chapter_places.insert(part.to_string(), place.clone());
         self.place = place;
@@ -2917,7 +2922,7 @@ impl Writer {
             && self
                 .last_para
                 .as_ref()
-                .is_some_and(|lp| super::joins::cut(&lp.tail, lp.chars, &text));
+                .is_some_and(|lp| super::joins::goes_on(&lp.tail, &text));
         self.ensure_block();
         self.joining = false;
         let mut body = text.as_str();
@@ -3012,8 +3017,9 @@ impl Writer {
                 .find(|o| matches!(o.frame, Frame::Block))
                 .map(|o| format!("{}.{}", o.name, o.class))
                 .unwrap_or_default();
-            // The text coming goes on in the paragraph just ended, of the same
-            // element and class: its end is taken back.
+            // The text coming may go on in the paragraph just ended, of the
+            // same element and class: whether it does is known when this one
+            // ends, by how long the two are.
             let goes_on = std::mem::take(&mut self.joining)
                 && self
                     .last_para
@@ -3023,29 +3029,10 @@ impl Writer {
                     self.d.events.last(),
                     Some((Event::End(TagEnd::Paragraph), _))
                 );
-            if goes_on {
-                self.d.events.pop();
-                self.last_para = None;
-                self.joined += 1;
-                self.block = Some(kind);
-                self.fresh = false;
-                self.space = true;
-                let looks: Vec<Tag<'static>> = self
-                    .open
-                    .iter_mut()
-                    .filter_map(|o| match &o.frame {
-                        Frame::Inline(tag) => {
-                            o.wrote = true;
-                            Some(tag.clone())
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                for tag in looks {
-                    self.d.start(tag);
-                }
-                return;
-            }
+            self.pending = match (&self.last_para, goes_on) {
+                (Some(lp), true) => Some((lp.end, self.d.events.len(), lp.chars)),
+                _ => None,
+            };
             self.para_origin = origin;
             self.para_tail.clear();
             self.para_chars = 0;
@@ -3101,6 +3088,7 @@ impl Writer {
             Block::Paragraph => {
                 self.d.end(TagEnd::Paragraph);
                 // A paragraph of `* * *` alone is a break between scenes.
+                let pending = self.pending.take();
                 if is_scene(&self.para_text) && self.para_at <= self.d.events.len() {
                     self.d.events.truncate(self.para_at);
                     self.d.rule();
@@ -3109,11 +3097,31 @@ impl Writer {
                     self.d.events.last(),
                     Some((Event::End(TagEnd::Paragraph), _))
                 ) {
+                    let mut chars = self.para_chars;
+                    // It went on in the one before, and the two are long
+                    // enough to be one: the end of that one and the start of
+                    // this one become the space between them.
+                    if let Some((end, start, first)) = pending
+                        && first + self.para_chars >= super::joins::MIN_CHARS
+                        && matches!(
+                            self.d.events.get(end),
+                            Some((Event::End(TagEnd::Paragraph), _))
+                        )
+                        && matches!(
+                            self.d.events.get(start),
+                            Some((Event::Start(Tag::Paragraph), _))
+                        )
+                    {
+                        self.d.events[end].0 = Event::Text(" ".into());
+                        self.d.events[start].0 = Event::Text("".into());
+                        self.joined += 1;
+                        chars = first + 1 + self.para_chars;
+                    }
                     self.last_para = Some(LastPara {
                         end: self.d.events.len() - 1,
                         origin: self.para_origin.clone(),
                         tail: self.para_tail.clone(),
-                        chars: self.para_chars,
+                        chars,
                     });
                 }
                 self.para_text.clear();
@@ -3994,7 +4002,10 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
         let one = page(&format!(
             r#"<h1>Canto</h1><p class="t">{long}</p><p class="t">o Purgatório (Inferno XXVI).</p>
 <p class="t">{long}</p><p class="c">o fim, numa legenda.</p>
-<p class="v">Nel mezzo del cammin di nostra vita</p><p class="v">mi ritrovai per una selva oscura</p>"#
+<p class="v">Nel mezzo del cammin di nostra vita</p><p class="v">mi ritrovai per una selva oscura</p>
+<p class="t">Dentro do Purgatório, a alma passa períodos de tempo em</p>
+<p class="t">uma ou mais terraços de acordo com os pecados capitais que tenha cometido em vida. Nesses terraços elas sofrem cumprindo penas</p>
+<p class="t">que tem como objetivo a sua purificação. As penas são às vezes tão terríveis quanto às do Inferno.</p>"#
         ));
         let bytes = zip(&[
             ("mimetype", "application/epub+zip"),
@@ -4020,7 +4031,12 @@ a number <img src="../Images/wide.jpg"/> and <img src="../Images/eq.png"/>.</p>
         // Another class (a caption) and the verses stay apart.
         assert!(text.contains("viajado até\n"), "{text}");
         assert!(text.contains("vita\n"), "{text}");
-        assert_eq!(book.joined, 1);
+        // A short piece goes on in a longer one, and three pieces are one.
+        assert!(
+            text.contains("tempo em uma ou mais terraços") && text.contains("penas que tem como"),
+            "{text}"
+        );
+        assert_eq!(book.joined, 3);
         // Turned off, the book is as it has it.
         let book = render_pictured(Cursor::new(bytes), LIMITS, 2000, None, false, &none).unwrap();
         let text = lines(&book.reading).join("\n");
