@@ -75,6 +75,12 @@ UTF-8, UTF-16 e Windows-1252 com `AND`, `OR` e `NOT`, e as correções do macOS 
 FreeBSD. A 0.11.0, que chegou a ter seção nas notas, foi juntada a ela antes do
 lançamento.
 
+A **0.11.0** (2026-12-12) traz as figuras no viewer (Kitty e Ghostty, e meios blocos
+nos outros terminais) e nos ebooks, o leitor de quadrinhos (CBZ, CB7, CBT e CBR por um
+programa; [viewer-comics.md](viewer-comics.md)), o leitor de PDF em Rust
+([viewer-pdf.md](viewer-pdf.md)) num processo preso pelo kernel no Linux
+([sandbox-pdf.md](sandbox-pdf.md)), e o `c` que copia o valor de um nó da árvore.
+
 Decisões já tomadas:
 
 - **Usage, fase 3:** `D` continua abrindo Duplicados; apagar fica em Del e Shift+Del.

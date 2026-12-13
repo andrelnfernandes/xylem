@@ -66,7 +66,7 @@ solo con HTTPS y en cinco segundos como máximo; sin red, o sin `curl`, no se
 dice nada y lo intenta de nuevo al día siguiente. La petición no lleva más que
 `xylem/` y la versión que usas; el sitio ve tu dirección IP, como en cualquier
 visita. No se descarga ni se instala nada: cuando hay una versión más nueva, la
-línea superior dice `0.10.0 is out` junto al reloj, y un mensaje da la
+línea superior dice `0.11.0 is out` junto al reloj, y un mensaje da la
 dirección de las versiones. Actualiza como instalaste: el gestor de paquetes
 para un `.deb` o un `.rpm`, un archivo nuevo en los demás casos.
 

@@ -69,7 +69,7 @@ oder ohne `curl` wird nichts gesagt, und am nächsten Tag folgt ein neuer
 Versuch. Die Anfrage enthält nicht mehr als `xylem/` und die Version, die Sie
 verwenden; die Website sieht Ihre IP-Adresse, wie bei jedem Besuch. Nichts
 wird heruntergeladen oder installiert: Gibt es eine neuere Version, zeigt die
-oberste Zeile `0.10.0 is out` neben der Uhr, und eine Meldung nennt die
+oberste Zeile `0.11.0 is out` neben der Uhr, und eine Meldung nennt die
 Adresse der Releases. Aktualisieren Sie so, wie Sie installiert haben: mit
 der Paketverwaltung bei einem `.deb` oder `.rpm`, sonst mit einem neuen
 Archiv.

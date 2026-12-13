@@ -5,6 +5,61 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0
+
+**New.**
+
+- `V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture. In Kitty and
+  Ghostty the terminal draws it with every pixel (compressed for Kitty, and
+  for Ghostty from 1.4.0); elsewhere, in half blocks. `+` and `-` zoom, the
+  arrows move over it, and a drag with the mouse shows that part alone.
+  Autoview shows pictures too (up to 8 million pixels and 16 MiB), and Space
+  walks the tagged images. **Pictures in the viewer** (F12, `pictures`) set to
+  `blocks` never asks the terminal and always uses half blocks.
+  [The viewer](viewer.md#images)
+- Ebooks show their pictures, in Kitty and Ghostty: the small images of an
+  EPUB or a FictionBook inside their lines, a formula in the color of the
+  text, the others as figures between the paragraphs. `A` opens the picture
+  on the page, and `]` `[` walk the pictures of the book. **Pictures inside
+  the lines and between the paragraphs** (F12, `reader_pictures`) turns them
+  off.
+  [The images of a book](viewer.md#the-images-of-a-book)
+- Comics (`.cbz`, `.cb7`, `.cbt`, solid or not, and `.cbr` through a program
+  you name, such as 7-Zip) are read as a comic is: a page at a time or two
+  side by side as the printed one lies open, `W` as wide as the screen, `]`
+  `[` panel by panel (found by the gutters), a part picked with the mouse, a
+  grid of 2, 4, 6 or 8 parts for pages with no panels found, and Space
+  following the panels once you read them. `M` reads a manga from right to
+  left, as its `ComicInfo.xml` may say; `R` remembers the page, `I` shows the
+  report, and Autoview shows the cover. [Comics](viewer.md#comics)
+- PDFs are read in the viewer, in Rust (hayro), with no C library: the pages
+  as a comic's, turned (`>` `<`), without their margins (`X`), at night
+  (`N`), two side by side as the PDF asks; the contents (Tab, `]` `[`), the
+  labels of the pages in `g`, links to its pages followed with a click and
+  never to an address; `/` through all its text, the match marked on the
+  page, and `T` the text alone; passwords; `R`; a report (`I`) with what the
+  PDF could do and Xylem never does (JavaScript, programs, files inside,
+  forms); the first page in Autoview. Without the terminal's graphics, a PDF
+  opens on its text. [PDF](viewer.md#pdf)
+- The PDF is read by a process apart with 2 GiB of memory and 10 seconds a
+  page, and on Linux it shuts itself in before it reads a byte of the file:
+  Landlock takes away every right on files, and seccomp lets through only
+  the calls the reader makes. `pdf_sandbox = false` in the file turns it off.
+  [PDF](viewer.md#what-is-read-and-the-limits)
+- In the tree of a JSON, YAML or TOML file, `c` copies the value of the node
+  under the cursor (an object or a list as JSON), as `k` copies its path, and
+  a long text whole. A search finds a row as the screen shows it, such as
+  `voted: false`. [JSON, YAML and TOML](viewer.md#json-yaml-and-toml)
+
+**Changed.**
+
+- `H` in the viewer goes to hex from any other view; in hex it goes on to the
+  dump, and in the dump back to the view the file opened in. The menu line
+  names the other views of the file, each with its key. [The viewer](viewer.md)
+- Space on a picture no longer opens the search prompt: a picture has
+  nothing to search. Among the tagged files (Ctrl+V), Space and `+` go to the
+  next file and `-` to the one before.
+
 ## 0.10.0
 
 **New.**

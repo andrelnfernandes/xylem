@@ -5,6 +5,66 @@ les changements pour les utilisateurs de la version précédente et les touches
 modifiées. Les notes complètes de chaque version sont disponibles sur
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.11.0
+
+**Nouveautés.**
+
+- `V` sur une image PNG, JPEG, GIF, WebP ou BMP montre l'image. Dans Kitty et
+  Ghostty, le terminal la dessine lui-même avec tous ses pixels (compressée
+  pour Kitty, et pour Ghostty à partir de 1.4.0) ; ailleurs, en demi-blocs.
+  `+` et `-` agrandissent et réduisent, les flèches se déplacent dans l'image,
+  et un glisser à la souris montre cette partie seule. L'Autoview montre aussi
+  les images (jusqu'à 8 millions de pixels et 16 Mio), et Espace parcourt les
+  images marquées. **Pictures in the viewer** (F12, `pictures`) sur `blocks`
+  ne demande jamais rien au terminal et utilise toujours les demi-blocs.
+  [La visionneuse](viewer.md#images)
+- Les livres numériques montrent leurs images, dans Kitty et Ghostty : les
+  petites d'un EPUB ou d'un FictionBook dans leurs lignes, une formule dans la
+  couleur du texte, les autres en figures entre les paragraphes. `A` ouvre
+  l'image de la page, et `]` `[` parcourent les images du livre. **Pictures
+  inside the lines and between the paragraphs** (F12, `reader_pictures`) les
+  désactive. [Les images d'un livre](viewer.md#les-images-dun-livre)
+- Les bandes dessinées (`.cbz`, `.cb7`, `.cbt`, solides ou non, et `.cbr` par
+  un programme que vous indiquez, comme 7-Zip) se lisent comme une bande
+  dessinée : une page à la fois ou deux côte à côte, comme l'album imprimé
+  ouvert, `W` à la largeur de l'écran, `]` `[` case par case (trouvées par les
+  gouttières), une partie choisie à la souris, une grille de 2, 4, 6 ou 8
+  parties pour les pages sans cases trouvées, et Espace qui suit les cases une
+  fois que vous les lisez. `M` lit un manga de droite à gauche, comme son
+  `ComicInfo.xml` peut le dire ; `R` retient la page, `I` montre le rapport, et
+  l'Autoview montre la couverture.
+  [Bandes dessinées](viewer.md#bandes-dessinées)
+- Les PDF se lisent dans la visionneuse, en Rust (hayro), sans bibliothèque en
+  C : les pages comme celles d'une bande dessinée, tournées (`>` `<`), sans
+  leurs marges (`X`), de nuit (`N`), deux côte à côte comme le demande le
+  PDF ; la table des matières (Tab, `]` `[`), les étiquettes des pages dans
+  `g`, les liens vers ses pages suivis d'un clic et jamais vers une adresse ;
+  `/` dans tout son texte, le résultat marqué sur la page, et `T` le texte
+  seul ; les mots de passe ; `R` ; un rapport (`I`) avec ce que le PDF pourrait
+  faire et que Xylem ne fait jamais (JavaScript, programmes, fichiers à
+  l'intérieur, formulaires) ; la première page dans l'Autoview. Sans les
+  graphismes du terminal, un PDF s'ouvre sur son texte. [PDF](viewer.md#pdf)
+- Le PDF est lu par un processus à part, avec 2 Gio de mémoire et 10 secondes
+  par page, et sous Linux il s'enferme avant de lire un octet du fichier :
+  Landlock lui retire tout droit sur les fichiers, et seccomp ne laisse passer
+  que les appels que fait le lecteur. `pdf_sandbox = false` dans le fichier de
+  configuration le désactive. [PDF](viewer.md#ce-qui-est-lu-et-les-limites)
+- Dans l'arbre d'un fichier JSON, YAML ou TOML, `c` copie la valeur du nœud
+  sous le curseur (un objet ou une liste en JSON), comme `k` copie son chemin,
+  et un long texte en entier. La recherche trouve une ligne telle que l'écran
+  la montre, comme `voted: false`.
+  [JSON, YAML et TOML](viewer.md#json-yaml-et-toml)
+
+**Changements.**
+
+- `H` dans la visionneuse va à l'hexadécimal depuis n'importe quelle autre
+  vue ; dans l'hexadécimal il passe au dump, et dans le dump il revient à la
+  vue où le fichier s'est ouvert. La ligne de menu nomme les autres vues du
+  fichier, chacune avec sa touche. [La visionneuse](viewer.md)
+- Espace sur une image n'ouvre plus l'invite de recherche : une image n'a
+  rien à chercher. Parmi les fichiers marqués (Ctrl+V), Espace et `+` vont au
+  fichier suivant et `-` au précédent.
+
 ## 0.10.0
 
 **Nouveautés.**
