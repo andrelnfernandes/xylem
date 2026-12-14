@@ -174,14 +174,10 @@ mod tests {
     /// Runs the real process on `pdf`, shut in or free, to try `what`
     /// (`worker::probe`): what it said, or that the kernel killed it.
     fn probe(pdf: &std::path::Path, free: bool, what: &str) -> String {
-        let xy = super::super::client::program().unwrap();
-        let shut = if free {
-            super::super::worker::FREE
-        } else {
-            "shut"
-        };
+        let xy = super::super::process::program().unwrap();
+        let shut = if free { super::super::FREE } else { "shut" };
         let out = Command::new(xy)
-            .args([super::super::worker::ARG, "2147483648"])
+            .args([crate::viewer::pdf::worker::ARG, "2147483648"])
             .arg(pdf)
             .args([shut, what])
             .env_clear()
@@ -199,7 +195,7 @@ mod tests {
         let pdf = tmp.path().join("a.pdf");
         std::fs::write(
             &pdf,
-            super::super::testing::pdf(&[(super::super::testing::SQUARE, false)]),
+            crate::viewer::pdf::testing::pdf(&[(crate::viewer::pdf::testing::SQUARE, false)]),
         )
         .unwrap();
         for what in ["open", "create", "connect", "spawn"] {
@@ -218,9 +214,9 @@ mod tests {
     #[test]
     fn a_death_by_a_forbidden_call_is_told_apart() {
         let sys = std::process::ExitStatus::from_raw(nix::libc::SIGSYS);
-        assert!(super::super::client::killed_by_the_sandbox(Some(sys)));
+        assert!(super::super::process::killed_by_the_sandbox(Some(sys)));
         let abort = std::process::ExitStatus::from_raw(nix::libc::SIGABRT);
-        assert!(!super::super::client::killed_by_the_sandbox(Some(abort)));
-        assert!(!super::super::client::killed_by_the_sandbox(None));
+        assert!(!super::super::process::killed_by_the_sandbox(Some(abort)));
+        assert!(!super::super::process::killed_by_the_sandbox(None));
     }
 }

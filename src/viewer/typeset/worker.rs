@@ -1,7 +1,7 @@
 //! The process that lays out and draws a book: `xy --book-worker MEMORY
 //! PATH [free]`, as the PDF's (`crate::viewer::pdf::worker`). It puts the
 //! ceiling on its own memory, opens the file, shuts itself in
-//! (`crate::viewer::pdf::sandbox`) before reading a byte of it, then
+//! (`crate::viewer::worker::sandbox`) before reading a byte of it, then
 //! answers the requests on stdin, one at a time, on stdout. The whole book
 //! is read into memory: the ZIP, its XHTML, its CSS and its fonts are only
 //! ever read from there.
@@ -19,9 +19,10 @@ use super::protocol::{
     Reply, Request, Start,
 };
 use crate::viewer::epub::Limits;
-use crate::viewer::pdf::limits;
-use crate::viewer::pdf::protocol::{Picture, Refusal, read_frame, write_frame};
-use crate::viewer::pdf::sandbox::Shut;
+use crate::viewer::pdf::protocol::{Picture, Refusal};
+use crate::viewer::worker::frames::{read_frame, write_frame};
+use crate::viewer::worker::limits;
+use crate::viewer::worker::sandbox::{self, Shut};
 
 /// The argument that starts this process.
 pub const ARG: &str = "--book-worker";
@@ -108,7 +109,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     };
     let free = args
         .next()
-        .is_some_and(|a| a == crate::viewer::pdf::worker::FREE);
+        .is_some_and(|a| a == crate::viewer::worker::FREE);
     limits::apply(memory);
     std::panic::set_hook(Box::new(|info| {
         let _ = writeln!(io::stderr(), "{info}");
@@ -117,7 +118,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let shut = if free {
         Shut::default()
     } else {
-        crate::viewer::pdf::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
     };
     serve(
         Some((source, shut)),

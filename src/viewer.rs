@@ -31,6 +31,7 @@ pub mod tabular_loader;
 pub mod text_window;
 pub mod tree;
 pub mod typeset;
+pub mod worker;
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -562,7 +563,7 @@ fn turned_note(turns: u8) -> String {
 /// A PDF whose file is not on this disk: inside an archive, or remote.
 /// How the process that reads the PDF is shut in, for its report
 /// (docs/plans/sandbox-pdf.md).
-fn pdf_shut_in(shut: pdf::sandbox::Shut) -> String {
+fn pdf_shut_in(shut: worker::sandbox::Shut) -> String {
     match (shut.landlock, shut.seccomp) {
         (Some(abi), true) => {
             format!("Shut in by the kernel: Landlock (ABI {abi}) and seccomp")
@@ -15745,7 +15746,7 @@ new mode 100755
 
     #[test]
     fn the_report_says_how_the_pdf_reader_is_shut_in() {
-        use pdf::sandbox::Shut;
+        use worker::sandbox::Shut;
         let shut = |landlock, seccomp| pdf_shut_in(Shut { landlock, seccomp });
         assert_eq!(
             shut(Some(6), true),

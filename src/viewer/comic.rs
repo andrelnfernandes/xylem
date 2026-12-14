@@ -79,7 +79,7 @@ pub struct PdfStructure {
     pub rtl: bool,
     pub version: String,
     /// How its process is shut in.
-    pub shut: super::pdf::sandbox::Shut,
+    pub shut: super::worker::sandbox::Shut,
 }
 
 /// Where the thread that reads a book tells what it opened, and what stops
