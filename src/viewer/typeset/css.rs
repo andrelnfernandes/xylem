@@ -369,6 +369,16 @@ pub fn styles(
             {
                 style.list_type = t;
             }
+            // The `align` of a cell, a row, a paragraph or a division.
+            if n == 1
+                && matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "td" | "th" | "tr" | "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                )
+                && let Some(a) = tree.attr(i, "align")
+            {
+                apply(&mut style, parent, "text-align", a, base);
+            }
             for rule in &sheet.rules {
                 if rule.selector.matches(&node) {
                     for d in &rule.declarations {

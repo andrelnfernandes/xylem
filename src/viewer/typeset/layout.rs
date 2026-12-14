@@ -258,55 +258,35 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
     let mut laid: Vec<Laid> = Vec::with_capacity(blocks.len());
     let mut lines = 0;
     let mut cut = false;
-    for block in blocks {
+    let mut i = 0;
+    while i < blocks.len() {
         if lines >= MAX_LINES {
             cut = true;
             break;
         }
+        // The cells of a table, laid out together.
+        if let Some(cell) = blocks[i].cell {
+            let end = i + blocks[i..]
+                .iter()
+                .take_while(|b| b.cell.is_some_and(|c| c.table == cell.table))
+                .count();
+            for l in lay_table(&blocks[i..end], fonts, &s) {
+                lines += l.layout.len().max(1);
+                laid.push(l);
+            }
+            i = end;
+            continue;
+        }
+        let block = &blocks[i];
+        i += 1;
         // A block is never narrower than a fifth of the column, whatever its
         // margins.
         let column = s.column();
         let left = block.look.left.clamp(0.0, column * 0.8);
         let width = (column - left - block.look.right.max(0.0)).max(column * 0.2);
-        if block.kind == Kind::Image {
-            let picture = block.images.first().and_then(|image| {
-                shown_size(image, &s, width).map(|(w, h)| (image.address.clone(), w, h))
-            });
-            lines += 1;
-            laid.push(Laid {
-                kind: block.kind,
-                layout: Layout::new(),
-                left,
-                picture,
-                images: Vec::new(),
-                text: String::new(),
-                floats: Vec::new(),
-                links: Vec::new(),
-                ids: block.ids.clone(),
-                width,
-                marker: None,
-            });
-            continue;
-        }
-        let (layout, floats) = lay_block(block, fonts, width, &s);
-        lines += layout.len();
-        let marker = block
-            .marker
-            .as_ref()
-            .and_then(|(text, run)| lay_marker(text, run, &layout, block, fonts, &s));
-        laid.push(Laid {
-            kind: block.kind,
-            layout,
-            left,
-            picture: None,
-            images: block.images.iter().map(|i| i.address.clone()).collect(),
-            text: block.text.clone(),
-            floats,
-            links: block.links.clone(),
-            ids: block.ids.clone(),
-            width,
-            marker,
-        });
+        let l = lay_one(block, fonts, left, width, &s);
+        lines += l.layout.len().max(1);
+        laid.push(l);
     }
     let pages = paginate(&blocks[..laid.len()], &laid, &s);
     Typeset {
@@ -315,6 +295,154 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
         pages,
         cut,
     }
+}
+
+/// One block laid out `width` wide, `left` from the edge of the column.
+fn lay_one(block: &Block, fonts: &mut Fonts, left: f32, width: f32, s: &Settings) -> Laid {
+    if block.kind != Kind::Text {
+        let picture = (block.kind == Kind::Image)
+            .then(|| block.images.first())
+            .flatten()
+            .and_then(|image| {
+                shown_size(image, s, width).map(|(w, h)| (image.address.clone(), w, h))
+            });
+        return Laid {
+            kind: block.kind,
+            layout: Layout::new(),
+            left,
+            picture,
+            images: Vec::new(),
+            text: String::new(),
+            floats: Vec::new(),
+            links: Vec::new(),
+            ids: block.ids.clone(),
+            width,
+            marker: None,
+        };
+    }
+    let (layout, floats) = lay_block(block, fonts, width, s);
+    let marker = block
+        .marker
+        .as_ref()
+        .and_then(|(text, run)| lay_marker(text, run, &layout, block, fonts, s));
+    Laid {
+        kind: block.kind,
+        layout,
+        left,
+        picture: None,
+        images: block.images.iter().map(|i| i.address.clone()).collect(),
+        text: block.text.clone(),
+        floats,
+        links: block.links.clone(),
+        ids: block.ids.clone(),
+        width,
+        marker,
+    }
+}
+
+/// The room between two columns of a table, in ems.
+const COLUMN_GAP: f32 = 0.75;
+
+/// The blocks of the cells of one table, laid out: each column as wide as
+/// its content asks (the narrowest it can be, its words one under the
+/// other, up to the widest, its lines unbroken), shared out as a browser
+/// does when the table is wider than the room; each cell laid out in the
+/// width of its columns.
+fn lay_table(blocks: &[Block], fonts: &mut Fonts, s: &Settings) -> Vec<Laid> {
+    let Some(first) = blocks.first().and_then(|b| b.cell) else {
+        return Vec::new();
+    };
+    let column = s.column();
+    let left = first.left.clamp(0.0, column * 0.8);
+    let room = (column - left - first.right.max(0.0)).max(column * 0.2);
+    let gap = s.size * COLUMN_GAP;
+    let cell = |b: &Block| b.cell.unwrap_or(first);
+    let cols = blocks
+        .iter()
+        .map(|b| usize::from(cell(b).col) + usize::from(cell(b).span))
+        .max()
+        .unwrap_or(1)
+        .clamp(1, super::blocks::MAX_COLUMNS);
+    let inner = (room - gap * (cols - 1) as f32).max(cols as f32);
+    // What each block asks: the narrowest and the widest.
+    let asked: Vec<(f32, f32)> = blocks
+        .iter()
+        .map(|b| match b.kind {
+            Kind::Text => {
+                let (layout, _) = lay_block(b, fonts, inner, s);
+                let w = layout.calculate_content_widths();
+                (w.min.min(inner), w.max.min(inner))
+            }
+            Kind::Image => {
+                let w = b
+                    .images
+                    .first()
+                    .and_then(|i| shown_size(i, s, inner))
+                    .map_or(0.0, |(w, _)| w);
+                (w, w)
+            }
+            Kind::Rule => (0.0, 0.0),
+        })
+        .collect();
+    let (mut min, mut max) = (vec![0.0f32; cols], vec![0.0f32; cols]);
+    for (b, &(lo, hi)) in blocks.iter().zip(&asked) {
+        let c = cell(b);
+        if c.span == 1 {
+            let k = usize::from(c.col).min(cols - 1);
+            min[k] = min[k].max(lo);
+            max[k] = max[k].max(hi);
+        }
+    }
+    // A cell over several columns widens them evenly if they are too
+    // narrow for it.
+    for (b, &(lo, hi)) in blocks.iter().zip(&asked) {
+        let c = cell(b);
+        if c.span < 2 {
+            continue;
+        }
+        let range = usize::from(c.col).min(cols - 1)..(usize::from(c.col + c.span)).min(cols);
+        let between = gap * (range.len() - 1) as f32;
+        for (widths, want) in [(&mut min, lo), (&mut max, hi)] {
+            let have: f32 = widths[range.clone()].iter().sum::<f32>() + between;
+            if want > have {
+                let each = (want - have) / range.len() as f32;
+                for w in &mut widths[range.clone()] {
+                    *w += each;
+                }
+            }
+        }
+    }
+    for k in 0..cols {
+        max[k] = max[k].max(min[k]);
+    }
+    let (low, high): (f32, f32) = (min.iter().sum(), max.iter().sum());
+    let widths: Vec<f32> = if high <= inner {
+        max
+    } else if low >= inner {
+        min.iter().map(|w| w * inner / low.max(1.0)).collect()
+    } else {
+        let share = (inner - low) / (high - low).max(1e-3);
+        min.iter()
+            .zip(&max)
+            .map(|(lo, hi)| lo + (hi - lo) * share)
+            .collect()
+    };
+    let mut xs = Vec::with_capacity(cols);
+    let mut x = left;
+    for w in &widths {
+        xs.push(x);
+        x += w + gap;
+    }
+    blocks
+        .iter()
+        .map(|b| {
+            let c = cell(b);
+            let k = usize::from(c.col).min(cols - 1);
+            let end = (k + usize::from(c.span)).min(cols);
+            let width = (widths[k..end].iter().sum::<f32>() + gap * (end - k - 1) as f32).max(1.0);
+            lay_one(b, fonts, xs[k], width, s)
+        })
+        .collect()
 }
 
 /// The size an image is shown at on the page, in a block `width` wide: a
@@ -398,6 +526,7 @@ fn lay_marker(
         ids: Vec::new(),
         origin: String::new(),
         marker: None,
+        cell: None,
     };
     let (marker, _) = lay_block(&item, fonts, s.column(), s);
     let line = marker.lines().next()?;
@@ -604,38 +733,94 @@ fn break_round(
 /// The lines of the blocks put on pages, top to bottom.
 fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
     let rows = s.rows();
-    let column = s.column();
-    let mut pages = vec![Page::default()];
-    let mut y = 0.0f32;
-    let empty = |pages: &Vec<Page>| {
+    let mut p = Pager {
+        pages: vec![Page::default()],
+        y: 0.0,
+        rows,
+    };
+    let mut b = 0;
+    while b < laid.len() {
+        // A row of a table: its cells side by side, on one page.
+        if let Some(cell) = blocks[b].cell {
+            let end = b + blocks[b..laid.len()]
+                .iter()
+                .take_while(|n| {
+                    n.cell
+                        .is_some_and(|c| c.table == cell.table && c.row == cell.row)
+                })
+                .count();
+            p.row(blocks, laid, b..end, s);
+            b = end;
+            continue;
+        }
+        p.block(blocks, laid, b, s);
+        b += 1;
+    }
+    let mut pages = p.pages;
+    if pages.len() > 1 && Pager::empty(&pages) {
+        pages.pop();
+    }
+    pages
+}
+
+/// The pages being filled, and how far down the last one is.
+struct Pager {
+    pages: Vec<Page>,
+    y: f32,
+    rows: f32,
+}
+
+impl Pager {
+    fn empty(pages: &[Page]) -> bool {
         pages
             .last()
             .is_none_or(|p| p.placed.is_empty() && p.rules.is_empty() && p.pictures.is_empty())
-    };
-    for (b, block) in laid.iter().enumerate() {
-        let look = &blocks[b].look;
-        if look.break_before && !empty(&pages) {
-            pages.push(Page::default());
-            y = 0.0;
-        }
-        // At the top of a page, no room above.
-        let gap = if empty(&pages) {
+    }
+
+    fn new_page(&mut self) {
+        self.pages.push(Page::default());
+        self.y = 0.0;
+    }
+
+    /// The room above a block: none at the top of a page.
+    fn gap(&self, above: f32) -> f32 {
+        if Self::empty(&self.pages) {
             0.0
         } else {
-            look.above.clamp(0.0, rows)
-        };
+            above.clamp(0.0, self.rows)
+        }
+    }
+
+    /// The heights of the lines of a block of text.
+    fn heights(block: &Laid) -> Vec<f32> {
+        block
+            .layout
+            .lines()
+            .map(|l| l.metrics().line_height)
+            .collect()
+    }
+
+    /// Block `b` where the pages have got to.
+    fn block(&mut self, blocks: &[Block], laid: &[Laid], b: usize, s: &Settings) {
+        let rows = self.rows;
+        let block = &laid[b];
+        let look = &blocks[b].look;
+        if look.break_before && !Self::empty(&self.pages) {
+            self.new_page();
+        }
+        let gap = self.gap(look.above);
         if block.kind == Kind::Image {
             // An image not found or not read takes no room.
             let Some((_, w, h)) = &block.picture else {
-                continue;
+                return;
             };
-            if y + gap + h > rows && !empty(&pages) {
-                pages.push(Page::default());
-                y = 0.0;
+            if self.y + gap + h > rows && !Self::empty(&self.pages) {
+                self.new_page();
             } else {
-                y += gap;
+                self.y += gap;
             }
-            if let Some(page) = pages.last_mut() {
+            let y = self.y;
+            if let Some(page) = self.pages.last_mut() {
                 page.pictures.push(Pictured {
                     block: b,
                     x: block.left + (block.width - w).max(0.0) / 2.0,
@@ -644,30 +829,26 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
                     height: *h,
                 });
             }
-            y += h;
-            continue;
+            self.y += h;
+            return;
         }
         if block.kind == Kind::Rule {
-            if y + gap > rows {
-                pages.push(Page::default());
-                y = 0.0;
+            if self.y + gap > rows {
+                self.new_page();
             } else {
-                y += gap;
+                self.y += gap;
             }
-            let right = column - look.right.max(0.0);
-            if let Some(page) = pages.last_mut() {
+            let right = s.column() - look.right.max(0.0);
+            let y = self.y;
+            if let Some(page) = self.pages.last_mut() {
                 page.rules
                     .push((y, block.left, right.max(block.left + 1.0)));
             }
-            continue;
+            return;
         }
-        let heights: Vec<f32> = block
-            .layout
-            .lines()
-            .map(|l| l.metrics().line_height)
-            .collect();
+        let heights = Self::heights(block);
         if heights.is_empty() {
-            continue;
+            return;
         }
         // A heading keeps two lines of what follows with it; a paragraph does
         // not leave its first line alone at the foot of the page.
@@ -679,32 +860,30 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
         };
         // An image set to a side is not cut by the foot of the page.
         let keep = keep.max(block.floats_bottom());
-        if y + gap + keep.min(rows) > rows && !empty(&pages) {
-            pages.push(Page::default());
-            y = 0.0;
+        if self.y + gap + keep.min(rows) > rows && !Self::empty(&self.pages) {
+            self.new_page();
         } else {
-            y += gap;
+            self.y += gap;
         }
         let mut first = 0;
-        let mut top = y;
-        let start = y;
+        let mut top = self.y;
+        let start = self.y;
         for (i, h) in heights.iter().enumerate() {
-            if y + h > rows && i > first {
-                if let Some(page) = pages.last_mut() {
+            if self.y + h > rows && i > first {
+                if let Some(page) = self.pages.last_mut() {
                     page.placed.push(Placed {
                         block: b,
                         lines: first..i,
                         y: top,
                     });
                 }
-                pages.push(Page::default());
-                y = 0.0;
+                self.new_page();
                 first = i;
                 top = 0.0;
             }
-            y += h;
+            self.y += h;
         }
-        if let Some(page) = pages.last_mut() {
+        if let Some(page) = self.pages.last_mut() {
             page.placed.push(Placed {
                 block: b,
                 lines: first..heights.len(),
@@ -714,13 +893,105 @@ fn paginate(blocks: &[Block], laid: &[Laid], s: &Settings) -> Vec<Page> {
         // An image set to a side taller than the block's lines: what follows
         // comes under it.
         if first == 0 {
-            y = y.max(start + block.floats_bottom()).min(rows.max(y));
+            self.y = self
+                .y
+                .max(start + block.floats_bottom())
+                .min(rows.max(self.y));
         }
     }
-    if pages.len() > 1 && empty(&pages) {
-        pages.pop();
+
+    /// The blocks `range` of one row of a table: each cell's blocks one
+    /// under the other, the cells side by side, the row as tall as its
+    /// tallest cell and never cut by the foot of a page. A row taller than
+    /// a page is laid out as paragraphs, one cell under the other.
+    fn row(&mut self, blocks: &[Block], laid: &[Laid], range: Range<usize>, s: &Settings) {
+        let rows = self.rows;
+        let starts_table = range.start == 0
+            || blocks[range.start - 1]
+                .cell
+                .is_none_or(|c| c.table != blocks[range.start].cell.map_or(0, |c| c.table));
+        // Where each block goes in its cell, and the height of the row.
+        let mut places: Vec<f32> = Vec::with_capacity(range.len());
+        let mut bottoms: Vec<(u16, f32)> = Vec::new();
+        for b in range.clone() {
+            let col = blocks[b].cell.map_or(0, |c| c.col);
+            let height = match laid[b].kind {
+                Kind::Image => laid[b].picture.as_ref().map_or(0.0, |(_, _, h)| *h),
+                Kind::Rule => 0.0,
+                Kind::Text => Self::heights(&laid[b]).iter().sum(),
+            };
+            let at = match bottoms.iter_mut().find(|(c, _)| *c == col) {
+                Some((_, bottom)) => {
+                    let at = *bottom + blocks[b].look.above.clamp(0.0, rows);
+                    *bottom = at + height;
+                    at
+                }
+                None => {
+                    bottoms.push((col, height));
+                    0.0
+                }
+            };
+            places.push(at);
+        }
+        let height = bottoms.iter().map(|(_, h)| *h).fold(0.0, f32::max);
+        if height > rows {
+            for b in range {
+                self.block(blocks, laid, b, s);
+            }
+            return;
+        }
+        let above = if starts_table {
+            range
+                .clone()
+                .map(|b| blocks[b].look.above)
+                .fold(0.0, f32::max)
+        } else {
+            s.size * 0.4
+        };
+        let breaks = starts_table && range.clone().any(|b| blocks[b].look.break_before);
+        if breaks && !Self::empty(&self.pages) {
+            self.new_page();
+        }
+        let gap = self.gap(above);
+        if self.y + gap + height > rows && !Self::empty(&self.pages) {
+            self.new_page();
+        } else {
+            self.y += gap;
+        }
+        let top = self.y;
+        for (b, at) in range.zip(places) {
+            let block = &laid[b];
+            let y = top + at;
+            let Some(page) = self.pages.last_mut() else {
+                break;
+            };
+            match block.kind {
+                Kind::Image => {
+                    if let Some((_, w, h)) = &block.picture {
+                        page.pictures.push(Pictured {
+                            block: b,
+                            x: block.left + (block.width - w).max(0.0) / 2.0,
+                            y,
+                            width: *w,
+                            height: *h,
+                        });
+                    }
+                }
+                Kind::Rule => {}
+                Kind::Text => {
+                    let n = block.layout.len();
+                    if n > 0 {
+                        page.placed.push(Placed {
+                            block: b,
+                            lines: 0..n,
+                            y,
+                        });
+                    }
+                }
+            }
+        }
+        self.y = top + height;
     }
-    pages
 }
 
 #[cfg(test)]
@@ -855,6 +1126,63 @@ pub mod tests {
                 .any(|x| page.rgba[((y * page.width + x) * 4) as usize] < 128)
         });
         assert!(dark, "the marker is drawn");
+    }
+
+    #[test]
+    fn the_columns_of_a_table_are_as_wide_as_their_content_and_a_row_is_never_cut() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        // Short cells: the table as narrow as its words, the cells of a row
+        // side by side at one height.
+        let blocks = chapter_with(
+            "<table><tr><td>One</td><td>Two</td></tr><tr><td>Three</td><td>4</td></tr></table>",
+            "",
+        );
+        let t = typeset(&blocks, &mut fonts, s);
+        let width = |b: usize| t.laid[b].layout.calculate_content_widths().max;
+        let gap = s.size * COLUMN_GAP;
+        assert_eq!(t.laid[0].left, 0.0);
+        assert!((t.laid[1].left - (width(2).max(width(0)) + gap)).abs() < 0.01);
+        assert_eq!(t.laid[1].left, t.laid[3].left, "a column");
+        let ys: Vec<f32> = t.pages[0].placed.iter().map(|p| p.y).collect();
+        assert_eq!(ys[0], ys[1]);
+        assert_eq!(ys[2], ys[3]);
+        assert!(ys[2] > ys[0]);
+        // A long cell beside a short one: the long one takes the room left,
+        // its lines broken, and the row is as tall as it.
+        let long = "word ".repeat(80);
+        let blocks = chapter_with(
+            &format!("<table><tr><td>Name</td><td>{long}</td></tr></table><p>Under.</p>"),
+            "",
+        );
+        let t = typeset(&blocks, &mut fonts, s);
+        let column = s.column();
+        assert!(t.laid[0].width < column / 4.0);
+        assert!((t.laid[1].left + t.laid[1].width - column).abs() < 0.5);
+        let tall: f32 = t.laid[1].layout.height();
+        let under = t.pages[0].placed.iter().find(|p| p.block == 2).unwrap();
+        assert!(under.y >= tall, "{} {tall}", under.y);
+        // Many rows: each on one page, whole.
+        let row = "<tr><td>Left cell</td><td>a cell with words that take two lines or more \
+                   when the column is narrow</td></tr>";
+        let blocks = chapter_with(&format!("<table>{}</table>", row.repeat(60)), "");
+        let t = typeset(&blocks, &mut fonts, s);
+        assert!(t.pages.len() > 2);
+        for (b, l) in t.laid.iter().enumerate() {
+            let on: Vec<&Placed> = t
+                .pages
+                .iter()
+                .flat_map(|p| &p.placed)
+                .filter(|p| p.block == b)
+                .collect();
+            assert_eq!(on.len(), 1, "block {b} cut");
+            assert_eq!(on[0].lines, 0..l.layout.len());
+        }
+        for page in &t.pages {
+            for pair in page.placed.chunks(2) {
+                assert_eq!(pair[0].y, pair[1].y, "a row on two pages");
+            }
+        }
     }
 
     /// The boxes of the images in the lines of `t`: their id, line, size.

@@ -24,6 +24,9 @@ pub const MAX_INLINE_IMAGES: usize = 256;
 pub const MAX_LINKS: usize = 20_000;
 pub const MAX_IDS: usize = 50_000;
 const MAX_ID: usize = 256;
+/// The most columns of a table laid out as one: a cell past them is a
+/// paragraph under the table.
+pub const MAX_COLUMNS: usize = 64;
 
 /// What stands for an image in the text of a block.
 pub const OBJECT: char = '\u{fffc}';
@@ -133,7 +136,41 @@ pub struct Block {
     /// The first block of an item of a list: its marker (`1.`, `•`), set
     /// in the item's style, hung left of the first line, out of the text.
     pub marker: Option<(String, Run)>,
+    /// A block in a cell of a table: which cell.
+    pub cell: Option<Cell>,
 }
+
+/// The cell of a table a block is in: the table (its number in the
+/// chapter), its row and first column (from 0), the columns it spans, and
+/// the table's edges inside the text column, in pixels. A block is in the
+/// innermost table around it; a row of one cell in the first column is no
+/// row (a page laid out in a table, a note under a table): its blocks are
+/// paragraphs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cell {
+    pub table: u32,
+    pub row: u32,
+    pub col: u16,
+    pub span: u16,
+    pub left: f32,
+    pub right: f32,
+}
+
+/// A table being read: its number, the row begun (from 1), the next
+/// column, its edges, and how many rows more each column is taken by a
+/// cell of a row above (`rowspan`).
+struct TableAt {
+    number: u32,
+    row: u32,
+    col: usize,
+    left: f32,
+    right: f32,
+    taken: [u32; MAX_COLUMNS],
+}
+
+/// The most rows a cell may span, and the most tables one in another.
+const MAX_ROWSPAN: u32 = 1000;
+const MAX_TABLE_DEPTH: usize = 16;
 
 /// The longest address of an image taken.
 const MAX_ADDRESS: usize = 2048;
@@ -161,6 +198,9 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         right: 0.0,
         lists: Vec::new(),
         marker: None,
+        tables: 0,
+        table: Vec::new(),
+        cell: None,
         space: false,
         total: 0,
     };
@@ -168,7 +208,30 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         b.element(0, 0);
     }
     b.flush();
-    b.blocks
+    let mut blocks = b.blocks;
+    rows_of_one_cell(&mut blocks);
+    blocks
+}
+
+/// The blocks of a row with one cell, in the first column, taken out of
+/// their table (one beside a cell of a row above, `rowspan`, stays).
+fn rows_of_one_cell(blocks: &mut [Block]) {
+    use std::collections::HashMap;
+    let mut cols: HashMap<(u32, u32), (u16, bool)> = HashMap::new();
+    for c in blocks.iter().filter_map(|b| b.cell) {
+        cols.entry((c.table, c.row))
+            .and_modify(|(col, more)| *more |= *col != c.col)
+            .or_insert((c.col, false));
+    }
+    for b in blocks.iter_mut() {
+        if let Some(c) = b.cell
+            && cols
+                .get(&(c.table, c.row))
+                .is_some_and(|(col, more)| !more && *col == 0)
+        {
+            b.cell = None;
+        }
+    }
 }
 
 struct Builder<'a> {
@@ -203,6 +266,11 @@ struct Builder<'a> {
     lists: Vec<i64>,
     /// The marker of the item begun, for its first block.
     marker: Option<(String, Run)>,
+    /// The tables of the chapter so far, those open (the innermost last),
+    /// and the cell the reading is in.
+    tables: u32,
+    table: Vec<TableAt>,
+    cell: Option<Cell>,
     /// A space is owed before the next word.
     space: bool,
     total: usize,
@@ -267,6 +335,7 @@ impl Builder<'_> {
                         .collect(),
                     origin: self.origin.clone(),
                     marker: None,
+                    cell: self.cell,
                 });
                 self.above = st.margin[2];
                 return;
@@ -315,6 +384,60 @@ impl Builder<'_> {
                 .unwrap_or(1);
             self.lists.push(start - 1);
         }
+        let table = name == "table" && self.table.len() < MAX_TABLE_DEPTH;
+        if table {
+            self.tables += 1;
+            self.table.push(TableAt {
+                number: self.tables,
+                row: 0,
+                col: 0,
+                left: self.left,
+                right: self.right,
+                taken: [0; MAX_COLUMNS],
+            });
+        }
+        let outer_cell = self.cell;
+        let mut in_cell = false;
+        if let Some(t) = self.table.last_mut() {
+            if name == "tr" {
+                t.row += 1;
+                t.col = 0;
+                for n in &mut t.taken {
+                    *n = n.saturating_sub(1);
+                }
+            } else if matches!(name, "td" | "th") && self.cell.is_none_or(|c| c.table != t.number) {
+                while t.col < MAX_COLUMNS && t.taken[t.col] > 0 {
+                    t.col += 1;
+                }
+                let rows = self
+                    .tree
+                    .attr(i, "rowspan")
+                    .and_then(|v| v.trim().parse::<u32>().ok())
+                    .unwrap_or(1)
+                    .clamp(1, MAX_ROWSPAN);
+                let span = self
+                    .tree
+                    .attr(i, "colspan")
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .clamp(1, MAX_COLUMNS);
+                if t.col + span <= MAX_COLUMNS {
+                    for n in &mut t.taken[t.col..t.col + span] {
+                        *n = rows;
+                    }
+                    self.cell = Some(Cell {
+                        table: t.number,
+                        row: t.row.max(1),
+                        col: t.col as u16,
+                        span: span as u16,
+                        left: t.left,
+                        right: t.right,
+                    });
+                    in_cell = true;
+                }
+                t.col += span;
+            }
+        }
         let outer = self.look.replace(Look {
             heading: heading(name),
             ..self.look_of(st)
@@ -337,6 +460,12 @@ impl Builder<'_> {
         self.flush();
         if item {
             self.marker = None;
+        }
+        if in_cell {
+            self.cell = outer_cell;
+        }
+        if table {
+            self.table.pop();
         }
         self.look = outer;
         self.origin = outer_origin;
@@ -630,6 +759,7 @@ impl Builder<'_> {
             ids,
             origin: self.origin.clone(),
             marker: self.marker.take(),
+            cell: self.cell,
         });
     }
 
@@ -659,6 +789,7 @@ impl Builder<'_> {
                 ids,
                 origin: self.origin.clone(),
                 marker: None,
+                cell: self.cell,
             });
             self.above = st.margin[2];
             self.break_before = st.break_after;
@@ -753,6 +884,7 @@ pub fn join_cut(blocks: &mut Vec<Block>) -> usize {
             a.kind == Kind::Text
                 && b.kind == Kind::Text
                 && b.marker.is_none()
+                && a.cell == b.cell
                 && a.origin == b.origin
                 && !b.look.break_before
                 && a.look.heading.is_none()
@@ -1179,6 +1311,63 @@ pub mod tests {
         assert!(b[0].look.left > 30.0, "{}", b[0].look.left);
         let mut joined = b.clone();
         assert_eq!(join_cut(&mut joined), 0);
+    }
+
+    #[test]
+    fn the_cells_of_a_table_know_their_row_and_column() {
+        let b = chapter_with(
+            "<p>before</p><table><caption>cap</caption>\
+             <thead><tr><th>a</th><th>b</th></tr></thead>\
+             <tbody><tr><td colspan=\"2\">wide</td></tr>\
+             <tr><td>x<table><tr><td>in</td><td>ner</td></tr></table>z</td><td><p>y1</p><p>y2</p></td></tr>\
+             </tbody></table><p>after</p>",
+            "",
+        );
+        type At = Option<(u32, u32, u16, u16)>;
+        let cells: Vec<(&str, At)> = b
+            .iter()
+            .map(|b| {
+                (
+                    b.text.as_str(),
+                    b.cell.map(|c| (c.table, c.row, c.col, c.span)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            cells,
+            [
+                ("before", None),
+                ("cap", None),
+                ("a", Some((1, 1, 0, 1))),
+                ("b", Some((1, 1, 1, 1))),
+                // A row of one cell is no row.
+                ("wide", None),
+                // A table in a cell is a table of its own.
+                ("x", Some((1, 3, 0, 1))),
+                ("in", Some((2, 1, 0, 1))),
+                ("ner", Some((2, 1, 1, 1))),
+                ("z", Some((1, 3, 0, 1))),
+                ("y1", Some((1, 3, 1, 1))),
+                ("y2", Some((1, 3, 1, 1))),
+                ("after", None),
+            ]
+        );
+        // A cell over two rows: the next row's cells come after it.
+        let b = chapter_with(
+            "<table><tr><td rowspan=\"2\">tall</td><td>a</td></tr><tr><td>b</td></tr>\
+             <tr><td>c</td><td>d</td></tr></table>",
+            "",
+        );
+        let at: Vec<(u32, u16)> = b
+            .iter()
+            .filter_map(|b| b.cell.map(|c| (c.row, c.col)))
+            .collect();
+        assert_eq!(at, [(1, 0), (1, 1), (2, 1), (3, 0), (3, 1)]);
+        // Past the most columns, a cell is a paragraph.
+        let wide = format!("<table><tr>{}</tr></table>", "<td>c</td>".repeat(70));
+        let b = chapter_with(&wide, "");
+        assert_eq!(b.iter().filter(|b| b.cell.is_some()).count(), MAX_COLUMNS);
+        assert_eq!(b.len(), 70);
     }
 
     #[test]

@@ -808,3 +808,50 @@ arquivos (abaixo).
   o atalho, cada tipo e os números que ele não escreve, o start enorme); o padding e o
   item que não se junta; o layout (o marcador à esquerda, na linha de base, só no
   primeiro bloco do item, e desenhado).
+
+### Etapa 5, parte 4 (2026-12-13, branch `ebook-pages`): as tabelas
+
+- **Cada célula continua sendo um bloco** (ou vários, um por parágrafo dela), agora com
+  a sua célula: a tabela (o número dela no capítulo), a linha, a primeira coluna, as
+  colunas que ocupa, e as bordas da tabela. Por isso a pesquisa, os links, as notas e
+  o desenho funcionam nas tabelas sem mudança. Cada bloco pertence à tabela mais
+  interna em volta dele (até 16 tabelas uma dentro da outra).
+- **Uma linha de uma célula só, na primeira coluna, não é linha:** os blocos dela viram
+  parágrafos. Assim, uma página posta inteira numa tabela (livros convertidos fazem
+  isso: a navegação na primeira linha, a página na segunda) é lida como texto, e uma
+  nota debaixo da tabela (`colspan` sobre todas) também. Uma célula sozinha ao lado de
+  uma célula de cima que desce (`rowspan`) continua na tabela.
+- **`colspan` e `rowspan`:** uma célula que desce várias linhas ocupa a coluna nas
+  linhas seguintes, e as células delas vêm depois. A altura dela conta só na primeira
+  linha. Até 64 colunas e 1000 linhas por célula; uma célula depois da 64ª coluna vira
+  um parágrafo debaixo da tabela.
+- **A largura das colunas** vem do conteúdo, como num navegador. Cada célula é medida
+  pela largura mínima (as palavras uma debaixo da outra) e pela máxima (sem quebrar as
+  linhas):
+  - quando a soma das máximas cabe, cada coluna fica na máxima;
+  - quando nem a das mínimas cabe, as mínimas encolhem por igual;
+  - no meio, cada coluna recebe a mínima mais a mesma fração do que falta até a máxima.
+
+  Uma célula sobre várias colunas alarga essas colunas por igual quando elas não a
+  comportam. Entre duas colunas há 0,75 letra.
+- **A linha da tabela** fica inteira numa página. Os blocos de uma célula ficam um
+  debaixo do outro, as células lado a lado, e a linha tem a altura da célula mais alta.
+  Entre duas linhas há 0,4 letra. Uma linha mais alta que uma página é composta como
+  parágrafos, uma célula debaixo da outra.
+- **O atributo `align`** de `td`, `th`, `tr`, `p`, `div` e dos títulos vira
+  `text-align`, acima da folha de Xylem e abaixo da do livro (livros convertidos
+  alinham os números das tabelas assim).
+- **Visto** no Statistics for Epidemiology (página 28): a página toda numa tabela de
+  layout, com a tabela de dados dentro. A tabela 2.1 sai em cinco colunas; os títulos
+  com `colspan` ficam sobre as suas colunas, os números alinhados à direita pelo
+  `align`, e a nota "Source" e o texto seguem como parágrafos. Na primeira medida, com
+  a regra antiga (tabela dentro de célula não é tabela), cada célula saía na largura
+  toda.
+- **Fica de fora:** bordas e fundos (nada é desenhado em volta das células), `valign`,
+  e `width` das colunas e da tabela.
+- **Testes:** as células (a linha, a coluna, a linha de uma célula só, a legenda e o
+  que vem antes e depois fora da tabela, a tabela dentro de uma célula, `rowspan`, o
+  teto de colunas);
+  o layout (as colunas na largura das palavras, as células de uma linha na mesma
+  altura, a célula longa com a sobra e a linha da altura dela, sessenta linhas sem
+  nenhuma cortada).
