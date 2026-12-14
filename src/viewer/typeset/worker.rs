@@ -347,6 +347,7 @@ fn links(r: &Read_, c: usize, p: usize) -> Option<Vec<super::protocol::Link>> {
                 .get(link.range.clone())
                 .unwrap_or("")
                 .chars()
+                .filter(|c| *c != super::layout::SOFT_HYPHEN)
                 .take(super::protocol::MAX_LABEL)
                 .collect();
             Some(Link {

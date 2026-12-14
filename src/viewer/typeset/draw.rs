@@ -8,7 +8,7 @@ use vello_cpu::kurbo::{Affine, Rect};
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 use super::blocks::OBJECT;
-use super::layout::Typeset;
+use super::layout::{SOFT_HYPHEN, Typeset};
 use crate::viewer::pdf::text::{MAX_CHARS, PageText};
 
 /// The most pixels of a page drawn, and the longest side.
@@ -98,25 +98,16 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
         if p.lines.start == 0
             && let Some((marker, mx, my)) = &laid.marker
         {
-            ctx.set_transform(Affine::translate((
-                ox + f64::from(*mx),
-                oy + f64::from(*my),
-            )));
-            for line in marker.lines() {
-                for item in line.items() {
-                    if let parley::PositionedLayoutItem::GlyphRun(run) = item {
-                        let glyphs = run.positioned_glyphs().map(|g| vello_cpu::Glyph {
-                            id: g.id,
-                            x: g.x,
-                            y: g.y,
-                        });
-                        let _ = ctx
-                            .glyph_run(&mut resources, run.run().font())
-                            .font_size(run.run().font_size())
-                            .hint(false)
-                            .fill_glyphs(glyphs);
-                    }
-                }
+            let at = (ox + f64::from(*mx), oy + f64::from(*my));
+            fill_layout(&mut ctx, &mut resources, marker, at);
+        }
+        // The hyphens of the lines broken at a soft hyphen of the book.
+        for &(line, dash, hx, hy) in &laid.hyphens {
+            if let Some(dash) = laid.dashes.get(dash)
+                && p.lines.contains(&line)
+            {
+                let at = (ox + f64::from(hx), oy + f64::from(hy));
+                fill_layout(&mut ctx, &mut resources, dash, at);
             }
         }
         for line in lines.by_ref() {
@@ -204,6 +195,32 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
     })
 }
 
+/// The glyphs of `layout`, its origin at `at`.
+fn fill_layout(
+    ctx: &mut RenderContext,
+    resources: &mut Resources,
+    layout: &parley::Layout<()>,
+    at: (f64, f64),
+) {
+    ctx.set_transform(Affine::translate(at));
+    for line in layout.lines() {
+        for item in line.items() {
+            if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                let glyphs = run.positioned_glyphs().map(|g| vello_cpu::Glyph {
+                    id: g.id,
+                    x: g.x,
+                    y: g.y,
+                });
+                let _ = ctx
+                    .glyph_run(resources, run.run().font())
+                    .font_size(run.run().font_size())
+                    .hint(false)
+                    .fill_glyphs(glyphs);
+            }
+        }
+    }
+}
+
 /// What [`each_char`] meets on a page: a block's first line, any other
 /// line, or a character (its block, its byte there, its box in pixels).
 enum Met {
@@ -269,6 +286,9 @@ pub fn page_text(t: &Typeset, index: usize) -> Option<PageText> {
     let s = &t.settings;
     let (pw, ph) = (s.width.max(1.0), s.height.max(1.0));
     let mut out = PageText::default();
+    // Whether the last character met was a soft hyphen: a line broken there
+    // goes on with the same word.
+    let mut soft = false;
     let push = |out: &mut PageText, c: char, b: (f32, f32, f32, f32)| {
         if out.boxes.len() < MAX_CHARS {
             out.text.push(c);
@@ -277,16 +297,19 @@ pub fn page_text(t: &Typeset, index: usize) -> Option<PageText> {
     };
     each_char(t, index, |met| match met {
         Met::Block(x, y) => {
+            soft = false;
             if !out.text.is_empty() {
                 push(&mut out, '\n', (x, y, x, y));
             }
         }
         Met::Line(x, y) => {
-            if !out.text.is_empty() && !out.text.ends_with([' ', '\n']) {
+            if !soft && !out.text.is_empty() && !out.text.ends_with([' ', '\n']) {
                 push(&mut out, ' ', (x, y, x, y));
             }
         }
+        Met::Char(_, _, SOFT_HYPHEN, _) => soft = true,
         Met::Char(_, _, c, b) => {
+            soft = false;
             let c = if c.is_whitespace() { ' ' } else { c };
             push(&mut out, c, b);
         }

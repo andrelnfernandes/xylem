@@ -72,6 +72,12 @@ pub struct Laid {
     /// origin goes, from the block's left edge and the top of its first
     /// line: left of the line, its baseline on the line's.
     pub marker: Option<(Layout<()>, f32, f32)>,
+    /// The hyphens drawn at the end of the lines the book broke at a soft
+    /// hyphen: for each line, its number, its hyphen among `dashes`, and
+    /// where that layout's origin goes, as for the marker.
+    pub hyphens: Vec<(usize, usize, f32, f32)>,
+    /// A hyphen laid out in each style that ends such a line.
+    pub dashes: Vec<Layout<()>>,
 }
 
 /// An image set to a side in a block: its id, and its place and size.
@@ -318,6 +324,8 @@ fn lay_one(block: &Block, fonts: &mut Fonts, left: f32, width: f32, s: &Settings
             ids: block.ids.clone(),
             width,
             marker: None,
+            hyphens: Vec::new(),
+            dashes: Vec::new(),
         };
     }
     let (layout, floats) = lay_block(block, fonts, width, s);
@@ -325,6 +333,7 @@ fn lay_one(block: &Block, fonts: &mut Fonts, left: f32, width: f32, s: &Settings
         .marker
         .as_ref()
         .and_then(|(text, run)| lay_marker(text, run, &layout, block, fonts, s));
+    let (hyphens, dashes) = lay_hyphens(block, &layout, fonts, s);
     Laid {
         kind: block.kind,
         layout,
@@ -337,6 +346,8 @@ fn lay_one(block: &Block, fonts: &mut Fonts, left: f32, width: f32, s: &Settings
         ids: block.ids.clone(),
         width,
         marker,
+        hyphens,
+        dashes,
     }
 }
 
@@ -512,6 +523,23 @@ fn lay_marker(
     s: &Settings,
 ) -> Option<(Layout<()>, f32, f32)> {
     let first = layout.lines().next()?.metrics().baseline;
+    let marker = lay_alone(text, run, block, fonts, s);
+    let line = marker.lines().next()?;
+    let width = line.metrics().advance;
+    let gap = run.size.clamp(MIN_SIZE, MAX_SIZE) * 0.5;
+    let x = (-width - gap).max(-block.look.left.max(0.0) - s.margin);
+    let y = first - line.metrics().baseline;
+    (width > 0.0).then_some((marker, x, y))
+}
+
+/// `text` laid out on its own line in the style `run`, aligned to the start.
+fn lay_alone(
+    text: &str,
+    run: &super::blocks::Run,
+    block: &Block,
+    fonts: &mut Fonts,
+    s: &Settings,
+) -> Layout<()> {
     let item = Block {
         kind: Kind::Text,
         text: text.to_string(),
@@ -528,13 +556,61 @@ fn lay_marker(
         marker: None,
         cell: None,
     };
-    let (marker, _) = lay_block(&item, fonts, s.column(), s);
-    let line = marker.lines().next()?;
-    let width = line.metrics().advance;
-    let gap = run.size.clamp(MIN_SIZE, MAX_SIZE) * 0.5;
-    let x = (-width - gap).max(-block.look.left.max(0.0) - s.margin);
-    let y = first - line.metrics().baseline;
-    (width > 0.0).then_some((marker, x, y))
+    lay_block(&item, fonts, s.column(), s).0
+}
+
+/// The soft hyphen: a place the book allows a word to be broken, shown as
+/// a hyphen only when the line is broken there.
+pub const SOFT_HYPHEN: char = '\u{ad}';
+
+/// The hyphens of the lines of `layout` that end at a soft hyphen of the
+/// book (the last line excepted), each in the style of the text it ends:
+/// see [`Laid::hyphens`]. Laid out once for each style.
+#[allow(clippy::type_complexity)]
+fn lay_hyphens(
+    block: &Block,
+    layout: &Layout<()>,
+    fonts: &mut Fonts,
+    s: &Settings,
+) -> (Vec<(usize, usize, f32, f32)>, Vec<Layout<()>>) {
+    let mut hyphens = Vec::new();
+    let mut dashes: Vec<Layout<()>> = Vec::new();
+    // The runs met, and their hyphen among `dashes`.
+    let mut styles: Vec<(usize, usize)> = Vec::new();
+    if !block.text.contains(SOFT_HYPHEN) {
+        return (hyphens, dashes);
+    }
+    let last = layout.len().saturating_sub(1);
+    for (i, line) in layout.lines().enumerate().take(last) {
+        let end = line.text_range().end;
+        if !block
+            .text
+            .get(..end)
+            .is_some_and(|t| t.ends_with(SOFT_HYPHEN))
+        {
+            continue;
+        }
+        let at = end - SOFT_HYPHEN.len_utf8();
+        let Some(run) = block.runs.iter().position(|(r, _)| r.contains(&at)) else {
+            continue;
+        };
+        let dash = match styles.iter().find(|(r, _)| *r == run) {
+            Some(&(_, d)) => d,
+            None => {
+                dashes.push(lay_alone("-", &block.runs[run].1, block, fonts, s));
+                styles.push((run, dashes.len() - 1));
+                dashes.len() - 1
+            }
+        };
+        let Some(base) = dashes[dash].lines().next().map(|l| l.metrics().baseline) else {
+            continue;
+        };
+        let x = ink_end(&line);
+        if x.is_finite() {
+            hyphens.push((i, dash, x, line.metrics().baseline - base));
+        }
+    }
+    (hyphens, dashes)
 }
 
 /// One block laid out at `width`, and its images set to a side.
@@ -651,11 +727,116 @@ fn lay_block(
     };
     layout.set_alignment(align, AlignmentOptions::default());
     if sides.is_empty() {
-        layout.break_all_lines(Some(width.max(1.0)));
+        if block.text.contains(SOFT_HYPHEN) {
+            break_hyphenated(&mut layout, width.max(1.0), block, fonts, s);
+        } else {
+            layout.break_all_lines(Some(width.max(1.0)));
+        }
         return (layout, Vec::new());
     }
     let floats = break_round(&mut layout, width.max(1.0), &sides, look.size);
     (layout, floats)
+}
+
+/// Where the ink of `line` ends: its last glyphs, the spaces of a justified
+/// line included; minus infinity for a line of nothing.
+fn ink_end(line: &parley::Line<'_, ()>) -> f32 {
+    line.items()
+        .map(|item| match item {
+            parley::PositionedLayoutItem::GlyphRun(r) => r.offset() + r.advance(),
+            parley::PositionedLayoutItem::InlineBox(b) => b.x + b.width,
+        })
+        .fold(f32::NEG_INFINITY, f32::max)
+}
+
+/// The most times the lines of a block are broken again to make room for
+/// the hyphens at its soft hyphens.
+const HYPHEN_PASSES: usize = 4;
+
+/// Breaks the lines of `layout`, `width` wide, keeping room for the hyphen
+/// at the end of each line broken at a soft hyphen: such a line is broken
+/// and aligned as much narrower as its hyphen is wide. A line made narrower
+/// that then breaks at a space instead is aligned to the whole width. Each
+/// line made narrower moves the lines below it, so the lines are broken
+/// again, at most [`HYPHEN_PASSES`] times; a hyphen still past the edge
+/// after that is drawn there.
+fn break_hyphenated(
+    layout: &mut Layout<()>,
+    width: f32,
+    block: &Block,
+    fonts: &mut Fonts,
+    s: &Settings,
+) {
+    // For each line: how much narrower it is broken, and whether it is
+    // aligned to the whole width.
+    let mut narrow: Vec<(f32, bool)> = Vec::new();
+    // The width of the hyphen in each run met.
+    let mut dashes: Vec<(usize, f32)> = Vec::new();
+    for pass in 0..=HYPHEN_PASSES {
+        let mut lines = layout.break_lines();
+        let state = lines.state_mut();
+        state.set_layout_max_advance(width);
+        state.set_line_max_advance(width - narrow.first().map_or(0.0, |n| n.0));
+        let mut i = 0usize;
+        while lines.break_next().is_some() {
+            if narrow.get(i).is_some_and(|n| n.1) {
+                lines.set_prior_line_width(width);
+            }
+            i += 1;
+            if i > MAX_LINES {
+                break;
+            }
+            let less = narrow.get(i).map_or(0.0, |n| n.0);
+            lines.state_mut().set_line_max_advance(width - less);
+        }
+        lines.finish();
+        if pass == HYPHEN_PASSES {
+            break;
+        }
+        let last = layout.len().saturating_sub(1);
+        let mut want: Vec<(f32, bool)> = vec![(0.0, false); layout.len()];
+        for (i, line) in layout.lines().enumerate().take(last) {
+            let before = narrow.get(i).copied().unwrap_or((0.0, false));
+            let end = line.text_range().end;
+            if !block
+                .text
+                .get(..end)
+                .is_some_and(|t| t.ends_with(SOFT_HYPHEN))
+            {
+                // Narrower before, now broken at a space: kept narrower (the
+                // hyphen would come back at the whole width), aligned wide.
+                if before.0 > 0.0 {
+                    want[i] = (before.0, true);
+                }
+                continue;
+            }
+            if before.0 > 0.0 {
+                want[i] = (before.0, false);
+                continue;
+            }
+            let at = end - SOFT_HYPHEN.len_utf8();
+            let Some(run) = block.runs.iter().position(|(r, _)| r.contains(&at)) else {
+                continue;
+            };
+            let dash = match dashes.iter().find(|(r, _)| *r == run) {
+                Some(&(_, w)) => w,
+                None => {
+                    let laid = lay_alone("-", &block.runs[run].1, block, fonts, s);
+                    let w = laid.lines().next().map_or(0.0, |l| l.metrics().advance);
+                    dashes.push((run, w));
+                    w
+                }
+            };
+            let ink = ink_end(&line).max(0.0);
+            if ink + dash > width + 0.01 && dash > 0.0 && dash < width * 0.5 {
+                want[i] = (dash, false);
+            }
+        }
+        if want == narrow {
+            break;
+        }
+        narrow = want;
+    }
 }
 
 /// Breaks the lines of `layout`, `width` wide, round the images set to a
@@ -1126,6 +1307,59 @@ pub mod tests {
                 .any(|x| page.rgba[((y * page.width + x) * 4) as usize] < 128)
         });
         assert!(dark, "the marker is drawn");
+    }
+
+    #[test]
+    fn a_line_broken_at_a_soft_hyphen_ends_with_a_hyphen_and_the_word_stays_whole() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let words = "extra&shy;ordi&shy;nary ".repeat(60);
+        let blocks = chapter_with(&format!("<p>{words}</p><p>extra&shy;ordinary</p>"), "");
+        let t = typeset(&blocks, &mut fonts, s);
+        let laid = &t.laid[0];
+        assert!(!laid.hyphens.is_empty(), "some lines break inside a word");
+        assert_eq!(laid.dashes.len(), 1, "one style, one hyphen laid out");
+        let lines: Vec<_> = laid.layout.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let end = line.text_range().end;
+            let soft = laid.text[..end].ends_with(SOFT_HYPHEN);
+            let hyphen = laid.hyphens.iter().find(|h| h.0 == i);
+            assert_eq!(soft, hyphen.is_some(), "line {i}");
+            if let Some(&(_, _, x, y)) = hyphen {
+                // Right after the line's last glyphs, on its baseline.
+                let m = line.metrics();
+                assert!(x > m.offset + m.advance * 0.5 && x <= s.column() + 0.01);
+                // Room was kept for it: it ends inside the column.
+                let dash = laid.dashes[0].lines().next().unwrap().metrics().advance;
+                assert!(x + dash <= s.column() + 0.5, "line {i}: {x} + {dash}");
+                let base = laid.dashes[0].lines().next().unwrap().metrics().baseline;
+                assert!((y + base - m.baseline).abs() < 0.01);
+            }
+        }
+        // A soft hyphen at the end of a block's last line is not drawn.
+        assert!(t.laid[1].hyphens.is_empty());
+        // The text of the page has the words whole, without soft hyphens.
+        let text = super::super::draw::page_text(&t, 0).unwrap();
+        assert_eq!(text.text.chars().count(), text.boxes.len());
+        assert!(!text.text.contains(SOFT_HYPHEN));
+        for word in text.text.split_whitespace() {
+            assert!(
+                word == "extraordinary" || word == "Chapter" || word == "One",
+                "{word:?}"
+            );
+        }
+        // The hyphen is drawn: ink right of the first line broken in a word.
+        let (i, _, x, _) = laid.hyphens[0];
+        let page = super::super::draw::page(&t, 0).unwrap();
+        let m = lines[i].metrics();
+        let top = s.margin + t.pages[0].placed[0].y - lines[0].metrics().block_min_coord;
+        let x0 = (s.margin + laid.left + x) as u32;
+        let dark = (m.block_min_coord as u32..m.block_max_coord as u32).any(|dy| {
+            let y = (top as u32) + dy;
+            (x0..x0 + (s.size / 3.0) as u32)
+                .any(|x| page.rgba[((y * page.width + x) * 4) as usize] < 128)
+        });
+        assert!(dark, "the hyphen is drawn");
     }
 
     #[test]

@@ -855,3 +855,30 @@ arquivos (abaixo).
   o layout (as colunas na largura das palavras, as células de uma linha na mesma
   altura, a célula longa com a sobra e a linha da altura dela, sessenta linhas sem
   nenhuma cortada).
+
+### Etapa 5, parte 5 (2026-12-14, branch `ebook-pages`): o hífen do `&shy;`
+
+- **O hífen desenhado:** uma linha que o Parley quebrou num hífen opcional (U+00AD)
+  ganha um `-` depois dos seus últimos glifos, na linha de base dela e no estilo do
+  texto que ela termina (fonte, tamanho, negrito, itálico). O `-` é composto uma vez
+  para cada estilo do bloco. A última linha de um bloco não ganha hífen, nem um `&shy;`
+  que não quebrou a linha.
+- **O lugar do hífen:** a linha que termina num `&shy;` e cujo hífen passaria da margem
+  é quebrada e alinhada mais estreita, descontada a largura do hífen; o hífen termina
+  na margem, também no texto justificado. Se a linha mais estreita passa a quebrar num
+  espaço, ela continua quebrada mais estreita (na largura toda o hífen voltaria) e é
+  alinhada na largura toda. Cada linha estreitada muda as de baixo, então as linhas são
+  quebradas de novo, no máximo quatro vezes; um hífen que ainda passe depois disso é
+  desenhado na margem. Os blocos sem `&shy;` são quebrados uma vez só, como antes.
+  Um bloco com imagem ao lado não reserva o lugar: o hífen fica pendurado na margem.
+- **A busca:** o `&shy;` não entra no texto da página, e a linha quebrada nele não põe
+  espaço, então "Verantwortlichkeit" quebrada em "Ver-" / "antwortlichkeit" é achada
+  inteira. O rótulo dos links também perde os `&shy;`.
+- **Visto** num EPUB alemão feito para isso em `~/.cache/xt-dev/shy.epub` (nenhum dos 22
+  livros daqui tem `&shy;`): "jahrzehnte-", "Ver-" e "jahr-" terminam na margem do
+  texto justificado.
+- **Fica de fora:** a hifenização por dicionário, como no roteiro.
+- **Teste:** um parágrafo com `&shy;` em todas as palavras: cada linha que termina num
+  `&shy;` tem um hífen e só elas; o hífen fica depois dos glifos, na linha de base, e
+  dentro da coluna; o último `&shy;` do bloco não é desenhado; o texto da página tem as
+  palavras inteiras, sem `&shy;`; e há tinta onde o hífen é desenhado.
