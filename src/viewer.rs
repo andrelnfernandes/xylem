@@ -946,6 +946,16 @@ fn sqlite_loader(
     }
 }
 
+/// The line of the text an entry of the contents leads to: that of its
+/// place, or, when the place is an image's (the contents of a book of scans,
+/// see [`epub::scanned_page`]), the line the image is on.
+fn contents_line(md: &markdown::Doc, place: &str) -> Option<usize> {
+    md.place(place).or_else(|| {
+        epub::picture_index(place)?;
+        md.jumps().iter().find(|j| &*j.to == place).map(|j| j.line)
+    })
+}
+
 impl Viewer {
     /// Reads up to `load.limits.output` bytes of the file on disk. With V, a
     /// file that opens as a table is read only to [`TABLE_PEEK`] for now: the
@@ -3569,10 +3579,14 @@ impl Viewer {
                 format!("{}{title}", "  ".repeat(usize::from(e.depth.min(8))))
             })
             .collect();
+        // The entry of the page nearest before the one on the screen: the
+        // contents of a book need not be in the order of its pages.
         let current = entries
             .iter()
-            .rposition(|e| e.page.is_some_and(|p| p as usize <= c.current))
-            .unwrap_or(0);
+            .enumerate()
+            .filter_map(|(i, e)| Some((e.page.filter(|p| *p as usize <= c.current)?, i)))
+            .max()
+            .map_or(0, |(_, i)| i);
         (names, current)
     }
 
@@ -6556,12 +6570,13 @@ impl Viewer {
         let at = r
             .toc_places()
             .iter()
-            .rposition(|p| {
-                p.as_ref()
-                    .and_then(|p| md.place(p))
-                    .is_some_and(|line| md.row_of(line, 0) <= top)
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let row = md.row_of(contents_line(md, p.as_ref()?)?, 0);
+                (row <= top).then_some((row, i))
             })
-            .unwrap_or(0);
+            .max()
+            .map_or(0, |(_, i)| i);
         r.contents = Some(table::SheetList::new(&names, at));
     }
 
@@ -6577,18 +6592,25 @@ impl Viewer {
             .iter()
             .map(|p| {
                 p.as_ref()
-                    .and_then(|p| md.place(p))
+                    .and_then(|p| contents_line(md, p))
                     .map(|l| md.row_of(l, 0))
             })
             .collect();
+        // The entry nearest before the top of the screen, and as read those
+        // before it in the text: the contents of a book need not be in the
+        // order of its text.
+        let top = self.reading_top();
         let current = rows
             .iter()
-            .rposition(|row| row.is_some_and(|row| row <= self.reading_top()))
-            .unwrap_or(0);
+            .enumerate()
+            .filter_map(|(i, row)| Some((row.filter(|row| *row <= top)?, i)))
+            .max()
+            .map_or(0, |(_, i)| i);
+        let at = rows.get(current).copied().flatten();
         let marks = (0..rows.len())
-            .map(|i| match i.cmp(&current) {
-                std::cmp::Ordering::Less if rows[i].is_some() => g.read,
-                std::cmp::Ordering::Equal => g.current,
+            .map(|i| match rows[i] {
+                _ if i == current => g.current,
+                Some(row) if at.is_some_and(|at| row <= at) => g.read,
                 _ => " ",
             })
             .collect();
@@ -6622,7 +6644,7 @@ impl Viewer {
                     .get(list.cursor)
                     .and_then(|&i| places.get(i).cloned().flatten());
                 r.contents = None;
-                let line = place.and_then(|p| self.md.as_ref()?.place(&p));
+                let line = place.and_then(|p| contents_line(self.md.as_ref()?, &p));
                 match line {
                     Some(line) => {
                         self.push_back();
@@ -15164,6 +15186,79 @@ new mode 100755
         let streams = vec![(pdf::testing::SQUARE, false); pages];
         std::fs::write(&path, pdf::testing::pdf(&streams)).unwrap();
         path
+    }
+
+    /// The contents of a book whose anchors are gone (its entries name the
+    /// first part, by fragments no part has) lead each to its chapter, in
+    /// the text and in the pages; the entry the list opens at is the one
+    /// being read, though the last entry leads back to the first page.
+    #[test]
+    fn contents_whose_anchors_are_gone_go_to_their_chapters() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("scanned.epub");
+        std::fs::write(&path, epub::test_books::scanned_book()).unwrap();
+        // The text.
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        v.page = 4;
+        v.width = 100;
+        assert!(v.reading());
+        let top_line = |v: &mut Viewer| {
+            v.styled(8)
+                .iter()
+                .map(|r| r.segments.iter().map(|s| s.0.as_str()).collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let mut tops = Vec::new();
+        for (entry, words) in [
+            (1, "Paragraph 0 of chapter one"),
+            (2, "Paragraph 0 of chapter two"),
+            (3, "Notes"),
+        ] {
+            press(&mut v, KeyCode::Tab);
+            press(&mut v, KeyCode::Home);
+            for _ in 0..entry {
+                press(&mut v, KeyCode::Down);
+            }
+            press(&mut v, KeyCode::Enter);
+            assert!(v.reader.as_ref().unwrap().contents.is_none());
+            let shown = top_line(&mut v);
+            assert!(shown.contains(words), "{entry}: {shown}");
+            tops.push(v.top);
+            // The entry gone to is the one the list opens at.
+            press(&mut v, KeyCode::Tab);
+            assert_eq!(v.contents_names().1, entry);
+            press(&mut v, KeyCode::Esc);
+        }
+        assert!(tops[0] < tops[1] && tops[1] < tops[2], "{tops:?}");
+        // The pages.
+        BOOK_PAGES.set(true);
+        let mut v = Viewer::open(path, LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert!(v.is_book_pages());
+        let mut pages = Vec::new();
+        for (entry, chapter) in [(1, 0), (2, 1), (3, 2)] {
+            press(&mut v, KeyCode::Tab);
+            assert!(v.pdf_contents.is_some());
+            press(&mut v, KeyCode::Home);
+            for _ in 0..entry {
+                press(&mut v, KeyCode::Down);
+            }
+            press(&mut v, KeyCode::Enter);
+            wait_comic(&mut v);
+            let page = v.comic_page().unwrap().0 - 1;
+            let start = v.comic.as_ref().unwrap().book_start(page).unwrap();
+            assert_eq!(start.chapter, chapter, "entry {entry} at page {page}");
+            assert_eq!(v.pdf_contents_names().1, entry);
+            pages.push(page);
+        }
+        assert!(
+            0 < pages[0] && pages[0] < pages[1] && pages[1] < pages[2],
+            "{pages:?}"
+        );
     }
 
     #[test]

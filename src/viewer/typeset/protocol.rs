@@ -30,8 +30,9 @@ pub const MAX_FAMILIES: usize = 16;
 pub const MAX_REQUEST: u32 = (MAX_FACE + 64) as u32;
 /// The largest answer to `Open`.
 pub const MAX_OPENED: u32 = (16 + MAX_ENTRIES * (1 + 4 + MAX_TITLE_BYTES + 5)) as u32;
-/// The largest answer to `Typeset`: a chapter and a place for each page.
-pub const MAX_TYPESET: u32 = (16 + MAX_PAGES * 8) as u32;
+/// The largest answer to `Typeset`: a chapter and a place for each page,
+/// and a page for each entry of the contents.
+pub const MAX_TYPESET: u32 = (16 + MAX_PAGES * 8 + MAX_ENTRIES * 5) as u32;
 
 /// The page and the type a book is laid out in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -167,11 +168,19 @@ pub struct Start {
     pub at: f32,
 }
 
+/// The book laid out: where each page starts, and the page each entry of
+/// the contents leads to (in the order of [`Opened::toc`]), if to one.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LaidOut {
+    pub starts: Vec<Start>,
+    pub toc: Vec<Option<u32>>,
+}
+
 /// What the process answers.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
     Opened(Opened),
-    Typeset(Vec<Start>),
+    Typeset(LaidOut),
     Picture(Picture),
     Text(PageText),
     Links(Vec<Link>),
@@ -306,12 +315,22 @@ impl Reply {
                     }
                 }
             }
-            Reply::Typeset(starts) => {
+            Reply::Typeset(laid) => {
                 out.push(LAID);
-                out.extend_from_slice(&(starts.len() as u32).to_le_bytes());
-                for s in starts {
+                out.extend_from_slice(&(laid.starts.len() as u32).to_le_bytes());
+                for s in &laid.starts {
                     out.extend_from_slice(&s.chapter.to_le_bytes());
                     put_f32(&mut out, s.at);
+                }
+                out.extend_from_slice(&(laid.toc.len() as u32).to_le_bytes());
+                for page in &laid.toc {
+                    match page {
+                        Some(p) => {
+                            out.push(1);
+                            out.extend_from_slice(&p.to_le_bytes());
+                        }
+                        None => out.push(0),
+                    }
                 }
             }
             Reply::Picture(p) => {
@@ -431,7 +450,18 @@ impl Reply {
                     }
                     starts.push(Start { chapter, at });
                 }
-                Reply::Typeset(starts)
+                // An entry of the contents leading past the last page goes
+                // nowhere.
+                let entries = f.count(MAX_ENTRIES, 1)?;
+                let mut toc = Vec::with_capacity(entries);
+                for _ in 0..entries {
+                    toc.push(match f.u8()? {
+                        0 => None,
+                        1 => Some(f.u32()?).filter(|p| (*p as usize) < n),
+                        _ => return Err(bad("page of the contents")),
+                    });
+                }
+                Reply::Typeset(LaidOut { starts, toc })
             }
             PICTURE => {
                 let width = f.u32()?;
@@ -605,16 +635,19 @@ mod tests {
             faces: 2,
             shut: Default::default(),
         });
-        let laid = Reply::Typeset(vec![
-            Start {
-                chapter: 0,
-                at: 0.0,
-            },
-            Start {
-                chapter: 0,
-                at: 0.5,
-            },
-        ]);
+        let laid = Reply::Typeset(LaidOut {
+            starts: vec![
+                Start {
+                    chapter: 0,
+                    at: 0.0,
+                },
+                Start {
+                    chapter: 0,
+                    at: 0.5,
+                },
+            ],
+            toc: vec![Some(1), None, Some(0)],
+        });
         let picture = Reply::Picture(Picture {
             width: 2,
             height: 1,
@@ -647,11 +680,26 @@ mod tests {
         assert!(Reply::decode(&picture.encode(), Some((1, 2))).is_err());
         assert!(Reply::decode(&picture.encode(), None).is_err());
         // A place outside the chapter.
-        let far = Reply::Typeset(vec![Start {
-            chapter: 0,
-            at: 2.0,
-        }]);
+        let far = Reply::Typeset(LaidOut {
+            starts: vec![Start {
+                chapter: 0,
+                at: 2.0,
+            }],
+            toc: Vec::new(),
+        });
         assert!(Reply::decode(&far.encode(), None).is_err());
+        // A contents entry leading past the last page goes nowhere.
+        let past = Reply::Typeset(LaidOut {
+            starts: vec![Start {
+                chapter: 0,
+                at: 0.0,
+            }],
+            toc: vec![Some(0), Some(1)],
+        });
+        let Reply::Typeset(laid) = Reply::decode(&past.encode(), None).unwrap() else {
+            panic!()
+        };
+        assert_eq!(laid.toc, [Some(0), None]);
         // A count of pages the bytes cannot hold.
         let mut lying = vec![LAID];
         lying.extend_from_slice(&1000u32.to_le_bytes());

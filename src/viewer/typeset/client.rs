@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use super::choice::Family;
 use super::protocol::{
-    Link, MAX_FAMILIES, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened, Page, Reply,
-    Request, Start, picture_limit,
+    LaidOut, Link, MAX_FAMILIES, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened,
+    Page, Reply, Request, picture_limit,
 };
 use super::worker::ARG;
 use crate::viewer::pdf::client::{Failure, MAX_DEATHS, Process};
@@ -110,8 +110,9 @@ impl Pages {
         &self.opened
     }
 
-    /// Lays the book out in pages of `page`: where each page starts.
-    pub fn typeset(&mut self, page: Page, stop: &AtomicBool) -> Result<Vec<Start>, Failure> {
+    /// Lays the book out in pages of `page`: where each page starts, and
+    /// the page of each entry of the contents.
+    pub fn typeset(&mut self, page: Page, stop: &AtomicBool) -> Result<LaidOut, Failure> {
         self.page = Some(page);
         self.alive(stop)?;
         match self.ask(
@@ -121,7 +122,7 @@ impl Pages {
             TYPESET_TIME,
             stop,
         )? {
-            Reply::Typeset(starts) => Ok(starts),
+            Reply::Typeset(laid) => Ok(laid),
             Reply::Failed(refusal) => Err(Failure::Refused(refusal)),
             _ => self.crashed(),
         }
@@ -321,6 +322,37 @@ mod tests {
     }
 
     #[test]
+    fn contents_whose_anchors_are_gone_lead_to_the_pages_of_their_chapters() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, crate::viewer::epub::test_books::scanned_book()).unwrap();
+        let mut pages = Pages::open(&path, &NO).unwrap();
+        // The five entries all name the first part, by anchors it has not.
+        let chapters: Vec<_> = pages.opened().toc.iter().map(|e| e.chapter).collect();
+        assert_eq!(chapters, [Some(0); 5]);
+        let laid = pages.typeset(page(), &NO).unwrap();
+        let toc: Vec<usize> = laid.toc.iter().map(|p| p.unwrap() as usize).collect();
+        assert!(
+            toc[0] == 0 && toc[0] < toc[1] && toc[1] < toc[2] && toc[2] < toc[3],
+            "{toc:?}"
+        );
+        // Each at the scan of its page: the second within the first part,
+        // the third in the part the book was split into after it; the last
+        // at the id, which is in the third part.
+        let starts = &laid.starts;
+        assert_eq!(starts[toc[1]].chapter, 0);
+        assert_eq!(starts[toc[2]].chapter, 1);
+        assert!(starts[toc[2]].at > 0.0);
+        assert_eq!(starts[toc[3]].chapter, 2);
+        let text = |pages: &mut Pages, p: usize| pages.text(p as u32, &NO).unwrap().text;
+        assert!(text(&mut pages, toc[1]).contains("Paragraph 0 of chapter one"));
+        assert!(text(&mut pages, toc[2]).contains("Paragraph 0 of chapter two"));
+        assert!(text(&mut pages, toc[3]).contains("Notes"));
+        // The last entry, out of the order of the pages.
+        assert_eq!(toc[4], 0);
+    }
+
+    #[test]
     fn a_book_is_read_in_its_process_and_drawn_page_by_page() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("b.epub");
@@ -329,8 +361,12 @@ mod tests {
         assert_eq!(pages.opened().chapters, 3);
         assert_eq!(pages.opened().toc.len(), 2);
         assert_eq!(pages.opened().toc[0].chapter, Some(1));
-        let starts = pages.typeset(page(), &NO).unwrap();
+        let laid = pages.typeset(page(), &NO).unwrap();
+        let starts = laid.starts;
         assert!(starts.len() > 3);
+        // Each entry of the contents at the first page of its chapter.
+        let first = |c| starts.iter().position(|s| s.chapter == c).map(|p| p as u32);
+        assert_eq!(laid.toc, [first(1), first(2)]);
         let last = starts.len() as u32 - 1;
         let p = pages.render(last, &NO).unwrap();
         assert_eq!((p.width, p.height), (300, 400));
@@ -344,7 +380,7 @@ mod tests {
                 &NO,
             )
             .unwrap();
-        assert!(more.len() > starts.len());
+        assert!(more.starts.len() > starts.len());
     }
 
     #[test]
@@ -434,8 +470,12 @@ mod tests {
             join: true,
             font,
         };
-        let starts = pages.typeset(page, &NO).unwrap();
+        let laid = pages.typeset(page, &NO).unwrap();
+        let starts = laid.starts;
         eprintln!("{} pages laid out in {:?}", starts.len(), laying.elapsed());
+        for (e, page) in pages.opened().toc.iter().zip(&laid.toc) {
+            eprintln!("contents: {:?} at page {:?}", e.title, page.map(|p| p + 1));
+        }
         // The pages asked for (`XY_PAGES=1,2,30`), else the first, the middle
         // and the last, written as PNG to `~/.cache/xt-dev/book-pages/`.
         let asked: Vec<u32> = std::env::var("XY_PAGES")

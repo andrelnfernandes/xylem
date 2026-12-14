@@ -86,9 +86,9 @@ pub struct PagesSource {
     pub chapters: Vec<(String, String)>,
     pub sheets: HashMap<String, String>,
     pub fonts: HashMap<String, Vec<u8>>,
-    /// The contents: the level (1 at the top), the title and the chapter
-    /// each entry leads to.
-    pub toc: Vec<(usize, String, Option<usize>)>,
+    /// The contents: the level (1 at the top), the title, and the chapter
+    /// and the fragment in it each entry leads to.
+    pub toc: Vec<(usize, String, Option<usize>, Option<String>)>,
     /// The images the book lists, by their part's name.
     pub images: HashMap<String, Vec<u8>>,
 }
@@ -149,10 +149,9 @@ pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSo
     out.toc = contents(&mut pkg, &opf)
         .into_iter()
         .map(|e| {
-            let chapter = e
-                .target
-                .and_then(|(p, _)| out.chapters.iter().position(|(c, _)| *c == p));
-            (e.level, e.title, chapter)
+            let (part, fragment) = e.target.unzip();
+            let chapter = part.and_then(|p| out.chapters.iter().position(|(c, _)| *c == p));
+            (e.level, e.title, chapter, fragment.flatten())
         })
         .collect();
     let (mut sheet_bytes, mut font_bytes, mut image_bytes) = (0usize, 0usize, 0usize);
@@ -247,6 +246,18 @@ fn obfuscated_fonts<R: Read + Seek>(pkg: &mut Package<R>) -> HashMap<String, Str
 /// or chapter has a place of this form.
 pub fn picture_place(index: usize) -> String {
     format!("i{index}")
+}
+
+/// The page of the printed book an image is the scan of, by its name:
+/// `index-161_1.jpg` is of page 161. A book converted from a PDF names its
+/// images so, and its contents lead to the pages by their numbers
+/// (`#161`), anchors the conversion may have left out of the text.
+pub fn scanned_page(address: &str) -> Option<u32> {
+    let name = address.rsplit('/').next()?;
+    let (page, rest) = name.strip_prefix("index-")?.split_once('_')?;
+    (!rest.is_empty() && page.len() <= 9 && page.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| page.parse().ok())
+        .flatten()
 }
 
 /// The image a place is of (see [`picture_place`]), if it is of one.
@@ -881,7 +892,7 @@ fn assemble(
             place: e
                 .target
                 .as_ref()
-                .and_then(|(p, f)| w.place_for(p, f.as_deref())),
+                .and_then(|(p, f)| w.contents_place(p, f.as_deref())),
         })
         .collect();
     let note_places = notes
@@ -2001,6 +2012,11 @@ struct Writer {
     /// chapter, by part.
     places: HashMap<(String, String), Box<str>>,
     chapter_places: HashMap<String, Box<str>>,
+    /// The first place of each id, in whatever part it is.
+    id_places: HashMap<String, Box<str>>,
+    /// The first image of each page of a book of scans (see
+    /// [`scanned_page`]), by its number among the images.
+    scans: HashMap<u32, usize>,
     next_place: usize,
     /// Words of the chapter being read.
     words: usize,
@@ -2080,6 +2096,8 @@ impl Writer {
             key_of: HashMap::new(),
             places: HashMap::new(),
             chapter_places: HashMap::new(),
+            id_places: HashMap::new(),
+            scans: HashMap::new(),
             next_place: 0,
             words: 0,
             para_at: 0,
@@ -2376,6 +2394,9 @@ impl Writer {
                     let place = self.heading_place(i);
                     self.places
                         .insert((self.part.clone(), i.to_string()), place.clone());
+                    self.id_places
+                        .entry(i.to_string())
+                        .or_insert_with(|| place.clone());
                     place
                 });
                 Frame::Heading(level, id)
@@ -2591,7 +2612,7 @@ impl Writer {
                     && let PictureAt::Part(part) = self.picture_at(address)
                     && self.sizes.get(&part).is_some_and(|s| s.1 > INLINE_HEIGHT)
                 {
-                    self.pictures.push(PictureAt::Part(part));
+                    self.push_picture(PictureAt::Part(part));
                     let place = picture_place(self.pictures.len() - 1);
                     self.table_figures.push((place, text));
                     return;
@@ -2815,8 +2836,19 @@ impl Writer {
         if at == PictureAt::Outside {
             self.found.images_outside += 1;
         }
-        self.pictures.push(at);
+        self.push_picture(at);
         Some(picture_place(self.pictures.len() - 1))
+    }
+
+    /// One more image of the book; the first of a page of scans is kept as
+    /// that page's.
+    fn push_picture(&mut self, at: PictureAt) {
+        if let PictureAt::Part(part) = &at
+            && let Some(page) = scanned_page(part)
+        {
+            self.scans.entry(page).or_insert(self.pictures.len());
+        }
+        self.pictures.push(at);
     }
 
     /// Where the image at `address` of a chapter of an EPUB is.
@@ -3146,6 +3178,27 @@ impl Writer {
             .cloned()
     }
 
+    /// The place an entry of the contents to `part#frag` leads to. The
+    /// contents of a book often outlive its anchors (a file split after
+    /// they were written, a conversion that dropped them), so an id that is
+    /// not in `part` is looked for in the other parts, and a page number of
+    /// a book of scans leads to the first image of that page; only then the
+    /// start of `part`, where every such entry would meet.
+    fn contents_place(&self, part: &str, frag: Option<&str>) -> Option<Box<str>> {
+        let Some(f) = frag else {
+            return self.chapter_places.get(part).cloned();
+        };
+        self.places
+            .get(&(part.to_string(), f.to_string()))
+            .or_else(|| self.id_places.get(f))
+            .cloned()
+            .or_else(|| {
+                let image = self.scans.get(&f.parse::<u32>().ok()?)?;
+                Some(picture_place(*image).into())
+            })
+            .or_else(|| self.chapter_places.get(part).cloned())
+    }
+
     /// The links of `events` led to their places (see [`place_for`]); one to
     /// a part that is not a chapter becomes its text. For the book to read
     /// (`reading`), a link that calls a note whose text is known leads to
@@ -3408,6 +3461,78 @@ pub mod test_books {
             ("OEBPS/one.xhtml", &one),
             ("OEBPS/two.xhtml", &two),
             ("OEBPS/three.xhtml", &three),
+        ])
+    }
+
+    /// A book as a conversion from a PDF leaves it: the scan of each page
+    /// an image named by its number (`index-4_1.png`), three parts split
+    /// after the contents were written, and contents that lead to anchors
+    /// of the first part that no part has: three to pages by their numbers
+    /// (`all.xhtml#1`, `#2` and `#4`, the last now in the second part), one
+    /// to an id that is in the third (`all.xhtml#notes`), and a last one
+    /// out of the order of the text, back to the first page.
+    pub fn scanned_book() -> Vec<u8> {
+        use crate::viewer::image::{Format, tests::encoded};
+        let manifest = r#"
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="c1" href="all.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="two.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c3" href="three.xhtml" media-type="application/xhtml+xml"/>
+    <item id="i1" href="index-1_1.png" media-type="image/png"/>
+    <item id="i2" href="index-2_1.png" media-type="image/png"/>
+    <item id="i4" href="index-4_1.png" media-type="image/png"/>"#;
+        let spine = r#"<itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/>"#;
+        let nav = page(
+            r#"<nav epub:type="toc"><ol>
+  <li><a href="all.xhtml#1">Cover</a></li>
+  <li><a href="all.xhtml#2">Chapter one</a></li>
+  <li><a href="all.xhtml#4">Chapter two</a></li>
+  <li><a href="all.xhtml#notes">The notes</a></li>
+  <li><a href="all.xhtml#1">The flap</a></li>
+</ol></nav>"#,
+        );
+        let text = |name: &str| {
+            (0..40)
+                .map(|i| {
+                    format!(
+                        "<p>Paragraph {i} of {name}, with words enough to fill a few lines \
+                         of a narrow page and to go on to the next one.</p>"
+                    )
+                })
+                .collect::<String>()
+        };
+        let scan = |n: u32| format!(r#"<p><img src="index-{n}_1.png"/></p>"#);
+        let all = page(&format!(
+            "{}{}{}{}",
+            scan(1),
+            text("the cover"),
+            scan(2),
+            text("chapter one")
+        ));
+        let two = page(&format!(
+            "{}{}{}",
+            text("the end of chapter one"),
+            scan(4),
+            text("chapter two")
+        ));
+        let three = page(&format!(
+            "{}<h2 id=\"notes\">Notes</h2>{}",
+            text("the end of chapter two"),
+            text("the notes")
+        ));
+        let opf = opf("3.0", manifest, spine);
+        let png = encoded(Format::Png, 13, 30, |_, _| [0, 0, 0, 255]);
+        zip_bytes(&[
+            ("mimetype", b"application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/content.opf", opf.as_bytes()),
+            ("OEBPS/nav.xhtml", nav.as_bytes()),
+            ("OEBPS/all.xhtml", all.as_bytes()),
+            ("OEBPS/two.xhtml", two.as_bytes()),
+            ("OEBPS/three.xhtml", three.as_bytes()),
+            ("OEBPS/index-1_1.png", &png),
+            ("OEBPS/index-2_1.png", &png),
+            ("OEBPS/index-4_1.png", &png),
         ])
     }
 
@@ -4151,6 +4276,47 @@ to the end<sup><a href="notes.xhtml#e2">[2]</a></sup>, and <a href="notes.xhtml"
         assert_eq!(superscript("*"), "*");
         assert_eq!(group(1_234_567), "1,234,567");
         assert_eq!(group(999), "999");
+    }
+
+    #[test]
+    fn contents_whose_anchors_are_gone_still_lead_to_their_chapters() {
+        assert_eq!(scanned_page("index-161_1.jpg"), Some(161));
+        assert_eq!(scanned_page("OEBPS/img/index-7_12.png"), Some(7));
+        for not in [
+            "cover.jpeg",
+            "index-_1.jpg",
+            "index-1_",
+            "index-1.jpg",
+            "index-x_1.jpg",
+        ] {
+            assert_eq!(scanned_page(not), None, "{not}");
+        }
+        let book = read(test_books::scanned_book());
+        let doc = &book.reading;
+        let line = |entry: usize| {
+            let place = book.toc[entry].place.as_deref().unwrap();
+            doc.place(place).unwrap_or_else(|| {
+                picture_index(place).unwrap();
+                let jump = doc.jumps().iter().find(|j| &*j.to == place);
+                jump.unwrap().line
+            })
+        };
+        let found = |words: &str| {
+            let all = lines(doc);
+            all.iter().position(|l| l.contains(words)).unwrap()
+        };
+        // The pages by their numbers: each at the scan of its page, the
+        // third one in the part the book was split into after.
+        assert_eq!(book.toc[0].place.as_deref(), Some("i0"));
+        assert_eq!(book.toc[1].place.as_deref(), Some("i1"));
+        assert_eq!(book.toc[2].place.as_deref(), Some("i2"));
+        assert!(line(0) < found("Paragraph 0 of the cover"));
+        assert!(line(1) > found("Paragraph 39 of the cover"));
+        assert!(line(1) < found("Paragraph 0 of chapter one"));
+        assert!(line(2) > found("Paragraph 39 of the end of chapter one"));
+        assert!(line(2) < found("Paragraph 0 of chapter two"));
+        // The id that is in another part than the contents say.
+        assert_eq!(doc.line(line(3)), "Notes");
     }
 
     #[test]

@@ -20,8 +20,8 @@ pub struct Book {
     pub sheets: HashMap<String, String>,
     /// How many faces of the book's own fonts were registered.
     pub faces: usize,
-    /// The contents: level, title and chapter.
-    pub toc: Vec<(usize, String, Option<usize>)>,
+    /// The contents: level, title, chapter and the fragment in it.
+    pub toc: Vec<(usize, String, Option<usize>, Option<String>)>,
     /// The images of the book, by their part's name, and the size each
     /// header says (only those that say one, in a format read).
     pub images: HashMap<String, Vec<u8>>,

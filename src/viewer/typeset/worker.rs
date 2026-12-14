@@ -15,8 +15,8 @@ use super::book::Book;
 use super::fonts::Fonts;
 use super::layout::{Settings, Typeset};
 use super::protocol::{
-    Entry, MAX_CHAPTERS, MAX_ENTRIES, MAX_FILE, MAX_PAGES, MAX_REQUEST, Opened, Page, Reply,
-    Request, Start,
+    Entry, LaidOut, MAX_CHAPTERS, MAX_ENTRIES, MAX_FILE, MAX_PAGES, MAX_REQUEST, Opened, Page,
+    Reply, Request, Start,
 };
 use crate::viewer::epub::Limits;
 use crate::viewer::pdf::limits;
@@ -164,7 +164,7 @@ fn answer(
         }
         Request::Typeset(page) => match read {
             Some(r) => match typeset(r, page) {
-                Ok(starts) => Reply::Typeset(starts),
+                Ok(laid) => Reply::Typeset(laid),
                 Err(refusal) => Reply::Failed(refusal),
             },
             None => Reply::Failed(Refusal::BadRequest),
@@ -226,7 +226,7 @@ fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
         .toc
         .iter()
         .take(MAX_ENTRIES)
-        .map(|(level, title, chapter)| Entry {
+        .map(|(level, title, chapter, _)| Entry {
             level: (*level).clamp(1, 255) as u8,
             title: cut(title, 256),
             chapter: chapter
@@ -254,8 +254,32 @@ fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
     ))
 }
 
-/// Lays the whole book out in pages of `page`: where each page starts.
-fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
+/// Lays the whole book out in pages of `page`: where each page starts, and
+/// the page each entry of the contents leads to.
+///
+/// An entry leads to the page of its fragment. The contents of a book often
+/// outlive its anchors (a file split after they were written, a conversion
+/// that dropped them), so an id that is not in the entry's part is looked
+/// for in the other parts, and a page number of a book of scans (see
+/// [`scanned_page`]) leads to the first image of that page; only then the
+/// first page of the part, where every such entry would meet.
+///
+/// [`scanned_page`]: crate::viewer::epub::scanned_page
+fn typeset(r: &mut Read_, page: Page) -> Result<LaidOut, Refusal> {
+    use crate::viewer::epub::scanned_page;
+    use std::collections::{HashMap, HashSet};
+    // What the contents ask for: their fragments, and those that may be the
+    // number of a scanned page.
+    let wanted: HashSet<String> = r
+        .book
+        .toc
+        .iter()
+        .take(MAX_ENTRIES)
+        .filter_map(|e| e.3.clone())
+        .collect();
+    let scans: HashSet<u32> = wanted.iter().filter_map(|f| f.parse().ok()).collect();
+    let mut anywhere: HashMap<String, u32> = HashMap::new();
+    let mut scanned: HashMap<u32, u32> = HashMap::new();
     let settings = Settings {
         width: page.width as f32,
         height: page.height as f32,
@@ -284,6 +308,21 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
                 if let Some(p) = laid.page_of(b, *at) {
                     let page = first.saturating_add(p as u32);
                     r.ids.entry((part.clone(), id.clone())).or_insert(page);
+                    if wanted.contains(id) {
+                        anywhere.entry(id.clone()).or_insert(page);
+                    }
+                }
+            }
+            if scans.is_empty() {
+                continue;
+            }
+            let images = l.picture.iter().map(|p| &p.0).chain(&l.images);
+            for n in images.filter_map(|address| scanned_page(address)) {
+                if scans.contains(&n)
+                    && !scanned.contains_key(&n)
+                    && let Some(p) = laid.page_of(b, 0)
+                {
+                    scanned.insert(n, first.saturating_add(p as u32));
                 }
             }
         }
@@ -299,7 +338,28 @@ fn typeset(r: &mut Read_, page: Page) -> Result<Vec<Start>, Refusal> {
         }
         r.chapters.push(laid);
     }
-    Ok(starts)
+    let pages = starts.len() as u32;
+    let toc = r
+        .book
+        .toc
+        .iter()
+        .take(MAX_ENTRIES)
+        .map(|(_, _, chapter, fragment)| {
+            let part = &r.book.chapters.get((*chapter)?)?.0;
+            fragment
+                .as_ref()
+                .and_then(|f| {
+                    r.ids
+                        .get(&(part.clone(), f.clone()))
+                        .or_else(|| anywhere.get(f))
+                        .or_else(|| scanned.get(&f.parse::<u32>().ok()?))
+                })
+                .or_else(|| r.firsts.get(part))
+                .copied()
+                .filter(|p| *p < pages)
+        })
+        .collect();
+    Ok(LaidOut { starts, toc })
 }
 
 /// The links on page `p` of chapter `c`, each led to its part, fragment and
@@ -459,7 +519,7 @@ mod tests {
             panic!("{:?}", replies[0])
         };
         assert!(opened.chapters >= 2);
-        let Reply::Typeset(starts) = &replies[1] else {
+        let Reply::Typeset(LaidOut { starts, .. }) = &replies[1] else {
             panic!("{:?}", replies[1])
         };
         assert!(starts.len() > 2, "{starts:?}");
@@ -566,7 +626,7 @@ mod tests {
                 Request::Links { page: 1_000_000 },
             ],
         );
-        let Reply::Typeset(starts) = &replies[1] else {
+        let Reply::Typeset(LaidOut { starts, .. }) = &replies[1] else {
             panic!("{:?}", replies[1])
         };
         let Reply::Links(links) = &replies[2] else {

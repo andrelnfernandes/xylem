@@ -377,14 +377,15 @@ enum Job {
     Page(Request),
     Typeset(
         BookPage,
-        Sender<Result<Vec<BookStart>, super::pdf::client::Failure>>,
+        Sender<Result<super::typeset::protocol::LaidOut, super::pdf::client::Failure>>,
     ),
 }
 
 pub use super::typeset::protocol::{Page as BookPage, Start as BookStart};
 
-/// The answer to laying a book out: where each page starts.
-type Laid = Receiver<Result<Vec<BookStart>, super::pdf::client::Failure>>;
+/// The answer to laying a book out: where each page starts, and the page of
+/// each entry of the contents.
+type Laid = Receiver<Result<super::typeset::protocol::LaidOut, super::pdf::client::Failure>>;
 
 /// A book: what it is, as opened, and how it was last laid out.
 #[derive(Default)]
@@ -1160,22 +1161,25 @@ impl Comic {
             Err(TryRecvError::Disconnected) => Err("The book's reader stopped".into()),
         };
         self.book.typesetting = None;
-        let starts = match laid {
-            Ok(starts) => starts,
+        let laid = match laid {
+            Ok(laid) => laid,
             Err(why) => return Some(Err(why)),
         };
-        if starts.is_empty() {
+        if laid.starts.is_empty() {
             return Some(Err("No text in this book to lay out in pages".into()));
         }
-        self.relay(page, starts);
+        self.relay(page, laid);
         // The frame changed meanwhile: again, for it.
         self.ask_typeset();
         Some(Ok(()))
     }
 
     /// The pages are those of the book laid out in `page`: the current one
-    /// holds the place the one before held.
-    fn relay(&mut self, page: BookPage, starts: Vec<BookStart>) {
+    /// holds the place the one before held, and each entry of the contents
+    /// leads to the page the layout says (the first of its chapter, if it
+    /// says none).
+    fn relay(&mut self, page: BookPage, laid: super::typeset::protocol::LaidOut) {
+        let super::typeset::protocol::LaidOut { starts, toc } = laid;
         let place = self.book.starts.get(self.current).copied();
         self.book.laid = Some(page);
         self.book.starts = starts;
@@ -1211,13 +1215,15 @@ impl Comic {
             .opened
             .iter()
             .flat_map(|o| &o.toc)
-            .map(|e| super::pdf::protocol::Entry {
+            .enumerate()
+            .map(|(i, e)| super::pdf::protocol::Entry {
                 depth: e.level.saturating_sub(1),
                 title: clean(&e.title),
-                page: e
-                    .chapter
-                    .and_then(|c| starts.iter().position(|s| s.chapter >= c))
-                    .and_then(|p| u32::try_from(p).ok()),
+                page: toc.get(i).copied().flatten().or_else(|| {
+                    e.chapter
+                        .and_then(|c| starts.iter().position(|s| s.chapter >= c))
+                        .and_then(|p| u32::try_from(p).ok())
+                }),
                 down: None,
             })
             .collect();
