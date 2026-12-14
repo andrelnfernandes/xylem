@@ -6,7 +6,7 @@
 //!
 //! A book's fonts are hostile: they are read by skrifa (Rust, through
 //! Parley's font collection), each up to [`MAX_FONT`], drawn with no hinting,
-//! and a WOFF is unpacked here within ceilings of its own.
+//! and a WOFF or WOFF2 is unpacked here within ceilings of its own.
 
 use std::borrow::Cow;
 use std::io::Read;
@@ -182,12 +182,13 @@ pub fn deobfuscate(data: &mut [u8], algorithm: &str, identifier: &str) -> bool {
     true
 }
 
-/// A font as TrueType or OpenType: as it is, or unpacked from a WOFF. `None`
-/// for anything else (WOFF2 is not read yet).
+/// A font as TrueType or OpenType: as it is, or unpacked from a WOFF or a
+/// WOFF2 ([`super::woff2`]). `None` for anything else.
 pub fn sfnt(data: &[u8]) -> Option<Cow<'_, [u8]>> {
     match data.get(..4)? {
         [0, 1, 0, 0] | b"true" | b"OTTO" | b"ttcf" => Some(Cow::Borrowed(data)),
         b"wOFF" => woff(data).map(Cow::Owned),
+        b"wOF2" => super::woff2::unpack(data).map(Cow::Owned),
         _ => None,
     }
 }
@@ -336,12 +337,13 @@ pub mod tests {
         }
         let mut fonts = Fonts::new();
         assert!(fonts.register_face(&w, "from woff", 400, false));
-        // What is not a font, a WOFF that lies, and a WOFF2, are refused.
+        // What is not a font, and a WOFF that lies, are refused.
         assert!(!fonts.register_face(b"not a font at all", "x", 400, false));
         let mut lying = w.clone();
         lying[44 + 8..44 + 12].copy_from_slice(&u32::MAX.to_be_bytes());
         assert!(sfnt(&lying).is_none());
         assert!(sfnt(b"wOF2 and the rest").is_none());
+        assert!(sfnt(&super::super::woff2::tests::woff2_of(BOLD)).is_some());
     }
 
     #[test]

@@ -190,7 +190,9 @@ pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSo
             || media.contains("truetype")
             || media.contains("woff")
             || media.contains("font")
-            || [".ttf", ".otf", ".woff"].iter().any(|e| lower.ends_with(e))
+            || [".ttf", ".otf", ".woff", ".woff2"]
+                .iter()
+                .any(|e| lower.ends_with(e))
         {
             if out.fonts.len() >= MAX_FONTS
                 || font_bytes >= MAX_FONTS_BYTES
@@ -4243,6 +4245,37 @@ to the end<sup><a href="notes.xhtml#e2">[2]</a></sup>, and <a href="notes.xhtml"
         assert!(!text.contains("steal"), "a script is not text");
         assert!(!text.contains("aaaa"), "no entity of the book is expanded");
         assert!(!text.contains("No scripts"));
+    }
+
+    #[test]
+    fn the_fonts_of_a_book_are_known_by_their_type_or_their_name() {
+        // A WOFF2 listed as bytes of no known type, a font by its type, and
+        // what is neither.
+        let manifest = r#"<item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/>
+            <item id="a" href="a.woff2" media-type="application/octet-stream"/>
+            <item id="b" href="b.bin" media-type="font/woff2"/>
+            <item id="c" href="c.bin" media-type="application/octet-stream"/>"#;
+        let opf = opf("3.0", manifest, r#"<itemref idref="c1"/>"#);
+        let one = page("<p>Hi</p>");
+        let data = zip_bytes(&[
+            ("mimetype", b"application/epub+zip"),
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/content.opf", opf.as_bytes()),
+            ("OEBPS/one.xhtml", one.as_bytes()),
+            ("OEBPS/a.woff2", b"wOF2"),
+            ("OEBPS/b.bin", b"wOF2"),
+            ("OEBPS/c.bin", b"wOF2"),
+        ]);
+        let limits = Limits {
+            part: 1 << 20,
+            total: 8 << 20,
+            time: Duration::from_secs(10),
+            budget: 8 << 20,
+        };
+        let source = pages_source(Cursor::new(data), limits).unwrap();
+        let mut fonts: Vec<&String> = source.fonts.keys().collect();
+        fonts.sort();
+        assert_eq!(fonts, ["OEBPS/a.woff2", "OEBPS/b.bin"]);
     }
 
     #[test]

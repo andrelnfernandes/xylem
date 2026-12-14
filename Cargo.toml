@@ -103,6 +103,9 @@ vello_cpu = { version = "0.4", default-features = false, features = ["std", "tex
 # and the key of its obfuscated fonts (SHA-1 of the book's identifier).
 simplecss = "0.2"
 sha1 = "0.11"
+# The Brotli stream of a WOFF2 font of a book, unpacked within ceilings; the
+# crate is already here through hayro.
+brotli = "8"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }

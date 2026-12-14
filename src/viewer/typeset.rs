@@ -20,6 +20,7 @@ pub mod fonts;
 pub mod layout;
 pub mod protocol;
 pub mod tree;
+pub mod woff2;
 pub mod worker;
 
 #[cfg(test)]

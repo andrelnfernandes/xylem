@@ -882,3 +882,48 @@ arquivos (abaixo).
   `&shy;` tem um hífen e só elas; o hífen fica depois dos glifos, na linha de base, e
   dentro da coluna; o último `&shy;` do bloco não é desenhado; o texto da página tem as
   palavras inteiras, sem `&shy;`; e há tinta onde o hífen é desenhado.
+
+### Etapa 5, parte 6 (2026-12-14, branch `ebook-pages`): WOFF2
+
+- **O desempacotamento** fica em `src/viewer/typeset/woff2.rs`, chamado por
+  `fonts::sfnt` quando o arquivo começa com `wOF2`; o resto (o registro, o desenho sem
+  hinting) é o mesmo das outras fontes do livro.
+  - O diretório: até 64 tabelas (`MAX_TABLES`), cada uma e a soma delas até 16 MiB
+    (`MAX_FONT`), sem tabela repetida, os números UIntBase128 sem zero à esquerda nem
+    mais de 32 bits. Transformação só onde a especificação define uma (`glyf` e `loca`,
+    `hmtx`); um `loca` transformado não tem bytes próprios; `glyf` e `loca`
+    transformados juntos ou nenhum; um `hmtx` transformado pede o `glyf` transformado.
+  - O Brotli (o crate `brotli` 8, já na árvore pelo hayro, agora também dependência
+    direta) é lido só até o tamanho que o diretório declara, mais um byte: um fluxo que
+    desempacota mais que isso (uma bomba) é recusado sem ser lido até o fim.
+  - O `glyf` transformado é remontado glifo a glifo dos sete fluxos (contornos,
+    pontos, flags, coordenadas, compostos, caixas, instruções), com cada leitura
+    conferida contra o fim do seu fluxo: até 65535 pontos por glifo, coordenadas em 16
+    bits, caixa obrigatória num composto e proibida num glifo vazio, o bit de
+    sobreposição de volta na primeira flag. O `loca` sai no formato que o arquivo pede
+    (curto recusado quando o `glyf` passa de 128 KiB) e o `indexToLocFormat` do `head`
+    é acertado. O `hmtx` transformado volta com os avanços e, onde o arquivo os omite,
+    a borda esquerda de cada glifo como `lsb`.
+  - A fonte de saída tem os registros em ordem de tag, com o checksum de cada tabela,
+    e não passa de 16 MiB.
+  - Uma coleção (`ttcf`) em WOFF2 é recusada.
+- **No leitor do EPUB** (`epub.rs`), a extensão `.woff2` passou a contar como fonte
+  (antes só pelo tipo do manifesto): um livro que declarasse o arquivo como
+  `application/octet-stream` tinha o WOFF2 ignorado.
+- **Visto** num EPUB feito para isso em `~/.cache/xt-dev/woff2.epub`, pelo processo
+  isolado: Lato regular e itálico, Open Sans Extra Bold (os três com `glyf` e `loca`
+  transformados) e Roboto Slab Bold (CFF) saem nas suas fontes, com acentos, aspas e as
+  ligaduras fi e fl. A Font Awesome também desempacota. Nenhum WOFF2 real daqui
+  transforma o `hmtx`; essa parte é coberta pelos testes.
+- **Testes:**
+  - A Noto Serif Bold empacotada por um codificador de teste (que transforma `glyf`,
+    `loca` e `hmtx` e escolhe a forma de cada ponto como o codificador da
+    especificação) volta com as mesmas tabelas byte a byte e os mesmos glifos (pontos,
+    instruções, caixas, compostos), e é registrada.
+  - O `loca` curto, a sobreposição, uma caixa dada, e `lsb` dados e omitidos.
+  - Todas as formas de ponto e os números UIntBase128 e 255UInt16, com os que mentem.
+  - Arquivos que mentem: todos os cortes de um arquivo bom, coleção, nenhuma tabela ou
+    tabelas demais, tabela acima do teto, tamanhos que não batem, a bomba de Brotli,
+    tabela repetida, transformações que não existem ou incompletas, fluxo além do fim.
+  - 120 arquivos e 120 `glyf` danificados ao acaso (com semente fixa), sem pânico.
+  - No leitor do EPUB, a fonte achada pelo tipo ou pela extensão.
