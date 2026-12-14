@@ -138,10 +138,52 @@ EPUB (`.epub`, versions 2 et 3) et FictionBook (`.fb2`, et `.fb2.zip` contenant 
 | `I` | le rapport sur le fichier, et retour au livre |
 | `Z` | le texte seul, sans le cadre ni le pied de page ; Esc revient |
 | `/` `\` | chercher en avant ou en arrière ; `+` et `-` vont à la correspondance suivante ou précédente (ici, Space tourne la page) |
+| `J` | les paragraphes qu'une conversion a coupés en deux, réunis (activé à l'ouverture du livre) ; à nouveau, tels que le livre les a |
+| `T` | le livre en pages, dans Kitty et Ghostty (voir [Un livre en pages](#un-livre-en-pages)) |
 | `H` | les octets, et retour |
 | Esc | fermer |
 
 Les notes d'un livre (un `aside` EPUB de type footnote, le corps `notes` d'un FB2) ne sont pas dans le texte : chaque appel est un exposant (`¹`), et Enter montre les notes appelées sur la page. Dans le rapport, elles sont là où le livre les place.
+
+### Un livre en pages
+
+Dans Kitty et Ghostty, `V` sur un EPUB l'ouvre en pages, composées comme un livre imprimé : dans ses propres polices et avec ses propres feuilles de style, les lignes justifiées comme le livre le demande, ses figures, tableaux et listes à leur place. `T` passe au texte décrit plus haut et revient, au même endroit. Un FictionBook, un livre dans un fichier compressé ou dans une archive, et l'Autoview restent en texte.
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| Space, PgDn, → | la page suivante (PgUp, ← la précédente) |
+| Home, End | la première et la dernière page |
+| Tab, `]` `[` | la table des matières, et le chapitre suivant et le précédent, comme dans un PDF |
+| `/` `\`, `}` `{` | chercher en avant et en arrière depuis la page à l'écran, et l'occurrence suivante et la précédente |
+| un clic sur l'appel d'une note | la note, dans un cadre sur la page |
+| Enter | les notes appelées sur les pages à l'écran |
+| un clic sur un lien | la page où il mène ; Backspace revient |
+| `+` `-` `0` | caractères plus grands, plus petits, et retour à la taille du texte du terminal |
+| `Y` | les polices du livre, Noto Serif et les polices de `book_fonts`, tour à tour |
+| `J` | les paragraphes qu'une conversion a coupés en deux, réunis ; à nouveau, tels que le livre les a |
+| `N` | nuit : les couleurs inversées |
+| `T` | le texte ; à nouveau, les pages |
+| `R`, `I` | mémoriser où le livre s'est arrêté, et le rapport, comme dans le texte |
+| Esc | fermer |
+
+**La page.** Les caractères ont la hauteur d'une cellule du terminal, multipliée par les pas de `+` et `-` (15 % chacun, de 50 % à 300 %). Les marges font deux fois la taille des caractères, au plus un huitième de la page. Quand la visionneuse est plus large que haute, deux pages s'affichent côte à côte (**Two pages side by side in comics**, `reader_spread`) ; une page seule n'est jamais plus large que les quatre cinquièmes de sa hauteur. Les pages sont recomposées pour une autre taille de la visionneuse, une autre taille de caractères, `Y` ou `J`, et la page à l'écran devient celle qui a le même endroit du livre. `R` garde l'endroit comme le texte le garde : un livre mémorisé en pages s'ouvre dans le texte au même endroit, et inversement.
+
+**Ce qui est composé.** Le CSS du livre (les sélecteurs de CSS 2.1 et les propriétés des caractères, de l'alignement, des retraits, des marges, du `padding`, des sauts de page, des marqueurs de liste et le `float` des images), après la feuille propre à Xylem pour le HTML :
+
+- **Polices :** celles de `@font-face`, TTF, OTF, WOFF et WOFF2, obfusquées comprises. Une famille que le livre n'apporte pas est Noto Serif, intégrée à Xylem : aucune police du système n'est lue pour un livre, qui s'affiche donc de la même façon sur toute machine et par SSH.
+- **Images :** une figure est centrée entre les paragraphes, une petite image va dans sa ligne, et une image avec `float` va sur son côté, les lignes autour. La taille vient des pixels de l'image, ou de `width` et `height` du CSS ou de l'élément ; jamais plus large que la colonne ni plus haute que la page.
+- **Listes :** le marqueur est suspendu à gauche de la première ligne de l'élément : `disc`, `circle`, `square`, chiffres, lettres, chiffres romains et grecs, ou aucun, selon `list-style-type` ou l'attribut `type` ; `start` et `value` sont lus.
+- **Tableaux :** chaque colonne aussi large que son contenu le demande, répartie comme dans un navigateur quand le tableau est plus large que la page ; `colspan`, `rowspan` et `align` sont lus. Une ligne du tableau n'est jamais coupée entre deux pages. Une ligne d'une seule cellule (les tableaux qu'une conversion utilise pour mettre la page en forme) est composée comme des paragraphes. Les bordures et les fonds ne sont pas dessinés.
+- **Traits d'union :** une ligne que le livre permet de couper dans un mot (un trait d'union conditionnel, `&shy;`) se termine par un trait d'union, et sa place est réservée. Xylem ne coupe aucun mot de lui-même.
+- **Paragraphes réunis :** un livre converti depuis un PDF coupe souvent un paragraphe là où finissait une page du PDF. Deux paragraphes du même élément et de la même classe, d'au moins 150 caractères à eux deux, le premier ne finissant pas par `.` `!` `?` `:` ou `…` et le second commençant par une minuscule, sont réunis, en pages et dans le texte. `J` le désactive ; le pied de page dit combien ont été réunis.
+
+**`Y`, la police.** L'option `book_fonts`, seulement dans le [fichier de configuration](configuration.md#le-fichier-de-configuration), liste des polices pour lire le livre : des noms de familles, trouvés avec `fc-match` (Linux et les BSD), ou des chemins de fichiers `.ttf`, `.otf` et `.ttc`, au plus 16 (`book_fonts = ["Literata", "~/fonts/Inter.ttf"]`). `Y` passe par les polices du livre, par Noto Serif et par chaque police qui a pu être lue, et le pied de page la nomme. Un nom que `fc-match` ne trouve pas, ou un fichier qui n'est pas une police, est laissé de côté, et le pied de page dit `not found`. Par SSH, ce sont les polices du serveur.
+
+**La recherche, les notes et les liens** sont ceux d'un PDF : l'occurrence est marquée sur la page, et la recherche ne fait pas le tour du livre. Les notes ne sont pas composées dans les pages : un clic sur un appel montre sa note, et Enter les notes appelées à l'écran. Un lien vers une autre partie du livre y mène ; une adresse sur internet est seulement montrée (`Xylem opens no address`).
+
+**Enfermé.** Le livre est lu, composé et dessiné par un processus à lui, enfermé sous Linux comme celui du PDF (voir [Ce qui est lu, et les limites](#ce-qui-est-lu-et-les-limites)) : il lit le livre et les polices qu'on lui envoie, et renvoie les pages ; tout autre appel l'arrête. Les polices de `book_fonts` sont lues par la visionneuse comme des octets, sans regarder dedans, et interprétées seulement dans ce processus. Les polices d'un livre sont lues dans des plafonds : 64 polices, 16 Mio chacune décompressée et 64 Mio en tout ; le flux d'un WOFF2 n'est lu que jusqu'à la taille qu'il déclare. Si le processus s'arrête, la visionneuse le relance à la même page, jusqu'à trois fois, puis revient au texte, la raison dans le pied de page.
+
+**Pas encore :** un FictionBook en pages, la coupure des mots par dictionnaire, les bordures et les fonds des tableaux, un texte placé sur un côté avec `float`, et un lien sur une image.
 
 ### Les images d'un livre
 

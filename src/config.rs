@@ -95,8 +95,9 @@ book_fonts = []
 # Xylem (each page runs the program again); here only because the author likes
 # comics very much.
 rar_reader = ""
-# Comics: two pages side by side, as the printed comic open, when the viewer is
-# wider than it is high (the cover, and a double page, alone in the middle).
+# Comics, PDFs and ebooks in pages: two pages side by side, as the printed comic
+# open, when the viewer is wider than it is high (the cover, and a double page,
+# alone in the middle).
 reader_spread = true
 # Comics: ] and [, going from panel to panel, show a new page whole before its
 # first panel (or, going back, before its last). Off: straight to the panel.

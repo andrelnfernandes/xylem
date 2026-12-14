@@ -145,7 +145,9 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   deren Inhalt der [Scan](views.md#scan) liest, und `pdf_sandbox` (`true`), das
   den Prozess, der PDFs liest, unter Linux einsperrt ([PDF](viewer.md#pdf));
   `false` nur, um an einem PDF vorbeizukommen, das mit "the reader tried
-  something it may not do" anhält.
+  something it may not do" anhält; und `book_fonts` (`[]`), die Schriften,
+  durch die `Y` in einem Buch in Seiten geht
+  ([Ein Buch in Seiten](viewer.md#ein-buch-in-seiten)).
 - `[colors]`: einzelne Farben aufbauend auf dem Thema, als Namen (`"yellow"`),
   `"#rrggbb"` oder Farbindex von 0 bis 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: Tasten in beiden Fenstern oder

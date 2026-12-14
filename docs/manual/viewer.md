@@ -135,10 +135,52 @@ EPUB (`.epub`, versions 2 and 3) and FictionBook (`.fb2`, and `.fb2.zip` with on
 | `I` | the report on the file, and back to the book |
 | `Z` | the text alone, without the frame and the footer; Esc comes back |
 | `/` `\` | search forward or back; `+` and `-` go to the next or the previous match (Space turns the page here) |
+| `J` | paragraphs that a conversion cut in two, joined (on when the book opens); again, as the book has them |
+| `T` | the book in pages, in Kitty and Ghostty (see [A book in pages](#a-book-in-pages)) |
 | `H` | the bytes, and back |
 | Esc | close |
 
 The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB2) are not in the text: each call is a superscript (`¹`), and Enter shows the notes called on the page. In the report they are where the book has them.
+
+### A book in pages
+
+In Kitty and Ghostty, `V` on an EPUB opens it in pages, set as a printed book is: in its own fonts and with its own style sheets, the lines justified as the book asks, its figures, tables and lists in place. `T` goes to the text described above and back, at the same place. A FictionBook, a book inside a compressed file or an archive, and Autoview stay text.
+
+| Key | What it does |
+|---|---|
+| Space, PgDn, → | the next page (PgUp, ← the one before) |
+| Home, End | the first and the last page |
+| Tab, `]` `[` | the contents, and the next and the previous chapter, as in a PDF |
+| `/` `\`, `}` `{` | search forward and back from the page on the screen, and the next and the previous match |
+| a click on a note's call | the note, in a box over the page |
+| Enter | the notes called on the pages on the screen |
+| a click on a link | the page it leads to; Backspace comes back |
+| `+` `-` `0` | larger type, smaller, and back to the size of the terminal's text |
+| `Y` | the book's fonts, Noto Serif, and the fonts of `book_fonts`, in turn |
+| `J` | paragraphs a conversion cut in two, joined; again, as the book has them |
+| `N` | night: the colors turned over |
+| `T` | the text; again, the pages |
+| `R`, `I` | remember where the book stopped, and the report, as in the text |
+| Esc | close |
+
+**The page.** The type is the height of a cell of the terminal, times the steps of `+` and `-` (15% each, from 50% to 300%). The margins are twice the type, at most an eighth of the page. When the viewer is wider than it is high, two pages show side by side (**Two pages side by side in comics**, `reader_spread`); one page alone is never wider than four fifths of its height. The pages are laid out again for another size of the viewer, another type, `Y` or `J`, and the page on the screen is then the one with the same place in the book. `R` keeps the place as the text keeps it, so a book remembered in pages opens in the text at the same place, and the other way round.
+
+**What is set.** The book's CSS (CSS 2.1 selectors and the properties of type, alignment, indents, margins, padding, page breaks, list markers, `float` for images), after Xylem's own sheet for HTML:
+
+- **Fonts:** those of `@font-face`, TTF, OTF, WOFF and WOFF2, obfuscated ones included. A family the book does not bring is Noto Serif, built into Xylem: no font of the system is read for a book, so it looks the same on every machine and over SSH.
+- **Images:** a figure is centered between the paragraphs, a small image goes in its line, and one with `float` goes to its side with the lines around it. The size comes from the image's pixels, or from `width` and `height` of the CSS or of the element; never wider than the column nor taller than the page.
+- **Lists:** the marker hangs left of the item's first line: `disc`, `circle`, `square`, numbers, letters, Roman and Greek numerals, or none, from `list-style-type` or the `type` attribute; `start` and `value` are read.
+- **Tables:** each column as wide as its content asks, shared out as a browser does when the table is wider than the page; `colspan`, `rowspan` and `align` are read. A row of the table is never cut between two pages. A row of one cell (the tables a conversion uses to lay out a page) is set as paragraphs. Borders and backgrounds are not drawn.
+- **Hyphens:** a line the book allows to break inside a word (a soft hyphen, `&shy;`) ends with a hyphen, and room is kept for it. Xylem hyphenates no word of its own.
+- **Joined paragraphs:** a book converted from a PDF often cuts a paragraph where a page of the PDF ended. Two paragraphs of the same element and class, together at least 150 characters long, the first not ending in `.` `!` `?` `:` or `…` and the second starting with a small letter, are joined, in pages and in the text. `J` turns it off; the footer says how many were joined.
+
+**`Y`, the font.** The option `book_fonts`, only in the [configuration file](configuration.md#the-configuration-file), lists fonts to read the book in: names of families, found with `fc-match` (Linux and the BSDs), or paths of `.ttf`, `.otf` and `.ttc` files, at most 16 (`book_fonts = ["Literata", "~/fonts/Inter.ttf"]`). `Y` goes through the book's own fonts, Noto Serif and each font that could be read, and the footer names it. A name that `fc-match` does not find, or a file that is not a font, is left out, and the footer says `not found`. Over SSH they are the server's fonts.
+
+**Search, notes and links** are those of a PDF: the match is marked on the page, and the search does not go round the book. The notes are not set in the pages: a click on a call shows its note, and Enter the notes called on the screen. A link to another part of the book goes there; an address on the internet is only shown (`Xylem opens no address`).
+
+**Shut in.** The book is read, laid out and drawn by a process of its own, shut in on Linux as the PDF's is (see [Shut in, on Linux](#what-is-read-and-the-limits)): it reads the book and the fonts it is sent, and writes the pages back; any other call stops it. The fonts of `book_fonts` are read by the viewer as bytes, without looking inside, and interpreted only in that process. A book's fonts are read within ceilings: 64 fonts, 16 MiB each unpacked and 64 MiB in all; a WOFF2's stream is read only up to the size it declares. If the process stops, the viewer starts it again at the same page, up to three times, and then goes back to the text with the reason in the footer.
+
+**Not yet:** a FictionBook in pages, hyphenation by dictionary, the borders and backgrounds of tables, a text set to a side with `float`, and a link on an image.
 
 ### The images of a book
 

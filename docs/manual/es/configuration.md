@@ -137,7 +137,8 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   cuyo contenido lee el [Escaneo](views.md#escaneo), y `pdf_sandbox` (`true`),
   que encierra en Linux el proceso que lee los PDF ([PDF](viewer.md#pdf));
   `false` solo para pasar un PDF que se detiene con "the reader tried something
-  it may not do".
+  it may not do"; y `book_fonts` (`[]`), las fuentes por las que pasa `Y` en un
+  libro en páginas ([Un libro en páginas](viewer.md#un-libro-en-páginas)).
 - `[colors]`: colores individuales sobre el tema, como nombres (`"yellow"`),
   `"#rrggbb"` o índices de 0 a 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: reasignan teclas en ambas

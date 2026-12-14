@@ -927,3 +927,30 @@ arquivos (abaixo).
     tabela repetida, transformações que não existem ou incompletas, fluxo além do fim.
   - 120 arquivos e 120 `glyf` danificados ao acaso (com semente fixa), sem pânico.
   - No leitor do EPUB, a fonte achada pelo tipo ou pela extensão.
+
+### Etapa 6 (2026-12-14, branch `ebook-pages`): os manuais
+
+- **`viewer.md`, nas seis línguas:** uma seção nova, "A book in pages" (`Um livro em
+  páginas`, `Un libro en páginas`, `Un livre en pages`, `Ein Buch in Seiten`,
+  `分页阅读电子书`), dentro de "Ebooks", antes das imagens de um livro:
+  - onde as páginas abrem (Kitty e Ghostty, EPUB no disco; FB2, livro comprimido e
+    Autoview continuam em texto) e o `T` entre os dois modos;
+  - a tabela de teclas;
+  - a página (a letra, os passos de `+` `-`, as margens, duas páginas com
+    `reader_spread`, a recomposição no mesmo lugar, o `R` comum aos dois modos);
+  - o que é composto (o CSS, as fontes e a Noto Serif, as imagens, as listas, as
+    tabelas, os hífens do `&shy;`, os parágrafos juntados);
+  - o `Y` e a opção `book_fonts`;
+  - a pesquisa, as notas e os links;
+  - a prisão do processo, os tetos das fontes e o recomeço depois de uma falha;
+  - o que ainda não existe.
+
+  Na tabela do modo texto entraram `J` e `T`.
+- **`configuration.md`, nas seis línguas:** `book_fonts` na lista das opções que só
+  existem no arquivo.
+- **`config.rs`:** o comentário de `reader_spread` no arquivo padrão diz que ela vale
+  também para os PDFs e os livros em páginas.
+- **As notas de versão** (`releases.md`) ficam para quando a versão sair, como nas
+  outras.
+- Os testes do manual (`help::tests`) conferem os títulos, os links e as âncoras de
+  cada língua, e o layout de 20 a 200 colunas.

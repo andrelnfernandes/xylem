@@ -140,7 +140,8 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   arquivo: `scan_max_files` (10000), o máximo de arquivos cujo conteúdo a
   [Varredura](views.md#varredura) lê, e `pdf_sandbox` (`true`), que prende no
   Linux o processo que lê os PDFs ([PDF](viewer.md#pdf)); `false` só para
-  passar por um PDF que para com "the reader tried something it may not do".
+  passar por um PDF que para com "the reader tried something it may not do"; e `book_fonts` (`[]`), as fontes por que o `Y` passa num livro
+  em páginas ([Um livro em páginas](viewer.md#um-livro-em-páginas)).
 - `[colors]`: cores individuais sobrepostas ao tema, como nomes (`"yellow"`),
   `"#rrggbb"` ou índices de 0 a 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: redefine teclas em ambas as
