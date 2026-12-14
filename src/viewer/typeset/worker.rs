@@ -22,7 +22,7 @@ use crate::viewer::epub::Limits;
 use crate::viewer::pdf::protocol::{Picture, Refusal};
 use crate::viewer::worker::frames::{read_frame, write_frame};
 use crate::viewer::worker::limits;
-use crate::viewer::worker::sandbox::{self, Shut};
+use crate::viewer::worker::sandbox::{self, Calls, Shut};
 
 /// The argument that starts this process.
 pub const ARG: &str = "--book-worker";
@@ -118,7 +118,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let shut = if free {
         Shut::default()
     } else {
-        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f), Calls::Stream)
     };
     serve(
         Some((source, shut)),

@@ -27,6 +27,7 @@ pub mod records;
 pub mod sql_filter;
 pub mod table;
 pub mod table_window;
+pub mod table_worker;
 pub mod tabular_loader;
 pub mod text_window;
 pub mod tree;

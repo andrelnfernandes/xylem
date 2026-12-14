@@ -154,6 +154,17 @@ impl Budget {
         }
     }
 
+    /// The time left until the deadline, if there is one.
+    pub fn time_left(&self) -> Option<Duration> {
+        self.deadline
+            .map(|d| d.saturating_duration_since(Instant::now()))
+    }
+
+    /// What someone else sets to stop it, if anyone can.
+    pub fn stop(&self) -> Option<&AtomicBool> {
+        self.cancel.as_deref()
+    }
+
     pub fn over(&self) -> bool {
         self.deadline.is_some_and(|d| Instant::now() >= d)
             || self
@@ -2134,14 +2145,35 @@ pub fn read_parquet(path: &Path, budget: Budget, sink: &mut dyn RecordSink) -> R
     read_parquet_within(path, MAX_PARQUET_PAGES, budget, sink)
 }
 
+/// The same, on a file already open: the process apart opens it before it
+/// shuts itself in, and can open nothing after (`table_worker`).
+pub fn read_parquet_file(
+    file: File,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    read_parquet_file_within(file, MAX_PARQUET_PAGES, budget, sink)
+}
+
 fn read_parquet_within(
     path: &Path,
     pages: u64,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let mut file = File::open(path).map_err(|e| format!("Failed to open Parquet file: {e}"))?;
+    let file = File::open(path).map_err(|e| format!("{PARQUET_NOT_OPENED}: {e}"))?;
+    read_parquet_file_within(file, pages, budget, sink)
+}
 
+/// How the error of a Parquet file that could not be opened starts.
+pub const PARQUET_NOT_OPENED: &str = "Failed to open Parquet file";
+
+fn read_parquet_file_within(
+    mut file: File,
+    pages: u64,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
     // Validate size and magic markers (PAR1 at start and end)
     let file_len = file.metadata().map_err(|e| e.to_string())?.len();
     if file_len < 12 {

@@ -6,7 +6,8 @@ planilha inteira na memória. O caminho já estava apontado em
 [sandbox-pdf.md](sandbox-pdf.md) ("o mesmo caminho serve depois ao SQLite e ao
 zstd do Parquet").
 
-**Estado (2026-12-15):** etapa 1 feita na branch `table-worker`.
+**Estado (2026-12-15):** etapas 1 e 2 feitas na branch `table-worker`. O viewer
+ainda lê o Parquet no próprio processo: passa a usar o processo novo na etapa 3.
 
 ## Por quê
 
@@ -71,36 +72,72 @@ estavam; `worker/frames.rs` tem os três `*_frame` e o teste deles;
 O `Process` devolve um `Death` (sem memória, tempo, Esc, chamada proibida, não
 iniciou, outro), que o `Failure` do PDF e dos livros recebe por `From`; as
 recusas (`Refusal`) continuam de cada leitor. A lista de chamadas do seccomp
-ainda é uma só: passa a vir de quem chama na etapa 3, quando houver uma
-segunda.
+passou a vir de quem chama na etapa 2.
 
-### Etapa 2: o processo e o protocolo
+### Etapa 2: o processo e o protocolo (feita)
 
 `xy --table-worker MEMORIA CAMINHO [free]`, na mesma ordem dos outros: o teto de
-memória, abrir o arquivo, prender-se, atender os pedidos do stdin no stdout, um
-por vez. Um processo lê um arquivo.
+memória, abrir o arquivo, prender-se, atender os pedidos do stdin no stdout. Um
+processo lê um arquivo. Está em `src/viewer/table_worker/` (`protocol.rs`,
+`worker.rs`, `client.rs`).
 
-Pedidos (um esboço; os nomes se acertam no código):
+**O protocolo, como ficou.** O processo roda o mesmo leitor de `records` que o
+viewer roda hoje, e manda ao viewer o que o leitor entrega ao `RecordSink`, na
+ordem em que entrega:
 
-- `Open { formato, parte }`: a `parte` é a planilha, a tabela, ou uma consulta
-  (o `SqlitePart` de hoje). Responde com as planilhas ou tabelas, de qual em
-  diante são views, as colunas, se foram cortadas, e a estrutura.
-- `Read { de, quantas }`: responde com quadros de linhas, cada um dentro de um
-  teto de bytes, e um quadro final com o `End` (`Complete`, `Refused`,
-  `OutOfTime`).
-- `Count`: responde com quadros de progresso (as linhas até ali, as colunas
-  quando crescem) e o total.
+- `Read { formato }`: lê o arquivo do começo. A resposta é um quadro de eventos
+  (as planilhas, de qual em diante são views, as colunas, se foram cortadas, a
+  estrutura, os registros) que termina dizendo se vem mais ou como a leitura
+  acabou (`Complete`, `Refused`, `OutOfTime`, ou o erro do leitor, com o mesmo
+  texto de hoje).
+- `Next`: o viewer pegou o quadro e quer o seguinte. O processo junta cerca de
+  1 MiB de registros por quadro e não manda quadro que ninguém pediu, então
+  nada se acumula do lado do viewer quando ele lê mais devagar.
+- Um registro acima de 256 MiB não passa: a leitura acaba com erro.
 
-Regras do lado do viewer, como no PDF: nada do que o processo responde é
-confiado. Cada quadro tem teto; o número de colunas é conferido contra
-`MAX_COLS`; uma linha com mais células que as colunas é recusada; os textos
-passam pela mesma limpeza para o terminal que passam hoje (ela fica no
-`tabular_loader`, do lado de cá).
+Do lado do viewer, `client::read(caminho, formato, orçamento, sink)` tem a mesma
+forma de `records::read_parquet`. Nada do que o processo responde é confiado:
+cada quadro tem teto; as colunas, no máximo `MAX_COLS`; um registro com mais
+células que as colunas nomeadas, um texto que não é UTF-8, uma contagem que
+mente ou bytes depois do fim recusam o quadro e matam o processo. Os textos
+passam pela mesma limpeza para o terminal de hoje, que continua do lado de cá.
 
-O `Budget` deixa de atravessar: o prazo e o Esc são do viewer, que mata o
-processo. Dentro do processo ficam só os limites que protegem o próprio
-processo (o `progress_handler` do SQLite continua, para uma consulta lenta
-devolver `OutOfTime` em vez de morrer e reabrir o arquivo).
+O `Budget` não atravessa: o prazo e o Esc são do viewer, que mata o processo e
+devolve `OutOfTime`, como o leitor de hoje devolve. Quando o sink recusa um
+registro, o viewer larga o processo, que morre.
+
+**O que saiu diferente do esboço:**
+
+- Não há `Open` separado do `Read`: os leitores de `records` entregam os
+  metadados e os registros numa passada só, e o protocolo segue isso.
+- `Read { de }` (a janela a partir de uma linha) e `Count` ficam para a etapa do
+  SQLite. O Parquet não tem `RowSource` hoje (é lido do começo, até 50.000
+  linhas na grade), então não haveria como testá-los agora.
+- O único formato ligado é o Parquet, para o processo ter o que ler nos testes.
+  `records::read_parquet_file` lê de um `File` já aberto.
+- `client::read` ainda não é chamado pelo viewer (está com `allow(dead_code)`):
+  é a etapa 3.
+
+**O sandbox por leitor.** `sandbox::shut_in` recebe `Calls`: `Stream` (o PDF e o
+livro, como antes) ou `Seeks` (as tabelas). `Seeks` libera a mais, achadas com
+`strace` no binário glibc e no musl (o dos pacotes):
+
+- `read` em qualquer descritor (o leitor copia o descritor do arquivo; nenhuma
+  chamada liberada abre arquivo, então todo descritor já era do processo);
+- `lseek`, `pread64`, `fstat`;
+- `statx` e `newfstatat` só com `AT_EMPTY_PATH` (o tamanho, pelo descritor). O
+  filtro não vê se o caminho está vazio: com um caminho, a chamada diria que um
+  arquivo existe e o seu tamanho, sem abrir nada;
+- `fcntl` com `F_DUPFD_CLOEXEC`, e com `F_SETFD` só para `FD_CLOEXEC` (o musl
+  marca a cópia de novo).
+
+O teste do sandbox (abrir, criar, conectar, iniciar um programa) roda agora nos
+dois processos.
+
+**Medido** (`table_process_measure`, em release, Parquet de 2 milhões de linhas
+e 100 MiB, três rodadas): a primeira tela (2.000 linhas) leva 1 a 3 ms aqui e 7
+a 12 ms pelo processo; a grade inteira (50.000 linhas), 10 a 19 ms contra 20 a
+26 ms; o arquivo todo, 300 ms contra 490 a 520 ms.
 
 ### Etapa 3: Parquet
 
@@ -108,8 +145,9 @@ O primeiro, por ser o mais simples: só leitura, sem SQL digitado, um arquivo s�
 
 - O arquivo é aberto antes de prender; a `parquet` lê por `ChunkReader` sobre o
   `File` (o `parquet_pages` já é isso).
-- A lista do seccomp parte da do PDF mais `pread64` e `lseek`; a lista exata sai
-  de um `strace -f` sobre os Parquet dos testes e os reais.
+- A lista do seccomp (`Calls::Seeks`) está feita, na etapa 2. Falta rodá-la
+  sobre Parquet reais, de outros escritores e com outras compressões.
+- `tabular_loader::load_parquet` e o Batch passam a chamar `client::read`.
 - O Esc mata o processo no meio de uma página: o item "Esc waits for it" do
   backlog some.
 - A lista que repete um valor do dicionário muitas vezes numa linha passa a
@@ -174,10 +212,9 @@ de nome aqui.
 
 ## O custo
 
-- **Velocidade:** cada janela de 2.000 linhas atravessa um pipe, serializada. A
-  medir, antes de aprovar a etapa 3, num Parquet e num SQLite de 1 GiB: o tempo
-  da primeira tela e o de rolar uma janela, hoje e pelo processo. O que se
-  espera é que a leitura do disco e a descompressão dominem.
+- **Velocidade:** cada janela de 2.000 linhas atravessa um pipe, serializada.
+  Medido no Parquet (etapa 2): cerca de 7 ms a mais na primeira tela e 100 ns a
+  mais por linha. Falta medir o SQLite, e um arquivo de 1 GiB.
 - **Iniciar o processo:** um a cada arquivo aberto. No PDF isso já é aceito; no
   Autoview, medir.
 - **Trocar de planilha ou de tabela:** um `Open` novo no mesmo processo, sem
@@ -235,8 +272,8 @@ um PR por etapa.
 
 | Etapa | O quê | Tamanho |
 |---|---|---|
-| 1 | O comum sai de `pdf/` | 2 a 3 dias |
-| 2 | O processo e o protocolo, com os testes do protocolo | 3 a 4 dias |
+| 1 | O comum sai de `pdf/` (feita) | 2 a 3 dias |
+| 2 | O processo e o protocolo, com os testes do protocolo (feita) | 3 a 4 dias |
 | 3 | Parquet | 2 a 3 dias |
 | 4 | SQLite | 1 semana |
 | 5 | ODS e XLS | 1 a 2 dias |

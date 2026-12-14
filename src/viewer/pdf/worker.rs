@@ -28,7 +28,7 @@ use super::protocol::{
 };
 use crate::viewer::worker::frames::{read_frame, write_frame};
 use crate::viewer::worker::limits;
-use crate::viewer::worker::sandbox::{self, Shut};
+use crate::viewer::worker::sandbox::{self, Calls, Shut};
 
 /// How long the pages are looked through for the report: what is left
 /// after it is said to be left.
@@ -74,36 +74,17 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let shut = if free {
         Shut::default()
     } else {
-        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f), Calls::Stream)
     };
     #[cfg(debug_assertions)]
     if let Some(what) = args.next() {
-        return probe(&what.to_string_lossy(), std::path::Path::new(&path));
+        return sandbox::probe(&what.to_string_lossy(), std::path::Path::new(&path));
     }
     serve(
         Some((source, shut)),
         &mut io::stdin().lock(),
         &mut BufWriter::new(io::stdout().lock()),
     );
-    0
-}
-
-/// For the tests (debug builds only): tries what the process must not do
-/// once shut in, says on stdout what it could, and ends. A forbidden call
-/// kills it (`SIGSYS`) before it says anything.
-#[cfg(debug_assertions)]
-fn probe(what: &str, path: &std::path::Path) -> i32 {
-    let done = match what {
-        "open" => File::open(path).is_ok(),
-        "create" => File::create(path.with_extension("probe")).is_ok(),
-        "connect" => {
-            std::net::TcpStream::connect("127.0.0.1:9").is_ok()
-                || std::net::TcpListener::bind("127.0.0.1:0").is_ok()
-        }
-        "spawn" => std::process::Command::new("true").status().is_ok(),
-        _ => return 2,
-    };
-    println!("{what} {}", if done { "done" } else { "refused" });
     0
 }
 

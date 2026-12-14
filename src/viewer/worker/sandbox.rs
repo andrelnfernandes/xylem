@@ -1,12 +1,12 @@
-//! The PDF process shut in by the kernel (docs/plans/sandbox-pdf.md), on
-//! Linux, once the PDF is open and before a byte of it is read:
+//! A process apart shut in by the kernel (docs/plans/sandbox-pdf.md), on
+//! Linux, once its file is open and before a byte of it is read:
 //!
 //! - **Landlock** handles every right on files the kernel knows and grants
 //!   none: nothing can be opened, created, removed, renamed or run. On newer
 //!   kernels it also closes TCP (ABI 4) and signals and abstract Unix sockets
 //!   to other processes (ABI 6). Best effort: what the kernel has.
-//! - **seccomp** lets through only the calls the reader makes, found with
-//!   `strace` on real and broken PDFs; any other kills the process
+//! - **seccomp** lets through only the calls the reader makes ([`Calls`]),
+//!   found with `strace` on real and broken files; any other kills the process
 //!   (`SIGSYS`), which the viewer tells as `Failure::Forbidden`.
 //!
 //! The reader needs no file but the PDF (hayro carries its fonts and CMaps)
@@ -21,24 +21,56 @@ pub struct Shut {
     pub seccomp: bool,
 }
 
-/// Shuts the process in, as far as the system allows. `pdf` is the PDF, the
-/// only file it may read besides its input.
-pub fn shut_in(pdf: Option<&std::fs::File>) -> Shut {
-    imp::shut_in(pdf)
+/// How a reader reads its file, which says the calls it is let make.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Calls {
+    /// From its start to its end, once: the PDF and the book, read whole
+    /// into memory. `read` on the file and on the input, and nothing else.
+    Stream,
+    /// Here and there: a table (`table_worker`), whose reader goes to the
+    /// footer, then to each page, on the file and on copies of its
+    /// descriptor. Also the calls that move in a file, read at a place,
+    /// say its size and copy its descriptor; none of them takes a path.
+    Seeks,
+}
+
+/// Shuts the process in, as far as the system allows. `file` is the file it
+/// reads, the only one it may read besides its input.
+pub fn shut_in(file: Option<&std::fs::File>, calls: Calls) -> Shut {
+    imp::shut_in(file, calls)
+}
+
+/// For the tests (debug builds only): tries what a process must not do once
+/// shut in, says on stdout what it could, and ends. A forbidden call kills
+/// it (`SIGSYS`) before it says anything.
+#[cfg(debug_assertions)]
+pub fn probe(what: &str, path: &std::path::Path) -> i32 {
+    let done = match what {
+        "open" => std::fs::File::open(path).is_ok(),
+        "create" => std::fs::File::create(path.with_extension("probe")).is_ok(),
+        "connect" => {
+            std::net::TcpStream::connect("127.0.0.1:9").is_ok()
+                || std::net::TcpListener::bind("127.0.0.1:0").is_ok()
+        }
+        "spawn" => std::process::Command::new("true").status().is_ok(),
+        _ => return 2,
+    };
+    println!("{what} {}", if done { "done" } else { "refused" });
+    0
 }
 
 #[cfg(target_os = "linux")]
 mod imp {
-    use super::Shut;
+    use super::{Calls, Shut};
 
-    pub fn shut_in(pdf: Option<&std::fs::File>) -> Shut {
+    pub fn shut_in(file: Option<&std::fs::File>, calls: Calls) -> Shut {
         use std::os::fd::AsRawFd;
-        let pdf = pdf.map(AsRawFd::as_raw_fd);
+        let file = file.map(AsRawFd::as_raw_fd);
         // Landlock first: its own calls are not on the list of seccomp.
         let landlock = landlock();
         Shut {
             landlock,
-            seccomp: seccomp(pdf),
+            seccomp: seccomp(file, calls),
         }
     }
 
@@ -69,7 +101,7 @@ mod imp {
     }
 
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-    fn seccomp(pdf: Option<i32>) -> bool {
+    fn seccomp(pdf: Option<i32>, calls: Calls) -> bool {
         use seccompiler::{
             BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition,
             SeccompFilter, SeccompRule,
@@ -108,11 +140,43 @@ mod imp {
             ] {
                 rules.insert(call, Vec::new());
             }
-            // The requests and the PDF are read; the answers and the errors
+            // The requests and the file are read; the answers and the errors
             // written.
             let mut reads = vec![0];
             reads.extend(pdf);
-            rules.insert(nix::libc::SYS_read, on_fd(&reads)?);
+            match calls {
+                Calls::Stream => {
+                    rules.insert(nix::libc::SYS_read, on_fd(&reads)?);
+                }
+                Calls::Seeks => {
+                    // Copies of the file's descriptor are read too. No call
+                    // let through opens a file, so any descriptor read is
+                    // one the process held when it was shut in.
+                    rules.insert(nix::libc::SYS_read, Vec::new());
+                    // Moving in the file, reading at a place, its size.
+                    for call in [
+                        nix::libc::SYS_lseek,
+                        nix::libc::SYS_pread64,
+                        nix::libc::SYS_fstat,
+                    ] {
+                        rules.insert(call, Vec::new());
+                    }
+                    // The size again, as the std and musl ask for it: by
+                    // the descriptor, with an empty path (`AT_EMPTY_PATH`).
+                    // The filter cannot see that the path is empty; with
+                    // one, the call would tell that a file exists and its
+                    // size, and still open nothing.
+                    let empty = nix::libc::AT_EMPTY_PATH as u64;
+                    rules.insert(
+                        nix::libc::SYS_statx,
+                        vec![when(2, SeccompCmpOp::MaskedEq(empty), empty)?],
+                    );
+                    rules.insert(
+                        nix::libc::SYS_newfstatat,
+                        vec![when(3, SeccompCmpOp::MaskedEq(empty), empty)?],
+                    );
+                }
+            }
             rules.insert(nix::libc::SYS_write, on_fd(&[1, 2])?);
             // Memory, never executable.
             rules.insert(
@@ -124,11 +188,33 @@ mod imp {
                 )?],
             );
             // The std asks whether a file is still open when it closes it
-            // (`F_GETFD`); nothing else of `fcntl`.
-            rules.insert(
-                nix::libc::SYS_fcntl,
-                vec![when(1, SeccompCmpOp::Eq, nix::libc::F_GETFD as u64)?],
-            );
+            // (`F_GETFD`); nothing else of `fcntl` for a file read once.
+            let mut fcntl = vec![when(1, SeccompCmpOp::Eq, nix::libc::F_GETFD as u64)?];
+            if calls == Calls::Seeks {
+                // A copy of the file's descriptor (`File::try_clone`).
+                fcntl.push(when(
+                    1,
+                    SeccompCmpOp::Eq,
+                    nix::libc::F_DUPFD_CLOEXEC as u64,
+                )?);
+                // musl then marks the copy close-on-exec again, for the
+                // kernels that did not; no other flag of a descriptor.
+                fcntl.push(SeccompRule::new(vec![
+                    SeccompCondition::new(
+                        1,
+                        SeccompCmpArgLen::Dword,
+                        SeccompCmpOp::Eq,
+                        nix::libc::F_SETFD as u64,
+                    )?,
+                    SeccompCondition::new(
+                        2,
+                        SeccompCmpArgLen::Dword,
+                        SeccompCmpOp::Eq,
+                        nix::libc::FD_CLOEXEC as u64,
+                    )?,
+                ])?);
+            }
+            rules.insert(nix::libc::SYS_fcntl, fcntl);
             // `abort`, when the memory runs out: a signal to itself only
             // (`tgkill` in glibc, `tkill` in musl).
             let me = u64::from(std::process::id());
@@ -152,16 +238,16 @@ mod imp {
     /// Another architecture: seccompiler makes filters only for x86_64 and
     /// aarch64, and Landlock stays alone.
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    fn seccomp(_pdf: Option<i32>) -> bool {
+    fn seccomp(_pdf: Option<i32>, _calls: Calls) -> bool {
         false
     }
 }
 
 #[cfg(not(target_os = "linux"))]
 mod imp {
-    use super::Shut;
+    use super::{Calls, Shut};
 
-    pub fn shut_in(_pdf: Option<&std::fs::File>) -> Shut {
+    pub fn shut_in(_file: Option<&std::fs::File>, _calls: Calls) -> Shut {
         Shut::default()
     }
 }
@@ -173,11 +259,11 @@ mod tests {
 
     /// Runs the real process on `pdf`, shut in or free, to try `what`
     /// (`worker::probe`): what it said, or that the kernel killed it.
-    fn probe(pdf: &std::path::Path, free: bool, what: &str) -> String {
+    fn probe(arg: &str, pdf: &std::path::Path, free: bool, what: &str) -> String {
         let xy = super::super::process::program().unwrap();
         let shut = if free { super::super::FREE } else { "shut" };
         let out = Command::new(xy)
-            .args([crate::viewer::pdf::worker::ARG, "2147483648"])
+            .args([arg, "2147483648"])
             .arg(pdf)
             .args([shut, what])
             .env_clear()
@@ -198,16 +284,27 @@ mod tests {
             crate::viewer::pdf::testing::pdf(&[(crate::viewer::pdf::testing::SQUARE, false)]),
         )
         .unwrap();
-        for what in ["open", "create", "connect", "spawn"] {
-            // Free, it can: the prison is what stops it.
-            assert_eq!(probe(&pdf, true, what), format!("{what} done"), "{what}");
-            // Shut in: killed by seccomp, or refused by Landlock alone on
-            // an architecture without the filter.
-            let shut = probe(&pdf, false, what);
-            assert!(
-                shut == "killed" || shut == format!("{what} refused"),
-                "{what}: {shut}"
-            );
+        // The PDF's process, and the table's, which is let make more calls
+        // (`Calls::Seeks`): none of them does any of this.
+        for arg in [
+            crate::viewer::pdf::worker::ARG,
+            crate::viewer::table_worker::worker::ARG,
+        ] {
+            for what in ["open", "create", "connect", "spawn"] {
+                // Free, it can: the prison is what stops it.
+                assert_eq!(
+                    probe(arg, &pdf, true, what),
+                    format!("{what} done"),
+                    "{arg} {what}"
+                );
+                // Shut in: killed by seccomp, or refused by Landlock alone
+                // on an architecture without the filter.
+                let shut = probe(arg, &pdf, false, what);
+                assert!(
+                    shut == "killed" || shut == format!("{what} refused"),
+                    "{arg} {what}: {shut}"
+                );
+            }
         }
     }
 
