@@ -346,6 +346,8 @@ You can make the attack surface smaller still:
   them: Xylem hands the file over to it.
 
 Found a problem? Please report it privately [via GitHub Security Advisories](https://github.com/andrelnfernandes/xylem/security/advisories/new), not in a public issue.
+[SECURITY.md](SECURITY.md) says what counts as a vulnerability, what limits each
+reader on each system and how to check a download.
 
 ## Roadmap
 

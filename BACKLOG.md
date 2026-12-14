@@ -64,8 +64,8 @@ rest).
    them in a separate, isolated process would contain a bug in them. Also recheck
    the C dependencies whenever these crates are updated: `cargo tree | grep -- -sys`.
 6. **chrono is unmaintained** ([RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543),
-   seen on 2026-11-21; a warning, so the audit in CI still passes). There is no fixed
-   version. Xylem uses it itself, for dates: the Timeline, `W` and the filespec on
+   seen on 2026-11-21; ignored by name in `deny.toml`, so the check in CI still
+   passes). There is no fixed version. Xylem uses it itself, for dates: the Timeline, `W` and the filespec on
    `modified`, the info panel, archives, and the viewers of certificates and
    binaries, among others. It also comes through `arrow`/`parquet` and `trash`. To
    decide: moving Xylem's own code to another date library (`jiff` or `time`), which
