@@ -10,6 +10,7 @@ use super::records::RowSource;
 use super::records::{self, Budget, Cell, End, MAX_COLS, RecordSink, SqlitePart, Structure};
 use super::table::{TableGrid, TableRow};
 use super::table_window::{Opener, WINDOW_ROWS};
+use super::table_worker::{self, protocol::Format};
 use std::sync::Arc;
 
 pub use super::records::column_letter;
@@ -408,10 +409,10 @@ pub fn load_list(title: &Path, list: Opener) -> Result<TableGrid, String> {
     )
 }
 
-/// Load an Apache Parquet file (.parquet).
+/// Load an Apache Parquet file (.parquet), read by a process apart.
 pub fn load_parquet(path: &Path, budget: Budget) -> Result<TableGrid, String> {
     load(path, budget, |budget, sink| {
-        records::read_parquet(path, budget, sink)
+        table_worker::client::read(path, Format::Parquet, &budget, sink)
     })
 }
 

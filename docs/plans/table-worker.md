@@ -139,21 +139,35 @@ e 100 MiB, três rodadas): a primeira tela (2.000 linhas) leva 1 a 3 ms aqui e 7
 a 12 ms pelo processo; a grade inteira (50.000 linhas), 10 a 19 ms contra 20 a
 26 ms; o arquivo todo, 300 ms contra 490 a 520 ms.
 
-### Etapa 3: Parquet
+### Etapa 3: Parquet (feita)
 
-O primeiro, por ser o mais simples: só leitura, sem SQL digitado, um arquivo só.
+O viewer lê Parquet pelo processo: `tabular_loader::load_parquet` (V) e
+`records::read_table` (o Batch) chamam `client::read`. O leitor de
+`records` não mudou, e roda agora só dentro do processo
+(`records::read_parquet_file`); `records::read_parquet`, que lê aqui, ficou só
+para os testes compararem os dois lados.
 
-- O arquivo é aberto antes de prender; a `parquet` lê por `ChunkReader` sobre o
-  `File` (o `parquet_pages` já é isso).
-- A lista do seccomp (`Calls::Seeks`) está feita, na etapa 2. Falta rodá-la
-  sobre Parquet reais, de outros escritores e com outras compressões.
-- `tabular_loader::load_parquet` e o Batch passam a chamar `client::read`.
-- O Esc mata o processo no meio de uma página: o item "Esc waits for it" do
-  backlog some.
-- A lista que repete um valor do dicionário muitas vezes numa linha passa a
-  bater no teto de memória do processo, e a resposta é "sem memória".
-- LZ4 (`lz4` do crate, hoje desligado): com o processo preso, ligar deixa de
-  ser "mais um leitor de arquivo hostil" no processo principal. Decisão 4.
+- **O erro de abrir:** o viewer abre o arquivo e o fecha antes de iniciar o
+  processo, só para dizer por que não abre com as palavras do sistema ("No such
+  file", "Permission denied"), como antes. Nada é lido desse descritor.
+- **Os arquivos conferidos no processo preso:** as 16 combinações que a `parquet`
+  escreve (sem compressão, Snappy, Gzip e Zstd; páginas v1 e v2; com e sem
+  dicionário), com o mesmo resultado do leitor daqui, no binário glibc e no
+  musl. **Falta:** arquivos de outros escritores (Spark, pyarrow, DuckDB,
+  Impala). Não há nenhum nesta máquina; o repositório `apache/parquet-testing`
+  tem uma coleção.
+- **Esc no meio de uma página:** o viewer olha o Esc a cada 20 ms enquanto
+  espera um quadro, e mata o processo. Num arquivo de uma página só, de
+  128 MiB, o primeiro registro leva 160 ms (build de debug); com Esc aos 15 ms,
+  a leitura volta 8 a 28 ms depois, sem registro nenhum
+  (`esc_in_the_middle_of_a_page_ends_the_process`). O item "Esc waits for it" do
+  backlog saiu.
+- **O teto de memória:** o processo tem 2 GiB (`MAX_MEMORY`). O mesmo arquivo,
+  com um teto de 128 MiB, acaba em "The reader of the table failed: it ran out
+  of memory" (`the_ceiling_of_memory_ends_the_reading`). A lista que repete um
+  valor do dicionário muitas vezes numa linha passa a bater nesse teto; não foi
+  testada com um arquivo assim.
+- **LZ4** continua desligado: decisão 4, do autor.
 
 ### Etapa 4: SQLite
 

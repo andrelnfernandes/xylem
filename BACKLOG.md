@@ -35,8 +35,8 @@ rest).
    (Autoview leaves `.ods` and `.xls` to V, and one such reader runs at a time in the
    viewer). Time and Esc stop the reading of the file but not that last part. A Parquet
    list can repeat one dictionary value many times within a row, which the smaller
-   batches do not bound. A Parquet page
-   is decompressed whole, within the limit: the screen is free, but Esc waits for it.
+   batches do not bound: Parquet is read by a process apart with 2 GiB of memory,
+   and the reading ends there (not tested with such a file).
    Searching from one tagged file to the next in the viewer still holds the screen.
    Parquet files in LZ4 do not open: the crate's `lz4` feature is off (`lz4_flex` only
    brings the dependency). Turning it on means one more reader of hostile files.

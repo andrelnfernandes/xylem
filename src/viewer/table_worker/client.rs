@@ -21,10 +21,6 @@ pub const NOT_AN_ANSWER: &str = "The reader of the table answered something that
 
 /// Reads `path` as `format` in a process apart, as the reader of `records`
 /// for that format does here: the same calls on `sink`, the same end.
-///
-/// Not called by the viewer yet: Parquet moves here in the next stage of
-/// docs/plans/table-worker.md, once the cost of the pipe is measured.
-#[allow(dead_code)]
 pub fn read(
     path: &Path,
     format: Format,
@@ -47,6 +43,9 @@ fn read_within(
     if budget.over() {
         return Ok(End::OutOfTime);
     }
+    // Opened here only to say why it cannot be, in the system's words: the
+    // process opens its own, and nothing is read from this one.
+    std::fs::File::open(path).map_err(|e| format!("{PARQUET_NOT_OPENED}: {e}"))?;
     let mut process = Process::start(ARG, path, memory).map_err(died)?;
     let mut replay = Replay::default();
     let mut request = Request::Read { format };
@@ -208,6 +207,70 @@ mod tests {
         // What had come in that frame was given; no frame after it.
         assert!(sink.kept.records() > 1500 && sink.kept.records() < 3000);
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    /// A Parquet file of one page of 128 MiB: 128 texts of 1 MiB, no
+    /// dictionary.
+    fn one_page(path: &Path) {
+        use arrow_array::{RecordBatch, StringArray};
+        use arrow_schema::{DataType, Field, Schema};
+        use parquet::arrow::arrow_writer::ArrowWriter;
+        use parquet::file::properties::WriterProperties;
+
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8, false)]));
+        let properties = WriterProperties::builder()
+            .set_dictionary_enabled(false)
+            .set_data_page_size_limit(1 << 30)
+            .set_data_page_row_count_limit(usize::MAX)
+            .set_max_row_group_row_count(Some(usize::MAX))
+            .build();
+        let file = std::fs::File::create(path).unwrap();
+        let mut writer = ArrowWriter::try_new(file, schema.clone(), Some(properties)).unwrap();
+        let text = "0123456789abcdef".repeat(1 << 16);
+        let texts = StringArray::from_iter_values((0..128).map(|_| text.as_str()));
+        let batch = RecordBatch::try_new(schema, vec![Arc::new(texts)]).unwrap();
+        writer.write(&batch).unwrap();
+        writer.close().unwrap();
+    }
+
+    /// Esc while the process is inside one page, before any frame: the
+    /// reader here would finish the page first (it looks at its budget
+    /// between records); the process is killed at the next look of the wait.
+    /// With no Esc the first record of this file takes 160 ms in a debug
+    /// build, ten times the wait before the flag.
+    #[test]
+    fn esc_in_the_middle_of_a_page_ends_the_process() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("page.parquet");
+        one_page(&path);
+
+        let flag = Arc::new(AtomicBool::new(false));
+        let budget = Budget::cancellable(u64::MAX, flag.clone());
+        let esc = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(15));
+            flag.store(true, Ordering::Relaxed);
+            Instant::now()
+        });
+        let mut kept = Kept::default();
+        let ended = read(&path, PARQUET, &budget, &mut kept);
+        let after = esc.join().unwrap().elapsed();
+        assert_eq!(ended, Ok(End::OutOfTime));
+        assert_eq!(kept.records(), 0, "the page was not over yet");
+        assert!(after < Duration::from_millis(500), "{after:?}");
+        eprintln!("back {after:.1?} after Esc");
+    }
+
+    /// A file that asks for more memory than the process may have: the
+    /// process dies at its ceiling, and the reading ends saying so.
+    #[test]
+    fn the_ceiling_of_memory_ends_the_reading() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("page.parquet");
+        one_page(&path);
+        let mut kept = Kept::default();
+        let ended = read_within(&path, PARQUET, 128 << 20, &forever(), &mut kept);
+        assert_eq!(ended, Err(died(Death::OutOfMemory)));
+        assert_eq!(kept.records(), 0);
     }
 
     /// `XY_TABLE_ROWS=2000000 cargo test --release table_process_measure --

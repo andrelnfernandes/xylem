@@ -2134,13 +2134,21 @@ pub fn read_table(
         "xlsx" | "ods" | "xls" | "xlsb" => read_spreadsheet(path, sheet, budget, sink),
         "dbf" => read_dbf(path, budget, sink),
         "sqlite" | "sqlite3" | "db" => read_sqlite(path, part, budget, sink),
-        "parquet" => read_parquet(path, budget, sink),
+        "parquet" => crate::viewer::table_worker::client::read(
+            path,
+            crate::viewer::table_worker::protocol::Format::Parquet,
+            &budget,
+            sink,
+        ),
         _ => Err("Not supported".to_string()),
     }
 }
 
-/// An Apache Parquet file (.parquet). Columns past [`MAX_COLS`] are never
-/// decoded from disk.
+/// An Apache Parquet file (.parquet), read here. Columns past [`MAX_COLS`]
+/// are never decoded from disk. The viewer reads it in a process apart
+/// (`table_worker`), which calls [`read_parquet_file`]; this is for the tests
+/// that compare the two.
+#[cfg(test)]
 pub fn read_parquet(path: &Path, budget: Budget, sink: &mut dyn RecordSink) -> Result<End, String> {
     read_parquet_within(path, MAX_PARQUET_PAGES, budget, sink)
 }
@@ -2155,6 +2163,7 @@ pub fn read_parquet_file(
     read_parquet_file_within(file, MAX_PARQUET_PAGES, budget, sink)
 }
 
+#[cfg(test)]
 fn read_parquet_within(
     path: &Path,
     pages: u64,
@@ -2730,6 +2739,17 @@ mod tests {
                 Owned::Null
             ]
         );
+        assert_eq!(parquet_by_the_process(file.path()).rows, sink.rows);
+    }
+
+    /// The same file read by the process apart, shut in where it can be: what
+    /// the viewer does. It must give what the reader here gives.
+    fn parquet_by_the_process(path: &Path) -> Collect {
+        use crate::viewer::table_worker::{client, protocol::Format};
+        let mut sink = Collect::default();
+        let end = client::read(path, Format::Parquet, &Budget::unlimited(), &mut sink);
+        assert_eq!(end, Ok(End::Complete));
+        sink
     }
 
     fn collect_sheet(body: &str) -> (Collect, Result<End, String>) {
@@ -2988,6 +3008,8 @@ mod tests {
                     assert_eq!(end, End::Complete);
                     assert_eq!(sink.rows.len(), 10_000, "both row groups");
                     assert_eq!(sink.rows[8][0], Owned::Int(8));
+                    let there = parquet_by_the_process(file.path());
+                    assert!(there.rows == sink.rows, "{compression:?} {version:?}");
                 }
             }
         }
