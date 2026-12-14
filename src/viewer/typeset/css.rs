@@ -32,6 +32,10 @@ p + p { text-indent: 1.5em }
 blockquote { margin-top: 0.5em; margin-bottom: 0.5em; margin-left: 2em; margin-right: 2em }
 pre { white-space: pre; font-family: monospace; font-size: 0.9em; margin-top: 0.5em; margin-bottom: 0.5em }
 ol, ul { margin-left: 1.5em }
+ul { list-style-type: disc }
+ol { list-style-type: decimal }
+ul ul, ol ul { list-style-type: circle }
+ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square }
 dd { margin-left: 2em }
 center { text-align: center }
 th { font-weight: bold }
@@ -105,6 +109,54 @@ pub enum Float {
     Right,
 }
 
+/// The marker of an item of a list (`list-style-type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListType {
+    None,
+    Disc,
+    Circle,
+    Square,
+    Decimal,
+    DecimalZero,
+    LowerAlpha,
+    UpperAlpha,
+    LowerRoman,
+    UpperRoman,
+    LowerGreek,
+}
+
+impl ListType {
+    /// A keyword of `list-style-type`.
+    fn parse(v: &str) -> Option<ListType> {
+        Some(match v {
+            "none" => ListType::None,
+            "disc" => ListType::Disc,
+            "circle" => ListType::Circle,
+            "square" => ListType::Square,
+            "decimal" => ListType::Decimal,
+            "decimal-leading-zero" => ListType::DecimalZero,
+            "lower-alpha" | "lower-latin" => ListType::LowerAlpha,
+            "upper-alpha" | "upper-latin" => ListType::UpperAlpha,
+            "lower-roman" => ListType::LowerRoman,
+            "upper-roman" => ListType::UpperRoman,
+            "lower-greek" => ListType::LowerGreek,
+            _ => return None,
+        })
+    }
+
+    /// The `type` attribute of `ol`, `ul` and `li` (its case matters).
+    pub fn from_attribute(v: &str) -> Option<ListType> {
+        Some(match v.trim() {
+            "1" => ListType::Decimal,
+            "a" => ListType::LowerAlpha,
+            "A" => ListType::UpperAlpha,
+            "i" => ListType::LowerRoman,
+            "I" => ListType::UpperRoman,
+            other => return ListType::parse(&other.to_ascii_lowercase()),
+        })
+    }
+}
+
 /// The width or height an image is asked to have: pixels of the page, or a
 /// share (1 is all) of the width of its block or of the height of the page's
 /// text.
@@ -133,11 +185,16 @@ pub struct Style {
     /// Lines under and through the text (they reach the text inside).
     pub underline: bool,
     pub strike: bool,
+    /// The marker of an item of a list.
+    pub list_type: ListType,
     // Not inherited.
     pub display: Display,
     pub raise: Raise,
     /// Top, right, bottom, left.
     pub margin: [f32; 4],
+    /// The padding on the right and on the left: with no border or
+    /// background drawn, it moves the text in as a margin does.
+    pub padding: [f32; 2],
     pub break_before: bool,
     pub break_after: bool,
     /// The size an image is asked to have; `None` is `auto`.
@@ -176,9 +233,11 @@ impl Style {
             pre: false,
             underline: false,
             strike: false,
+            list_type: ListType::Disc,
             display: Display::Inline,
             raise: Raise::Baseline,
             margin: [0.0; 4],
+            padding: [0.0; 2],
             break_before: false,
             break_after: false,
             width: None,
@@ -194,6 +253,7 @@ impl Style {
             display: Display::Inline,
             raise: Raise::Baseline,
             margin: [0.0; 4],
+            padding: [0.0; 2],
             break_before: false,
             break_after: false,
             width: None,
@@ -300,7 +360,15 @@ pub fn styles(
         }
         let mut important: Vec<(&str, &str)> = Vec::new();
         let sheets: &[&StyleSheet] = if late { &[&ua] } else { &[&ua, &book] };
-        for sheet in sheets {
+        for (n, sheet) in sheets.iter().enumerate() {
+            // The `type` of a list or an item: above Xylem's sheet, below
+            // the book's.
+            if n == 1
+                && matches!(name.to_ascii_lowercase().as_str(), "ol" | "ul" | "li")
+                && let Some(t) = tree.attr(i, "type").and_then(ListType::from_attribute)
+            {
+                style.list_type = t;
+            }
             for rule in &sheet.rules {
                 if rule.selector.matches(&node) {
                     for d in &rule.declarations {
@@ -561,6 +629,36 @@ fn apply(style: &mut Style, parent: &Style, name: &str, value: &str, base: Base)
                 }
             }
         }
+        "padding" => {
+            let w = words(v);
+            let (right, left) = match w.len() {
+                1 => (w[0], w[0]),
+                2 | 3 => (w[1], w[1]),
+                4 => (w[1], w[3]),
+                _ => return,
+            };
+            for (side, value) in [(0, right), (1, left)] {
+                if let Some(n) = length(value, style.size, base.column, base) {
+                    style.padding[side] = margin_clamp(n, base).max(0.0);
+                }
+            }
+        }
+        "padding-right" | "padding-left" => {
+            let side = usize::from(name.eq_ignore_ascii_case("padding-left"));
+            if let Some(n) = length(v, style.size, base.column, base) {
+                style.padding[side] = margin_clamp(n, base).max(0.0);
+            }
+        }
+        "list-style-type" => {
+            if let Some(t) = ListType::parse(v) {
+                style.list_type = t;
+            }
+        }
+        "list-style" => {
+            if let Some(t) = words(v).into_iter().find_map(ListType::parse) {
+                style.list_type = t;
+            }
+        }
         "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
             let side = match name.to_ascii_lowercase().as_str() {
                 "margin-top" => 0,
@@ -639,6 +737,7 @@ fn inherit_one(style: &mut Style, parent: &Style, name: &str) {
         "margin-right" => style.margin[1] = parent.margin[1],
         "margin-bottom" => style.margin[2] = parent.margin[2],
         "margin-left" => style.margin[3] = parent.margin[3],
+        "list-style-type" | "list-style" => style.list_type = parent.list_type,
         _ => {}
     }
 }

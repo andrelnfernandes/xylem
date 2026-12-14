@@ -68,6 +68,10 @@ pub struct Laid {
     pub ids: Vec<(String, usize)>,
     /// The width of the block, in pixels.
     pub width: f32,
+    /// The marker of an item of a list, laid out, and where its layout's
+    /// origin goes, from the block's left edge and the top of its first
+    /// line: left of the line, its baseline on the line's.
+    pub marker: Option<(Layout<()>, f32, f32)>,
 }
 
 /// An image set to a side in a block: its id, and its place and size.
@@ -280,11 +284,16 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
                 links: Vec::new(),
                 ids: block.ids.clone(),
                 width,
+                marker: None,
             });
             continue;
         }
         let (layout, floats) = lay_block(block, fonts, width, &s);
         lines += layout.len();
+        let marker = block
+            .marker
+            .as_ref()
+            .and_then(|(text, run)| lay_marker(text, run, &layout, block, fonts, &s));
         laid.push(Laid {
             kind: block.kind,
             layout,
@@ -296,6 +305,7 @@ pub fn typeset(blocks: &[Block], fonts: &mut Fonts, settings: Settings) -> Types
             links: block.links.clone(),
             ids: block.ids.clone(),
             width,
+            marker,
         });
     }
     let pages = paginate(&blocks[..laid.len()], &laid, &s);
@@ -359,6 +369,43 @@ fn families(names: &[String], font: Font) -> FontFamily<'static> {
     };
     list.push(FontFamilyName::Generic(GenericFamily::Serif));
     FontFamily::List(Cow::Owned(list))
+}
+
+/// The marker `text` of an item whose first block is laid out in `layout`:
+/// set in `run`, its end a little left of the block's left edge (in the
+/// margin of the list, or of the page), its baseline on that of the first
+/// line.
+fn lay_marker(
+    text: &str,
+    run: &super::blocks::Run,
+    layout: &Layout<()>,
+    block: &Block,
+    fonts: &mut Fonts,
+    s: &Settings,
+) -> Option<(Layout<()>, f32, f32)> {
+    let first = layout.lines().next()?.metrics().baseline;
+    let item = Block {
+        kind: Kind::Text,
+        text: text.to_string(),
+        runs: vec![(0..text.len(), run.clone())],
+        look: super::blocks::Look {
+            align: Align::Start,
+            indent: 0.0,
+            ..block.look.clone()
+        },
+        images: Vec::new(),
+        links: Vec::new(),
+        ids: Vec::new(),
+        origin: String::new(),
+        marker: None,
+    };
+    let (marker, _) = lay_block(&item, fonts, s.column(), s);
+    let line = marker.lines().next()?;
+    let width = line.metrics().advance;
+    let gap = run.size.clamp(MIN_SIZE, MAX_SIZE) * 0.5;
+    let x = (-width - gap).max(-block.look.left.max(0.0) - s.margin);
+    let y = first - line.metrics().baseline;
+    (width > 0.0).then_some((marker, x, y))
 }
 
 /// One block laid out at `width`, and its images set to a side.
@@ -778,6 +825,36 @@ pub mod tests {
         assert_eq!(chosen, (own, own));
         // A family chosen but not read: Noto Serif.
         assert_eq!(wide(&mut fonts, Font::chosen(3)), (plain, plain));
+    }
+
+    #[test]
+    fn the_marker_of_an_item_hangs_left_of_its_first_line_on_its_baseline() {
+        let mut fonts = Fonts::new();
+        let s = settings();
+        let blocks = chapter_with(
+            "<ol><li>First item.</li><li><p>Second, in a paragraph.</p><p>More.</p></li></ol>",
+            "",
+        );
+        let t = typeset(&blocks, &mut fonts, s);
+        for (b, laid) in t.laid.iter().enumerate().take(2) {
+            let (marker, x, y) = laid.marker.as_ref().expect("a marker");
+            let line = marker.lines().next().unwrap().metrics();
+            // Its end left of the text, half an em away.
+            assert!((x + line.advance + s.size * 0.5).abs() < 0.01, "{b}");
+            let first = laid.layout.lines().next().unwrap().metrics().baseline;
+            assert!((y + line.baseline - first).abs() < 0.01, "{b}");
+        }
+        // The item's second paragraph has none; the page shows the markers.
+        assert!(t.laid[2].marker.is_none());
+        let page = super::super::draw::page(&t, 0).unwrap();
+        let left = (s.margin + t.laid[0].left) as u32;
+        let first = &t.laid[0].layout.lines().next().unwrap().metrics();
+        let dark = (0..first.line_height as u32).any(|dy| {
+            let y = s.margin as u32 + dy;
+            (left.saturating_sub(30)..left)
+                .any(|x| page.rgba[((y * page.width + x) * 4) as usize] < 128)
+        });
+        assert!(dark, "the marker is drawn");
     }
 
     /// The boxes of the images in the lines of `t`: their id, line, size.

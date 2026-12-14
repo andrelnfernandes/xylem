@@ -779,3 +779,32 @@ arquivos (abaixo).
   escolhida que não foi lida); o processo (só a família com um arquivo legível entra, e
   a página sai diferente); a procura (um caminho, um nome não achado, o escape do
   padrão do fontconfig); e `Y` no viewer.
+
+### Etapa 5, parte 3 (2026-12-13, branch `ebook-pages`): as listas
+
+- **O marcador fora do texto:** o primeiro bloco de cada item leva o marcador à parte,
+  no estilo do item. Ele é composto num layout próprio e desenhado à esquerda da
+  primeira linha: o fim do marcador fica meia letra antes do texto, e a linha de base
+  é a da primeira linha. Não entra no texto do bloco, então a pesquisa e a junção dos
+  parágrafos não o veem. Um item nunca é juntado ao anterior. Um marcador mais largo que
+  a margem da lista pode avançar sobre a margem da página, mas não passa dela.
+- **`list-style-type`** e o atalho `list-style` (a primeira palavra que for um tipo):
+  disc, circle, square, decimal, decimal-leading-zero, lower/upper-alpha (e -latin),
+  lower/upper-roman, lower-greek e none. A folha de Xylem dá disc ao `ul` e decimal ao
+  `ol`; uma lista de pontos dentro de outra recebe circle, e no terceiro nível square.
+  Um número que o tipo não sabe escrever (letra para 0, romano depois de 3999) sai em
+  algarismos.
+- **O atributo `type`** de `ol`, `ul` e `li` (`1`, `a`, `A`, `i`, `I`, ou um nome de
+  tipo) fica acima da folha de Xylem e abaixo da do livro.
+- **`start`** no `ol` e **`value`** no `li`; depois de um `value`, a contagem segue
+  dele. Os dois são limitados a um bilhão para cada lado.
+- **`padding-left` e `padding-right`** (e esses lados do atalho `padding`) passam a
+  recuar o texto como uma margem, porque nada de borda ou fundo é desenhado. Muitos
+  livros recuam a lista assim (`ul { margin-left: 0; padding-left: 2em }`).
+- **Visto** no Java: The Legend (página 31): a lista de quadrados que a folha do livro
+  pede, com o marcador pendurado e as linhas seguintes de cada item alinhadas ao texto,
+  não ao marcador.
+- **Testes:** os marcadores (start, value, type sob a folha, os níveis de pontos, none,
+  o atalho, cada tipo e os números que ele não escreve, o start enorme); o padding e o
+  item que não se junta; o layout (o marcador à esquerda, na linha de base, só no
+  primeiro bloco do item, e desenhado).

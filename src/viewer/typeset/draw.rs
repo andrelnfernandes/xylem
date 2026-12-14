@@ -94,6 +94,31 @@ pub fn page_with(t: &Typeset, index: usize, pictures: &mut Pictures<'_>) -> Opti
                 images.push((path.as_str(), x, y, f.width, f.height));
             }
         }
+        // The marker of an item of a list, left of its first line.
+        if p.lines.start == 0
+            && let Some((marker, mx, my)) = &laid.marker
+        {
+            ctx.set_transform(Affine::translate((
+                ox + f64::from(*mx),
+                oy + f64::from(*my),
+            )));
+            for line in marker.lines() {
+                for item in line.items() {
+                    if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                        let glyphs = run.positioned_glyphs().map(|g| vello_cpu::Glyph {
+                            id: g.id,
+                            x: g.x,
+                            y: g.y,
+                        });
+                        let _ = ctx
+                            .glyph_run(&mut resources, run.run().font())
+                            .font_size(run.run().font_size())
+                            .hint(false)
+                            .fill_glyphs(glyphs);
+                    }
+                }
+            }
+        }
         for line in lines.by_ref() {
             for item in line.items() {
                 let run = match item {

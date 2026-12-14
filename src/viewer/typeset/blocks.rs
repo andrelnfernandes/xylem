@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use super::css::{Align, Display, Extent, Float, Raise, Style, Transform};
+use super::css::{Align, Display, Extent, Float, ListType, Raise, Style, Transform};
 use super::tree::{Child, Tree};
 
 /// The most blocks of a chapter, the most bytes of the text of one block, and
@@ -130,6 +130,9 @@ pub struct Block {
     /// The element and class of the block element it is in (`p.text`): two
     /// paragraphs of the same style are told by it.
     pub origin: String,
+    /// The first block of an item of a list: its marker (`1.`, `•`), set
+    /// in the item's style, hung left of the first line, out of the text.
+    pub marker: Option<(String, Run)>,
 }
 
 /// The longest address of an image taken.
@@ -157,6 +160,7 @@ pub fn blocks(tree: &Tree, styles: &[Style]) -> Vec<Block> {
         left: 0.0,
         right: 0.0,
         lists: Vec::new(),
+        marker: None,
         space: false,
         total: 0,
     };
@@ -195,8 +199,10 @@ struct Builder<'a> {
     /// The margins of the blocks open, added up.
     left: f32,
     right: f32,
-    /// The lists open: numbered or not, and how many items so far.
-    lists: Vec<(bool, usize)>,
+    /// The lists open: the number of the last item of each.
+    lists: Vec<i64>,
+    /// The marker of the item begun, for its first block.
+    marker: Option<(String, Run)>,
     /// A space is owed before the next word.
     space: bool,
     total: usize,
@@ -260,6 +266,7 @@ impl Builder<'_> {
                         .map(|(id, _)| (id, 0))
                         .collect(),
                     origin: self.origin.clone(),
+                    marker: None,
                 });
                 self.above = st.margin[2];
                 return;
@@ -297,11 +304,16 @@ impl Builder<'_> {
         }
         self.above = self.above.max(st.margin[0]);
         self.break_before |= st.break_before;
-        self.left += st.margin[3];
-        self.right += st.margin[1];
+        self.left += st.margin[3] + st.padding[1];
+        self.right += st.margin[1] + st.padding[0];
         let list = matches!(name, "ol" | "ul");
         if list {
-            self.lists.push((name == "ol", 0));
+            let start = (name == "ol")
+                .then(|| self.tree.attr(i, "start"))
+                .flatten()
+                .and_then(number)
+                .unwrap_or(1);
+            self.lists.push(start - 1);
         }
         let outer = self.look.replace(Look {
             heading: heading(name),
@@ -309,25 +321,30 @@ impl Builder<'_> {
         });
         let class = self.tree.attr(i, "class").unwrap_or("").trim();
         let outer_origin = std::mem::replace(&mut self.origin, format!("{name}.{class}"));
-        if st.display == Display::ListItem {
-            let marker = match self.lists.last_mut() {
-                Some((true, n)) => {
-                    *n += 1;
-                    format!("{n}. ")
+        let item = st.display == Display::ListItem;
+        if item {
+            let value = self.tree.attr(i, "value").and_then(number);
+            let n = match self.lists.last_mut() {
+                Some(n) => {
+                    *n = value.unwrap_or(n.saturating_add(1));
+                    *n
                 }
-                _ => "\u{2022} ".to_string(),
+                None => value.unwrap_or(1),
             };
-            self.push(&marker, st);
+            self.marker = marker(st.list_type, n).map(|m| (m, Run::of(st)));
         }
         self.children(i, depth);
         self.flush();
+        if item {
+            self.marker = None;
+        }
         self.look = outer;
         self.origin = outer_origin;
         if list {
             self.lists.pop();
         }
-        self.left -= st.margin[3];
-        self.right -= st.margin[1];
+        self.left -= st.margin[3] + st.padding[1];
+        self.right -= st.margin[1] + st.padding[0];
         self.above = self.above.max(st.margin[2]);
         self.break_before |= st.break_after;
     }
@@ -612,6 +629,7 @@ impl Builder<'_> {
             links,
             ids,
             origin: self.origin.clone(),
+            marker: self.marker.take(),
         });
     }
 
@@ -640,11 +658,87 @@ impl Builder<'_> {
                 links: Vec::new(),
                 ids,
                 origin: self.origin.clone(),
+                marker: None,
             });
             self.above = st.margin[2];
             self.break_before = st.break_after;
         }
     }
+}
+
+/// The number of `start` or `value`, within a billion either way.
+fn number(v: &str) -> Option<i64> {
+    v.trim()
+        .parse::<i64>()
+        .ok()
+        .map(|n| n.clamp(-1_000_000_000, 1_000_000_000))
+}
+
+/// The marker of item `n` of a list of `kind`: `None` for `none`. A number
+/// a kind cannot write (no letter for 0, no Roman numeral past 3999) is
+/// written in figures.
+pub fn marker(kind: ListType, n: i64) -> Option<String> {
+    const GREEK: &str = "αβγδεζηθικλμνξοπρστυφχψω";
+    let letters = |alphabet: &[char]| -> Option<String> {
+        if n < 1 {
+            return None;
+        }
+        let base = alphabet.len() as i64;
+        let mut out = Vec::new();
+        let mut m = n;
+        while m > 0 {
+            m -= 1;
+            out.push(alphabet[(m % base) as usize]);
+            m /= base;
+        }
+        Some(out.into_iter().rev().collect())
+    };
+    let latin: Vec<char> = ('a'..='z').collect();
+    let figures = format!("{n}.");
+    let written = match kind {
+        ListType::None => return None,
+        ListType::Disc => return Some("\u{2022}".into()),
+        ListType::Circle => return Some("\u{25e6}".into()),
+        ListType::Square => return Some("\u{25aa}".into()),
+        ListType::Decimal => None,
+        ListType::DecimalZero => (0..10).contains(&n).then(|| format!("0{n}")),
+        ListType::LowerAlpha => letters(&latin),
+        ListType::UpperAlpha => letters(&latin).map(|s| s.to_uppercase()),
+        ListType::LowerGreek => letters(&GREEK.chars().collect::<Vec<_>>()),
+        ListType::LowerRoman => roman(n).map(|s| s.to_lowercase()),
+        ListType::UpperRoman => roman(n),
+    };
+    Some(written.map_or(figures, |w| format!("{w}.")))
+}
+
+/// `n` in Roman numerals, from 1 to 3999.
+fn roman(n: i64) -> Option<String> {
+    if !(1..=3999).contains(&n) {
+        return None;
+    }
+    let mut n = n;
+    let mut out = String::new();
+    for (value, digits) in [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
+        while n >= value {
+            out.push_str(digits);
+            n -= value;
+        }
+    }
+    Some(out)
 }
 
 /// The paragraphs of `blocks` a conversion cut, joined (see
@@ -658,6 +752,7 @@ pub fn join_cut(blocks: &mut Vec<Block>) -> usize {
         let goes_on = out.last().is_some_and(|a| {
             a.kind == Kind::Text
                 && b.kind == Kind::Text
+                && b.marker.is_none()
                 && a.origin == b.origin
                 && !b.look.break_before
                 && a.look.heading.is_none()
@@ -1007,16 +1102,83 @@ pub mod tests {
             "",
         );
         let texts: Vec<&str> = b.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two", "dot", "after\nbreak", "a  b\n c"]);
+        let markers: Vec<Option<&str>> = b
+            .iter()
+            .map(|b| b.marker.as_ref().map(|(m, _)| m.as_str()))
+            .collect();
         assert_eq!(
-            texts,
-            [
-                "1. one",
-                "2. two",
-                "\u{2022} dot",
-                "after\nbreak",
-                "a  b\n c"
-            ]
+            markers,
+            [Some("1."), Some("2."), Some("\u{2022}"), None, None]
         );
+    }
+
+    fn markers(body: &str, css: &str) -> Vec<String> {
+        chapter_with(body, css)
+            .iter()
+            .filter_map(|b| b.marker.as_ref().map(|(m, _)| m.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_list_counts_from_its_start_and_writes_its_markers_as_asked() {
+        // start, value, and the count going on after a value.
+        assert_eq!(
+            markers(
+                "<ol start=\"4\"><li>a</li><li value=\"10\">b</li><li>c</li></ol>",
+                ""
+            ),
+            ["4.", "10.", "11."]
+        );
+        // The type attribute, under the book's sheet.
+        assert_eq!(
+            markers(
+                "<ol type=\"a\"><li>a</li><li>b</li></ol><ol type=\"I\"><li>x</li></ol>\
+                 <ol type=\"i\" class=\"d\"><li>y</li></ol>",
+                ".d { list-style-type: decimal }"
+            ),
+            ["a.", "b.", "I.", "1."]
+        );
+        // Nested lists of dots go disc, circle, square; none has none; the
+        // shorthand.
+        assert_eq!(
+            markers(
+                "<ul><li>1<ul><li>2<ul><li>3</li></ul></li></ul></li></ul>\
+                 <ul style=\"list-style: none\"><li>n</li></ul>\
+                 <ul style=\"list-style: inside upper-roman\"><li>r</li></ul>",
+                ""
+            ),
+            ["\u{2022}", "\u{25e6}", "\u{25aa}", "I."]
+        );
+        // Each kind, and the numbers it cannot write.
+        use super::super::css::ListType as L;
+        let m = |k, n| marker(k, n).unwrap();
+        assert_eq!(m(L::LowerAlpha, 28), "ab.");
+        assert_eq!(m(L::UpperAlpha, 0), "0.");
+        assert_eq!(m(L::LowerRoman, 1994), "mcmxciv.");
+        assert_eq!(m(L::UpperRoman, 4000), "4000.");
+        assert_eq!(m(L::DecimalZero, 7), "07.");
+        assert_eq!(m(L::LowerGreek, 25), "αα.");
+        assert_eq!(m(L::Decimal, -3), "-3.");
+        assert_eq!(marker(L::None, 1), None);
+        // A huge start stays within its bounds.
+        assert_eq!(
+            markers("<ol start=\"99999999999999\"><li>a</li></ol>", ""),
+            ["1000000000."]
+        );
+    }
+
+    #[test]
+    fn padding_moves_an_item_in_and_its_marker_is_not_joined_away() {
+        let long = "an item that runs on and on without a stop at its end, ".repeat(3);
+        let b = chapter_with(
+            &format!("<ul class=\"p\"><li>{long}and</li><li>the next item</li></ul>"),
+            ".p { margin-left: 0; padding-left: 2em }",
+        );
+        assert!(crate::viewer::joins::cut(&b[0].text, 200, &b[1].text, 13));
+        assert!(b[0].look.left > 30.0, "{}", b[0].look.left);
+        let mut joined = b.clone();
+        assert_eq!(join_cut(&mut joined), 0);
     }
 
     #[test]
