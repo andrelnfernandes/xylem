@@ -979,6 +979,46 @@ mod tests {
         );
     }
 
+    /// A file of 1.7 KB the fuzzer made (fuzz/README.md): a page in
+    /// DELTA_BYTE_ARRAY says it holds about 2^56 values, and the `parquet` crate
+    /// asks for memory for them all before it looks at the page. That ends
+    /// the process, and only it.
+    #[test]
+    fn a_page_that_asks_for_petabytes_ends_the_process_alone() {
+        let known =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/known/parquet/delta-byte-array-count");
+        // The folder is not in the package that goes to crates.io.
+        if !known.is_file() {
+            return;
+        }
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("t.parquet");
+        std::fs::copy(known, &path).unwrap();
+        let mut kept = Kept::default();
+        let ended = read(&path, PARQUET, &forever(), &mut kept);
+        assert_eq!(ended, Err(died(Death::OutOfMemory)));
+        assert_eq!(kept.records(), 0);
+    }
+
+    /// Another the fuzzer made, of 1.4 KB: a page of data says its values
+    /// are in a dictionary, and the column has no dictionary page. The
+    /// `parquet` crate panics (`expect`), which ends the reading with an
+    /// error.
+    #[test]
+    fn a_page_with_no_dictionary_ends_the_reading_with_an_error() {
+        let known = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fuzz/known/parquet/dictionary-page-missing");
+        if !known.is_file() {
+            return;
+        }
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("t.parquet");
+        std::fs::copy(known, &path).unwrap();
+        let mut kept = Kept::default();
+        let ended = read(&path, PARQUET, &forever(), &mut kept);
+        assert_eq!(ended, Err(super::super::worker::PANICKED.to_string()));
+    }
+
     /// The real process, shut in: it reads its table, and can do nothing
     /// else (the probes are `sandbox`'s own tests).
     #[cfg(target_os = "linux")]

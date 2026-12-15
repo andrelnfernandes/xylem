@@ -18,9 +18,19 @@ categories = ["command-line-utilities", "filesystem"]
 # READMEs' images point).
 include = ["/src/**/*.rs", "/build.rs", "/docs/icons/xylem.ico", "/docs/manual/**/*.md", "/assets/fonts/*", "/demo/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md", "/README.pt-BR.md"]
 
+# The program is in the library, which the fuzz targets (fuzz/) call too.
+# It is no interface for other programs.
+[lib]
+name = "xylem_fm"
+path = "src/lib.rs"
+
 [[bin]]
 name = "xy"
 path = "src/main.rs"
+
+# `cfg(fuzzing)` is what cargo-fuzz builds with: it lets `src/fuzz.rs` in.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
 [features]
 default = ["index", "update-check"]

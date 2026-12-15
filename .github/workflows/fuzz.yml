@@ -1,0 +1,63 @@
+name: Fuzz
+
+# The fuzz targets (fuzz/README.md), each for five minutes, once a week and
+# when asked. Not on a push: a run finds what it finds by chance, and a
+# change must not fail for a file the fuzzer happened to make that day.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 3"
+
+# The actions are pinned by commit, as in ci.yml.
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - decompress
+          - archive
+          - table_protocol
+          - pdf_protocol
+          - book_protocol
+          - parquet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # libFuzzer's instrumentation needs a nightly compiler.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: fuzz -> target
+          key: fuzz
+
+      # Installed from crates.io on purpose, and pinned, as cargo-deny is.
+      - name: cargo-fuzz
+        run: cargo install cargo-fuzz --locked --version 0.13.2
+
+      # The first folder is where the fuzzer keeps what it finds new; the
+      # second, the inputs kept in the repository, is only read. A reader
+      # has 5 s (src/fuzz.rs): past 20 s it did not look at its clock.
+      - name: Fuzz ${{ matrix.target }}
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          cargo fuzz run ${{ matrix.target }} \
+            fuzz/corpus/${{ matrix.target }} fuzz/seeds/${{ matrix.target }} \
+            -- -max_total_time=300 -timeout=20 -rss_limit_mb=2048
+        env:
+          XY_FUZZ_TMP: ${{ runner.temp }}/xy-fuzz
+          # An allocation too large is refused, not an error of its own:
+          # what the reader does then is what is tested (fuzz/README.md).
+          ASAN_OPTIONS: allocator_may_return_null=1
+
+      # The input that failed, to run again here and to keep as a test.
+      - name: Upload what failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
