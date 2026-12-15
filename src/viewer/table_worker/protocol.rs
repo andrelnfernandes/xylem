@@ -1,7 +1,10 @@
 //! The messages between the viewer and the process that reads a table
 //! (`xy --table-worker`), each one a frame (`crate::viewer::worker::frames`).
 //!
-//! The viewer asks for a reading (`Read`, or `Window` for a table from one
+//! The process first says it is ready (`READY`): started, the file open,
+//! shut in, nothing of the file read. The viewer counts the time of the
+//! reading from there. Then the
+//! viewer asks for a reading (`Read`, or `Window` for a table from one
 //! of its rows on) and the process answers with what
 //! the reader gives its sink (`RecordSink`), in the order it gives it: the
 //! sheets, the columns, the structure, and the records, a batch to a frame.
@@ -62,6 +65,13 @@ const SHEET: u8 = 3;
 
 const EVENTS: u8 = 1;
 const FAILED: u8 = 2;
+
+/// The frame the process sends once it has read the first request, opened
+/// the file and shut itself in, before it reads a byte of the file. The
+/// time a reading may take is counted from it: starting a process takes
+/// what the system takes (tens of milliseconds on Windows), and nothing in
+/// the file changes that.
+pub const READY: [u8; 1] = [3];
 
 const SHEETS: u8 = 1;
 const FIRST_VIEW: u8 = 2;

@@ -186,10 +186,21 @@ impl Process {
         time: Duration,
         stop: &AtomicBool,
     ) -> Result<Vec<u8>, Death> {
-        self.ceiling.store(ceiling, Ordering::Release);
         if write_frame(&mut self.input, request).is_err() {
             return Err(self.death());
         }
+        self.wait_frame(ceiling, time, stop)
+    }
+
+    /// Waits for the next frame the process sends with nothing asked, of at
+    /// most `ceiling` bytes, for `time`. It fails as `ask_frame` does.
+    pub(crate) fn wait_frame(
+        &mut self,
+        ceiling: u32,
+        time: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>, Death> {
+        self.ceiling.store(ceiling, Ordering::Release);
         let deadline = Instant::now() + time;
         loop {
             match self.answers.recv_timeout(TICK) {

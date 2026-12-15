@@ -17,7 +17,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use super::protocol::{
-    BATCH_BYTES, Batch, Ended, FIRST_BATCH_BYTES, Format, MAX_REQUEST, Part, Refusal, Request,
+    BATCH_BYTES, Batch, Ended, FIRST_BATCH_BYTES, Format, MAX_REQUEST, Part, READY, Refusal,
+    Request,
 };
 use crate::viewer::records::{self, Budget, Cell, RecordSink, Structure};
 use crate::viewer::worker::frames::{read_frame, write_frame};
@@ -95,11 +96,16 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     if write_frame(&mut again, &first).is_err() {
         return 2;
     }
+    let mut output = BufWriter::new(io::stdout().lock());
+    // Started and shut in: the time of the reading is counted from here.
+    if write_frame(&mut output, &READY).is_err() || output.flush().is_err() {
+        return 0;
+    }
     serve(
         &mut opened,
         path,
         &mut io::Cursor::new(again).chain(input),
-        &mut BufWriter::new(io::stdout().lock()),
+        &mut output,
     );
     0
 }
