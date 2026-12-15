@@ -642,22 +642,27 @@ mod tests {
     const EMPTY_ZSTD: [u8; 9] = [0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x00, 0x01, 0x00, 0x00];
 
     /// Decoders go through empty members, blocks or frames inside a single
-    /// `read`, with no output at all: the clock must stop them anyway. The
-    /// bound is loose on purpose (Autoview's limit is 100 ms).
+    /// `read`, with no output at all: the clock must stop them anyway, and
+    /// only the check on the input side can (without it the decoder reaches
+    /// the end of the input and nothing is cut). The limit is zero, so that
+    /// the test does not depend on how fast the machine is: with Autoview's
+    /// 100 ms, a machine that read the 8 MiB of gzip in 97 ms read it all,
+    /// rightly, and the test failed.
     fn assert_stops_on_time(input: &[u8], kind: Compression) {
-        let autoview = Limits {
+        let no_time = Limits {
             output: MIB,
             dict: AUTOVIEW_DICT,
-            time: AUTOVIEW_TIME,
+            time: Duration::ZERO,
         };
         let start = Instant::now();
-        let d = decompress(input, kind, autoview);
+        let d = decompress(input, kind, no_time);
         let took = start.elapsed();
         assert!(took < Duration::from_secs(2), "{kind:?} took {took:?}");
         assert!(d.cut, "{kind:?} took {took:?}, note {:?}", d.note);
+        assert!(d.data.is_empty(), "{kind:?}");
         assert_eq!(
             d.note.as_deref(),
-            Some("decompression stopped after 100 ms"),
+            Some("decompression stopped after 0 ms"),
             "{kind:?}"
         );
     }
