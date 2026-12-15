@@ -1,6 +1,6 @@
 //! The process that reads the PDF: `xy --pdf-worker MEMORY PATH [SHUT]`. It
 //! puts the ceiling on its own memory, opens the file, shuts itself in
-//! (`super::sandbox`; `SHUT` is `free` when the user turned that off) before
+//! (`crate::viewer::worker::sandbox`; `SHUT` is `free` when the user turned that off) before
 //! reading a byte of it, then answers the requests that come on stdin, one
 //! at a time, on stdout. It reads one PDF in its life: the viewer starts
 //! another for another file.
@@ -22,12 +22,13 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{self, Pixmap, RasterizerSettings, RenderContext, TargetInit};
 use hayro::{RenderCache, RenderSettings};
 
-use super::limits;
 use super::protocol::{
     Document, MAX_FILE, MAX_PAGES, MAX_REQUEST, MAX_SCALE, MAX_SIDE, Picture, Refusal, Region,
-    Render, Reply, Request, pixel_ceiling, read_frame, write_frame,
+    Render, Reply, Request, pixel_ceiling,
 };
-use super::sandbox::Shut;
+use crate::viewer::worker::frames::{read_frame, write_frame};
+use crate::viewer::worker::limits;
+use crate::viewer::worker::sandbox::{self, Calls, Shut};
 
 /// How long the pages are looked through for the report: what is left
 /// after it is said to be left.
@@ -46,9 +47,7 @@ struct Opened {
     settings: InterpreterSettings,
 }
 
-/// The argument that leaves the process free, from the option
-/// `pdf_sandbox = false`.
-pub const FREE: &str = "free";
+pub use crate::viewer::worker::FREE;
 
 /// The PDF, opened before the process is shut in, and its size then; or why
 /// it could not be.
@@ -75,36 +74,17 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let shut = if free {
         Shut::default()
     } else {
-        super::sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f))
+        sandbox::shut_in(source.as_ref().ok().map(|(f, _)| f), Calls::Stream)
     };
     #[cfg(debug_assertions)]
     if let Some(what) = args.next() {
-        return probe(&what.to_string_lossy(), std::path::Path::new(&path));
+        return sandbox::probe(&what.to_string_lossy(), std::path::Path::new(&path));
     }
     serve(
         Some((source, shut)),
         &mut io::stdin().lock(),
         &mut BufWriter::new(io::stdout().lock()),
     );
-    0
-}
-
-/// For the tests (debug builds only): tries what the process must not do
-/// once shut in, says on stdout what it could, and ends. A forbidden call
-/// kills it (`SIGSYS`) before it says anything.
-#[cfg(debug_assertions)]
-fn probe(what: &str, path: &std::path::Path) -> i32 {
-    let done = match what {
-        "open" => File::open(path).is_ok(),
-        "create" => File::create(path.with_extension("probe")).is_ok(),
-        "connect" => {
-            std::net::TcpStream::connect("127.0.0.1:9").is_ok()
-                || std::net::TcpListener::bind("127.0.0.1:0").is_ok()
-        }
-        "spawn" => std::process::Command::new("true").status().is_ok(),
-        _ => return 2,
-    };
-    println!("{what} {}", if done { "done" } else { "refused" });
     0
 }
 

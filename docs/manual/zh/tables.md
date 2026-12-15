@@ -97,7 +97,7 @@ SELECT c.name, sum(o.price) FROM customers c JOIN orders o ON o.code = c.code GR
 - **文件在打开期间发生变化时**（变大、变小或被替换），Xylem 记下的信息不再有效：不再从中读取任何内容，标题栏显示 `(the file changed: R reloads)`。按 **R** 重新读取。
 - 以表格打开的文件，其**文本和十六进制** 只有在您切换过去时（**T**、**H**）才会读取：在此之前 Xylem 只读取文件开头，因此大表格可以立即打开。
 
-自动预览（F7）不打开数据库，其他表格也只读取开头的若干行。其他格式目前仍受下文的限制。
+自动预览（F7）只读取表格开头的若干行，限时 100 毫秒。在 Linux 上，这也包括数据库、Parquet、`.ods` 和 `.xls`；在其他系统上，这四种要按 `V` 才打开（见[读取表格的进程](#读取表格的进程)）。其他格式目前仍受下文的限制。
 
 ## 限制
 
@@ -105,8 +105,14 @@ SELECT c.name, sum(o.price) FROM customers c JOIN orders o ON o.code = c.code GR
 
 当电子表格（XLSX、XLSB、XLS、ODS）的行数超过这一限制时，标题和提示会说明：`(the sheet has more than 50,000 rows, the most Xylem shows: open it in Excel or another spreadsheet program to see them all (O))`，即请用 Excel 或其他电子表格程序打开以查看全部行。按 **O** 会用系统为它指定的程序打开。
 
-## 由 C 库读取的表格
+## 读取表格的进程
 
-SQLite 数据库（`.db`、`.sqlite`、`.sqlite3`）和 Parquet 文件由 C 语言编写的库读取，不具备 Rust 的内存安全性。因此，只有按 `V` 才会以表格形式打开。Autoview 会读取光标经过的所有文件，并将这些文件显示为普通内容，同时给出提示 `Parquet or SQLite: V opens the table`。只有在接受此风险时，才打开来源不可信的数据库。`.ods` 和 `.xls` 文件同样只有按 `V` 才会以表格形式打开：它们的读取器会先构建整张工作表，这一步无法中止。
+SQLite 数据库（`.db`、`.sqlite`、`.sqlite3`）、Parquet 文件和电子表格（`.xlsx`、`.xlsb`、`.xls`、`.ods`）由单独的进程（`xy --table-worker`）读取，每次读取启动一个，读完即结束。SQLite 和 Parquet 的 zstd 编解码器是用 C 语言编写的库，不具备 Rust 的内存安全性。`.ods` 和 `.xls` 的读取器要先在内存中构建整张工作表才给出第一行，一个几百字节的文件就可能要求 3 GiB。
+
+- **内存：** 进程有 2 GiB，自动预览时为 256 MiB。超出时读取以 `The reader of the table failed: it ran out of memory` 结束。
+- **时间和 Esc：** 时间限制和 Esc 会结束进程，无论它正在做什么。
+- **在 Linux 上被关起来：** 与读取 PDF 的进程相同（见[读取什么，以及限制](viewer.md#读取什么以及限制)）：它读取自己的文件并作出回答，任何其他调用都会结束它。在配置文件中设置 `sandbox = false` 可以让进程不受限制（见[配置](configuration.md)）。
+- **SQLite 数据库**按不会变化的文件打开：Xylem 不加锁，也不在它旁边创建任何文件。仍在 `-wal` 文件中的修改不会显示，标题栏会显示 `changes still in the WAL file are not shown`。此刻正被其他程序写入的数据库，读到的可能是改了一半的内容，也可能读取失败。
+- **自动预览：** 在 Linux 上，它像打开其他表格一样打开这些文件。在 Windows、macOS 和 FreeBSD 上，进程有内存和时间限制，但没有被关起来，因此自动预览把 SQLite、Parquet、`.ods` 和 `.xls` 显示为普通内容，并给出提示 `Parquet or SQLite: V opens the table` 或 `ODS or XLS: V opens the table`。Linux 上设置了 `sandbox = false` 时也是如此。在这些系统上，只有在接受此风险时，才用 `V` 打开来源不可信的数据库。
 
 另请参阅：[查看器](viewer.md)。

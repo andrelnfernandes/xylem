@@ -138,9 +138,7 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   F4 mostra todos eles, com pré-visualização.
 - `[options]`: as opções da tela de configuração, e algumas que só existem no
   arquivo: `scan_max_files` (10000), o máximo de arquivos cujo conteúdo a
-  [Varredura](views.md#varredura) lê, e `pdf_sandbox` (`true`), que prende no
-  Linux o processo que lê os PDFs ([PDF](viewer.md#pdf)); `false` só para
-  passar por um PDF que para com "the reader tried something it may not do"; e `book_fonts` (`[]`), as fontes por que o `Y` passa num livro
+  [Varredura](views.md#varredura) lê, e `sandbox` (`true`), que prende no Linux os processos que leem PDFs, livros em páginas e tabelas ([PDF](viewer.md#pdf), [Tabelas](tables.md#o-processo-que-lê-as-tabelas)); `false` só para passar por um arquivo que para com "tried something it may not do" (o nome de antes, `pdf_sandbox`, ainda é lido); e `book_fonts` (`[]`), as fontes por que o `Y` passa num livro
   em páginas ([Um livro em páginas](viewer.md#um-livro-em-páginas)).
 - `[colors]`: cores individuais sobrepostas ao tema, como nomes (`"yellow"`),
   `"#rrggbb"` ou índices de 0 a 255.

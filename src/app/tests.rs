@@ -2612,10 +2612,11 @@ fn o_inside_archive_extracts_first() {
     press(&mut app, KeyCode::Char('o'));
     finish_op(&mut app);
     assert!(wait_for_text(&out.join("README"), "leia-me"));
-    // `main` removes the run's folder on exit; here, the test does.
+    // `main` removes the run's folder on exit. The test removes only its
+    // file: the folder belongs to every test of this process, and one that
+    // removed it would take it from under another that is about to write.
     let run = platform::run_dir_path(&platform::cache_dir().unwrap());
     let _ = fs::remove_file(run.join("README"));
-    let _ = fs::remove_dir(run);
 }
 
 #[test]
@@ -3912,9 +3913,9 @@ fn o_on_a_remote_machine_says_it_opened_a_copy() {
     );
     let text = fs::read_to_string(tmp.path().join("b.txt")).unwrap();
     assert!(wait_for_text(&out.join("b.txt"), &text));
+    // Only the file: see `o_inside_archive_extracts_first`.
     let run = platform::run_dir_path(&platform::cache_dir().unwrap());
     let _ = fs::remove_file(run.join("b.txt"));
-    let _ = fs::remove_dir(run);
 }
 
 #[cfg(unix)]

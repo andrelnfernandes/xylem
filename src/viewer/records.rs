@@ -84,6 +84,9 @@ pub struct Budget {
     cancel: Option<Arc<AtomicBool>>,
     /// The most a spreadsheet may unpack to, checked before it starts.
     unpacked: u64,
+    /// The memory of a process that reads apart, when it is less than the
+    /// most there is (`table_worker::protocol::MAX_MEMORY`).
+    memory: Option<u64>,
 }
 
 /// A file that stops being read when the budget runs out. It sits before any
@@ -120,6 +123,7 @@ impl Budget {
             deadline: Some(Instant::now() + time),
             cancel: None,
             unpacked,
+            memory: None,
         }
     }
 
@@ -129,6 +133,16 @@ impl Budget {
             deadline: None,
             cancel: Some(cancel),
             unpacked,
+            memory: None,
+        }
+    }
+
+    /// The same budget with its deadline `time` later: for what took time
+    /// before the reading began and is not the reading's to pay.
+    pub fn later(&self, time: Duration) -> Self {
+        Budget {
+            deadline: self.deadline.map(|deadline| deadline + time),
+            ..self.clone()
         }
     }
 
@@ -136,6 +150,22 @@ impl Budget {
     pub fn stopped_by(mut self, cancel: Arc<AtomicBool>) -> Self {
         self.cancel = Some(cancel);
         self
+    }
+
+    /// The most a spreadsheet may unpack to.
+    pub fn unpacked(&self) -> u64 {
+        self.unpacked
+    }
+
+    /// A process that reads apart gets `memory` bytes at most.
+    pub fn with_memory(mut self, memory: u64) -> Self {
+        self.memory = Some(memory);
+        self
+    }
+
+    /// The memory of a process that reads apart, if it was given less.
+    pub fn memory(&self) -> Option<u64> {
+        self.memory
     }
 
     /// Whether someone stopped it, rather than the time running out.
@@ -151,7 +181,19 @@ impl Budget {
             deadline: None,
             cancel: None,
             unpacked: u64::MAX,
+            memory: None,
         }
+    }
+
+    /// The time left until the deadline, if there is one.
+    pub fn time_left(&self) -> Option<Duration> {
+        self.deadline
+            .map(|d| d.saturating_duration_since(Instant::now()))
+    }
+
+    /// What someone else sets to stop it, if anyone can.
+    pub fn stop(&self) -> Option<&AtomicBool> {
+        self.cancel.as_deref()
     }
 
     pub fn over(&self) -> bool {
@@ -900,8 +942,7 @@ fn each_dbf_record(
 /// Refuses a spreadsheet that would unpack to more than the budget allows. A
 /// spreadsheet is usually a ZIP of XML, so a small file can be enormous inside.
 /// The sizes are the ones the ZIP declares.
-fn check_unpacked(path: &Path, limit: u64) -> Result<(), String> {
-    let file = File::open(path).map_err(|e| format!("Failed to open spreadsheet: {e}"))?;
+fn check_unpacked(file: &File, limit: u64) -> Result<(), String> {
     let on_disk = file.metadata().map_err(|e| e.to_string())?.len();
     let size = match zip::ZipArchive::new(file) {
         Ok(mut archive) => {
@@ -1088,17 +1129,80 @@ fn pick_sheet(names: &[String], sheet: usize, sink: &mut dyn RecordSink) -> Resu
     Ok(name.clone())
 }
 
-/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`. Its size
-/// is checked first, by what the ZIP declares, and that holds: the `zip` crate
-/// refuses an entry that gives more than it declared.
+/// The kinds of spreadsheet `calamine` reads, by the file's extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Book {
+    Xlsx,
+    Xlsb,
+    Ods,
+    Xls,
+}
+
+impl Book {
+    pub fn of(path: &Path) -> Option<Book> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "xlsx" => Some(Book::Xlsx),
+            "xlsb" => Some(Book::Xlsb),
+            "ods" => Some(Book::Ods),
+            "xls" => Some(Book::Xls),
+            _ => None,
+        }
+    }
+}
+
+/// What a spreadsheet that cannot be opened is told with.
+pub const SHEET_NOT_OPENED: &str = "Failed to open spreadsheet";
+
+/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`, in
+/// a process apart.
 pub fn read_spreadsheet(
     path: &Path,
     sheet: usize,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    check_unpacked(path, budget.unpacked)?;
-    match read_book(path, sheet, budget.clone(), sink) {
+    match Book::of(path) {
+        Some(book) => {
+            crate::viewer::table_worker::client::read_sheet(path, book, sheet, &budget, sink)
+        }
+        None => Err(format!(
+            "{SHEET_NOT_OPENED} {}: not a known format",
+            path.display()
+        )),
+    }
+}
+
+/// [`read_spreadsheet`] with no process between.
+#[cfg(test)]
+pub fn read_spreadsheet_here(
+    path: &Path,
+    book: Book,
+    sheet: usize,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    let file = File::open(path).map_err(|e| format!("{SHEET_NOT_OPENED}: {e}"))?;
+    read_spreadsheet_file(file, path, book, sheet, budget, sink)
+}
+
+/// A sheet of the spreadsheet open as `file`; `path` is only shown. Its size
+/// is checked first, by what the ZIP declares, and that holds: the `zip` crate
+/// refuses an entry that gives more than it declared.
+pub fn read_spreadsheet_file(
+    mut file: File,
+    path: &Path,
+    book: Book,
+    sheet: usize,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    check_unpacked(&file, budget.unpacked)?;
+    // The check left the file wherever it read last, and an `.xls` is read
+    // from where the file is.
+    file.rewind()
+        .map_err(|e| format!("{SHEET_NOT_OPENED} {}: {e}", path.display()))?;
+    match read_book(file, path, book, sheet, budget.clone(), sink) {
         // Whatever calamine made of it, the file stopped being read.
         Err(_) if budget.over() => Ok(End::OutOfTime),
         result => result,
@@ -1106,21 +1210,16 @@ pub fn read_spreadsheet(
 }
 
 fn read_book(
+    file: File,
     path: &Path,
+    book: Book,
     sheet: usize,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let file = File::open(path)
-        .map_err(|e| format!("Failed to open spreadsheet {}: {e}", path.display()))?;
     let reader = BufReader::new(Stoppable::new(file, budget.clone()));
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "xlsx" => {
+    match book {
+        Book::Xlsx => {
             let mut book: Xlsx<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             let mut cells = match book.worksheet_cells_reader(&name) {
@@ -1135,7 +1234,7 @@ fn read_book(
             let declared = cells.dimensions();
             stream_sheet(declared, || cells.next_cell(), &name, budget, sink)
         }
-        "xlsb" => {
+        Book::Xlsb => {
             let mut book: Xlsb<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             let mut cells = book.worksheet_cells_reader(&name).map_err(|e| {
@@ -1145,20 +1244,16 @@ fn read_book(
             let declared = cells.dimensions();
             stream_sheet(declared, || cells.next_cell(), &name, budget, sink)
         }
-        "ods" => {
+        Book::Ods => {
             let mut book: Ods<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             range_sheet(&mut book, &name, budget, sink)
         }
-        "xls" => {
+        Book::Xls => {
             let mut book: Xls<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             range_sheet(&mut book, &name, budget, sink)
         }
-        _ => Err(format!(
-            "Failed to open spreadsheet {}: not a known format",
-            path.display()
-        )),
     }
 }
 
@@ -1300,18 +1395,85 @@ fn query_structure(stmt: &rusqlite::Statement<'_>, cols: usize) -> Structure {
     }
 }
 
-/// A database opened in strictly defensive read-only mode, with no time limit
-/// yet (see [`limit_sqlite_time`]).
-fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
+/// The name SQLite opens `path` by: a `file:` URI that says the file does
+/// not change (`immutable=1`), with every byte that could mean something
+/// in a URI written as `%XX`.
+///
+/// Immutable, SQLite opens the database file and no other: it takes no
+/// lock, and neither reads nor creates the `-wal`, the `-shm` and the
+/// `-journal` beside it. So looking at a database writes nothing to its
+/// folder, and the process that reads it needs to open nothing once shut in
+/// (`table_worker`). What it costs: changes that are still in the WAL are
+/// not seen ([`sqlite_pending`]), and a database being written at that
+/// moment can be read half changed, or end in an error.
+fn sqlite_uri(path: &str) -> String {
+    // On Windows SQLite takes `/C:/dir/file` for `C:\dir\file`.
+    let path = if cfg!(windows) {
+        let path = path.replace('\\', "/");
+        match path.as_bytes() {
+            [drive, b':', ..] if drive.is_ascii_alphabetic() => format!("/{path}"),
+            _ => path,
+        }
+    } else {
+        path.to_string()
+    };
+    // An empty authority before a path that starts at the root: `//host/…`
+    // would otherwise be read as naming a host.
+    let mut uri = String::from(if path.starts_with('/') {
+        "file://"
+    } else {
+        "file:"
+    });
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                uri.push(byte as char);
+            }
+            // The `:` of a drive, which SQLite looks for as it is.
+            b':' if cfg!(windows) => uri.push(':'),
+            _ => uri.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    uri.push_str("?immutable=1");
+    uri
+}
+
+/// What a database opened as one that does not change ([`sqlite_uri`])
+/// leaves out, to be said beside the table: a WAL or a rollback journal
+/// with something in it. Only the sizes of the two files are asked.
+pub fn sqlite_pending(path: &Path) -> Option<&'static str> {
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        std::fs::metadata(name).is_ok_and(|m| m.len() > 0)
+    };
+    if beside("-wal") {
+        Some("changes still in the WAL file are not shown")
+    } else if beside("-journal") {
+        Some("a change was under way: the journal file is not applied")
+    } else {
+        None
+    }
+}
+
+/// A database opened in strictly defensive read-only mode, as a file that
+/// does not change ([`sqlite_uri`]), with SQLite's ceilings lowered and
+/// nothing but reading allowed, and with no time limit yet (see
+/// [`limit_sqlite_time`]). Nothing of the file is read here: SQLite reads
+/// its header with the first statement.
+pub fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
+    use rusqlite::hooks::AuthContext;
     use rusqlite::{Connection, OpenFlags, ffi};
 
-    // Open connection strictly READONLY (no URI scheme expansion)
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    // Read only, and the name is a URI only because this flag says so.
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        | OpenFlags::SQLITE_OPEN_URI;
     let path_str = path
         .to_str()
         .ok_or_else(|| "Invalid UTF-8 in SQLite path".to_string())?;
 
-    let conn = Connection::open_with_flags(path_str, flags)
+    let mut conn = Connection::open_with_flags(sqlite_uri(path_str), flags)
         .map_err(|e| format!("Failed to open SQLite database: {e}"))?;
 
     // Hardening: Defensive mode + Disable extensions
@@ -1336,8 +1498,92 @@ fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
     }
 
     // Opening a view runs what the file wrote in it: nothing it names may be unsafe.
-    let _ = conn.execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;");
+    // What a large ORDER BY or GROUP BY would write to a temporary file stays
+    // in memory: the process that reads may create no file.
+    let _ = conn.execute_batch(
+        "PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA temp_store = MEMORY;",
+    );
+    limit_sqlite_sizes(&conn)?;
+    // Last: the PRAGMAs above are not among those it lets through.
+    conn.authorizer(Some(|context: AuthContext<'_>| sqlite_may(&context.action)))
+        .map_err(|e| format!("Failed to restrict the SQLite database: {e}"))?;
     Ok(conn)
+}
+
+/// The longest SQL text SQLite compiles: a typed query, or what the file says
+/// a view is.
+const SQLITE_SQL_BYTES: i32 = 1 << 20;
+/// The largest text, BLOB or row SQLite builds (its own default is 1 GB).
+const SQLITE_VALUE_BYTES: i32 = 256 << 20;
+/// How deep an expression may nest (the default is 1000): each level is a
+/// level of recursion in SQLite, on the stack of the thread that reads.
+const SQLITE_EXPR_DEPTH: i32 = 250;
+/// The longest pattern of a LIKE or a GLOB (the default is 50,000). Matching
+/// one is a single step, which the progress handler cannot stop, and with
+/// many wildcards it takes time that grows fast with the pattern's length.
+const SQLITE_PATTERN_BYTES: i32 = 1000;
+
+/// SQLite's own ceilings, lowered: whatever the file or a typed query asks
+/// beyond them is refused by SQLite with an error. No database can be
+/// attached, whoever asks.
+fn limit_sqlite_sizes(conn: &rusqlite::Connection) -> Result<(), String> {
+    use rusqlite::limits::Limit;
+    for (limit, value) in [
+        (Limit::SQLITE_LIMIT_SQL_LENGTH, SQLITE_SQL_BYTES),
+        (Limit::SQLITE_LIMIT_LENGTH, SQLITE_VALUE_BYTES),
+        (Limit::SQLITE_LIMIT_EXPR_DEPTH, SQLITE_EXPR_DEPTH),
+        (
+            Limit::SQLITE_LIMIT_LIKE_PATTERN_LENGTH,
+            SQLITE_PATTERN_BYTES,
+        ),
+        (Limit::SQLITE_LIMIT_ATTACHED, 0),
+        (Limit::SQLITE_LIMIT_TRIGGER_DEPTH, 0),
+        (Limit::SQLITE_LIMIT_WORKER_THREADS, 0),
+    ] {
+        conn.set_limit(limit, value)
+            .map_err(|e| format!("Failed to limit the SQLite database: {e}"))?;
+    }
+    Ok(())
+}
+
+/// The PRAGMAs a query may read as tables (`pragma_table_info('t')`), which
+/// is how the structure of a table is read here: they describe the schema
+/// and change nothing.
+const SQLITE_PRAGMAS: [&str; 11] = [
+    "collation_list",
+    "database_list",
+    "foreign_key_list",
+    "function_list",
+    "index_info",
+    "index_list",
+    "index_xinfo",
+    "pragma_list",
+    "table_info",
+    "table_list",
+    "table_xinfo",
+];
+
+/// What SQLite may compile on a database opened here, asked by SQLite for
+/// each thing a statement would do, whether typed or written in the file (a
+/// view): reading, and nothing else. `query_only` already refuses writes
+/// when they run; this refuses them, and ATTACH, when they are compiled.
+fn sqlite_may(action: &rusqlite::hooks::AuthAction<'_>) -> rusqlite::hooks::Authorization {
+    use rusqlite::hooks::{AuthAction, Authorization};
+    let allowed = match action {
+        AuthAction::Select | AuthAction::Recursive | AuthAction::Read { .. } => true,
+        AuthAction::Function { function_name } => {
+            !function_name.eq_ignore_ascii_case("load_extension")
+        }
+        AuthAction::Pragma { pragma_name, .. } => SQLITE_PRAGMAS
+            .iter()
+            .any(|p| pragma_name.eq_ignore_ascii_case(p)),
+        _ => false,
+    };
+    if allowed {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
+    }
 }
 
 /// A query can take forever without giving a single row: SQLite looks at the
@@ -1359,6 +1605,19 @@ struct SqliteChoice {
     first_view: usize,
     query: String,
     active: usize,
+}
+
+/// Why SQLite did not compile a statement. One the authorizer refused
+/// ([`sqlite_may`]) is said as any other that does more than read.
+fn statement_error(error: rusqlite::Error) -> String {
+    match &error {
+        rusqlite::Error::SqliteFailure(e, _)
+            if e.code == rusqlite::ErrorCode::AuthorizationForStatementDenied =>
+        {
+            READS_ONLY.to_string()
+        }
+        _ => format!("SQL statement error: {error}"),
+    }
 }
 
 /// Lists the tables and picks the part. `None`: the database has no tables.
@@ -1399,9 +1658,7 @@ fn choose_sqlite_part(
                 return Err(READS_ONLY.to_string());
             }
             let mut statements = rusqlite::Batch::new(conn, q);
-            let first = statements
-                .next()
-                .map_err(|e| format!("SQL statement error: {e}"))?;
+            let first = statements.next().map_err(statement_error)?;
             if !first.is_some_and(|s| s.readonly()) {
                 return Err(READS_ONLY.to_string());
             }
@@ -1464,21 +1721,35 @@ fn stream_sqlite_rows(
 }
 
 /// A table or query result from an SQLite database in strictly defensive
-/// read-only mode.
+/// read-only mode, read here. The viewer reads it in a process apart
+/// (`table_worker`), which calls [`read_sqlite_on`]; this is for the tests
+/// that compare the two.
+#[cfg(test)]
 pub fn read_sqlite(
     path: &Path,
     part: SqlitePart<'_>,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let mut conn = open_sqlite(path)?;
-    limit_sqlite_time(&mut conn, &budget)?;
+    read_sqlite_on(&mut open_sqlite(path)?, part, budget, sink)
+}
+
+/// The same, on a database already open ([`open_sqlite`]): the process
+/// apart opens it before it shuts itself in.
+pub fn read_sqlite_on(
+    conn: &mut rusqlite::Connection,
+    part: SqlitePart<'_>,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    limit_sqlite_time(conn, &budget)?;
+    let conn = &*conn;
     let Some(SqliteChoice {
         tables,
         first_view,
         query,
         active,
-    }) = choose_sqlite_part(&conn, part)?
+    }) = choose_sqlite_part(conn, part)?
     else {
         sink.columns(&["Status".to_string()]);
         let _ = sink.record(&[Cell::Text(Cow::Borrowed("(Database has no tables)"))]);
@@ -1487,9 +1758,7 @@ pub fn read_sqlite(
     sink.sheets(&tables, active);
     sink.first_view(first_view);
 
-    let mut stmt = conn
-        .prepare(&query)
-        .map_err(|e| format!("SQL statement error: {e}"))?;
+    let mut stmt = conn.prepare(&query).map_err(statement_error)?;
 
     let total = stmt.column_count();
     let names: Vec<String> = stmt
@@ -1504,7 +1773,7 @@ pub fn read_sqlite(
     sink.columns(&names);
     if matches!(part, SqlitePart::Query(_)) {
         sink.structure(query_structure(&stmt, cols));
-    } else if let Some(structure) = sqlite_structure(&conn, &tables[active], active >= first_view) {
+    } else if let Some(structure) = sqlite_structure(conn, &tables[active], active >= first_view) {
         sink.structure(structure);
     }
 
@@ -1539,46 +1808,89 @@ pub trait RowSource: Send {
 /// What a count says as it goes: the rows so far, and the columns when they grew.
 pub type Progress<'a> = dyn FnMut(usize, Option<&[String]>) + 'a;
 
-/// A table, view or query of a database, read by `LIMIT` and `OFFSET`.
-pub struct SqliteRows {
-    conn: rusqlite::Connection,
+/// A table, view or query of a database, read by `LIMIT` and `OFFSET` on a
+/// connection someone else keeps.
+pub struct SqliteQuery {
     /// The SQL that gives the rows, to be wrapped as `SELECT * FROM (…)`.
     query: String,
     cols: usize,
 }
 
-impl SqliteRows {
-    /// Opens the part of the database as [`read_sqlite`] does, checking a typed
-    /// query in the same way.
-    pub fn open(path: &Path, part: SqlitePart<'_>) -> Result<Self, String> {
-        let conn = open_sqlite(path)?;
-        let choice = choose_sqlite_part(&conn, part)?
+impl SqliteQuery {
+    /// Picks the part of the database as [`read_sqlite_on`] does, checking
+    /// a typed query in the same way.
+    pub fn new(conn: &rusqlite::Connection, part: SqlitePart<'_>) -> Result<Self, String> {
+        let choice = choose_sqlite_part(conn, part)?
             .ok_or_else(|| "the database has no tables".to_string())?;
         // Wrapped, a `;` would end the statement early, and a `--` comment
         // would hide the parenthesis that closes it (hence the line breaks).
-        let query = first_statement(&conn, &choice.query)?
+        let query = first_statement(conn, &choice.query)?
             .trim_end_matches(|c: char| c == ';' || c.is_whitespace())
             .to_string();
         let cols = conn
             .prepare(&query)
-            .map_err(|e| format!("SQL statement error: {e}"))?
+            .map_err(statement_error)?
             .column_count()
             .min(MAX_COLS);
-        Ok(SqliteRows { conn, query, cols })
+        Ok(SqliteQuery { query, cols })
+    }
+
+    /// The names of its columns, [`MAX_COLS`] at most.
+    pub fn names(&self, conn: &rusqlite::Connection) -> Result<Vec<String>, String> {
+        let stmt = conn.prepare(&self.query).map_err(statement_error)?;
+        Ok(stmt
+            .column_names()
+            .take(self.cols)
+            .map(str::to_string)
+            .collect())
     }
 
     /// The query, wrapped with `tail`: whatever was typed, it stays one
     /// statement that only reads.
-    fn wrapped(&self, head: &str, tail: &str) -> Result<rusqlite::Statement<'_>, String> {
+    fn wrapped<'c>(
+        &self,
+        conn: &'c rusqlite::Connection,
+        head: &str,
+        tail: &str,
+    ) -> Result<rusqlite::Statement<'c>, String> {
         let sql = format!("{head} (\n{}\n){tail}", self.query);
-        let stmt = self
-            .conn
-            .prepare(&sql)
-            .map_err(|e| format!("SQL statement error: {e}"))?;
+        let stmt = conn.prepare(&sql).map_err(statement_error)?;
         if !stmt.readonly() {
             return Err(READS_ONLY.to_string());
         }
         Ok(stmt)
+    }
+
+    /// The records from row `from` (from 0) on, as [`RowSource::read_from`].
+    pub fn read_from(
+        &self,
+        conn: &mut rusqlite::Connection,
+        from: usize,
+        budget: Budget,
+        sink: &mut dyn RecordSink,
+    ) -> Result<End, String> {
+        limit_sqlite_time(conn, &budget)?;
+        let mut stmt = self.wrapped(conn, "SELECT * FROM", " LIMIT -1 OFFSET ?1")?;
+        let from = i64::try_from(from).map_err(|_| "row out of range".to_string())?;
+        let rows = stmt
+            .query([from])
+            .map_err(|e| format!("SQL execution error: {e}"))?;
+        stream_sqlite_rows(rows, self.cols, budget, sink)
+    }
+
+    /// How many rows it has, as [`RowSource::count`].
+    pub fn count(
+        &self,
+        conn: &mut rusqlite::Connection,
+        budget: Budget,
+    ) -> Result<Option<usize>, String> {
+        limit_sqlite_time(conn, &budget)?;
+        let mut stmt = self.wrapped(conn, "SELECT count(*) FROM", "")?;
+        match stmt.query_row([], |row| row.get::<_, i64>(0)) {
+            Ok(n) => Ok(Some(usize::try_from(n).unwrap_or(0))),
+            Err(e) if is_interrupted(&e) => Ok(None),
+            Err(e) => Err(format!("SQL execution error: {e}")),
+        }
     }
 }
 
@@ -1602,34 +1914,6 @@ fn first_statement<'a>(conn: &rusqlite::Connection, sql: &'a str) -> Result<&'a 
     let end = (tail as usize).saturating_sub(text.as_ptr() as usize);
     sql.get(..end)
         .ok_or_else(|| "SQL statement error: the query could not be read again".to_string())
-}
-
-impl RowSource for SqliteRows {
-    fn read_from(
-        &mut self,
-        from: usize,
-        budget: Budget,
-        sink: &mut dyn RecordSink,
-    ) -> Result<End, String> {
-        limit_sqlite_time(&mut self.conn, &budget)?;
-        let cols = self.cols;
-        let mut stmt = self.wrapped("SELECT * FROM", " LIMIT -1 OFFSET ?1")?;
-        let from = i64::try_from(from).map_err(|_| "row out of range".to_string())?;
-        let rows = stmt
-            .query([from])
-            .map_err(|e| format!("SQL execution error: {e}"))?;
-        stream_sqlite_rows(rows, cols, budget, sink)
-    }
-
-    fn count(&mut self, budget: Budget, _: &mut Progress<'_>) -> Result<Option<usize>, String> {
-        limit_sqlite_time(&mut self.conn, &budget)?;
-        let mut stmt = self.wrapped("SELECT count(*) FROM", "")?;
-        match stmt.query_row([], |row| row.get::<_, i64>(0)) {
-            Ok(n) => Ok(Some(usize::try_from(n).unwrap_or(0))),
-            Err(e) if is_interrupted(&e) => Ok(None),
-            Err(e) => Err(format!("SQL execution error: {e}")),
-        }
-    }
 }
 
 /// A file's size and time of its last change: what tells that it is still the
@@ -2122,26 +2406,58 @@ pub fn read_table(
         "jsonl" | "ndjson" => read_jsonl(path, budget, sink),
         "xlsx" | "ods" | "xls" | "xlsb" => read_spreadsheet(path, sheet, budget, sink),
         "dbf" => read_dbf(path, budget, sink),
-        "sqlite" | "sqlite3" | "db" => read_sqlite(path, part, budget, sink),
-        "parquet" => read_parquet(path, budget, sink),
+        "sqlite" | "sqlite3" | "db" => {
+            crate::viewer::table_worker::client::read_sqlite(path, part, &budget, sink)
+        }
+        "parquet" => crate::viewer::table_worker::client::read(
+            path,
+            crate::viewer::table_worker::protocol::Format::Parquet,
+            &budget,
+            sink,
+        ),
         _ => Err("Not supported".to_string()),
     }
 }
 
-/// An Apache Parquet file (.parquet). Columns past [`MAX_COLS`] are never
-/// decoded from disk.
+/// An Apache Parquet file (.parquet), read here. Columns past [`MAX_COLS`]
+/// are never decoded from disk. The viewer reads it in a process apart
+/// (`table_worker`), which calls [`read_parquet_file`]; this is for the tests
+/// that compare the two.
+#[cfg(test)]
 pub fn read_parquet(path: &Path, budget: Budget, sink: &mut dyn RecordSink) -> Result<End, String> {
     read_parquet_within(path, MAX_PARQUET_PAGES, budget, sink)
 }
 
+/// The same, on a file already open: the process apart opens it before it
+/// shuts itself in, and can open nothing after (`table_worker`).
+pub fn read_parquet_file(
+    file: File,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    read_parquet_file_within(file, MAX_PARQUET_PAGES, budget, sink)
+}
+
+#[cfg(test)]
 fn read_parquet_within(
     path: &Path,
     pages: u64,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let mut file = File::open(path).map_err(|e| format!("Failed to open Parquet file: {e}"))?;
+    let file = File::open(path).map_err(|e| format!("{PARQUET_NOT_OPENED}: {e}"))?;
+    read_parquet_file_within(file, pages, budget, sink)
+}
 
+/// How the error of a Parquet file that could not be opened starts.
+pub const PARQUET_NOT_OPENED: &str = "Failed to open Parquet file";
+
+fn read_parquet_file_within(
+    mut file: File,
+    pages: u64,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
     // Validate size and magic markers (PAR1 at start and end)
     let file_len = file.metadata().map_err(|e| e.to_string())?.len();
     if file_len < 12 {
@@ -2426,6 +2742,7 @@ mod tests {
         Budget {
             deadline: Some(Instant::now()),
             cancel: None,
+            memory: None,
             unpacked: u64::MAX,
         }
     }
@@ -2628,6 +2945,115 @@ mod tests {
         assert_eq!(rows, 1);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn the_name_of_a_database_is_a_uri_that_means_only_its_path() {
+        assert_eq!(sqlite_uri("/a/b.db"), "file:///a/b.db?immutable=1");
+        assert_eq!(sqlite_uri("b.db"), "file:b.db?immutable=1");
+        // What would end the path, start a parameter or be decoded.
+        assert_eq!(
+            sqlite_uri("/a b/c?mode=rwc#d%41&é.db"),
+            "file:///a%20b/c%3Fmode%3Drwc%23d%2541%26%C3%A9.db?immutable=1"
+        );
+        // Two slashes at the start are not a host.
+        assert_eq!(sqlite_uri("//host/b.db"), "file:////host/b.db?immutable=1");
+    }
+
+    #[test]
+    fn sqlite_compiles_nothing_but_reading() {
+        let file = database(
+            "CREATE TABLE t (a, b); INSERT INTO t VALUES (1, 'x');
+             CREATE VIEW loads AS SELECT load_extension('evil') AS a FROM t;
+             CREATE VIEW plain AS SELECT upper(b) AS b FROM t WHERE a LIKE '1%';",
+        );
+        let conn = open_sqlite(file.path()).unwrap();
+        // Reading, the functions of SQLite, and the schema as tables.
+        for sql in [
+            "SELECT a, b FROM t",
+            "SELECT * FROM plain",
+            "SELECT count(*), max(a) FROM t",
+            "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c LIMIT 3) SELECT * FROM c",
+            "SELECT name FROM sqlite_master",
+            "SELECT name FROM pragma_table_info('t')",
+            "SELECT name FROM pragma_index_list('t')",
+        ] {
+            assert!(conn.prepare(sql).is_ok(), "{sql}");
+        }
+        // Everything else is refused, whether typed or written in the file
+        // as a view.
+        for sql in [
+            "SELECT * FROM loads",
+            "SELECT load_extension('evil')",
+            "ATTACH DATABASE 'other.db' AS other",
+            "ATTACH DATABASE ':memory:' AS other",
+            "PRAGMA writable_schema = ON",
+            "PRAGMA query_only = OFF",
+            "PRAGMA trusted_schema = ON",
+            "PRAGMA journal_mode = DELETE",
+            "SELECT * FROM pragma_compile_options",
+            "INSERT INTO t VALUES (2, 'y')",
+            "UPDATE t SET a = 2",
+            "DELETE FROM t",
+            "DROP TABLE t",
+            "CREATE TABLE u (a)",
+            "CREATE TEMP TABLE u (a)",
+            "CREATE VIRTUAL TABLE v USING fts5(a)",
+            "BEGIN",
+            "VACUUM",
+            "ANALYZE",
+        ] {
+            // A PRAGMA read as a table is compiled by SQLite only when the
+            // query runs: refused then.
+            let refused = match conn.prepare(sql) {
+                Err(_) => true,
+                Ok(mut stmt) => stmt
+                    .query([])
+                    .and_then(|mut rows| rows.next().map(|_| ()))
+                    .is_err(),
+            };
+            assert!(refused, "{sql}");
+        }
+        // The structure of a table is still read, through the PRAGMAs let through.
+        let structure = sqlite_structure(&conn, "t", false).unwrap();
+        assert_eq!(structure.columns.len(), 2);
+    }
+
+    #[test]
+    fn sqlite_refuses_what_is_over_its_lowered_ceilings() {
+        use rusqlite::limits::Limit;
+        let file = database("CREATE TABLE t (a); INSERT INTO t VALUES ('x');");
+        let conn = open_sqlite(file.path()).unwrap();
+        assert_eq!(conn.limit(Limit::SQLITE_LIMIT_ATTACHED).unwrap(), 0);
+        assert_eq!(
+            conn.limit(Limit::SQLITE_LIMIT_SQL_LENGTH).unwrap(),
+            SQLITE_SQL_BYTES
+        );
+        assert_eq!(
+            conn.limit(Limit::SQLITE_LIMIT_LENGTH).unwrap(),
+            SQLITE_VALUE_BYTES
+        );
+        let run = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+
+        // A pattern of LIKE: the longest allowed, and one byte more.
+        let like = |n: usize| format!("SELECT a LIKE '{}' FROM t", "%".repeat(n));
+        assert!(run(&like(SQLITE_PATTERN_BYTES as usize)).is_ok());
+        assert!(run(&like(SQLITE_PATTERN_BYTES as usize + 1)).is_err());
+
+        // An expression nested as deep as allowed, and far deeper.
+        let sum = |n: usize| format!("SELECT {}1 FROM t", "1 + ".repeat(n));
+        assert!(run(&sum(SQLITE_EXPR_DEPTH as usize / 2)).is_ok());
+        assert!(run(&sum(SQLITE_EXPR_DEPTH as usize * 2)).is_err());
+
+        // A query longer than the longest SQL.
+        let long = format!("SELECT 1 /* {} */", "x".repeat(SQLITE_SQL_BYTES as usize));
+        assert!(run(&long).is_err());
+
+        // A value larger than the largest: built by the query itself.
+        let big = format!("SELECT length(zeroblob({}))", SQLITE_VALUE_BYTES as i64 + 1);
+        assert!(run(&big).is_err());
+        assert_eq!(run("SELECT length(zeroblob(1000))").unwrap(), 1000);
+    }
+
     #[test]
     fn a_query_that_never_gives_a_row_is_stopped() {
         let file = database("CREATE TABLE t (a);");
@@ -2641,6 +3067,26 @@ mod tests {
     }
 
     #[test]
+    fn a_budget_made_later_keeps_who_stops_it() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let budget = Budget::new(Duration::ZERO, 7).stopped_by(stop.clone());
+        assert!(budget.over());
+        let later = budget.later(Duration::from_secs(60));
+        assert!(!later.over());
+        assert!(later.time_left().unwrap() > Duration::from_secs(50));
+        assert_eq!(later.unpacked(), 7);
+        stop.store(true, Ordering::Relaxed);
+        assert!(later.over() && later.cancelled());
+        // With no deadline there is none to move.
+        assert_eq!(
+            Budget::unlimited()
+                .later(Duration::from_secs(1))
+                .time_left(),
+            None
+        );
+    }
+
+    #[test]
     fn a_spreadsheet_over_the_limit_is_not_read() {
         let file = NamedTempFile::new().unwrap();
         {
@@ -2650,12 +3096,12 @@ mod tests {
             zip.write_all(&vec![b' '; 3 << 20]).unwrap();
             zip.finish().unwrap();
         }
-        let error = check_unpacked(file.path(), 1 << 20).unwrap_err();
+        let error = check_unpacked(&File::open(file.path()).unwrap(), 1 << 20).unwrap_err();
         assert_eq!(
             error,
             "spreadsheet needs 3 MiB to read, over the limit of 1 MiB"
         );
-        assert!(check_unpacked(file.path(), 4 << 20).is_ok());
+        assert!(check_unpacked(&File::open(file.path()).unwrap(), 4 << 20).is_ok());
     }
 
     #[test]
@@ -2698,6 +3144,17 @@ mod tests {
                 Owned::Null
             ]
         );
+        assert_eq!(parquet_by_the_process(file.path()).rows, sink.rows);
+    }
+
+    /// The same file read by the process apart, shut in where it can be: what
+    /// the viewer does. It must give what the reader here gives.
+    fn parquet_by_the_process(path: &Path) -> Collect {
+        use crate::viewer::table_worker::{client, protocol::Format};
+        let mut sink = Collect::default();
+        let end = client::read(path, Format::Parquet, &Budget::unlimited(), &mut sink);
+        assert_eq!(end, Ok(End::Complete));
+        sink
     }
 
     fn collect_sheet(body: &str) -> (Collect, Result<End, String>) {
@@ -2826,7 +3283,7 @@ mod tests {
         bytes[central + 24..central + 28].copy_from_slice(&10u32.to_le_bytes());
         std::fs::write(&path, bytes).unwrap();
 
-        assert!(check_unpacked(&path, 1 << 20).is_ok());
+        assert!(check_unpacked(&File::open(&path).unwrap(), 1 << 20).is_ok());
         let mut sink = Collect::default();
         let error = read_spreadsheet(&path, 0, Budget::unlimited(), &mut sink).unwrap_err();
         // Our check of the read size, or (zip 9.9 on) the zip reader itself.
@@ -2872,7 +3329,8 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut sink = Stopper(cancel.clone(), 0);
         let budget = Budget::cancellable(u64::MAX, cancel);
-        let end = read_spreadsheet(&path, 0, budget, &mut sink).unwrap();
+        // The reader itself: through the process a frame comes whole.
+        let end = read_spreadsheet_here(&path, Book::Xlsx, 0, budget, &mut sink).unwrap();
         assert_eq!(end, End::OutOfTime);
         assert!((1..1_999).contains(&sink.1), "{}", sink.1);
     }
@@ -2956,6 +3414,8 @@ mod tests {
                     assert_eq!(end, End::Complete);
                     assert_eq!(sink.rows.len(), 10_000, "both row groups");
                     assert_eq!(sink.rows[8][0], Owned::Int(8));
+                    let there = parquet_by_the_process(file.path());
+                    assert!(there.rows == sink.rows, "{compression:?} {version:?}");
                 }
             }
         }

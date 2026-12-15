@@ -1,10 +1,10 @@
 //! The messages between the viewer and the process that reads the PDF
-//! (`xy --pdf-worker`). Each one is a frame: its length in four bytes
-//! (little endian) and then its bytes. Both sides read a frame only up to a
-//! ceiling given before reading it, and every number is checked when it is
-//! read: what the process answers comes from a hostile file.
+//! (`xy --pdf-worker`), each one a frame (`crate::viewer::worker::frames`).
+//! Both sides read a frame only up to a ceiling given before reading it, and
+//! every number is checked when it is read: what the process answers comes
+//! from a hostile file.
 
-use std::io::{self, Read, Write};
+use std::io;
 
 /// The largest PDF read (decision 2 of docs/plans/viewer-pdf.md).
 pub const MAX_FILE: u64 = 512 << 20;
@@ -138,7 +138,7 @@ pub struct Document {
     /// Read from right to left: `/ViewerPreferences /Direction /R2L`.
     pub rtl: bool,
     /// How the process is shut in (`super::sandbox`).
-    pub shut: super::sandbox::Shut,
+    pub shut: crate::viewer::worker::sandbox::Shut,
 }
 
 /// `/PageLayout` of the catalog: how the PDF asks to be shown.
@@ -363,46 +363,6 @@ pub fn picture_limit(max_pixels: u64) -> u32 {
 /// The pixels a drawing may have: what was asked, never above `MAX_PIXELS`.
 pub fn pixel_ceiling(asked: u64) -> u64 {
     asked.min(MAX_PIXELS)
-}
-
-/// Writes one frame.
-pub fn write_frame(out: &mut impl Write, body: &[u8]) -> io::Result<()> {
-    let len = u32::try_from(body.len()).map_err(|_| bad("frame too long"))?;
-    out.write_all(&len.to_le_bytes())?;
-    out.write_all(body)?;
-    out.flush()
-}
-
-/// Reads one frame of at most `max` bytes; `None` at the end of the input
-/// before a frame starts.
-pub fn read_frame(input: &mut impl Read, max: u32) -> io::Result<Option<Vec<u8>>> {
-    read_frame_within(input, || max)
-}
-
-/// The same, with the ceiling asked for once the length has come: a thread
-/// that waits for answers learns the ceiling of the request sent meanwhile.
-pub fn read_frame_within(
-    input: &mut impl Read,
-    max: impl FnOnce() -> u32,
-) -> io::Result<Option<Vec<u8>>> {
-    let mut len = [0; 4];
-    let mut got = 0;
-    while got < 4 {
-        match input.read(&mut len[got..]) {
-            Ok(0) if got == 0 => return Ok(None),
-            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(n) => got += n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(e),
-        }
-    }
-    let len = u32::from_le_bytes(len);
-    if len > max() {
-        return Err(bad("frame over its ceiling"));
-    }
-    let mut body = vec![0; len as usize];
-    input.read_exact(&mut body)?;
-    Ok(Some(body))
 }
 
 pub(crate) fn bad(what: &str) -> io::Error {
@@ -705,7 +665,7 @@ impl Reply {
                     1 => true,
                     _ => return Err(bad("seccomp")),
                 };
-                let shut = super::sandbox::Shut { landlock, seccomp };
+                let shut = crate::viewer::worker::sandbox::Shut { landlock, seccomp };
                 let count = f.u32()? as usize;
                 if count > MAX_PAGES || count.saturating_mul(8) != f.bytes.len() {
                     return Err(bad("page count"));
@@ -873,7 +833,7 @@ mod tests {
                 pages: vec![(595.0, 842.0), (842.0, 595.0)],
                 layout: Layout::TwoPageLeft,
                 rtl: true,
-                shut: super::super::sandbox::Shut {
+                shut: crate::viewer::worker::sandbox::Shut {
                     landlock: Some(6),
                     seccomp: true,
                 },
@@ -1032,23 +992,6 @@ mod tests {
         // An unknown fact, and more facts than the bytes hold.
         assert!(Reply::decode(&[TOLD, 1, 0, 0, 0, 99, 0, 0, 0, 0], 0).is_err());
         assert!(Reply::decode(&[TOLD, 9, 0, 0, 0], 0).is_err());
-    }
-
-    #[test]
-    fn frames_keep_to_their_ceiling() {
-        let mut out = Vec::new();
-        write_frame(&mut out, b"hello").unwrap();
-        write_frame(&mut out, b"").unwrap();
-        let mut input = &out[..];
-        assert_eq!(read_frame(&mut input, 5).unwrap().unwrap(), b"hello");
-        assert_eq!(read_frame(&mut input, 5).unwrap().unwrap(), b"");
-        assert_eq!(read_frame(&mut input, 5).unwrap(), None);
-        // Over the ceiling: refused before anything is allocated.
-        let mut input = &[0xff, 0xff, 0xff, 0x7f][..];
-        assert!(read_frame(&mut input, 1 << 20).is_err());
-        // Cut in the length and in the body.
-        assert!(read_frame(&mut &[1, 0][..], 9).is_err());
-        assert!(read_frame(&mut &[3, 0, 0, 0, 1][..], 9).is_err());
     }
 
     proptest::proptest! {

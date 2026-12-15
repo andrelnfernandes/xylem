@@ -207,7 +207,7 @@ impl App {
                 }
                 None => {
                     crate::viewer::comic::set_rar_reader(&self.options.rar_reader);
-                    crate::viewer::pdf::client::set_sandbox(self.options.pdf_sandbox);
+                    crate::viewer::pdf::client::set_sandbox(self.options.sandbox);
                     crate::viewer::typeset::choice::set_wanted(&self.options.book_fonts);
                     Viewer::open(path, load)?
                 }

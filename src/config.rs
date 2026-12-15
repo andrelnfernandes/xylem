@@ -102,11 +102,13 @@ reader_spread = true
 # Comics: ] and [, going from panel to panel, show a new page whole before its
 # first panel (or, going back, before its last). Off: straight to the panel.
 comic_page_first = false
-# PDFs: the process that reads them shut in by the kernel on Linux (Landlock
-# and seccomp): it can read the PDF and answer, and nothing else. Off only to
-# get past a PDF that stops with "the reader tried something it may not do",
-# until a version that lets that call through.
-pdf_sandbox = true
+# PDFs, books in pages and tables (SQLite, Parquet, spreadsheets): the
+# processes that read them shut in by the kernel on Linux (Landlock and
+# seccomp): each can read its file and answer, and nothing else. Off only to
+# get past a file that stops with "tried something it may not do", until a
+# version that lets that call through. With it off, Autoview leaves SQLite,
+# Parquet, ODS and XLS to V. Was `pdf_sandbox`, which is still read.
+sandbox = true
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
 # With R in a book or a comic (remember where the reading stopped), also keep
@@ -331,8 +333,10 @@ pub struct Options {
     pub reader_spread: bool,
     /// Comics: `]` and `[` show a new page whole before its panels.
     pub comic_page_first: bool,
-    /// PDFs: the process that reads them shut in by the kernel (Linux).
-    pub pdf_sandbox: bool,
+    /// The processes that read PDFs, books and tables shut in by the kernel
+    /// (Linux). `pdf_sandbox` is its name before the tables had a process.
+    #[serde(alias = "pdf_sandbox")]
+    pub sandbox: bool,
     /// Ebooks: words per minute, for the time left.
     pub reading_wpm: u16,
     /// Ebooks: keep the time spent reading the books remembered with R.
@@ -422,7 +426,7 @@ impl Default for Options {
             rar_reader: String::new(),
             reader_spread: true,
             comic_page_first: false,
-            pdf_sandbox: true,
+            sandbox: true,
             reading_wpm: 250,
             reading_stats: false,
             reading_idle: 3,
@@ -504,7 +508,7 @@ impl Options {
             ("rar_reader", s(&self.rar_reader)),
             ("reader_spread", Value::from(self.reader_spread)),
             ("comic_page_first", Value::from(self.comic_page_first)),
-            ("pdf_sandbox", Value::from(self.pdf_sandbox)),
+            ("sandbox", Value::from(self.sandbox)),
             ("reading_wpm", Value::from(i64::from(self.reading_wpm))),
             ("reading_stats", Value::from(self.reading_stats)),
             ("reading_idle", Value::from(i64::from(self.reading_idle))),
@@ -1067,6 +1071,14 @@ impl Config {
         let options = doc["options"]
             .as_table_mut()
             .ok_or("[options] is not a table")?;
+        // A key written under its name of before takes the one of now, where
+        // it is: both in the file would be the same option twice.
+        if !options.contains_key("sandbox")
+            && let Some((key, item)) = options.remove_entry("pdf_sandbox")
+        {
+            let renamed = toml_edit::Key::new("sandbox").with_leaf_decor(key.leaf_decor().clone());
+            options.insert_formatted(&renamed, item);
+        }
         for (key, value) in self.options.entries() {
             match options.get_mut(key).and_then(|i| i.as_value_mut()) {
                 // Replaces only the value: the comment above the line stays.
@@ -1925,6 +1937,32 @@ mod tests {
         assert!(Config::parse("theme = ").is_err(), "syntax");
         let bad_key = Config::parse("[keys.any]\n\"f3\" = \"explode\"").unwrap_err();
         assert!(bad_key.contains("unknown command"), "{bad_key}");
+    }
+
+    #[test]
+    fn the_sandbox_is_read_under_its_name_of_before_and_saved_under_the_new() {
+        assert!(Options::default().sandbox);
+        let old = Config::parse("[options]\npdf_sandbox = false").unwrap();
+        assert!(!old.options.sandbox);
+        let new = Config::parse("[options]\nsandbox = false").unwrap();
+        assert!(!new.options.sandbox);
+
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "[options]\neditor = \"vim\"\n# why it is off\npdf_sandbox = false\nscan_max_files = 5\n",
+        )
+        .unwrap();
+        let (config, err) = Config::load_from(&path);
+        assert!(err.is_none(), "{err:?}");
+        config.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("# why it is off\nsandbox = false"), "{text}");
+        assert!(!text.contains("pdf_sandbox"), "{text}");
+        let (again, err) = Config::load_from(&path);
+        assert!(err.is_none(), "{err:?}");
+        assert!(!again.options.sandbox);
     }
 
     #[test]

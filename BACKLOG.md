@@ -30,19 +30,21 @@ rest).
    named pipe would avoid the disk. Low priority; needs testing on Windows.
 4. **What the table readers still cannot limit**
    ([docs/plans/search-and-table-limits.md](docs/plans/search-and-table-limits.md)).
-   With V and in a Batch, an `.ods` is built whole by its reader, up to 100 million
-   cells (about 3 GiB) that a small file can ask for with `number-rows-repeated`
-   (Autoview leaves `.ods` and `.xls` to V, and one such reader runs at a time in the
-   viewer). Time and Esc stop the reading of the file but not that last part. A Parquet
+   An `.ods` is built whole by its reader, up to 100 million cells (about 3 GiB)
+   that a small file can ask for with `number-rows-repeated`. `.ods` and `.xls`
+   are read by a process apart with 2 GiB of memory, where that reading ends,
+   and Esc and the time limit end it at any point. A Parquet
    list can repeat one dictionary value many times within a row, which the smaller
-   batches do not bound. A Parquet page
-   is decompressed whole, within the limit: the screen is free, but Esc waits for it.
+   batches do not bound: Parquet is read by a process apart with 2 GiB of memory,
+   and the reading ends there (not tested with such a file).
    Searching from one tagged file to the next in the viewer still holds the screen.
    Parquet files in LZ4 do not open: the crate's `lz4` feature is off (`lz4_flex` only
    brings the dependency). Turning it on means one more reader of hostile files.
 5. **SQLite and Parquet's zstd are C libraries: replace them with Rust as soon
-   as a usable option appears.** The author's decision. They run only with V,
-   never in Autoview, and that is meant to be temporary. What to watch:
+   as a usable option appears.** The author's decision. Both are read by a
+   process apart since [docs/plans/table-worker.md](docs/plans/table-worker.md),
+   shut in on Linux, where Autoview reads them; on Windows, macOS and FreeBSD
+   the process is not shut in, and they run only with V. What to watch:
    - zstd: a way for the `parquet` crate to decode through a Rust codec; Xylem
      already has `ruzstd` for `.zst` files. **To investigate, with no date (the
      author asked on 2026-11-14 to be reminded of it):** not waiting for the crate,
@@ -64,8 +66,8 @@ rest).
    them in a separate, isolated process would contain a bug in them. Also recheck
    the C dependencies whenever these crates are updated: `cargo tree | grep -- -sys`.
 6. **chrono is unmaintained** ([RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543),
-   seen on 2026-11-21; a warning, so the audit in CI still passes). There is no fixed
-   version. Xylem uses it itself, for dates: the Timeline, `W` and the filespec on
+   seen on 2026-11-21; ignored by name in `deny.toml`, so the check in CI still
+   passes). There is no fixed version. Xylem uses it itself, for dates: the Timeline, `W` and the filespec on
    `modified`, the info panel, archives, and the viewers of certificates and
    binaries, among others. It also comes through `arrow`/`parquet` and `trash`. To
    decide: moving Xylem's own code to another date library (`jiff` or `time`), which
@@ -470,8 +472,9 @@ planned yet; each one needs a spec and a threat model before any code.
   Rust replacement exists. Linux only, and the larger of the two: the readers
   would have to run in a process of their own. Done for the PDF reader
   (`xy --pdf-worker`, [docs/plans/sandbox-pdf.md](docs/plans/sandbox-pdf.md)):
-  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Left: the
-  same for SQLite and Parquet, which first need a process of their own; Windows
-  and macOS. Mentioned in passing in
+  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Done for
+  SQLite and Parquet too (`xy --table-worker`,
+  [docs/plans/table-worker.md](docs/plans/table-worker.md)); bringing them back
+  to Autoview is the last stage of that plan. Left: Windows and macOS. Mentioned in passing in
   [docs/plans/viewers.md](docs/plans/viewers.md) and
   [docs/plans/query-metadata.md](docs/plans/query-metadata.md).

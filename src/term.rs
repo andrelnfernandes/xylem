@@ -551,11 +551,9 @@ impl Drop for Terminal {
     fn drop(&mut self) {
         let _ = self.child.kill();
         if let Some(dir) = self.script.as_deref().and_then(Path::parent) {
+            // The run's folder stays until `main` removes it on exit: an
+            // operation in the background may be about to write to it.
             let _ = fs::remove_dir_all(dir);
-            // The run's folder too, if nothing else is in it.
-            if let Some(run) = dir.parent() {
-                let _ = fs::remove_dir(run);
-            }
         }
     }
 }
