@@ -181,6 +181,9 @@ pub struct Reader {
     pub toc: Vec<TocEntry>,
     /// The text of each note, by the place its call leads to.
     pub notes: HashMap<Box<str>, String>,
+    /// That place, by the part and fragment of the note (see
+    /// [`Book::note_places`]).
+    pub note_places: HashMap<(String, String), Box<str>>,
     /// Where each image of the book is, in the order of the text.
     pub pictures: Vec<super::epub::PictureAt>,
     /// The cells each one takes inside its line of the book; `None` for one
@@ -232,6 +235,7 @@ impl Reader {
             chapters: book.chapters,
             toc: book.toc,
             notes: book.notes,
+            note_places: book.note_places,
             pictures: book.pictures,
             picture_cells: book.picture_cells,
             contents: None,

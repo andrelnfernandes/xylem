@@ -137,10 +137,52 @@ EPUB (`.epub`, Versionen 2 und 3) und FictionBook (`.fb2`, und `.fb2.zip` mit ei
 | `I` | der Bericht über die Datei, und zurück zum Buch |
 | `Z` | nur der Text, ohne Rahmen und Fußzeile; Esc kehrt zurück |
 | `/` `\` | vorwärts oder rückwärts suchen; `+` und `-` gehen zum nächsten oder vorigen Treffer (Space blättert hier um) |
+| `J` | Absätze, die eine Konvertierung in zwei geteilt hat, zusammengefügt (beim Öffnen des Buchs an); erneut, so wie das Buch sie hat |
+| `T` | das Buch in Seiten, in Kitty und Ghostty (siehe [Ein Buch in Seiten](#ein-buch-in-seiten)) |
 | `H` | die Bytes, und zurück |
 | Esc | schließen |
 
 Die Anmerkungen eines Buchs (ein EPUB-`aside` vom Typ footnote, der `notes`-Body eines FB2) stehen nicht im Text: Jeder Aufruf ist eine Hochzahl (`¹`), und Enter zeigt die auf der Seite aufgerufenen Anmerkungen. Im Bericht stehen sie dort, wo das Buch sie hat.
+
+### Ein Buch in Seiten
+
+In Kitty und Ghostty öffnet `V` ein EPUB in Seiten, gesetzt wie ein gedrucktes Buch: in seinen eigenen Schriften und mit seinen eigenen Stylesheets, die Zeilen im Blocksatz, wenn das Buch es verlangt, seine Abbildungen, Tabellen und Listen an ihrem Platz. `T` wechselt zum oben beschriebenen Text und zurück, an derselben Stelle. Ein FictionBook, ein Buch in einer komprimierten Datei oder einem Archiv, und Autoview bleiben Text.
+
+| Taste | Was sie tut |
+|---|---|
+| Space, PgDn, → | die nächste Seite (PgUp, ← die vorige) |
+| Home, End | die erste und die letzte Seite |
+| Tab, `]` `[` | das Inhaltsverzeichnis, und das nächste und das vorige Kapitel, wie in einem PDF |
+| `/` `\`, `}` `{` | vorwärts und rückwärts suchen ab der Seite auf dem Bildschirm, und der nächste und der vorige Treffer |
+| ein Klick auf den Verweis einer Fußnote | die Fußnote, in einem Kasten über der Seite |
+| Enter | die Fußnoten, auf die die Seiten auf dem Bildschirm verweisen |
+| ein Klick auf einen Link | die Seite, zu der er führt; Backspace kehrt zurück |
+| `+` `-` `0` | größere Schrift, kleinere, und zurück zur Größe der Terminalschrift |
+| `Y` | die Schriften des Buchs, Noto Serif und die Schriften aus `book_fonts`, der Reihe nach |
+| `J` | Absätze, die eine Konvertierung in zwei geteilt hat, zusammengefügt; erneut, so wie das Buch sie hat |
+| `N` | Nacht: die Farben umgekehrt |
+| `T` | der Text; erneut, die Seiten |
+| `R`, `I` | merken, wo das Buch aufgehört hat, und der Bericht, wie im Text |
+| Esc | schließen |
+
+**Die Seite.** Die Schrift ist so hoch wie eine Zelle des Terminals, mal den Schritten von `+` und `-` (je 15 %, von 50 % bis 300 %). Die Ränder sind doppelt so groß wie die Schrift, höchstens ein Achtel der Seite. Wenn der Viewer breiter als hoch ist, stehen zwei Seiten nebeneinander (**Two pages side by side in comics**, `reader_spread`); eine einzelne Seite ist nie breiter als vier Fünftel ihrer Höhe. Bei einer anderen Größe des Viewers, einer anderen Schrift, `Y` oder `J` werden die Seiten neu gesetzt, und die Seite auf dem Bildschirm ist dann die mit derselben Stelle im Buch. `R` merkt sich die Stelle wie der Text: ein in Seiten gemerktes Buch öffnet im Text an derselben Stelle, und umgekehrt.
+
+**Was gesetzt wird.** Das CSS des Buchs (die Selektoren von CSS 2.1 und die Eigenschaften der Schrift, der Ausrichtung, der Einzüge, der Ränder, des `padding`, der Seitenumbrüche, der Listenmarken und `float` für Bilder), nach Xylems eigenem Stylesheet für HTML:
+
+- **Schriften:** die aus `@font-face`, TTF, OTF, WOFF und WOFF2, auch verschleierte. Eine Familie, die das Buch nicht mitbringt, ist Noto Serif, in Xylem eingebaut: für ein Buch wird keine Schrift des Systems gelesen, es sieht also auf jedem Rechner und über SSH gleich aus.
+- **Bilder:** eine Abbildung steht zentriert zwischen den Absätzen, ein kleines Bild in seiner Zeile, und eines mit `float` an seiner Seite, die Zeilen um es herum. Die Größe kommt aus den Pixeln des Bilds oder aus `width` und `height` des CSS oder des Elements; nie breiter als die Spalte und nie höher als die Seite.
+- **Listen:** die Marke hängt links neben der ersten Zeile des Eintrags: `disc`, `circle`, `square`, Ziffern, Buchstaben, römische und griechische Zahlen oder keine, nach `list-style-type` oder dem Attribut `type`; `start` und `value` werden gelesen.
+- **Tabellen:** jede Spalte so breit, wie ihr Inhalt verlangt, verteilt wie in einem Browser, wenn die Tabelle breiter als die Seite ist; `colspan`, `rowspan` und `align` werden gelesen. Eine Tabellenzeile wird nie zwischen zwei Seiten geteilt. Eine Zeile mit nur einer Zelle (die Tabellen, mit denen eine Konvertierung die Seite anordnet) wird als Absätze gesetzt. Rahmen und Hintergründe werden nicht gezeichnet.
+- **Trennstriche:** eine Zeile, die das Buch innerhalb eines Worts umbrechen lässt (ein bedingter Trennstrich, `&shy;`), endet mit einem Trennstrich, und Platz dafür wird freigehalten. Xylem trennt kein Wort von sich aus.
+- **Zusammengefügte Absätze:** ein aus einem PDF konvertiertes Buch teilt einen Absatz oft dort, wo eine Seite des PDF endete. Zwei Absätze desselben Elements und derselben Klasse, zusammen mindestens 150 Zeichen lang, der erste nicht auf `.` `!` `?` `:` oder `…` endend und der zweite mit einem Kleinbuchstaben beginnend, werden zusammengefügt, in Seiten und im Text. `J` schaltet das aus; die Fußzeile sagt, wie viele zusammengefügt wurden.
+
+**`Y`, die Schrift.** Die Option `book_fonts`, nur in der [Konfigurationsdatei](configuration.md#die-konfigurationsdatei), nennt Schriften, in denen das Buch gelesen werden kann: Namen von Familien, gesucht mit `fc-match` (Linux und die BSDs), oder Pfade von `.ttf`-, `.otf`- und `.ttc`-Dateien, höchstens 16 (`book_fonts = ["Literata", "~/fonts/Inter.ttf"]`). `Y` geht durch die Schriften des Buchs, Noto Serif und jede Schrift, die gelesen werden konnte, und die Fußzeile nennt sie. Ein Name, den `fc-match` nicht findet, oder eine Datei, die keine Schrift ist, bleibt draußen, und die Fußzeile sagt `not found`. Über SSH sind es die Schriften des Servers.
+
+**Suche, Fußnoten und Links** sind die eines PDF: der Treffer wird auf der Seite markiert, und die Suche geht nicht um das Buch herum. Die Fußnoten werden nicht in den Seiten gesetzt: ein Klick auf einen Verweis zeigt seine Fußnote, und Enter die Fußnoten, auf die der Bildschirm verweist. Ein Link zu einem anderen Teil des Buchs führt dorthin; eine Adresse im Internet wird nur angezeigt (`Xylem opens no address`).
+
+**Eingesperrt.** Das Buch wird von einem eigenen Prozess gelesen, gesetzt und gezeichnet, unter Linux eingesperrt wie der des PDF (siehe [Was gelesen wird, und die Grenzen](#was-gelesen-wird-und-die-grenzen)): er liest das Buch und die Schriften, die er bekommt, und schickt die Seiten zurück; jeder andere Aufruf hält ihn an. Die Schriften aus `book_fonts` liest der Viewer als Bytes, ohne hineinzusehen, und nur dieser Prozess interpretiert sie. Die Schriften eines Buchs werden innerhalb von Obergrenzen gelesen: 64 Schriften, je 16 MiB entpackt und 64 MiB insgesamt; der Datenstrom eines WOFF2 wird nur bis zu der Größe gelesen, die er angibt. Hält der Prozess an, startet der Viewer ihn an derselben Seite neu, bis zu dreimal, und kehrt danach zum Text zurück, mit dem Grund in der Fußzeile.
+
+**Noch nicht:** ein FictionBook in Seiten, Silbentrennung nach Wörterbuch, Rahmen und Hintergründe von Tabellen, ein Text mit `float` an einer Seite und ein Link auf einem Bild.
 
 ### Die Bilder eines Buchs
 

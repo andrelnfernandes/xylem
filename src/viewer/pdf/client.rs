@@ -292,7 +292,7 @@ fn start(
     settings: Settings,
     stop: &AtomicBool,
 ) -> Result<(Process, Document), Failure> {
-    let mut process = Process::start(path, settings.memory)?;
+    let mut process = Process::start(ARG, path, settings.memory)?;
     let answer = process.ask(
         &Request::Open {
             password: password.to_string(),
@@ -377,8 +377,10 @@ pub(super) fn killed_by_the_sandbox(status: Option<std::process::ExitStatus>) ->
     }
 }
 
-/// One running process.
-struct Process {
+/// One running process: the PDF's (`--pdf-worker`) or the book's
+/// (`--book-worker`), which take the same arguments and speak in the same
+/// frames.
+pub(crate) struct Process {
     child: Child,
     input: ChildStdin,
     answers: Receiver<std::io::Result<Option<Vec<u8>>>>,
@@ -388,10 +390,11 @@ struct Process {
 }
 
 impl Process {
-    fn start(path: &Path, memory: u64) -> Result<Process, Failure> {
+    /// Starts `xy ARG MEMORY PATH [free]`.
+    pub(crate) fn start(arg: &str, path: &Path, memory: u64) -> Result<Process, Failure> {
         let mut command = Command::new(program().ok_or(Failure::Start)?);
         command
-            .arg(ARG)
+            .arg(arg)
             .arg(memory.to_string())
             .arg(path)
             .stdin(Stdio::piped())
@@ -459,19 +462,31 @@ impl Process {
         time: Duration,
         stop: &AtomicBool,
     ) -> Result<Reply, Failure> {
+        let frame = self.ask_frame(&request.encode(), ceiling, time, stop)?;
+        Reply::decode(&frame, max_pixels).map_err(|_| {
+            self.kill();
+            Failure::Crashed
+        })
+    }
+
+    /// Sends the frame `request` and waits for the frame that answers it,
+    /// of at most `ceiling` bytes, for `time`. Any failure leaves the
+    /// process dead; so must an answer the caller cannot read (`kill`).
+    pub(crate) fn ask_frame(
+        &mut self,
+        request: &[u8],
+        ceiling: u32,
+        time: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>, Failure> {
         self.ceiling.store(ceiling, Ordering::Release);
-        if write_frame(&mut self.input, &request.encode()).is_err() {
+        if write_frame(&mut self.input, request).is_err() {
             return Err(self.death());
         }
         let deadline = Instant::now() + time;
         loop {
             match self.answers.recv_timeout(TICK) {
-                Ok(Ok(Some(frame))) => {
-                    return Reply::decode(&frame, max_pixels).map_err(|_| {
-                        self.kill();
-                        Failure::Crashed
-                    });
-                }
+                Ok(Ok(Some(frame))) => return Ok(frame),
                 Ok(_) | Err(RecvTimeoutError::Disconnected) => return Err(self.death()),
                 Err(RecvTimeoutError::Timeout) => {
                     if stop.load(Ordering::Relaxed) {
@@ -514,7 +529,7 @@ impl Process {
         }
     }
 
-    fn kill(&mut self) {
+    pub(crate) fn kill(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

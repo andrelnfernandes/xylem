@@ -136,10 +136,52 @@ EPUB (`.epub`, versões 2 e 3) e FictionBook (`.fb2`, e `.fb2.zip` com um único
 | `I` | o relatório do arquivo, e de volta ao livro |
 | `Z` | só o texto, sem a moldura e o rodapé; Esc volta |
 | `/` `\` | busca para a frente ou para trás; `+` e `-` vão à próxima ou à anterior ocorrência (Space aqui vira a página) |
+| `J` | os parágrafos que uma conversão cortou em dois, juntados (ligado quando o livro abre); de novo, como o livro os tem |
+| `T` | o livro em páginas, no Kitty e no Ghostty (veja [Um livro em páginas](#um-livro-em-páginas)) |
 | `H` | os bytes, e volta |
 | Esc | fecha |
 
 As notas de um livro (um `aside` de tipo footnote no EPUB, o corpo `notes` de um FB2) não ficam no texto: cada chamada é um sobrescrito (`¹`), e Enter mostra as notas chamadas na página. No relatório elas ficam onde o livro as tem.
+
+### Um livro em páginas
+
+No Kitty e no Ghostty, `V` num EPUB o abre em páginas, compostas como num livro impresso: nas fontes e com as folhas de estilo do próprio livro, as linhas justificadas como o livro pede, as figuras, tabelas e listas no lugar. `T` vai para o texto descrito acima e volta, no mesmo lugar. Um FictionBook, um livro dentro de um arquivo comprimido ou de um pacote, e o Autoview continuam em texto.
+
+| Tecla | O que faz |
+|---|---|
+| Space, PgDn, → | a próxima página (PgUp, ← a anterior) |
+| Home, End | a primeira e a última página |
+| Tab, `]` `[` | o sumário, e o próximo e o anterior capítulo, como num PDF |
+| `/` `\`, `}` `{` | busca para a frente e para trás a partir da página na tela, e a próxima e a anterior ocorrência |
+| um clique na chamada de uma nota | a nota, num quadro sobre a página |
+| Enter | as notas chamadas nas páginas da tela |
+| um clique num link | a página a que ele leva; Backspace volta |
+| `+` `-` `0` | letra maior, menor, e de volta ao tamanho do texto do terminal |
+| `Y` | as fontes do livro, a Noto Serif e as fontes de `book_fonts`, uma de cada vez |
+| `J` | os parágrafos que uma conversão cortou em dois, juntados; de novo, como o livro os tem |
+| `N` | noite: as cores invertidas |
+| `T` | o texto; de novo, as páginas |
+| `R`, `I` | lembra onde o livro parou, e o relatório, como no texto |
+| Esc | fecha |
+
+**A página.** A letra tem a altura de uma célula do terminal, vezes os passos de `+` e `-` (15% cada, de 50% a 300%). As margens têm duas vezes a letra, no máximo um oitavo da página. Quando o visor é mais largo que alto, duas páginas aparecem lado a lado (**Two pages side by side in comics**, `reader_spread`); uma página sozinha nunca é mais larga que quatro quintos da altura. As páginas são compostas de novo para outro tamanho do visor, outra letra, `Y` ou `J`, e a página na tela passa a ser a que tem o mesmo lugar no livro. `R` guarda o lugar como o texto o guarda: um livro lembrado nas páginas abre no texto no mesmo lugar, e o contrário também.
+
+**O que é composto.** O CSS do livro (os seletores do CSS 2.1 e as propriedades da letra, do alinhamento, dos recuos, das margens, do `padding`, das quebras de página, dos marcadores de lista, e o `float` das imagens), depois da folha do próprio Xylem para o HTML:
+
+- **Fontes:** as do `@font-face`, TTF, OTF, WOFF e WOFF2, as ofuscadas também. Uma família que o livro não traz é a Noto Serif, embutida no Xylem: nenhuma fonte do sistema é lida para um livro, então ele fica igual em qualquer máquina e pelo SSH.
+- **Imagens:** uma figura fica centrada entre os parágrafos, uma imagem pequena entra na sua linha, e uma com `float` vai para o seu lado, com as linhas em volta. O tamanho vem dos pixels da imagem, ou de `width` e `height` do CSS ou do elemento; nunca mais larga que a coluna nem mais alta que a página.
+- **Listas:** o marcador fica pendurado à esquerda da primeira linha do item: `disc`, `circle`, `square`, números, letras, algarismos romanos e gregos, ou nenhum, pelo `list-style-type` ou pelo atributo `type`; `start` e `value` são lidos.
+- **Tabelas:** cada coluna tão larga quanto o conteúdo pede, repartida como num navegador quando a tabela é mais larga que a página; `colspan`, `rowspan` e `align` são lidos. Uma linha da tabela nunca é cortada entre duas páginas. Uma linha de uma célula só (as tabelas que uma conversão usa para arrumar a página) é composta como parágrafos. Bordas e fundos não são desenhados.
+- **Hífens:** uma linha que o livro deixa quebrar dentro de uma palavra (um hífen opcional, `&shy;`) termina com um hífen, e o lugar dele é reservado. O Xylem não hifeniza nenhuma palavra por conta própria.
+- **Parágrafos juntados:** um livro convertido de um PDF costuma cortar um parágrafo onde uma página do PDF acabava. Dois parágrafos do mesmo elemento e classe, com pelo menos 150 caracteres juntos, o primeiro sem terminar em `.` `!` `?` `:` ou `…` e o segundo começando com letra minúscula, são juntados, nas páginas e no texto. `J` desliga isso; o rodapé diz quantos foram juntados.
+
+**`Y`, a fonte.** A opção `book_fonts`, só no [arquivo de configuração](configuration.md#o-arquivo-de-configuração), lista fontes para ler o livro: nomes de famílias, achados pelo `fc-match` (Linux e os BSDs), ou caminhos de arquivos `.ttf`, `.otf` e `.ttc`, no máximo 16 (`book_fonts = ["Literata", "~/fonts/Inter.ttf"]`). `Y` passa pelas fontes do próprio livro, pela Noto Serif e por cada fonte que pôde ser lida, e o rodapé diz o nome dela. Um nome que o `fc-match` não acha, ou um arquivo que não é fonte, fica de fora, e o rodapé diz `not found`. Pelo SSH, são as fontes do servidor.
+
+**Busca, notas e links** são os de um PDF: a ocorrência fica marcada na página, e a busca não dá a volta no livro. As notas não são compostas nas páginas: um clique numa chamada mostra a nota, e Enter as notas chamadas na tela. Um link para outra parte do livro vai até lá; um endereço da internet só é mostrado (`Xylem opens no address`).
+
+**Preso.** O livro é lido, composto e desenhado por um processo próprio, preso no Linux como o do PDF (veja [O que é lido, e os limites](#o-que-é-lido-e-os-limites)): ele lê o livro e as fontes que recebe, e devolve as páginas; qualquer outra chamada o para. As fontes de `book_fonts` são lidas pelo visor como bytes, sem olhar dentro, e interpretadas só nesse processo. As fontes de um livro são lidas dentro de tetos: 64 fontes, 16 MiB cada desempacotada e 64 MiB ao todo; o fluxo de um WOFF2 é lido só até o tamanho que ele declara. Se o processo para, o visor o começa de novo na mesma página, até três vezes, e depois volta ao texto, com a razão no rodapé.
+
+**Ainda não:** um FictionBook em páginas, a hifenização por dicionário, as bordas e os fundos das tabelas, um texto num lado com `float`, e um link numa imagem.
 
 ### As imagens de um livro
 

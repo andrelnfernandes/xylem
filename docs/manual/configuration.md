@@ -137,7 +137,9 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
   only in the file: `scan_max_files` (10000), the most files whose contents
   the [Scan](views.md#scan) reads, and `pdf_sandbox` (`true`), which shuts in
   the process that reads PDFs on Linux ([PDF](viewer.md#pdf)); `false` only to
-  get past a PDF that stops with "the reader tried something it may not do".
+  get past a PDF that stops with "the reader tried something it may not do";
+  and `book_fonts` (`[]`), the fonts `Y` goes through in an ebook in pages
+  ([A book in pages](viewer.md#a-book-in-pages)).
 - `[colors]`: individual colors on top of the theme, as names (`"yellow"`),
   `"#rrggbb"` or indexes from 0 to 255.
 - `[keys.any]`, `[keys.tree]`, `[keys.files]`: rebind keys in both windows or

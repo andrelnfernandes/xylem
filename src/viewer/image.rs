@@ -29,6 +29,9 @@ pub enum Format {
     /// A page of a PDF, drawn by the PDF process (`super::pdf`): never told
     /// by [`detect`] nor decoded here.
     Pdf,
+    /// A page of an EPUB, laid out and drawn by the book's process
+    /// (`super::typeset`): never told nor decoded here either.
+    Book,
 }
 
 impl Format {
@@ -40,6 +43,7 @@ impl Format {
             Format::WebP => "WebP",
             Format::Bmp => "BMP",
             Format::Pdf => "PDF",
+            Format::Book => "EPUB",
         }
     }
 
@@ -50,7 +54,7 @@ impl Format {
             Format::Gif => ImageFormat::Gif,
             Format::WebP => ImageFormat::WebP,
             Format::Bmp => ImageFormat::Bmp,
-            Format::Pdf => return None,
+            Format::Pdf | Format::Book => return None,
         })
     }
 }
@@ -473,6 +477,16 @@ pub enum LinkTo {
     Uri(String),
     /// Any other action, by its kind (shown, never done).
     Other(String),
+    /// A call of a note of a book, by the part and fragment of the note; the
+    /// page it is on, to go to when its text is not known.
+    Note {
+        call: String,
+        part: String,
+        fragment: String,
+        page: Option<usize>,
+    },
+    /// A place of a book not in its pages.
+    Nowhere,
 }
 
 /// A picture fitted to a frame of cells: each cell shows two pixels, one over
@@ -532,6 +546,10 @@ impl Picture {
 
     pub fn set_links(&mut self, links: Vec<Link>) {
         self.links = links;
+    }
+
+    pub fn links(&self) -> &[Link] {
+        &self.links
     }
 
     /// The link at a point of the picture (from 0 to 1): the smallest of

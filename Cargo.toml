@@ -11,9 +11,10 @@ readme = "README.md"
 keywords = ["file-manager", "xtree", "ztree", "tui", "terminal"]
 categories = ["command-line-utilities", "filesystem"]
 # What goes to crates.io: the code, the demo files (which its tests read), the
-# Windows icon (build.rs), the license and the READMEs (the screenshots stay on GitHub, where the
+# fonts of the books drawn as pages, the Windows icon (build.rs), the license
+# and the READMEs (the screenshots stay on GitHub, where the
 # READMEs' images point).
-include = ["/src/**/*.rs", "/build.rs", "/docs/icons/xylem.ico", "/docs/manual/**/*.md", "/demo/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md", "/README.pt-BR.md"]
+include = ["/src/**/*.rs", "/build.rs", "/docs/icons/xylem.ico", "/docs/manual/**/*.md", "/assets/fonts/*", "/demo/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md", "/README.pt-BR.md"]
 
 [[bin]]
 name = "xy"
@@ -92,6 +93,19 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 # 14 standard fonts and the CMaps of Chinese, Japanese and Korean, which PDFs
 # use without embedding them; hayro-syntax's `unsafe` feature stays off.
 hayro = "0.10"
+# Ebooks drawn as pages (docs/plans/viewer-ebook-graphic.md): Parley lays out
+# the text (shaping by HarfRust, line breaking, bidi, justification), with no
+# system fonts (only the book's and Xylem's own), and vello_cpu, already here
+# through hayro, draws the glyphs with its `text` feature.
+parley = { version = "0.14", default-features = false, features = ["std"] }
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "text"] }
+# The book's CSS (CSS 2.1, selectors matched against the chapter's elements)
+# and the key of its obfuscated fonts (SHA-1 of the book's identifier).
+simplecss = "0.2"
+sha1 = "0.11"
+# The Brotli stream of a WOFF2 font of a book, unpacked within ceilings; the
+# crate is already here through hayro.
+brotli = "8"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }

@@ -46,6 +46,10 @@ pub enum Source {
     /// A PDF, drawn page by page by its process (`super::pdf`), opened with
     /// this password (empty: none).
     Pdf { password: String },
+    /// An EPUB, laid out in pages the size of the frame and drawn by its
+    /// process (`super::typeset`, docs/plans/viewer-ebook-graphic.md); with
+    /// the fonts the person may set it in (`book_fonts`).
+    Book { fonts: Vec<String> },
 }
 
 impl std::fmt::Debug for Source {
@@ -55,6 +59,7 @@ impl std::fmt::Debug for Source {
             Source::Archive(kind) => write!(f, "Archive({kind:?})"),
             Source::Program(name) => write!(f, "Program({name:?})"),
             Source::Pdf { .. } => f.write_str("Pdf"),
+            Source::Book { .. } => f.write_str("Book"),
         }
     }
 }
@@ -75,6 +80,23 @@ pub struct PdfStructure {
     pub version: String,
     /// How its process is shut in.
     pub shut: super::pdf::sandbox::Shut,
+}
+
+/// Where the thread that reads a book tells what it opened, and what stops
+/// it.
+type BookTold = (Sender<BookOpened>, Arc<AtomicBool>);
+
+/// A book as its process opened it, with the fonts the person chose.
+type BookOpened =
+    Result<(super::typeset::protocol::Opened, BookFonts), super::pdf::client::Failure>;
+
+/// The families of `book_fonts`: those the book's process could read (the
+/// number of each among those found, and its name), and the entries not
+/// found on this machine.
+#[derive(Debug, Clone, Default)]
+pub struct BookFonts {
+    pub chosen: Vec<(usize, String)>,
+    pub missing: Vec<String>,
 }
 
 /// What a PDF says of itself, for the report, or why it could not be read.
@@ -98,6 +120,12 @@ enum Listed {
     /// Opened by the thread that then draws its pages.
     Pdf {
         rx: Receiver<PdfOpened>,
+        _stop: StopOnDrop,
+    },
+    /// Opened by the thread that then lays it out and draws its pages: listed
+    /// once it is first laid out.
+    Book {
+        rx: Receiver<BookOpened>,
         _stop: StopOnDrop,
     },
 }
@@ -343,6 +371,36 @@ struct Request {
     reply: Sender<PageRead>,
 }
 
+/// What the thread that reads the comic is asked: a page, or (a book) to
+/// lay the book out again in pages of another size.
+enum Job {
+    Page(Request),
+    Typeset(
+        BookPage,
+        Sender<Result<super::typeset::protocol::LaidOut, super::pdf::client::Failure>>,
+    ),
+}
+
+pub use super::typeset::protocol::{Page as BookPage, Start as BookStart};
+
+/// The answer to laying a book out: where each page starts, and the page of
+/// each entry of the contents.
+type Laid = Receiver<Result<super::typeset::protocol::LaidOut, super::pdf::client::Failure>>;
+
+/// A book: what it is, as opened, and how it was last laid out.
+#[derive(Default)]
+struct BookState {
+    opened: Option<super::typeset::protocol::Opened>,
+    fonts: BookFonts,
+    /// The page asked to lay it out in, and the one it is laid out in.
+    wanted: Option<BookPage>,
+    laid: Option<BookPage>,
+    /// Where each page starts.
+    starts: Vec<BookStart>,
+    /// The laying out going on: for which page, and its answer.
+    typesetting: Option<(BookPage, Laid)>,
+}
+
 /// A page being read.
 struct Pending {
     index: usize,
@@ -368,6 +426,9 @@ pub enum Update {
     Listed(Result<(), String>),
     /// The PDF needs a password, or the one given is wrong.
     Password,
+    /// The book was laid out again (another frame, another size of type):
+    /// its pages are others, and the current one holds the same place.
+    Relaid,
     /// Page `index` was read (`whole`: the whole image, to enlarge it).
     Page {
         index: usize,
@@ -383,7 +444,7 @@ pub struct Comic {
     pages: Pages,
     /// The page on the screen, from 0.
     pub current: usize,
-    requests: Sender<Request>,
+    requests: Sender<Job>,
     /// The page on the screen being read, and one read ahead.
     reading: Option<Pending>,
     ahead: Option<Pending>,
@@ -422,6 +483,8 @@ pub struct Comic {
     /// What the PDF says of itself, once read, and where it comes from.
     pdf_facts: Option<PdfFacts>,
     pdf_facts_rx: Option<Receiver<PdfFacts>>,
+    /// A book: how it is laid out.
+    book: BookState,
     /// Pages read ahead that could not be, or not kept: not read ahead
     /// again.
     missed: Vec<usize>,
@@ -448,6 +511,7 @@ impl Comic {
     pub fn start(path: &Path, source: Source) -> Self {
         let sizes = Sizes::default();
         let mut opened = None;
+        let mut book_told = None;
         let mut pdf_facts_rx = None;
         let listing = match &source {
             Source::Pdf { .. } => {
@@ -461,6 +525,15 @@ impl Comic {
                     stop: stop.clone(),
                 });
                 Listed::Pdf {
+                    rx,
+                    _stop: StopOnDrop(stop),
+                }
+            }
+            Source::Book { .. } => {
+                let (tx, rx) = mpsc::channel();
+                let stop = Arc::new(AtomicBool::new(false));
+                book_told = Some((tx, stop.clone()));
+                Listed::Book {
                     rx,
                     _stop: StopOnDrop(stop),
                 }
@@ -485,7 +558,13 @@ impl Comic {
             listing: Some(listing),
             pages: Pages::default(),
             current: 0,
-            requests: reader(path.to_path_buf(), source.clone(), sizes.clone(), opened),
+            requests: reader(
+                path.to_path_buf(),
+                source.clone(),
+                sizes.clone(),
+                opened,
+                book_told,
+            ),
             reading: None,
             ahead: None,
             partner: None,
@@ -508,6 +587,7 @@ impl Comic {
             pdf_marks: None,
             pdf_facts: None,
             pdf_facts_rx,
+            book: BookState::default(),
             missed: Vec::new(),
             kept: Vec::new(),
         }
@@ -545,11 +625,15 @@ impl Comic {
             || self._heads.is_some()
             || self.extras.is_some()
             || self.pdf_facts_rx.is_some()
+            || self.book.typesetting.is_some()
     }
 
     /// The page on the screen is being read.
     pub fn reading(&self) -> bool {
-        self.listing.is_some() || self.reading.is_some() || self.reading_partner.is_some()
+        self.listing.is_some()
+            || self.reading.is_some()
+            || self.reading_partner.is_some()
+            || self.book.typesetting.is_some()
     }
 
     /// Whether the sizes of the pages changed since this was last asked.
@@ -704,15 +788,30 @@ impl Comic {
         &self.path
     }
 
-    /// What the screen calls it: `comic` or `PDF`.
+    /// What the screen calls it: `comic`, `PDF` or `book`.
     pub fn word(&self) -> &'static str {
-        if self.is_pdf() { "PDF" } else { "comic" }
+        match self.source {
+            Source::Pdf { .. } => "PDF",
+            Source::Book { .. } => "book",
+            _ => "comic",
+        }
+    }
+
+    /// The fonts the person chose for a book, once it is open.
+    pub fn book_fonts(&self) -> Option<&BookFonts> {
+        self.book.opened.as_ref().map(|_| &self.book.fonts)
+    }
+
+    /// An EPUB laid out in pages.
+    pub fn is_book(&self) -> bool {
+        matches!(self.source, Source::Book { .. })
     }
 
     /// What the comic is in, in words, for its report.
     pub fn container(&self) -> String {
         match &self.source {
             Source::Pdf { .. } => "PDF".into(),
+            Source::Book { .. } => "EPUB".into(),
             Source::Archive(Kind::Zip) => "ZIP".into(),
             Source::Archive(Kind::Tar) => "TAR".into(),
             Source::Archive(Kind::SevenZ) if self.solid.load(AtomicOrdering::Relaxed) => {
@@ -784,6 +883,39 @@ impl Comic {
 
     /// What arrived, one thing at a time.
     pub fn poll(&mut self) -> Option<Update> {
+        if let Some(Listed::Book { rx, .. }) = &self.listing {
+            match rx.try_recv() {
+                Ok(Ok((opened, fonts))) => {
+                    self.book.opened = Some(opened);
+                    self.book.fonts = fonts;
+                    self.ask_typeset();
+                }
+                Ok(Err(failure)) => {
+                    self.listing = None;
+                    return Some(Update::Listed(Err(super::typeset::client::failure_text(
+                        &failure,
+                    ))));
+                }
+                Err(TryRecvError::Disconnected) if self.book.opened.is_none() => {
+                    self.listing = None;
+                    return Some(Update::Listed(Err("The book could not be opened".into())));
+                }
+                Err(_) => {}
+            }
+            let laid = self.poll_typeset()?;
+            self.listing = None;
+            return Some(Update::Listed(laid.map(|()| {
+                self.read_extras();
+            })));
+        }
+        if self.listing.is_none()
+            && let Some(laid) = self.poll_typeset()
+        {
+            return Some(match laid {
+                Ok(()) => Update::Relaid,
+                Err(why) => Update::Listed(Err(why)),
+            });
+        }
         if let Some(listing) = &mut self.listing {
             let result = match listing {
                 Listed::Archive(listing) => listing.poll()?.map_err(|e| e.to_string()),
@@ -808,6 +940,7 @@ impl Comic {
                     Err(TryRecvError::Empty) => return None,
                     Err(TryRecvError::Disconnected) => Err("the PDF could not be opened".into()),
                 },
+                Listed::Book { .. } => return None,
             };
             self.listing = None;
             return Some(Update::Listed(match result {
@@ -979,7 +1112,7 @@ impl Comic {
             stop: stop.clone(),
             reply,
         };
-        if let Err(mpsc::SendError(request)) = self.requests.send(request) {
+        if let Err(mpsc::SendError(Job::Page(request))) = self.requests.send(Job::Page(request)) {
             let _ = request
                 .reply
                 .send(Some(Err("The comic is no longer open".into())));
@@ -990,6 +1123,138 @@ impl Comic {
             rx,
             _stop: StopOnDrop(stop),
         })
+    }
+
+    /// A book: lays it out in pages of `page` (the size of the frame, or of
+    /// half of it, and the type), unless it is so already; once done, the
+    /// pages are those (see [`Update::Relaid`]).
+    pub fn set_book_page(&mut self, page: BookPage) {
+        if !self.is_book() || self.book.wanted == Some(page) {
+            return;
+        }
+        self.book.wanted = Some(page);
+        self.ask_typeset();
+    }
+
+    /// Asks the book laid out in the page wanted, once it is open and
+    /// nothing else is being laid out.
+    fn ask_typeset(&mut self) {
+        let Some(page) = self.book.wanted else { return };
+        if self.book.opened.is_none()
+            || self.book.typesetting.is_some()
+            || self.book.laid == Some(page)
+        {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let _ = self.requests.send(Job::Typeset(page, tx));
+        self.book.typesetting = Some((page, rx));
+    }
+
+    /// The book laid out: `None` while it is being, else whether it was.
+    fn poll_typeset(&mut self) -> Option<Result<(), String>> {
+        let (page, rx) = self.book.typesetting.as_ref()?;
+        let page = *page;
+        let laid = match rx.try_recv() {
+            Ok(laid) => laid.map_err(|f| super::typeset::client::failure_text(&f)),
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("The book's reader stopped".into()),
+        };
+        self.book.typesetting = None;
+        let laid = match laid {
+            Ok(laid) => laid,
+            Err(why) => return Some(Err(why)),
+        };
+        if laid.starts.is_empty() {
+            return Some(Err("No text in this book to lay out in pages".into()));
+        }
+        self.relay(page, laid);
+        // The frame changed meanwhile: again, for it.
+        self.ask_typeset();
+        Some(Ok(()))
+    }
+
+    /// The pages are those of the book laid out in `page`: the current one
+    /// holds the place the one before held, and each entry of the contents
+    /// leads to the page the layout says (the first of its chapter, if it
+    /// says none).
+    fn relay(&mut self, page: BookPage, laid: super::typeset::protocol::LaidOut) {
+        let super::typeset::protocol::LaidOut { starts, toc } = laid;
+        let place = self.book.starts.get(self.current).copied();
+        self.book.laid = Some(page);
+        self.book.starts = starts;
+        let len = self.book.starts.len();
+        self.pages = Pages {
+            pages: (1..=len)
+                .map(|i| Page {
+                    path: PathBuf::from(i.to_string()),
+                    name: String::new(),
+                    size: 0,
+                })
+                .collect(),
+            skipped: 0,
+            info: None,
+        };
+        self.sizes = Sizes::default();
+        for p in &self.pages.pages {
+            self.sizes.header_says(&p.path, (page.width, page.height));
+        }
+        self.sizes_seen = u64::MAX;
+        self.page_sizes = vec![None; len];
+        self.reading = None;
+        self.ahead = None;
+        self.reading_partner = None;
+        self.partner = None;
+        self.kept.clear();
+        self.missed.clear();
+        self.memory.pages = len;
+        self.current = place.map_or(0, |p| self.book_page_of(p.chapter, p.at));
+        let starts = &self.book.starts;
+        let contents = self
+            .book
+            .opened
+            .iter()
+            .flat_map(|o| &o.toc)
+            .enumerate()
+            .map(|(i, e)| super::pdf::protocol::Entry {
+                depth: e.level.saturating_sub(1),
+                title: clean(&e.title),
+                page: toc.get(i).copied().flatten().or_else(|| {
+                    e.chapter
+                        .and_then(|c| starts.iter().position(|s| s.chapter >= c))
+                        .and_then(|p| u32::try_from(p).ok())
+                }),
+                down: None,
+            })
+            .collect();
+        self.pdf_structure.contents = contents;
+        self.pdf_structure.shut = self
+            .book
+            .opened
+            .as_ref()
+            .map(|o| o.shut)
+            .unwrap_or_default();
+    }
+
+    /// The page of the book that holds the place `at` (from 0 to 1) of
+    /// chapter `chapter`: the last one that starts at it or before.
+    pub fn book_page_of(&self, chapter: u32, at: f32) -> usize {
+        let starts = &self.book.starts;
+        starts
+            .iter()
+            .rposition(|s| (s.chapter, s.at) <= (chapter, at))
+            .or_else(|| starts.iter().position(|s| s.chapter >= chapter))
+            .unwrap_or(0)
+    }
+
+    /// The page the book is laid out in, once it is.
+    pub fn book_laid(&self) -> Option<BookPage> {
+        self.book.laid
+    }
+
+    /// Where page `index` of the book starts.
+    pub fn book_start(&self, index: usize) -> Option<BookStart> {
+        self.book.starts.get(index).copied()
     }
 
     /// Where the pages show (see [`Screen`]): the pages read from now on
@@ -1039,10 +1304,38 @@ impl Comic {
 /// The thread that reads the pages of the comic: from one open archive, or
 /// through the program. A page asked for and left behind before it begins is
 /// skipped; one left behind while the program reads it stops the program.
-fn reader(path: PathBuf, source: Source, sizes: Sizes, opened: Option<PdfTold>) -> Sender<Request> {
-    let (tx, rx) = mpsc::channel::<Request>();
+fn reader(
+    path: PathBuf,
+    source: Source,
+    sizes: Sizes,
+    opened: Option<PdfTold>,
+    book_told: Option<BookTold>,
+) -> Sender<Job> {
+    let (tx, rx) = mpsc::channel::<Job>();
     std::thread::spawn(move || {
         let mut reader = None;
+        // A book is opened first; then laid out and drawn as asked.
+        let mut book = None;
+        if let (Source::Book { fonts }, Some((told, stop))) = (&source, book_told) {
+            let (families, missing) = super::typeset::choice::find(fonts);
+            let memory = super::typeset::protocol::MAX_MEMORY;
+            match super::typeset::client::Pages::open_with(&path, memory, families, &stop) {
+                Ok(opened) => {
+                    let fonts = BookFonts {
+                        chosen: opened.chosen().to_vec(),
+                        missing,
+                    };
+                    if told.send(Ok((opened.opened().clone(), fonts))).is_err() {
+                        return;
+                    }
+                    book = Some(opened);
+                }
+                Err(failure) => {
+                    let _ = told.send(Err(failure));
+                    return;
+                }
+            }
+        }
         // A PDF is opened first, and its pages told; then they are drawn.
         // Where the ink is on each page is found once, for `X`.
         let mut pdf = None;
@@ -1093,7 +1386,18 @@ fn reader(path: PathBuf, source: Source, sizes: Sizes, opened: Option<PdfTold>) 
                 }
             }
         }
-        for request in rx {
+        for job in rx {
+            let request = match job {
+                Job::Page(request) => request,
+                Job::Typeset(page, reply) => {
+                    let laid = match &mut book {
+                        Some(b) => b.typeset(page, &AtomicBool::new(false)),
+                        None => Err(super::pdf::client::Failure::Start),
+                    };
+                    let _ = reply.send(laid);
+                    continue;
+                }
+            };
             if request.stop.load(AtomicOrdering::Relaxed) {
                 continue;
             }
@@ -1110,6 +1414,10 @@ fn reader(path: PathBuf, source: Source, sizes: Sizes, opened: Option<PdfTold>) 
                 Source::Pdf { .. } => match &mut pdf {
                     Some(pdf) => read_page_pdf(pdf, &mut cache, &request),
                     None => Some(Err("The PDF is not open".into())),
+                },
+                Source::Book { .. } => match &mut book {
+                    Some(b) => read_page_book(b, &request),
+                    None => Some(Err("The book is not open".into())),
                 },
             };
             let _ = request.reply.send(result);
@@ -1174,6 +1482,7 @@ fn read_info(
         .unwrap_or_else(|| Err("the comic is damaged".into())),
         Source::Program(name) => program::extract(name, path, entry, info::MAX_XML + 1, stop),
         Source::Pdf { .. } => Err("a PDF has no ComicInfo.xml".into()),
+        Source::Book { .. } => Err("a book has no ComicInfo.xml".into()),
     }
     .map_err(|e| clean(&e))?;
     info::parse(&bytes)
@@ -1311,6 +1620,76 @@ fn read_page_pdf(
             .page_decoded(&request.page.path, picture.original());
     }
     read
+}
+
+/// Draws a page of a book, as last laid out (the size of the frame).
+fn read_page_book(book: &mut super::typeset::client::Pages, request: &Request) -> PageRead {
+    let index = request
+        .page
+        .path
+        .to_str()
+        .and_then(|n| n.parse::<u32>().ok())
+        .and_then(|n| n.checked_sub(1))?;
+    match book.render(index, &request.stop) {
+        Ok(mut p) => {
+            super::pdf::pages::paint_marks(&mut p.rgba, p.width, p.height, &request.marks, 0, None);
+            if request.view.night {
+                super::pdf::pages::night(&mut p.rgba);
+            }
+            let info = image::Info {
+                format: image::Format::Book,
+                width: p.width,
+                height: p.height,
+                color: "RGB",
+                animated: false,
+                frames: None,
+            };
+            let original = (p.width, p.height);
+            let mut picture = image::Picture::from_rgba(p.width, p.height, p.rgba, original)?;
+            // Its links, if they can be read: else the page shows without.
+            if let Ok(links) = book.links(index, &request.stop) {
+                picture.set_links(links.into_iter().map(book_link).collect());
+            }
+            request.sizes.page_decoded(&request.page.path, original);
+            Some(Ok((info, picture)))
+        }
+        Err(super::pdf::client::Failure::Cancelled) => None,
+        Err(failure) => Some(Err(format!(
+            "This page could not be drawn: {}",
+            super::typeset::client::failure_text(&failure)
+        ))),
+    }
+}
+
+/// A link of a page of a book, as the viewer follows it: a call of a note,
+/// a page of the book, an address outside, or nowhere.
+fn book_link(l: super::typeset::protocol::Link) -> image::Link {
+    use super::typeset::protocol::Target;
+    let (x0, y0, x1, y1) = l.area;
+    let to = match l.to {
+        Target::Uri(uri) => image::LinkTo::Uri(uri),
+        Target::Place {
+            part,
+            fragment: Some(fragment),
+            page,
+        } if l.call => image::LinkTo::Note {
+            call: l.label,
+            part,
+            fragment,
+            page: page.map(|p| p as usize),
+        },
+        Target::Place {
+            page: Some(page), ..
+        } => image::LinkTo::Page {
+            index: page as usize,
+            down: None,
+        },
+        Target::Place { page: None, .. } => image::LinkTo::Nowhere,
+    };
+    image::Link {
+        area: (f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)),
+        to,
+    }
 }
 
 /// Reads a page through the program and decodes it, within the limits.
