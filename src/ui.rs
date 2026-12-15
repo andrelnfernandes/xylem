@@ -3705,7 +3705,7 @@ fn draw_settings(frame: &mut Frame, s: &Settings) {
                 &[
                     ("A-Z", "change"),
                     ("↑↓ Enter", "select/change"),
-                    ("PgUp/PgDn 1-4", "page"),
+                    ("PgUp/PgDn 1-5", "page"),
                     ("F4", "theme"),
                 ],
             ),
