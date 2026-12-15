@@ -42,7 +42,9 @@ rest).
    brings the dependency). Turning it on means one more reader of hostile files.
 5. **SQLite and Parquet's zstd are C libraries: replace them with Rust as soon
    as a usable option appears.** The author's decision. They run only with V,
-   never in Autoview, and that is meant to be temporary. What to watch:
+   never in Autoview, and that is meant to be temporary. Both are read by a
+   process apart since [docs/plans/table-worker.md](docs/plans/table-worker.md),
+   shut in on Linux. What to watch:
    - zstd: a way for the `parquet` crate to decode through a Rust codec; Xylem
      already has `ruzstd` for `.zst` files. **To investigate, with no date (the
      author asked on 2026-11-14 to be reminded of it):** not waiting for the crate,
@@ -470,8 +472,9 @@ planned yet; each one needs a spec and a threat model before any code.
   Rust replacement exists. Linux only, and the larger of the two: the readers
   would have to run in a process of their own. Done for the PDF reader
   (`xy --pdf-worker`, [docs/plans/sandbox-pdf.md](docs/plans/sandbox-pdf.md)):
-  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Left: the
-  same for SQLite and Parquet, which first need a process of their own; Windows
-  and macOS. Mentioned in passing in
+  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Done for
+  SQLite and Parquet too (`xy --table-worker`,
+  [docs/plans/table-worker.md](docs/plans/table-worker.md)); bringing them back
+  to Autoview is the last stage of that plan. Left: Windows and macOS. Mentioned in passing in
   [docs/plans/viewers.md](docs/plans/viewers.md) and
   [docs/plans/query-metadata.md](docs/plans/query-metadata.md).

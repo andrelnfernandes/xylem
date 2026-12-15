@@ -1311,20 +1311,85 @@ fn query_structure(stmt: &rusqlite::Statement<'_>, cols: usize) -> Structure {
     }
 }
 
-/// A database opened in strictly defensive read-only mode, with SQLite's
-/// ceilings lowered and nothing but reading allowed, and with no time limit
-/// yet (see [`limit_sqlite_time`]).
-fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
+/// The name SQLite opens `path` by: a `file:` URI that says the file does
+/// not change (`immutable=1`), with every byte that could mean something
+/// in a URI written as `%XX`.
+///
+/// Immutable, SQLite opens the database file and no other: it takes no
+/// lock, and neither reads nor creates the `-wal`, the `-shm` and the
+/// `-journal` beside it. So looking at a database writes nothing to its
+/// folder, and the process that reads it needs to open nothing once shut in
+/// (`table_worker`). What it costs: changes that are still in the WAL are
+/// not seen ([`sqlite_pending`]), and a database being written at that
+/// moment can be read half changed, or end in an error.
+fn sqlite_uri(path: &str) -> String {
+    // On Windows SQLite takes `/C:/dir/file` for `C:\dir\file`.
+    let path = if cfg!(windows) {
+        let path = path.replace('\\', "/");
+        match path.as_bytes() {
+            [drive, b':', ..] if drive.is_ascii_alphabetic() => format!("/{path}"),
+            _ => path,
+        }
+    } else {
+        path.to_string()
+    };
+    // An empty authority before a path that starts at the root: `//host/…`
+    // would otherwise be read as naming a host.
+    let mut uri = String::from(if path.starts_with('/') {
+        "file://"
+    } else {
+        "file:"
+    });
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                uri.push(byte as char);
+            }
+            // The `:` of a drive, which SQLite looks for as it is.
+            b':' if cfg!(windows) => uri.push(':'),
+            _ => uri.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    uri.push_str("?immutable=1");
+    uri
+}
+
+/// What a database opened as one that does not change ([`sqlite_uri`])
+/// leaves out, to be said beside the table: a WAL or a rollback journal
+/// with something in it. Only the sizes of the two files are asked.
+pub fn sqlite_pending(path: &Path) -> Option<&'static str> {
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        std::fs::metadata(name).is_ok_and(|m| m.len() > 0)
+    };
+    if beside("-wal") {
+        Some("changes still in the WAL file are not shown")
+    } else if beside("-journal") {
+        Some("a change was under way: the journal file is not applied")
+    } else {
+        None
+    }
+}
+
+/// A database opened in strictly defensive read-only mode, as a file that
+/// does not change ([`sqlite_uri`]), with SQLite's ceilings lowered and
+/// nothing but reading allowed, and with no time limit yet (see
+/// [`limit_sqlite_time`]). Nothing of the file is read here: SQLite reads
+/// its header with the first statement.
+pub fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
     use rusqlite::hooks::AuthContext;
     use rusqlite::{Connection, OpenFlags, ffi};
 
-    // Open connection strictly READONLY (no URI scheme expansion)
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    // Read only, and the name is a URI only because this flag says so.
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX
+        | OpenFlags::SQLITE_OPEN_URI;
     let path_str = path
         .to_str()
         .ok_or_else(|| "Invalid UTF-8 in SQLite path".to_string())?;
 
-    let mut conn = Connection::open_with_flags(path_str, flags)
+    let mut conn = Connection::open_with_flags(sqlite_uri(path_str), flags)
         .map_err(|e| format!("Failed to open SQLite database: {e}"))?;
 
     // Hardening: Defensive mode + Disable extensions
@@ -1349,9 +1414,13 @@ fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
     }
 
     // Opening a view runs what the file wrote in it: nothing it names may be unsafe.
-    let _ = conn.execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;");
+    // What a large ORDER BY or GROUP BY would write to a temporary file stays
+    // in memory: the process that reads may create no file.
+    let _ = conn.execute_batch(
+        "PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA temp_store = MEMORY;",
+    );
     limit_sqlite_sizes(&conn)?;
-    // Last: the two PRAGMAs above are not among those it lets through.
+    // Last: the PRAGMAs above are not among those it lets through.
     conn.authorizer(Some(|context: AuthContext<'_>| sqlite_may(&context.action)))
         .map_err(|e| format!("Failed to restrict the SQLite database: {e}"))?;
     Ok(conn)
@@ -1568,21 +1637,35 @@ fn stream_sqlite_rows(
 }
 
 /// A table or query result from an SQLite database in strictly defensive
-/// read-only mode.
+/// read-only mode, read here. The viewer reads it in a process apart
+/// (`table_worker`), which calls [`read_sqlite_on`]; this is for the tests
+/// that compare the two.
+#[cfg(test)]
 pub fn read_sqlite(
     path: &Path,
     part: SqlitePart<'_>,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let mut conn = open_sqlite(path)?;
-    limit_sqlite_time(&mut conn, &budget)?;
+    read_sqlite_on(&mut open_sqlite(path)?, part, budget, sink)
+}
+
+/// The same, on a database already open ([`open_sqlite`]): the process
+/// apart opens it before it shuts itself in.
+pub fn read_sqlite_on(
+    conn: &mut rusqlite::Connection,
+    part: SqlitePart<'_>,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    limit_sqlite_time(conn, &budget)?;
+    let conn = &*conn;
     let Some(SqliteChoice {
         tables,
         first_view,
         query,
         active,
-    }) = choose_sqlite_part(&conn, part)?
+    }) = choose_sqlite_part(conn, part)?
     else {
         sink.columns(&["Status".to_string()]);
         let _ = sink.record(&[Cell::Text(Cow::Borrowed("(Database has no tables)"))]);
@@ -1606,7 +1689,7 @@ pub fn read_sqlite(
     sink.columns(&names);
     if matches!(part, SqlitePart::Query(_)) {
         sink.structure(query_structure(&stmt, cols));
-    } else if let Some(structure) = sqlite_structure(&conn, &tables[active], active >= first_view) {
+    } else if let Some(structure) = sqlite_structure(conn, &tables[active], active >= first_view) {
         sink.structure(structure);
     }
 
@@ -1641,24 +1724,23 @@ pub trait RowSource: Send {
 /// What a count says as it goes: the rows so far, and the columns when they grew.
 pub type Progress<'a> = dyn FnMut(usize, Option<&[String]>) + 'a;
 
-/// A table, view or query of a database, read by `LIMIT` and `OFFSET`.
-pub struct SqliteRows {
-    conn: rusqlite::Connection,
+/// A table, view or query of a database, read by `LIMIT` and `OFFSET` on a
+/// connection someone else keeps.
+pub struct SqliteQuery {
     /// The SQL that gives the rows, to be wrapped as `SELECT * FROM (…)`.
     query: String,
     cols: usize,
 }
 
-impl SqliteRows {
-    /// Opens the part of the database as [`read_sqlite`] does, checking a typed
-    /// query in the same way.
-    pub fn open(path: &Path, part: SqlitePart<'_>) -> Result<Self, String> {
-        let conn = open_sqlite(path)?;
-        let choice = choose_sqlite_part(&conn, part)?
+impl SqliteQuery {
+    /// Picks the part of the database as [`read_sqlite_on`] does, checking
+    /// a typed query in the same way.
+    pub fn new(conn: &rusqlite::Connection, part: SqlitePart<'_>) -> Result<Self, String> {
+        let choice = choose_sqlite_part(conn, part)?
             .ok_or_else(|| "the database has no tables".to_string())?;
         // Wrapped, a `;` would end the statement early, and a `--` comment
         // would hide the parenthesis that closes it (hence the line breaks).
-        let query = first_statement(&conn, &choice.query)?
+        let query = first_statement(conn, &choice.query)?
             .trim_end_matches(|c: char| c == ';' || c.is_whitespace())
             .to_string();
         let cols = conn
@@ -1666,18 +1748,65 @@ impl SqliteRows {
             .map_err(statement_error)?
             .column_count()
             .min(MAX_COLS);
-        Ok(SqliteRows { conn, query, cols })
+        Ok(SqliteQuery { query, cols })
+    }
+
+    /// The names of its columns, [`MAX_COLS`] at most.
+    pub fn names(&self, conn: &rusqlite::Connection) -> Result<Vec<String>, String> {
+        let stmt = conn.prepare(&self.query).map_err(statement_error)?;
+        Ok(stmt
+            .column_names()
+            .take(self.cols)
+            .map(str::to_string)
+            .collect())
     }
 
     /// The query, wrapped with `tail`: whatever was typed, it stays one
     /// statement that only reads.
-    fn wrapped(&self, head: &str, tail: &str) -> Result<rusqlite::Statement<'_>, String> {
+    fn wrapped<'c>(
+        &self,
+        conn: &'c rusqlite::Connection,
+        head: &str,
+        tail: &str,
+    ) -> Result<rusqlite::Statement<'c>, String> {
         let sql = format!("{head} (\n{}\n){tail}", self.query);
-        let stmt = self.conn.prepare(&sql).map_err(statement_error)?;
+        let stmt = conn.prepare(&sql).map_err(statement_error)?;
         if !stmt.readonly() {
             return Err(READS_ONLY.to_string());
         }
         Ok(stmt)
+    }
+
+    /// The records from row `from` (from 0) on, as [`RowSource::read_from`].
+    pub fn read_from(
+        &self,
+        conn: &mut rusqlite::Connection,
+        from: usize,
+        budget: Budget,
+        sink: &mut dyn RecordSink,
+    ) -> Result<End, String> {
+        limit_sqlite_time(conn, &budget)?;
+        let mut stmt = self.wrapped(conn, "SELECT * FROM", " LIMIT -1 OFFSET ?1")?;
+        let from = i64::try_from(from).map_err(|_| "row out of range".to_string())?;
+        let rows = stmt
+            .query([from])
+            .map_err(|e| format!("SQL execution error: {e}"))?;
+        stream_sqlite_rows(rows, self.cols, budget, sink)
+    }
+
+    /// How many rows it has, as [`RowSource::count`].
+    pub fn count(
+        &self,
+        conn: &mut rusqlite::Connection,
+        budget: Budget,
+    ) -> Result<Option<usize>, String> {
+        limit_sqlite_time(conn, &budget)?;
+        let mut stmt = self.wrapped(conn, "SELECT count(*) FROM", "")?;
+        match stmt.query_row([], |row| row.get::<_, i64>(0)) {
+            Ok(n) => Ok(Some(usize::try_from(n).unwrap_or(0))),
+            Err(e) if is_interrupted(&e) => Ok(None),
+            Err(e) => Err(format!("SQL execution error: {e}")),
+        }
     }
 }
 
@@ -1701,34 +1830,6 @@ fn first_statement<'a>(conn: &rusqlite::Connection, sql: &'a str) -> Result<&'a 
     let end = (tail as usize).saturating_sub(text.as_ptr() as usize);
     sql.get(..end)
         .ok_or_else(|| "SQL statement error: the query could not be read again".to_string())
-}
-
-impl RowSource for SqliteRows {
-    fn read_from(
-        &mut self,
-        from: usize,
-        budget: Budget,
-        sink: &mut dyn RecordSink,
-    ) -> Result<End, String> {
-        limit_sqlite_time(&mut self.conn, &budget)?;
-        let cols = self.cols;
-        let mut stmt = self.wrapped("SELECT * FROM", " LIMIT -1 OFFSET ?1")?;
-        let from = i64::try_from(from).map_err(|_| "row out of range".to_string())?;
-        let rows = stmt
-            .query([from])
-            .map_err(|e| format!("SQL execution error: {e}"))?;
-        stream_sqlite_rows(rows, cols, budget, sink)
-    }
-
-    fn count(&mut self, budget: Budget, _: &mut Progress<'_>) -> Result<Option<usize>, String> {
-        limit_sqlite_time(&mut self.conn, &budget)?;
-        let mut stmt = self.wrapped("SELECT count(*) FROM", "")?;
-        match stmt.query_row([], |row| row.get::<_, i64>(0)) {
-            Ok(n) => Ok(Some(usize::try_from(n).unwrap_or(0))),
-            Err(e) if is_interrupted(&e) => Ok(None),
-            Err(e) => Err(format!("SQL execution error: {e}")),
-        }
-    }
 }
 
 /// A file's size and time of its last change: what tells that it is still the
@@ -2221,7 +2322,9 @@ pub fn read_table(
         "jsonl" | "ndjson" => read_jsonl(path, budget, sink),
         "xlsx" | "ods" | "xls" | "xlsb" => read_spreadsheet(path, sheet, budget, sink),
         "dbf" => read_dbf(path, budget, sink),
-        "sqlite" | "sqlite3" | "db" => read_sqlite(path, part, budget, sink),
+        "sqlite" | "sqlite3" | "db" => {
+            crate::viewer::table_worker::client::read_sqlite(path, part, &budget, sink)
+        }
         "parquet" => crate::viewer::table_worker::client::read(
             path,
             crate::viewer::table_worker::protocol::Format::Parquet,
@@ -2755,6 +2858,20 @@ mod tests {
             .query_row("SELECT count(*) FROM t", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_name_of_a_database_is_a_uri_that_means_only_its_path() {
+        assert_eq!(sqlite_uri("/a/b.db"), "file:///a/b.db?immutable=1");
+        assert_eq!(sqlite_uri("b.db"), "file:b.db?immutable=1");
+        // What would end the path, start a parameter or be decoded.
+        assert_eq!(
+            sqlite_uri("/a b/c?mode=rwc#d%41&é.db"),
+            "file:///a%20b/c%3Fmode%3Drwc%23d%2541%26%C3%A9.db?immutable=1"
+        );
+        // Two slashes at the start are not a host.
+        assert_eq!(sqlite_uri("//host/b.db"), "file:////host/b.db?immutable=1");
     }
 
     #[test]

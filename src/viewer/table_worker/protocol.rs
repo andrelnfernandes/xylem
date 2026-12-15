@@ -1,12 +1,14 @@
 //! The messages between the viewer and the process that reads a table
 //! (`xy --table-worker`), each one a frame (`crate::viewer::worker::frames`).
 //!
-//! The viewer asks for a reading (`Read`) and the process answers with what
+//! The viewer asks for a reading (`Read`, or `Window` for a table from one
+//! of its rows on) and the process answers with what
 //! the reader gives its sink (`RecordSink`), in the order it gives it: the
 //! sheets, the columns, the structure, and the records, a batch to a frame.
 //! A frame that does not end the reading is answered with `Next`: the
 //! process sends no frame nobody asked for, so nothing piles up on the
-//! viewer's side when it reads slower than the process.
+//! viewer's side when it reads slower than the process. `Count` is answered
+//! with the rows the table has.
 //!
 //! Nothing the process answers is trusted, since it comes from a hostile
 //! file: every count has a ceiling, every text is UTF-8 of a bounded
@@ -17,12 +19,15 @@ use std::io;
 use std::ops::ControlFlow;
 
 use crate::viewer::pdf::protocol::{Fields, bad, put_text};
-use crate::viewer::records::{Cell, End, MAX_COLS, RecordSink, Structure};
+use crate::viewer::records::{Cell, End, MAX_COLS, RecordSink, SqlitePart, Structure};
 
 /// The memory of the process.
 pub const MAX_MEMORY: u64 = 2 << 30;
-/// The largest request.
-pub const MAX_REQUEST: u32 = 64 << 10;
+/// The longest query typed that is asked of the process: what SQLite
+/// compiles at most (`records::SQLITE_SQL_BYTES`).
+pub const MAX_QUERY: usize = 1 << 20;
+/// The largest request: a query and what goes around it.
+pub const MAX_REQUEST: u32 = (MAX_QUERY + 4096) as u32;
 /// What the process gathers of a reading before it sends it.
 pub const BATCH_BYTES: usize = 1 << 20;
 /// The largest record passed whole: a larger one ends the reading with an
@@ -43,6 +48,12 @@ pub const MAX_ERROR: usize = 4096;
 
 const READ: u8 = 1;
 const NEXT: u8 = 2;
+const WINDOW: u8 = 3;
+const COUNT: u8 = 4;
+
+const FIRST: u8 = 0;
+const TABLE: u8 = 1;
+const QUERY: u8 = 2;
 
 const EVENTS: u8 = 1;
 const FAILED: u8 = 2;
@@ -59,6 +70,7 @@ const COMPLETE: u8 = 0x41;
 const REFUSED: u8 = 0x42;
 const OUT_OF_TIME: u8 = 0x43;
 const ERROR: u8 = 0x44;
+const COUNTED: u8 = 0x45;
 
 const NULL: u8 = 0;
 const FALSE: u8 = 1;
@@ -72,46 +84,145 @@ const BYTES: u8 = 6;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Parquet,
+    Sqlite,
 }
 
 impl Format {
     fn code(self) -> u8 {
         match self {
             Format::Parquet => 1,
+            Format::Sqlite => 2,
         }
     }
 
     fn from_code(code: u8) -> Option<Format> {
         match code {
             1 => Some(Format::Parquet),
+            2 => Some(Format::Sqlite),
             _ => None,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What of the file is read: `records::SqlitePart`, owning its text. A
+/// format with one table only has `First`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    First,
+    /// A table or a view, by its name.
+    Table(String),
+    /// What the user typed.
+    Query(String),
+}
+
+impl Part {
+    pub fn of(part: SqlitePart<'_>) -> Part {
+        match part {
+            SqlitePart::First => Part::First,
+            SqlitePart::Table(table) => Part::Table(table.to_string()),
+            SqlitePart::Query(query) => Part::Query(query.to_string()),
+        }
+    }
+
+    pub fn as_sqlite(&self) -> SqlitePart<'_> {
+        match self {
+            Part::First => SqlitePart::First,
+            Part::Table(table) => SqlitePart::Table(table),
+            Part::Query(query) => SqlitePart::Query(query),
+        }
+    }
+
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Part::First => out.push(FIRST),
+            Part::Table(text) => {
+                out.push(TABLE);
+                put_text(out, text);
+            }
+            Part::Query(text) => {
+                out.push(QUERY);
+                put_text(out, text);
+            }
+        }
+    }
+
+    fn take(f: &mut Fields<'_>) -> io::Result<Part> {
+        Ok(match f.u8()? {
+            FIRST => Part::First,
+            TABLE => Part::Table(f.text(MAX_QUERY)?),
+            QUERY => Part::Query(f.text(MAX_QUERY)?),
+            _ => return Err(bad("part")),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
-    /// Read the file, as `format`, from its start.
-    Read { format: Format },
+    /// Read `part` of the file, as `format`, from its start: the sheets,
+    /// the columns, the structure and the records.
+    Read { format: Format, part: Part },
+    /// The records of `part` from row `from` (from 0) on, and the columns
+    /// before them: what a window over the table asks as it moves.
+    Window {
+        format: Format,
+        part: Part,
+        from: u64,
+    },
+    /// How many rows `part` has.
+    Count { format: Format, part: Part },
     /// Go on with the reading: the last frame was taken.
     Next,
 }
 
 impl Request {
-    pub fn encode(&self) -> Vec<u8> {
+    /// The format the request reads the file as; none for `Next`.
+    pub fn format(&self) -> Option<Format> {
         match self {
-            Request::Read { format } => vec![READ, format.code()],
-            Request::Next => vec![NEXT],
+            Request::Read { format, .. }
+            | Request::Window { format, .. }
+            | Request::Count { format, .. } => Some(*format),
+            Request::Next => None,
         }
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Request::Read { format, part } => {
+                out.extend([READ, format.code()]);
+                part.put(&mut out);
+            }
+            Request::Window { format, part, from } => {
+                out.extend([WINDOW, format.code()]);
+                part.put(&mut out);
+                out.extend_from_slice(&from.to_le_bytes());
+            }
+            Request::Count { format, part } => {
+                out.extend([COUNT, format.code()]);
+                part.put(&mut out);
+            }
+            Request::Next => out.push(NEXT),
+        }
+        out
     }
 
     pub fn decode(bytes: &[u8]) -> io::Result<Request> {
         let mut f = Fields::new(bytes);
-        let request = match f.u8()? {
-            READ => Request::Read {
-                format: Format::from_code(f.u8()?).ok_or_else(|| bad("format"))?,
+        let kind = f.u8()?;
+        if kind == NEXT {
+            f.end()?;
+            return Ok(Request::Next);
+        }
+        let format = Format::from_code(f.u8()?).ok_or_else(|| bad("format"))?;
+        let part = Part::take(&mut f)?;
+        let request = match kind {
+            READ => Request::Read { format, part },
+            WINDOW => Request::Window {
+                format,
+                part,
+                from: f.u64()?,
             },
-            NEXT => Request::Next,
+            COUNT => Request::Count { format, part },
             _ => return Err(bad("request")),
         };
         f.end()?;
@@ -275,6 +386,13 @@ impl Batch {
         self.bytes
     }
 
+    /// The answer to a `Count`: the rows.
+    pub fn counted(mut self, rows: u64) -> Vec<u8> {
+        self.bytes.push(COUNTED);
+        self.bytes.extend_from_slice(&rows.to_le_bytes());
+        self.bytes
+    }
+
     /// The last frame of a reading: how it ended.
     pub fn end(mut self, ended: &Ended) -> Vec<u8> {
         match ended {
@@ -297,6 +415,8 @@ pub enum Answer {
     More,
     /// The reading ended.
     Ended(Ended),
+    /// The rows counted.
+    Counted(u64),
     /// The sink had enough in the middle of the frame: the rest of it was
     /// not read.
     Stopped,
@@ -399,6 +519,7 @@ impl Replay {
                 REFUSED => Answer::Ended(Ok(End::Refused)),
                 OUT_OF_TIME => Answer::Ended(Ok(End::OutOfTime)),
                 ERROR => Answer::Ended(Err(f.text(MAX_ERROR)?)),
+                COUNTED => Answer::Counted(f.u64()?),
                 _ => return Err(bad("event")),
             };
             f.end()?;
@@ -555,17 +676,49 @@ mod tests {
 
     #[test]
     fn requests_go_and_come_back() {
+        let query = Part::Query("SELECT 1; -- é".to_string());
         for request in [
             Request::Read {
                 format: Format::Parquet,
+                part: Part::First,
+            },
+            Request::Read {
+                format: Format::Sqlite,
+                part: Part::Table("t".to_string()),
+            },
+            Request::Window {
+                format: Format::Sqlite,
+                part: query.clone(),
+                from: u64::MAX,
+            },
+            Request::Count {
+                format: Format::Sqlite,
+                part: query,
             },
             Request::Next,
         ] {
             assert_eq!(Request::decode(&request.encode()).unwrap(), request);
         }
-        for not in [&[][..], &[READ], &[READ, 99], &[NEXT, 0], &[77]] {
+        for not in [
+            &[][..],
+            &[READ],
+            &[READ, 99, FIRST],
+            &[READ, 1],
+            &[READ, 1, 9],
+            &[READ, 1, FIRST, 0],
+            &[WINDOW, 2, FIRST, 0],
+            &[NEXT, 0],
+            &[77, 1, FIRST],
+        ] {
             assert!(Request::decode(not).is_err(), "{not:?}");
         }
+    }
+
+    #[test]
+    fn a_count_is_an_answer() {
+        let frame = Batch::default().counted(7);
+        assert_eq!(replay(&frame).unwrap().0, Answer::Counted(7));
+        assert!(replay(&frame[..frame.len() - 1]).is_err());
     }
 
     #[test]

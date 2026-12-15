@@ -169,43 +169,74 @@ para os testes compararem os dois lados.
   testada com um arquivo assim.
 - **LZ4** continua desligado: decisão 4, do autor.
 
-### Etapa 4: SQLite
+### Etapa 4: SQLite (feita)
 
-O mais delicado, por três razões.
+O viewer e o Batch leem SQLite pelo processo: `tabular_loader::load_sqlite`,
+`load_sqlite_windowed`, a janela (`sqlite_opener`) e `records::read_table`
+chamam `table_worker::client`. O que continua no processo principal é o Batch
+**escrevendo** um `.sqlite` de saída: o arquivo é do Xylem.
 
-**As chamadas.** O SQLite usa `pread64`, `fstat`, `fcntl` (os locks), e pode
-querer `openat` para o `-journal`, o `-wal` e o `-shm`. O arquivo principal é
-aberto antes de prender, mas o SQLite abre pelo nome, não por um descritor já
-aberto. Dois caminhos:
+**Decidido pelo autor (2026-12-14):** banco aberto como imutável, com aviso
+(decisão 2), e aberto antes de o processo se prender (decisão 6).
 
-- abrir a conexão (`open_sqlite`) **antes** de prender e prender depois. É o
-  mais simples, e o cabeçalho lido antes de prender é pouco; mas a abertura de
-  um banco em WAL lê o `-wal`, que é entrada hostil lida solta;
-- ou um VFS próprio, só de leitura, sobre o `File` já aberto. Mais código, e
-  nada do arquivo é lido solto.
+**A abertura.** `records::open_sqlite` abre por uma URI `file:…?immutable=1`
+(`sqlite_uri`, com todo byte que significaria algo numa URI escrito como
+`%XX`). Imutável, o SQLite abre o arquivo do banco e nenhum outro: não trava,
+não lê nem cria `-wal`, `-shm` ou `-journal`. A abertura não lê nada do
+arquivo (o cabeçalho é lido na primeira instrução), então o processo abre a
+conexão, prende-se, e só então lê.
 
-**O WAL.** Um banco em modo WAL, aberto só para leitura, precisa criar ou
-escrever o `-shm`, o que o Landlock proíbe. Com `immutable=1` o SQLite não
-toca em `-wal` nem `-shm`, mas ignora o que está pendente no WAL: mostra o banco
-como estava no último checkpoint. Decisão 2.
+Para saber como abrir, o processo lê o **primeiro pedido antes de se prender**:
+ele vem do viewer e diz o formato. Do arquivo, nada é lido solto.
 
-**O arquivo temporário.** Um `ORDER BY` ou um `GROUP BY` grande quer um arquivo
-temporário. `PRAGMA temp_store = MEMORY` os põe na memória, dentro do teto do
-processo.
+**O aviso.** `records::sqlite_pending` olha só o tamanho de `-wal` e
+`-journal` ao lado do banco. Com um deles não vazio, o título da tabela diz
+"changes still in the WAL file are not shown" ou "a change was under way: the
+journal file is not applied". O custo aceito: um banco sendo escrito naquele
+instante pode ser lido pela metade, ou dar erro.
 
-Dentro do processo continuam o modo defensivo, `trusted_schema = OFF`,
-`query_only`, o `authorizer` e os `sqlite3_limit` (branch `hardening-step-1`): o
-processo preso contém uma falha, e eles diminuem a chance de haver uma.
+**O arquivo temporário.** `PRAGMA temp_store = MEMORY`: sem ele, um `ORDER BY`
+de 200.000 linhas cria um arquivo temporário e o seccomp mata o processo
+(`a_large_sort_stays_in_memory` falha se o PRAGMA sair).
 
-O SQL digitado pelo usuário (`SqlitePart::Query`, o filtro, a consulta inteira)
-vai como texto no `Open`; `first_statement` e `is_write_statement` continuam
-valendo.
+**O protocolo ganhou:**
 
-**O que fica no processo principal:** o Batch **escrevendo** um `.sqlite` de
-saída (`batch.rs`): o arquivo é do Xylem, não é entrada hostil. O Batch
-**lendo** um SQLite ou um Parquet passa pelo processo, como o viewer. A etapa 3
-de `query.md` (o resultado de W como tabela, pelo SQLite) trabalha sobre um
-banco em memória com dados do próprio Xylem; fica como está planejada.
+- `Format::Sqlite` e `Part` (a primeira tabela, uma tabela pelo nome, ou o SQL
+  digitado), em todo pedido de leitura. Um pedido cabe 1 MiB de SQL, o teto do
+  próprio SQLite; acima disso o viewer responde "the query is too long" sem
+  iniciar processo.
+- `Window { parte, de }`: as colunas e os registros a partir de uma linha
+  (`LIMIT -1 OFFSET`), o que a janela pede ao se mover.
+- `Count { parte }`, respondido com o número de linhas.
+
+`first_statement`, o teste de só leitura, o `authorizer`, os `sqlite3_limit`, o
+modo defensivo, `trusted_schema = OFF` e `query_only` rodam dentro do
+processo, como rodavam aqui.
+
+**Um processo por leitura.** Cada leitura, cada janela e cada contagem inicia
+um processo, que acaba com ela (`client::SqliteApart` é o `RowSource`). A
+contagem e a leitura correm em threads diferentes, cada uma com o seu. Não há
+conexão guardada entre uma janela e a seguinte.
+
+**Medido** (`sqlite_process_measure`, em release, 1 milhão de linhas e
+118 MiB, três rodadas): as primeiras 2.000 linhas levam 1 ms aqui e 7 a 8 ms
+pelo processo; uma janela de 2.000 linhas a partir da linha 500.000, 19 ms
+contra 25 ms; a contagem, 24 ms contra 28 ms. São 5 a 6 ms por processo
+iniciado.
+
+**As chamadas.** A lista `Calls::Seeks` da etapa 2 bastou, no glibc e no musl:
+imutável, o SQLite só faz `pread64` e `fstat` no descritor aberto.
+
+**Conferido** (os testes de `client.rs` e os que já existiam em `records`,
+`tabular_loader` e `viewer`, todos agora pelo processo preso): tabela, view,
+consulta digitada e seus erros dão o mesmo que o leitor daqui; a janela a
+partir de uma linha; a contagem; um nome de arquivo com espaço, `#`, `?`, `%`
+e acento; um banco em WAL com o escritor aberto (lido como no último
+checkpoint, nada criado na pasta); o mesmo banco numa pasta sem permissão de
+escrita.
+
+**Não conferido:** a URI no Windows (letra de unidade, caminho UNC), que só os
+testes do CI no Windows exercitam; ARM64.
 
 ### Etapa 5: ODS e XLS
 
@@ -267,17 +298,15 @@ restrito ou um AppContainer) e no macOS fica para um plano próprio.
 
 1. **A opção do F12:** uma só para os três processos (`pdf_sandbox` vira, por
    exemplo, `sandbox`, com o nome antigo ainda lido), ou uma por leitor.
-2. **SQLite em WAL:** abrir como `immutable` e dizer no título que o que está
-   no WAL não aparece, ou recusar com a razão quando houver um `-wal` não
-   vazio, ou deixar o `-shm` ser criado (uma exceção no Landlock para a pasta
-   do banco, que é escrever no disco do usuário só por olhar).
+2. **SQLite em WAL:** decidido, `immutable` com aviso no título (etapa 4).
 3. **Autoview fora do Linux:** SQLite e Parquet voltam ao Autoview em todos os
    sistemas (contidos só pela memória e pelo tempo), ou só onde o processo fica
    preso.
 4. **LZ4 no Parquet:** ligar junto com a etapa 3.
 5. **`.xlsx` e `.xlsb`:** no processo já aqui, ou depois, com os outros
    leitores do Autoview.
-6. **Abrir o SQLite antes de prender, ou um VFS próprio** (etapa 4).
+6. **Abrir o SQLite antes de prender, ou um VFS próprio:** decidido, abrir
+   antes de prender (etapa 4).
 
 ## A ordem e o tamanho
 

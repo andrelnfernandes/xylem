@@ -275,25 +275,31 @@ pub fn load_spreadsheet(path: &Path, sheet: usize, budget: Budget) -> Result<Tab
 /// Load a table or query result from an SQLite database.
 pub fn load_sqlite(path: &Path, part: SqlitePart<'_>, budget: Budget) -> Result<TableGrid, String> {
     load(path, budget, |budget, sink| {
-        records::read_sqlite(path, part, budget, sink)
+        table_worker::client::read_sqlite(path, part, &budget, sink)
     })
+    .map(|grid| with_sqlite_pending(path, grid))
 }
 
-/// Opens a table again from where it is, in the thread that reads it.
+/// Says beside the table what a database read as a file that does not
+/// change leaves out (`records::sqlite_pending`).
+fn with_sqlite_pending(path: &Path, mut grid: TableGrid) -> TableGrid {
+    if let Some(pending) = records::sqlite_pending(path) {
+        grid.cut = Some(match grid.cut.take() {
+            Some(cut) => format!("{cut}, {pending}"),
+            None => pending.to_string(),
+        });
+    }
+    grid
+}
+
+/// Opens a table again from where it is, in the thread that reads it: each
+/// reading and each count is a process apart.
 fn sqlite_opener(path: &Path, part: SqlitePart<'_>) -> Opener {
     let path = path.to_path_buf();
-    let (table, query) = match part {
-        SqlitePart::First => (None, None),
-        SqlitePart::Table(t) => (Some(t.to_string()), None),
-        SqlitePart::Query(q) => (None, Some(q.to_string())),
-    };
+    let part = table_worker::protocol::Part::of(part);
     Arc::new(move || {
-        let part = match (&table, &query) {
-            (_, Some(q)) => SqlitePart::Query(q),
-            (Some(t), None) => SqlitePart::Table(t),
-            (None, None) => SqlitePart::First,
-        };
-        records::SqliteRows::open(&path, part).map(|rows| Box::new(rows) as Box<dyn RowSource>)
+        let rows = table_worker::client::SqliteApart::new(&path, part.as_sqlite());
+        Ok(Box::new(rows) as Box<dyn RowSource>)
     })
 }
 
@@ -330,9 +336,10 @@ pub fn load_sqlite_windowed(
     load_windowed(
         path,
         budget,
-        |budget, sink| records::read_sqlite(path, part, budget, sink),
+        |budget, sink| table_worker::client::read_sqlite(path, part, &budget, sink),
         |_| sqlite_opener(path, part),
     )
+    .map(|grid| with_sqlite_pending(path, grid))
 }
 
 /// Like [`load_csv`], with no limit of rows: the rest of the file is found

@@ -1,8 +1,9 @@
 //! The process that reads a table: `xy --table-worker MEMORY PATH [free]`,
 //! as the PDF's (`crate::viewer::pdf::worker`). It puts the ceiling on its
-//! own memory, opens the file, shuts itself in
-//! (`crate::viewer::worker::sandbox`) before reading a byte of it, then
-//! answers the requests on stdin, on stdout. It reads one file in its life.
+//! own memory, reads the first request (which says what the file is), opens
+//! the file, shuts itself in (`crate::viewer::worker::sandbox`) before
+//! reading a byte of it, then answers the requests on stdin, on stdout. It
+//! reads one file in its life.
 //!
 //! The time is the viewer's to keep: it kills the process when the time is
 //! up or on Esc. Nothing here looks at a clock.
@@ -14,7 +15,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use super::protocol::{BATCH_BYTES, Batch, Ended, Format, MAX_REQUEST, Refusal, Request};
+use super::protocol::{BATCH_BYTES, Batch, Ended, Format, MAX_REQUEST, Part, Refusal, Request};
 use crate::viewer::records::{self, Budget, Cell, RecordSink, Structure};
 use crate::viewer::worker::frames::{read_frame, write_frame};
 use crate::viewer::worker::limits;
@@ -28,6 +29,15 @@ pub const PANICKED: &str = "The reader failed on this file";
 /// What a reading ends with at a record over `protocol::MAX_RECORD`.
 pub const TOO_LARGE: &str = "A record is too large to be read";
 
+/// The file, opened before the process was shut in, as the first request
+/// asked to read it.
+enum Opened {
+    /// A file read through its descriptor; `None` if it could not be opened.
+    File(Option<File>),
+    /// A database, or why it could not be opened.
+    Sqlite(Result<rusqlite::Connection, String>),
+}
+
 /// Runs the process; the exit code.
 pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let memory = args
@@ -37,6 +47,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let Some(path) = args.next() else {
         return 2;
     };
+    let path = std::path::Path::new(&path);
     let free = args
         .next()
         .is_some_and(|a| a == crate::viewer::worker::FREE);
@@ -47,36 +58,57 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     std::panic::set_hook(Box::new(|info| {
         let _ = writeln!(io::stderr(), "{info}");
     }));
-    let file = File::open(&path).ok();
-    if !free {
-        sandbox::shut_in(file.as_ref(), Calls::Seeks);
-    }
     #[cfg(debug_assertions)]
     if let Some(what) = args.next() {
-        return sandbox::probe(&what.to_string_lossy(), std::path::Path::new(&path));
+        let file = File::open(path).ok();
+        if !free {
+            sandbox::shut_in(file.as_ref(), Calls::Seeks);
+        }
+        return sandbox::probe(&what.to_string_lossy(), path);
+    }
+    // The first request says what the file is, and so how it is opened. It
+    // comes from the viewer, and is read before the process is shut in;
+    // nothing of the file is.
+    let mut input = io::stdin().lock();
+    let Ok(Some(first)) = read_frame(&mut input, MAX_REQUEST) else {
+        return 0;
+    };
+    let asked = Request::decode(&first);
+    let mut opened = match asked.as_ref().ok().and_then(Request::format) {
+        // SQLite opens by the name, not by a descriptor already open, and
+        // reads nothing until the first statement (`records::open_sqlite`).
+        Some(Format::Sqlite) => Opened::Sqlite(records::open_sqlite(path)),
+        _ => Opened::File(File::open(path).ok()),
+    };
+    if !free {
+        let file = match &opened {
+            Opened::File(file) => file.as_ref(),
+            Opened::Sqlite(_) => None,
+        };
+        sandbox::shut_in(file, Calls::Seeks);
+    }
+    // The first request again, before the rest of the input.
+    let mut again = Vec::new();
+    if write_frame(&mut again, &first).is_err() {
+        return 2;
     }
     serve(
-        file,
-        &mut io::stdin().lock(),
+        &mut opened,
+        &mut io::Cursor::new(again).chain(input),
         &mut BufWriter::new(io::stdout().lock()),
     );
     0
 }
 
-/// Answers requests until the input ends or the output breaks. `file` is
-/// the table, opened before the process was shut in; `None` if it could
-/// not be.
-fn serve(file: Option<File>, input: &mut impl Read, output: &mut impl Write) {
+/// Answers requests until the input ends or the output breaks.
+fn serve(opened: &mut Opened, input: &mut impl Read, output: &mut impl Write) {
     while let Ok(Some(frame)) = read_frame(input, MAX_REQUEST) {
         let alive = match Request::decode(&frame) {
-            Ok(Request::Read { format }) => match file.as_ref().map(File::try_clone) {
-                Some(Ok(file)) => read(file, format, input, output),
-                _ => write_frame(output, &Refusal::Unreadable.encode()).is_ok(),
-            },
             // A `Next` with no reading going on.
             Ok(Request::Next) | Err(_) => {
                 write_frame(output, &Refusal::BadRequest.encode()).is_ok()
             }
+            Ok(request) => answer(opened, request, input, output),
         };
         if !alive {
             return;
@@ -84,9 +116,87 @@ fn serve(file: Option<File>, input: &mut impl Read, output: &mut impl Write) {
     }
 }
 
-/// Reads `file` to its end, a batch of what the reader gives to a frame;
-/// `false` once the viewer is gone.
-fn read(file: File, format: Format, input: &mut impl Read, output: &mut impl Write) -> bool {
+/// Answers one request that reads; `false` once the viewer is gone.
+fn answer(
+    opened: &mut Opened,
+    request: Request,
+    input: &mut impl Read,
+    output: &mut impl Write,
+) -> bool {
+    // No deadline and nobody to stop it: the viewer ends the process.
+    let budget = Budget::cancellable(u64::MAX, Arc::new(AtomicBool::new(false)));
+    match (opened, request) {
+        (
+            Opened::File(file),
+            Request::Read {
+                format: Format::Parquet,
+                part: Part::First,
+            },
+        ) => match file.as_ref().map(File::try_clone) {
+            Some(Ok(file)) => reading(input, output, |pipe| {
+                records::read_parquet_file(file, budget, pipe)
+            }),
+            _ => write_frame(output, &Refusal::Unreadable.encode()).is_ok(),
+        },
+        (
+            Opened::Sqlite(conn),
+            Request::Read {
+                format: Format::Sqlite,
+                part,
+            },
+        ) => reading(input, output, |pipe| {
+            records::read_sqlite_on(
+                conn.as_mut().map_err(|e| e.clone())?,
+                part.as_sqlite(),
+                budget,
+                pipe,
+            )
+        }),
+        (
+            Opened::Sqlite(conn),
+            Request::Window {
+                format: Format::Sqlite,
+                part,
+                from,
+            },
+        ) => reading(input, output, |pipe| {
+            let conn = conn.as_mut().map_err(|e| e.clone())?;
+            let query = records::SqliteQuery::new(conn, part.as_sqlite())?;
+            let from = usize::try_from(from).map_err(|_| "row out of range".to_string())?;
+            pipe.columns(&query.names(conn)?);
+            query.read_from(conn, from, budget, pipe)
+        }),
+        (
+            Opened::Sqlite(conn),
+            Request::Count {
+                format: Format::Sqlite,
+                part,
+            },
+        ) => {
+            let counted = catch_unwind(AssertUnwindSafe(|| {
+                let conn = conn.as_mut().map_err(|e| e.clone())?;
+                records::SqliteQuery::new(conn, part.as_sqlite())?.count(conn, budget)
+            }));
+            let frame = match counted {
+                Ok(Ok(Some(rows))) => Batch::default().counted(rows as u64),
+                Ok(Ok(None)) => Batch::default().end(&Ok(records::End::OutOfTime)),
+                Ok(Err(error)) => Batch::default().end(&Err(error)),
+                Err(_) => Batch::default().end(&Err(PANICKED.to_string())),
+            };
+            write_frame(output, &frame).is_ok()
+        }
+        // Not what the file was opened as, or what its format has not.
+        _ => write_frame(output, &Refusal::BadRequest.encode()).is_ok(),
+    }
+}
+
+/// Runs `read` to its end, a batch of what it gives to a frame; `false`
+/// once the viewer is gone.
+fn reading<R: Read, W: Write>(
+    input: &mut R,
+    output: &mut W,
+    read: impl FnOnce(&mut Pipe<'_, R, W>) -> Ended,
+) -> bool {
     let mut pipe = Pipe {
         batch: Batch::default(),
         input,
@@ -94,11 +204,7 @@ fn read(file: File, format: Format, input: &mut impl Read, output: &mut impl Wri
         gone: false,
         too_large: false,
     };
-    // No deadline and nobody to stop it: the viewer ends the process.
-    let budget = Budget::cancellable(u64::MAX, Arc::new(AtomicBool::new(false)));
-    let read = catch_unwind(AssertUnwindSafe(|| match format {
-        Format::Parquet => records::read_parquet_file(file, budget, &mut pipe),
-    }));
+    let read = catch_unwind(AssertUnwindSafe(|| read(&mut pipe)));
     if pipe.gone {
         return false;
     }
@@ -229,7 +335,11 @@ pub mod tests {
             write_frame(&mut input, &request.encode()).unwrap();
         }
         let mut output = Vec::new();
-        serve(file, &mut Cursor::new(input), &mut output);
+        serve(
+            &mut Opened::File(file),
+            &mut Cursor::new(input),
+            &mut output,
+        );
         let mut frames = Cursor::new(output);
         let mut kept = Kept::default();
         let mut replay = Replay::default();
@@ -242,6 +352,7 @@ pub mod tests {
 
     const READ: Request = Request::Read {
         format: Format::Parquet,
+        part: Part::First,
     };
 
     #[test]
@@ -317,7 +428,11 @@ pub mod tests {
         let mut input = Vec::new();
         write_frame(&mut input, &[0xee]).unwrap();
         let mut output = Vec::new();
-        serve(None, &mut Cursor::new(input), &mut output);
+        serve(
+            &mut Opened::File(None),
+            &mut Cursor::new(input),
+            &mut output,
+        );
         let frame = read_frame(&mut &output[..], 64).unwrap().unwrap();
         assert_eq!(frame, Refusal::BadRequest.encode());
     }

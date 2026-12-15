@@ -32,11 +32,12 @@ Most formats are read by parsers in Rust, inside the main process, each with
 a ceiling on what it reads, on what it decompresses and on its time. A panic
 in one of them is caught and shown as an error.
 
-Two kinds of reader get more than that:
+PDF, SQLite and Parquet get more than that: each file is read in a separate
+process, which reads that one file and holds nothing else.
 
 **SQLite and Parquet** are read by libraries in C (SQLite itself, and zstd for
-Parquet pages compressed with it), inside the main process. They run only
-when you open such a file with `V`, never in Autoview. A database is opened
+Parquet pages compressed with it). They run only when you open such a file
+with `V` or read it in a Batch, never in Autoview. A database is opened
 read-only and in SQLite's defensive mode, with extensions off and
 `trusted_schema` off. An authorizer refuses everything but reading, before
 the statement runs: no `ATTACH`, no `PRAGMA` other than the ones that
@@ -45,8 +46,13 @@ is a view stored in the file. SQLite's own ceilings are lowered: 1 MiB of
 SQL, 256 MiB for a value or a row, 250 levels of nesting in an expression,
 1000 bytes in a `LIKE` or `GLOB` pattern, and no attached database.
 
-**PDF** is read in a separate process, which reads one file and holds nothing
-else. What the system enforces on that process differs:
+A database is opened as a file that does not change (`immutable=1`): SQLite
+opens the database file and no other, takes no lock, and creates nothing
+beside it. Changes that are still in a `-wal` file are not shown, and the
+title of the table says so; a database that another program is writing at
+that moment can be read half changed, or fail to read.
+
+What the system enforces on these processes differs:
 
 | | Memory ceiling | Time limit, and Esc | No files, network or other processes |
 |---|---|---|---|
@@ -57,10 +63,15 @@ else. What the system enforces on that process differs:
 
 On Linux the process gives up every right on files (Landlock; on kernels
 from 6.7 TCP too, and from 6.12 signals and abstract Unix sockets to other
-processes) before it reads a byte of the PDF, and a seccomp filter kills it
-on any system call the reader does not make. On the other systems a PDF that
-took over that process could do what your user can. `pdf_sandbox = false`
-turns the Linux confinement off.
+processes) before it reads a byte of the file, and a seccomp filter kills it
+on any system call its reader does not make. On the other systems a file
+that took over that process could do what your user can. `pdf_sandbox =
+false` turns the Linux confinement off, for all of them.
+
+The filter of the process that reads tables lets `statx` and `newfstatat`
+through when asked about an open descriptor. It cannot see whether a path
+was given as well: a process taken over could learn that a file exists, and
+its size, without opening or reading it.
 
 ## Checking a download
 
