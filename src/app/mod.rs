@@ -104,10 +104,8 @@ pub struct EditorPty {
 impl Drop for EditorPty {
     fn drop(&mut self) {
         if let Some(dir) = &self.theme_dir {
+            // The run's folder stays: see `Terminal`'s drop.
             let _ = fs::remove_dir_all(dir);
-            if let Some(run) = dir.parent() {
-                let _ = fs::remove_dir(run);
-            }
         }
     }
 }
