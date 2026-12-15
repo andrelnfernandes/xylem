@@ -306,6 +306,16 @@ num banco SQLite e num Parquet de 1 milhão de linhas mostra as 50.000
 primeiras em 50 a 53 ms, dentro dos 100 ms. Um `.xlsx` de 5 MiB
 descompactado é recusado em 7 ms pelo teto de 1 MiB do Autoview, como antes.
 
+**A partida do processo não conta no prazo** (correção depois do PR, ao
+rodar os testes do alvo Windows no Wine). Os 100 ms do Autoview contavam
+desde antes de iniciar o processo. Onde iniciar um processo é lento, um
+`.xlsx` deixava de aparecer no Autoview, e na 0.11 ele aparecia, lido no
+processo principal. Agora o processo manda um quadro `READY` depois de ler o
+primeiro pedido, abrir o arquivo e se prender, antes de ler um byte do
+arquivo. O viewer espera esse quadro por até 5 s (`client::START_TIME`; Esc
+interrompe) e só então conta o prazo da leitura (`Budget::later`). O arquivo
+não tem como alongar essa espera.
+
 **`.xlsx` e `.xlsb`** passaram para o processo, em todos os sistemas (decisão
 5): `records::read_spreadsheet` manda as quatro planilhas para
 `client::read_sheet`, e o processo principal não abre mais o ZIP nem o XML de

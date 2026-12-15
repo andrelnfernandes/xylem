@@ -6,10 +6,11 @@
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::protocol::{
-    Answer, Ended, Format, MAX_EVENTS, MAX_MEMORY, MAX_REQUEST, Part, Refusal, Replay, Request,
+    Answer, Ended, Format, MAX_EVENTS, MAX_MEMORY, MAX_REQUEST, Part, READY, Refusal, Replay,
+    Request,
 };
 use super::worker::ARG;
 use crate::viewer::records::{
@@ -21,6 +22,10 @@ use crate::viewer::worker::process::{Death, Process};
 /// How long a reading with no deadline waits for a frame: a day. Esc stops
 /// it before.
 const NO_DEADLINE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long the process has to start, read the request, open the file and
+/// shut itself in. Esc stops the wait before.
+const START_TIME: Duration = Duration::from_secs(5);
 
 /// What a reading ends with when the process answers what is no answer.
 pub const NOT_AN_ANSWER: &str = "The reader of the table answered something that is not an answer";
@@ -193,12 +198,30 @@ fn ask(
         Some(_) => SHEET_NOT_OPENED,
         None => PARQUET_NOT_OPENED,
     };
-    let mut request = request.encode();
+    let request = request.encode();
     if request.len() > MAX_REQUEST as usize {
         return Err(QUERY_TOO_LONG.to_string());
     }
+    let started = Instant::now();
     let mut process = Process::start(ARG, path, memory).map_err(died)?;
+    // The process says when it has started and shut itself in, before it
+    // reads the file. That wait has a time of its own, which the file
+    // cannot stretch, and is not taken from the time of the reading.
+    // The ceiling is the one of the frames that follow: the thread that
+    // reads them may take the size of the next before it is asked for here.
+    match process.ask_frame(&request, MAX_EVENTS, START_TIME, stop) {
+        Ok(frame) if frame == READY => {}
+        Ok(_) => {
+            process.kill();
+            return Err(NOT_AN_ANSWER.to_string());
+        }
+        Err(Death::TooLong | Death::Cancelled) => return Ok(Got::Ended(Ok(End::OutOfTime))),
+        Err(death) => return Err(died(death)),
+    }
+    let budget = &budget.later(started.elapsed());
     let mut replay = Replay::default();
+    // The first frame answers the request already sent.
+    let mut next: Option<Vec<u8>> = None;
     loop {
         // Between frames, as a reader here looks between records: a frame
         // that is already there would come before the wait looked at Esc.
@@ -206,14 +229,18 @@ fn ask(
             return Ok(Got::Ended(Ok(End::OutOfTime)));
         }
         let time = budget.time_left().unwrap_or(NO_DEADLINE);
-        let frame = match process.ask_frame(&request, MAX_EVENTS, time, stop) {
+        let frame = match &next {
+            None => process.wait_frame(MAX_EVENTS, time, stop),
+            Some(request) => process.ask_frame(request, MAX_EVENTS, time, stop),
+        };
+        let frame = match frame {
             Ok(frame) => frame,
             // As a reader here ends when its budget is over.
             Err(Death::TooLong | Death::Cancelled) => return Ok(Got::Ended(Ok(End::OutOfTime))),
             Err(death) => return Err(died(death)),
         };
         match replay.frame(&frame, sink) {
-            Ok(Answer::More) => request = Request::Next.encode(),
+            Ok(Answer::More) => next = Some(Request::Next.encode()),
             Ok(Answer::Ended(ended)) => return Ok(Got::Ended(ended)),
             Ok(Answer::Counted(rows)) => return Ok(Got::Counted(rows)),
             // The process is ended as it is dropped: it has no more to say
@@ -465,8 +492,14 @@ mod tests {
     #[test]
     fn a_database_reads_the_same_through_the_process() {
         let tmp = crate::testing::tempdir();
-        // A name that a URI would read otherwise.
-        let path = tmp.path().join("a b#c?d%41é.db");
+        // A name that a URI would read otherwise. Windows takes no `?` in
+        // the name of a file.
+        let name = if cfg!(windows) {
+            "a b#c%41é.db"
+        } else {
+            "a b#c?d%41é.db"
+        };
+        let path = tmp.path().join(name);
         drop(database(&path, 30_000));
         for part in [
             SqlitePart::First,

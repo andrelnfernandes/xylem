@@ -137,6 +137,15 @@ impl Budget {
         }
     }
 
+    /// The same budget with its deadline `time` later: for what took time
+    /// before the reading began and is not the reading's to pay.
+    pub fn later(&self, time: Duration) -> Self {
+        Budget {
+            deadline: self.deadline.map(|deadline| deadline + time),
+            ..self.clone()
+        }
+    }
+
     /// Someone else can stop it too, before the deadline.
     pub fn stopped_by(mut self, cancel: Arc<AtomicBool>) -> Self {
         self.cancel = Some(cancel);
@@ -3055,6 +3064,26 @@ mod tests {
         let end = read_sqlite(file.path(), SqlitePart::Query(query), budget, &mut sink).unwrap();
         assert_eq!(end, End::OutOfTime);
         assert!(sink.rows.is_empty());
+    }
+
+    #[test]
+    fn a_budget_made_later_keeps_who_stops_it() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let budget = Budget::new(Duration::ZERO, 7).stopped_by(stop.clone());
+        assert!(budget.over());
+        let later = budget.later(Duration::from_secs(60));
+        assert!(!later.over());
+        assert!(later.time_left().unwrap() > Duration::from_secs(50));
+        assert_eq!(later.unpacked(), 7);
+        stop.store(true, Ordering::Relaxed);
+        assert!(later.over() && later.cancelled());
+        // With no deadline there is none to move.
+        assert_eq!(
+            Budget::unlimited()
+                .later(Duration::from_secs(1))
+                .time_left(),
+            None
+        );
     }
 
     #[test]
