@@ -13,7 +13,8 @@ use super::protocol::{
 };
 use super::worker::ARG;
 use crate::viewer::records::{
-    Budget, Cell, End, PARQUET_NOT_OPENED, Progress, RecordSink, RowSource, SqlitePart,
+    Book, Budget, Cell, End, PARQUET_NOT_OPENED, Progress, RecordSink, RowSource, SHEET_NOT_OPENED,
+    SqlitePart,
 };
 use crate::viewer::worker::process::{Death, Process};
 
@@ -46,6 +47,28 @@ pub fn read(
         budget,
         sink,
     ))
+}
+
+/// Reads a sheet (by position) of a spreadsheet in a process apart, as
+/// `records::read_spreadsheet_here` does here. The limit of what the file
+/// unpacks to goes with the request, and the process checks it.
+pub fn read_sheet(
+    path: &Path,
+    book: Book,
+    sheet: usize,
+    budget: &Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    // As in `read`: only to say why it cannot be opened.
+    std::fs::File::open(path).map_err(|e| format!("{SHEET_NOT_OPENED}: {e}"))?;
+    let request = Request::Read {
+        format: Format::of(book),
+        part: Part::Sheet {
+            index: sheet as u64,
+            unpacked: budget.unpacked(),
+        },
+    };
+    ended(ask(path, request, MAX_MEMORY, budget, sink))
 }
 
 /// Reads a part of a database in a process apart, as `records::read_sqlite`
@@ -162,6 +185,10 @@ fn ask(
     if budget.over() {
         return Ok(Got::Ended(Ok(End::OutOfTime)));
     }
+    let not_opened = match request.format().and_then(Format::book) {
+        Some(_) => SHEET_NOT_OPENED,
+        None => PARQUET_NOT_OPENED,
+    };
     let mut request = request.encode();
     if request.len() > MAX_REQUEST as usize {
         return Err(QUERY_TOO_LONG.to_string());
@@ -189,7 +216,7 @@ fn ask(
             // that anyone wants.
             Ok(Answer::Stopped) => return Ok(Got::Ended(Ok(End::Refused))),
             Ok(Answer::Failed(Refusal::Unreadable)) => {
-                return Err(format!("{PARQUET_NOT_OPENED}: it could not be read"));
+                return Err(format!("{not_opened}: it could not be read"));
             }
             Ok(Answer::Failed(Refusal::BadRequest)) | Err(_) => {
                 process.kill();
@@ -710,6 +737,199 @@ mod tests {
             let count = started.elapsed();
             eprintln!("round {round} process: first {first:.1?}, far {far:.1?}, count {count:.1?}");
         }
+    }
+
+    /// An `.ods` with the tables given, as the XML of each.
+    fn ods(path: &Path, tables: &str) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("mimetype", options).unwrap();
+        zip.write_all(b"application/vnd.oasis.opendocument.spreadsheet")
+            .unwrap();
+        zip.start_file("META-INF/manifest.xml", options).unwrap();
+        zip.write_all(b"<manifest/>").unwrap();
+        zip.start_file("content.xml", options).unwrap();
+        write!(
+            zip,
+            r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet>{tables}</office:spreadsheet></office:body></office:document-content>"#
+        )
+        .unwrap();
+        zip.finish().unwrap();
+    }
+
+    /// A row of an `.ods`: a text, a number and `empty` cells with nothing.
+    fn ods_row(text: &str, number: f64, empty: usize) -> String {
+        format!(
+            r#"<table:table-row><table:table-cell office:value-type="string"><text:p>{text}</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="{number}"/><table:table-cell table:number-columns-repeated="{empty}"/></table:table-row>"#
+        )
+    }
+
+    /// A sheet of 1,048,576 rows of 20 numbers, in a file of a few hundred
+    /// bytes: the reader of `.ods` keeps a cell in memory for each, some
+    /// 600 MiB, before it gives a row.
+    const REPEATED: &str = r#"<table:table table:name="s"><table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="20" office:value-type="float" office:value="1"/></table:table-row></table:table>"#;
+
+    fn sheet_here(path: &Path, sheet: usize, unpacked: u64) -> (Ended, Kept) {
+        let mut kept = Kept::default();
+        let budget = Budget::cancellable(unpacked, Arc::new(AtomicBool::new(false)));
+        let book = Book::of(path).unwrap();
+        let ended =
+            crate::viewer::records::read_spreadsheet_here(path, book, sheet, budget, &mut kept);
+        (ended, kept)
+    }
+
+    fn sheet_apart(path: &Path, sheet: usize, unpacked: u64) -> (Ended, Kept) {
+        let mut kept = Kept::default();
+        let budget = Budget::cancellable(unpacked, Arc::new(AtomicBool::new(false)));
+        let book = Book::of(path).unwrap();
+        let ended = read_sheet(path, book, sheet, &budget, &mut kept);
+        (ended, kept)
+    }
+
+    #[test]
+    fn a_sheet_reads_the_same_through_the_process() {
+        let tmp = crate::testing::tempdir();
+        let book = tmp.path().join("book.ods");
+        // Rows enough for several frames, and a second sheet.
+        let rows: String = (0..3000)
+            .map(|i| ods_row(&format!("row {i:0600}"), i as f64 / 2.0, 3))
+            .collect();
+        ods(
+            &book,
+            &format!(
+                r#"<table:table table:name="first">{rows}</table:table><table:table table:name="second é">{}</table:table>"#,
+                ods_row("only", 7.0, 300)
+            ),
+        );
+        let xls = tmp.path().join("book.xls");
+        let made = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/book.xls");
+        std::fs::copy(made, &xls).unwrap();
+        let not = tmp.path().join("not.ods");
+        std::fs::write(&not, "not a spreadsheet, whatever its name says").unwrap();
+        let not_xls = tmp.path().join("not.xls");
+        std::fs::write(&not_xls, "nor is this one").unwrap();
+
+        // The last of each is a sheet the file has not.
+        for (path, sheets) in [(&book, 0..3), (&xls, 0..2), (&not, 0..1), (&not_xls, 0..1)] {
+            for sheet in sheets {
+                let (ended, kept) = sheet_apart(path, sheet, u64::MAX);
+                let (expected, here) = sheet_here(path, sheet, u64::MAX);
+                assert_eq!(ended, expected, "{path:?} {sheet}");
+                assert!(kept.events == here.events, "{path:?} {sheet}");
+            }
+        }
+        let (ended, kept) = sheet_apart(&book, 0, u64::MAX);
+        assert_eq!(ended, Ok(End::Complete));
+        assert_eq!(kept.records(), 3000);
+        let (ended, kept) = sheet_apart(&xls, 0, u64::MAX);
+        assert_eq!(ended, Ok(End::Complete));
+        assert_eq!(kept.records(), 4);
+
+        // The limit of what the file unpacks to is checked by the process.
+        let (ended, kept) = sheet_apart(&book, 0, 1 << 20);
+        assert_eq!(ended, sheet_here(&book, 0, 1 << 20).0);
+        assert!(ended.unwrap_err().contains("over the limit of 1 MiB"));
+        assert!(kept.events.is_empty());
+
+        // No file at all: said here, in the system's words.
+        let none = tmp.path().join("none.ods");
+        let (ended, _) = sheet_apart(&none, 0, u64::MAX);
+        assert_eq!(ended, sheet_here(&none, 0, u64::MAX).0);
+        assert!(ended.unwrap_err().starts_with(SHEET_NOT_OPENED));
+    }
+
+    #[test]
+    fn a_sheet_that_repeats_a_row_ends_at_the_ceiling_of_memory() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("repeated.ods");
+        ods(&path, REPEATED);
+        assert!(std::fs::metadata(&path).unwrap().len() < 4096);
+        let mut kept = Kept::default();
+        let request = Request::Read {
+            format: Format::Ods,
+            part: Part::Sheet {
+                index: 0,
+                unpacked: u64::MAX,
+            },
+        };
+        let ended = ended(ask(&path, request, 256 << 20, &forever(), &mut kept));
+        assert_eq!(ended, Err(died(Death::OutOfMemory)));
+        assert_eq!(kept.records(), 0);
+    }
+
+    /// Esc while the reader builds the sheet, which nothing in it looks at.
+    #[test]
+    fn esc_while_a_sheet_is_built_ends_the_process() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("repeated.ods");
+        ods(&path, REPEATED);
+        let flag = Arc::new(AtomicBool::new(false));
+        let budget = Budget::cancellable(u64::MAX, flag.clone());
+        let esc = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            flag.store(true, Ordering::Relaxed);
+            Instant::now()
+        });
+        let mut kept = Kept::default();
+        let ended = read_sheet(&path, Book::Ods, 0, &budget, &mut kept);
+        let after = esc.join().unwrap().elapsed();
+        assert_eq!(ended, Ok(End::OutOfTime));
+        assert_eq!(kept.records(), 0);
+        assert!(after < Duration::from_secs(1), "{after:?}");
+    }
+
+    /// Not a test: what the process costs a sheet. `cargo test --release
+    /// sheet_process_measure -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn sheet_process_measure() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("large.ods");
+        let rows: String = (0..100_000)
+            .map(|i| ods_row(&format!("row {i:040}"), i as f64, 3))
+            .collect();
+        ods(
+            &path,
+            &format!(r#"<table:table table:name="s">{rows}</table:table>"#),
+        );
+        let small = tmp.path().join("small.ods");
+        ods(
+            &small,
+            &format!(
+                r#"<table:table table:name="s">{}</table:table>"#,
+                ods_row("only", 1.0, 3)
+            ),
+        );
+        eprintln!("{} bytes", std::fs::metadata(&path).unwrap().len());
+        for round in 0..3 {
+            for (name, path) in [("small", &small), ("large", &path)] {
+                let started = Instant::now();
+                let (ended, kept) = sheet_here(path, 0, u64::MAX);
+                let here = started.elapsed();
+                assert_eq!(ended, Ok(End::Complete));
+                let started = Instant::now();
+                let (ended, apart) = sheet_apart(path, 0, u64::MAX);
+                let process = started.elapsed();
+                assert_eq!(ended, Ok(End::Complete));
+                assert_eq!(kept.records(), apart.records());
+                eprintln!("round {round} {name}: here {here:.1?}, process {process:.1?}");
+            }
+        }
+        // What a small file can ask for: 95 cells in each of 1,048,576
+        // rows, the most cells the reader takes, at the real ceiling.
+        let most = tmp.path().join("most.ods");
+        ods(
+            &most,
+            r#"<table:table table:name="s"><table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="95" office:value-type="float" office:value="1"/></table:table-row></table:table>"#,
+        );
+        let started = Instant::now();
+        let (ended, kept) = sheet_apart(&most, 0, u64::MAX);
+        eprintln!(
+            "most: {ended:?} after {:.1?}, {} records",
+            started.elapsed(),
+            kept.records()
+        );
     }
 
     /// The real process, shut in: it reads its table, and can do nothing

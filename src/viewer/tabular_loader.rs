@@ -110,15 +110,10 @@ fn is_spreadsheet(path: &Path) -> bool {
     matches!(ext.as_str(), "xlsx" | "xlsb" | "xls" | "ods")
 }
 
-/// The sheets a reader builds whole before giving a row: no one can stop that part,
-/// and a small file can make it take gigabytes.
+/// The sheets a reader builds whole before giving a row, and a small file can
+/// make that take gigabytes: read by a process apart (`records::Book`).
 pub fn is_built_whole(path: &Path) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    matches!(ext.as_str(), "ods" | "xls")
+    records::Book::of(path).is_some_and(records::Book::is_built_whole)
 }
 
 /// Builds a grid from a stream.

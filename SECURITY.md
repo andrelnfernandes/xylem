@@ -32,8 +32,9 @@ Most formats are read by parsers in Rust, inside the main process, each with
 a ceiling on what it reads, on what it decompresses and on its time. A panic
 in one of them is caught and shown as an error.
 
-PDF, SQLite and Parquet get more than that: each file is read in a separate
-process, which reads that one file and holds nothing else.
+PDF, SQLite, Parquet and the spreadsheets `.ods` and `.xls` get more than
+that: each file is read in a separate process, which reads that one file and
+holds nothing else.
 
 **SQLite and Parquet** are read by libraries in C (SQLite itself, and zstd for
 Parquet pages compressed with it). They run only when you open such a file
@@ -51,6 +52,13 @@ opens the database file and no other, takes no lock, and creates nothing
 beside it. Changes that are still in a `-wal` file are not shown, and the
 title of the table says so; a database that another program is writing at
 that moment can be read half changed, or fail to read.
+
+**`.ods` and `.xls`** are read in Rust, but their reader builds the whole
+sheet in memory before it gives a row, and an `.ods` of a few hundred bytes
+can declare a row repeated a million times: up to 100 million cells, about
+3 GiB. In the process that reading ends at the memory ceiling of 2 GiB, and
+Esc or the time limit ends it at any point. `.xlsx` and `.xlsb` are read a
+row at a time in the main process.
 
 What the system enforces on these processes differs:
 

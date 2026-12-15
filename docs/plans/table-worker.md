@@ -238,13 +238,49 @@ escrita.
 **Não conferido:** a URI no Windows (letra de unidade, caminho UNC), que só os
 testes do CI no Windows exercitam; ARM64.
 
-### Etapa 5: ODS e XLS
+### Etapa 5: ODS e XLS (feita)
 
-Os dois que o `calamine` monta inteiros (`is_built_whole`). No processo, o
-`RLIMIT_AS` fecha o caso do `number-rows-repeated`: a planilha que pede 3 GiB
-morre no teto, e o viewer diz "sem memória". O `.xlsx` e o `.xlsb` podem ir
-junto, pelo mesmo caminho, ou ficar para quando os outros leitores do Autoview
-forem para um processo (decisão 5).
+Os dois que o `calamine` monta inteiros (`records::Book::is_built_whole`) são
+lidos pelo processo, com V, na troca de planilha e no Batch:
+`records::read_spreadsheet` manda `.ods` e `.xls` para
+`client::read_sheet`, e lê `.xlsx` e `.xlsb` aqui, como antes.
+
+**O protocolo ganhou** `Format::{Ods, Xls, Xlsx, Xlsb}` e
+`Part::Sheet { index, unpacked }`: a posição da planilha e o teto do que o
+arquivo descompacta (`Budget::unpacked`), que agora é conferido dentro do
+processo. O ZIP de um `.ods` deixou de ser aberto pelo processo principal; ele
+só abre o arquivo para dizer o erro do sistema, e não lê nada dele.
+
+**O leitor** passou a receber o arquivo já aberto
+(`records::read_spreadsheet_file`), que é o que o processo tem depois de
+preso. A conferência do tamanho e o `calamine` usam o mesmo descritor, que
+volta ao início entre um e outro (um `.xls` é lido de onde o arquivo está).
+
+**Um processo por leitura**, como no SQLite: trocar de planilha inicia outro.
+
+**O `.xlsx` e o `.xlsb`** já têm formato no protocolo e o processo já os lê
+(`Format::book`); só o viewer não os manda para lá. A decisão 5 virou trocar
+uma linha de `read_spreadsheet`, mais os testes.
+
+**Medido** (`sheet_process_measure`, em release, três rodadas): um `.ods` de
+uma linha, 0,1 a 0,4 ms aqui e 2,6 a 2,7 ms pelo processo; um de 100.000
+linhas (624 KiB no disco), 106 a 124 ms aqui e 123 a 132 ms pelo processo. O
+`.ods` de 400 bytes que pede 99,6 milhões de células (95 em cada uma de
+1.048.576 linhas) acaba em 0,6 s com "it ran out of memory", no teto de
+2 GiB, sem dar um registro.
+
+**As chamadas.** `Calls::Seeks` bastou.
+
+**Conferido** (`client.rs`): um `.ods` de duas planilhas e 3.000 linhas, o
+`.xls` de `tests/data/book.xls` (feito pelo LibreOffice), uma planilha que o
+arquivo não tem, um arquivo que não é planilha e o teto de descompactação dão
+os mesmos eventos e o mesmo fim que o leitor daqui; a linha repetida acaba no
+teto de memória (256 MiB no teste); Esc 50 ms depois de começar a montagem
+volta em menos de 1 s com zero registros.
+
+**Não conferido:** um `.xls` de outro programa que não o LibreOffice, e um
+`.xls` grande (o único que há é o de 3 linhas); ARM64 e Windows. No musl os
+testes de planilha, do processo e do sandbox passam (50).
 
 ### Etapa 6: de volta ao Autoview
 
@@ -304,7 +340,8 @@ restrito ou um AppContainer) e no macOS fica para um plano próprio.
    preso.
 4. **LZ4 no Parquet:** ligar junto com a etapa 3.
 5. **`.xlsx` e `.xlsb`:** no processo já aqui, ou depois, com os outros
-   leitores do Autoview.
+   leitores do Autoview. O processo já os lê (etapa 5); falta o viewer
+   mandá-los, e o custo é de 2 a 3 ms por arquivo aberto no Autoview.
 6. **Abrir o SQLite antes de prender, ou um VFS próprio:** decidido, abrir
    antes de prender (etapa 4).
 
@@ -317,7 +354,7 @@ um PR por etapa.
 |---|---|---|
 | 1 | O comum sai de `pdf/` (feita) | 2 a 3 dias |
 | 2 | O processo e o protocolo, com os testes do protocolo (feita) | 3 a 4 dias |
-| 3 | Parquet | 2 a 3 dias |
-| 4 | SQLite | 1 semana |
-| 5 | ODS e XLS | 1 a 2 dias |
+| 3 | Parquet (feita) | 2 a 3 dias |
+| 4 | SQLite (feita) | 1 semana |
+| 5 | ODS e XLS (feita) | 1 a 2 dias |
 | 6 | Autoview, o nome de `c_parsers`, o manual nas 6 línguas | 2 a 3 dias |

@@ -138,6 +138,11 @@ impl Budget {
         self
     }
 
+    /// The most a spreadsheet may unpack to.
+    pub fn unpacked(&self) -> u64 {
+        self.unpacked
+    }
+
     /// Whether someone stopped it, rather than the time running out.
     pub fn cancelled(&self) -> bool {
         self.cancel
@@ -911,8 +916,7 @@ fn each_dbf_record(
 /// Refuses a spreadsheet that would unpack to more than the budget allows. A
 /// spreadsheet is usually a ZIP of XML, so a small file can be enormous inside.
 /// The sizes are the ones the ZIP declares.
-fn check_unpacked(path: &Path, limit: u64) -> Result<(), String> {
-    let file = File::open(path).map_err(|e| format!("Failed to open spreadsheet: {e}"))?;
+fn check_unpacked(file: &File, limit: u64) -> Result<(), String> {
     let on_disk = file.metadata().map_err(|e| e.to_string())?.len();
     let size = match zip::ZipArchive::new(file) {
         Ok(mut archive) => {
@@ -1099,17 +1103,87 @@ fn pick_sheet(names: &[String], sheet: usize, sink: &mut dyn RecordSink) -> Resu
     Ok(name.clone())
 }
 
-/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`. Its size
-/// is checked first, by what the ZIP declares, and that holds: the `zip` crate
-/// refuses an entry that gives more than it declared.
+/// The kinds of spreadsheet `calamine` reads, by the file's extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Book {
+    Xlsx,
+    Xlsb,
+    Ods,
+    Xls,
+}
+
+impl Book {
+    pub fn of(path: &Path) -> Option<Book> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "xlsx" => Some(Book::Xlsx),
+            "xlsb" => Some(Book::Xlsb),
+            "ods" => Some(Book::Ods),
+            "xls" => Some(Book::Xls),
+            _ => None,
+        }
+    }
+
+    /// The kinds whose reader builds the sheet whole before it gives a row
+    /// (`range_sheet`): these are read by a process apart, where the memory
+    /// that takes has a ceiling.
+    pub fn is_built_whole(self) -> bool {
+        matches!(self, Book::Ods | Book::Xls)
+    }
+}
+
+/// What a spreadsheet that cannot be opened is told with.
+pub const SHEET_NOT_OPENED: &str = "Failed to open spreadsheet";
+
+/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`: in a
+/// process apart the kinds that are built whole, and here the others.
 pub fn read_spreadsheet(
     path: &Path,
     sheet: usize,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    check_unpacked(path, budget.unpacked)?;
-    match read_book(path, sheet, budget.clone(), sink) {
+    match Book::of(path) {
+        Some(book) if book.is_built_whole() => {
+            crate::viewer::table_worker::client::read_sheet(path, book, sheet, &budget, sink)
+        }
+        Some(book) => read_spreadsheet_here(path, book, sheet, budget, sink),
+        None => Err(format!(
+            "{SHEET_NOT_OPENED} {}: not a known format",
+            path.display()
+        )),
+    }
+}
+
+/// [`read_spreadsheet`] with no process between.
+pub fn read_spreadsheet_here(
+    path: &Path,
+    book: Book,
+    sheet: usize,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    let file = File::open(path).map_err(|e| format!("{SHEET_NOT_OPENED}: {e}"))?;
+    read_spreadsheet_file(file, path, book, sheet, budget, sink)
+}
+
+/// A sheet of the spreadsheet open as `file`; `path` is only shown. Its size
+/// is checked first, by what the ZIP declares, and that holds: the `zip` crate
+/// refuses an entry that gives more than it declared.
+pub fn read_spreadsheet_file(
+    mut file: File,
+    path: &Path,
+    book: Book,
+    sheet: usize,
+    budget: Budget,
+    sink: &mut dyn RecordSink,
+) -> Result<End, String> {
+    check_unpacked(&file, budget.unpacked)?;
+    // The check left the file wherever it read last, and an `.xls` is read
+    // from where the file is.
+    file.rewind()
+        .map_err(|e| format!("{SHEET_NOT_OPENED} {}: {e}", path.display()))?;
+    match read_book(file, path, book, sheet, budget.clone(), sink) {
         // Whatever calamine made of it, the file stopped being read.
         Err(_) if budget.over() => Ok(End::OutOfTime),
         result => result,
@@ -1117,21 +1191,16 @@ pub fn read_spreadsheet(
 }
 
 fn read_book(
+    file: File,
     path: &Path,
+    book: Book,
     sheet: usize,
     budget: Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
-    let file = File::open(path)
-        .map_err(|e| format!("Failed to open spreadsheet {}: {e}", path.display()))?;
     let reader = BufReader::new(Stoppable::new(file, budget.clone()));
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "xlsx" => {
+    match book {
+        Book::Xlsx => {
             let mut book: Xlsx<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             let mut cells = match book.worksheet_cells_reader(&name) {
@@ -1146,7 +1215,7 @@ fn read_book(
             let declared = cells.dimensions();
             stream_sheet(declared, || cells.next_cell(), &name, budget, sink)
         }
-        "xlsb" => {
+        Book::Xlsb => {
             let mut book: Xlsb<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             let mut cells = book.worksheet_cells_reader(&name).map_err(|e| {
@@ -1156,20 +1225,16 @@ fn read_book(
             let declared = cells.dimensions();
             stream_sheet(declared, || cells.next_cell(), &name, budget, sink)
         }
-        "ods" => {
+        Book::Ods => {
             let mut book: Ods<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             range_sheet(&mut book, &name, budget, sink)
         }
-        "xls" => {
+        Book::Xls => {
             let mut book: Xls<_> = open_book(path, reader)?;
             let name = pick_sheet(&book.sheet_names(), sheet, sink)?;
             range_sheet(&mut book, &name, budget, sink)
         }
-        _ => Err(format!(
-            "Failed to open spreadsheet {}: not a known format",
-            path.display()
-        )),
     }
 }
 
@@ -2991,12 +3056,12 @@ mod tests {
             zip.write_all(&vec![b' '; 3 << 20]).unwrap();
             zip.finish().unwrap();
         }
-        let error = check_unpacked(file.path(), 1 << 20).unwrap_err();
+        let error = check_unpacked(&File::open(file.path()).unwrap(), 1 << 20).unwrap_err();
         assert_eq!(
             error,
             "spreadsheet needs 3 MiB to read, over the limit of 1 MiB"
         );
-        assert!(check_unpacked(file.path(), 4 << 20).is_ok());
+        assert!(check_unpacked(&File::open(file.path()).unwrap(), 4 << 20).is_ok());
     }
 
     #[test]
@@ -3178,7 +3243,7 @@ mod tests {
         bytes[central + 24..central + 28].copy_from_slice(&10u32.to_le_bytes());
         std::fs::write(&path, bytes).unwrap();
 
-        assert!(check_unpacked(&path, 1 << 20).is_ok());
+        assert!(check_unpacked(&File::open(&path).unwrap(), 1 << 20).is_ok());
         let mut sink = Collect::default();
         let error = read_spreadsheet(&path, 0, Budget::unlimited(), &mut sink).unwrap_err();
         // Our check of the read size, or (zip 9.9 on) the zip reader itself.

@@ -12,6 +12,7 @@ use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -47,7 +48,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     let Some(path) = args.next() else {
         return 2;
     };
-    let path = std::path::Path::new(&path);
+    let path = Path::new(&path);
     let free = args
         .next()
         .is_some_and(|a| a == crate::viewer::worker::FREE);
@@ -94,6 +95,7 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
     }
     serve(
         &mut opened,
+        path,
         &mut io::Cursor::new(again).chain(input),
         &mut BufWriter::new(io::stdout().lock()),
     );
@@ -101,14 +103,15 @@ pub fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> i32 {
 }
 
 /// Answers requests until the input ends or the output breaks.
-fn serve(opened: &mut Opened, input: &mut impl Read, output: &mut impl Write) {
+/// `path` is only shown, in the errors of a reader.
+fn serve(opened: &mut Opened, path: &Path, input: &mut impl Read, output: &mut impl Write) {
     while let Ok(Some(frame)) = read_frame(input, MAX_REQUEST) {
         let alive = match Request::decode(&frame) {
             // A `Next` with no reading going on.
             Ok(Request::Next) | Err(_) => {
                 write_frame(output, &Refusal::BadRequest.encode()).is_ok()
             }
-            Ok(request) => answer(opened, request, input, output),
+            Ok(request) => answer(opened, path, request, input, output),
         };
         if !alive {
             return;
@@ -119,6 +122,7 @@ fn serve(opened: &mut Opened, input: &mut impl Read, output: &mut impl Write) {
 /// Answers one request that reads; `false` once the viewer is gone.
 fn answer(
     opened: &mut Opened,
+    path: &Path,
     request: Request,
     input: &mut impl Read,
     output: &mut impl Write,
@@ -137,6 +141,22 @@ fn answer(
                 records::read_parquet_file(file, budget, pipe)
             }),
             _ => write_frame(output, &Refusal::Unreadable.encode()).is_ok(),
+        },
+        (
+            Opened::File(file),
+            Request::Read {
+                format,
+                part: Part::Sheet { index, unpacked },
+            },
+        ) => match (format.book(), file.as_ref().map(File::try_clone)) {
+            (Some(book), Some(Ok(file))) => reading(input, output, |pipe| {
+                let sheet = usize::try_from(index).unwrap_or(usize::MAX);
+                // The limit of what it unpacks to is the viewer's.
+                let budget = Budget::cancellable(unpacked, Arc::new(AtomicBool::new(false)));
+                records::read_spreadsheet_file(file, path, book, sheet, budget, pipe)
+            }),
+            (Some(_), _) => write_frame(output, &Refusal::Unreadable.encode()).is_ok(),
+            (None, _) => write_frame(output, &Refusal::BadRequest.encode()).is_ok(),
         },
         (
             Opened::Sqlite(conn),
@@ -337,6 +357,7 @@ pub mod tests {
         let mut output = Vec::new();
         serve(
             &mut Opened::File(file),
+            Path::new("shown"),
             &mut Cursor::new(input),
             &mut output,
         );
@@ -430,6 +451,7 @@ pub mod tests {
         let mut output = Vec::new();
         serve(
             &mut Opened::File(None),
+            Path::new("shown"),
             &mut Cursor::new(input),
             &mut output,
         );

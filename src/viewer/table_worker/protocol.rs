@@ -19,7 +19,7 @@ use std::io;
 use std::ops::ControlFlow;
 
 use crate::viewer::pdf::protocol::{Fields, bad, put_text};
-use crate::viewer::records::{Cell, End, MAX_COLS, RecordSink, SqlitePart, Structure};
+use crate::viewer::records::{Book, Cell, End, MAX_COLS, RecordSink, SqlitePart, Structure};
 
 /// The memory of the process.
 pub const MAX_MEMORY: u64 = 2 << 30;
@@ -54,6 +54,7 @@ const COUNT: u8 = 4;
 const FIRST: u8 = 0;
 const TABLE: u8 = 1;
 const QUERY: u8 = 2;
+const SHEET: u8 = 3;
 
 const EVENTS: u8 = 1;
 const FAILED: u8 = 2;
@@ -85,6 +86,11 @@ const BYTES: u8 = 6;
 pub enum Format {
     Parquet,
     Sqlite,
+    /// A spreadsheet, as `calamine` reads each kind.
+    Ods,
+    Xls,
+    Xlsx,
+    Xlsb,
 }
 
 impl Format {
@@ -92,6 +98,10 @@ impl Format {
         match self {
             Format::Parquet => 1,
             Format::Sqlite => 2,
+            Format::Ods => 3,
+            Format::Xls => 4,
+            Format::Xlsx => 5,
+            Format::Xlsb => 6,
         }
     }
 
@@ -99,13 +109,38 @@ impl Format {
         match code {
             1 => Some(Format::Parquet),
             2 => Some(Format::Sqlite),
+            3 => Some(Format::Ods),
+            4 => Some(Format::Xls),
+            5 => Some(Format::Xlsx),
+            6 => Some(Format::Xlsb),
             _ => None,
+        }
+    }
+
+    /// The format of a spreadsheet.
+    pub fn of(book: Book) -> Format {
+        match book {
+            Book::Ods => Format::Ods,
+            Book::Xls => Format::Xls,
+            Book::Xlsx => Format::Xlsx,
+            Book::Xlsb => Format::Xlsb,
+        }
+    }
+
+    /// The spreadsheet the format is; none for what is not one.
+    pub fn book(self) -> Option<Book> {
+        match self {
+            Format::Ods => Some(Book::Ods),
+            Format::Xls => Some(Book::Xls),
+            Format::Xlsx => Some(Book::Xlsx),
+            Format::Xlsb => Some(Book::Xlsb),
+            Format::Parquet | Format::Sqlite => None,
         }
     }
 }
 
-/// What of the file is read: `records::SqlitePart`, owning its text. A
-/// format with one table only has `First`.
+/// What of the file is read: `records::SqlitePart`, owning its text, or a
+/// sheet. A format with one table only has `First`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Part {
     First,
@@ -113,6 +148,12 @@ pub enum Part {
     Table(String),
     /// What the user typed.
     Query(String),
+    /// A sheet of a spreadsheet, by its position, and the most the file may
+    /// unpack to (`Budget`), which the process checks before it reads.
+    Sheet {
+        index: u64,
+        unpacked: u64,
+    },
 }
 
 impl Part {
@@ -129,6 +170,8 @@ impl Part {
             Part::First => SqlitePart::First,
             Part::Table(table) => SqlitePart::Table(table),
             Part::Query(query) => SqlitePart::Query(query),
+            // Asked of a database, which has none: its first table.
+            Part::Sheet { .. } => SqlitePart::First,
         }
     }
 
@@ -143,6 +186,11 @@ impl Part {
                 out.push(QUERY);
                 put_text(out, text);
             }
+            Part::Sheet { index, unpacked } => {
+                out.push(SHEET);
+                out.extend_from_slice(&index.to_le_bytes());
+                out.extend_from_slice(&unpacked.to_le_bytes());
+            }
         }
     }
 
@@ -151,6 +199,10 @@ impl Part {
             FIRST => Part::First,
             TABLE => Part::Table(f.text(MAX_QUERY)?),
             QUERY => Part::Query(f.text(MAX_QUERY)?),
+            SHEET => Part::Sheet {
+                index: f.u64()?,
+                unpacked: f.u64()?,
+            },
             _ => return Err(bad("part")),
         })
     }
@@ -695,6 +747,20 @@ mod tests {
                 format: Format::Sqlite,
                 part: query,
             },
+            Request::Read {
+                format: Format::Ods,
+                part: Part::Sheet {
+                    index: 3,
+                    unpacked: u64::MAX,
+                },
+            },
+            Request::Read {
+                format: Format::Xlsb,
+                part: Part::Sheet {
+                    index: 0,
+                    unpacked: 1 << 20,
+                },
+            },
             Request::Next,
         ] {
             assert_eq!(Request::decode(&request.encode()).unwrap(), request);
@@ -707,6 +773,8 @@ mod tests {
             &[READ, 1, 9],
             &[READ, 1, FIRST, 0],
             &[WINDOW, 2, FIRST, 0],
+            &[READ, 3, SHEET, 0, 0, 0, 0, 0, 0, 0, 0],
+            &[READ, 7, FIRST],
             &[NEXT, 0],
             &[77, 1, FIRST],
         ] {
