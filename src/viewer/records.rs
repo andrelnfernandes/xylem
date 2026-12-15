@@ -1311,9 +1311,11 @@ fn query_structure(stmt: &rusqlite::Statement<'_>, cols: usize) -> Structure {
     }
 }
 
-/// A database opened in strictly defensive read-only mode, with no time limit
+/// A database opened in strictly defensive read-only mode, with SQLite's
+/// ceilings lowered and nothing but reading allowed, and with no time limit
 /// yet (see [`limit_sqlite_time`]).
 fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
+    use rusqlite::hooks::AuthContext;
     use rusqlite::{Connection, OpenFlags, ffi};
 
     // Open connection strictly READONLY (no URI scheme expansion)
@@ -1322,7 +1324,7 @@ fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
         .to_str()
         .ok_or_else(|| "Invalid UTF-8 in SQLite path".to_string())?;
 
-    let conn = Connection::open_with_flags(path_str, flags)
+    let mut conn = Connection::open_with_flags(path_str, flags)
         .map_err(|e| format!("Failed to open SQLite database: {e}"))?;
 
     // Hardening: Defensive mode + Disable extensions
@@ -1348,7 +1350,87 @@ fn open_sqlite(path: &Path) -> Result<rusqlite::Connection, String> {
 
     // Opening a view runs what the file wrote in it: nothing it names may be unsafe.
     let _ = conn.execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;");
+    limit_sqlite_sizes(&conn)?;
+    // Last: the two PRAGMAs above are not among those it lets through.
+    conn.authorizer(Some(|context: AuthContext<'_>| sqlite_may(&context.action)))
+        .map_err(|e| format!("Failed to restrict the SQLite database: {e}"))?;
     Ok(conn)
+}
+
+/// The longest SQL text SQLite compiles: a typed query, or what the file says
+/// a view is.
+const SQLITE_SQL_BYTES: i32 = 1 << 20;
+/// The largest text, BLOB or row SQLite builds (its own default is 1 GB).
+const SQLITE_VALUE_BYTES: i32 = 256 << 20;
+/// How deep an expression may nest (the default is 1000): each level is a
+/// level of recursion in SQLite, on the stack of the thread that reads.
+const SQLITE_EXPR_DEPTH: i32 = 250;
+/// The longest pattern of a LIKE or a GLOB (the default is 50,000). Matching
+/// one is a single step, which the progress handler cannot stop, and with
+/// many wildcards it takes time that grows fast with the pattern's length.
+const SQLITE_PATTERN_BYTES: i32 = 1000;
+
+/// SQLite's own ceilings, lowered: whatever the file or a typed query asks
+/// beyond them is refused by SQLite with an error. No database can be
+/// attached, whoever asks.
+fn limit_sqlite_sizes(conn: &rusqlite::Connection) -> Result<(), String> {
+    use rusqlite::limits::Limit;
+    for (limit, value) in [
+        (Limit::SQLITE_LIMIT_SQL_LENGTH, SQLITE_SQL_BYTES),
+        (Limit::SQLITE_LIMIT_LENGTH, SQLITE_VALUE_BYTES),
+        (Limit::SQLITE_LIMIT_EXPR_DEPTH, SQLITE_EXPR_DEPTH),
+        (
+            Limit::SQLITE_LIMIT_LIKE_PATTERN_LENGTH,
+            SQLITE_PATTERN_BYTES,
+        ),
+        (Limit::SQLITE_LIMIT_ATTACHED, 0),
+        (Limit::SQLITE_LIMIT_TRIGGER_DEPTH, 0),
+        (Limit::SQLITE_LIMIT_WORKER_THREADS, 0),
+    ] {
+        conn.set_limit(limit, value)
+            .map_err(|e| format!("Failed to limit the SQLite database: {e}"))?;
+    }
+    Ok(())
+}
+
+/// The PRAGMAs a query may read as tables (`pragma_table_info('t')`), which
+/// is how the structure of a table is read here: they describe the schema
+/// and change nothing.
+const SQLITE_PRAGMAS: [&str; 11] = [
+    "collation_list",
+    "database_list",
+    "foreign_key_list",
+    "function_list",
+    "index_info",
+    "index_list",
+    "index_xinfo",
+    "pragma_list",
+    "table_info",
+    "table_list",
+    "table_xinfo",
+];
+
+/// What SQLite may compile on a database opened here, asked by SQLite for
+/// each thing a statement would do, whether typed or written in the file (a
+/// view): reading, and nothing else. `query_only` already refuses writes
+/// when they run; this refuses them, and ATTACH, when they are compiled.
+fn sqlite_may(action: &rusqlite::hooks::AuthAction<'_>) -> rusqlite::hooks::Authorization {
+    use rusqlite::hooks::{AuthAction, Authorization};
+    let allowed = match action {
+        AuthAction::Select | AuthAction::Recursive | AuthAction::Read { .. } => true,
+        AuthAction::Function { function_name } => {
+            !function_name.eq_ignore_ascii_case("load_extension")
+        }
+        AuthAction::Pragma { pragma_name, .. } => SQLITE_PRAGMAS
+            .iter()
+            .any(|p| pragma_name.eq_ignore_ascii_case(p)),
+        _ => false,
+    };
+    if allowed {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
+    }
 }
 
 /// A query can take forever without giving a single row: SQLite looks at the
@@ -1370,6 +1452,19 @@ struct SqliteChoice {
     first_view: usize,
     query: String,
     active: usize,
+}
+
+/// Why SQLite did not compile a statement. One the authorizer refused
+/// ([`sqlite_may`]) is said as any other that does more than read.
+fn statement_error(error: rusqlite::Error) -> String {
+    match &error {
+        rusqlite::Error::SqliteFailure(e, _)
+            if e.code == rusqlite::ErrorCode::AuthorizationForStatementDenied =>
+        {
+            READS_ONLY.to_string()
+        }
+        _ => format!("SQL statement error: {error}"),
+    }
 }
 
 /// Lists the tables and picks the part. `None`: the database has no tables.
@@ -1410,9 +1505,7 @@ fn choose_sqlite_part(
                 return Err(READS_ONLY.to_string());
             }
             let mut statements = rusqlite::Batch::new(conn, q);
-            let first = statements
-                .next()
-                .map_err(|e| format!("SQL statement error: {e}"))?;
+            let first = statements.next().map_err(statement_error)?;
             if !first.is_some_and(|s| s.readonly()) {
                 return Err(READS_ONLY.to_string());
             }
@@ -1498,9 +1591,7 @@ pub fn read_sqlite(
     sink.sheets(&tables, active);
     sink.first_view(first_view);
 
-    let mut stmt = conn
-        .prepare(&query)
-        .map_err(|e| format!("SQL statement error: {e}"))?;
+    let mut stmt = conn.prepare(&query).map_err(statement_error)?;
 
     let total = stmt.column_count();
     let names: Vec<String> = stmt
@@ -1572,7 +1663,7 @@ impl SqliteRows {
             .to_string();
         let cols = conn
             .prepare(&query)
-            .map_err(|e| format!("SQL statement error: {e}"))?
+            .map_err(statement_error)?
             .column_count()
             .min(MAX_COLS);
         Ok(SqliteRows { conn, query, cols })
@@ -1582,10 +1673,7 @@ impl SqliteRows {
     /// statement that only reads.
     fn wrapped(&self, head: &str, tail: &str) -> Result<rusqlite::Statement<'_>, String> {
         let sql = format!("{head} (\n{}\n){tail}", self.query);
-        let stmt = self
-            .conn
-            .prepare(&sql)
-            .map_err(|e| format!("SQL statement error: {e}"))?;
+        let stmt = self.conn.prepare(&sql).map_err(statement_error)?;
         if !stmt.readonly() {
             return Err(READS_ONLY.to_string());
         }
@@ -2667,6 +2755,101 @@ mod tests {
             .query_row("SELECT count(*) FROM t", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn sqlite_compiles_nothing_but_reading() {
+        let file = database(
+            "CREATE TABLE t (a, b); INSERT INTO t VALUES (1, 'x');
+             CREATE VIEW loads AS SELECT load_extension('evil') AS a FROM t;
+             CREATE VIEW plain AS SELECT upper(b) AS b FROM t WHERE a LIKE '1%';",
+        );
+        let conn = open_sqlite(file.path()).unwrap();
+        // Reading, the functions of SQLite, and the schema as tables.
+        for sql in [
+            "SELECT a, b FROM t",
+            "SELECT * FROM plain",
+            "SELECT count(*), max(a) FROM t",
+            "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c LIMIT 3) SELECT * FROM c",
+            "SELECT name FROM sqlite_master",
+            "SELECT name FROM pragma_table_info('t')",
+            "SELECT name FROM pragma_index_list('t')",
+        ] {
+            assert!(conn.prepare(sql).is_ok(), "{sql}");
+        }
+        // Everything else is refused, whether typed or written in the file
+        // as a view.
+        for sql in [
+            "SELECT * FROM loads",
+            "SELECT load_extension('evil')",
+            "ATTACH DATABASE 'other.db' AS other",
+            "ATTACH DATABASE ':memory:' AS other",
+            "PRAGMA writable_schema = ON",
+            "PRAGMA query_only = OFF",
+            "PRAGMA trusted_schema = ON",
+            "PRAGMA journal_mode = DELETE",
+            "SELECT * FROM pragma_compile_options",
+            "INSERT INTO t VALUES (2, 'y')",
+            "UPDATE t SET a = 2",
+            "DELETE FROM t",
+            "DROP TABLE t",
+            "CREATE TABLE u (a)",
+            "CREATE TEMP TABLE u (a)",
+            "CREATE VIRTUAL TABLE v USING fts5(a)",
+            "BEGIN",
+            "VACUUM",
+            "ANALYZE",
+        ] {
+            // A PRAGMA read as a table is compiled by SQLite only when the
+            // query runs: refused then.
+            let refused = match conn.prepare(sql) {
+                Err(_) => true,
+                Ok(mut stmt) => stmt
+                    .query([])
+                    .and_then(|mut rows| rows.next().map(|_| ()))
+                    .is_err(),
+            };
+            assert!(refused, "{sql}");
+        }
+        // The structure of a table is still read, through the PRAGMAs let through.
+        let structure = sqlite_structure(&conn, "t", false).unwrap();
+        assert_eq!(structure.columns.len(), 2);
+    }
+
+    #[test]
+    fn sqlite_refuses_what_is_over_its_lowered_ceilings() {
+        use rusqlite::limits::Limit;
+        let file = database("CREATE TABLE t (a); INSERT INTO t VALUES ('x');");
+        let conn = open_sqlite(file.path()).unwrap();
+        assert_eq!(conn.limit(Limit::SQLITE_LIMIT_ATTACHED).unwrap(), 0);
+        assert_eq!(
+            conn.limit(Limit::SQLITE_LIMIT_SQL_LENGTH).unwrap(),
+            SQLITE_SQL_BYTES
+        );
+        assert_eq!(
+            conn.limit(Limit::SQLITE_LIMIT_LENGTH).unwrap(),
+            SQLITE_VALUE_BYTES
+        );
+        let run = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+
+        // A pattern of LIKE: the longest allowed, and one byte more.
+        let like = |n: usize| format!("SELECT a LIKE '{}' FROM t", "%".repeat(n));
+        assert!(run(&like(SQLITE_PATTERN_BYTES as usize)).is_ok());
+        assert!(run(&like(SQLITE_PATTERN_BYTES as usize + 1)).is_err());
+
+        // An expression nested as deep as allowed, and far deeper.
+        let sum = |n: usize| format!("SELECT {}1 FROM t", "1 + ".repeat(n));
+        assert!(run(&sum(SQLITE_EXPR_DEPTH as usize / 2)).is_ok());
+        assert!(run(&sum(SQLITE_EXPR_DEPTH as usize * 2)).is_err());
+
+        // A query longer than the longest SQL.
+        let long = format!("SELECT 1 /* {} */", "x".repeat(SQLITE_SQL_BYTES as usize));
+        assert!(run(&long).is_err());
+
+        // A value larger than the largest: built by the query itself.
+        let big = format!("SELECT length(zeroblob({}))", SQLITE_VALUE_BYTES as i64 + 1);
+        assert!(run(&big).is_err());
+        assert_eq!(run("SELECT length(zeroblob(1000))").unwrap(), 1000);
     }
 
     #[test]
