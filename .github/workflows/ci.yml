@@ -4,13 +4,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  # New advisories come out without any push: the audit runs weekly too.
+  # New advisories come out without any push: the check of the dependencies
+  # runs weekly too.
   schedule:
     - cron: "0 6 * * 1"
 
+# The actions are pinned by commit, with the tag or branch it was in a
+# comment: a tag can be moved to other code, a commit cannot. To update one,
+# `git ls-remote https://github.com/OWNER/NAME` gives the commit of the new tag
+# (for an annotated tag, the line that ends in ^{}).
+
 jobs:
   test:
-    # The weekly run is for the audit only.
+    # The weekly run is for the check of the dependencies only.
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
@@ -18,11 +24,11 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Format
         if: runner.os == 'Linux'
@@ -36,7 +42,7 @@ jobs:
 
       - name: Upload xy.exe
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: xy-windows-x86_64
           path: target/release/xy.exe
@@ -50,9 +56,9 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Check
         run: cargo check --all-targets --locked
         env:
@@ -64,11 +70,11 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: x86_64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: x86_64-unknown-linux-musl
 
@@ -101,7 +107,7 @@ jobs:
             dnf remove -y -q xylem-fm'
 
       - name: Upload the packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: packages-x86_64
           path: target/packages/
@@ -118,7 +124,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Whether the formula changed
@@ -150,7 +156,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: The version and how it is published
@@ -178,18 +184,43 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Tests
         run: python3 -I -m unittest discover -s site/tests
 
-  audit:
+  msrv:
+    # The oldest Rust that Cargo.toml says builds Xylem (rust-version) does
+    # build it. A check only: the tests run on stable, above.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The version Cargo.toml asks for
+        id: asked
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ steps.asked.outputs.version }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: msrv
+      - name: Check
+        run: cargo check --locked
 
-      # Installed from crates.io on purpose: no third-party audit action.
+  deny:
+    # The dependencies (deny.toml): known vulnerabilities and unmaintained
+    # crates (the RustSec database), licenses, and where each crate comes
+    # from. This is the job the weekly run is for.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      # Installed from crates.io on purpose: no third-party action.
       # Pinned, so that the tool that checks the dependencies is fixed too.
-      - name: Audit dependencies
-        run: cargo install cargo-audit --locked --version 0.22.2 && cargo audit
+      - name: Check the dependencies
+        run: cargo install cargo-deny --locked --version 0.22.3 && cargo deny check

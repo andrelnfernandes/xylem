@@ -10,7 +10,7 @@ report.
 
 | Risk | Measure |
 |---|---|
-| A crafted file exploits the reader | Text, hex, encodings, compressed files, archives, Markdown, spreadsheets, CSV, JSON Lines and DBF are read by parsers written in Rust. SQLite and Parquet are read by libraries written in C, and only when you open the file with `V`, never in Autoview. |
+| A crafted file exploits the reader | Text, hex, encodings, compressed files, archives, Markdown, spreadsheets, CSV, JSON Lines and DBF are read by parsers written in Rust. SQLite and Parquet are read by libraries written in C, in a process apart with limits of memory and time. On Linux that process is shut in by the kernel; on the other systems it runs only when you open the file with `V`, never in Autoview ([Tables](tables.md#the-process-that-reads-tables)). |
 | A file runs a program | No external program runs on a file unless you ask with `E`, `O` or `X`. |
 | A small file expands to fill memory or disk | Each reader has a limit on how much it reads, how much it decompresses, how long it takes and how much memory the decompressor uses. One level of compression is undone. Showing a file writes nothing to the disk. |
 | A name hides what it is | Control characters and bidirectional controls (Trojan Source) are not sent to the terminal. A name with hidden direction characters is marked in red, and `O` asks before opening it. |

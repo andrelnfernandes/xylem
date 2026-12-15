@@ -1,0 +1,49 @@
+# What `cargo deny check` holds the dependencies to, in CI on every push and
+# once a week (.github/workflows/ci.yml, the `deny` job). To run it here:
+# cargo install cargo-deny --locked && cargo deny check
+
+[graph]
+# Every feature, and every system Xylem builds for: a crate used only on
+# Windows or only with a feature turned off is checked too.
+all-features = true
+
+[advisories]
+version = 2
+# A crate version withdrawn from crates.io fails the check, as an advisory does.
+yanked = "deny"
+ignore = [
+    # chrono is unmaintained, with no fixed version. Xylem uses it for dates,
+    # and arrow, parquet and trash bring it too. What to move to is to be
+    # decided (BACKLOG.md, Security, item 6).
+    { id = "RUSTSEC-2026-0543", reason = "no fixed version; the replacement is to be decided (BACKLOG.md, Security 6)" },
+]
+
+[licenses]
+version = 2
+# The licenses the crates in the tree are under today, all of them free to use
+# in a program under MIT. A crate under any other fails the check: read the
+# license before adding it here.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "CC0-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+# Two versions of one crate in the tree are common and harmless here.
+multiple-versions = "allow"
+# A dependency asked for as "*" would take any version.
+wildcards = "deny"
+
+[sources]
+# Every crate comes from crates.io: no other registry, no git repository.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

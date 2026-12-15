@@ -318,7 +318,9 @@ Nevertheless, bugs happen. Here is what Xylem does to keep the risk small:
   archives, Markdown, spreadsheets, CSV, JSON Lines, DBF) goes through
   memory-safe Rust parsers. The
   exception is SQLite databases and Parquet files, read by libraries in C:
-  they run only when you open such a file with V, never in Autoview. No
+  they run in a process apart, with a ceiling on its memory and time, shut in
+  by the kernel on Linux; on the other systems only when you open such a file
+  with V, never in Autoview. No
   external program runs on a file unless you ask for it with E, O or X.
 - Everything has a limit: how much is read, how much is decompressed, how long
   it takes and how much memory a decompressor may use. Only one level of
@@ -346,6 +348,8 @@ You can make the attack surface smaller still:
   them: Xylem hands the file over to it.
 
 Found a problem? Please report it privately [via GitHub Security Advisories](https://github.com/andrelnfernandes/xylem/security/advisories/new), not in a public issue.
+[SECURITY.md](SECURITY.md) says what counts as a vulnerability, what limits each
+reader on each system and how to check a download.
 
 ## Roadmap
 

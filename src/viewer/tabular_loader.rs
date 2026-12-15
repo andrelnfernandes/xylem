@@ -10,6 +10,7 @@ use super::records::RowSource;
 use super::records::{self, Budget, Cell, End, MAX_COLS, RecordSink, SqlitePart, Structure};
 use super::table::{TableGrid, TableRow};
 use super::table_window::{Opener, WINDOW_ROWS};
+use super::table_worker::{self, protocol::Format};
 use std::sync::Arc;
 
 pub use super::records::column_letter;
@@ -90,13 +91,21 @@ fn starts_a_statement(text: &str, statements: &[&str]) -> bool {
             .any(|word| next.eq_ignore_ascii_case(word))
 }
 
-pub fn uses_c_parser(path: &Path) -> bool {
+/// What Autoview says of a file it leaves to V where the process that reads
+/// tables is not shut in (`table_worker::client::shut_in`): the formats read
+/// by libraries in C (SQLite, and Parquet's zstd codec), and the sheets built
+/// whole. `None` for the formats it reads anywhere.
+pub fn left_to_v(path: &Path) -> Option<&'static str> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    matches!(ext.as_str(), "sqlite" | "sqlite3" | "db" | "parquet")
+    match ext.as_str() {
+        "sqlite" | "sqlite3" | "db" | "parquet" => Some("Parquet or SQLite: V opens the table"),
+        "ods" | "xls" => Some("ODS or XLS: V opens the table"),
+        _ => None,
+    }
 }
 
 /// A spreadsheet: XLSX, XLSB, XLS or ODS.
@@ -107,17 +116,6 @@ fn is_spreadsheet(path: &Path) -> bool {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     matches!(ext.as_str(), "xlsx" | "xlsb" | "xls" | "ods")
-}
-
-/// The sheets a reader builds whole before giving a row: no one can stop that part,
-/// and a small file can make it take gigabytes.
-pub fn is_built_whole(path: &Path) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    matches!(ext.as_str(), "ods" | "xls")
 }
 
 /// Builds a grid from a stream.
@@ -274,25 +272,31 @@ pub fn load_spreadsheet(path: &Path, sheet: usize, budget: Budget) -> Result<Tab
 /// Load a table or query result from an SQLite database.
 pub fn load_sqlite(path: &Path, part: SqlitePart<'_>, budget: Budget) -> Result<TableGrid, String> {
     load(path, budget, |budget, sink| {
-        records::read_sqlite(path, part, budget, sink)
+        table_worker::client::read_sqlite(path, part, &budget, sink)
     })
+    .map(|grid| with_sqlite_pending(path, grid))
 }
 
-/// Opens a table again from where it is, in the thread that reads it.
+/// Says beside the table what a database read as a file that does not
+/// change leaves out (`records::sqlite_pending`).
+fn with_sqlite_pending(path: &Path, mut grid: TableGrid) -> TableGrid {
+    if let Some(pending) = records::sqlite_pending(path) {
+        grid.cut = Some(match grid.cut.take() {
+            Some(cut) => format!("{cut}, {pending}"),
+            None => pending.to_string(),
+        });
+    }
+    grid
+}
+
+/// Opens a table again from where it is, in the thread that reads it: each
+/// reading and each count is a process apart.
 fn sqlite_opener(path: &Path, part: SqlitePart<'_>) -> Opener {
     let path = path.to_path_buf();
-    let (table, query) = match part {
-        SqlitePart::First => (None, None),
-        SqlitePart::Table(t) => (Some(t.to_string()), None),
-        SqlitePart::Query(q) => (None, Some(q.to_string())),
-    };
+    let part = table_worker::protocol::Part::of(part);
     Arc::new(move || {
-        let part = match (&table, &query) {
-            (_, Some(q)) => SqlitePart::Query(q),
-            (Some(t), None) => SqlitePart::Table(t),
-            (None, None) => SqlitePart::First,
-        };
-        records::SqliteRows::open(&path, part).map(|rows| Box::new(rows) as Box<dyn RowSource>)
+        let rows = table_worker::client::SqliteApart::new(&path, part.as_sqlite());
+        Ok(Box::new(rows) as Box<dyn RowSource>)
     })
 }
 
@@ -329,9 +333,10 @@ pub fn load_sqlite_windowed(
     load_windowed(
         path,
         budget,
-        |budget, sink| records::read_sqlite(path, part, budget, sink),
+        |budget, sink| table_worker::client::read_sqlite(path, part, &budget, sink),
         |_| sqlite_opener(path, part),
     )
+    .map(|grid| with_sqlite_pending(path, grid))
 }
 
 /// Like [`load_csv`], with no limit of rows: the rest of the file is found
@@ -408,10 +413,10 @@ pub fn load_list(title: &Path, list: Opener) -> Result<TableGrid, String> {
     )
 }
 
-/// Load an Apache Parquet file (.parquet).
+/// Load an Apache Parquet file (.parquet), read by a process apart.
 pub fn load_parquet(path: &Path, budget: Budget) -> Result<TableGrid, String> {
     load(path, budget, |budget, sink| {
-        records::read_parquet(path, budget, sink)
+        table_worker::client::read(path, Format::Parquet, &budget, sink)
     })
 }
 
@@ -420,6 +425,24 @@ mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn autoview_leaves_to_v_what_c_reads_and_the_sheets_built_whole() {
+        for name in ["a.db", "a.SQLite", "a.sqlite3", "a.parquet"] {
+            let left = left_to_v(Path::new(name)).unwrap();
+            assert!(left.starts_with("Parquet or SQLite"), "{name}");
+        }
+        for name in ["a.ods", "a.XLS"] {
+            assert!(
+                left_to_v(Path::new(name))
+                    .unwrap()
+                    .starts_with("ODS or XLS")
+            );
+        }
+        for name in ["a.xlsx", "a.xlsb", "a.csv", "a.jsonl", "a.dbf", "a"] {
+            assert_eq!(left_to_v(Path::new(name)), None, "{name}");
+        }
+    }
 
     #[test]
     fn test_column_letter() {

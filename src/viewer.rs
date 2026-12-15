@@ -27,10 +27,12 @@ pub mod records;
 pub mod sql_filter;
 pub mod table;
 pub mod table_window;
+pub mod table_worker;
 pub mod tabular_loader;
 pub mod text_window;
 pub mod tree;
 pub mod typeset;
+pub mod worker;
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -150,10 +152,10 @@ pub struct LoadOptions {
     pub limits: Limits,
     /// Fixed charset for files that are not UTF-8 or UTF-16 (`None`: guess).
     pub fallback: Option<Charset>,
-    /// May hand the file to a parser written in C (see
-    /// [`tabular_loader::uses_c_parser`]), or to one that cannot be stopped (see
-    /// [`tabular_loader::is_built_whole`]): only when the user asks to see it.
-    pub c_parsers: bool,
+    /// The user asked to see this file (V), and it is not Autoview showing
+    /// whatever the cursor is on: what reads the file whole, page by page or
+    /// in a process that is not shut in waits for this.
+    pub asked: bool,
     /// A table is read in another thread, with the screen free and Esc stopping it.
     pub in_background: bool,
     /// A tabular file opens as a table. Off for a side of a comparison,
@@ -178,7 +180,7 @@ impl LoadOptions {
                 time: VIEW_TIME,
             },
             fallback: None,
-            c_parsers: true,
+            asked: true,
             in_background: false,
             tables: true,
             strip_ansi: true,
@@ -196,7 +198,7 @@ impl LoadOptions {
                 time: AUTOVIEW_TIME,
             },
             fallback: None,
-            c_parsers: false,
+            asked: false,
             in_background: false,
             tables: true,
             strip_ansi: true,
@@ -562,7 +564,7 @@ fn turned_note(turns: u8) -> String {
 /// A PDF whose file is not on this disk: inside an archive, or remote.
 /// How the process that reads the PDF is shut in, for its report
 /// (docs/plans/sandbox-pdf.md).
-fn pdf_shut_in(shut: pdf::sandbox::Shut) -> String {
+fn pdf_shut_in(shut: worker::sandbox::Shut) -> String {
     match (shut.landlock, shut.seccomp) {
         (Some(abi), true) => {
             format!("Shut in by the kernel: Landlock (ABI {abi}) and seccomp")
@@ -573,7 +575,7 @@ fn pdf_shut_in(shut: pdf::sandbox::Shut) -> String {
             "Not shut in: Xylem does that only on Linux".into()
         }
         (None, false) if !pdf::client::sandbox_on() => {
-            "Not shut in: pdf_sandbox is off in the configuration".into()
+            "Not shut in: sandbox is off in the configuration".into()
         }
         (None, false) => "Not shut in: this kernel has neither Landlock nor seccomp".into(),
     }
@@ -999,7 +1001,7 @@ impl Viewer {
         // An image is a picture, not text: decoded from the file itself.
         let picture = windowed && image::detect(&raw).is_some();
         // A PDF is drawn page by page from its file (see `start_comic`).
-        let pdf = windowed && load.c_parsers && pdf::pages::is_pdf(&raw);
+        let pdf = windowed && load.asked && pdf::pages::is_pdf(&raw);
         if windowed && !compressed && !package && !picture && !pdf {
             return Ok(Self::open_window(path, size, raw, load));
         }
@@ -1021,7 +1023,7 @@ impl Viewer {
         };
         // An Office document or a binary bigger than the bytes read: from the
         // file.
-        if v.no_source() && v.md.is_none() && v.cut && load.c_parsers {
+        if v.no_source() && v.md.is_none() && v.cut && load.asked {
             v.note = None;
             if v.render_markdown() {
                 v.mode = ViewMode::Rendered;
@@ -1631,17 +1633,15 @@ impl Viewer {
         {
             return;
         }
-        // Autoview runs on whatever the cursor passes over, so it never
-        // reaches a parser written in C.
-        if !self.load.c_parsers && tabular_loader::uses_c_parser(&path) {
+        // Autoview runs on whatever the cursor passes over: a parser in C,
+        // or one that builds the sheet whole, it reaches only where the
+        // process that runs it is shut in.
+        if !self.load.asked
+            && !table_worker::client::shut_in()
+            && let Some(left) = tabular_loader::left_to_v(&path)
+        {
             if self.note.is_none() {
-                self.note = Some("Parquet or SQLite: V opens the table".into());
-            }
-            return;
-        }
-        if !self.load.c_parsers && tabular_loader::is_built_whole(&path) {
-            if self.note.is_none() {
-                self.note = Some("ODS or XLS: V opens the table".into());
+                self.note = Some(left.into());
             }
             return;
         }
@@ -1896,7 +1896,13 @@ impl Viewer {
 
     /// A table follows the same limits as the rest of the viewer.
     fn table_budget(&self) -> Budget {
-        Budget::new(self.load.limits.time, self.load.limits.output as u64)
+        let budget = Budget::new(self.load.limits.time, self.load.limits.output as u64);
+        if self.load.asked {
+            budget
+        } else {
+            // Autoview: less memory for the process that reads apart, too.
+            budget.with_memory(table_worker::client::AUTOVIEW_MEMORY)
+        }
     }
 
     /// What a Batch reads to give what is on screen, whatever the screen's limits.
@@ -2017,7 +2023,7 @@ impl Viewer {
         let table = t.sheets[target].clone();
         let load_sqlite = sqlite_loader(self.load.in_background);
         self.read_table(TableRead::Sheet, move |budget| {
-            if tabular_loader::uses_c_parser(&path) {
+            if tabular_loader::is_sqlite(&path) {
                 load_sqlite(&path, records::SqlitePart::Table(&table), budget)
             } else {
                 tabular_loader::load_spreadsheet(&path, target, budget)
@@ -2130,11 +2136,11 @@ impl Viewer {
                 .get_or_insert_with(|| format!("{why}: showing its bytes"));
         }
         // A comic is read from its file, page by page (see `start_comic`).
-        if load.c_parsers && load.tables && comic::is_comic(&path) && v.note.is_none() {
+        if load.asked && load.tables && comic::is_comic(&path) && v.note.is_none() {
             v.note = Some(COMIC_ELSEWHERE.into());
         }
         // So is a PDF, told by its first bytes (docs/plans/viewer-pdf.md).
-        if load.c_parsers && load.tables && pdf::pages::is_pdf(&v.data) && v.note.is_none() {
+        if load.asked && load.tables && pdf::pages::is_pdf(&v.data) && v.note.is_none() {
             v.note = Some(PDF_ELSEWHERE.into());
         }
         v.problem = problem;
@@ -2177,7 +2183,7 @@ impl Viewer {
     /// Reads the image in another thread, keeping a picture of at most
     /// `keep` pixels a side (`None`: what the limits of V or Autoview say).
     fn read_image(&mut self, keep: Option<u32>) {
-        let autoview = !self.load.c_parsers;
+        let autoview = !self.load.asked;
         let source = if !self.cut {
             image::Source::Bytes(self.data.clone())
         } else if self.on_disk && self.compression.is_none() {
@@ -2953,12 +2959,11 @@ impl Viewer {
     /// comes from its first bytes (docs/plans/viewer-comics.md).
     fn start_comic(&mut self) {
         // Autoview: the cover, as a picture.
-        if !self.load.c_parsers {
+        if !self.load.asked {
             self.start_cover();
             return;
         }
-        if !(self.load.c_parsers && self.load.tables && self.on_disk) || self.compression.is_some()
-        {
+        if !(self.load.asked && self.load.tables && self.on_disk) || self.compression.is_some() {
             return;
         }
         // A PDF, by its first bytes, whatever its name: drawn page by page
@@ -3029,7 +3034,7 @@ impl Viewer {
     /// already laid out for `T`) is also laid out in pages, in a process
     /// apart, and opens on them (docs/plans/viewer-ebook-graphic.md).
     fn start_book(&mut self) {
-        if !(self.epub && !self.fb2 && self.load.c_parsers && self.on_disk)
+        if !(self.epub && !self.fb2 && self.load.asked && self.on_disk)
             || self.compression.is_some()
             || self.comic.is_some()
             || self.md.is_none()
@@ -5734,7 +5739,7 @@ impl Viewer {
     fn render_office(&mut self, kind: office::Kind) -> bool {
         // Autoview reads little and must be quick: a small part and a small
         // whole, from what it read.
-        let autoview = !self.load.c_parsers;
+        let autoview = !self.load.asked;
         let (part, total) = if autoview {
             (4 << 20, 4 << 20)
         } else {
@@ -5785,7 +5790,7 @@ impl Viewer {
     fn render_binary(&mut self) -> bool {
         /// What a report may read of a file, in all.
         const MAX_BINARY: u64 = 256 << 20;
-        let autoview = !self.load.c_parsers;
+        let autoview = !self.load.asked;
         if self.cut && !autoview && !self.on_disk {
             // Read from the file once it is known to be on disk (`open`).
             return false;
@@ -5863,7 +5868,7 @@ impl Viewer {
             self.content_width(),
         );
         let here = self.tail_here();
-        let more = self.on_disk && !self.load.c_parsers;
+        let more = self.on_disk && !self.load.asked;
         let pkg = self.pkg.as_mut()?;
         let kept = (!here || !more).then(|| {
             let mut shown = pkg.reading.clone();
@@ -5903,7 +5908,7 @@ impl Viewer {
         let Some(format) = self.linux_pkg else {
             return;
         };
-        if !self.tail_here() || self.pkg.is_none() || !self.load.c_parsers {
+        if !self.tail_here() || self.pkg.is_none() || !self.load.asked {
             return;
         }
         if !reader_is_free() {
@@ -6030,7 +6035,7 @@ impl Viewer {
     /// A Norton Guide as a document: from the bytes read when they are all
     /// of it, else (with V) from the file, up to `ng::MAX_SIZE`.
     fn render_guide(&mut self) -> bool {
-        let autoview = !self.load.c_parsers;
+        let autoview = !self.load.asked;
         let (time, budget, width) = (
             self.load.limits.time,
             self.load.limits.output.saturating_mul(16).max(16 << 20),
@@ -6080,7 +6085,7 @@ impl Viewer {
 
     /// How much of a book is read: less in Autoview.
     fn book_limits(&self) -> epub::Limits {
-        let (part, total) = if self.load.c_parsers {
+        let (part, total) = if self.load.asked {
             (64 << 20, 256 << 20)
         } else {
             (4 << 20, 4 << 20)
@@ -6096,7 +6101,7 @@ impl Viewer {
     /// An EPUB as a document: as an Office document, from the bytes read
     /// when they are all of it, else (with V) from the file.
     fn render_epub(&mut self) -> bool {
-        let autoview = !self.load.c_parsers;
+        let autoview = !self.load.asked;
         let limits = self.book_limits();
         let width = self.reader_options.column(self.content_width());
         // With the terminal's graphics, not in Autoview, and with the option
@@ -8140,7 +8145,7 @@ impl Viewer {
         // A in a book, read or as its report: the image on the page. Not in
         // Autoview, which opens nothing.
         if self.is_book()
-            && self.load.c_parsers
+            && self.load.asked
             && matches!(key.code, KeyCode::Char('a' | 'A'))
             && !key
                 .modifiers
@@ -8551,7 +8556,7 @@ impl Viewer {
         let Some(md) = &self.md else { return };
         // The line of an image of a book: Enter opens the image.
         if self.epub
-            && self.load.c_parsers
+            && self.load.asked
             && let Some(index) = md.jumps().get(i).and_then(|j| epub::picture_index(&j.to))
         {
             self.read_book_picture(index, None, false);
@@ -9474,7 +9479,7 @@ mod tests {
             time: VIEW_TIME,
         },
         fallback: None,
-        c_parsers: true,
+        asked: true,
         in_background: false,
         tables: true,
         strip_ansi: true,
@@ -9494,18 +9499,86 @@ mod tests {
         path
     }
 
+    /// Autoview with the time of V: a machine busy with the other tests
+    /// must not cut a small file at 100 ms.
+    fn patient_autoview() -> LoadOptions {
+        let autoview = LoadOptions::autoview();
+        LoadOptions {
+            limits: Limits {
+                time: VIEW_TIME,
+                ..autoview.limits
+            },
+            ..autoview
+        }
+    }
+
+    /// Not a test: what Autoview takes on a table read by the process, with
+    /// its 100 ms. `cargo test --release autoview_table_measure -- --ignored
+    /// --nocapture`.
     #[test]
-    fn autoview_never_reaches_the_parsers_in_c() {
+    #[ignore]
+    fn autoview_table_measure() {
+        let tmp = crate::testing::tempdir();
+        let db = tmp.path().join("large.db");
+        {
+            let mut conn = rusqlite::Connection::open(&db).unwrap();
+            conn.execute_batch("CREATE TABLE t (n INTEGER PRIMARY KEY, s TEXT);")
+                .unwrap();
+            let tx = conn.transaction().unwrap();
+            for n in 0..1_000_000i64 {
+                tx.execute(
+                    "INSERT INTO t VALUES (?1, ?2)",
+                    rusqlite::params![n, format!("row {n:0100}")],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let parquet = tmp.path().join("large.parquet");
+        table_worker::worker::tests::parquet(&parquet, 1_000_000, 100);
+        let sheet = tmp.path().join("large.xlsx");
+        let body: String = (1..100_000)
+            .map(|i| format!(r#"<row r="{i}"><c r="A{i}"><v>{i}</v></c></row>"#))
+            .collect();
+        records::test_book::write(&sheet, &body);
+        for round in 0..3 {
+            for path in [&db, &parquet, &sheet] {
+                let started = std::time::Instant::now();
+                let v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
+                let took = started.elapsed();
+                eprintln!(
+                    "round {round} {}: {took:.1?}, {} rows, {:?}",
+                    path.extension().unwrap().to_string_lossy(),
+                    v.table.as_ref().map_or(0, |t| t.rows.len()),
+                    v.note
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn autoview_reaches_the_parsers_in_c_only_where_their_process_is_shut_in() {
         let tmp = crate::testing::tempdir();
         let path = sqlite_file(tmp.path());
-        let v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
-        assert!(v.table.is_none());
-        assert_eq!(v.mode, ViewMode::Hex);
+        let v = Viewer::open(path.clone(), patient_autoview()).unwrap();
+        // The process of Autoview has less memory than the one of V.
         assert_eq!(
-            v.note.as_deref(),
-            Some("Parquet or SQLite: V opens the table")
+            v.table_budget().memory(),
+            Some(table_worker::client::AUTOVIEW_MEMORY)
         );
+        if table_worker::client::shut_in() {
+            assert_eq!(v.mode, ViewMode::Table);
+            assert_eq!(v.table.as_ref().unwrap().rows[0].cells[0], "1");
+        } else {
+            assert!(v.table.is_none());
+            assert_eq!(v.mode, ViewMode::Hex);
+            assert_eq!(
+                v.note.as_deref(),
+                Some("Parquet or SQLite: V opens the table")
+            );
+        }
         let v = Viewer::open(path, LoadOptions::view(1 << 20)).unwrap();
+        assert_eq!(v.table_budget().memory(), None);
         assert!(v.table.is_some(), "V opens it");
         assert_eq!(v.mode, ViewMode::Table);
     }
@@ -11803,7 +11876,7 @@ mod tests {
     }
 
     #[test]
-    fn autoview_leaves_to_v_the_sheets_that_are_built_whole() {
+    fn autoview_reads_the_sheets_built_whole_only_where_their_process_is_shut_in() {
         use std::io::Write;
         let tmp = crate::testing::tempdir();
         let path = tmp.path().join("book.ods");
@@ -11821,9 +11894,13 @@ mod tests {
         .unwrap();
         zip.finish().unwrap();
 
-        let v = Viewer::open(path.clone(), LoadOptions::autoview()).unwrap();
-        assert!(v.table.is_none());
-        assert_eq!(v.note.as_deref(), Some("ODS or XLS: V opens the table"));
+        let v = Viewer::open(path.clone(), patient_autoview()).unwrap();
+        if table_worker::client::shut_in() {
+            assert_eq!(v.table.as_ref().unwrap().rows[0].cells[0], "x");
+        } else {
+            assert!(v.table.is_none());
+            assert_eq!(v.note.as_deref(), Some("ODS or XLS: V opens the table"));
+        }
         let v = Viewer::open(path, LOAD).unwrap();
         assert_eq!(v.table.as_ref().unwrap().rows[0].cells[0], "x");
     }
@@ -14265,7 +14342,7 @@ new mode 100755
         // It does, but Autoview opens nothing of a book.
         crate::graphics::on_for_test((9, 22));
         let auto = LoadOptions {
-            c_parsers: false,
+            asked: false,
             ..LOAD
         };
         let data = std::fs::read(&path).unwrap();
@@ -14339,7 +14416,7 @@ new mode 100755
         // Autoview opens no image: A is not a key there.
         let data = std::fs::read(tmp.path().join("book.epub")).unwrap();
         let auto = LoadOptions {
-            c_parsers: false,
+            asked: false,
             ..LOAD
         };
         let mut v = Viewer::from_file("book.epub".into(), n, data, auto);
@@ -15068,7 +15145,7 @@ new mode 100755
         // Autoview leaves the comic for V.
         let path = comic_file(tmp.path(), "d.cbz", &[("1.png", 2)]);
         let autoview = LoadOptions {
-            c_parsers: false,
+            asked: false,
             ..LOAD
         };
         let v = Viewer::open(path.clone(), autoview).unwrap();
@@ -15745,7 +15822,7 @@ new mode 100755
 
     #[test]
     fn the_report_says_how_the_pdf_reader_is_shut_in() {
-        use pdf::sandbox::Shut;
+        use worker::sandbox::Shut;
         let shut = |landlock, seccomp| pdf_shut_in(Shut { landlock, seccomp });
         assert_eq!(
             shut(Some(6), true),
@@ -15835,7 +15912,7 @@ new mode 100755
         // Autoview draws its first page, small, and leaves the rest for V.
         let path = pdf_file(tmp.path(), "a.pdf", 1);
         let autoview = LoadOptions {
-            c_parsers: false,
+            asked: false,
             ..LOAD
         };
         let mut v = Viewer::open(path.clone(), autoview).unwrap();

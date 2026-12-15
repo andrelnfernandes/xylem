@@ -137,13 +137,17 @@ fn show_man_page(page: &str) {
 }
 
 fn main() -> anyhow::Result<()> {
-    // The processes that read a PDF and lay out a book for the viewer
-    // (docs/plans/viewer-pdf.md, viewer-ebook-graphic.md): before anything
+    // The processes that read a PDF, read a table and lay out a book for the
+    // viewer (docs/plans/viewer-pdf.md, table-worker.md,
+    // viewer-ebook-graphic.md): before anything
     // else, so they touch no terminal and no configuration.
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::pdf::worker::ARG)) {
         std::process::exit(viewer::pdf::worker::run(args));
+    }
+    if first.as_deref() == Some(std::ffi::OsStr::new(viewer::table_worker::worker::ARG)) {
+        std::process::exit(viewer::table_worker::worker::run(args));
     }
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::typeset::worker::ARG)) {
         std::process::exit(viewer::typeset::worker::run(args));

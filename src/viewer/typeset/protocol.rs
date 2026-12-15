@@ -157,7 +157,7 @@ pub struct Opened {
     /// How many faces of the book's own fonts were registered.
     pub faces: u32,
     /// How the process is shut in.
-    pub shut: crate::viewer::pdf::sandbox::Shut,
+    pub shut: crate::viewer::worker::sandbox::Shut,
 }
 
 /// Where a page starts: its chapter, and how far into the text of the
@@ -433,7 +433,7 @@ impl Reply {
                     chapters,
                     toc,
                     faces,
-                    shut: crate::viewer::pdf::sandbox::Shut {
+                    shut: crate::viewer::worker::sandbox::Shut {
                         landlock: (landlock != 0).then_some(landlock),
                         seccomp,
                     },

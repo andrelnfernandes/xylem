@@ -3,32 +3,23 @@
 //! Nothing it answers is trusted: frames have ceilings and every answer is
 //! checked (`protocol`).
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
-use super::limits::OUT_OF_MEMORY;
 use super::protocol::{
     Document, Entry, Fact, Layout, Link, MAX_DOCUMENT, MAX_FACTS_REPLY, MAX_MEMORY, MAX_STRUCTURE,
-    MAX_TEXT, Picture, Refusal, Render, Reply, Request, picture_limit, read_frame_within,
-    write_frame,
+    MAX_TEXT, Picture, Refusal, Render, Reply, Request, picture_limit,
 };
 use super::worker::ARG;
+use crate::viewer::worker::process::{Death, Process};
+pub use crate::viewer::worker::process::{sandbox_on, set_sandbox};
 
 /// Decision 2 of docs/plans/viewer-pdf.md: a page drawn, and the file opened.
 pub const DRAW_TIME: Duration = Duration::from_secs(10);
 pub const OPEN_TIME: Duration = Duration::from_secs(10);
 /// How many deaths in a row before the PDF is given up.
 pub const MAX_DEATHS: u32 = 3;
-/// What is kept of the process's stderr: its end.
-const KEPT_ERRORS: usize = 4096;
-/// How often the wait looks at Esc and at the clock.
-const TICK: Duration = Duration::from_millis(20);
-
 /// Why a request did not give what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -47,8 +38,21 @@ pub enum Failure {
     /// It could not be started.
     Start,
     /// It tried a call the kernel does not let it make, shut in as it is
-    /// (`super::sandbox`), and was killed.
+    /// (`crate::viewer::worker::sandbox`), and was killed.
     Forbidden,
+}
+
+impl From<Death> for Failure {
+    fn from(death: Death) -> Self {
+        match death {
+            Death::OutOfMemory => Failure::OutOfMemory,
+            Death::TooLong => Failure::TooLong,
+            Death::Crashed => Failure::Crashed,
+            Death::Cancelled => Failure::Cancelled,
+            Death::Start => Failure::Start,
+            Death::Forbidden => Failure::Forbidden,
+        }
+    }
 }
 
 impl std::fmt::Display for Failure {
@@ -168,7 +172,7 @@ impl Pdf {
     }
 
     /// How the process is shut in.
-    pub fn shut(&self) -> super::sandbox::Shut {
+    pub fn shut(&self) -> crate::viewer::worker::sandbox::Shut {
         self.document.shut
     }
 
@@ -313,147 +317,21 @@ fn start(
     }
 }
 
-/// The program that is the PDF process: this one. In the tests, the `xy`
-/// that `cargo test` builds for the e2e tests (see [`test_program`]).
-///
-/// On Linux, `/proc/self/exe`: the program running, even once its file was
-/// replaced (an upgrade of the package, a new build) and the path of
-/// `current_exe` names a file deleted. So the PDF process is always of the
-/// same version as the viewer that speaks to it.
-pub(super) fn program() -> Option<PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    if cfg!(test) {
-        return Some(test_program(&me));
-    }
-    let running = Path::new("/proc/self/exe");
-    if cfg!(any(target_os = "linux", target_os = "android")) && running.exists() {
-        return Some(running.to_path_buf());
-    }
-    Some(me)
-}
-
-/// The `xy` the unit tests start: no variable of Cargo names it for them,
-/// and where the test program is depends on the version of Cargo
-/// (`target/debug/deps/`, or `target/debug/build/xylem-fm/<hash>/out/` in
-/// the newer layout). So it is looked for in the folders above the test
-/// program, and then in the project's `target/debug`, for a `build-dir`
-/// apart.
-fn test_program(me: &Path) -> PathBuf {
-    let name = format!("xy{}", std::env::consts::EXE_SUFFIX);
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug");
-    me.ancestors()
-        .skip(1)
-        .chain(std::iter::once(project.as_path()))
-        .map(|dir| dir.join(&name))
-        .find(|xy| xy.is_file())
-        .unwrap_or_else(|| panic!("no {name} above {}: `cargo test` builds it", me.display()))
-}
-
-/// Whether the process is shut in (`pdf_sandbox`, on unless the user turned
-/// it off).
-static SHUT: AtomicBool = AtomicBool::new(true);
-
-/// Sets whether the next processes are shut in.
-pub fn set_sandbox(on: bool) {
-    SHUT.store(on, Ordering::Relaxed);
-}
-
-/// Whether the processes are shut in (`pdf_sandbox`).
-pub fn sandbox_on() -> bool {
-    SHUT.load(Ordering::Relaxed)
-}
-
-/// Whether the process ended by a call seccomp forbids (`SIGSYS`).
-pub(super) fn killed_by_the_sandbox(status: Option<std::process::ExitStatus>) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        status.and_then(|s| s.signal()) == Some(nix::libc::SIGSYS)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = status;
-        false
-    }
-}
-
-/// One running process: the PDF's (`--pdf-worker`) or the book's
-/// (`--book-worker`), which take the same arguments and speak in the same
-/// frames.
-pub(crate) struct Process {
-    child: Child,
-    input: ChildStdin,
-    answers: Receiver<std::io::Result<Option<Vec<u8>>>>,
-    /// The ceiling on the next frame, read by the thread that reads them.
-    ceiling: Arc<AtomicU32>,
-    errors: Arc<Mutex<Vec<u8>>>,
-}
-
-impl Process {
-    /// Starts `xy ARG MEMORY PATH [free]`.
-    pub(crate) fn start(arg: &str, path: &Path, memory: u64) -> Result<Process, Failure> {
-        let mut command = Command::new(program().ok_or(Failure::Start)?);
-        command
-            .arg(arg)
-            .arg(memory.to_string())
-            .arg(path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // Nothing of Xylem's environment: the process needs none.
-            .env_clear();
-        if !SHUT.load(Ordering::Relaxed) {
-            command.arg(super::worker::FREE);
-        }
-        #[cfg(windows)]
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            command.env("SystemRoot", root);
-        }
-        let mut child = command.spawn().map_err(|_| Failure::Start)?;
-        let (Some(input), Some(mut output), Some(mut stderr)) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(Failure::Start);
-        };
-        let ceiling = Arc::new(AtomicU32::new(0));
-        let (send, answers) = mpsc::channel();
-        let limit = ceiling.clone();
-        std::thread::spawn(move || {
-            loop {
-                let frame = read_frame_within(&mut output, || limit.load(Ordering::Acquire));
-                let last = !matches!(frame, Ok(Some(_)));
-                if send.send(frame).is_err() || last {
-                    return;
-                }
-            }
-        });
-        let errors = Arc::new(Mutex::new(Vec::new()));
-        let kept = errors.clone();
-        std::thread::spawn(move || {
-            let mut buf = [0; 1024];
-            while let Ok(n) = stderr.read(&mut buf) {
-                if n == 0 {
-                    return;
-                }
-                let mut kept = kept.lock().unwrap_or_else(|e| e.into_inner());
-                kept.extend_from_slice(&buf[..n]);
-                let over = kept.len().saturating_sub(KEPT_ERRORS);
-                kept.drain(..over);
-            }
-        });
-        Ok(Process {
-            child,
-            input,
-            answers,
-            ceiling,
-            errors,
-        })
-    }
-
+/// The PDF's requests, over the process's frames.
+trait Asks {
     /// Sends `request` and waits for its answer, of at most `ceiling` bytes.
     /// Any failure here leaves the process dead.
+    fn ask(
+        &mut self,
+        request: &Request,
+        ceiling: u32,
+        max_pixels: u64,
+        time: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Reply, Failure>;
+}
+
+impl Asks for Process {
     fn ask(
         &mut self,
         request: &Request,
@@ -468,77 +346,6 @@ impl Process {
             Failure::Crashed
         })
     }
-
-    /// Sends the frame `request` and waits for the frame that answers it,
-    /// of at most `ceiling` bytes, for `time`. Any failure leaves the
-    /// process dead; so must an answer the caller cannot read (`kill`).
-    pub(crate) fn ask_frame(
-        &mut self,
-        request: &[u8],
-        ceiling: u32,
-        time: Duration,
-        stop: &AtomicBool,
-    ) -> Result<Vec<u8>, Failure> {
-        self.ceiling.store(ceiling, Ordering::Release);
-        if write_frame(&mut self.input, request).is_err() {
-            return Err(self.death());
-        }
-        let deadline = Instant::now() + time;
-        loop {
-            match self.answers.recv_timeout(TICK) {
-                Ok(Ok(Some(frame))) => return Ok(frame),
-                Ok(_) | Err(RecvTimeoutError::Disconnected) => return Err(self.death()),
-                Err(RecvTimeoutError::Timeout) => {
-                    if stop.load(Ordering::Relaxed) {
-                        self.kill();
-                        return Err(Failure::Cancelled);
-                    }
-                    if Instant::now() >= deadline {
-                        self.kill();
-                        return Err(Failure::TooLong);
-                    }
-                }
-            }
-        }
-    }
-
-    /// The process stopped answering: why.
-    fn death(&mut self) -> Failure {
-        // The output closed; the process is ending, or wrote something past
-        // its ceiling and is killed.
-        let _ = self.child.kill();
-        let status = self.child.wait().ok();
-        // The thread that reads stderr ends with the process; a moment for it.
-        let until = Instant::now() + Duration::from_millis(200);
-        let said_memory = loop {
-            let said = {
-                let kept = self.errors.lock().unwrap_or_else(|e| e.into_inner());
-                memchr::memmem::find(&kept, b"memory allocation of").is_some()
-            };
-            if said || Instant::now() >= until {
-                break said;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        if said_memory || status.and_then(|s| s.code()) == Some(OUT_OF_MEMORY) {
-            Failure::OutOfMemory
-        } else if killed_by_the_sandbox(status) {
-            Failure::Forbidden
-        } else {
-            Failure::Crashed
-        }
-    }
-
-    pub(crate) fn kill(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        self.kill();
-    }
 }
 
 #[cfg(test)]
@@ -546,6 +353,9 @@ mod tests {
     use super::super::testing::{SQUARE, encrypted, pdf};
     use super::*;
     use std::io::Write;
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+    use std::time::Instant;
 
     const SMALL: Settings = Settings {
         memory: 512 << 20,

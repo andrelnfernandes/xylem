@@ -1,4 +1,4 @@
-//! The viewer's side of the book's process: starts it (through the PDF's
+//! The viewer's side of the book's process: starts it (through
 //! [`Process`]), asks with a deadline, and starts another when it dies,
 //! opening the book again and laying it out as it last was.
 
@@ -12,9 +12,10 @@ use super::protocol::{
     Page, Reply, Request, picture_limit,
 };
 use super::worker::ARG;
-use crate::viewer::pdf::client::{Failure, MAX_DEATHS, Process};
+use crate::viewer::pdf::client::{Failure, MAX_DEATHS};
 use crate::viewer::pdf::protocol::{MAX_TEXT, Picture};
 use crate::viewer::pdf::text::PageText;
+use crate::viewer::worker::process::Process;
 
 /// The time to open the book, to lay it all out, and to draw a page.
 pub const OPEN_TIME: Duration = Duration::from_secs(30);
@@ -257,6 +258,7 @@ impl Pages {
         };
         let answer = process
             .ask_frame(&request.encode(), ceiling, time, stop)
+            .map_err(Failure::from)
             .and_then(|frame| {
                 Reply::decode(&frame, size).map_err(|_| {
                     process.kill();

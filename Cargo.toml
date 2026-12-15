@@ -3,6 +3,8 @@
 name = "xylem-fm"
 version = "0.11.0"
 edition = "2024"
+# The oldest Rust that builds it, checked in CI: what the dependencies ask for.
+rust-version = "1.96"
 license = "MIT"
 repository = "https://github.com/andrelnfernandes/xylem"
 homepage = "https://andrelnfernandes.github.io/xylem/"
@@ -55,7 +57,7 @@ regex-syntax = "0.8"
 # its default features bring the zstd in C.
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"], optional = true }
 memchr = "2"
-rusqlite = { version = "0.41", features = ["bundled", "hooks", "column_decltype"] }
+rusqlite = { version = "0.41", features = ["bundled", "hooks", "limits", "column_decltype"] }
 ruzstd = "0.9"
 parquet = { version = "60.1", default-features = false, features = ["arrow", "snap", "flate2-zlib-rs", "lz4_flex", "zstd"] }
 arrow-array = "60.1"
@@ -157,6 +159,11 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+# An addition, a subtraction or a product that overflows panics, as it does in
+# the tests, in place of wrapping around in silence: a size or an offset read
+# from a hostile file must not come out small because it was too large. The
+# decoders are run inside `panic_guard`, which turns the panic into a refusal.
+overflow-checks = true
 
 # The .deb and .rpm packages, built by packaging/linux/packages.sh
 # (cargo-deb and cargo-generate-rpm) from the static musl binary, so they

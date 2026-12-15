@@ -353,6 +353,8 @@ Você pode reduzir ainda mais a superfície de ataque:
   abri-los: o Xylem apenas repassa o arquivo para ele.
 
 Encontrou um problema? Relate-o de forma privada [pelos avisos de segurança do GitHub](https://github.com/andrelnfernandes/xylem/security/advisories/new), não em uma issue pública.
+O [SECURITY.md](SECURITY.md) (em inglês) diz o que conta como vulnerabilidade, o que
+limita cada leitor em cada sistema e como conferir um download.
 
 ## Roteiro
 

@@ -97,7 +97,7 @@ Con **V**, estas tablas no tienen límite de filas: un archivo CSV o TSV, un arc
 - **Cuando el archivo cambia** mientras está abierto (crece, se reduce o se reemplaza), lo que Xylem anotó de él deja de valer: no se lee nada más, y el encabezado dice `(the file changed: R reloads)`. **R** lo vuelve a leer.
 - **El texto y el hexadecimal** de un archivo que se abre como tabla solo se leen cuando vas a ellos (**T**, **H**): hasta entonces Xylem lee solo el principio del archivo, así que una tabla grande se abre al instante.
 
-Autoview (F7) no abre bases de datos, y lee solo las primeras filas de las demás tablas. Los demás formatos mantienen por ahora el límite de abajo.
+Autoview (F7) lee solo las primeras filas de una tabla, en 100 ms. En Linux eso incluye bases de datos, Parquet, `.ods` y `.xls`; en los demás sistemas esos cuatro esperan a `V` (consulta [El proceso que lee las tablas](#el-proceso-que-lee-las-tablas)). Los demás formatos mantienen por ahora el límite de abajo.
 
 ## Límites
 
@@ -105,8 +105,14 @@ Salvo las tablas grandes de arriba, una tabla guarda como máximo 50 000 filas y
 
 Cuando una hoja de cálculo (XLSX, XLSB, XLS, ODS) tiene más filas que eso, la cabecera y la nota lo dicen: `(the sheet has more than 50,000 rows, the most Xylem shows: open it in Excel or another spreadsheet program to see them all (O))`, es decir, ábrela en Excel o en otro programa de hojas de cálculo para verlas todas. **O** la abre en el programa que tu sistema usa para ella.
 
-## Tablas en bibliotecas C
+## El proceso que lee las tablas
 
-Las bases SQLite (`.db`, `.sqlite`, `.sqlite3`) y los archivos Parquet se leen con bibliotecas escritas en C, que no tienen la seguridad de memoria de Rust. Por eso solo se abren como tabla con `V`. Autoview lee todo aquello por donde pasa el cursor y muestra estos archivos como contenido normal, con la nota `Parquet or SQLite: V opens the table`. Abre una base de origen no confiable solo si aceptas este riesgo. Los archivos `.ods` y `.xls` también se abren como tabla solo con `V`: su lector monta primero la hoja entera, y esa parte no se puede detener.
+Las bases SQLite (`.db`, `.sqlite`, `.sqlite3`), los archivos Parquet y las hojas de cálculo (`.xlsx`, `.xlsb`, `.xls`, `.ods`) los lee un proceso aparte (`xy --table-worker`), uno por cada lectura, que termina con ella. SQLite y el códec zstd de Parquet son bibliotecas escritas en C, que no tienen la seguridad de memoria de Rust. El lector de `.ods` y `.xls` monta la hoja entera en memoria antes de dar una fila, y un archivo de unos cientos de bytes puede pedir 3 GiB.
+
+- **Memoria:** el proceso tiene 2 GiB, y 256 MiB en Autoview. Una lectura que pide más termina con `The reader of the table failed: it ran out of memory`.
+- **Tiempo y Esc:** el límite de tiempo y Esc terminan el proceso, haga lo que haga.
+- **Encerrado, en Linux:** como el proceso que lee un PDF (consulta [Qué se lee, y los límites](viewer.md#qué-se-lee-y-los-límites)): lee su archivo y responde, y cualquier otra llamada lo termina. `sandbox = false` en el archivo de configuración deja libre el proceso (consulta [Configuración](configuration.md)).
+- **Una base SQLite** se abre como un archivo que no cambia: Xylem no la bloquea ni crea archivos a su lado. Los cambios que siguen en un archivo `-wal` no se muestran, y la cabecera dice `changes still in the WAL file are not shown`. Una base que otro programa está escribiendo en ese instante puede leerse a medio cambiar, o dar error.
+- **Autoview:** en Linux abre estos archivos como tabla, como los demás. En Windows, macOS y FreeBSD el proceso tiene los límites de memoria y de tiempo pero no queda encerrado, y Autoview muestra SQLite, Parquet, `.ods` y `.xls` como contenido normal, con la nota `Parquet or SQLite: V opens the table` u `ODS or XLS: V opens the table`. Linux con `sandbox = false` hace lo mismo. En esos sistemas, abre con `V` una base de origen no confiable solo si aceptas este riesgo.
 
 Consulta también: [el visor](viewer.md).
