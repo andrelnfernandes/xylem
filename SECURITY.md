@@ -32,13 +32,15 @@ Most formats are read by parsers in Rust, inside the main process, each with
 a ceiling on what it reads, on what it decompresses and on its time. A panic
 in one of them is caught and shown as an error.
 
-PDF, SQLite, Parquet and the spreadsheets `.ods` and `.xls` get more than
+PDF, SQLite, Parquet and spreadsheets get more than
 that: each file is read in a separate process, which reads that one file and
 holds nothing else.
 
 **SQLite and Parquet** are read by libraries in C (SQLite itself, and zstd for
-Parquet pages compressed with it). They run only when you open such a file
-with `V` or read it in a Batch, never in Autoview. A database is opened
+Parquet pages compressed with it). On Linux, where their process is shut in,
+Autoview reads them too, with 256 MiB of memory and 100 ms. On the other
+systems, and on Linux with `sandbox = false`, they run only when you open
+such a file with `V` or read it in a Batch, never in Autoview. A database is opened
 read-only and in SQLite's defensive mode, with extensions off and
 `trusted_schema` off. An authorizer refuses everything but reading, before
 the statement runs: no `ATTACH`, no `PRAGMA` other than the ones that
@@ -57,8 +59,9 @@ that moment can be read half changed, or fail to read.
 sheet in memory before it gives a row, and an `.ods` of a few hundred bytes
 can declare a row repeated a million times: up to 100 million cells, about
 3 GiB. In the process that reading ends at the memory ceiling of 2 GiB, and
-Esc or the time limit ends it at any point. `.xlsx` and `.xlsb` are read a
-row at a time in the main process.
+Esc or the time limit ends it at any point. Autoview reads them where it
+reads SQLite and Parquet. `.xlsx` and `.xlsb` are read a row at a time, by
+the same process, and Autoview reads them on every system.
 
 What the system enforces on these processes differs:
 
@@ -73,8 +76,9 @@ On Linux the process gives up every right on files (Landlock; on kernels
 from 6.7 TCP too, and from 6.12 signals and abstract Unix sockets to other
 processes) before it reads a byte of the file, and a seccomp filter kills it
 on any system call its reader does not make. On the other systems a file
-that took over that process could do what your user can. `pdf_sandbox =
-false` turns the Linux confinement off, for all of them.
+that took over that process could do what your user can. `sandbox = false`
+in the configuration file (`pdf_sandbox` before, still read) turns the Linux
+confinement off, for all of them.
 
 The filter of the process that reads tables lets `statx` and `newfstatat`
 through when asked about an open descriptor. It cannot see whether a path

@@ -30,6 +30,10 @@ pub const MAX_QUERY: usize = 1 << 20;
 pub const MAX_REQUEST: u32 = (MAX_QUERY + 4096) as u32;
 /// What the process gathers of a reading before it sends it.
 pub const BATCH_BYTES: usize = 1 << 20;
+/// What it gathers before the first frame of a reading: a screen of rows
+/// comes before the megabyte after it is read, which matters to a reading
+/// with 100 ms to show something (Autoview).
+pub const FIRST_BATCH_BYTES: usize = 32 << 10;
 /// The largest record passed whole: a larger one ends the reading with an
 /// error.
 pub const MAX_RECORD: usize = 256 << 20;

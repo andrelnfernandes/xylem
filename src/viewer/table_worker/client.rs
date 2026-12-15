@@ -25,6 +25,16 @@ const NO_DEADLINE: Duration = Duration::from_secs(24 * 60 * 60);
 /// What a reading ends with when the process answers what is no answer.
 pub const NOT_AN_ANSWER: &str = "The reader of the table answered something that is not an answer";
 
+/// The memory of a process that reads for Autoview, which runs on whatever
+/// file the cursor passes over.
+pub const AUTOVIEW_MEMORY: u64 = 256 << 20;
+
+/// Whether the processes that read tables are shut in: on Linux, unless the
+/// configuration turned that off (`sandbox`).
+pub fn shut_in() -> bool {
+    cfg!(target_os = "linux") && crate::viewer::worker::process::sandbox_on()
+}
+
 /// What a typed query over the largest request ends with.
 const QUERY_TOO_LONG: &str = "SQL statement error: the query is too long";
 
@@ -40,13 +50,7 @@ pub fn read(
     // process opens its own, and nothing is read from this one.
     std::fs::File::open(path).map_err(|e| format!("{PARQUET_NOT_OPENED}: {e}"))?;
     let part = Part::First;
-    ended(ask(
-        path,
-        Request::Read { format, part },
-        MAX_MEMORY,
-        budget,
-        sink,
-    ))
+    ended(ask(path, Request::Read { format, part }, budget, sink))
 }
 
 /// Reads a sheet (by position) of a spreadsheet in a process apart, as
@@ -68,7 +72,7 @@ pub fn read_sheet(
             unpacked: budget.unpacked(),
         },
     };
-    ended(ask(path, request, MAX_MEMORY, budget, sink))
+    ended(ask(path, request, budget, sink))
 }
 
 /// Reads a part of a database in a process apart, as `records::read_sqlite`
@@ -83,7 +87,7 @@ pub fn read_sqlite(
         format: Format::Sqlite,
         part: Part::of(part),
     };
-    ended(ask(path, request, MAX_MEMORY, budget, sink))
+    ended(ask(path, request, budget, sink))
 }
 
 /// A table, view or query of a database, read from any of its rows by a
@@ -129,7 +133,7 @@ impl RowSource for SqliteApart {
             from: from as u64,
         };
         let mut records = Records(sink);
-        ended(ask(&self.path, request, MAX_MEMORY, &budget, &mut records))
+        ended(ask(&self.path, request, &budget, &mut records))
     }
 
     fn count(&mut self, budget: Budget, _: &mut Progress<'_>) -> Result<Option<usize>, String> {
@@ -146,7 +150,7 @@ impl RowSource for SqliteApart {
                 ControlFlow::Break(())
             }
         }
-        match ask(&self.path, request, MAX_MEMORY, &budget, &mut Nothing)? {
+        match ask(&self.path, request, &budget, &mut Nothing)? {
             Got::Counted(rows) => Ok(Some(usize::try_from(rows).unwrap_or(usize::MAX))),
             Got::Ended(Ok(End::OutOfTime)) => Ok(None),
             Got::Ended(Err(error)) => Err(error),
@@ -175,10 +179,10 @@ fn ended(got: Result<Got, String>) -> Result<End, String> {
 fn ask(
     path: &Path,
     request: Request,
-    memory: u64,
     budget: &Budget,
     sink: &mut dyn RecordSink,
 ) -> Result<Got, String> {
+    let memory = budget.memory().unwrap_or(MAX_MEMORY).min(MAX_MEMORY);
     static NEVER: AtomicBool = AtomicBool::new(false);
     let stop = budget.stop().unwrap_or(&NEVER);
     // Over before it starts: no process at all.
@@ -419,7 +423,12 @@ mod tests {
             format: PARQUET,
             part: Part::First,
         };
-        let ended = ended(ask(&path, request, 128 << 20, &forever(), &mut kept));
+        let ended = ended(ask(
+            &path,
+            request,
+            &forever().with_memory(128 << 20),
+            &mut kept,
+        ));
         assert_eq!(ended, Err(died(Death::OutOfMemory)));
         assert_eq!(kept.records(), 0);
     }
@@ -853,7 +862,12 @@ mod tests {
                 unpacked: u64::MAX,
             },
         };
-        let ended = ended(ask(&path, request, 256 << 20, &forever(), &mut kept));
+        let ended = ended(ask(
+            &path,
+            request,
+            &forever().with_memory(256 << 20),
+            &mut kept,
+        ));
         assert_eq!(ended, Err(died(Death::OutOfMemory)));
         assert_eq!(kept.records(), 0);
     }

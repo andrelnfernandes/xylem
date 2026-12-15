@@ -91,13 +91,21 @@ fn starts_a_statement(text: &str, statements: &[&str]) -> bool {
             .any(|word| next.eq_ignore_ascii_case(word))
 }
 
-pub fn uses_c_parser(path: &Path) -> bool {
+/// What Autoview says of a file it leaves to V where the process that reads
+/// tables is not shut in (`table_worker::client::shut_in`): the formats read
+/// by libraries in C (SQLite, and Parquet's zstd codec), and the sheets built
+/// whole. `None` for the formats it reads anywhere.
+pub fn left_to_v(path: &Path) -> Option<&'static str> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    matches!(ext.as_str(), "sqlite" | "sqlite3" | "db" | "parquet")
+    match ext.as_str() {
+        "sqlite" | "sqlite3" | "db" | "parquet" => Some("Parquet or SQLite: V opens the table"),
+        "ods" | "xls" => Some("ODS or XLS: V opens the table"),
+        _ => None,
+    }
 }
 
 /// A spreadsheet: XLSX, XLSB, XLS or ODS.
@@ -108,12 +116,6 @@ fn is_spreadsheet(path: &Path) -> bool {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     matches!(ext.as_str(), "xlsx" | "xlsb" | "xls" | "ods")
-}
-
-/// The sheets a reader builds whole before giving a row, and a small file can
-/// make that take gigabytes: read by a process apart (`records::Book`).
-pub fn is_built_whole(path: &Path) -> bool {
-    records::Book::of(path).is_some_and(records::Book::is_built_whole)
 }
 
 /// Builds a grid from a stream.
@@ -423,6 +425,24 @@ mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn autoview_leaves_to_v_what_c_reads_and_the_sheets_built_whole() {
+        for name in ["a.db", "a.SQLite", "a.sqlite3", "a.parquet"] {
+            let left = left_to_v(Path::new(name)).unwrap();
+            assert!(left.starts_with("Parquet or SQLite"), "{name}");
+        }
+        for name in ["a.ods", "a.XLS"] {
+            assert!(
+                left_to_v(Path::new(name))
+                    .unwrap()
+                    .starts_with("ODS or XLS")
+            );
+        }
+        for name in ["a.xlsx", "a.xlsb", "a.csv", "a.jsonl", "a.dbf", "a"] {
+            assert_eq!(left_to_v(Path::new(name)), None, "{name}");
+        }
+    }
 
     #[test]
     fn test_column_letter() {

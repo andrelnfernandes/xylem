@@ -10,7 +10,7 @@ memória. Se isso ocorrer, trata-se de uma falha a ser relatada.
 
 | Risco | Medida |
 |---|---|
-| Arquivo adulterado explora o leitor | Texto, hexadecimal, codificações, arquivos comprimidos, arquivos compactados, Markdown, planilhas, CSV, JSON Lines e DBF são lidos por analisadores escritos em Rust. SQLite e Parquet são lidos por bibliotecas escritas em C apenas quando o arquivo é aberto com `V`, nunca no Autoview. |
+| Arquivo adulterado explora o leitor | Texto, hexadecimal, codificações, arquivos comprimidos, arquivos compactados, Markdown, planilhas, CSV, JSON Lines e DBF são lidos por analisadores escritos em Rust. SQLite e Parquet são lidos por bibliotecas escritas em C, num processo à parte com limites de memória e de tempo. No Linux esse processo fica preso pelo kernel; nos outros sistemas ele só roda quando o arquivo é aberto com `V`, nunca no Autoview ([Tabelas](tables.md#o-processo-que-lê-as-tabelas)). |
 | Arquivo executa um programa | Nenhum programa externo é executado sobre um arquivo a menos que solicitado com `E`, `O` ou `X`. |
 | Arquivo pequeno expande para esgotar memória ou disco | Cada leitor possui limites para o volume lido, tamanho descomprimido, tempo de execução e memória utilizada pelo descompressor. Apenas um nível de compressão é revertido. A visualização de um arquivo nada grava em disco. |
 | Nome oculta sua real identidade | Caracteres de controle e caracteres de direção bidirecional (Trojan Source) não são enviados ao terminal. Nomes com caracteres de direção ocultos são exibidos em vermelho, e `O` solicita confirmação antes de abri-los. |

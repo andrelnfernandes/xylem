@@ -97,7 +97,7 @@ Avec **V**, ces tableaux n'ont pas de limite de lignes : un fichier CSV ou TSV, 
 - **Quand le fichier change** pendant qu'il est ouvert (il grandit, rétrécit ou est remplacé), ce que Xylem en avait noté ne vaut plus : plus rien n'y est lu, et l'en-tête indique `(the file changed: R reloads)`. **R** le relit.
 - **Le texte et l'hexadécimal** d'un fichier qui s'ouvre en tableau ne sont lus que lorsque vous y allez (**T**, **H**) : jusque-là Xylem ne lit que le début du fichier, et un gros tableau s'ouvre donc aussitôt.
 
-Autoview (F7) n'ouvre pas les bases de données, et ne lit que les premières lignes des autres tableaux. Les autres formats gardent pour l'instant la limite ci-dessous.
+Autoview (F7) ne lit que les premières lignes d'un tableau, en 100 ms. Sous Linux, cela comprend les bases de données, Parquet, `.ods` et `.xls` ; sur les autres systèmes, ces quatre-là attendent `V` (voir [Le processus qui lit les tableaux](#le-processus-qui-lit-les-tableaux)). Les autres formats gardent pour l'instant la limite ci-dessous.
 
 ## Limites
 
@@ -105,8 +105,14 @@ Hormis les gros tableaux ci-dessus, un tableau contient au plus 50 000 lignes et
 
 Quand un classeur (XLSX, XLSB, XLS, ODS) a plus de lignes que cela, l'en-tête et la note le disent : `(the sheet has more than 50,000 rows, the most Xylem shows: open it in Excel or another spreadsheet program to see them all (O))`, c'est-à-dire : ouvrez-la dans Excel ou un autre tableur pour les voir toutes. **O** l'ouvre dans le programme que votre système utilise pour elle.
 
-## Tableaux lus par des bibliothèques C
+## Le processus qui lit les tableaux
 
-Les bases SQLite (`.db`, `.sqlite`, `.sqlite3`) et les fichiers Parquet sont lus par des bibliothèques écrites en C, qui n'ont pas la sûreté mémoire de Rust. Ils ne s'ouvrent donc en tableau qu'avec `V`. Autoview lit tout ce que le curseur survole et affiche ces fichiers comme un contenu ordinaire, avec la note `Parquet or SQLite: V opens the table`. N'ouvrez une base de source non fiable que si vous acceptez ce risque. Les fichiers `.ods` et `.xls` ne s'ouvrent eux aussi en tableau qu'avec `V` : leur lecteur construit d'abord la feuille entière, et cette partie ne peut pas être interrompue.
+Les bases SQLite (`.db`, `.sqlite`, `.sqlite3`), les fichiers Parquet et les feuilles de calcul (`.xlsx`, `.xlsb`, `.xls`, `.ods`) sont lus par un processus à part (`xy --table-worker`), un par lecture, qui se termine avec elle. SQLite et le codec zstd de Parquet sont des bibliothèques écrites en C, qui n'ont pas la sûreté mémoire de Rust. Le lecteur des `.ods` et `.xls` construit la feuille entière en mémoire avant de donner une ligne, et un fichier de quelques centaines d'octets peut demander 3 Gio.
+
+- **Mémoire :** le processus dispose de 2 Gio, et de 256 Mio dans Autoview. Une lecture qui en demande plus se termine par `The reader of the table failed: it ran out of memory`.
+- **Temps et Échap :** la limite de temps et Échap terminent le processus, quoi qu'il fasse.
+- **Enfermé, sous Linux :** comme le processus qui lit un PDF (voir [Ce qui est lu, et les limites](viewer.md#ce-qui-est-lu-et-les-limites)) : il lit son fichier et répond, et tout autre appel le termine. `sandbox = false` dans le fichier de configuration laisse le processus libre (voir [Configuration](configuration.md)).
+- **Une base SQLite** est ouverte comme un fichier qui ne change pas : Xylem ne la verrouille pas et ne crée aucun fichier à côté d'elle. Les modifications encore dans un fichier `-wal` ne sont pas affichées, et l'en-tête indique `changes still in the WAL file are not shown`. Une base qu'un autre programme écrit à cet instant peut être lue à moitié modifiée, ou échouer.
+- **Autoview :** sous Linux, il ouvre ces fichiers en tableau, comme les autres. Sous Windows, macOS et FreeBSD, le processus a les limites de mémoire et de temps mais n'est pas enfermé, et Autoview affiche SQLite, Parquet, `.ods` et `.xls` comme un contenu ordinaire, avec la note `Parquet or SQLite: V opens the table` ou `ODS or XLS: V opens the table`. Linux avec `sandbox = false` fait de même. Sur ces systèmes, n'ouvrez avec `V` une base de source non fiable que si vous acceptez ce risque.
 
 Voir aussi : [la visionneuse](viewer.md).

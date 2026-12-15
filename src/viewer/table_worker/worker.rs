@@ -16,7 +16,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use super::protocol::{BATCH_BYTES, Batch, Ended, Format, MAX_REQUEST, Part, Refusal, Request};
+use super::protocol::{
+    BATCH_BYTES, Batch, Ended, FIRST_BATCH_BYTES, Format, MAX_REQUEST, Part, Refusal, Request,
+};
 use crate::viewer::records::{self, Budget, Cell, RecordSink, Structure};
 use crate::viewer::worker::frames::{read_frame, write_frame};
 use crate::viewer::worker::limits;
@@ -219,6 +221,7 @@ fn reading<R: Read, W: Write>(
 ) -> bool {
     let mut pipe = Pipe {
         batch: Batch::default(),
+        most: FIRST_BATCH_BYTES,
         input,
         output,
         gone: false,
@@ -240,6 +243,8 @@ fn reading<R: Read, W: Write>(
 /// and sends the batch once it is large enough.
 struct Pipe<'a, R, W> {
     batch: Batch,
+    /// The bytes the batch is sent at: fewer for the first.
+    most: usize,
     input: &'a mut R,
     output: &'a mut W,
     /// The viewer stopped asking, or asked something else.
@@ -251,6 +256,7 @@ impl<R: Read, W: Write> Pipe<'_, R, W> {
     /// Sends the batch and waits for the viewer to ask for more.
     fn send(&mut self) -> ControlFlow<()> {
         let frame = std::mem::take(&mut self.batch).more();
+        self.most = BATCH_BYTES;
         let asked = write_frame(self.output, &frame)
             .and_then(|()| read_frame(self.input, MAX_REQUEST))
             .ok()
@@ -291,7 +297,7 @@ impl<R: Read, W: Write> RecordSink for Pipe<'_, R, W> {
             self.too_large = true;
             return ControlFlow::Break(());
         }
-        if self.batch.len() >= BATCH_BYTES {
+        if self.batch.len() >= self.most {
             return self.send();
         }
         ControlFlow::Continue(())

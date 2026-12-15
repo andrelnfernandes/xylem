@@ -33,8 +33,7 @@ rest).
    An `.ods` is built whole by its reader, up to 100 million cells (about 3 GiB)
    that a small file can ask for with `number-rows-repeated`. `.ods` and `.xls`
    are read by a process apart with 2 GiB of memory, where that reading ends,
-   and Esc and the time limit end it at any point (Autoview still leaves them
-   to V). A Parquet
+   and Esc and the time limit end it at any point. A Parquet
    list can repeat one dictionary value many times within a row, which the smaller
    batches do not bound: Parquet is read by a process apart with 2 GiB of memory,
    and the reading ends there (not tested with such a file).
@@ -42,10 +41,10 @@ rest).
    Parquet files in LZ4 do not open: the crate's `lz4` feature is off (`lz4_flex` only
    brings the dependency). Turning it on means one more reader of hostile files.
 5. **SQLite and Parquet's zstd are C libraries: replace them with Rust as soon
-   as a usable option appears.** The author's decision. They run only with V,
-   never in Autoview, and that is meant to be temporary. Both are read by a
+   as a usable option appears.** The author's decision. Both are read by a
    process apart since [docs/plans/table-worker.md](docs/plans/table-worker.md),
-   shut in on Linux. What to watch:
+   shut in on Linux, where Autoview reads them; on Windows, macOS and FreeBSD
+   the process is not shut in, and they run only with V. What to watch:
    - zstd: a way for the `parquet` crate to decode through a Rust codec; Xylem
      already has `ruzstd` for `.zst` files. **To investigate, with no date (the
      author asked on 2026-11-14 to be reminded of it):** not waiting for the crate,

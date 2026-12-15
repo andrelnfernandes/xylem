@@ -441,7 +441,7 @@ Autoview 显示第一页，以小尺寸绘制（最多 800 万像素），由单
 
 PDF 由 hayro（一个用 Rust 编写的阅读器）在单独的进程（`xy --pdf-worker`）中读取，因为 PDF 被视为有敌意的文件：它的压缩流没有自身的上限，一页可以花任意长的时间来绘制。
 
-- **在 Linux 上被关起来：** PDF 打开后，进程在读取其中任何一个字节之前先把自己关起来。Landlock 取消它对文件的一切权限（在较新的内核上还包括网络和向其他进程发送信号），seccomp 只放行阅读器要用的调用：读取 PDF 和请求、写出回答、绝不可执行的内存。任何其他调用都会结束进程，页面会显示 `the reader tried something it may not do, and was stopped`。报告（`I`）会说明阅读器是如何被关起来的。如果某个 PDF 每一页都这样停下，在配置文件中设置 `pdf_sandbox = false` 可以让进程不受限制（见[配置](configuration.md)）。
+- **在 Linux 上被关起来：** PDF 打开后，进程在读取其中任何一个字节之前先把自己关起来。Landlock 取消它对文件的一切权限（在较新的内核上还包括网络和向其他进程发送信号），seccomp 只放行阅读器要用的调用：读取 PDF 和请求、写出回答、绝不可执行的内存。任何其他调用都会结束进程，页面会显示 `the reader tried something it may not do, and was stopped`。报告（`I`）会说明阅读器是如何被关起来的。如果某个 PDF 每一页都这样停下，在配置文件中设置 `sandbox = false` 可以让进程不受限制（见[配置](configuration.md)）。
 - **内存：** 进程有 2 GiB。在 Linux 和 BSD 上由内核拒绝更多内存；在 Windows 上由 job object 限制；在 macOS 上进程自己监视，超过后退出。
 - **时间：** 打开 PDF 有 10 秒，绘制一页有 10 秒。Esc 立即关闭查看器，并停止正在进行的绘制。
 - **进程异常结束时**（内存不足、超时、出错），页面会说明原因，下一页会重新启动进程。连续三次，或文件在此期间发生了变化，则放弃该 PDF。

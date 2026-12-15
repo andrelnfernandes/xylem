@@ -84,6 +84,9 @@ pub struct Budget {
     cancel: Option<Arc<AtomicBool>>,
     /// The most a spreadsheet may unpack to, checked before it starts.
     unpacked: u64,
+    /// The memory of a process that reads apart, when it is less than the
+    /// most there is (`table_worker::protocol::MAX_MEMORY`).
+    memory: Option<u64>,
 }
 
 /// A file that stops being read when the budget runs out. It sits before any
@@ -120,6 +123,7 @@ impl Budget {
             deadline: Some(Instant::now() + time),
             cancel: None,
             unpacked,
+            memory: None,
         }
     }
 
@@ -129,6 +133,7 @@ impl Budget {
             deadline: None,
             cancel: Some(cancel),
             unpacked,
+            memory: None,
         }
     }
 
@@ -141,6 +146,17 @@ impl Budget {
     /// The most a spreadsheet may unpack to.
     pub fn unpacked(&self) -> u64 {
         self.unpacked
+    }
+
+    /// A process that reads apart gets `memory` bytes at most.
+    pub fn with_memory(mut self, memory: u64) -> Self {
+        self.memory = Some(memory);
+        self
+    }
+
+    /// The memory of a process that reads apart, if it was given less.
+    pub fn memory(&self) -> Option<u64> {
+        self.memory
     }
 
     /// Whether someone stopped it, rather than the time running out.
@@ -156,6 +172,7 @@ impl Budget {
             deadline: None,
             cancel: None,
             unpacked: u64::MAX,
+            memory: None,
         }
     }
 
@@ -1123,20 +1140,13 @@ impl Book {
             _ => None,
         }
     }
-
-    /// The kinds whose reader builds the sheet whole before it gives a row
-    /// (`range_sheet`): these are read by a process apart, where the memory
-    /// that takes has a ceiling.
-    pub fn is_built_whole(self) -> bool {
-        matches!(self, Book::Ods | Book::Xls)
-    }
 }
 
 /// What a spreadsheet that cannot be opened is told with.
 pub const SHEET_NOT_OPENED: &str = "Failed to open spreadsheet";
 
-/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`: in a
-/// process apart the kinds that are built whole, and here the others.
+/// A sheet (by position) of an Excel / ODS spreadsheet using `calamine`, in
+/// a process apart.
 pub fn read_spreadsheet(
     path: &Path,
     sheet: usize,
@@ -1144,10 +1154,9 @@ pub fn read_spreadsheet(
     sink: &mut dyn RecordSink,
 ) -> Result<End, String> {
     match Book::of(path) {
-        Some(book) if book.is_built_whole() => {
+        Some(book) => {
             crate::viewer::table_worker::client::read_sheet(path, book, sheet, &budget, sink)
         }
-        Some(book) => read_spreadsheet_here(path, book, sheet, budget, sink),
         None => Err(format!(
             "{SHEET_NOT_OPENED} {}: not a known format",
             path.display()
@@ -1156,6 +1165,7 @@ pub fn read_spreadsheet(
 }
 
 /// [`read_spreadsheet`] with no process between.
+#[cfg(test)]
 pub fn read_spreadsheet_here(
     path: &Path,
     book: Book,
@@ -2723,6 +2733,7 @@ mod tests {
         Budget {
             deadline: Some(Instant::now()),
             cancel: None,
+            memory: None,
             unpacked: u64::MAX,
         }
     }
@@ -3289,7 +3300,8 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut sink = Stopper(cancel.clone(), 0);
         let budget = Budget::cancellable(u64::MAX, cancel);
-        let end = read_spreadsheet(&path, 0, budget, &mut sink).unwrap();
+        // The reader itself: through the process a frame comes whole.
+        let end = read_spreadsheet_here(&path, Book::Xlsx, 0, budget, &mut sink).unwrap();
         assert_eq!(end, End::OutOfTime);
         assert!((1..1_999).contains(&sink.1), "{}", sink.1);
     }

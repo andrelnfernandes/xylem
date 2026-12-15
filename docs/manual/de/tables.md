@@ -97,7 +97,7 @@ Mit **V** haben diese Tabellen keine Zeilengrenze: eine CSV- oder TSV-Datei, ein
 - **Ändert sich die Datei**, während sie offen ist (sie wächst, schrumpft oder wird ersetzt), gilt nicht mehr, was Xylem sich von ihr gemerkt hat: Es wird nichts mehr aus ihr gelesen, und die Kopfzeile zeigt `(the file changed: R reloads)`. **R** liest sie neu.
 - **Text und Hex** einer Datei, die als Tabelle öffnet, werden erst gelesen, wenn Sie dorthin wechseln (**T**, **H**): Bis dahin liest Xylem nur den Anfang der Datei, sodass sich eine große Tabelle sofort öffnet.
 
-Autoview (F7) öffnet keine Datenbanken und liest von den übrigen Tabellen nur die ersten Zeilen. Die anderen Formate behalten vorerst die Grenze unten.
+Autoview (F7) liest von einer Tabelle nur die ersten Zeilen, in 100 ms. Unter Linux gilt das auch für Datenbanken, Parquet, `.ods` und `.xls`; auf den anderen Systemen warten diese vier auf `V` (siehe [Der Prozess, der Tabellen liest](#der-prozess-der-tabellen-liest)). Die anderen Formate behalten vorerst die Grenze unten.
 
 ## Grenzen
 
@@ -105,8 +105,14 @@ Abgesehen von den großen Tabellen oben fasst eine Tabelle höchstens 50.000 Zei
 
 Hat eine Tabellenkalkulation (XLSX, XLSB, XLS, ODS) mehr Zeilen, sagen es Kopfzeile und Hinweis: `(the sheet has more than 50,000 rows, the most Xylem shows: open it in Excel or another spreadsheet program to see them all (O))`, also: öffnen Sie es in Excel oder einem anderen Tabellenprogramm, um alle zu sehen. **O** öffnet es in dem Programm, das Ihr System dafür verwendet.
 
-## Tabellen in C-Bibliotheken
+## Der Prozess, der Tabellen liest
 
-SQLite-Datenbanken (`.db`, `.sqlite`, `.sqlite3`) und Parquet-Dateien werden von in C geschriebenen Bibliotheken gelesen, die nicht die Speichersicherheit von Rust bieten. Deshalb öffnen sie sich nur mit `V` als Tabelle. Autoview liest alles, worüber der Cursor läuft, und zeigt diese Dateien als gewöhnlichen Inhalt mit dem Hinweis `Parquet or SQLite: V opens the table`. Öffnen Sie eine Datenbank aus nicht vertrauenswürdiger Quelle nur, wenn Sie dieses Risiko akzeptieren. Auch `.ods`- und `.xls`-Dateien öffnen sich nur mit `V` als Tabelle: Ihr Leser baut zuerst das ganze Blatt auf, und dieser Teil lässt sich nicht anhalten.
+SQLite-Datenbanken (`.db`, `.sqlite`, `.sqlite3`), Parquet-Dateien und Tabellenkalkulationen (`.xlsx`, `.xlsb`, `.xls`, `.ods`) liest ein eigener Prozess (`xy --table-worker`), einer je Lesevorgang, der mit ihm endet. SQLite und der zstd-Codec von Parquet sind in C geschriebene Bibliotheken, die nicht die Speichersicherheit von Rust bieten. Der Leser von `.ods` und `.xls` baut das ganze Blatt im Speicher auf, bevor er eine Zeile liefert, und eine Datei von wenigen hundert Bytes kann 3 GiB verlangen.
+
+- **Speicher:** Der Prozess hat 2 GiB, in Autoview 256 MiB. Ein Lesevorgang, der mehr verlangt, endet mit `The reader of the table failed: it ran out of memory`.
+- **Zeit und Esc:** Das Zeitlimit und Esc beenden den Prozess, was immer er gerade tut.
+- **Eingesperrt, unter Linux:** wie der Prozess, der ein PDF liest (siehe [Was gelesen wird, und die Grenzen](viewer.md#was-gelesen-wird-und-die-grenzen)): Er liest seine Datei und antwortet, und jeder andere Aufruf beendet ihn. `sandbox = false` in der Konfigurationsdatei lässt den Prozess frei (siehe [Konfiguration](configuration.md)).
+- **Eine SQLite-Datenbank** wird als Datei geöffnet, die sich nicht ändert: Xylem sperrt sie nicht und legt keine Datei neben ihr an. Änderungen, die noch in einer `-wal`-Datei stehen, werden nicht gezeigt, und die Kopfzeile sagt `changes still in the WAL file are not shown`. Eine Datenbank, die ein anderes Programm in diesem Moment schreibt, kann halb geändert gelesen werden oder einen Fehler geben.
+- **Autoview:** Unter Linux öffnet es diese Dateien als Tabelle, wie die anderen. Unter Windows, macOS und FreeBSD hat der Prozess die Grenzen für Speicher und Zeit, ist aber nicht eingesperrt, und Autoview zeigt SQLite, Parquet, `.ods` und `.xls` als gewöhnlichen Inhalt mit dem Hinweis `Parquet or SQLite: V opens the table` oder `ODS or XLS: V opens the table`. Linux mit `sandbox = false` verhält sich ebenso. Öffnen Sie auf diesen Systemen eine Datenbank aus nicht vertrauenswürdiger Quelle nur dann mit `V`, wenn Sie dieses Risiko akzeptieren.
 
 Siehe auch: [der Betrachter](viewer.md).

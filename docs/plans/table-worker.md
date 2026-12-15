@@ -282,14 +282,46 @@ volta em menos de 1 s com zero registros.
 `.xls` grande (o único que há é o de 3 linhas); ARM64 e Windows. No musl os
 testes de planilha, do processo e do sandbox passam (50).
 
-### Etapa 6: de volta ao Autoview
+### Etapa 6: de volta ao Autoview (feita)
 
-Com os três formatos no processo, `uses_c_parser` deixa de ter o que dizer, e
-SQLite e Parquet voltam ao Autoview, com um teto de memória e um prazo menores,
-como o PDF faz com a primeira página. Só no Linux, ou em todos? Decisão 3.
+**O Autoview** lê SQLite, Parquet, `.ods` e `.xls` onde o processo fica preso
+(`client::shut_in`: Linux, com `sandbox` ligado). Nos outros sistemas, e no
+Linux com `sandbox = false`, continua a nota `Parquet or SQLite: V opens the
+table` ou `ODS or XLS: V opens the table` (`tabular_loader::left_to_v`, que
+tomou o lugar de `uses_c_parser` e `is_built_whole`). Decisão 3.
 
-O campo `c_parsers` de `LoadOptions`, usado hoje como "isto é Autoview?", troca
-de nome aqui.
+**O teto e o prazo.** O processo do Autoview tem 256 MiB
+(`client::AUTOVIEW_MEMORY`) em vez de 2 GiB, e os 100 ms que o Autoview já dá
+às outras tabelas. O teto vai no orçamento da leitura (`Budget::with_memory`),
+que o viewer monta em `table_budget`.
+
+**O primeiro quadro é pequeno.** O processo mandava um quadro a cada 1 MiB
+lido. Com 100 ms, uma planilha lenta acabava o prazo antes do primeiro quadro
+e o Autoview não mostrava linha nenhuma, onde o leitor daqui mostrava as que
+tinha. O primeiro quadro de cada leitura agora sai com 32 KiB
+(`protocol::FIRST_BATCH_BYTES`), e os seguintes com 1 MiB.
+
+**Medido** (`autoview_table_measure`, em release, três rodadas): o Autoview
+num banco SQLite e num Parquet de 1 milhão de linhas mostra as 50.000
+primeiras em 50 a 53 ms, dentro dos 100 ms. Um `.xlsx` de 5 MiB
+descompactado é recusado em 7 ms pelo teto de 1 MiB do Autoview, como antes.
+
+**`.xlsx` e `.xlsb`** passaram para o processo, em todos os sistemas (decisão
+5): `records::read_spreadsheet` manda as quatro planilhas para
+`client::read_sheet`, e o processo principal não abre mais o ZIP nem o XML de
+nenhuma. O Autoview continua lendo os dois em todo sistema, como lia.
+
+**Os nomes.** `LoadOptions::c_parsers` virou `asked` (o usuário pediu o
+arquivo com V; não é o Autoview). A opção `pdf_sandbox` virou `sandbox`
+(decisão 1): o nome antigo é lido (`serde(alias)`), e ao salvar a
+configuração a chave antiga é renomeada no lugar, com o seu comentário, porque
+as duas no arquivo seriam a mesma opção duas vezes. A opção só existe no
+arquivo, não no F12.
+
+**O manual**, nas 6 línguas: a seção "Tables in C libraries" de `tables.md`
+virou "The process that reads tables" (memória, tempo, confinamento, o SQLite
+imutável e o aviso do WAL, o Autoview por sistema); `configuration.md`,
+`viewer.md` e `security.md` dizem `sandbox`.
 
 ## O custo
 
@@ -332,16 +364,13 @@ restrito ou um AppContainer) e no macOS fica para um plano próprio.
 
 ## Para o autor decidir
 
-1. **A opção do F12:** uma só para os três processos (`pdf_sandbox` vira, por
-   exemplo, `sandbox`, com o nome antigo ainda lido), ou uma por leitor.
+1. **A opção do F12:** decidido, uma só, `sandbox`, com `pdf_sandbox` ainda
+   lido (etapa 6).
 2. **SQLite em WAL:** decidido, `immutable` com aviso no título (etapa 4).
-3. **Autoview fora do Linux:** SQLite e Parquet voltam ao Autoview em todos os
-   sistemas (contidos só pela memória e pelo tempo), ou só onde o processo fica
-   preso.
+3. **Autoview fora do Linux:** decidido, só onde o processo fica preso
+   (etapa 6).
 4. **LZ4 no Parquet:** ligar junto com a etapa 3.
-5. **`.xlsx` e `.xlsb`:** no processo já aqui, ou depois, com os outros
-   leitores do Autoview. O processo já os lê (etapa 5); falta o viewer
-   mandá-los, e o custo é de 2 a 3 ms por arquivo aberto no Autoview.
+5. **`.xlsx` e `.xlsb`:** decidido, no processo (etapa 6).
 6. **Abrir o SQLite antes de prender, ou um VFS próprio:** decidido, abrir
    antes de prender (etapa 4).
 
@@ -357,4 +386,4 @@ um PR por etapa.
 | 3 | Parquet (feita) | 2 a 3 dias |
 | 4 | SQLite (feita) | 1 semana |
 | 5 | ODS e XLS (feita) | 1 a 2 dias |
-| 6 | Autoview, o nome de `c_parsers`, o manual nas 6 línguas | 2 a 3 dias |
+| 6 | Autoview, o nome de `c_parsers`, o manual nas 6 línguas (feita) | 2 a 3 dias |
