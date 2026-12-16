@@ -5486,6 +5486,31 @@ fn git_status_is_not_automatic_on_a_cloud_mount() {
 }
 
 #[test]
+fn f3_on_a_cloud_mount_rereads_in_the_background() {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.txt"), "a").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    app.panes[0] = Pane::slow(tmp.path().to_path_buf());
+    while app.reading() {
+        app.apply_reads();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(names(&app), ["a.txt"]);
+
+    write(tmp.path().join("b.txt"), "b").unwrap();
+    press(&mut app, KeyCode::F(3));
+    assert!(app.reading(), "the key did not wait for the folder");
+    assert_eq!(names(&app), ["a.txt"], "the list of before stays");
+    let message = app.message.clone().unwrap();
+    assert!(message.starts_with("Relogging "), "{message}");
+    while app.reading() {
+        app.apply_reads();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(names(&app), ["a.txt", "b.txt"]);
+}
+
+#[test]
 fn treespec_goes_on_when_a_slow_folder_arrives() {
     let (tmp, mut app, _root) = treespec_setup();
     app.panes[0] = Pane::slow(tmp.path().to_path_buf());

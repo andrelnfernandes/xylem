@@ -575,10 +575,12 @@ impl Pane {
     }
 
     /// Rereads `dir`; if it is not in the tree yet (e.g. it was just
-    /// created), rereads the nearest ancestor that is.
+    /// created), rereads the nearest ancestor that is. On a slow mount the
+    /// answer comes in the background, and the list of before stays until
+    /// then.
     pub fn rescan_path(&mut self, dir: &Path) {
         if let Some(id) = dir.ancestors().find_map(|d| self.tree.find(d)) {
-            self.tree.rescan(id);
+            self.tree.reread(id);
         }
     }
 

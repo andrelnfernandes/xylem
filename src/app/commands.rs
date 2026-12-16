@@ -753,9 +753,16 @@ impl App {
             Command::Relog => {
                 self.git_status.borrow_mut().invalidate();
                 let id = self.header_dir();
-                self.tree.rescan(id);
+                // On a cloud mount the answer comes in the background: the
+                // window says it is reading, and the list of before stays.
+                let later = self.tree.reread(id);
                 self.after_change();
-                self.message = Some(format!("Relogged {}", self.tree.path(id).display()));
+                let path = self.tree.path(id);
+                self.message = Some(if later {
+                    format!("Relogging {}...", path.display())
+                } else {
+                    format!("Relogged {}", path.display())
+                });
             }
             Command::Release => {
                 let id = self.current();

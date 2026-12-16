@@ -336,6 +336,23 @@ impl Tree {
         }
     }
 
+    /// Rereads `id`, already logged, as [`Tree::rescan`] does: at once on a
+    /// local disk; where reading is slow, in the background, and what is in
+    /// the tree stays until the answer arrives ([`Tree::apply_reads`]).
+    /// Says whether it was left for the background.
+    pub fn reread(&mut self, id: NodeId) -> bool {
+        if !self.nodes[id].scanned || self.is_virtual {
+            return false;
+        }
+        if self.reads_slowly(&self.path(id)) {
+            self.ask_read(id);
+            true
+        } else {
+            self.rescan(id);
+            false
+        }
+    }
+
     /// `id` was asked for and has not arrived yet.
     pub fn is_reading(&self, id: NodeId) -> bool {
         self.reads.as_ref().is_some_and(|r| r.pending.contains(&id))
@@ -362,7 +379,14 @@ impl Tree {
             self.shape += 1;
             match result {
                 Ok((dirs, files)) => self.apply(id, dirs, files),
-                Err(e) => self.nodes[id].error = Some(e.to_string()),
+                // A folder read before and gone now shows nothing of what
+                // it had, as after a `rescan`.
+                Err(e) => {
+                    let node = &mut self.nodes[id];
+                    node.error = Some(e.to_string());
+                    node.files.clear();
+                    node.children.clear();
+                }
             }
             self.nodes[id].scanned = true;
         }
@@ -1432,6 +1456,55 @@ mod tests {
         tree.file_mut(ROOT, 0).tagged = true;
         apply_until_read(&mut tree);
         assert!(tree.node(ROOT).files[0].tagged);
+    }
+
+    #[test]
+    fn a_slow_folder_is_reread_in_the_background() {
+        let tmp = crate::testing::tempdir();
+        fs::create_dir(tmp.path().join("kept")).unwrap();
+        fs::write(tmp.path().join("kept/below"), "x").unwrap();
+        fs::write(tmp.path().join("f"), "x").unwrap();
+        let mut tree = Tree::slow(tmp.path().to_path_buf());
+        apply_until_read(&mut tree);
+        tree.file_mut(ROOT, 0).tagged = true;
+        let kept = tree.node(ROOT).children[0];
+        tree.expand(kept);
+        apply_until_read(&mut tree);
+
+        fs::write(tmp.path().join("new"), "x").unwrap();
+        assert!(tree.reread(ROOT), "left for the background");
+        assert!(tree.is_reading(ROOT));
+        assert_eq!(tree.node(ROOT).files.len(), 1, "the old list stays");
+        apply_until_read(&mut tree);
+        let names: Vec<_> = tree.node(ROOT).files.iter().map(|f| &f.name).collect();
+        assert_eq!(names, ["f", "new"]);
+        assert!(tree.node(ROOT).files[0].tagged, "the tag is kept");
+        assert_eq!(tree.node(ROOT).children, [kept]);
+        assert_eq!(tree.node(kept).files[0].name, "below", "and what is below");
+    }
+
+    #[test]
+    fn a_slow_folder_gone_when_reread_shows_the_error_and_nothing_else() {
+        let tmp = crate::testing::tempdir();
+        let dir = tmp.path().join("d");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("f"), "x").unwrap();
+        let mut tree = Tree::slow(dir.clone());
+        apply_until_read(&mut tree);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(tree.reread(ROOT));
+        apply_until_read(&mut tree);
+        assert!(tree.node(ROOT).error.is_some());
+        assert!(tree.node(ROOT).files.is_empty());
+    }
+
+    #[test]
+    fn a_local_folder_is_reread_at_once() {
+        let tmp = crate::testing::tempdir();
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        fs::write(tmp.path().join("new"), "x").unwrap();
+        assert!(!tree.reread(ROOT));
+        assert_eq!(tree.node(ROOT).files[0].name, "new");
     }
 
     #[test]
