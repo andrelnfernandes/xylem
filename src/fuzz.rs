@@ -203,6 +203,21 @@ pub fn pdf_protocol(data: &[u8]) {
     let _ = Reply::decode(data, 1 << 20);
 }
 
+/// What the viewer reads from the process that decodes an image, within
+/// the limits of Autoview and of V, and what that process reads from the
+/// viewer.
+pub fn image_protocol(data: &[u8]) {
+    use crate::viewer::image::{AUTOVIEW, VIEW};
+    use crate::viewer::image_worker::protocol::{Answer, parse_request};
+    let _ = parse_request(data);
+    for limits in [AUTOVIEW, VIEW] {
+        if let Ok(Answer::Decoded { size, rgba, .. }) = Answer::decode(data, limits) {
+            assert!(size.0 <= limits.keep && size.1 <= limits.keep);
+            assert_eq!(rgba.len() as u64, u64::from(size.0) * u64::from(size.1) * 4);
+        }
+    }
+}
+
 /// What the viewer reads from the process that sets a book in pages, and
 /// what that process reads from the viewer.
 pub fn book_protocol(data: &[u8]) {
@@ -572,12 +587,13 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 12] = [
+const TARGETS: [Target; 13] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
     ("pdf_protocol", pdf_protocol),
     ("book_protocol", book_protocol),
+    ("image_protocol", image_protocol),
     ("parquet", parquet),
     ("sftp", sftp),
     ("office", office),
@@ -700,6 +716,28 @@ mod tests {
                 from: 2000,
             };
             write("table_protocol", "request", &request.encode());
+        }
+
+        {
+            use crate::viewer::image::{AUTOVIEW, Format, Info};
+            use crate::viewer::image_worker::protocol::{Answer, request};
+            let decoded = Answer::Decoded {
+                info: Info {
+                    format: Format::Gif,
+                    width: 400,
+                    height: 200,
+                    color: "RGBA",
+                    animated: true,
+                    frames: Some(3),
+                },
+                size: (4, 2),
+                original: (400, 200),
+                rgba: vec![255; 32],
+            };
+            write("image_protocol", "decoded", &decoded.encode());
+            let refused = Answer::Refused("Cannot read this PNG image: bad header".into());
+            write("image_protocol", "refused", &refused.encode());
+            write("image_protocol", "request", &request(AUTOVIEW, b"GIF89a"));
         }
 
         {

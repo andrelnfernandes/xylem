@@ -754,6 +754,11 @@ impl Picture {
         self.serial
     }
 
+    /// Its pixels in RGBA, four bytes each, row by row.
+    pub(crate) fn into_rgba(self) -> Vec<u8> {
+        self.rgba
+    }
+
     /// Its size in pixels, as it is kept.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
@@ -1170,8 +1175,9 @@ pub fn decode(data: &[u8], limits: Limits) -> Result<(Info, Picture), String> {
 /// by Esc ends before the next one takes its memory.
 pub(crate) static DECODING: Mutex<()> = Mutex::new(());
 
-/// Reads and decodes an image, for the thread that does it. `None` when
-/// `stop` was set before it began, or when the decoder panicked.
+/// Reads an image and has it decoded in a process apart
+/// (`super::image_worker`), for the thread that waits for it. `None` when
+/// `stop` was set before it began or while it was decoded.
 pub fn read(
     source: Source,
     limits: Limits,
@@ -1201,7 +1207,12 @@ pub fn read(
             }
         }
     };
-    crate::panic_guard::catch(|| decode(&data, limits))
+    // A fuzz target is not `xy`, and cannot be started as the process:
+    // there the image is decoded here, as it was before the process.
+    if cfg!(fuzzing) {
+        return crate::panic_guard::catch(|| decode(&data, limits));
+    }
+    super::image_worker::client::decode(&data, limits, stop)
 }
 
 #[cfg(test)]
@@ -1240,6 +1251,25 @@ pub(crate) mod tests {
             [255, 0, 0, 255]
         } else {
             [0, 0, 255, 255]
+        }
+    }
+
+    #[test]
+    fn every_color_named_is_one_the_process_can_answer() {
+        use crate::viewer::image_worker::protocol::COLORS;
+        for color in [
+            ColorType::L8,
+            ColorType::La8,
+            ColorType::Rgb8,
+            ColorType::Rgba8,
+            ColorType::L16,
+            ColorType::La16,
+            ColorType::Rgb16,
+            ColorType::Rgba16,
+            ColorType::Rgb32F,
+            ColorType::Rgba32F,
+        ] {
+            assert!(COLORS.contains(&color_name(color)), "{color:?}");
         }
     }
 
