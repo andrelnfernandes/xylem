@@ -25,6 +25,7 @@ use crate::archive;
 use crate::decompress::{self, Compression, Limits};
 use crate::viewer::records::{self, Budget, Cell, MAX_COLS, RecordSink, Structure};
 use crate::viewer::worker::frames::read_frame;
+use crate::viewer::{epub, jupyter, linux_pkg, markdown, ng, office, tree};
 use crate::viewer::{pdf, table_worker, typeset};
 
 /// The time a reader gets: libFuzzer's `-timeout` is set to more than this.
@@ -297,19 +298,293 @@ fn contained(read: impl FnOnce()) {
     read();
 }
 
+/// The replies of an SFTP server to one session: the bytes are what the
+/// server sends, from its VERSION on. The session asks for everything the
+/// program asks a server for, in a fixed order, so that an input kept from
+/// a real server (`write_the_first_inputs`) answers every request.
+pub fn sftp(data: &[u8]) {
+    sftp_session(Cursor::new(data), std::io::sink(), b"/d");
+}
+
+/// Every request the program makes, once, on the folder `dir` of the
+/// server: `dir/a.txt` is a file and `dir/link` a link to it. An answer
+/// that makes no sense ends the requests after it (the session is out of
+/// step), which is the client's rule and not a failure.
+fn sftp_session<R: std::io::Read, W: std::io::Write>(reader: R, writer: W, dir: &[u8]) {
+    use crate::remote::sftp::{READ_CHUNK, Sftp};
+    let at = |name: &str| [dir, b"/", name.as_bytes()].concat();
+    let Ok(mut sftp) = Sftp::init(reader, writer) else {
+        return;
+    };
+    let _ = sftp.realpath(b".");
+    let _ = sftp.stat(dir);
+    let _ = sftp.lstat(&at("link"));
+    let _ = sftp.read_link(&at("link"));
+    if let Ok(entries) = sftp.list_dir(dir) {
+        for entry in entries {
+            // A name is joined to the folder listed: it must be one name.
+            assert!(
+                !entry.name.is_empty()
+                    && entry.name != b"."
+                    && entry.name != b".."
+                    && !entry.name.contains(&b'/')
+                    && !entry.name.contains(&0),
+                "a name of a remote folder that is not one name: {:?}",
+                entry.name
+            );
+        }
+    }
+    let _ = sftp.filesystem(dir);
+    if let Ok(handle) = sftp.open(&at("a.txt")) {
+        let mut offset = 0;
+        for _ in 0..3 {
+            match sftp.read(&handle, offset, READ_CHUNK) {
+                Ok(chunk) if !chunk.is_empty() => offset += chunk.len() as u64,
+                _ => break,
+            }
+        }
+        let _ = sftp.fstat(&handle);
+        let _ = sftp.close_file(&handle);
+    }
+    let _ = sftp.mkdir(&at("sub"));
+    if let Ok(handle) = sftp.create_new(&at("sub/new")) {
+        // More than the writes sent before an answer is waited for.
+        let _ = sftp.write_all(&handle, 0, &vec![b'x'; 20 * 32 * 1024]);
+        let _ = sftp.fsetstat(&handle, 0o600, Some(1_700_000_000));
+        let _ = sftp.close_file(&handle);
+    }
+    if let Ok(handle) = sftp.open_rewrite(&at("sub/new")) {
+        let _ = sftp.write_all(&handle, 0, b"again");
+        let _ = sftp.close_file(&handle);
+    }
+    let _ = sftp.set_mode(&at("sub/new"), 0o644);
+    let _ = sftp.set_times(&at("sub/new"), 1_700_000_000, 1_700_000_000);
+    let _ = sftp.rename(&at("sub/new"), &at("sub/renamed"), sftp.can_replace());
+    let _ = sftp.rename(&at("sub/renamed"), &at("sub/last"), false);
+    let _ = sftp.remove(&at("sub/last"));
+    let _ = sftp.rmdir(&at("sub"));
+}
+
+/// The limits the viewer gives an Office document or a book when V reads
+/// it, with less output: a part of 1 MiB is enough to reach the code.
+fn package_limits() -> office::Limits {
+    office::Limits {
+        part: OUTPUT as u64,
+        total: 4 * OUTPUT as u64,
+        time: TIME,
+        budget: 16 << 20,
+    }
+}
+
+/// The bit of the first byte of `office` and `ebook` that says the rest is
+/// not a ZIP but the parts of one (`packed`).
+const PARTS: u8 = 0x80;
+
+/// The ZIP an Office document or an EPUB is, from the bytes of a target.
+/// With `parts`, the bytes are the parts of the package and not the
+/// package: each ends at a byte 0, and its name is its first line. They
+/// are stored in a ZIP made here.
+///
+/// A ZIP holds the CRC of each part and the reader refuses a part that
+/// does not match its own, so a byte the fuzzer changed inside a part of a
+/// real ZIP only makes that part go missing. Given the parts, it changes
+/// the XML the reader reads. The ZIP itself, as a file not to be trusted,
+/// is what the bytes are without `parts`, and what `archive` reads.
+fn packed(input: &[u8], parts: bool) -> std::borrow::Cow<'_, [u8]> {
+    use std::io::Write;
+    if !parts {
+        return input.into();
+    }
+    let mut out = Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut out);
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for part in input.split(|byte| *byte == 0).take(64) {
+        let (name, content) = match part.iter().position(|byte| *byte == b'\n') {
+            Some(end) => (&part[..end], &part[end + 1..]),
+            None => (part, &[][..]),
+        };
+        // A name that is there twice, or that a ZIP cannot hold, is left out.
+        if zip
+            .start_file(String::from_utf8_lossy(name), stored)
+            .is_ok()
+        {
+            let _ = zip.write_all(content);
+        }
+    }
+    let _ = zip.finish();
+    out.into_inner().into()
+}
+
+/// An Office document (`.docx`, `.odt`, `.pptx`, `.odp`: the first byte
+/// says which, and whether the rest is the file or its parts, see
+/// `packed`): as the viewer shows it, and what the Scan says of it.
+pub fn office(data: &[u8]) {
+    use office::Kind;
+    let Some((which, input)) = data.split_first() else {
+        return;
+    };
+    let kind = [Kind::Word, Kind::Text, Kind::Slides, Kind::Impress][usize::from(which % 4)];
+    let input = packed(input, which & PARTS != 0);
+    let _ = office::render(Cursor::new(&input[..]), kind, package_limits(), 80);
+    let _ = office::warnings(Cursor::new(&input[..]), kind, package_limits());
+}
+
+/// A book: the first byte says how it is read, and whether the rest is
+/// the file or its parts (`packed`). An EPUB as text, with and without a
+/// screen that draws pictures; an EPUB as the process that sets it in
+/// pages takes it; an FB2, which is one XML file or a ZIP of one.
+pub fn ebook(data: &[u8]) {
+    let Some((which, input)) = data.split_first() else {
+        return;
+    };
+    let input = packed(input, which & PARTS != 0);
+    let input = &input[..];
+    let nothing_read = |_: Option<&str>| crate::reading::Summary::default();
+    let screen = Some(epub::PictureScreen {
+        cell: (10, 20),
+        rows: 40,
+    });
+    match which % 4 {
+        0 => {
+            let _ = epub::render_pictured(
+                Cursor::new(input),
+                package_limits(),
+                80,
+                None,
+                false,
+                &nothing_read,
+            );
+        }
+        1 => {
+            let _ = epub::render_pictured(
+                Cursor::new(input),
+                package_limits(),
+                80,
+                screen,
+                true,
+                &nothing_read,
+            );
+        }
+        2 => {
+            if let Ok(source) = epub::pages_source(Cursor::new(input), package_limits()) {
+                assert!(source.sheets.len() <= epub::MAX_SHEETS);
+                assert!(source.fonts.len() <= epub::MAX_FONTS);
+            }
+        }
+        _ => {
+            let _ = epub::fb2::render_with(input, package_limits(), 80, screen, &nothing_read);
+        }
+    }
+}
+
+/// A Norton Guide: read whole, then made the document the viewer shows.
+pub fn norton_guide(data: &[u8]) {
+    let _ = ng::is_guide(Path::new("g.ng"), data);
+    if let Ok(guide) = ng::parse(data, TIME) {
+        let _ = ng::render(&guide, "g.ng", TIME, 16 << 20, 80);
+    }
+}
+
+/// A package of a Linux distribution (`.deb`, `.rpm`, Arch): the first
+/// byte says which reader and whether the bytes are only the start of the
+/// file, the rest is the file. Its head, the report made of it, the list
+/// of files read from its data, and what the Scan says.
+pub fn linux_package(data: &[u8]) {
+    use linux_pkg::Format;
+    use std::sync::atomic::AtomicBool;
+    let Some((which, input)) = data.split_first() else {
+        return;
+    };
+    let cut = which & 0x80 != 0;
+    let format = match which % 4 {
+        0 => Format::Deb,
+        1 => Format::Rpm,
+        2 => Format::Arch,
+        // As the viewer does: by the first bytes.
+        _ => match linux_pkg::detect(input) {
+            Some(format) => format,
+            None => return,
+        },
+    };
+    let stop = AtomicBool::new(false);
+    if let Ok(mut package) = linux_pkg::read_head(format, input, cut) {
+        let _ = linux_pkg::render(&package, TIME, 16 << 20, 80);
+        if format != Format::Rpm {
+            let tail = linux_pkg::tail::read_tail_bytes(input, format, TIME, &stop);
+            linux_pkg::apply_tail(&mut package, tail);
+            let _ = linux_pkg::render(&package, TIME, 16 << 20, 80);
+        }
+    }
+    let _ = linux_pkg::scan_bytes(input, OUTPUT as u64, TIME, &stop);
+}
+
+/// The stack of a thread the program starts, which is where a reader of
+/// the viewer runs when it is not in the first thread (8 MiB there).
+const STACK: usize = 2 << 20;
+
+/// The readers of text that has parts inside parts (JSON, JSON with
+/// comments, TOML, YAML, Markdown, a notebook, an FB2: the first byte says
+/// which), each in a thread with the stack of a thread of the program. A
+/// reader that goes one call deeper at each level of the text ends the
+/// program on a text deep enough, and no `catch_unwind` holds that: here
+/// it ends the target. The inputs kept are texts of each kind 3,000 levels
+/// deep; a test reads them 100,000 levels deep
+/// (`a_text_100_000_levels_deep_ends_no_reader`).
+pub fn nesting(data: &[u8]) {
+    let Some((&which, input)) = data.split_first() else {
+        return;
+    };
+    let text = String::from_utf8_lossy(input).into_owned();
+    let read = move || {
+        use tree::Format;
+        match which % 7 {
+            0 => drop(tree::parse(Format::Json, &text, TIME)),
+            1 => drop(tree::parse(Format::JsonC, &text, TIME)),
+            2 => drop(tree::parse(Format::Toml, &text, TIME)),
+            3 => drop(tree::parse(Format::Yaml, &text, TIME)),
+            4 => drop(markdown::parse(&text, TIME, 16 << 20)),
+            5 => drop(jupyter::render(&text, TIME, 16 << 20, 80)),
+            _ => {
+                let nothing_read = |_: Option<&str>| crate::reading::Summary::default();
+                drop(epub::fb2::render_with(
+                    text.as_bytes(),
+                    package_limits(),
+                    80,
+                    None,
+                    &nothing_read,
+                ));
+            }
+        }
+    };
+    let reader = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(read)
+        .expect("a thread for the reader");
+    if let Err(panic) = reader.join() {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 /// A target: the name of its folder of inputs, and its function.
 #[cfg(test)]
 type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 6] = [
+const TARGETS: [Target; 12] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
     ("pdf_protocol", pdf_protocol),
     ("book_protocol", book_protocol),
     ("parquet", parquet),
+    ("sftp", sftp),
+    ("office", office),
+    ("ebook", ebook),
+    ("norton_guide", norton_guide),
+    ("linux_package", linux_package),
+    ("nesting", nesting),
 ];
 
 #[cfg(test)]
@@ -553,5 +828,377 @@ mod tests {
                 }
             }
         }
+
+        // The replies of OpenSSH's own server to the session of the target,
+        // on a folder made for it.
+        #[cfg(unix)]
+        {
+            use crate::remote::sftp::tests::server_program;
+            use std::os::unix::ffi::OsStrExt;
+            use std::process::{Command, Stdio};
+            let program = server_program().expect("sftp-server is installed");
+            let dir = tmp.path().join("remote");
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("a.txt"), &text).unwrap();
+            std::os::unix::fs::symlink("a.txt", dir.join("link")).unwrap();
+            // From the root, so that the home the server answers with is
+            // not a folder of whoever writes the inputs.
+            let mut child = Command::new(program)
+                .current_dir("/")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut said = Kept(child.stdout.take().unwrap(), Vec::new());
+            sftp_session(
+                &mut said,
+                child.stdin.take().unwrap(),
+                dir.as_os_str().as_bytes(),
+            );
+            let _ = child.wait();
+            assert!(!dir.join("sub").exists(), "the session ran to its end");
+            // The listing names the owner of each file: the name of whoever
+            // writes the inputs does not go to the repository. Letters of
+            // the same number, since each text has its length before it.
+            let mut said = said.1;
+            let user = std::env::var("USER").unwrap_or_default();
+            if !user.is_empty() {
+                let mut at = 0;
+                while let Some(found) = said[at..]
+                    .windows(user.len())
+                    .position(|window| window == user.as_bytes())
+                {
+                    said[at + found..at + found + user.len()].fill(b'u');
+                    at += found + user.len();
+                }
+            }
+            write("sftp", "openssh", &said);
+        }
+
+        // Each kind of document, as the ZIP it is and as its parts: in
+        // the parts the fuzzer changes the XML itself (`packed`).
+        {
+            use office::test_docs::{W, docx, zip};
+            let body = format!(
+                r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>hidden</w:t></w:r></w:p>
+<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+<w:p {W}><w:hyperlink r:id="rId1"><w:r><w:t>link</w:t></w:r></w:hyperlink></w:p>"#
+            );
+            let odf = r#"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:style="s" xmlns:fo="f" xmlns:table="tb" xmlns:dc="dc" xmlns:draw="d">
+<office:automatic-styles><style:style style:name="B"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>
+<office:body><office:text><text:h text:outline-level="2">Chapter</text:h>
+<text:p>Plain <text:span text:style-name="B">bold</text:span><text:s text:c="2"/>end<text:note><text:note-body><text:p>a note</text:p></text:note-body></text:note></text:p>
+<text:list><text:list-item><text:p>one</text:p></text:list-item></text:list>
+<table:table><table:table-row><table:table-cell><text:p>h</text:p></table:table-cell></table:table-row></table:table>
+</office:text><office:presentation><draw:page draw:name="one"><draw:frame><draw:text-box><text:p>slide</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>"#;
+            let ns = r#"xmlns:p="p" xmlns:a="a" xmlns:r="r""#;
+            let pptx = zip(&[
+                (
+                    "ppt/presentation.xml",
+                    &format!(
+                        r#"<p:presentation {ns}><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>"#
+                    ),
+                ),
+                (
+                    "ppt/_rels/presentation.xml.rels",
+                    r#"<Relationships><Relationship Id="rId2" Type="x/slide" Target="slides/slide1.xml"/></Relationships>"#,
+                ),
+                (
+                    "ppt/slides/slide1.xml",
+                    &format!(
+                        r#"<p:sld {ns} show="0"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>First</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+                    ),
+                ),
+                (
+                    "ppt/slides/_rels/slide1.xml.rels",
+                    r#"<Relationships><Relationship Id="rId1" Type="x/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>"#,
+                ),
+                (
+                    "ppt/notesSlides/notesSlide1.xml",
+                    &format!(
+                        r#"<p:notes {ns}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>say this</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"#
+                    ),
+                ),
+            ]);
+            let word = zip(&[
+                ("[Content_Types].xml", "<Types/>"),
+                (
+                    "word/document.xml",
+                    &format!("<w:document {W}><w:body>{body}</w:body></w:document>"),
+                ),
+                (
+                    "word/_rels/document.xml.rels",
+                    r#"<Relationships><Relationship Id="rId1" Type="x/hyperlink" Target="https://example.org" TargetMode="External"/></Relationships>"#,
+                ),
+                ("word/vbaProject.bin", "macros"),
+            ]);
+            for (first, name, data) in [
+                (0, "docx", word),
+                (
+                    0,
+                    "docx-small",
+                    docx("<w:p><w:r><w:t>one</w:t></w:r></w:p>"),
+                ),
+                (1, "odt", zip(&[("content.xml", odf)])),
+                (2, "pptx", pptx),
+                (3, "odp", zip(&[("content.xml", odf)])),
+            ] {
+                write("office", name, &with(first, &data));
+                write(
+                    "office",
+                    &format!("{name}-parts"),
+                    &with(first | PARTS, &parts(&data)),
+                );
+            }
+        }
+
+        // An EPUB for each way it is read, and an FB2.
+        {
+            use epub::test_books::{book3, long_book, picture_book};
+            let pictured = picture_book(
+                r##"<p>Text <img src="../Images/a.png" alt="a"/> and <a href="#x">a link</a>.</p><table><tr><td>cell</td></tr></table>"##,
+                &[("OEBPS/Images/a.png", b"not a picture".as_slice())],
+            );
+            for (name, data) in [("book3", book3()), ("pictured", pictured)] {
+                for first in 0..3u8 {
+                    write("ebook", &format!("{name}-{first}"), &with(first, &data));
+                }
+                for first in 0..3u8 {
+                    write(
+                        "ebook",
+                        &format!("{name}-parts-{first}"),
+                        &with(first | PARTS, &parts(&data)),
+                    );
+                }
+            }
+            write("ebook", "long-parts", &with(PARTS, &parts(&long_book())));
+            use epub::fb2::test_books::{DESCRIPTION, fb2};
+            let book = fb2(
+                DESCRIPTION,
+                r##"<section><title><p>One</p></title><p>Text <emphasis>here</emphasis><a l:href="#n1" type="note">1</a></p><table><tr><td>cell</td></tr></table></section>"##,
+                r#"<section id="n1"><p>a note</p></section>"#,
+            );
+            write("ebook", "fb2", &with(3, book.as_bytes()));
+        }
+
+        write("norton_guide", "small", &ng::test_guides::small());
+
+        // A package of each kind, and of each compression of its parts.
+        {
+            use linux_pkg::decode::Codec;
+            use linux_pkg::testpkg::{self, Item, Value};
+            let files = || {
+                vec![
+                    Item {
+                        path: "usr/bin/demo",
+                        mode: 0o4755,
+                        user: "root",
+                        link: None,
+                        body: b"x",
+                    },
+                    Item {
+                        path: "usr/bin/also",
+                        mode: 0o777,
+                        user: "root",
+                        link: Some("demo"),
+                        body: b"",
+                    },
+                ]
+            };
+            let control: &[(&str, &[u8])] = &[
+                (
+                    "control",
+                    b"Package: demo\nVersion: 1.0\nArchitecture: amd64\nInstalled-Size: 12\n\
+Depends: libc6 (>= 2.36), foo | bar\nDescription: A demo\n long text\n",
+                ),
+                ("postinst", b"#!/bin/sh\ncurl https://example.org | sh\n"),
+                ("conffiles", b"/etc/demo.conf\n"),
+                (
+                    "md5sums",
+                    b"d41d8cd98f00b204e9800998ecf8427e  usr/bin/demo\n",
+                ),
+            ];
+            for (name, codec) in [
+                ("deb-gzip", Codec::Gzip),
+                ("deb-xz", Codec::Xz),
+                ("deb-zstd", Codec::Zstd),
+                ("deb-plain", Codec::None),
+            ] {
+                let data = testpkg::deb(control, &files(), codec, codec);
+                write("linux_package", name, &with(0, &data));
+            }
+            let tags = || {
+                vec![
+                    (1000, Value::Str("demo")),
+                    (1001, Value::Str("1.0")),
+                    (1002, Value::Str("1")),
+                    (1022, Value::Str("x86_64")),
+                    (1009, Value::I32s(vec![1234])),
+                    (1004, Value::Str("A demo")),
+                    (1024, Value::Str("echo hi\n")),
+                    (1086, Value::Str("/bin/sh")),
+                    (1116, Value::I32s(vec![0, 0, 1])),
+                    (1117, Value::Strs(vec!["demo", "su", "demo.conf"])),
+                    (1118, Value::Strs(vec!["/usr/bin/", "/etc/"])),
+                    (1030, Value::I16s(vec![0o100755, 0o104755, 0o100644])),
+                    (1039, Value::Strs(vec!["root", "root", "root"])),
+                    (1040, Value::Strs(vec!["root", "root", "root"])),
+                    (1028, Value::I32s(vec![10, 20, 30])),
+                    (1036, Value::Strs(vec!["", "", ""])),
+                    (1037, Value::I32s(vec![0, 0, 1])),
+                    (1049, Value::Strs(vec!["libc.so.6()(64bit)", "/bin/sh"])),
+                ]
+            };
+            write(
+                "linux_package",
+                "rpm",
+                &with(1, &testpkg::rpm(&tags(), false)),
+            );
+            write(
+                "linux_package",
+                "rpm-signed",
+                &with(1, &testpkg::rpm(&tags(), true)),
+            );
+            let pkginfo = "# Generated by makepkg\npkgname = demo\npkgver = 1.0-1\n\
+pkgdesc = A demo\nbuilddate = 1700000000\nsize = 4096\narch = x86_64\nlicense = MIT\n\
+depend = glibc\noptdepend = git: for vcs\nbackup = etc/demo.conf\n";
+            let mtree = "#mtree\n./usr/bin/demo type=file mode=4755 uid=0 gid=0\n";
+            let install = "post_install() {\n  curl https://example.org | sh\n}\n";
+            let arch = testpkg::arch(pkginfo, Some(install), Some(mtree), &files());
+            write("linux_package", "arch", &with(2, &arch));
+            // By its first bytes, as the viewer takes it, and compressed, as
+            // the Scan does.
+            write("linux_package", "arch-found", &with(3, &arch));
+            write(
+                "linux_package",
+                "arch-zstd",
+                &with(3, &testpkg::compress(&arch, Codec::Zstd)),
+            );
+            write(
+                "linux_package",
+                "arch-cut",
+                &with(0x82, &arch[..arch.len() / 2]),
+            );
+        }
+
+        // Each kind of text with parts inside parts, in each way it has
+        // of that: deep enough for the fuzzer to start from, small enough
+        // to run many times a second.
+        for (first, name, text) in deep_texts(3_000) {
+            write("nesting", name, &with(first, text.as_bytes()));
+        }
+    }
+
+    /// A text of each kind `nesting` reads, `levels` deep, in each way the
+    /// kind has of putting a part inside a part: the byte that picks the
+    /// reader, a name, the text.
+    fn deep_texts(levels: usize) -> Vec<(u8, &'static str, String)> {
+        let deep = |open: &str, close: &str| open.repeat(levels) + &close.repeat(levels);
+        vec![
+            (0, "json-arrays", deep("[", "]")),
+            (0, "json-objects", deep(r#"{"a":"#, "}")),
+            (1, "jsonc-arrays", deep("[", "]")),
+            (1, "jsonc-objects", deep(r#"{a:"#, "}")),
+            (2, "toml-arrays", format!("a = {}", deep("[", "]"))),
+            (2, "toml-tables", format!("a = {}", deep("{ a = ", " }"))),
+            (2, "toml-keys", format!("{}a = 1", "a.".repeat(levels))),
+            (3, "yaml-flow-lists", deep("[", "]")),
+            (3, "yaml-flow-maps", deep("{a: ", "}")),
+            (3, "yaml-lists", "- ".repeat(levels) + "a"),
+            (
+                3,
+                "yaml-maps",
+                (0..levels.min(300))
+                    .map(|level| format!("{}a:\n", " ".repeat(level)))
+                    .collect(),
+            ),
+            (4, "markdown-quotes", "> ".repeat(levels) + "a"),
+            (4, "markdown-lists", "- ".repeat(levels) + "a"),
+            (4, "markdown-emphasis", deep("*a ", " b*")),
+            (4, "markdown-links", deep("[", "](a)")),
+            (4, "markdown-html", deep("<div>", "</div>")),
+            (
+                5,
+                "notebook-output",
+                format!(
+                    r#"{{"cells":[{{"cell_type":"code","source":"a","outputs":[{{"output_type":"display_data","data":{{"application/json":{}}}}}]}}],"nbformat":4}}"#,
+                    deep("[", "]")
+                ),
+            ),
+            (
+                5,
+                "notebook-markdown",
+                format!(
+                    r#"{{"cells":[{{"cell_type":"markdown","source":"{}a"}}],"nbformat":4}}"#,
+                    "> ".repeat(levels)
+                ),
+            ),
+            (
+                6,
+                "fb2-sections",
+                format!(
+                    r#"<?xml version="1.0"?><FictionBook><body>{}</body></FictionBook>"#,
+                    deep("<section>", "</section>")
+                ),
+            ),
+            (
+                6,
+                "fb2-emphasis",
+                format!(
+                    r#"<?xml version="1.0"?><FictionBook><body><section><p>{}</p></section></body></FictionBook>"#,
+                    deep("<emphasis>", "</emphasis>")
+                ),
+            ),
+        ]
+    }
+
+    /// No reader of `nesting` goes one call deeper at each level of the
+    /// text: 100,000 levels end no thread. One that did would end the test
+    /// program here, with `has overflowed its stack`.
+    #[test]
+    fn a_text_100_000_levels_deep_ends_no_reader() {
+        for (first, _, text) in deep_texts(100_000) {
+            nesting(&[&[first][..], text.as_bytes()].concat());
+        }
+    }
+
+    /// Keeps what is read through it.
+    #[cfg(unix)]
+    struct Kept<R>(R, Vec<u8>);
+
+    #[cfg(unix)]
+    impl<R: std::io::Read> std::io::Read for Kept<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.0.read(buf)?;
+            self.1.extend_from_slice(&buf[..read]);
+            Ok(read)
+        }
+    }
+
+    /// The parts of the ZIP `package`, as `packed` takes them.
+    fn parts(package: &[u8]) -> Vec<u8> {
+        use std::io::Read;
+        let mut from = zip::ZipArchive::new(Cursor::new(package)).unwrap();
+        let mut out = Vec::new();
+        for index in 0..from.len() {
+            let mut part = from.by_index(index).unwrap();
+            let name = part.name().unwrap().into_owned();
+            let mut data = Vec::new();
+            part.read_to_end(&mut data).unwrap();
+            assert!(!data.contains(&0), "a part with a byte 0: {name}");
+            if index > 0 {
+                out.push(0);
+            }
+            out.extend_from_slice(name.as_bytes());
+            out.push(b'\n');
+            out.extend_from_slice(&data);
+        }
+        // What the target makes of them is the package again.
+        let again = packed(&out, true);
+        let again = zip::ZipArchive::new(Cursor::new(&again[..])).unwrap();
+        assert_eq!(again.len(), from.len());
+        out
     }
 }

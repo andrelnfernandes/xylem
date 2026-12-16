@@ -690,16 +690,21 @@ pub mod tests {
     use std::path::Path;
     use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-    /// OpenSSH's own SFTP server, spoken to over stdio (no network).
-    pub fn server() -> Option<(Child, Sftp<ChildStdout, ChildStdin>)> {
-        let program = [
+    /// Where OpenSSH's own SFTP server is, when it is installed.
+    pub fn server_program() -> Option<&'static str> {
+        [
             "/usr/lib/openssh/sftp-server",
             "/usr/libexec/openssh/sftp-server",
             "/usr/lib/ssh/sftp-server",
             "/usr/libexec/sftp-server",
         ]
         .into_iter()
-        .find(|p| Path::new(p).exists())?;
+        .find(|p| Path::new(p).exists())
+    }
+
+    /// OpenSSH's own SFTP server, spoken to over stdio (no network).
+    pub fn server() -> Option<(Child, Sftp<ChildStdout, ChildStdin>)> {
+        let program = server_program()?;
         let mut child = Command::new(program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

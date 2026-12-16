@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description><title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Ana</first-name><last-name>Lima</last-name></author>
+<book-title>The Test Book</book-title>
+<annotation><p>A book made for the tests.</p></annotation>
+<lang>en</lang>
+<sequence name="Tests" number="2"/>
+<coverpage><image l:href="#cover.jpg"/></coverpage>
+</title-info>
+<document-info><program-used>Hand</program-used><id>fb2-test-0001</id></document-info>
+<publish-info><publisher>Nobody</publisher><year>2001</year><isbn>978-0</isbn></publish-info></description>
+<body><section><title><p>One</p></title><p>Text <emphasis>here</emphasis><a l:href="#n1" type="note">1</a></p><table><tr><td>cell</td></tr></table></section></body><body name="notes"><section id="n1"><p>a note</p></section></body>
+<binary id="cover.jpg" content-type="image/jpeg">/9j/4AAQSkZJRgABAQ==</binary>
+</FictionBook>

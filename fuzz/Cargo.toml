@@ -61,3 +61,45 @@ test = false
 doc = false
 bench = false
 
+
+[[bin]]
+name = "sftp"
+path = "fuzz_targets/sftp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "office"
+path = "fuzz_targets/office.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ebook"
+path = "fuzz_targets/ebook.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "norton_guide"
+path = "fuzz_targets/norton_guide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "linux_package"
+path = "fuzz_targets/linux_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nesting"
+path = "fuzz_targets/nesting.rs"
+test = false
+doc = false
+bench = false
