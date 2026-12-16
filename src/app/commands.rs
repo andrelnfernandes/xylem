@@ -77,6 +77,15 @@ impl App {
             return;
         }
 
+        if self.view_read.is_some()
+            && self.prompt.is_none()
+            && self.confirm.is_none()
+            && key.code == KeyCode::Esc
+        {
+            self.cancel_view_read();
+            return;
+        }
+
         if self.connecting.is_some() && self.prompt.is_none() && key.code == KeyCode::Esc {
             self.cancel_connection();
             return;
@@ -466,6 +475,13 @@ impl App {
             self.spell_jump(c);
             return;
         }
+        // Esc gives up a path still being walked on a slow mount.
+        if key.code == KeyCode::Esc
+            && let Some(path) = self.stop_going()
+        {
+            self.message = Some(format!("Stopped going to {}", path.display()));
+            return;
+        }
         if let Some(cmd) = self.keymap.lookup(key, self.focus) {
             self.apply(cmd);
         }
@@ -584,8 +600,9 @@ impl App {
                 if id == ROOT {
                     self.message = Some("Cannot prune the root directory".into());
                 } else {
-                    // Log the whole branch first, to know everything that will be deleted.
-                    self.start_job(LogJob::new(id, false), AfterLog::Prune(id));
+                    // Log the whole branch first, to know everything that will be
+                    // deleted: in one request on an rclone mount.
+                    self.log_for_view(id, LogJob::new(id, false), AfterLog::Prune(id));
                 }
             }
             Command::Sort => {
@@ -753,9 +770,16 @@ impl App {
             Command::Relog => {
                 self.git_status.borrow_mut().invalidate();
                 let id = self.header_dir();
-                self.tree.rescan(id);
+                // On a cloud mount the answer comes in the background: the
+                // window says it is reading, and the list of before stays.
+                let later = self.tree.reread(id);
                 self.after_change();
-                self.message = Some(format!("Relogged {}", self.tree.path(id).display()));
+                let path = self.tree.path(id);
+                self.message = Some(if later {
+                    format!("Relogging {}...", path.display())
+                } else {
+                    format!("Relogged {}", path.display())
+                });
             }
             Command::Release => {
                 let id = self.current();

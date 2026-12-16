@@ -84,14 +84,20 @@ más abajo.
 
 - **Todo va por la red.** Cada lectura de directorio es una petición, y un
   servicio como Google Drive las rechaza cuando son demasiadas. Por eso, en una
-  carpeta montada, `*`, Branch (`B`), la vista Usage y Compare en una rama piden
+  carpeta montada, `*`, Branch (`B`), la vista Usage, Compare en una rama y Prune (Alt+P) piden
   a rclone toda la rama en un solo listado, mucho más rápido, salvo que ya esté
   toda leída; Esc deja el árbol como estaba. Si rclone falla o muestra otras carpetas que el montaje,
   leen carpeta por carpeta. Solo `*` expande el árbol.
 - **La pantalla no espera.** El árbol aparece enseguida y se llena a medida que
   llegan las carpetas, también al abrir una (→ o `+`); mientras tanto, la ventana
-  de archivos muestra `reading...`. F3 e ir a una ruta
-  escrita todavía esperan su lectura.
+  de archivos muestra `reading...`. F3 vuelve a leer la carpeta en segundo plano, y la lista
+  anterior se queda hasta que llega la respuesta. Ir a una ruta (Log, un marcador)
+  baja el cursor a medida que llega cada carpeta; mover el cursor o Esc lo abandona.
+- **El visor tampoco espera.** V y Autoview (F7) leen el archivo en segundo plano.
+  V muestra `Reading <nombre> (Esc cancels)` y se abre cuando llega el archivo;
+  Autoview muestra `Reading...` y abandona la lectura cuando el cursor pasa a otro
+  archivo. Un archivo demasiado grande para leerse entero se lee por partes al
+  desplazarse, y cada parte todavía espera a la red.
 - **Los cambios hechos en otro lugar** (en el navegador, en el teléfono) solo
   aparecen después de pulsar F3 y una vez que expira la caché de directorios
   (`--dir-cache-time`).
@@ -127,7 +133,8 @@ Allí, como en un montaje de rclone, la lista de archivos no muestra las letras 
 (Ctrl+G sigue funcionando), lo que cambia en otro lugar aparece después de F3, y el
 Treespec no espera una carpeta que se está leyendo: el cursor sigue lo que
 escribes a medida que llegan las carpetas. `/`, Tab y Enter siguen esperando su
-lectura. `*`, Branch y Usage leen carpeta por carpeta, con progreso y Esc.
+lectura. `*`, Branch, Usage y Prune leen carpeta por carpeta, con progreso y Esc.
+F3, ir a una ruta, V y Autoview tampoco esperan allí.
 
 No reconocido: un recurso compartido asignado a una letra de unidad en Windows
 (`mount -t drvfs Z: /mnt/z`) parece un disco local visto desde Linux; móntalo por

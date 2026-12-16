@@ -152,6 +152,23 @@ pub struct Opening {
     shown: String,
 }
 
+/// The first bytes of a file on a slow mount, read by a thread for V or
+/// for Autoview. Dropped, it stops the thread at its next read.
+pub struct ViewRead {
+    pub(crate) path: PathBuf,
+    pub(crate) load: crate::viewer::LoadOptions,
+    /// Ctrl+V: which of the tagged files this is.
+    pub(crate) tagged: Option<usize>,
+    pub(crate) stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) result: std::sync::mpsc::Receiver<std::io::Result<crate::viewer::Start>>,
+}
+
+impl Drop for ViewRead {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 pub(crate) enum AfterLog {
     Refresh,
     OpenBranch(NodeId),
@@ -247,6 +264,10 @@ pub struct App {
     pub connecting: Option<(ConnectFor, crate::remote::Connecting)>,
     /// An archive being read, to open when that is done.
     pub opening: Option<Opening>,
+    /// V on a slow mount: the file being read, to open when it comes.
+    pub view_read: Option<ViewRead>,
+    /// Autoview on a slow mount: the file under the cursor, being read.
+    pub autoview_read: Option<ViewRead>,
     /// Connections made so far (each gets a folder of its own).
     connections: usize,
     /// Where to save the history on each new entry (no file in tests).
@@ -410,6 +431,8 @@ impl App {
             help: None,
             connecting: None,
             opening: None,
+            view_read: None,
+            autoview_read: None,
             connections: 0,
             history_file: None,
             remote_edits: Vec::new(),
@@ -869,6 +892,14 @@ impl App {
         } else {
             self.log_branch(id, log, then);
         }
+    }
+
+    /// `path` is in a folder mounted by rclone, in a window on this machine
+    /// and outside an archive.
+    pub(crate) fn on_rclone(&self, path: &Path) -> bool {
+        self.archive.is_none()
+            && self.remote.is_none()
+            && crate::info::mount_of(path).is_some_and(|m| crate::rclone::of(&m).is_some())
     }
 
     /// Reads the branch of `id` with `log`. On a cloud mount, asks for it

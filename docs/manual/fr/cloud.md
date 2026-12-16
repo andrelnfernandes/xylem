@@ -85,15 +85,22 @@ l'erreur 403 ci-dessous.
 
 - **Tout passe par le réseau.** Chaque lecture de répertoire est une requête, et
   un service comme Google Drive les refuse quand elles sont trop nombreuses.
-  Aussi, sur un dossier monté, `*`, Branch (`B`), la vue Usage et Compare sur une branche demandent à rclone
+  Aussi, sur un dossier monté, `*`, Branch (`B`), la vue Usage, Compare sur une branche et Prune (Alt+P) demandent à rclone
   toute la branche en une seule liste, bien plus rapide, sauf si elle est déjà
   entièrement lue ; Esc laisse l'arbre tel quel. Si rclone échoue ou montre
   d'autres dossiers que le montage, ils lisent dossier par dossier. Seul `*`
   déplie l'arbre.
 - **L'écran n'attend pas.** L'arbre s'affiche aussitôt et se remplit à mesure que
   les dossiers arrivent, aussi en ouvrant un dossier (→ ou `+`) ; la fenêtre de
-  fichiers indique `reading...` entre-temps. F3 et l'accès
-  à un chemin saisi attendent toujours leur lecture.
+  fichiers indique `reading...` entre-temps. F3 relit le dossier en arrière-plan, et la liste d'avant
+  reste jusqu'à l'arrivée de la réponse. Aller à un chemin (Log, un signet) descend
+  le curseur à mesure que chaque dossier arrive ; déplacer le curseur ou Esc y
+  renonce.
+- **Le visualiseur n'attend pas non plus.** V et Autoview (F7) lisent le fichier
+  en arrière-plan. V affiche `Reading <nom> (Esc cancels)` et s'ouvre quand le
+  fichier arrive ; Autoview affiche `Reading...` et abandonne la lecture quand le
+  curseur passe à un autre fichier. Un fichier trop grand pour être lu en entier
+  est lu par morceaux au défilement, et chaque morceau attend encore le réseau.
 - **Les modifications faites ailleurs** (dans le navigateur, sur le téléphone)
   n'apparaissent qu'après F3, et une fois le cache de répertoires expiré
   (`--dir-cache-time`).
@@ -129,7 +136,8 @@ Là, comme sur un montage rclone, la liste de fichiers ne montre pas les lettres
 (Ctrl+G fonctionne toujours), ce qui change ailleurs apparaît après F3, et le
 Treespec n'attend pas un dossier en cours de lecture : le curseur suit ce que vous
 tapez à mesure que les dossiers arrivent. `/`, Tab et Enter attendent toujours leur
-lecture. `*`, Branch et Usage lisent dossier par dossier, avec la progression et Esc.
+lecture. `*`, Branch, Usage et Prune lisent dossier par dossier, avec la progression et Esc.
+F3, l'accès à un chemin, V et Autoview n'y attendent pas non plus.
 
 Non reconnu : un partage associé à une lettre de lecteur dans Windows
 (`mount -t drvfs Z: /mnt/z`) ressemble à un disque local vu de Linux ; montez-le par
