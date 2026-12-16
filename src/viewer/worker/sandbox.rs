@@ -284,11 +284,13 @@ mod tests {
             crate::viewer::pdf::testing::pdf(&[(crate::viewer::pdf::testing::SQUARE, false)]),
         )
         .unwrap();
-        // The PDF's process, and the table's, which is let make more calls
-        // (`Calls::Seeks`): none of them does any of this.
+        // The PDF's process, the table's, which is let make more calls
+        // (`Calls::Seeks`), and the image's, which has no file at all: none
+        // of them does any of this.
         for arg in [
             crate::viewer::pdf::worker::ARG,
             crate::viewer::table_worker::worker::ARG,
+            crate::viewer::image_worker::worker::ARG,
         ] {
             for what in ["open", "create", "connect", "spawn"] {
                 // Free, it can: the prison is what stops it.

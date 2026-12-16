@@ -8,6 +8,7 @@ pub mod comic;
 pub mod doc_events;
 pub mod epub;
 pub mod image;
+pub mod image_worker;
 pub mod joins;
 pub mod jupyter;
 pub mod line_filter;
