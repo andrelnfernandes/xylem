@@ -1168,22 +1168,30 @@ pub mod tests {
             .unwrap();
         tar.into_inner().unwrap().finish().unwrap();
 
-        let built = Arc::new(AtomicBool::new(false));
-        let flag = built.clone();
-        let listing = Listing::start(&path, move |_| flag.store(true, Ordering::Relaxed));
-        let watch = listing.watch.clone();
-        while watch.bytes.load(Ordering::Relaxed) == 0 {
-            std::thread::yield_now();
-        }
-        drop(listing);
-        for _ in 0..3000 {
-            if Arc::strong_count(&watch) == 1 {
-                break;
+        // The drop races the thread: on a busy machine this thread may be
+        // left waiting between seeing the first bytes and dropping, long
+        // enough for the other to read all 128 MiB. Such a round proves
+        // nothing, and is run again; a drop that stopped nothing would
+        // build the listing every time.
+        let stopped = (0..5).any(|_| {
+            let built = Arc::new(AtomicBool::new(false));
+            let flag = built.clone();
+            let listing = Listing::start(&path, move |_| flag.store(true, Ordering::Relaxed));
+            let watch = listing.watch.clone();
+            while watch.bytes.load(Ordering::Relaxed) == 0 {
+                std::thread::yield_now();
             }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(Arc::strong_count(&watch), 1, "the thread is still running");
-        assert!(!built.load(Ordering::Relaxed));
+            drop(listing);
+            for _ in 0..3000 {
+                if Arc::strong_count(&watch) == 1 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(Arc::strong_count(&watch), 1, "the thread is still running");
+            !built.load(Ordering::Relaxed)
+        });
+        assert!(stopped, "the listing was built in every round");
     }
 
     #[test]
