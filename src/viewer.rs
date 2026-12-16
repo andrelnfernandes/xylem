@@ -207,6 +207,92 @@ impl LoadOptions {
     }
 }
 
+/// What [`Viewer::open`] reads from a file before it shows anything: its
+/// start, or all of it up to the limit.
+pub struct Start {
+    size: u64,
+    raw: Vec<u8>,
+    /// `raw` is the head of a window over the file (see `text_window`).
+    window: bool,
+    /// `raw` is the start of a file that may open as a table.
+    peek: bool,
+    compressed: bool,
+}
+
+impl Start {
+    /// Reads from `path` what `load` asks for. Every wait for the disk that
+    /// opening a file has before its first screen is here, so a thread can
+    /// do it. With `stop` set, the next read fails: a thread nobody waits
+    /// for reads no further.
+    pub fn read(path: &Path, load: &LoadOptions, stop: &AtomicBool) -> io::Result<Start> {
+        let mut file = Stoppable {
+            file: File::open(path)?,
+            stop,
+        };
+        let size = file.file.metadata()?.len();
+        let limit = load.limits.output as u64;
+        let peek = load.in_background && tabular_loader::is_tabular_candidate(path);
+        // With V, a big file is not read: only its start, for the window.
+        // Not an EPUB: a book is read from its file, part by part, and a
+        // window over the bytes of a ZIP shows nothing of it.
+        let windowed =
+            load.in_background && size > text_window::window_over() && !epub::is_epub(path);
+        let first = if windowed {
+            text_window::head()
+        } else if peek {
+            TABLE_PEEK.min(limit)
+        } else {
+            limit
+        };
+        let mut raw = Vec::new();
+        (&mut file).take(first).read_to_end(&mut raw)?;
+        // A compressed file has no window and does not open as a table: all
+        // of it now.
+        let compressed = load.decompress && decompress::sniff(&raw).is_some();
+        // A package is a report, not text. Its first phase is in its start
+        // (the control part, the RPM header): up to the size of a window, and
+        // its second phase reads the file itself.
+        let package = windowed && linux_pkg::detect(&raw).is_some();
+        // An image is a picture, not text: decoded from the file itself.
+        let picture = windowed && image::detect(&raw).is_some();
+        // A PDF is drawn page by page from its file (see `start_comic`).
+        let pdf = windowed && load.asked && pdf::pages::is_pdf(&raw);
+        let window = windowed && !compressed && !package && !picture && !pdf;
+        let rest = if package {
+            limit.min(text_window::window_over())
+        } else {
+            limit
+        };
+        if !window && (peek || windowed) && (compressed || package) {
+            (&mut file)
+                .take(rest.saturating_sub(raw.len() as u64))
+                .read_to_end(&mut raw)?;
+        }
+        Ok(Start {
+            size,
+            raw,
+            window,
+            peek,
+            compressed,
+        })
+    }
+}
+
+/// A file whose reads fail once `stop` is set.
+struct Stoppable<'a> {
+    file: File,
+    stop: &'a AtomicBool,
+}
+
+impl Read for Stoppable<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(io::Error::other("the read was given up"));
+        }
+        self.file.read(buf)
+    }
+}
+
 /// Match found: in text mode, line and columns (in characters); in
 /// hex, `line` is the 16-byte row and `start..end` the bytes in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -963,57 +1049,34 @@ impl Viewer {
     /// file that opens as a table is read only to [`TABLE_PEEK`] for now: the
     /// rest of its text is read if the text or the hex is wanted.
     pub fn open(path: PathBuf, load: LoadOptions) -> io::Result<Self> {
-        let mut v = Self::open_file(path, load)?;
+        let start = Start::read(&path, &load, &AtomicBool::new(false))?;
+        Ok(Self::open_read(path, start, load))
+    }
+
+    /// The same from a start read elsewhere ([`Start::read`], in a thread
+    /// when the folder is on a slow mount): nothing here waits for the
+    /// first bytes of the file.
+    pub fn open_read(path: PathBuf, start: Start, load: LoadOptions) -> Self {
+        let mut v = Self::from_start(path, start, load);
         if matches!(v.note.as_deref(), Some(COMIC_ELSEWHERE | PDF_ELSEWHERE)) {
             v.note = None;
         }
         v.start_comic();
         v.start_book();
-        Ok(v)
+        v
     }
 
-    fn open_file(path: PathBuf, load: LoadOptions) -> io::Result<Self> {
-        let mut file = File::open(&path)?;
-        let size = file.metadata()?.len();
+    fn from_start(path: PathBuf, start: Start, load: LoadOptions) -> Self {
+        let Start {
+            size,
+            raw,
+            window,
+            peek,
+            compressed,
+        } = start;
         let limit = load.limits.output as u64;
-        let peek = load.in_background && tabular_loader::is_tabular_candidate(&path);
-        // With V, a big file is not read: only its start, for the window.
-        // Not an EPUB: a book is read from its file, part by part, and a
-        // window over the bytes of a ZIP shows nothing of it.
-        let windowed =
-            load.in_background && size > text_window::window_over() && !epub::is_epub(&path);
-        let first = if windowed {
-            text_window::head()
-        } else if peek {
-            TABLE_PEEK.min(limit)
-        } else {
-            limit
-        };
-        let mut raw = Vec::new();
-        (&mut file).take(first).read_to_end(&mut raw)?;
-        // A compressed file has no window and does not open as a table: all
-        // of it now.
-        let compressed = load.decompress && decompress::sniff(&raw).is_some();
-        // A package is a report, not text. Its first phase is in its start
-        // (the control part, the RPM header): up to the size of a window, and
-        // its second phase reads the file itself.
-        let package = windowed && linux_pkg::detect(&raw).is_some();
-        // An image is a picture, not text: decoded from the file itself.
-        let picture = windowed && image::detect(&raw).is_some();
-        // A PDF is drawn page by page from its file (see `start_comic`).
-        let pdf = windowed && load.asked && pdf::pages::is_pdf(&raw);
-        if windowed && !compressed && !package && !picture && !pdf {
-            return Ok(Self::open_window(path, size, raw, load));
-        }
-        let rest = if package {
-            limit.min(text_window::window_over())
-        } else {
-            limit
-        };
-        if (peek || windowed) && (compressed || package) {
-            (&mut file)
-                .take(rest.saturating_sub(raw.len() as u64))
-                .read_to_end(&mut raw)?;
+        if window {
+            return Self::open_window(path, size, raw, load);
         }
         let partial = peek && !compressed && (raw.len() as u64) < size.min(limit);
         let mut v = Viewer {
@@ -1039,7 +1102,7 @@ impl Viewer {
         v.start_image();
         v.load_table();
         v.settle_text();
-        Ok(v)
+        v
     }
 
     /// A file on disk seen through a window (see `text_window`): `head` is its
@@ -10739,6 +10802,20 @@ mod tests {
         v.reload().unwrap();
         assert_eq!((v.mode, v.top), (ViewMode::Hex, 0));
         assert!(!viewer(b"text").on_disk, "bytes are not a file on disk");
+    }
+
+    #[test]
+    fn a_start_given_up_reads_nothing_more() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.txt");
+        std::fs::write(&path, "text\n").unwrap();
+        let load = LoadOptions::view(1 << 20);
+        let stop = AtomicBool::new(true);
+        assert!(Start::read(&path, &load, &stop).is_err());
+        let start = Start::read(&path, &load, &AtomicBool::new(false)).unwrap();
+        let v = Viewer::open_read(path, start, load);
+        assert!(v.on_disk);
+        assert_eq!(v.visible_lines(1)[0], "text");
     }
 
     #[test]

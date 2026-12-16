@@ -82,6 +82,28 @@ o Autoview lê cada arquivo por onde o cursor passa. Na nuvem, cada um é um dow
 - A decidir ao chegar no caso: os formatos que leem o arquivo de novo depois de abrir
   (pacotes, imagens, tabelas, PDF), que já usam threads ou processos próprios.
 
+Como ficou: `Viewer::open` foi dividido em `Start::read` (abre o arquivo e lê o começo ou
+tudo até o limite; é o que roda na thread) e `Viewer::open_read` (monta o viewer dos
+bytes). `App::view_read` guarda a leitura de V e de Ctrl+V, `App::autoview_read` a do
+Autoview. `table_tick` recolhe o resultado e a tela acorda a cada 100 ms enquanto há
+leitura. Descartar a leitura (Esc, cursor em outro arquivo, F7) liga um sinal que faz a
+próxima leitura da thread falhar; uma thread parada no `open` ou num `read` fica até o
+sistema responder.
+
+Enquanto V lê, as outras teclas continuam valendo, como na abertura de um archive; o
+viewer abre quando os bytes chegam. Com Ctrl+V, o arquivo anterior fica na tela com a
+nota `Reading <nome> (Esc cancels)`.
+
+Decidido sobre os formatos que leem o arquivo de novo: ficam como estão. Pacotes, imagens
+e tabelas já leem em thread ou processo próprio. Continuam na thread da tela, depois dos
+primeiros bytes: a janela sobre um arquivo grande (cada trecho lido ao rolar e o `stat` do
+`file_stamp`), um documento Office ou binário maior que os bytes lidos, e o começo de um
+livro, de um gibi ou de um PDF.
+
+Também continuam síncronos os outros lugares que abrem o viewer: a vista Duplicates, a
+vista Usage, os resultados de uma vista (Alt+V), os dois lados de uma comparação e a
+volta de uma edição remota.
+
 ## Fora desta etapa
 
 - SSH: a leitura remota também é síncrona e tem seu próprio limite; não é montagem.

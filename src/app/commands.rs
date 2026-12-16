@@ -77,6 +77,15 @@ impl App {
             return;
         }
 
+        if self.view_read.is_some()
+            && self.prompt.is_none()
+            && self.confirm.is_none()
+            && key.code == KeyCode::Esc
+        {
+            self.cancel_view_read();
+            return;
+        }
+
         if self.connecting.is_some() && self.prompt.is_none() && key.code == KeyCode::Esc {
             self.cancel_connection();
             return;

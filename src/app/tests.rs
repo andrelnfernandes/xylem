@@ -5524,6 +5524,118 @@ fn git_status_is_not_automatic_on_a_cloud_mount() {
     assert!(app.git_status.borrow().in_repo(tmp.path()));
 }
 
+/// A window on a cloud mount with `a.txt` and `b.txt`, read, in the files.
+fn cloud_files() -> (tempfile::TempDir, App) {
+    let tmp = crate::testing::tempdir();
+    write(tmp.path().join("a.txt"), "alpha\n").unwrap();
+    write(tmp.path().join("b.txt"), "beta\n").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    app.panes[0] = Pane::slow(tmp.path().to_path_buf());
+    while app.reading() {
+        app.apply_reads();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["a.txt", "b.txt"]);
+    (tmp, app)
+}
+
+/// Waits for what V and Autoview read in the background.
+fn finish_view_reads(app: &mut App) {
+    while app.view_read.is_some() || app.autoview_read.is_some() {
+        app.table_tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn v_on_a_cloud_mount_reads_the_file_in_the_background() {
+    let (_tmp, mut app) = cloud_files();
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.viewer.is_none(), "the key did not wait for the file");
+    assert!(app.reading_table(), "the screen wakes up for it");
+    let message = app.message.clone().unwrap();
+    assert_eq!(message, "Reading a.txt (Esc cancels)");
+    finish_view_reads(&mut app);
+    let v = app.viewer.as_ref().expect("the viewer opens when it comes");
+    assert_eq!(v.visible_lines(1)[0], "alpha");
+    assert!(v.on_disk);
+    assert!(app.message.is_none(), "{:?}", app.message);
+}
+
+#[test]
+fn esc_gives_up_a_file_being_read_for_v() {
+    let (_tmp, mut app) = cloud_files();
+    press(&mut app, KeyCode::Char('v'));
+    let stop = app.view_read.as_ref().unwrap().stop.clone();
+    press(&mut app, KeyCode::Esc);
+    assert!(app.view_read.is_none());
+    assert!(stop.load(Ordering::Relaxed), "the thread reads no further");
+    assert_eq!(app.message.as_deref(), Some("Reading a.txt cancelled"));
+    app.table_tick();
+    assert!(app.viewer.is_none());
+}
+
+#[test]
+fn v_on_a_cloud_mount_says_why_a_file_did_not_open() {
+    let (tmp, mut app) = cloud_files();
+    std::fs::remove_file(tmp.path().join("a.txt")).unwrap();
+    press(&mut app, KeyCode::Char('v'));
+    finish_view_reads(&mut app);
+    assert!(app.viewer.is_none());
+    let message = app.message.clone().unwrap();
+    assert!(message.starts_with("Cannot view file: "), "{message}");
+}
+
+#[test]
+fn ctrl_v_on_a_cloud_mount_reads_each_tagged_file_in_the_background() {
+    let (_tmp, mut app) = cloud_files();
+    ctrl(&mut app, 't');
+    ctrl(&mut app, 'v');
+    assert!(app.viewer.is_none(), "the key did not wait for the file");
+    finish_view_reads(&mut app);
+    assert_eq!(app.viewer.as_ref().unwrap().visible_lines(1)[0], "alpha");
+    press(&mut app, KeyCode::Char('n'));
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.visible_lines(1)[0], "alpha", "the one before stays");
+    assert_eq!(v.note.as_deref(), Some("Reading b.txt (Esc cancels)"));
+    finish_view_reads(&mut app);
+    assert_eq!(app.viewer.as_ref().unwrap().visible_lines(1)[0], "beta");
+    assert_eq!(app.tagged_view.as_ref().unwrap().index, 1);
+}
+
+#[test]
+fn autoview_on_a_cloud_mount_reads_in_the_background() {
+    let (_tmp, mut app) = cloud_files();
+    press(&mut app, KeyCode::F(7));
+    let v = app.autoview.as_ref().unwrap();
+    assert_eq!(v.note.as_deref(), Some("Reading..."));
+    assert!(
+        v.visible_lines(1).iter().all(|l| l.is_empty()),
+        "nothing of the file yet"
+    );
+    finish_view_reads(&mut app);
+    assert_eq!(app.autoview.as_ref().unwrap().visible_lines(1)[0], "alpha");
+}
+
+#[test]
+fn moving_the_cursor_gives_up_what_autoview_was_reading() {
+    let (tmp, mut app) = cloud_files();
+    press(&mut app, KeyCode::F(7));
+    let stop = app.autoview_read.as_ref().unwrap().stop.clone();
+    press(&mut app, KeyCode::Down);
+    assert!(stop.load(Ordering::Relaxed), "the first read was let go");
+    let read = app.autoview_read.as_ref().unwrap();
+    assert_eq!(read.path, tmp.path().join("b.txt"));
+    finish_view_reads(&mut app);
+    assert_eq!(app.autoview.as_ref().unwrap().visible_lines(1)[0], "beta");
+    // F7 closes it: a read still going is let go too.
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::F(7));
+    app.table_tick();
+    assert!(app.autoview.is_none());
+}
+
 #[test]
 fn f3_on_a_cloud_mount_rereads_in_the_background() {
     let tmp = crate::testing::tempdir();

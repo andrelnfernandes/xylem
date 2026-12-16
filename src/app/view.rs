@@ -7,6 +7,24 @@ pub struct TaggedView {
     pub index: usize,
 }
 
+/// The name of `path`, for a message.
+fn name_of(path: &Path) -> String {
+    crate::bidi::escape(&path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+impl ViewRead {
+    /// What the thread read, once it has; an error if the thread is gone.
+    fn poll(&self) -> Option<std::io::Result<viewer::Start>> {
+        match self.result.try_recv() {
+            Ok(result) => Some(result),
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Some(Err(std::io::Error::other("the read stopped")))
+            }
+        }
+    }
+}
+
 impl App {
     /// Autoview's own keys: F7, Esc and Enter exit; Shift+arrows scroll
     /// the content. Returns whether the key was used.
@@ -60,15 +78,152 @@ impl App {
         let (page, width) = (current.page, current.width);
         let (wrap, line_numbers) = (current.wrap, current.line_numbers);
         let size = self.file(f).size;
-        let mut v = self
-            .load_viewer_with(path.clone(), size, self.autoview_load_options())
-            .unwrap_or_else(|e| {
-                Viewer::from_bytes(path, 0, format!("Cannot view file: {e}").into_bytes())
-            });
+        let load = self.autoview_load_options();
+        // The cursor moved on: what was being read is for another file.
+        self.autoview_read = None;
+        let mut v = if self.views_in_background(&path) {
+            self.autoview_read = Some(Self::start_view_read(path.clone(), load, None));
+            let mut v = Viewer::from_bytes(path, size, Vec::new());
+            v.note = Some("Reading...".into());
+            v
+        } else {
+            self.load_viewer_with(path.clone(), size, load)
+                .unwrap_or_else(|e| {
+                    Viewer::from_bytes(path, 0, format!("Cannot view file: {e}").into_bytes())
+                })
+        };
         (v.page, v.width) = (page, width);
         v.wrap = wrap;
         v.line_numbers = line_numbers;
         self.autoview = Some(v);
+    }
+
+    /// A file of the active window is read by a thread before the viewer
+    /// shows it: on a slow mount (rclone, SMB), where reading it waits for
+    /// the network.
+    fn views_in_background(&self, path: &Path) -> bool {
+        self.remote.is_none() && self.archive.is_none() && self.tree.reads_slowly(path)
+    }
+
+    /// Starts the thread that reads what the viewer needs of `path` first.
+    fn start_view_read(path: PathBuf, load: LoadOptions, tagged: Option<usize>) -> ViewRead {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (send, result) = std::sync::mpsc::channel();
+        let (file, flag) = (path.clone(), stop.clone());
+        std::thread::spawn(move || {
+            // Nobody waiting any more is not an error.
+            let _ = send.send(viewer::Start::read(&file, &load, &flag));
+        });
+        ViewRead {
+            path,
+            load,
+            tagged,
+            stop,
+            result,
+        }
+    }
+
+    /// V on a slow mount: says the file is being read, and leaves the keys.
+    fn view_in_background(&mut self, path: PathBuf, tagged: Option<usize>) {
+        let mut load = self.view_load_options(false);
+        load.in_background = true;
+        let text = format!("Reading {} (Esc cancels)", name_of(&path));
+        match &mut self.viewer {
+            Some(v) => v.note = Some(text),
+            None => self.message = Some(text),
+        }
+        self.view_read = Some(Self::start_view_read(path, load, tagged));
+    }
+
+    /// Esc while V reads a file on a slow mount: lets its thread go.
+    pub(crate) fn cancel_view_read(&mut self) {
+        if let Some(read) = self.view_read.take() {
+            let text = format!("Reading {} cancelled", name_of(&read.path));
+            match &mut self.viewer {
+                Some(v) => v.note = Some(text),
+                None => self.message = Some(text),
+            }
+        }
+    }
+
+    /// What a thread read for V or for Autoview: true if something arrived.
+    fn poll_view_reads(&mut self) -> bool {
+        let mut arrived = false;
+        if let Some(result) = self.view_read.as_ref().and_then(ViewRead::poll) {
+            let read = self.view_read.take().unwrap();
+            arrived = true;
+            let reading = format!("Reading {} (Esc cancels)", name_of(&read.path));
+            if self.message.as_deref() == Some(reading.as_str()) {
+                self.message = None;
+            }
+            match result {
+                Ok(start) => {
+                    let mut v = self.viewer_of(read.path.clone(), start, read.load);
+                    if read.tagged.is_some()
+                        && let Some(old) = &self.viewer
+                    {
+                        (v.page, v.width) = (old.page, old.width);
+                    }
+                    self.viewer = Some(v);
+                    if let (Some(index), Some(tv)) = (read.tagged, &mut self.tagged_view) {
+                        tv.index = index;
+                    }
+                }
+                Err(e) => {
+                    let msg = format!("Cannot view file: {e}");
+                    match &mut self.viewer {
+                        Some(v) => v.note = Some(msg),
+                        None => self.message = Some(msg),
+                    }
+                }
+            }
+        }
+        if let Some(result) = self.autoview_read.as_ref().and_then(ViewRead::poll) {
+            let read = self.autoview_read.take().unwrap();
+            // Autoview closed, or showing another file by now: not shown.
+            if let Some(old) = self.autoview.as_ref().filter(|v| v.path == read.path) {
+                let (page, width) = (old.page, old.width);
+                let (wrap, line_numbers) = (old.wrap, old.line_numbers);
+                let mut v = match result {
+                    Ok(start) => self.viewer_of(read.path.clone(), start, read.load),
+                    Err(e) => Viewer::from_bytes(
+                        read.path.clone(),
+                        0,
+                        format!("Cannot view file: {e}").into_bytes(),
+                    ),
+                };
+                (v.page, v.width) = (page, width);
+                v.wrap = wrap;
+                v.line_numbers = line_numbers;
+                self.autoview = Some(v);
+                arrived = true;
+            }
+        }
+        arrived
+    }
+
+    /// The viewer of a file on this disk whose start a thread read.
+    fn viewer_of(&self, path: PathBuf, start: viewer::Start, load: LoadOptions) -> Viewer {
+        self.set_viewer_programs();
+        self.dressed(Viewer::open_read(path, start, load))
+    }
+
+    /// What the viewer's own processes take from the settings.
+    fn set_viewer_programs(&self) {
+        crate::viewer::comic::set_rar_reader(&self.options.rar_reader);
+        crate::viewer::pdf::client::set_sandbox(self.options.sandbox);
+        crate::viewer::typeset::choice::set_wanted(&self.options.book_fonts);
+    }
+
+    /// `v` with what the settings say about every viewer.
+    fn dressed(&self, mut v: Viewer) -> Viewer {
+        if !v.on_disk && v.note.is_none() && tabular_loader::is_tabular_candidate(&v.path) {
+            v.note = Some("Tables are shown only for files on this disk".into());
+        }
+        v.wrap = self.options.viewer_wrap;
+        v.line_numbers = self.options.viewer_line_numbers;
+        v.reader_options = self.reader_options();
+        v
     }
 
     /// A table being read in the viewer, or a comparison being worked out:
@@ -84,7 +239,8 @@ impl App {
         }
         // Autoview reads nothing in the background but an image.
         let picture = self.autoview.as_mut().is_some_and(Viewer::poll_picture);
-        self.poll_compare() || table || picture
+        let read = self.poll_view_reads();
+        self.poll_compare() || table || picture || read
     }
 
     /// The viewer reads a table, or a comparison is worked out: the screen
@@ -92,6 +248,8 @@ impl App {
     pub fn reading_table(&self) -> bool {
         self.viewer.as_ref().is_some_and(Viewer::table_busy)
             || self.autoview.as_ref().is_some_and(Viewer::reading_picture)
+            || self.view_read.is_some()
+            || self.autoview_read.is_some()
             || self.comparing()
     }
 
@@ -100,7 +258,12 @@ impl App {
             return;
         };
         self.tagged_view = None;
-        match self.load_viewer(self.file_path(f), self.file(f).size) {
+        let path = self.file_path(f);
+        if self.views_in_background(&path) {
+            self.view_in_background(path, None);
+            return;
+        }
+        match self.load_viewer(path, self.file(f).size) {
             Ok(v) => self.viewer = Some(v),
             Err(e) => self.message = Some(format!("Cannot view file: {e}")),
         }
@@ -190,7 +353,7 @@ impl App {
         size: u64,
         load: LoadOptions,
     ) -> std::io::Result<Viewer> {
-        let mut v = if let Some(remote) = pane.and_then(|p| p.remote.as_ref()) {
+        let v = if let Some(remote) = pane.and_then(|p| p.remote.as_ref()) {
             let data = remote.read(&path, load.limits.output as u64)?;
             Viewer::from_file(path, size, data, load)
         } else {
@@ -206,20 +369,12 @@ impl App {
                     Viewer::from_file(path, size, data, load)
                 }
                 None => {
-                    crate::viewer::comic::set_rar_reader(&self.options.rar_reader);
-                    crate::viewer::pdf::client::set_sandbox(self.options.sandbox);
-                    crate::viewer::typeset::choice::set_wanted(&self.options.book_fonts);
+                    self.set_viewer_programs();
                     Viewer::open(path, load)?
                 }
             }
         };
-        if !v.on_disk && v.note.is_none() && tabular_loader::is_tabular_candidate(&v.path) {
-            v.note = Some("Tables are shown only for files on this disk".into());
-        }
-        v.wrap = self.options.viewer_wrap;
-        v.line_numbers = self.options.viewer_line_numbers;
-        v.reader_options = self.reader_options();
-        Ok(v)
+        Ok(self.dressed(v))
     }
 
     /// The settings of the reader of books, from F12.
@@ -297,6 +452,10 @@ impl App {
         else {
             return false;
         };
+        if self.views_in_background(&path) {
+            self.view_in_background(path, Some(index));
+            return true;
+        }
         let size = self.tree.node(f.dir).files.get(f.idx).map_or(0, |e| e.size);
         match self.load_viewer(path, size) {
             Ok(mut v) => {
