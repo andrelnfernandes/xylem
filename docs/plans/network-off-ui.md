@@ -63,6 +63,12 @@ deixar de fora outro disco montado dentro do ramo.
 - Sem o `stat` por pasta numa montagem do rclone, como o Usage. Consequência igual à de
   lá: outro disco montado dentro de uma montagem do rclone não seria separado.
 
+Como ficou: Alt+P e o Prune da vista Usage passam por `log_for_view`. Com o ramo todo já
+lido, nada é pedido ao rclone e a lista sai do que está na árvore, como antes. A lista é
+montada por `prune_list(id, one_disk)`; `prepare_prune` passa `one_disk` falso quando a
+pasta está numa montagem do rclone (`App::on_rclone`). Num compartilhamento SMB o `stat`
+por pasta continua.
+
 ## Caso 4: o viewer e o Autoview
 
 V lê na thread da interface até o limite do viewer (ou o começo, quando abre em janela), e

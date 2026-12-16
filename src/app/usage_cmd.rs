@@ -253,7 +253,7 @@ impl App {
             }
             Item::Dir(id) => {
                 let device = self.tree.device(id);
-                self.start_job(LogJob::one_disk(id, device), AfterLog::Prune(id));
+                self.log_for_view(id, LogJob::one_disk(id, device), AfterLog::Prune(id));
             }
         }
     }

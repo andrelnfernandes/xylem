@@ -308,6 +308,45 @@ fn branch_on_a_cloud_mount_lists_what_the_listing_brought() {
 
 #[cfg(unix)]
 #[test]
+fn prune_on_a_cloud_mount_asks_after_the_listing() {
+    let (_tmp, mut app) = cloud_log_for(
+        CLOUD_LISTING,
+        AfterLog::Prune(ROOT),
+        LogJob::new(ROOT, false),
+    );
+    assert!(app.prompt.is_none(), "not before the listing");
+    finish(&mut app);
+    let PromptKind::Prune { files, .. } = &app.prompt.as_ref().expect("asks to type").kind else {
+        panic!("not the Prune prompt");
+    };
+    assert!(
+        files
+            .iter()
+            .any(|f| f.path.ends_with("docs/deep/only-in-the-listing.txt")),
+        "the list comes from the listing"
+    );
+}
+
+#[test]
+fn the_prune_list_of_a_cloud_mount_asks_the_disk_nothing() {
+    let (tmp, mut app) = sample();
+    let sub = app.tree.find(&tmp.path().join("sub")).unwrap();
+    app.start_job(LogJob::new(sub, false), AfterLog::Refresh);
+    finish(&mut app);
+    // Gone from the disk, still in the tree: only a `stat` would notice.
+    std::fs::remove_dir_all(tmp.path().join("sub/deep")).unwrap();
+    let checked = app.prune_list(sub, true).unwrap();
+    assert_eq!(checked.dirs, [tmp.path().join("sub")]);
+    let logged = app.prune_list(sub, false).unwrap();
+    assert_eq!(
+        logged.dirs,
+        [tmp.path().join("sub"), tmp.path().join("sub/deep")]
+    );
+    assert_eq!((logged.mounts, logged.unreadable), (0, 0));
+}
+
+#[cfg(unix)]
+#[test]
 fn usage_on_a_cloud_mount_opens_folder_by_folder_if_rclone_fails() {
     let (_tmp, mut app) = cloud_log_for(
         "echo 'no such remote' >&2; exit 3",

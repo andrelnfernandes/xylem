@@ -591,8 +591,9 @@ impl App {
                 if id == ROOT {
                     self.message = Some("Cannot prune the root directory".into());
                 } else {
-                    // Log the whole branch first, to know everything that will be deleted.
-                    self.start_job(LogJob::new(id, false), AfterLog::Prune(id));
+                    // Log the whole branch first, to know everything that will be
+                    // deleted: in one request on an rclone mount.
+                    self.log_for_view(id, LogJob::new(id, false), AfterLog::Prune(id));
                 }
             }
             Command::Sort => {

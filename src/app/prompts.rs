@@ -463,47 +463,24 @@ const SORT_OPTIONS: &[&str] = &["Name", "Ext", "Date", "Size", "Order", "Path fi
 impl App {
     /// Builds the Prune list and asks for the typed confirmation. Other mount
     /// points inside the branch are left out (so a mounted USB drive
-    /// inside it is not deleted by mistake).
+    /// inside it is not deleted by mistake). On an rclone mount the folders
+    /// are not checked: each check would wait for the network, as in Usage.
     pub(crate) fn prepare_prune(&mut self, id: NodeId) {
         let root = self.tree.path(id);
-        // Another disk mounted inside is not pruned. On a remote machine,
-        // where SFTP gives no device, the filesystem tells them apart.
-        let remote = self.remote.clone();
-        let disk = |path: &Path| match &remote {
-            Some(r) => r.filesystem(path).map(Disk::Remote),
-            None => fs::symlink_metadata(path).map(|m| Disk::Local(platform::device(path, &m))),
-        };
-        let root_dev = match disk(&root) {
-            Ok(d) => d,
+        let one_disk = !self.on_rclone(&root);
+        let list = match self.prune_list(id, one_disk) {
+            Ok(list) => list,
             Err(e) => {
                 self.message = Some(format!("Cannot prune {}: {e}", root.display()));
                 return;
             }
         };
-        let (mut files, mut dirs) = (Vec::new(), Vec::new());
-        let (mut mounts, mut unreadable) = (0, 0);
-        let mut stack = vec![id];
-        while let Some(n) = stack.pop() {
-            let path = self.tree.path(n);
-            match disk(&path) {
-                Ok(d) if d == root_dev => {}
-                Ok(_) => {
-                    mounts += 1;
-                    continue;
-                }
-                Err(_) => continue,
-            }
-            let node = self.tree.node(n);
-            unreadable += usize::from(node.error.is_some());
-            for f in &node.files {
-                files.push(Source {
-                    path: path.join(&f.name),
-                    size: f.size,
-                });
-            }
-            stack.extend(node.children.iter().copied());
-            dirs.push(path);
-        }
+        let PruneList {
+            files,
+            dirs,
+            mounts,
+            unreadable,
+        } = list;
 
         let name = fit_name(&root);
         let word = match self.options.prune_confirmation {
@@ -532,6 +509,50 @@ impl App {
             dirs,
         };
         self.open_prompt(kind, label, "");
+    }
+
+    /// What a Prune of `id` deletes, from what the tree has logged. With
+    /// `one_disk`, each folder's disk is asked for (one `stat`, or one SFTP
+    /// request) and a folder on another disk, or gone, is left out with
+    /// what is below it.
+    pub(crate) fn prune_list(&self, id: NodeId, one_disk: bool) -> std::io::Result<PruneList> {
+        // On a remote machine, where SFTP gives no device, the filesystem
+        // tells the disks apart.
+        let remote = self.remote.clone();
+        let disk = |path: &Path| match &remote {
+            Some(r) => r.filesystem(path).map(Disk::Remote),
+            None => fs::symlink_metadata(path).map(|m| Disk::Local(platform::device(path, &m))),
+        };
+        let root_dev = match one_disk {
+            true => Some(disk(&self.tree.path(id))?),
+            false => None,
+        };
+        let mut list = PruneList::default();
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            let path = self.tree.path(n);
+            if let Some(root_dev) = &root_dev {
+                match disk(&path) {
+                    Ok(d) if d == *root_dev => {}
+                    Ok(_) => {
+                        list.mounts += 1;
+                        continue;
+                    }
+                    Err(_) => continue,
+                }
+            }
+            let node = self.tree.node(n);
+            list.unreadable += usize::from(node.error.is_some());
+            for f in &node.files {
+                list.files.push(Source {
+                    path: path.join(&f.name),
+                    size: f.size,
+                });
+            }
+            stack.extend(node.children.iter().copied());
+            list.dirs.push(path);
+        }
+        Ok(list)
     }
 
     pub(crate) fn ask_kbyte(&mut self, k: Kbyte) {
@@ -1508,6 +1529,17 @@ impl App {
 
 /// A Copy/Move destination that does not exist and is not a new name for a
 /// single file (in an existing folder): it would have to be created first.
+/// What a Prune deletes, and what it leaves out.
+#[derive(Default)]
+pub(crate) struct PruneList {
+    pub files: Vec<Source>,
+    pub dirs: Vec<PathBuf>,
+    /// Folders on another disk, left out.
+    pub mounts: usize,
+    /// Folders the tree could not read.
+    pub unreadable: usize,
+}
+
 /// The disk a folder is on, for Prune.
 #[derive(PartialEq, Eq)]
 enum Disk {

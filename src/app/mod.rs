@@ -871,6 +871,14 @@ impl App {
         }
     }
 
+    /// `path` is in a folder mounted by rclone, in a window on this machine
+    /// and outside an archive.
+    pub(crate) fn on_rclone(&self, path: &Path) -> bool {
+        self.archive.is_none()
+            && self.remote.is_none()
+            && crate::info::mount_of(path).is_some_and(|m| crate::rclone::of(&m).is_some())
+    }
+
     /// Reads the branch of `id` with `log`. On a cloud mount, asks for it
     /// all at once instead of folder by folder.
     fn log_branch(&mut self, id: NodeId, log: LogJob, then: AfterLog) {
