@@ -1,0 +1,105 @@
+# The fuzz targets of Xylem (docs/fuzzing.md): `cargo +nightly fuzz run NAME`.
+# A package apart, with its own lock file: it is not published, and what it
+# depends on (libFuzzer) stays out of the program.
+[package]
+name = "xylem-fm-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# Without the index of contents (tantivy) and the update check: no target
+# reaches them, and the build is shorter.
+xylem-fm = { path = "..", default-features = false }
+
+# Not a member of a workspace above it.
+[workspace]
+
+[[bin]]
+name = "decompress"
+path = "fuzz_targets/decompress.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive"
+path = "fuzz_targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "table_protocol"
+path = "fuzz_targets/table_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_protocol"
+path = "fuzz_targets/pdf_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "book_protocol"
+path = "fuzz_targets/book_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parquet"
+path = "fuzz_targets/parquet.rs"
+test = false
+doc = false
+bench = false
+
+
+[[bin]]
+name = "sftp"
+path = "fuzz_targets/sftp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "office"
+path = "fuzz_targets/office.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ebook"
+path = "fuzz_targets/ebook.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "norton_guide"
+path = "fuzz_targets/norton_guide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "linux_package"
+path = "fuzz_targets/linux_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nesting"
+path = "fuzz_targets/nesting.rs"
+test = false
+doc = false
+bench = false

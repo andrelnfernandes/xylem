@@ -1,0 +1,8 @@
+ƒcontent.xml
+<office:document-content xmlns:office="o" xmlns:text="t" xmlns:style="s" xmlns:fo="f" xmlns:table="tb" xmlns:dc="dc" xmlns:draw="d">
+<office:automatic-styles><style:style style:name="B"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>
+<office:body><office:text><text:h text:outline-level="2">Chapter</text:h>
+<text:p>Plain <text:span text:style-name="B">bold</text:span><text:s text:c="2"/>end<text:note><text:note-body><text:p>a note</text:p></text:note-body></text:note></text:p>
+<text:list><text:list-item><text:p>one</text:p></text:list-item></text:list>
+<table:table><table:table-row><table:table-cell><text:p>h</text:p></table:table-cell></table:table-row></table:table>
+</office:text><office:presentation><draw:page draw:name="one"><draw:frame><draw:text-box><text:p>slide</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document-content>
