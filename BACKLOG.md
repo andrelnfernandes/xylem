@@ -115,13 +115,16 @@ as a link is what `cp -a` and `rsync -l` do).
   SFTP; hard links show as pairs there, since SFTP gives no inode). Still open:
   whole folders in the cloud.
 - **Cloud mounts** ([docs/plans/cloud-opening.md](docs/plans/cloud-opening.md);
-  [the manual](docs/manual/cloud.md)): the tree reads in the background, and `*`,
-  Branch, Usage and Compare ask rclone for the whole branch at once. Automatic Git
-  status and inotify stay off there. Still open: the screen waits for the network on
-  F3, on going to a typed path and when opening a Prune; the viewer reads a whole file
-  on the main thread, and Esc cannot stop it; while an archive on a mount was being
-  read in the background, the main thread was also seen waiting for rclone, for a
-  reason not found yet.
+  [the manual](docs/manual/cloud.md)): the tree reads in the background, F3 and
+  going to a path included, and `*`, Branch, Usage, Compare and Prune ask rclone for
+  the whole branch at once. V and Autoview read the file in a thread, and Esc gives
+  it up ([docs/plans/network-off-ui.md](docs/plans/network-off-ui.md)). Automatic Git
+  status and inotify stay off there. Still open, all on the main thread: Tab in the
+  Treespec; the `stat` per folder of a Prune on an SMB share; the window over a big
+  file, read as it scrolls; the start of a book, a comic or a PDF; the viewers
+  opened from Duplicates, Usage, Alt+V and a comparison. And while an archive on a
+  mount was being read in the background, the main thread was seen waiting for
+  rclone, for a reason not found yet.
 - **Querying the disk, by name and by content**
   ([docs/plans/query.md](docs/plans/query.md)): stages 1, 2, 4 and 5 are done
   (PRs #118 and #119, 2026-11-15): `W` and `Ctrl+W` keep the files that meet a SQL

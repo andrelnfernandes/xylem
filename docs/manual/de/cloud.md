@@ -88,15 +88,23 @@ siehe den Abschnitt zu Fehler 403 unten.
 
 - **Alles läuft über das Netzwerk.** Jedes gelesene Verzeichnis ist eine
   Netzwerkanfrage, und ein Dienst wie Google Drive lehnt sie ab, wenn es zu viele
-  werden. Daher fragen `*`, Branch (`B`), die Usage-Ansicht und Compare auf einem Zweig in einem
+  werden. Daher fragen `*`, Branch (`B`), die Usage-Ansicht, Compare auf einem Zweig und Prune (Alt+P) in einem
   eingehängten Ordner rclone nach dem gesamten Zweig in einer einzigen, viel
   schnelleren Liste, sofern er nicht schon ganz gelesen ist; Esc lässt den Baum
   unverändert. Schlägt rclone fehl oder zeigt es andere Ordner als die Einhängung,
   lesen sie Ordner für Ordner. Nur `*` klappt den Baum auf.
 - **Der Bildschirm wartet nicht.** Der Baum erscheint sofort und füllt sich, sobald
   die Ordner eintreffen, auch beim Öffnen (→ oder `+`); das Dateifenster zeigt so
-  lange `reading...`. F3 und das Springen zu einem
-  eingetippten Pfad warten weiterhin auf ihren Lesevorgang.
+  lange `reading...`. F3 liest den Ordner im Hintergrund neu ein, und die
+  bisherige Liste bleibt, bis die Antwort eintrifft. Beim Springen zu einem Pfad
+  (Log, ein Lesezeichen) wandert der Cursor nach unten, sobald jeder Ordner
+  eintrifft; eine Cursorbewegung oder Esc bricht das ab.
+- **Auch der Betrachter wartet nicht.** V und Autoview (F7) lesen die Datei im
+  Hintergrund. V zeigt `Reading <Name> (Esc cancels)` und öffnet sich, sobald die
+  Datei eintrifft; Autoview zeigt `Reading...` und gibt das Lesen auf, wenn der
+  Cursor zu einer anderen Datei geht. Eine Datei, die zu groß ist, um ganz gelesen
+  zu werden, wird beim Blättern stückweise gelesen, und jedes Stück wartet noch
+  auf das Netzwerk.
 - **Anderswo vorgenommene Änderungen** (im Browser, auf dem Smartphone)
   erscheinen erst nach F3 und nachdem der Verzeichnis-Cache abgelaufen ist
   (`--dir-cache-time`).
@@ -134,7 +142,8 @@ Dort zeigt die Dateiliste, wie in einem rclone-Mount, keine Git-Buchstaben (Ctrl
 funktioniert weiterhin), anderswo gemachte Änderungen erscheinen nach F3, und der
 Treespec wartet nicht auf einen Ordner, der gerade eingelesen wird: Der Cursor folgt
 Ihrer Eingabe, sobald die Ordner ankommen. `/`, Tab und Enter warten weiterhin auf
-ihr Einlesen. `*`, Branch und Usage lesen Ordner für Ordner, mit Fortschritt und Esc.
+ihr Einlesen. `*`, Branch, Usage und Prune lesen Ordner für Ordner, mit Fortschritt und Esc.
+Auch F3, das Springen zu einem Pfad, V und Autoview warten dort nicht.
 
 Nicht erkannt: Eine Freigabe, die in Windows einem Laufwerksbuchstaben zugeordnet ist
 (`mount -t drvfs Z: /mnt/z`), sieht von Linux aus wie eine lokale Platte; hängen Sie

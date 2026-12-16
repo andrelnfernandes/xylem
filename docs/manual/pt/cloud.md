@@ -83,14 +83,20 @@ a seção sobre o erro 403 abaixo.
 
 - **Tudo passa pela rede.** Cada leitura de diretório é uma requisição, e um
   serviço como o Google Drive as recusa quando são muitas. Por isso, numa pasta
-  montada, `*`, Branch (`B`), a visão Usage e o Compare em ramo pedem ao rclone o ramo
+  montada, `*`, Branch (`B`), a visão Usage, o Compare em ramo e o Prune (Alt+P) pedem ao rclone o ramo
   inteiro numa só listagem, bem mais rápida, a não ser que ele já esteja todo
   lido; Esc deixa a árvore como estava. Se o rclone falhar ou mostrar pastas
   diferentes das da montagem, eles leem pasta por pasta. Só `*` expande a árvore.
 - **A tela não espera.** A árvore aparece na hora e se preenche conforme as pastas
   chegam, também ao abrir uma (→ ou `+`); enquanto isso, a janela de arquivos
-  mostra `reading...`. F3 e ir a um caminho digitado ainda
-  esperam a sua leitura.
+  mostra `reading...`. F3 lê a pasta de novo em segundo plano, e a lista de antes fica
+  até a resposta chegar. Ir a um caminho (Log, um bookmark) desce o cursor conforme
+  cada pasta chega; mover o cursor ou Esc desiste.
+- **O viewer também não espera.** V e o Autoview (F7) leem o arquivo em segundo
+  plano. V mostra `Reading <nome> (Esc cancels)` e abre quando o arquivo chega; o
+  Autoview mostra `Reading...` e abandona a leitura quando o cursor vai para outro
+  arquivo. Um arquivo grande demais para ser lido inteiro é lido aos pedaços
+  conforme você rola, e cada pedaço ainda espera a rede.
 - **Alterações feitas em outro lugar** (no navegador, no celular) só aparecem
   após F3 e depois que o cache de diretórios expira (`--dir-cache-time`).
 - **Excluir:** responda `P` (permanentemente) em vez de `T`: no Linux, a
@@ -125,7 +131,8 @@ Lá, como numa montagem do rclone, a lista de arquivos não mostra as letras do 
 (Ctrl+G continua funcionando), o que muda em outro lugar aparece depois do F3, e o
 Treespec não espera uma pasta que está sendo lida: o cursor segue o que você
 digita conforme as pastas chegam. `/`, Tab e Enter continuam esperando a sua
-leitura. `*`, Branch e Usage leem pasta por pasta, com progresso e Esc.
+leitura. `*`, Branch, Usage e Prune leem pasta por pasta, com progresso e Esc.
+F3, ir a um caminho, V e o Autoview também não esperam ali.
 
 Não reconhecido: um compartilhamento mapeado numa letra de unidade no Windows
 (`mount -t drvfs Z: /mnt/z`) parece um disco local visto do Linux; monte-o pelo

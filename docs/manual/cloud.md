@@ -79,14 +79,21 @@ the section on error 403 below.
 
 - **Everything goes over the network.** Each directory read is a request, and
   a service like Google Drive refuses them when they are too many. So, on a
-  mounted folder, `*`, Branch (`B`), the Usage view and Compare on a branch ask
+  mounted folder, `*`, Branch (`B`), the Usage view, Compare on a branch and Prune (Alt+P) ask
   rclone for the whole branch in a single listing, which is far quicker, unless
   it is all read already; Esc leaves the tree as it was. If rclone fails or shows
   other folders than the mount, they read folder by folder. Only `*` expands the
   tree.
 - **The screen does not wait.** The tree shows at once and fills in as folders
   arrive, also when you open one (→ or `+`); the file window says `reading...`
-  meanwhile. F3 and going to a typed path still wait for their one read.
+  meanwhile. F3 reads the folder again in the background, and the list from before stays
+  until the answer comes. Going to a path (Log, a bookmark) moves the cursor down
+  as each folder arrives; moving the cursor or Esc gives it up.
+- **The viewer does not wait either.** V and Autoview (F7) read the file in the
+  background. V shows `Reading <name> (Esc cancels)` and opens when the file
+  comes; Autoview shows `Reading...` and drops the read when the cursor moves to
+  another file. A file too big to be read whole is read piece by piece as you
+  scroll, and each piece still waits for the network.
 - **Changes made elsewhere** (in the browser, on the phone) show up only after
   F3, and after the directory cache expires (`--dir-cache-time`).
 - **Delete:** answer `P` (permanently) rather than `T`: on Linux, the trash
@@ -117,8 +124,9 @@ sudo mount -t drvfs '\\server\share$' /mnt/share
 There, as on an rclone mount, the file list shows no Git letters (Ctrl+G still
 works), changes made elsewhere show up after F3, and the Treespec does not wait
 for a folder being read: the cursor follows what you type as folders arrive.
-`/`, Tab and Enter still wait for their read. `*`, Branch and Usage read folder
-by folder, with progress and Esc.
+`/`, Tab and Enter still wait for their read. `*`, Branch, Usage and Prune read folder
+by folder, with progress and Esc. F3, going to a path, V and Autoview do not
+wait there either.
 
 Not recognized: a share mapped to a drive letter in Windows
 (`mount -t drvfs Z: /mnt/z`) looks like a local disk from Linux, so mount it by
