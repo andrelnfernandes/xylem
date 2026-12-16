@@ -43,6 +43,15 @@ se digita, já anda sem esperar e continua quando a pasta chega.
   pasta lida não tem o próximo nome (o cursor fica na última que existe, como hoje).
 - Qualquer movimento do cursor na árvore, outro `goto`, ou Esc desiste do destino.
 
+Como ficou: `goto` responde `true` quando para numa pasta ainda não lida, para que o Log e
+o salto a um bookmark não troquem a raiz da janela. O movimento do cursor é percebido na
+chegada da leitura: se o cursor não está mais na pasta em que o `goto` parou, o destino é
+abandonado. Esc mostra `Stopped going to <caminho>`.
+
+Fica como está: Tab e Shift+Tab no Treespec (`treespec_complete`, `treespec_sibling`)
+ainda leem a pasta na thread da tela, e o Log ainda chama `canonicalize` e `is_dir` no
+caminho antes de andar (um `stat` por componente, sem listar pastas).
+
 ## Caso 3: abrir o Prune
 
 Hoje lê o ramo pasta por pasta (`start_job`) e depois faz um `stat` de cada pasta, para

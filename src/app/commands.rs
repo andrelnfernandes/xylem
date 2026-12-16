@@ -466,6 +466,13 @@ impl App {
             self.spell_jump(c);
             return;
         }
+        // Esc gives up a path still being walked on a slow mount.
+        if key.code == KeyCode::Esc
+            && let Some(path) = self.stop_going()
+        {
+            self.message = Some(format!("Stopped going to {}", path.display()));
+            return;
+        }
         if let Some(cmd) = self.keymap.lookup(key, self.focus) {
             self.apply(cmd);
         }

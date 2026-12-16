@@ -5511,6 +5511,36 @@ fn f3_on_a_cloud_mount_rereads_in_the_background() {
 }
 
 #[test]
+fn log_on_a_cloud_mount_walks_the_path_in_the_background() {
+    let (tmp, mut app, root) = treespec_setup();
+    app.panes[0] = Pane::slow(tmp.path().to_path_buf());
+    app.log(&format!("{root}/Docs/rust/src")).unwrap();
+    assert_eq!(app.current(), ROOT, "the root is still being read");
+    assert_eq!(app.tree.path(ROOT), tmp.path(), "the window kept its root");
+    while app.reading() {
+        app.apply_reads();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.current_path(), tmp.path().join("Docs/rust/src"));
+    assert_eq!(names(&app), ["main.rs"]);
+}
+
+#[test]
+fn esc_gives_up_a_path_being_walked_on_a_cloud_mount() {
+    let (tmp, mut app, root) = treespec_setup();
+    app.panes[0] = Pane::slow(tmp.path().to_path_buf());
+    app.log(&format!("{root}/Docs/rust/src")).unwrap();
+    press(&mut app, KeyCode::Esc);
+    let message = app.message.clone().unwrap();
+    assert!(message.starts_with("Stopped going to "), "{message}");
+    while app.reading() {
+        app.apply_reads();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.current(), ROOT);
+}
+
+#[test]
 fn treespec_goes_on_when_a_slow_folder_arrives() {
     let (tmp, mut app, _root) = treespec_setup();
     app.panes[0] = Pane::slow(tmp.path().to_path_buf());

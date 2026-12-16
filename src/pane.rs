@@ -179,6 +179,15 @@ pub struct Pane {
     /// The last DISK statistics and what they were computed from: the panel
     /// is drawn again every half second, and the sum walks every logged file.
     stats: RefCell<Option<(StatsKey, DiskStats)>>,
+    /// A [`Pane::goto`] that stopped at a folder still being read.
+    going: Option<Going>,
+}
+
+/// Where a [`Pane::goto`] is heading, and the folder it stopped at: the
+/// cursor anywhere else means the user moved it, and the walk is given up.
+struct Going {
+    path: PathBuf,
+    at: NodeId,
 }
 
 /// Cache of file type descriptions for Alt+F and SQL queries.
@@ -289,6 +298,7 @@ impl Pane {
             usage: None,
             duplicates: None,
             duplicate_groups: HashMap::new(),
+            going: None,
             display: FileDisplay::default(),
             file_cols: 1,
             tree_page: 1,
@@ -587,9 +597,16 @@ impl Pane {
     /// Puts on screen what was read in the background, keeping the cursor.
     pub fn apply_reads(&mut self) {
         if self.tree.reading() {
-            self.keeping_cursor(|pane| {
-                pane.tree.apply_reads();
-            });
+            let mut arrived = false;
+            self.keeping_cursor(|pane| arrived = pane.tree.apply_reads());
+            // A `goto` stopped at a folder being read: goes on, unless the
+            // cursor was moved meanwhile.
+            if arrived
+                && let Some(going) = self.going.take()
+                && self.current() == going.at
+            {
+                self.goto(&going.path);
+            }
         }
     }
 
@@ -636,15 +653,37 @@ impl Pane {
     }
 
     /// Moves the tree cursor to `path`, reading and expanding the path.
-    /// Stops at the last existing directory; returns whether it reached the target.
+    /// Stops at the last existing directory; returns whether it reached the
+    /// target. On a slow mount it does not wait: the cursor stops at the
+    /// first folder not read yet, the answer is `true`, and
+    /// [`Pane::apply_reads`] goes on from there when the folder arrives.
     pub fn goto(&mut self, path: &Path) -> bool {
-        match self.walk(path, true) {
-            Some((id, reached)) => {
-                self.show_node(id);
-                reached
-            }
-            None => false,
+        self.going = None;
+        let Some((id, reached)) = self.walk(path, false) else {
+            return false;
+        };
+        self.show_node(id);
+        // Not there, and the folder it stopped at has not been read: its
+        // names are on their way.
+        if !reached && !self.tree.node(id).scanned {
+            self.going = Some(Going {
+                path: path.to_path_buf(),
+                at: id,
+            });
+            return true;
         }
+        reached
+    }
+
+    /// The path a [`Pane::goto`] is still heading to.
+    #[cfg(test)]
+    pub fn going(&self) -> Option<&Path> {
+        self.going.as_ref().map(|g| g.path.as_path())
+    }
+
+    /// Gives up the walk of a [`Pane::goto`]; the cursor stays where it got.
+    pub fn stop_going(&mut self) -> Option<PathBuf> {
+        self.going.take().map(|g| g.path)
     }
 
     /// Finds the directory for `path` in the tree, reading what is missing from disk,
@@ -1420,5 +1459,74 @@ mod tests {
         // Outside the tree: no movement.
         assert!(!pane.goto(Path::new("/elsewhere")));
         assert_eq!(pane.current_path(), tmp.path().join("a"));
+    }
+
+    fn read_all(pane: &mut Pane) {
+        while pane.tree.reading() {
+            pane.apply_reads();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn goto_on_a_slow_mount_goes_on_as_the_folders_arrive() {
+        let tmp = crate::testing::tempdir();
+        create_dir_all(tmp.path().join("a/b/c")).unwrap();
+        let mut pane = Pane::slow(tmp.path().to_path_buf());
+
+        assert!(pane.goto(&tmp.path().join("a/b/c")), "it is on its way");
+        assert_eq!(pane.current(), ROOT, "the root is still being read");
+        assert!(
+            !pane.tree.node(ROOT).scanned,
+            "nothing read on the screen's thread"
+        );
+        assert_eq!(pane.going(), Some(tmp.path().join("a/b/c").as_path()));
+        read_all(&mut pane);
+        assert_eq!(pane.current_path(), tmp.path().join("a/b/c"));
+        assert!(pane.going().is_none());
+        assert!(pane.rows.iter().any(|r| r.id == pane.current()));
+    }
+
+    #[test]
+    fn goto_on_a_slow_mount_stops_at_the_last_folder_that_exists() {
+        let tmp = crate::testing::tempdir();
+        create_dir_all(tmp.path().join("a/b")).unwrap();
+        let mut pane = Pane::slow(tmp.path().to_path_buf());
+
+        assert!(pane.goto(&tmp.path().join("a/x/y")));
+        read_all(&mut pane);
+        assert_eq!(pane.current_path(), tmp.path().join("a"));
+        assert!(pane.going().is_none());
+    }
+
+    #[test]
+    fn moving_the_cursor_gives_up_a_goto_on_a_slow_mount() {
+        let tmp = crate::testing::tempdir();
+        create_dir_all(tmp.path().join("a/b/c")).unwrap();
+        create_dir_all(tmp.path().join("z")).unwrap();
+        let mut pane = Pane::slow(tmp.path().to_path_buf());
+        read_all(&mut pane);
+
+        // Stops at `a`, not read yet; the user moves to `z` meanwhile.
+        assert!(pane.goto(&tmp.path().join("a/b/c")));
+        assert_eq!(pane.current_path(), tmp.path().join("a"));
+        let z = pane.tree.find(&tmp.path().join("z")).unwrap();
+        pane.show_node(z);
+        read_all(&mut pane);
+        assert_eq!(pane.current_path(), tmp.path().join("z"));
+        assert!(pane.going().is_none());
+    }
+
+    #[test]
+    fn another_goto_replaces_the_one_on_its_way() {
+        let tmp = crate::testing::tempdir();
+        create_dir_all(tmp.path().join("a/b/c")).unwrap();
+        create_dir_all(tmp.path().join("z")).unwrap();
+        let mut pane = Pane::slow(tmp.path().to_path_buf());
+
+        assert!(pane.goto(&tmp.path().join("a/b/c")));
+        assert!(pane.goto(&tmp.path().join("z")));
+        read_all(&mut pane);
+        assert_eq!(pane.current_path(), tmp.path().join("z"));
     }
 }
