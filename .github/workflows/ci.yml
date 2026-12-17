@@ -1,7 +1,12 @@
 name: CI
 
 on:
+  # A push to a branch with a pull request open ran everything twice, once
+  # for the push and once for the pull request, and the two waited in the
+  # same queue for a macOS runner. A branch is checked by its pull request;
+  # a branch with none, by hand (workflow_dispatch).
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # New advisories come out without any push: the check of the dependencies
