@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::frames::{read_frame_within, write_frame};
 use super::limits::OUT_OF_MEMORY;
+use super::sandbox::Shut;
 
 /// What is kept of the process's stderr: its end.
 const KEPT_ERRORS: usize = 4096;
@@ -85,6 +86,48 @@ pub fn set_sandbox(on: bool) {
 /// Whether the processes are shut in (`pdf_sandbox`).
 pub fn sandbox_on() -> bool {
     SHUT.load(Ordering::Relaxed)
+}
+
+/// How the kernel shuts a process in on this machine: asked once of a
+/// process that shuts itself in and reads nothing (`sandbox::check`), and
+/// kept. Nothing enforced where there is no sandbox (other systems), and
+/// where that process cannot be started or answers anything else.
+pub fn shut_here() -> Shut {
+    static HERE: OnceLock<Shut> = OnceLock::new();
+    *HERE.get_or_init(|| {
+        if !cfg!(target_os = "linux") {
+            return Shut::default();
+        }
+        // A fuzz target is not `xy` and cannot be started as one.
+        if cfg!(fuzzing) {
+            return Shut {
+                landlock: None,
+                seccomp: true,
+            };
+        }
+        let Some(program) = program() else {
+            return Shut::default();
+        };
+        Command::new(program)
+            .arg(super::sandbox::CHECK_ARG)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .env_clear()
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map_or_else(Shut::default, |out| super::sandbox::checked(&out.stdout))
+    })
+}
+
+/// Whether a process that reads for Autoview, on whatever file the cursor
+/// passes over, is shut in enough for a parser in C: the option is on
+/// (`on`) and the kernel enforces the seccomp filter (`shut`), which is what
+/// stops every call but the ones the reader makes. Landlock alone
+/// (an architecture with no filter) closes the files and the network and
+/// leaves the other calls open: not enough.
+pub fn shut_in_enough(on: bool, shut: Shut) -> bool {
+    on && shut.seccomp
 }
 
 /// Whether the process ended by a call seccomp forbids (`SIGSYS`).

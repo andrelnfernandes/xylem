@@ -40,6 +40,37 @@ pub fn shut_in(file: Option<&std::fs::File>, calls: Calls) -> Shut {
     imp::shut_in(file, calls)
 }
 
+/// The argument of the process that says how the kernel shuts a process in
+/// here: `xy --sandbox-check`.
+pub const CHECK_ARG: &str = "--sandbox-check";
+
+/// The process of [`CHECK_ARG`]: shuts itself in as a reader with no file
+/// does, writes what the kernel enforced (two bytes: the Landlock ABI, 0 for
+/// none, and whether the seccomp filter is on) and ends. It reads nothing.
+pub fn check() -> i32 {
+    use std::io::Write;
+    let shut = shut_in(None, Calls::Stream);
+    let answer = [
+        shut.landlock.map_or(0, |abi| abi.max(1)),
+        u8::from(shut.seccomp),
+    ];
+    match std::io::stdout().write_all(&answer) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}
+
+/// What [`check`] wrote; anything else is a process that is not shut in.
+pub fn checked(answer: &[u8]) -> Shut {
+    match answer {
+        [landlock, seccomp @ (0 | 1)] => Shut {
+            landlock: (*landlock > 0).then_some(*landlock),
+            seccomp: *seccomp == 1,
+        },
+        _ => Shut::default(),
+    }
+}
+
 /// For the tests (debug builds only): tries what a process must not do once
 /// shut in, says on stdout what it could, and ends. A forbidden call kills
 /// it (`SIGSYS`) before it says anything.
@@ -308,6 +339,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_process_that_checks_says_what_the_kernel_enforced() {
+        use super::{Shut, checked};
+        // What the process writes, and what is no answer of its.
+        let both = Shut {
+            landlock: Some(6),
+            seccomp: true,
+        };
+        assert_eq!(checked(&[6, 1]), both);
+        let filter = Shut {
+            landlock: None,
+            seccomp: true,
+        };
+        assert_eq!(checked(&[0, 1]), filter);
+        for none in [&[][..], &[6], &[6, 2], &[6, 1, 0]] {
+            assert_eq!(checked(none), Shut::default(), "{none:?}");
+        }
+        // The real process, here: on these architectures the filter is on.
+        let here = super::super::process::shut_here();
+        if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            assert!(here.seccomp, "{here:?}");
+        } else {
+            assert!(!here.seccomp, "{here:?}");
+        }
+    }
+
+    #[test]
+    fn autoview_takes_a_parser_in_c_only_behind_the_seccomp_filter() {
+        use super::super::process::shut_in_enough;
+        use super::Shut;
+        let shut = |landlock, seccomp| Shut { landlock, seccomp };
+        assert!(shut_in_enough(true, shut(Some(6), true)));
+        // An old kernel: the filter with no Landlock.
+        assert!(shut_in_enough(true, shut(None, true)));
+        // Another architecture: Landlock alone.
+        assert!(!shut_in_enough(true, shut(Some(6), false)));
+        assert!(!shut_in_enough(true, shut(None, false)));
+        // `sandbox = false`.
+        assert!(!shut_in_enough(false, shut(Some(6), true)));
     }
 
     #[test]

@@ -37,10 +37,13 @@ that: each file is read in a separate process, which reads that one file and
 holds nothing else.
 
 **SQLite and Parquet** are read by libraries in C (SQLite itself, and zstd for
-Parquet pages compressed with it). On Linux, where their process is shut in,
-Autoview reads them too, with 256 MiB of memory and 100 ms. On the other
-systems, and on Linux with `sandbox = false`, they run only when you open
-such a file with `V` or read it in a Batch, never in Autoview. A database is opened
+Parquet pages compressed with it). Where their process is shut in by the
+seccomp filter (Linux on x86_64 and aarch64), Autoview reads them too, with
+256 MiB of memory and 100 ms. Xylem asks the kernel once what it enforces,
+and does not go by the name of the system. On the other systems, on Linux on
+another architecture or where the kernel refuses the filter, and with
+`sandbox = false`, they run only when you open such a file with `V` or read
+it in a Batch, never in Autoview. A database is opened
 read-only and in SQLite's defensive mode, with extensions off and
 `trusted_schema` off. An authorizer refuses everything but reading, before
 the statement runs: no `ATTACH`, no `PRAGMA` other than the ones that
