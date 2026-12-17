@@ -48,6 +48,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "report_protocol"
+path = "fuzz_targets/report_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "pdf_protocol"
 path = "fuzz_targets/pdf_protocol.rs"
 test = false

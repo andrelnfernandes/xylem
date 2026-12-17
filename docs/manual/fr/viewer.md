@@ -476,7 +476,7 @@ Un exécutable, une bibliothèque ou un fichier objet s'ouvre comme un rapport, 
 - l'**identité** : build ID, debug link, UUID, chemin du PDB, le compilateur, la version de Go ; la date de compilation d'un PE, que l'éditeur de liens écrit et qui peut être n'importe laquelle ;
 - les bibliothèques dont il a besoin, et les listes des sections, segments, imports, exports et symboles, de 2 000 lignes au plus chacune.
 
-Rien n'est exécuté ni chargé pour faire le rapport : pas même `ldd`, qui exécute le programme dans certains cas. `H` montre les octets, et revient. Un fichier plus grand que la limite de lecture n'est lu que là où le rapport en a besoin, 256 Mio au plus en tout ; l'Autoview fait le rapport sur le début qu'il a lu, et dit qu'il peut manquer des choses.
+Rien n'est exécuté ni chargé pour faire le rapport : pas même `ldd`, qui exécute le programme dans certains cas. Le fichier est lu par un processus à lui (`xy --report-worker`), un par fichier, avec un plafond de mémoire et enfermé sous Linux comme celui des images ; s'il finit mal les octets s'affichent, et la note dit pourquoi. `H` montre les octets, et revient. Un fichier plus grand que la limite de lecture n'est lu que là où le rapport en a besoin, 256 Mio au plus en tout ; l'Autoview fait le rapport sur le début qu'il a lu, et dit qu'il peut manquer des choses.
 
 ## Certificats et clés
 
@@ -487,7 +487,7 @@ Un certificat, une chaîne ou un lot de certificats, une demande de certificat (
 - **Une clé privée :** seulement son type et sa taille (RSA 2048 bits, EC P-256, PKCS#8 chiffrée avec PBES2...) et, pour OpenSSH, si elle est chiffrée et son empreinte. Ses nombres ne sont jamais montrés dans le rapport. Dans l'Autoview, une clé privée montre ce rapport, jamais son texte, pour qu'elle n'apparaisse pas à l'écran simplement en passant dessus ; `T` dans la visionneuse montre le texte.
 - **Clés publiques, `authorized_keys` et `known_hosts` :** une ligne par clé, avec son type et sa taille, son empreinte SHA-256 telle que l'écrit `ssh-keygen -l`, et son commentaire. Une option `command=` est marquée, car elle change ce que la clé permet ; un hôte haché apparaît comme tel.
 
-Rien n'est téléchargé : les adresses d'une CRL ou d'un OCSP sont seulement montrées. Avant qu'un parseur ne voie un bloc, son imbrication (64 niveaux au plus) et ses longueurs sont vérifiées ; un fichier a au plus 1 000 blocs de 64 Kio chacun. PKCS#12 (`.p12`, `.pfx`) et les clés PGP ne sont pas lus.
+Rien n'est téléchargé : les adresses d'une CRL ou d'un OCSP sont seulement montrées. Les blocs sont lus par un processus à lui (`xy --report-worker`), enfermé sous Linux, qui reçoit les octets et n'ouvre aucun fichier. Avant qu'un parseur ne voie un bloc, son imbrication (64 niveaux au plus) et ses longueurs sont vérifiées ; un fichier a au plus 1 000 blocs de 64 Kio chacun. PKCS#12 (`.p12`, `.pfx`) et les clés PGP ne sont pas lus.
 
 ## Paquets Linux
 

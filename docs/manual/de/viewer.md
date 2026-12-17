@@ -475,7 +475,7 @@ Eine ausführbare Datei, eine Bibliothek oder eine Objektdatei öffnet sich als 
 - **Identität**: Build-ID, Debug-Link, UUID, PDB-Pfad, der Compiler, die Go-Version; das Build-Datum einer PE, das der Linker schreibt und das beliebig sein kann;
 - die Bibliotheken, die sie braucht, und die Listen der Abschnitte, Segmente, Importe, Exporte und Symbole, mit je bis zu 2.000 Zeilen.
 
-Für den Bericht wird nichts ausgeführt oder geladen: nicht einmal `ldd`, das das Programm in manchen Fällen ausführt. `H` zeigt die Bytes und kehrt zurück. Eine Datei, die größer als das Leselimit ist, wird nur dort gelesen, wo der Bericht es braucht, höchstens 256 MiB insgesamt; der Autoview berichtet über den gelesenen Anfang und sagt, dass ihm etwas entgehen kann.
+Für den Bericht wird nichts ausgeführt oder geladen: nicht einmal `ldd`, das das Programm in manchen Fällen ausführt. Die Datei liest ein eigener Prozess (`xy --report-worker`), einer je Datei, mit einer Obergrenze für seinen Speicher und unter Linux eingesperrt wie der der Bilder; endet er schlecht, erscheinen die Bytes, und der Hinweis sagt, warum. `H` zeigt die Bytes und kehrt zurück. Eine Datei, die größer als das Leselimit ist, wird nur dort gelesen, wo der Bericht es braucht, höchstens 256 MiB insgesamt; der Autoview berichtet über den gelesenen Anfang und sagt, dass ihm etwas entgehen kann.
 
 ## Zertifikate und Schlüssel
 
@@ -486,7 +486,7 @@ Ein Zertifikat, eine Kette oder ein Bündel davon, ein Zertifikatsantrag (CSR), 
 - **Ein privater Schlüssel:** nur seine Art und Größe (RSA 2048 Bit, EC P-256, PKCS#8 verschlüsselt mit PBES2...) und bei OpenSSH, ob er verschlüsselt ist, und sein Fingerabdruck. Seine Zahlen erscheinen nie im Bericht. Im Autoview zeigt ein privater Schlüssel diesen Bericht, nie seinen Text, damit er nicht auf dem Bildschirm erscheint, nur weil man darüber geht; `T` im Viewer zeigt den Text.
 - **Öffentliche Schlüssel, `authorized_keys` und `known_hosts`:** eine Zeile pro Schlüssel, mit Art und Größe, dem SHA-256-Fingerabdruck, wie ihn `ssh-keygen -l` schreibt, und dem Kommentar. Eine Option `command=` wird markiert, da sie ändert, was der Schlüssel erlaubt; ein gehashter Host erscheint als solcher.
 
-Nichts wird geladen: Die Adressen einer CRL oder eines OCSP werden nur gezeigt. Bevor ein Parser einen Block sieht, werden seine Verschachtelung (höchstens 64 Ebenen) und seine Längen geprüft; eine Datei hat höchstens 1.000 Blöcke zu je 64 KiB. PKCS#12 (`.p12`, `.pfx`) und PGP-Schlüssel werden nicht gelesen.
+Nichts wird geladen: Die Adressen einer CRL oder eines OCSP werden nur gezeigt. Die Blöcke liest ein eigener Prozess (`xy --report-worker`), unter Linux eingesperrt, der die Bytes geschickt bekommt und keine Datei öffnet. Bevor ein Parser einen Block sieht, werden seine Verschachtelung (höchstens 64 Ebenen) und seine Längen geprüft; eine Datei hat höchstens 1.000 Blöcke zu je 64 KiB. PKCS#12 (`.p12`, `.pfx`) und PGP-Schlüssel werden nicht gelesen.
 
 ## Linux-Pakete
 

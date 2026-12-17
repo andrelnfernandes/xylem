@@ -25,6 +25,7 @@ pub mod patch;
 pub mod pdf;
 pub mod reader;
 pub mod records;
+pub mod report_worker;
 pub mod sql_filter;
 pub mod table;
 pub mod table_window;
@@ -5746,7 +5747,16 @@ impl Viewer {
                 self.content_width(),
             );
             let (path, data) = (&self.path, &self.data);
-            match crate::panic_guard::catch(|| certs::render(path, data, time, budget, width)) {
+            // Read in a process apart; a fuzz target is not `xy` and cannot
+            // be started as one, so there it is read here.
+            let read = || {
+                if cfg!(fuzzing) {
+                    return certs::render(path, data, time, budget, width);
+                }
+                let report = report_worker::client::certs(&certs::file_name(path), data, time)?;
+                Ok(report.doc(time, budget, width))
+            };
+            match crate::panic_guard::catch(read) {
                 Some(Ok(doc)) => self.md = Some(doc),
                 Some(Err(why)) => {
                     self.note.get_or_insert(why);
@@ -5866,12 +5876,22 @@ impl Viewer {
         );
         let from_file = self.cut && !autoview && self.compression.is_none();
         let (data, cut, path) = (&self.data, self.cut, &self.path);
+        // Read in a process apart; a fuzz target is not `xy` and cannot be
+        // started as one, so there it is read here.
         let result = crate::panic_guard::catch(|| {
-            if from_file {
-                binaries::render_file(path, MAX_BINARY, time, budget, width)
-            } else {
-                binaries::render(data, cut, time, budget, width)
+            if cfg!(fuzzing) {
+                return if from_file {
+                    binaries::render_file(path, MAX_BINARY, time, budget, width)
+                } else {
+                    binaries::render(data, cut, time, budget, width)
+                };
             }
+            let report = if from_file {
+                report_worker::client::binary_file(path, MAX_BINARY, time)
+            } else {
+                report_worker::client::binary(data, cut, time)
+            }?;
+            Ok(report.doc(time, budget, width))
         });
         match result {
             Some(Ok(doc)) => self.md = Some(doc),

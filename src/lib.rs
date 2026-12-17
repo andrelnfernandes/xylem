@@ -164,6 +164,9 @@ pub fn main() -> anyhow::Result<()> {
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::image_worker::worker::ARG)) {
         std::process::exit(viewer::image_worker::worker::run(args));
     }
+    if first.as_deref() == Some(std::ffi::OsStr::new(viewer::report_worker::worker::ARG)) {
+        std::process::exit(viewer::report_worker::worker::run(args));
+    }
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::typeset::worker::ARG)) {
         std::process::exit(viewer::typeset::worker::run(args));
     }

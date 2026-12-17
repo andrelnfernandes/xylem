@@ -15,8 +15,8 @@ use object::read::macho::LoadCommandVariant;
 use object::read::pe::ImageNtHeaders;
 use object::{Endianness, FileKind, Object, ObjectSection, ObjectSegment, ObjectSymbol, ReadRef};
 
-use super::doc_events::DocEvents;
-use super::markdown::{self, Doc};
+use super::doc_events::{DocEvents, Report};
+use super::markdown::Doc;
 
 /// Rows of a list in the report: past them it says how many more.
 const MAX_ROWS: usize = 2000;
@@ -107,7 +107,7 @@ pub fn render(
     budget: usize,
     width: usize,
 ) -> Result<Doc, String> {
-    render_with(data, cut, time, budget, width)
+    Ok(report_bytes(data, cut)?.doc(time, budget, width))
 }
 
 /// The report on a binary read from its file, up to `limit` bytes in all.
@@ -119,29 +119,32 @@ pub fn render_file(
     width: usize,
 ) -> Result<Doc, String> {
     let file = super::open_regular(path).map_err(|e| format!("Cannot read the file: {e}"))?;
-    let bounded = Bounded::new(file, limit).map_err(|e| format!("Cannot read the file: {e}"))?;
-    render_with(&bounded, false, time, budget, width)
+    Ok(report_file(file, limit)?.doc(time, budget, width))
 }
 
-fn render_with<'d, R: ReadRef<'d>>(
-    data: R,
-    cut: bool,
-    time: Duration,
-    budget: usize,
-    width: usize,
-) -> Result<Doc, String> {
+/// The report on the binary in `data`; `cut` says the file goes on after
+/// it. What the process apart runs (`super::report_worker`).
+pub fn report_bytes(data: &[u8], cut: bool) -> Result<Report, String> {
+    report_of(data, cut)
+}
+
+/// The report on a binary read from `file` where the report needs it, up to
+/// `limit` bytes in all.
+pub fn report_file(file: std::fs::File, limit: u64) -> Result<Report, String> {
+    let bounded = Bounded::new(file, limit).map_err(|e| format!("Cannot read the file: {e}"))?;
+    report_of(&bounded, false)
+}
+
+fn report_of<'d, R: ReadRef<'d>>(data: R, cut: bool) -> Result<Report, String> {
     let mut d = DocEvents::new(MAX_EVENTS);
     report(&mut d, data, &mut Vec::new())?;
     if cut {
         d.paragraph("Only the start of the file was read: the report may miss what is after it.");
     }
-    let was_cut = d.cut;
-    let mut doc = markdown::from_events("", d.events, time, budget);
-    if was_cut {
-        doc.mark_cut();
-    }
-    doc.layout(width);
-    Ok(doc)
+    Ok(Report {
+        events: d.events,
+        cut: d.cut,
+    })
 }
 
 /// The report into `d`, and what the Scan counts into `warn`.

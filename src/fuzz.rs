@@ -218,6 +218,17 @@ pub fn image_protocol(data: &[u8]) {
     }
 }
 
+/// What the viewer reads from the process that reads a report, laid out as
+/// the viewer lays it out, and what that process reads from the viewer.
+pub fn report_protocol(data: &[u8]) {
+    use crate::viewer::report_worker::protocol::{Answer, Request};
+    let _ = Request::decode(data);
+    if let Ok(Answer::Report(report)) = Answer::decode(data) {
+        let doc = report.doc(TIME, 16 << 20, 80);
+        let _ = doc.line_count();
+    }
+}
+
 /// What the viewer reads from the process that sets a book in pages, and
 /// what that process reads from the viewer.
 pub fn book_protocol(data: &[u8]) {
@@ -587,13 +598,14 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 13] = [
+const TARGETS: [Target; 14] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
     ("pdf_protocol", pdf_protocol),
     ("book_protocol", book_protocol),
     ("image_protocol", image_protocol),
+    ("report_protocol", report_protocol),
     ("parquet", parquet),
     ("sftp", sftp),
     ("office", office),
@@ -738,6 +750,32 @@ mod tests {
             let refused = Answer::Refused("Cannot read this PNG image: bad header".into());
             write("image_protocol", "refused", &refused.encode());
             write("image_protocol", "request", &request(AUTOVIEW, b"GIF89a"));
+        }
+
+        {
+            use crate::viewer::doc_events::{DocEvents, Report};
+            use crate::viewer::report_worker::protocol::{Answer, Request};
+            let mut d = DocEvents::new(100);
+            d.heading(1, "Title");
+            d.field("Key", "value");
+            d.code_block("rust", "fn x() {}");
+            d.start_list(true);
+            d.item("one");
+            d.end_list(true);
+            d.table(&["k".into(), "v".into()], &[vec!["1".into(), "2".into()]]);
+            let report = Answer::Report(Report {
+                events: d.events,
+                cut: false,
+            });
+            write("report_protocol", "report", &report.encode());
+            let refused = Answer::Refused("Not a binary this viewer can read".into());
+            write("report_protocol", "refused", &refused.encode());
+            let certs = Request::Certs {
+                name: "cert.pem",
+                now: 1_800_000_000,
+                data: b"-----BEGIN CERTIFICATE-----",
+            };
+            write("report_protocol", "request", &certs.encode());
         }
 
         {
