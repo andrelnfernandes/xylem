@@ -106,8 +106,9 @@ comic_page_first = false
 # processes that read them shut in by the kernel on Linux (Landlock and
 # seccomp): each can read its file and answer, and nothing else. Off only to
 # get past a file that stops with "tried something it may not do", until a
-# version that lets that call through. With it off, Autoview leaves SQLite,
-# Parquet, ODS and XLS to V. Was `pdf_sandbox`, which is still read.
+# version that lets that call through. With it off, or where the kernel does
+# not enforce the seccomp filter, Autoview leaves SQLite, Parquet, ODS and XLS
+# to V. Was `pdf_sandbox`, which is still read.
 sandbox = true
 # Words per minute, for the time left in a chapter and in the book.
 reading_wpm = 250
