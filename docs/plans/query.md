@@ -443,6 +443,172 @@ ganho deve aparecer em ramo muito grande, em rede e em nuvem. Medir a consulta s
 árvore lida contra a consulta sobre o catálogo com 2.000.000 de arquivos, o tempo de
 catalogar e o tamanho do arquivo. Se o ganho for pequeno, o catálogo não se justifica.
 
+#### Consultas para testar quando a etapa 3 estiver pronta
+
+Pedido do autor em 2026-12-18: guardar aqui consultas úteis a quem usa, para rodar
+quando a funcionalidade existir. Nenhuma foi executada: a etapa 3 não está feita, e a
+sintaxe é a do SQLite escrita de cabeça. Cada uma diz o que responde e o que exercita.
+
+A do autor, que deu origem à lista, era:
+`select type, sum(bytes) as total_size, count(files) as quantity, avg(bytes) as
+average_size from files (ou for filesystem?) group by type order by 2 desc`. Nas
+colunas do plano o tamanho é `size`, a contagem é `count(*)` e a tabela é `files`:
+
+```sql
+-- 1. Os tipos que mais gastam espaço. (GROUP BY, três agregados, ORDER BY por posição)
+SELECT type, sum(size) AS total_size, count(*) AS quantity, avg(size) AS average_size
+FROM files GROUP BY type ORDER BY 2 DESC;
+```
+
+`type` lê o começo de cada arquivo; a 2 responde quase o mesmo sem ler nada.
+
+**Espaço**
+
+```sql
+-- 2. O mesmo por extensão, sem abrir arquivo. (o "Usage por tipo" do BACKLOG)
+SELECT ext, sum(size) AS total_size, count(*) AS quantity, avg(size) AS average_size
+FROM files GROUP BY ext ORDER BY total_size DESC;
+
+-- 3. Só as extensões que passam de 1 GiB. (HAVING)
+SELECT ext, sum(size) AS total_size FROM files
+GROUP BY ext HAVING sum(size) > 1073741824 ORDER BY total_size DESC;
+
+-- 4. Os 20 maiores arquivos. (ORDER BY, LIMIT)
+SELECT path, size FROM files ORDER BY size DESC LIMIT 20;
+
+-- 5. As pastas com mais bytes nelas mesmas (sem as subpastas).
+SELECT dir, sum(size) AS total_size, count(*) AS quantity
+FROM files GROUP BY dir ORDER BY total_size DESC LIMIT 20;
+
+-- 6. Grandes e parados: mais de 100 MiB sem mudança há mais de um ano.
+SELECT path, size, modified FROM files
+WHERE size > 104857600 AND age_days > 365 ORDER BY size DESC;
+
+-- 7. Quanto se guarda de cada ano. (função de data sobre `modified`)
+SELECT strftime('%Y', modified) AS year, count(*) AS quantity, sum(size) AS total_size
+FROM files GROUP BY year ORDER BY year;
+
+-- 8. Arquivos por faixa de tamanho. (CASE)
+SELECT CASE WHEN size < 1024 THEN '1: under 1 KiB'
+            WHEN size < 1048576 THEN '2: under 1 MiB'
+            WHEN size < 1073741824 THEN '3: under 1 GiB'
+            ELSE '4: 1 GiB and over' END AS range,
+       count(*) AS quantity, sum(size) AS total_size
+FROM files GROUP BY range ORDER BY range;
+
+-- 9. Onde o disco gasta mais do que o arquivo tem (blocos), e onde gasta menos
+--    (arquivos esparsos, compressão do sistema de arquivos).
+SELECT ext, sum(size) AS in_files, sum(disk) AS on_disk, sum(disk) - sum(size) AS slack
+FROM files GROUP BY ext ORDER BY slack DESC LIMIT 20;
+
+-- 10. Quanto cada dono ocupa. (pede `owner`)
+SELECT owner, count(*) AS quantity, sum(size) AS total_size
+FROM files GROUP BY owner ORDER BY total_size DESC;
+```
+
+**Duplicados e nomes repetidos**
+
+```sql
+-- 11. O que os duplicados desperdiçam, grupo a grupo. (pede Alt+D antes; `dup`)
+SELECT dup, count(*) AS copies, min(size) AS each, (count(*) - 1) * min(size) AS wasted
+FROM files WHERE dup IS NOT NULL GROUP BY dup ORDER BY wasted DESC;
+
+-- 12. O mesmo nome em mais de uma pasta.
+SELECT name, count(*) AS places, sum(size) AS total_size
+FROM files GROUP BY name HAVING count(*) > 1 ORDER BY places DESC, name;
+
+-- 13. Nomes que só diferem em maiúsculas na mesma pasta: colidem ao copiar para
+--     Windows ou macOS.
+SELECT dir, lower(name) AS folded, count(*) AS quantity
+FROM files GROUP BY dir, lower(name) HAVING count(*) > 1;
+```
+
+**Pares que faltam** (o `JOIN` da tabela com ela mesma; o exemplo do plano era "quais
+notas não têm o PDF na pasta")
+
+```sql
+-- 14. Fotos RAW sem o JPG ao lado. (LEFT JOIN, o nome sem a extensão calculado)
+SELECT a.path FROM files a
+LEFT JOIN files b
+  ON b.dir = a.dir AND b.ext = 'jpg'
+ AND substr(b.name, 1, length(b.name) - 4) = substr(a.name, 1, length(a.name) - 4)
+WHERE a.ext = 'cr2' AND b.name IS NULL;
+
+-- 15. Fontes sem teste: cada `x.rs` de `src` sem um `x_test.rs` em lugar nenhum.
+SELECT a.path FROM files a
+WHERE a.ext = 'rs' AND a.name NOT LIKE '%\_test.rs' ESCAPE '\'
+  AND NOT EXISTS (SELECT 1 FROM files b
+                  WHERE b.name = substr(a.name, 1, length(a.name) - 3) || '_test.rs');
+```
+
+**Arrumação e auditoria**
+
+```sql
+-- 16. As pastas com mais arquivos.
+SELECT dir, count(*) AS quantity FROM files GROUP BY dir ORDER BY quantity DESC LIMIT 20;
+
+-- 17. Arquivos vazios, por pasta.
+SELECT dir, count(*) AS quantity FROM files WHERE size = 0 GROUP BY dir ORDER BY quantity DESC;
+
+-- 18. Quantos arquivos em cada profundidade.
+SELECT depth, count(*) AS quantity, sum(size) AS total_size
+FROM files GROUP BY depth ORDER BY depth;
+
+-- 19. Caminhos longos demais para outros sistemas.
+SELECT length(path) AS characters, path FROM files
+WHERE length(path) > 255 ORDER BY characters DESC;
+
+-- 20. Arquivos que qualquer um pode escrever. (`mode` é escrito como 644: o último
+--     algarismo com o bit 2)
+SELECT path, mode, owner FROM files WHERE kind = 'file' AND mode % 10 IN (2, 3, 6, 7);
+
+-- 21. Extensões que aparecem uma vez só: o que destoa do resto.
+SELECT ext, min(path) AS the_file FROM files GROUP BY ext HAVING count(*) = 1 ORDER BY ext;
+
+-- 22. Links simbólicos, por pasta.
+SELECT dir, count(*) AS quantity FROM files WHERE kind = 'link' GROUP BY dir;
+
+-- 23. O que mudou nos últimos 30 dias, dia a dia.
+SELECT substr(modified, 1, 10) AS day, count(*) AS quantity, sum(size) AS total_size
+FROM files WHERE age_days < 30 GROUP BY day ORDER BY day DESC;
+```
+
+**Com o que a sessão sabe** (`git`, `tagged`) **e com o conteúdo**
+
+```sql
+-- 24. O estado do repositório em números. (pede o Git ligado)
+SELECT git, count(*) AS quantity, sum(size) AS total_size
+FROM files WHERE git IS NOT NULL GROUP BY git ORDER BY quantity DESC;
+
+-- 25. Os maiores arquivos fora do controle de versão.
+SELECT path, size FROM files WHERE git = '??' ORDER BY size DESC LIMIT 20;
+
+-- 26. O que está marcado, por extensão, antes de copiar ou apagar.
+SELECT ext, count(*) AS quantity, sum(size) AS total_size
+FROM files WHERE tagged GROUP BY ext ORDER BY total_size DESC;
+
+-- 27. Onde estão os TODO, por extensão. (contains() dentro de um SELECT: lê os
+--     arquivos, com a confirmação de sempre, ou responde pelo índice)
+SELECT ext, count(*) AS quantity FROM files WHERE contains('TODO')
+GROUP BY ext ORDER BY quantity DESC;
+```
+
+O que a lista pede e o plano ainda não tem, a decidir quando a etapa for escrita:
+
+- **A pasta de cima** (a primeira abaixo da raiz do ramo), para somar por ramo com as
+  subpastas: "quanto ocupa cada pasta de primeiro nível". Com `dir` só se soma pasta a
+  pasta (a 5), e cortar o caminho com as funções de texto do SQLite fica ilegível. Uma
+  coluna `top`, ou uma função `under(dir, n)`.
+- **O nome sem a extensão** (`stem`), que a 14 e a 15 calculam com `substr` e erram
+  quando a extensão não tem três letras.
+- **`REGEXP` no SQLite**, para nomes com caracteres fora do ASCII ou com espaço no fim:
+  `name REGEXP '[^\x20-\x7E]'`.
+- **Tamanhos legíveis no resultado:** `sum(size)` sai em bytes. Ou a tabela do resultado
+  mostra a coluna como tamanho, ou há uma função (`human(n)`).
+- **`LIKE` com `ESCAPE`** (a 15): o mini-SQL do W não tem; no SQLite existe.
+- **`tagged`, `git` e `dup`** só existem com a árvore lida na sessão: as 11 e 24 a 26
+  não rodam sobre um catálogo em disco.
+
 ### 4. Índice por ramo
 
 Para o conteúdo responder na hora. **Pedido pelo usuário, ramo por ramo**, como o Log:
