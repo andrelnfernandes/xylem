@@ -40,6 +40,23 @@ the modes; both show in the prompt itself. The starting mode is `copy_paths`
 (page 4 of the [configuration](configuration.md)). Inside an archive, paths
 start at most at the archive's root.
 
+## How long is left
+
+While a copy or a move runs, the footer shows the bar, the percentage and the
+bytes, and after two seconds of work the rate and the time left:
+`12.0 MiB/s  1:25 left`.
+
+- **The time left** counts a cost per byte and a cost per file, both taken from
+  the last ten seconds of work: many small files after a large one are not
+  promised at once, and a slower link shows within seconds.
+- **The rate** shows only while bytes are being copied. A move inside one disk
+  renames the files and copies nothing: it has a time and no rate.
+- **The wait for an answer** (the file already exists) is not counted.
+- **On a narrow screen** the rate goes first and then the time, so the rest of
+  the line stays as it was.
+- **A large file on a local disk** starts fast, while the system holds it in
+  memory, and slows down when it is written: the first estimates are short.
+
 ## When the file already exists
 
 Xylem asks **Yes** / **No** / **All** / **Skip all**, showing the size and date
