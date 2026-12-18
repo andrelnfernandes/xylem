@@ -129,6 +129,13 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
         draw_viewer(frame, app);
         return;
     }
+    // `xy --view` with the file still being read: what is said about it,
+    // and never the list of files.
+    if app.view_only {
+        let text = app.message.clone().unwrap_or_default();
+        frame.render_widget(Paragraph::new(text).style(base), frame.area());
+        return;
+    }
     if let Some(settings) = &app.settings {
         draw_settings(frame, settings);
         return;

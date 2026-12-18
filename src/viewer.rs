@@ -145,6 +145,46 @@ pub enum Action {
     ToList,
 }
 
+/// What `xy --view` does with an `Action`: the viewer is all there is of the
+/// program then (docs/plans/cli-view.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InViewOnly {
+    /// It stays in the viewer, or opens the editor and comes back.
+    Stays,
+    /// It leads to another screen of the program, or writes a file.
+    Refused,
+}
+
+impl Action {
+    /// Every action is in one of the two classes, with no `_` arm: a new
+    /// one does not compile until someone decides where it goes.
+    pub fn in_view_only(self) -> InViewOnly {
+        match self {
+            Action::None
+            | Action::Close
+            | Action::Edit
+            | Action::Diff
+            | Action::Search { .. }
+            | Action::Continue { .. }
+            | Action::CopyPath
+            | Action::GotoLine
+            | Action::FilterSql
+            | Action::FilterLines => InViewOnly::Stays,
+            // The keys of Ctrl+V: with no tagged files they do nothing, but
+            // for `Next`, whose key is also the line numbers.
+            Action::Next
+            | Action::Prev
+            | Action::First
+            | Action::Last
+            | Action::Untag
+            | Action::NextFile => InViewOnly::Stays,
+            // Batch writes a file and has a screen of its own; the other
+            // goes to the list of files.
+            Action::Batch | Action::ToList => InViewOnly::Refused,
+        }
+    }
+}
+
 /// How a file is read: how much of it, and whether a compressed file is
 /// shown decompressed.
 #[derive(Clone, Copy, Debug, PartialEq)]

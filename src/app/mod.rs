@@ -266,6 +266,9 @@ pub struct App {
     pub opening: Option<Opening>,
     /// V on a slow mount: the file being read, to open when it comes.
     pub view_read: Option<ViewRead>,
+    /// `xy --view FILE`: the viewer and nothing else of the program, and
+    /// the program ends when the viewer closes (docs/plans/cli-view.md).
+    pub view_only: bool,
     /// Autoview on a slow mount: the file under the cursor, being read.
     pub autoview_read: Option<ViewRead>,
     /// Connections made so far (each gets a folder of its own).
@@ -432,6 +435,7 @@ impl App {
             connecting: None,
             opening: None,
             view_read: None,
+            view_only: false,
             autoview_read: None,
             connections: 0,
             history_file: None,

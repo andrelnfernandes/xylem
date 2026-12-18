@@ -81,8 +81,10 @@ Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
 Usage: xy [--cwd-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
+       xy --view FILE
 
 Options:
+  --view FILE        show FILE in the viewer and nothing else; Q or Esc exits
   --cwd-file FILE    on Alt+Q (quit and change directory), write the current
                      directory to FILE, for a shell function to cd into it
   --default-config   print a commented configuration file
@@ -147,6 +149,136 @@ fn show_man_page(page: &str) {
     print!("{page}");
 }
 
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+enum Invocation {
+    /// The file manager, at a directory of this disk or of another machine.
+    Run {
+        root: Option<PathBuf>,
+        remote: Option<remote::Address>,
+        cwd_file: Option<PathBuf>,
+    },
+    /// `--view FILE`: the viewer on one file, and nothing else.
+    View(PathBuf),
+    ClipboardDaemon,
+    Help,
+    Version,
+    DefaultConfig,
+    Man,
+}
+
+/// Reads the arguments. An option that prints and ends (`--help`...) wins
+/// over what came before it, as it always did. The error has no usage text:
+/// `main` adds it.
+fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocation, String> {
+    let mut root = None;
+    let mut remote = None;
+    let mut cwd_file: Option<PathBuf> = None;
+    let mut view: Option<PathBuf> = None;
+    let mut args = args;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--clipboard-daemon") => return Ok(Invocation::ClipboardDaemon),
+            Some("--cwd-file") => match args.next() {
+                Some(file) => cwd_file = Some(PathBuf::from(file)),
+                None => return Err("--cwd-file needs a file name".into()),
+            },
+            // What follows is the file, whatever it looks like: a name that
+            // starts with `-` is a name, never an option.
+            Some("--view") => match args.next() {
+                Some(_) if view.is_some() => return Err("--view shows one file".into()),
+                Some(file) => view = Some(PathBuf::from(file)),
+                None => return Err("--view needs a file name".into()),
+            },
+            Some("-h" | "--help") => return Ok(Invocation::Help),
+            Some("-V" | "--version") => return Ok(Invocation::Version),
+            Some("--default-config") => return Ok(Invocation::DefaultConfig),
+            Some("--man") => return Ok(Invocation::Man),
+            Some(s) if s.starts_with('-') => return Err(format!("unknown option {s}")),
+            _ if root.is_some() || remote.is_some() => {
+                return Err("only one directory can be given".into());
+            }
+            Some(text) if remote::Address::parse(text).is_some() => {
+                remote = remote::Address::parse(text);
+            }
+            _ => root = Some(PathBuf::from(arg)),
+        }
+    }
+    match view {
+        // Alt+Q has nowhere to go, and there is no list to start at.
+        Some(_) if root.is_some() || remote.is_some() || cwd_file.is_some() => {
+            Err("--view takes a file and nothing else".into())
+        }
+        Some(file) => Ok(Invocation::View(file)),
+        None => Ok(Invocation::Run {
+            root,
+            remote,
+            cwd_file,
+        }),
+    }
+}
+
+/// `xy --view FILE` (docs/plans/cli-view.md): the viewer on `file`, read as
+/// V reads it, and back to the shell when it closes. What is wrong with the
+/// name is said before the terminal changes.
+fn view(file: &std::path::Path) -> anyhow::Result<()> {
+    let path =
+        dunce::canonicalize(file).with_context(|| format!("cannot view {}", file.display()))?;
+    if path.is_dir() {
+        bail!("{} is a directory", file.display());
+    }
+    // The App wants a directory; its list is never shown.
+    let root = path
+        .parent()
+        .map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    let (config, config_error) = config::Config::load();
+    let mut app = App::new(root);
+    app.session = session::Session::detect();
+    // `load` already validated; with an error in the file, `config` is the defaults.
+    let _ = app.apply_config(&config);
+    app.config_file = config::Config::path();
+    app.config_error = config_error.clone();
+    app.history_file = state::history_path();
+    if let Some(path) = &app.history_file {
+        let state = state::load_state(path);
+        app.history = state.history;
+        app.bookmarks = state.bookmarks;
+    }
+    // `init` also installs a panic hook that restores the terminal.
+    let mut terminal = ratatui::init();
+    let mut keyboard = Keyboard::detect();
+    let mut mouse = Mouse::new();
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if !panic_guard::active() {
+            graphics::forget();
+            previous(info);
+        }
+    }));
+    // Before the file is read: an image is prepared for what the terminal draws.
+    graphics::detect(app.options.pictures);
+    app.view_file(path);
+    let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
+    graphics::forget();
+    mouse.restore();
+    keyboard.restore();
+    ratatui::restore();
+    if let Some(base) = platform::cache_dir() {
+        let _ = std::fs::remove_dir_all(platform::run_dir_path(&base));
+    }
+    result?;
+    // Nobody saw it on the screen: the viewer covered it.
+    if let Some(error) = config_error {
+        eprintln!("xy: {error}");
+    }
+    // A key clears the message, and so does closing the viewer with one:
+    // what is left is why there was no viewer, or why it went.
+    if let Some(why) = app.message.take() {
+        bail!("{why}");
+    }
+    Ok(())
+}
+
 /// The whole program: what `xy` runs.
 pub fn main() -> anyhow::Result<()> {
     // The processes that read a PDF, read a table and lay out a book for the
@@ -173,52 +305,42 @@ pub fn main() -> anyhow::Result<()> {
         let question = std::env::args().nth(1).unwrap_or_default();
         std::process::exit(remote::askpass::run(&question));
     }
-    let mut root = None;
-    let mut remote_address = None;
-    let mut cwd_file: Option<PathBuf> = None;
-    let mut args = std::env::args_os().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.to_str() {
-            Some("--clipboard-daemon") => {
-                let _ = clipboard::run_daemon();
-                return Ok(());
-            }
-            Some("--cwd-file") => match args.next() {
-                Some(file) => cwd_file = Some(PathBuf::from(file)),
-                None => bail!("--cwd-file needs a file name\n\n{USAGE}"),
-            },
-            Some("-h" | "--help") => {
-                let config =
-                    config::Config::path().map_or_else(|| "-".into(), |p| p.display().to_string());
-                println!(
-                    "{USAGE}\n\nConfiguration: {config}\nInside Xylem, F1 (or Alt+H) opens the help about what you are doing."
-                );
-                return Ok(());
-            }
-            Some("-V" | "--version") => {
-                println!("xy {}", env!("CARGO_PKG_VERSION"));
-                return Ok(());
-            }
-            Some("--default-config") => {
-                print!("{}", config::DEFAULT_CONFIG);
-                return Ok(());
-            }
-            Some("--man") => {
-                let (config, _) = config::Config::load();
-                let lang = help::resolve_language(&config.options.help_language);
-                show_man_page(&help::man_page_in(&lang));
-                return Ok(());
-            }
-            Some(s) if s.starts_with('-') => bail!("unknown option {s}\n\n{USAGE}"),
-            _ if root.is_some() || remote_address.is_some() => {
-                bail!("only one directory can be given\n\n{USAGE}")
-            }
-            Some(text) if remote::Address::parse(text).is_some() => {
-                remote_address = remote::Address::parse(text);
-            }
-            _ => root = Some(PathBuf::from(arg)),
+    let (root, remote_address, cwd_file) = match parse_args(std::env::args_os().skip(1))
+        .map_err(|e| anyhow::anyhow!("{e}\n\n{USAGE}"))?
+    {
+        Invocation::ClipboardDaemon => {
+            let _ = clipboard::run_daemon();
+            return Ok(());
         }
-    }
+        Invocation::Help => {
+            let config =
+                config::Config::path().map_or_else(|| "-".into(), |p| p.display().to_string());
+            println!(
+                "{USAGE}\n\nConfiguration: {config}\nInside Xylem, F1 (or Alt+H) opens the help about what you are doing."
+            );
+            return Ok(());
+        }
+        Invocation::Version => {
+            println!("xy {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Invocation::DefaultConfig => {
+            print!("{}", config::DEFAULT_CONFIG);
+            return Ok(());
+        }
+        Invocation::Man => {
+            let (config, _) = config::Config::load();
+            let lang = help::resolve_language(&config.options.help_language);
+            show_man_page(&help::man_page_in(&lang));
+            return Ok(());
+        }
+        Invocation::View(file) => return view(&file),
+        Invocation::Run {
+            root,
+            remote,
+            cwd_file,
+        } => (root, remote, cwd_file),
+    };
     let root = match root {
         Some(path) => path,
         None => std::env::current_dir().context("cannot read current directory")?,
@@ -490,6 +612,10 @@ fn run(
     let mut redraw = true;
     let mut last_fs_check = Instant::now();
     while !app.should_quit {
+        // `xy --view`: the viewer closed, by whatever way.
+        if app.view_only_over() {
+            break;
+        }
         keyboard.sync(app)?;
         mouse.sync(app)?;
         // Once, and again if the option is turned on later: no key is being
@@ -603,5 +729,111 @@ fn start_external(
     } else {
         let result = run_external(terminal, keyboard, mouse, &ext, app.options.editor_theme);
         app.after_external(result);
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Invocation, String> {
+        parse_args(args.iter().map(std::ffi::OsString::from))
+    }
+
+    #[test]
+    fn no_argument_is_the_file_manager_here() {
+        assert_eq!(
+            parse(&[]),
+            Ok(Invocation::Run {
+                root: None,
+                remote: None,
+                cwd_file: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_directory_and_cwd_file() {
+        assert_eq!(
+            parse(&["--cwd-file", "out", "some/dir"]),
+            Ok(Invocation::Run {
+                root: Some(PathBuf::from("some/dir")),
+                remote: None,
+                cwd_file: Some(PathBuf::from("out")),
+            })
+        );
+        assert_eq!(
+            parse(&["--cwd-file"]),
+            Err("--cwd-file needs a file name".into())
+        );
+        assert_eq!(
+            parse(&["a", "b"]),
+            Err("only one directory can be given".into())
+        );
+        assert_eq!(parse(&["--nope"]), Err("unknown option --nope".into()));
+    }
+
+    #[test]
+    fn a_remote_address_is_not_a_directory() {
+        let Ok(Invocation::Run { root, remote, .. }) = parse(&["user@host:/srv"]) else {
+            panic!("not a run");
+        };
+        assert_eq!(root, None);
+        assert!(remote.is_some());
+    }
+
+    #[test]
+    fn the_options_that_print_and_end() {
+        assert_eq!(parse(&["-h"]), Ok(Invocation::Help));
+        assert_eq!(parse(&["--help"]), Ok(Invocation::Help));
+        assert_eq!(parse(&["-V"]), Ok(Invocation::Version));
+        assert_eq!(parse(&["--version"]), Ok(Invocation::Version));
+        assert_eq!(parse(&["--default-config"]), Ok(Invocation::DefaultConfig));
+        assert_eq!(parse(&["--man"]), Ok(Invocation::Man));
+        assert_eq!(
+            parse(&["--clipboard-daemon"]),
+            Ok(Invocation::ClipboardDaemon)
+        );
+        // As before `--view` existed: the first of them that is met wins.
+        assert_eq!(parse(&["some/dir", "--help"]), Ok(Invocation::Help));
+    }
+
+    #[test]
+    fn view_takes_one_file() {
+        assert_eq!(
+            parse(&["--view", "a.txt"]),
+            Ok(Invocation::View(PathBuf::from("a.txt")))
+        );
+        assert_eq!(parse(&["--view"]), Err("--view needs a file name".into()));
+        assert_eq!(
+            parse(&["--view", "a.txt", "--view", "b.txt"]),
+            Err("--view shows one file".into())
+        );
+    }
+
+    #[test]
+    fn what_follows_view_is_a_name_and_never_an_option() {
+        assert_eq!(
+            parse(&["--view", "--help"]),
+            Ok(Invocation::View(PathBuf::from("--help")))
+        );
+        assert_eq!(
+            parse(&["--view", "-rf"]),
+            Ok(Invocation::View(PathBuf::from("-rf")))
+        );
+        // Nor an address of another machine: a file of this disk.
+        assert_eq!(
+            parse(&["--view", "user@host:file"]),
+            Ok(Invocation::View(PathBuf::from("user@host:file")))
+        );
+    }
+
+    #[test]
+    fn view_goes_with_nothing_else() {
+        let alone = Err("--view takes a file and nothing else".to_string());
+        assert_eq!(parse(&["--view", "a.txt", "some/dir"]), alone);
+        assert_eq!(parse(&["some/dir", "--view", "a.txt"]), alone);
+        assert_eq!(parse(&["--view", "a.txt", "user@host:/srv"]), alone);
+        assert_eq!(parse(&["--cwd-file", "out", "--view", "a.txt"]), alone);
     }
 }

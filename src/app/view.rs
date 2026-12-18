@@ -253,6 +253,34 @@ impl App {
             || self.comparing()
     }
 
+    /// `xy --view FILE`: the viewer on `path`, a file of this disk, read as V
+    /// reads it. A file that cannot be read leaves no viewer and the reason
+    /// in `message`, which ends the program (`view_only_over`).
+    pub fn view_file(&mut self, path: PathBuf) {
+        self.view_only = true;
+        if self.views_in_background(&path) {
+            self.view_in_background(path, None);
+            return;
+        }
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        match self.load_viewer(path, size) {
+            Ok(v) => self.viewer = Some(v),
+            Err(e) => self.message = Some(format!("Cannot view file: {e}")),
+        }
+    }
+
+    /// With `xy --view`, there is nothing left to show: no viewer, no file
+    /// being read for it, and no editor or other program with the terminal.
+    /// One rule here, and not one in each place that closes the viewer, so
+    /// that none of them leaves the user in the list of files.
+    pub fn view_only_over(&self) -> bool {
+        self.view_only
+            && self.viewer.is_none()
+            && self.view_read.is_none()
+            && self.external.is_none()
+            && self.editor_pty.is_none()
+    }
+
     pub(crate) fn open_viewer(&mut self) {
         let Some(f) = self.selected_file() else {
             return;
@@ -480,6 +508,12 @@ impl App {
     }
 
     pub(crate) fn viewer_action(&mut self, action: ViewerAction) {
+        if self.view_only && action.in_view_only() == viewer::InViewOnly::Refused {
+            if let Some(v) = &mut self.viewer {
+                v.note = Some("Not available with --view".into());
+            }
+            return;
+        }
         let position = self
             .tagged_view
             .as_ref()

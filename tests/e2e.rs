@@ -238,6 +238,94 @@ fn man_redirected_prints_the_roff_source() {
     assert!(output.stdout.starts_with(b".TH XY 1 "));
 }
 
+/// `xy` run to its end with no terminal: its code and what it wrote to stderr.
+fn run_to_end(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_xy"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn view_shows_the_file_and_q_goes_back_to_the_shell() {
+    let (home, project) = sample();
+    let file = project.join("b.txt");
+    let mut xy = Xy::start(home.path(), &["--view", file.to_str().unwrap()]);
+    xy.wait_for("hello");
+    assert!(
+        !xy.contents().contains("a.rs"),
+        "the list of files shows:\n{}",
+        xy.contents()
+    );
+    xy.press("q");
+    assert!(xy.wait_exit(), "Q: exit code 0");
+}
+
+#[test]
+fn view_esc_goes_back_to_the_shell() {
+    let (home, project) = sample();
+    let file = project.join("b.txt");
+    let mut xy = Xy::start(home.path(), &["--view", file.to_str().unwrap()]);
+    xy.wait_for("hello");
+    xy.press("\x1b");
+    assert!(xy.wait_exit(), "Esc: exit code 0");
+}
+
+#[test]
+fn view_refuses_a_key_that_leaves_the_viewer_and_stays() {
+    let (home, project) = sample();
+    let file = project.join("t.csv");
+    std::fs::write(&file, "name,qty\npear,3\nfig,5\n").unwrap();
+    let mut xy = Xy::start(home.path(), &["--view", file.to_str().unwrap()]);
+    xy.wait_for("pear");
+    xy.press("\x02"); // Ctrl+B: Batch of the records
+    xy.wait_for("Not available with --view");
+    xy.wait_for("pear");
+    xy.press("q");
+    assert!(xy.wait_exit());
+}
+
+#[test]
+fn view_says_what_is_wrong_with_the_name_and_leaves_the_terminal_alone() {
+    let (home, project) = sample();
+    let enter_alternate_screen = "\x1b[?1049h";
+    let gone = project.join("gone.txt");
+    for (args, said) in [
+        (vec!["--view", gone.to_str().unwrap()], "cannot view "),
+        (vec!["--view", project.to_str().unwrap()], " is a directory"),
+        (vec!["--view"], "--view needs a file name"),
+        (
+            vec!["--view", "a", project.to_str().unwrap()],
+            "--view takes a file and nothing else",
+        ),
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_xy"))
+            .args(&args)
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {stderr}");
+        assert!(stderr.contains(said), "{args:?}: {stderr}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(!stdout.contains(enter_alternate_screen), "{args:?}");
+    }
+    let (code, stderr) = run_to_end(home.path(), &["--view"]);
+    assert_eq!(code, Some(1));
+    assert!(stderr.contains("Usage: xy"), "{stderr}");
+}
+
 #[test]
 fn opens_tags_copies_and_quits() {
     let (home, project) = sample();
