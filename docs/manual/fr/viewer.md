@@ -24,7 +24,8 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown. Depuis l'hexadécimal ou le dump, retour au tableau, à l'arbre, au document ou à l'image ; dans un fichier sans aucun d'eux, au texte |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
-| Esc | fermer |
+| Esc ou `Q` | fermer |
+| `V` ou Enter | ferment aussi, étant les touches qui ouvrent la visionneuse depuis la liste ; avec `xy --view` elles ne font rien |
 
 ## Rechercher
 

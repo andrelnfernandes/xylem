@@ -24,7 +24,8 @@ Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y
 | `T` | tabla o texto, en un archivo que se abrió como tabla; renderizado o fuente, en un archivo Markdown. Desde el hexadecimal o el volcado, vuelve a la tabla, al árbol, al documento o a la imagen; en un archivo sin ninguno de ellos, va al texto |
 | `U` | en la vista de los archivos marcados (Ctrl+V): desmarcar el archivo |
 | `y` o Ctrl+Insert | copiar la ruta del archivo al portapapeles |
-| Esc | cerrar |
+| Esc o `Q` | cerrar |
+| `V` o Enter | cierran también, por ser las teclas que abren el visor desde la lista; con `xy --view` no hacen nada |
 
 ## Búsqueda
 

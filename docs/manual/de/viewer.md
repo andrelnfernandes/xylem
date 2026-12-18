@@ -24,7 +24,8 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum, zum Dokument oder zum Bild; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
-| Esc | schließen |
+| Esc oder `Q` | schließen |
+| `V` oder Enter | schließen ebenfalls, als die Tasten, die den Betrachter aus der Liste öffnen; mit `xy --view` tun sie nichts |
 
 ## Suchen
 

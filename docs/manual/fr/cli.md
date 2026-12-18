@@ -23,6 +23,7 @@ Voir [machines distantes](remote.md).
 `xy --view FICHIER` affiche un fichier de ce disque dans [la visionneuse](viewer.md), comme le fait `V`, et rien d'autre du programme : un pager pour tout ce que la visionneuse lit (texte, tableaux, livres, images, PDF, rapports).
 
 - **Q ou Esc** revient au shell. Le code de sortie est 0.
+- **V et Enter ne font rien.** Dans le gestionnaire de fichiers elles ferment la visionneuse parce qu'elles l'ouvrent depuis la liste ; ici aucune touche ne l'a ouverte.
 - **Les touches de la visionneuse** fonctionnent comme après `V` : se déplacer et GOTO, la recherche, hexadécimal et texte, retour à la ligne et numéros de ligne, l'encodage, le filtre des lignes et celui d'un tableau, les pages d'un livre, d'une bande dessinée ou d'un PDF, les options du lecteur, le diff Git, l'aide (F1).
 - **E** ouvre votre éditeur sur le fichier et revient à la visionneuse avec le nouveau contenu.
 - **Une touche qui quitterait la visionneuse** est refusée, et la visionneuse dit `Not available with --view` : aujourd'hui, c'est le Batch des enregistrements (Ctrl+B).

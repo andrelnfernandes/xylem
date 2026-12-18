@@ -413,6 +413,12 @@ impl App {
         }
         if let Some(viewer) = &mut self.viewer {
             let action = viewer.handle_key(key);
+            // V and Enter close the viewer because they open it from the
+            // list. With --view no key opened it: only Q and Esc end it.
+            let reopens = matches!(key.code, KeyCode::Enter | KeyCode::Char('v' | 'V'));
+            if self.view_only && reopens && action == ViewerAction::Close {
+                return;
+            }
             self.viewer_action(action);
             return;
         }
