@@ -30,7 +30,9 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
 - **Decidido pelo autor em 2026-11-14:**
   - o motor da etapa 3 é o **SQLite que já está no projeto**, lendo a árvore por uma
     tabela virtual (`files`) e o conteúdo por funções (`contains`, `words`): ele só
-    interpreta e calcula, não guarda nada. As etapas 1 e 2 usam o mini-SQL
+    interpreta e calcula, não guarda nada (confirmado em 2026-12-18; guardar as linhas
+    num SQLite em disco é uma opção a estudar, para quem quiser: ver "O catálogo"). As
+    etapas 1 e 2 usam o mini-SQL
     (`sql_filter.rs`), mantido como subconjunto da sintaxe do SQLite;
   - a tecla é provisória: **`W`** (de WHERE) para os arquivos da lista e **`Ctrl+W`**
     para os marcados, até o autor escolher a definitiva;
@@ -342,6 +344,85 @@ author"). São duas coisas diferentes, e ficam em tempos diferentes:
   nem escrita; limites de linhas e de tempo, com Esc.
 - **`JOIN` com um arquivo de fora** (uma planilha, outro `.sqlite`) abre um arquivo
   hostil dentro da consulta: melhor como uma segunda parte da etapa.
+
+#### O catálogo: as linhas de `files` num SQLite em disco (a estudar)
+
+**Ideia do autor em 2026-12-18, a estudar, sem decisão:** "algum modo de manter esses
+dados em um sqlite físico, tipo a indexação que já fazemos. Vai exigir que o usuário
+atualize antes de usar, pois o Xylem não ficará vigiando modificações no sistema de
+arquivos."
+
+**O que não muda:** o SQLite "só interpreta e calcula, não guarda nada" continua sendo a
+regra. A consulta da etapa 3 roda sobre a árvore lida, pela tabela virtual, sem arquivo
+nenhum. O catálogo é uma opção para o usuário que quiser guardar os dados e ganhar tempo
+nas próximas consultas, como o índice de palavras é uma opção para o `words()`. Quem não
+pedir nunca tem um.
+
+O que segue é um rascunho de desenho para esse estudo.
+
+- **O quê:** uma tabela `files` com uma linha por arquivo do ramo e as colunas que vêm
+  da leitura da pasta: `name`, `ext`, `path`, `dir`, `depth`, `size`, `disk`,
+  `modified`, `mode`, `kind`, e `owner` e `group` (guardados aqui, o custo de obtê-los
+  fica na atualização, não na consulta). Mais uma tabela pequena com a raiz do ramo, a
+  data da atualização, quantos arquivos e a versão do formato.
+- **Onde:** `~/.cache/xylem/catalog/<hash da raiz do ramo>.sqlite`, em pasta de modo
+  0700, ao lado de `index/`. Um arquivo por ramo, como o índice.
+- **Quem pede:** o usuário, ramo por ramo, e só quem quer. Nada é catalogado sem pedir,
+  e nada roda com o Xylem fechado. A sugerir: o mesmo Alt+N, que passaria a perguntar pelas duas coisas
+  (as palavras e o catálogo), ou uma tecla só dele.
+- **Atualizar:** lê o ramo de novo e troca as linhas numa transação só: uma atualização
+  parada com Esc deixa o catálogo anterior inteiro. Não é incremental no começo; uma
+  árvore só de `stat` é rápida, e medir diz se precisa.
+- **Sem catálogo, tudo como antes:** a consulta lê a árvore, e o resultado é o de
+  agora.
+- **Com catálogo, a consulta diz a idade.** O `SELECT` roda sobre ele sem ler o ramo, e
+  o resultado mostra de quando é: `as of 2026-12-18 10:32, 2 days ago`. A decidir como
+  o usuário escolhe entre o catálogo e a árvore quando tem os dois: uma pergunta, uma
+  tecla no prompt, ou o catálogo só para o ramo que não está lido.
+- **Velho pode estar errado.** É a diferença para o índice de palavras, onde o arquivo
+  mais novo que o índice é lido direto e o índice velho só deixa a consulta mais lenta.
+  Aqui o catálogo é o dado: um arquivo apagado depois da atualização ainda aparece. Por
+  isso a idade vai sempre à vista, e por isso:
+  - **agir sobre o resultado confere antes.** Marcar na árvore os arquivos das linhas só
+    marca os que existem e têm o mesmo tamanho e a mesma data; os outros são contados e
+    ditos (`12 changed since the catalog, not tagged`);
+  - **quando o ramo está lido na árvore**, comparar o catálogo com ela é de graça (está
+    na memória): a consulta pode dizer `340 files differ from what is logged` e oferecer
+    atualizar. A decidir se vale a complicação.
+- **O que não vai para o catálogo:** `tagged`, `git` e `dup`, que são da sessão e
+  mudam sem o disco mudar. A decidir: ficam fora da etapa 3, ou entram por uma tabela
+  temporária montada na hora da consulta com o que a sessão sabe. `type` custa ler o
+  começo de cada arquivo: fora por padrão, ou a pedido na atualização.
+- **`contains()` e `words()`** numa consulta sobre o catálogo respondem pelo índice do
+  ramo, se houver; sem índice, pedem a leitura com confirmação, como no W.
+- **O que o catálogo dá:** consultar sem ler a árvore inteira (um ramo grande,
+  uma montagem lenta), e guardar mais de um retrato do mesmo ramo para cruzar com `JOIN`:
+  "o que cresceu desde o mês passado". Retratos com data ficam para depois, mas o
+  formato deve permitir.
+
+Segurança, além do que a seção Segurança já diz:
+
+- **Quem escreve.** O SQLite é C e roda no processo das tabelas, fechado no Linux. Para
+  escrever o catálogo, esse processo precisa de permissão de escrita em um lugar só, a
+  pasta `catalog/` (uma regra a mais do Landlock, e as chamadas de escrita no filtro).
+  O processo principal manda as linhas; o SQLite nunca abre outro arquivo.
+- **Nomes são hostis:** entram como valores ligados. Um nome que não é UTF-8 precisa de
+  decisão: guardar como texto com o caractere de substituição (o que o W mostra hoje) e
+  os bytes numa coluna à parte, para a conferência antes de agir achar o arquivo certo.
+- **O catálogo no disco é lido de volta.** Fica na pasta do usuário, modo 0700, com a
+  mesma confiança do índice; mesmo assim é aberto só para leitura na consulta, com o
+  autorizador que já existe (`sqlite_may`), e um catálogo que não abre ou é de outra
+  versão é dito e refeito, nunca derruba o Xylem.
+- **É uma cópia dos nomes e caminhos do ramo**, guardada depois que o Xylem fecha. Vai
+  dito no manual, com o comando de apagar, como o índice. As pastas que o índice deixa
+  de fora por costumarem ter segredo (`.ssh`, `.gnupg`) têm nomes de arquivos que também
+  dizem algo: a decidir se a mesma lista vale aqui.
+
+A medir antes de decidir: quanto tempo o catálogo poupa de fato. Ler a árvore de um
+disco local já é rápido (por isso salvar e carregar o log ficou fora, no BACKLOG); o
+ganho deve aparecer em ramo muito grande, em rede e em nuvem. Medir a consulta sobre a
+árvore lida contra a consulta sobre o catálogo com 2.000.000 de arquivos, o tempo de
+catalogar e o tamanho do arquivo. Se o ganho for pequeno, o catálogo não se justifica.
 
 ### 4. Índice por ramo
 
