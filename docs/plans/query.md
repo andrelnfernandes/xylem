@@ -1,7 +1,9 @@
 # Spec: consultar o disco, por fora e por dentro dos arquivos
 
 Origem: conversa de 2026-11-14. Um recurso necessário, para o qual não há
-implementações robustas no mercado. A sugestão foi consultar os arquivos da árvore
+implementações robustas no mercado (corrigido em 2026-12-18: a consulta em si existe em
+linha de comando, o `fselect`; o que não se achou é ela dentro de um gerenciador de
+arquivos, com o resultado onde se age; ver "O que já existe no mercado"). A sugestão foi consultar os arquivos da árvore
 com SQL e agir sobre o resultado; o autor perguntou se valeria para o **conteúdo** dos arquivos,
 como o Google Desktop fazia, com a preocupação da performance.
 
@@ -442,6 +444,101 @@ disco local já é rápido (por isso salvar e carregar o log ficou fora, no BACK
 ganho deve aparecer em ramo muito grande, em rede e em nuvem. Medir a consulta sobre a
 árvore lida contra a consulta sobre o catálogo com 2.000.000 de arquivos, o tempo de
 catalogar e o tamanho do arquivo. Se o ganho for pequeno, o catálogo não se justifica.
+
+#### Sobre o que a consulta roda
+
+Vale a regra 1 do autor, que o W já segue: `files` são os arquivos logados que estão na
+lista. No diretório, a consulta vê aquela pasta; em Branch, o ramo; em Showall, tudo o
+que está logado; com Ctrl, só os marcados. O limite a uma pasta vem de onde se está, sem
+escrever caminho. No `osquery` o caminho é obrigatório no `WHERE` porque ele não tem uma
+lista atual; aqui a navegação faz esse papel. Dentro da consulta também se restringe,
+por `dir` e `path` (`WHERE dir LIKE '/dados/fotos/%'`).
+
+#### Consultas prontas, para quem não escreve SQL
+
+**Ideia do autor em 2026-12-18:** "poderíamos deixar algumas consultas prontas para quem
+não entende de sql". O W já tem um começo disso: na primeira vez, ↑ lista exemplos para
+alterar. Proposta de desenho:
+
+- **Uma lista com títulos em linguagem comum**, não o SQL. Enter roda e abre o resultado
+  na tabela.
+- **Uma tecla põe o SQL da consulta escolhida no prompt, para editar.** A lista também
+  ensina: trocar `20` por `50`, ou `365` por `90`.
+- **As do usuário:** uma consulta escrita pode ser guardada com um título e aparece na
+  mesma lista; ficam no arquivo de configuração.
+- **Só leem**, como toda a etapa: quem age são os comandos de sempre sobre o resultado.
+- **Os títulos são texto da interface**, que é em inglês; a explicação vai nos manuais
+  traduzidos.
+
+De fábrica, umas dez, as que respondem ao que todo mundo pergunta (os números são os da
+lista abaixo): espaço por extensão (2), os 20 maiores arquivos (4), pastas com mais
+bytes (5), grandes e parados há mais de um ano (6), quanto se guarda de cada ano (7),
+arquivos por faixa de tamanho (8), o que os duplicados desperdiçam (11), o mesmo nome em
+mais de uma pasta (12), arquivos vazios por pasta (17), o que mudou nos últimos 30 dias
+(23). As de auditoria e as de pares ficam no manual, como exemplos.
+
+Isso torna mais necessárias duas coisas da lista de faltas no fim desta seção: os
+tamanhos legíveis no resultado (quem não escreve SQL não lê `sum(size)` em bytes) e a
+pasta de primeiro nível ("quanto ocupa cada pasta" é a primeira que essa pessoa procura).
+
+#### O que já existe no mercado
+
+Levantado em 2026-12-18. Só o `fselect` foi conferido por busca nesse dia; o resto é do
+que se conhece, sem verificação.
+
+| Produto | O que faz | O que não tem |
+|---|---|---|
+| `fselect` (Rust, linha de comando) | sintaxe parecida com SQL sobre arquivos, com `where`, `group by`, `order by`, `limit` e agregados; lê dimensões de imagem, tags de áudio e dentro de arquivos compactados | `JOIN`; o resultado é texto no terminal |
+| `osquery` | o sistema operacional como tabelas SQL (SQLite por baixo), com uma tabela `file` | feito para inventário e segurança; pede o caminho no `WHERE` |
+| SQLite com `fileio` (`fsdir()`) | um diretório como tabela, o mesmo mecanismo da etapa 3 | interface: é para quem usa o `sqlite3` |
+| DuckDB (`glob()`) | SQL completo sobre uma lista de arquivos | é uma ferramenta de dados, não de arquivos |
+| Log Parser, da Microsoft | SQL sobre logs e sobre o sistema de arquivos | fora de linha há muito tempo |
+| TreeSize, WizTree, WinDirStat | relatórios fixos: por extensão, maiores, mais antigos, por dono | escrever outra pergunta |
+| Everything | busca instantânea com sintaxe própria | agrupamento |
+| BeOS (BFS), Windows Search, Spotlight | consultas sobre atributos, indexadas pelo sistema | SQL à vista de quem usa |
+
+O que o Xylem teria e os outros não: o resultado como tabela dentro do gerenciador, e
+agir sobre ele com os comandos de sempre (marcar, copiar, mover, apagar, Batch). Os
+analisadores de disco confirmam a ideia das consultas prontas: existem porque a maioria
+quer a resposta sem escrever a pergunta.
+
+#### DuckDB no lugar do SQLite: não
+
+Perguntado pelo autor em 2026-12-18. Conclusão: ficar com o SQLite e medir.
+
+- **A favor do DuckDB:** é colunar e paraleliza o `GROUP BY` (a documentação descreve
+  uma tabela de agregação paralela para milhões de grupos; os múltiplos achados, como 75
+  vezes em 10 milhões de linhas, vêm de blogs sem metodologia). Lê CSV, Parquet e JSON
+  direto na consulta. Tem, pelo que se conhece, `ILIKE` e regex embutidos (a conferir).
+- **Contra:** a documentação dele diz que rodar SQL não confiável no mesmo processo é
+  inseguro por projeto e pede isolamento pelo sistema além das configurações
+  (`enable_external_access`, `lock_configuration`). É uma biblioteca grande em C++ a
+  mais, contra o item 5 de Segurança, que já quer tirar o SQLite. Ler arquivos direto é
+  um leitor novo de arquivo hostil, fora dos limites dos leitores do Xylem. Aumenta o
+  tempo de compilação e o binário (não medido). O SQLite já está no projeto, no processo
+  fechado, com autorizador e limites.
+- **O que decide:** o tempo de um `GROUP BY` do SQLite sobre 2.000.000 de linhas da
+  tabela virtual. Se ficar em tempo de uso interativo, não há o que trocar. Se não
+  ficar, avaliar antes o DataFusion, que é Rust e usa o Arrow que o projeto já tem pelo
+  Parquet (sugestão não pesquisada).
+
+#### O que o Log Parser fazia, e o que falta para isso
+
+O Log Parser rodava SQL sobre o **conteúdo** de logs e arquivos de dados: "conte os
+erros por hora neste log". O autor achou isso interessante em 2026-12-18.
+
+- **O Xylem já tem:** o filtro SQL (`WHERE`) sobre CSV, TSV, JSON Lines, planilhas,
+  Parquet e dBase; a consulta inteira (`SELECT`, `JOIN`, `GROUP BY`) só dentro de um
+  banco SQLite; e o log como texto, com cores por nível, acompanhamento e filtro de
+  linhas com regex.
+- **Não tem:** `SELECT` e `GROUP BY` sobre CSV, JSON Lines ou Parquet (só se filtram
+  linhas); e o log como tabela, com data, nível e mensagem em colunas. Um log em JSON
+  Lines já abre como tabela.
+- **Como chegar lá com o mesmo motor:** em vez de `files`, uma tabela virtual com as
+  linhas que o leitor de tabelas do Xylem já produz. O `GROUP BY` sobre um CSV sai sem
+  leitor novo e com os limites de hoje. O log como tabela pede um leitor por formato
+  (syslog, Apache, nginx), que é trabalho à parte. Fica como continuação da etapa 3, sem
+  data.
 
 #### Consultas para testar quando a etapa 3 estiver pronta
 
