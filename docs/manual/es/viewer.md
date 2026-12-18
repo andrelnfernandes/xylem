@@ -1,6 +1,6 @@
 # El visor
 
-`V` abre el archivo en el visor (Autoview, F7, lo muestra junto a la lista). Los
+`V` abre el archivo en el visor (Autoview, F7, lo muestra junto a la lista). Desde el shell, `xy --view ARCHIVO` abre el visor con un solo archivo y vuelve al shell cuando se cierra (consulta [La línea de comandos](cli.md#un-archivo-en-el-visor)). Los
 archivos binarios se abren en hexadecimal. Un archivo grande en disco no se lee entero: el visor lee lo que muestra la pantalla a medida que avanza (consulta [Archivos grandes](#archivos-grandes)). Lo que no se puede leer así muestra solo el principio, hasta el límite de tamaño.
 Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta [Tablas](tables.md)).
 Una imagen PNG, JPEG, GIF, WebP o BMP se abre como imagen (consulta [Imágenes](#imágenes)).

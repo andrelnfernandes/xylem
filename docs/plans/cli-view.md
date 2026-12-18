@@ -136,9 +136,9 @@ Antes do commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings
 
 ## Implementação (2026-12-17)
 
-Feitos os passos 1 a 4 e, do passo 5, o `USAGE` e o manual em inglês
+Feitos os cinco passos: o `USAGE`, o manual nos seis idiomas
 ([cli.md](../manual/cli.md#one-file-in-the-viewer), uma linha em
-[viewer.md](../manual/viewer.md)). Faltam as cinco traduções e o BACKLOG.
+[viewer.md](../manual/viewer.md)) e o item no BACKLOG, com o que fica para depois.
 
 - **Argumentos:** `parse_args` em [src/lib.rs](../../src/lib.rs) devolve um
   `Invocation`; `main` só age sobre ele. O que vem depois de `--view` é o nome, mesmo

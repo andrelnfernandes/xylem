@@ -1,6 +1,7 @@
 # O visualizador
 
 `V` abre o arquivo no visualizador (o Autoview, F7, o mostra ao lado da lista).
+Do shell, `xy --view ARQUIVO` abre o visualizador num só arquivo e volta ao shell quando ele fecha (veja [A linha de comando](cli.md#um-arquivo-no-visualizador)).
 Arquivos binários abrem em hexadecimal. Um arquivo grande no disco não é lido inteiro: o visualizador lê o que a tela mostra conforme ela anda (veja [Arquivos grandes](#arquivos-grandes)). O que não pode ser lido assim mostra só o começo, até o limite de tamanho.
 Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.md)).
 Uma imagem PNG, JPEG, GIF, WebP ou BMP abre como figura (veja [Imagens](#imagens)).

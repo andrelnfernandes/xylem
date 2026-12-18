@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file FICHIER] [LIEU]
+xy --view FICHIER
 ```
 
 ## Quoi ouvrir
@@ -17,10 +18,25 @@ xy [--cwd-file FICHIER] [LIEU]
 Les mêmes adresses fonctionnent dans la commande `L` (Log) au sein de Xylem.
 Voir [machines distantes](remote.md).
 
+## Un fichier dans la visionneuse
+
+`xy --view FICHIER` affiche un fichier de ce disque dans [la visionneuse](viewer.md), comme le fait `V`, et rien d'autre du programme : un pager pour tout ce que la visionneuse lit (texte, tableaux, livres, images, PDF, rapports).
+
+- **Q ou Esc** revient au shell. Le code de sortie est 0.
+- **Les touches de la visionneuse** fonctionnent comme après `V` : se déplacer et GOTO, la recherche, hexadécimal et texte, retour à la ligne et numéros de ligne, l'encodage, le filtre des lignes et celui d'un tableau, les pages d'un livre, d'une bande dessinée ou d'un PDF, les options du lecteur, le diff Git, l'aide (F1).
+- **E** ouvre votre éditeur sur le fichier et revient à la visionneuse avec le nouveau contenu.
+- **Une touche qui quitterait la visionneuse** est refusée, et la visionneuse dit `Not available with --view` : aujourd'hui, c'est le Batch des enregistrements (Ctrl+B).
+- **Ce qui suit `--view` est le nom**, quelle que soit son allure : `xy --view -x` affiche le fichier `-x`.
+- **Un nom qui ne peut pas être affiché** est signalé avant que l'écran ne change, avec le code de sortie 1 : `cannot view FILE` et la raison, ou `FILE is a directory`. `--view` prend un fichier et ne va ni avec un répertoire ni avec `--cwd-file`.
+- **Un fichier dont la lecture échoue ensuite** (sur un montage lent, où il est lu en arrière-plan et où Esc annule) termine le programme avec la raison et le code de sortie 1.
+
+Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec `V`, avec les mêmes limites ([Sécurité](security.md)). Pas encore lus de cette façon : l'entrée standard, plusieurs fichiers, un fichier d'une autre machine ou à l'intérieur d'une archive.
+
 ## Options
 
 | Option | Action |
 |---|---|
+| `--view FICHIER` | Affiche `FICHIER` dans la visionneuse et rien d'autre ; Q ou Esc quitte. Voir [Un fichier dans la visionneuse](#un-fichier-dans-la-visionneuse). |
 | `--cwd-file FICHIER` | Avec Alt+Q, écrit le répertoire courant dans `FICHIER`. Une fonction shell le lit et change de répertoire. [Quitter et changer le répertoire du shell](quit.md) fournit cette fonction. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
 | `--man` | Affiche la page de manuel. Si la sortie est redirigée, imprime sa source roff. |
