@@ -64,6 +64,7 @@ B ILIKE '%silva%'
 | `=` `!=` `<>` `<` `<=` `>` `>=` | vergleichen |
 | `AND` `OR` `NOT` und Klammern | verknüpfen Bedingungen (`AND` vor `OR`) |
 | `LIKE` `ILIKE` | passen auf ein Muster, `%` für beliebigen Text und `_` für ein Zeichen; `ILIKE` ignoriert die Groß- und Kleinschreibung |
+| `REGEXP` `NOT REGEXP` | finden einen regulären Ausdruck irgendwo im Text: `name REGEXP '^log-[0-9]{4}'`. Groß- und Kleinschreibung zählt; `(?i)` am Anfang ignoriert sie. Die Syntax ist die des [Zeilenfilters](filter.md#reguläre-ausdrücke) |
 | `IN (...)` `NOT IN (...)` | steht, oder steht nicht, in der Liste |
 | `IS NULL` `IS NOT NULL` | die Zelle ist, oder ist nicht, leer |
 

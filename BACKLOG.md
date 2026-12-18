@@ -143,12 +143,12 @@ as a link is what `cp -a` and `rsync -l` do).
   as Duplicates does. Mirroring (removing on the other side what this side
   lacks) only with a clear question, since it deletes. Both trees are hostile:
   reads bounded and stoppable with Esc.
-- **Regular expressions in W** (asked on 2026-12-02): an operator in the SQL
-  condition of W (and so of Ctrl+W and the table filter, which share it), such
-  as `name REGEXP '^log-[0-9]{4}'`, next to `LIKE` and `ILIKE`. Names are
-  hostile: the `regex` crate matches in linear time, and the pattern needs a
-  size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
-  memory. A bad pattern is refused with the crate's message, as a bad column is.
+- **Regular expressions in W** (asked on 2026-12-02;
+  [docs/plans/w-regexp.md](docs/plans/w-regexp.md);
+  [the manual](docs/manual/tables.md#the-sql-filter)): done. `REGEXP` and
+  `NOT REGEXP` in the SQL condition of W, Ctrl+W, the table filter and the
+  Batch, as in `name REGEXP '^log-[0-9]{4}'`, compiled once with a size limit.
+  The case counts; `(?i)` ignores it. Not done: a pattern taken from a column.
 - **Regular expressions in the viewer's search** (asked on 2026-12-02): today
   `F`, `B` and `/` look for plain text, and a regex works only in the line
   filter (`&`, F4). A regex mode at the search prompt (F4, as in `&`) would

@@ -211,6 +211,7 @@ fn check_calls(expr: &Expr, standing: bool, terms: &mut Vec<Term>) -> Result<(),
             check_calls(right, false, terms)
         }
         Expr::IsNull(inner) | Expr::IsNotNull(inner) => check_calls(inner, false, terms),
+        Expr::Regexp { expr, .. } => check_calls(expr, false, terms),
         Expr::InList { expr, list, .. } => {
             check_calls(expr, false, terms)?;
             list.iter().try_for_each(|e| check_calls(e, false, terms))
@@ -936,6 +937,20 @@ mod tests {
         FileQuery::parse(query, false)
             .unwrap()
             .matches(f, &ctx, now)
+    }
+
+    #[test]
+    fn a_condition_takes_files_by_a_regular_expression() {
+        let log = file("log-2026.txt", 10);
+        assert!(takes("name REGEXP '^log-[0-9]{4}'", &log));
+        assert!(!takes("name REGEXP '^log-[0-9]{5}'", &log));
+        assert!(takes("name NOT REGEXP '\\.bak$' AND size < 100", &log));
+        assert!(takes("ext REGEXP '^(txt|md)$'", &log));
+        assert!(takes("dir REGEXP 'photos$'", &log));
+        // contains() stays a condition of its own next to it.
+        assert!(FileQuery::parse("name REGEXP 'x' AND contains('y')", false).is_ok());
+        let why = FileQuery::parse("name REGEXP 'a('", false).err().unwrap();
+        assert!(why.starts_with("invalid regex /a(/"), "{why}");
     }
 
     #[test]

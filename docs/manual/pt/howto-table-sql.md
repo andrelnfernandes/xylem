@@ -38,6 +38,7 @@ dentro de arquivos compactados abrem em formato de texto comum.
 | um número esteja em uma faixa | `balance >= 0 AND balance < 100` |
 | um texto comece com certo prefixo | `name LIKE 'Ana%'` |
 | um texto contenha um trecho, ignorando maiúsculas | `city ILIKE '%paulo%'` |
+| um texto combine com uma expressão regular | `code REGEXP '^INV-[0-9]{6}$'` |
 | uma célula esteja vazia | `email IS NULL` |
 | uma coluna não possua nome utilizável | use sua letra correspondente: `C = 'pro'` |
 
