@@ -369,6 +369,16 @@ Nothing is behind now.
   alike, or an NFS error of the moment, would give the same symptom. To fix when
   it is caught: log the error of `write_script` in the test.
 
+- **`viewer::image_worker::client::tests::what_the_decoder_refuses_comes_back_in_its_words`
+  failed once** in a run of the whole suite (2026-12-18, the machine with a load of
+  2.6), and passed in the two runs after it and in five runs alone. It failed in its
+  last `assert!` (`src/viewer/image_worker/client.rs`, line 121): the process was sent a
+  PNG of 4000 x 2001, over the 8 million pixels Autoview takes, and the reason that came
+  back did not say `over the limit of 8 million`. What it said was not kept. A
+  suspicion, not checked: under load the process ended in another way (its memory
+  ceiling, or a start that failed), and the reason was that of a process that stopped.
+  To find out when it is caught again: the message of the `assert!` prints the reason.
+
 ## To evaluate
 
 - **What is left of building the Showall list on a huge tree.** The sort that
