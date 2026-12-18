@@ -40,6 +40,26 @@ modes ; tous deux s'affichent dans l'invite elle-même. Le mode initial est
 `copy_paths` (page 4 de la [configuration](configuration.md)). Dans une archive,
 les chemins commencent au plus haut à la racine de l'archive.
 
+## Combien de temps il reste
+
+Pendant qu'une copie ou un déplacement est en cours, le pied de page montre la
+barre, le pourcentage et les octets, et après deux secondes de travail le débit et
+le temps restant : `12.0 MiB/s  1:25 left`.
+
+- **Le temps restant** compte un coût par octet et un coût par fichier, tous deux
+  pris sur les dix dernières secondes de travail : beaucoup de petits fichiers
+  après un gros ne sont pas promis pour tout de suite, et une liaison plus lente
+  se voit en quelques secondes.
+- **Le débit** n'apparaît que pendant que des octets sont copiés. Un déplacement à
+  l'intérieur d'un même disque renomme les fichiers et ne copie rien : il a un
+  temps et pas de débit.
+- **L'attente d'une réponse** (le fichier existe déjà) n'est pas comptée.
+- **Sur un écran étroit** le débit disparaît d'abord, puis le temps, de sorte que
+  le reste de la ligne reste comme il était.
+- **Un gros fichier sur un disque local** commence vite, tant que le système le
+  garde en mémoire, et ralentit quand il est écrit : les premières estimations
+  sont trop courtes.
+
 ## Lorsque le fichier existe déjà
 
 Xylem demande **Yes** / **No** / **All** / **Skip all**, en indiquant la taille

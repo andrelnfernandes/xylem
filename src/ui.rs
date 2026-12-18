@@ -2516,6 +2516,7 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         op_lines(
             op,
             root_lead(app, op.conflict.is_some() && op.changes_local_files()),
+            area.width,
         )
     } else if let Some(job) = &app.job {
         let counts = format!(
@@ -3410,7 +3411,7 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
 /// Footer during Copy/Move/Delete: current file and progress bar,
 /// or the conflict question with the size and date of both files, after
 /// `lead` (the root badge, [`root_lead`]).
-fn op_lines(op: &Operation, lead: Vec<Span<'static>>) -> Vec<Line<'static>> {
+fn op_lines(op: &Operation, lead: Vec<Span<'static>>, width: u16) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let name = |p: &std::path::Path| {
         p.file_name()
@@ -3467,19 +3468,37 @@ fn op_lines(op: &Operation, lead: Vec<Span<'static>>) -> Vec<Line<'static>> {
         op.done_bytes as f64 / op.total_bytes as f64
     };
     let filled = ((fraction * BAR as f64) as usize).min(BAR);
-    let second = Line::from(vec![
-        Span::raw(format!("{:9}", "")),
-        Span::styled("█".repeat(filled), Style::new().fg(theme().key)),
-        Span::styled("░".repeat(BAR - filled), Style::new().fg(theme().dim)),
-        Span::raw(format!(
-            " {:>3}%  {} of {} bytes   ",
-            (fraction * 100.0) as u32,
-            fmt_num(op.done_bytes),
-            fmt_num(op.total_bytes)
-        )),
-        key("Esc"),
-        Span::raw(" cancel"),
-    ]);
+    let estimate = op.estimate();
+    let rate = estimate
+        .and_then(|e| e.rate)
+        .map(|r| format!("{}/s  ", crate::usage::size(r)));
+    let left = estimate.map(|e| format!("{} left   ", crate::ops::pace::clock(e.left)));
+    let second = |rate: Option<&String>, left: Option<&String>| {
+        Line::from(vec![
+            Span::raw(format!("{:9}", "")),
+            Span::styled("█".repeat(filled), Style::new().fg(theme().key)),
+            Span::styled("░".repeat(BAR - filled), Style::new().fg(theme().dim)),
+            Span::raw(format!(
+                " {:>3}%  {} of {} bytes   {}{}",
+                (fraction * 100.0) as u32,
+                fmt_num(op.done_bytes),
+                fmt_num(op.total_bytes),
+                rate.map_or("", |s| s),
+                left.map_or("", |s| s),
+            )),
+            key("Esc"),
+            Span::raw(" cancel"),
+        ])
+    };
+    // On a narrow screen the rate goes first and then the time left, so
+    // the line is never longer than it was without them.
+    let second = [
+        second(rate.as_ref(), left.as_ref()),
+        second(None, left.as_ref()),
+    ]
+    .into_iter()
+    .find(|line| line.width() <= width as usize)
+    .unwrap_or_else(|| second(None, None));
     vec![first, second]
 }
 
@@ -6945,6 +6964,49 @@ fn fmt_mode(mode: u32, kind: FileKind) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_says_the_rate_and_the_time_left_where_they_fit() {
+        use crate::ops::{OpKind, Source};
+        use std::time::Duration;
+        let tmp = crate::testing::tempdir();
+        let file = tmp.path().join("big.bin");
+        std::fs::write(&file, vec![0; 4096]).unwrap();
+        let to = tmp.path().join("to");
+        std::fs::create_dir(&to).unwrap();
+        let source = Source {
+            path: file,
+            size: 4096,
+        };
+        let mut op = Operation::transfer(OpKind::Copy, vec![source], &to, None).unwrap();
+        let second = |op: &Operation, width| op_lines(op, Vec::new(), width)[1].to_string();
+
+        let before = second(&op, 200);
+        assert!(before.ends_with("bytes   Esc cancel"), "{before}");
+
+        op.show_estimate(Duration::from_secs(85), Some(12 * 1024 * 1024));
+        let wide = second(&op, 200);
+        assert!(
+            wide.ends_with("bytes   12.0 MiB/s  1:25 left   Esc cancel"),
+            "{wide}"
+        );
+        // The rate goes first, then the time left.
+        let narrower = second(&op, wide.chars().count() as u16 - 1);
+        assert!(
+            narrower.ends_with("bytes   1:25 left   Esc cancel"),
+            "{narrower}"
+        );
+        assert_eq!(second(&op, narrower.chars().count() as u16 - 1), before);
+        assert_eq!(second(&op, 10), before, "as before, cut by the screen");
+
+        // A Move that renames has a time and no rate.
+        op.show_estimate(Duration::from_secs(3700), None);
+        let renames = second(&op, 200);
+        assert!(
+            renames.ends_with("bytes   1:01:40 left   Esc cancel"),
+            "{renames}"
+        );
+    }
 
     #[test]
     fn formats_numbers() {

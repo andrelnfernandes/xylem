@@ -168,12 +168,14 @@ as a link is what `cp -a` and `rsync -l` do).
   default). A hard link across file systems is refused with the reason. On a
   remote machine, SFTP's SYMLINK takes its paths in the other order in
   OpenSSH (see phase 3 above): the target first.
-- **Time left in Copy and Move** (asked on 2026-12-02): the progress shows the
-  percent and the bytes, with no estimate of how long is left. An estimate from
-  the rate of the last seconds, counting a cost per file so that many small
-  files after a large one do not bring it to 00:00 early, and the rate itself
-  (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
-  the other long jobs with a byte count (Duplicates, Usage), if it fits there.
+- **Time left in Copy and Move** (asked on 2026-12-02;
+  [docs/plans/copy-eta.md](docs/plans/copy-eta.md);
+  [the manual](docs/manual/copy-move.md#how-long-is-left)): done. The footer
+  shows the rate and the time left, from a cost per byte and a cost per file
+  over the last ten seconds. Still open: the same for the other long jobs with
+  a byte count (Duplicates, Usage). Not measured: a copy over SSH and on an
+  rclone mount. On a local disk the first estimates of a large file are short,
+  since the system takes the first gigabytes in memory.
 - **Images in the viewer** ([docs/plans/viewer-images.md](docs/plans/viewer-images.md),
   [docs/plans/viewer-images-kitty.md](docs/plans/viewer-images-kitty.md);
   [the manual](docs/manual/viewer.md#images)): done. PNG, JPEG, GIF, WebP and
