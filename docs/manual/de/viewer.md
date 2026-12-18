@@ -1,7 +1,7 @@
 # Der Betrachter
 
 `V` öffnet die Datei im Betrachter (Autoview, F7, zeigt sie neben der Liste
-an). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
+an). Aus der Shell öffnet `xy --view DATEI` den Betrachter mit einer einzigen Datei und kehrt zur Shell zurück, wenn er geschlossen wird (siehe [Die Befehlszeile](cli.md#eine-datei-im-betrachter)). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
 Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (siehe [Tabellen](tables.md)).
 Ein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild öffnet sich als Bild (siehe [Bilder](#bilder)).
 Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF](#pdf)).

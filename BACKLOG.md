@@ -174,6 +174,16 @@ as a link is what `cp -a` and `rsync -l` do).
   files after a large one do not bring it to 00:00 early, and the rate itself
   (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
   the other long jobs with a byte count (Duplicates, Usage), if it fits there.
+- **One file in the viewer from the shell** (`xy --view FILE`, asked in issue
+  191 on 2026-12-17; [docs/plans/cli-view.md](docs/plans/cli-view.md);
+  [the manual](docs/manual/cli.md#one-file-in-the-viewer)): done for one file
+  of this disk, with Q or Esc back to the shell. Still open: standard input
+  (the type of the file would have to be told by its contents or by an
+  option), several files, a file of another machine or inside an archive, a
+  line or page to start at, the next and the previous file of a picture or a
+  comic, and `xy FILE` with no option, which would open the whole program
+  with the cursor on the file. Not tested: E with a real editor in a
+  terminal, and a file read in the background on a slow mount.
 - **Images in the viewer** ([docs/plans/viewer-images.md](docs/plans/viewer-images.md),
   [docs/plans/viewer-images-kitty.md](docs/plans/viewer-images-kitty.md);
   [the manual](docs/manual/viewer.md#images)): done. PNG, JPEG, GIF, WebP and
