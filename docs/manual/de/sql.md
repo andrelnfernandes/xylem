@@ -76,6 +76,10 @@ Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (W liest dies
 
 Der Index ist eine Kopie der Wörter im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis er mit Alt+N oder durch Löschen des Ordners entfernt wird. Ein unlesbarer Index wird gemeldet, die Dateien werden direkt gelesen und Alt+N baut ihn neu auf.
 
+### Woher die Idee kommt
+
+Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter denen aus, die schon gelesen sind.
+
 ## Das Suchfeld (P)
 
 **P** öffnet ein Suchfeld über dem Bildschirm, und **Ctrl+P** öffnet es für die

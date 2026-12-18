@@ -76,6 +76,10 @@ What the index leaves out: binary files, files over 64 MiB (W reads them when as
 
 The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the question, its files are read instead, and Alt+N makes it again.
 
+### Where the idea comes from
+
+Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among those already read.
+
 ## The search box (P)
 
 **P** opens a search box over the screen, and **Ctrl+P** opens it on the tagged files. It finds files by the words in them, without a SQL condition.

@@ -76,6 +76,10 @@ O que fica fora do índice: arquivos binários, arquivos acima de 64 MiB (W os l
 
 O índice é uma cópia das palavras dos arquivos, mantida no cache do Xylem (`~/.cache/xylem/index`, em uma pasta que só o seu usuário pode ler; `%LOCALAPPDATA%\xylem\cache\index` no Windows) até que você o apague com Alt+N ou exclua essa pasta. Um índice ilegível (corrompido ou de outra versão do Xylem) é informado na confirmação, seus arquivos são lidos normalmente, e Alt+N o reconstrói.
 
+### De onde vem a ideia
+
+Fazer perguntas a um disco em SQL é uma ideia antiga. No começo dos anos 2000 a Microsoft planejou o WinFS, um armazenamento relacional sobre o NTFS construído com o motor do SQL Server, para a versão do Windows então chamada Longhorn; ele foi tirado dessa versão em 2004 e cancelado em 2006. O interesse do autor pelo assunto vem daí. O Xylem fica com a parte da ideia que não pede um sistema de arquivos novo: os arquivos ficam onde estão, e uma condição SQL escolhe entre os que já foram lidos.
+
 ## A caixa de busca (P)
 
 **P** abre uma caixa de busca sobre a tela, e **Ctrl+P** abre sobre os arquivos marcados. Ela localiza arquivos pelas palavras neles contidas, sem uma condição SQL.

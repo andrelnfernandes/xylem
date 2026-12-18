@@ -5,6 +5,18 @@ implementações robustas no mercado. A sugestão foi consultar os arquivos da �
 com SQL e agir sobre o resultado; o autor perguntou se valeria para o **conteúdo** dos arquivos,
 como o Google Desktop fazia, com a preocupação da performance.
 
+**De onde vem o interesse do autor** (registrado em 2026-12-18): do WinFS, o
+armazenamento relacional que a Microsoft planejou para o Windows então chamado Longhorn.
+Ele ficava sobre o NTFS e usava o motor do SQL Server: os dados dos arquivos continuavam
+no NTFS, e os metadados e as relações iam para o banco. Vinha de mais longe, do sistema
+de arquivos de objetos prometido para o Cairo em 1992; foi demonstrado em 2003, tirado
+do Longhorn em agosto de 2004 e cancelado em junho de 2006, com as peças repartidas
+entre o SQL Server e o ADO.NET. Quem trabalhou nele resumiu o problema como escopo. O
+Xylem fica com a parte da ideia que não pede um sistema de arquivos novo: os arquivos
+ficam onde estão, e o SQL consulta a árvore já lida. Fontes: o artigo "WinFS" da
+Wikipedia e os blogs arquivados da Microsoft (o do time do WinFS, de junho de 2006, e
+"What happened to WinFS?").
+
 **Estado: aprovado pelo autor em 2026-11-14** ("a busca em arquivos usando SQL e
 indexando com a tantivy está aprovada"). **Nada implementado.** A aprovação é do
 recurso e do motor do índice; as decisões marcadas com **(?)**, reunidas no fim,
@@ -284,7 +296,8 @@ O que chama a atenção: "quais notas desta planilha não têm o PDF na pasta?",
 ocupa cada extensão?" (o "Usage por tipo" do backlog). O resultado abre no modo tabela
 do viewer; uma tecla marca na árvore os arquivos das linhas; o Batch exporta.
 
-O motor é a decisão **(?)**:
+O motor foi decidido pelo autor em 2026-11-14: o SQLite em memória. A comparação que
+levou a isso:
 
 | Opção | A favor | Contra |
 |---|---|---|
@@ -293,8 +306,42 @@ O motor é a decisão **(?)**:
 
 Atenuante do SQLite aqui: ele não leria arquivo hostil, só dados que o Xylem montou
 (nomes entram como valores ligados, nunca como texto da consulta). O risco é menor que
-o de abrir um `.sqlite` baixado. Mesmo assim, recomendo decidir só depois das etapas 1
-e 2 em uso.
+o de abrir um `.sqlite` baixado.
+
+**Colunas a mais, pedidas pelo autor em 2026-12-18** ("eu acrescentaria ainda owner ou
+author"). São duas coisas diferentes, e ficam em tempos diferentes:
+
+- **`owner` e `group`, na etapa 3:** o dono e o grupo no sistema de arquivos, como o
+  `ls -l` mostra. O Xylem já os obtém para o painel de informações
+  (`platform::unix::owner`, `Remote::owner`); no Windows a função devolve vazio, e numa
+  montagem de nuvem não há dono real: `NULL` nos dois casos. O dono não está na entrada
+  da árvore, então é uma consulta ao sistema por arquivo. Duas saídas, a escolher
+  medindo numa árvore grande: ler só quando a consulta usa a coluna, como `type`, ou
+  guardar o uid e o gid ao ler a pasta, que já faz o `stat`. Serve a `GROUP BY owner`
+  num servidor compartilhado e a `owner <> 'eu'` para achar o que é de root.
+- **`author`, depois, com plano próprio:** o autor gravado dentro do documento (PDF,
+  DOCX, EPUB, FictionBook). Pede abrir e interpretar cada arquivo com um leitor, e o
+  arquivo é hostil: vale o que a seção Segurança diz de indexar (só a pedido, só
+  leitores já revistos, limite de tamanho e de tempo, no processo fechado). Melhor como
+  uma família de metadados (`author`, `title`, `pages`, e o EXIF das imagens, que o
+  BACKLOG já cita), lida sob confirmação como o `contains()` sem índice, ou guardada no
+  índice do Alt+N.
+
+**Levantado na mesma conversa, sem decisão do autor:**
+
+- **Agrupamento:** com o SQLite, as funções são as dele (`count`, `sum`, `total`, `avg`,
+  `min`, `max`, `group_concat`), e `HAVING`, `ORDER BY` e `LIMIT` vêm junto. Recomendado
+  aceitar `HAVING`.
+- **`LIKE` e `ILIKE`:** no mini-SQL do W, `LIKE` diferencia maiúsculas e há `ILIKE`; no
+  SQLite, `LIKE` ignora maiúsculas em ASCII por padrão e não há `ILIKE` (a conferir na
+  documentação). Alinhar os dois é uma decisão.
+- **`REGEXP`:** o SQLite só o tem se a função for registrada; registrar com a mesma
+  biblioteca `regex` do W faz a condição valer igual nos dois.
+- **Onde roda e o que pode:** no processo das tabelas, fechado no Linux, recebendo as
+  linhas de `files` sem abrir arquivo; só `SELECT`, sem `ATTACH`, `PRAGMA`, extensões
+  nem escrita; limites de linhas e de tempo, com Esc.
+- **`JOIN` com um arquivo de fora** (uma planilha, outro `.sqlite`) abre um arquivo
+  hostil dentro da consulta: melhor como uma segunda parte da etapa.
 
 ### 4. Índice por ramo
 
@@ -405,8 +452,9 @@ locais do cockpit e o trecho mostrado na caixa de busca (etapa 5).
    Falta escolher a letra: `Q` é Quit e `S` é Showall (com Ctrl+S já sendo a busca nos
    marcados). Para a etapa 1, estender o Filespec (`F`), que aceitaria predicado além
    de máscara **(?)**; para a busca por conteúdo, uma letra a escolher.
-2. **O motor da etapa 3:** SQLite em memória ou mini-SQL estendido. Decidir depois das
-   etapas 1 e 2.
+2. **O motor da etapa 3:** decidido pelo autor em 2026-11-14, e confirmado em
+   2026-12-18: o SQLite que já está no projeto, lendo a árvore pela tabela virtual
+   `files` (ver "Andamento"). O mini-SQL segue nas etapas 1 e 2.
 3. **`contains` e `words` separados?** Recomendo sim.
 4. **Conteúdo na nuvem:** confirmar com o total em bytes, ou recusar. Recomendo recusar
    na nuvem e confirmar por SSH.
