@@ -2796,6 +2796,76 @@ fn ctrl_v_next_prev_and_untag() {
 }
 
 #[test]
+fn viewer_find_takes_a_regex_with_f4() {
+    let (tmp, mut app) = search_setup();
+    write(
+        tmp.path().join("1.txt"),
+        "um\nfatura INV-000123 paga\ntrês\nfatura inv-000456 aberta\n",
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('v'));
+    press(&mut app, KeyCode::Char('f'));
+    let label = |app: &App| app.prompt.as_ref().unwrap().label.clone();
+    press(&mut app, KeyCode::F(4));
+    assert_eq!(label(&app), "FIND (regex, ignore case): ");
+    type_text(&mut app, "inv-\\d{6}");
+    press(&mut app, KeyCode::Enter);
+    let hit = |app: &App| {
+        let h = app.viewer.as_ref().unwrap().hit.unwrap();
+        (h.line, h.start, h.end)
+    };
+    assert_eq!(hit(&app), (1, 7, 17));
+    // Space goes on to the next match, with the same regex.
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(hit(&app), (3, 7, 17));
+    press(&mut app, KeyCode::Char(' '));
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note.ends_with("not found"), "{note}");
+
+    // The prompt opens in the mode it was left in; F4 goes on to hex and
+    // back to text.
+    press(&mut app, KeyCode::Char('f'));
+    assert_eq!(label(&app), "FIND (regex, ignore case): ");
+    press(&mut app, KeyCode::F(4));
+    assert_eq!(label(&app), "FIND (hex): ");
+    press(&mut app, KeyCode::F(4));
+    assert_eq!(label(&app), "FIND (text, ignore case): ");
+    press(&mut app, KeyCode::Esc);
+
+    // A regex that cannot be read is said, and the viewer stays.
+    press(&mut app, KeyCode::Char('f'));
+    assert_eq!(label(&app), "FIND (regex, ignore case): ");
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "a(b");
+    press(&mut app, KeyCode::Enter);
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note.starts_with("Invalid regex: "), "{note}");
+}
+
+#[test]
+fn ctrl_s_reads_as_text_a_regex_left_by_the_viewer() {
+    let (_tmp, mut app) = search_setup();
+    press(&mut app, KeyCode::Char('v'));
+    press(&mut app, KeyCode::Char('f'));
+    press(&mut app, KeyCode::F(4));
+    type_text(&mut app, "s.nha");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.search.as_ref().unwrap().regex);
+    ctrl(&mut app, 's');
+    assert_eq!(
+        app.prompt.as_ref().unwrap().label,
+        "SEARCH tagged files (text+Unicode, ignore case): "
+    );
+    let PromptKind::SearchTagged { spec } = &app.prompt.as_ref().unwrap().kind else {
+        panic!("the prompt of Ctrl+S");
+    };
+    assert!(!spec.regex);
+}
+
+#[test]
 fn viewer_find_prompt_and_options() {
     let (_tmp, mut app) = search_setup();
     press(&mut app, KeyCode::Char('v')); // only 1.txt

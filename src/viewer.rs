@@ -13676,6 +13676,28 @@ new mode 100755
     }
 
     #[test]
+    fn a_regex_searches_the_bytes_in_hex() {
+        let mut data: Vec<u8> = vec![0; 200];
+        data[40..47].copy_from_slice(b"INV-123");
+        data[130..140].copy_from_slice(b"inv-456789");
+        let mut v = viewer(&data);
+        assert_eq!(v.mode, ViewMode::Hex);
+        let pat = Pattern::new(&SearchSpec {
+            regex: true,
+            ..SearchSpec::new(r"inv-\d+")
+        })
+        .unwrap();
+        assert!(v.search(&pat, true, SearchFrom::Edge));
+        let hit = v.hit.unwrap();
+        assert_eq!((hit.line, hit.start, hit.end), (2, 40, 47));
+        assert!(v.search_next(&pat, true));
+        let hit = v.hit.unwrap();
+        assert_eq!((hit.start, hit.end), (130, 140), "as long as it matched");
+        assert!(v.search_next(&pat, false));
+        assert_eq!(v.hit.unwrap().start, 40);
+    }
+
+    #[test]
     fn dump_offsets_past_16_mib_keep_the_column() {
         // A windowed file has no size limit: past 0xFFFFFF the offset still
         // takes eight digits, so the bytes start in the same column.
@@ -15594,6 +15616,7 @@ new mode 100755
                 text: text.into(),
                 case_sensitive: false,
                 hex: false,
+                regex: false,
                 unicode: false,
             })
             .unwrap()
@@ -16240,6 +16263,7 @@ new mode 100755
             text: "GAMMA".into(),
             case_sensitive: false,
             hex: false,
+            regex: false,
             unicode: false,
         })
         .unwrap();
@@ -16271,6 +16295,7 @@ new mode 100755
             text: "zzz".into(),
             case_sensitive: false,
             hex: false,
+            regex: false,
             unicode: false,
         })
         .unwrap();
@@ -16345,6 +16370,7 @@ new mode 100755
             text: "a".into(),
             case_sensitive: false,
             hex: false,
+            regex: false,
             unicode: false,
         })
         .unwrap();

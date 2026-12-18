@@ -33,9 +33,29 @@ final, **/** (o `S`) desde la página actual y **\\** hacia atrás desde ella;
 **Space** continúa en la misma dirección, **+** y **-** eligen la dirección. La
 coincidencia aparece resaltada. En el prompt de búsqueda, **F2** alterna la
 distinción de mayúsculas y minúsculas (al ignorarlas, también vale para las
-letras con acento: `AÇÃO` encuentra `ação`) y **F4** alterna entre texto y hexadecimal
+letras con acento: `AÇÃO` encuentra `ação`) y **F4** pasa por texto, expresión regular y hexadecimal
 (pares de bytes como `4d 5a`). Un `*` en mitad del término coincide con
 cualquier cosa en la misma línea (`error*disk`).
+
+**Una expresión regular** encuentra `INV-\d{6}` o `ERROR .* timeout`, con la sintaxis
+del [filtro de líneas](filter.md#expresiones-regulares); **F1** en el prompt la
+muestra.
+
+- **`^` y `$`** son el principio y el final de una línea, y una coincidencia se queda
+  en una línea.
+- **Las mayúsculas** se ignoran salvo que **F2** diga otra cosa; los acentos no se
+  ignoran aquí.
+- **Una coincidencia de nada** no es una coincidencia: `x*` solo encuentra donde hay
+  una `x`.
+- **En hex y en dump** busca en los bytes del archivo. Para bytes exactos está el modo
+  hexadecimal: `.` no coincide con un byte que no sea UTF-8 válido.
+- **Una expresión incorrecta** se rechaza con el motivo, y una que ocuparía más de
+  4 MiB compilada es `too big`.
+- **Ctrl+S** (los archivos marcados) no tiene expresión regular: allí el mismo texto
+  se lee como términos simples.
+- **En un archivo de más de 16 MiB**, leído a medida que se mueve la pantalla, una
+  coincidencia de más de 64 KiB puede perderse donde se juntan dos de los bloques
+  leídos.
 
 **F3** cambia la dirección de la búsqueda, así que F solo hace lo que hace B: hacia delante desde el principio o hacia atrás desde el final.
 

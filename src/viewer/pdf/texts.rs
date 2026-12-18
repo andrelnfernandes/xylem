@@ -285,6 +285,7 @@ mod tests {
             text: text.into(),
             case_sensitive: false,
             hex: false,
+            regex: false,
             unicode: false,
         })
         .unwrap()

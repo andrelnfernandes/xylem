@@ -53,13 +53,14 @@ impl LineMatcher {
             let regex = RegexBuilder::new(&spec.text)
                 .case_insensitive(!spec.case_sensitive)
                 .build()
-                .map_err(|e| format!("Invalid regex: {}", regex_error(&e)))?;
+                .map_err(|e| format!("Invalid regex: {}", crate::search::regex_error(&e)))?;
             How::Regex(regex)
         } else {
             How::Text(Pattern::new(&SearchSpec {
                 text: spec.text.clone(),
                 case_sensitive: spec.case_sensitive,
                 hex: false,
+                regex: false,
                 unicode: false,
             })?)
         };
@@ -87,19 +88,6 @@ impl LineMatcher {
             How::Regex(regex) => regex.is_match(line),
         };
         found != self.spec.invert
-    }
-}
-
-/// The reason, in one line: a syntax error spans several, with a drawing of
-/// where it is, and the prompt's footer has only one.
-fn regex_error(error: &regex::Error) -> String {
-    match error {
-        regex::Error::CompiledTooBig(_) => "too big".into(),
-        other => {
-            let text = other.to_string();
-            let last = text.lines().last().unwrap_or_default();
-            last.strip_prefix("error: ").unwrap_or(last).to_string()
-        }
     }
 }
 

@@ -30,6 +30,9 @@ pub struct SearchSpec {
     pub case_sensitive: bool,
     /// `text` is hexadecimal pairs: "4d 5a 90".
     pub hex: bool,
+    /// `text` is a regular expression (the viewer's search only; `hex`
+    /// comes first).
+    pub regex: bool,
     /// Ctrl+S: each term also in UTF-16 and Windows-1252 (the viewer
     /// searches what it shows, and leaves this out).
     pub unicode: bool,
@@ -41,8 +44,18 @@ impl SearchSpec {
             text: text.to_string(),
             case_sensitive: false,
             hex: false,
+            regex: false,
             unicode: true,
         }
+    }
+
+    /// The viewer's F4: text, then regex, then hex.
+    pub fn next_viewer_mode(&mut self) {
+        (self.regex, self.hex) = match (self.regex, self.hex) {
+            (_, true) => (false, false),
+            (true, false) => (false, true),
+            (false, false) => (true, false),
+        };
     }
 
     /// Ctrl+S's F4: text+Unicode, then text only, then hex.
@@ -52,6 +65,7 @@ impl SearchSpec {
             (true, false) => (false, false),
             (false, false) => (false, true),
         };
+        self.regex = false;
     }
 
     /// Ctrl+S's mode, e.g. "text+Unicode, ignore case".
@@ -66,10 +80,12 @@ impl SearchSpec {
 
     /// E.g. "text, ignore case".
     pub fn mode_label(&self) -> &'static str {
-        match (self.hex, self.case_sensitive) {
-            (true, _) => "hex",
-            (false, true) => "text, match case",
-            (false, false) => "text, ignore case",
+        match (self.hex, self.regex, self.case_sensitive) {
+            (true, _, _) => "hex",
+            (false, true, true) => "regex, match case",
+            (false, true, false) => "regex, ignore case",
+            (false, false, true) => "text, match case",
+            (false, false, false) => "text, ignore case",
         }
     }
 }
@@ -83,6 +99,29 @@ pub enum Pattern {
         case_sensitive: bool,
     },
     Bytes(Vec<u8>),
+    /// A regular expression, for the lines of a text and for the bytes of
+    /// a file. The `regex` crate matches in time linear in what it reads,
+    /// so neither a typed pattern nor a hostile file makes it backtrack.
+    Regex {
+        text: regex::Regex,
+        bytes: regex::bytes::Regex,
+    },
+}
+
+/// The most a compiled regular expression may take, each of the two.
+const REGEX_SIZE: usize = 4 * 1024 * 1024;
+
+/// The reason a regular expression is refused, in one line: a syntax error
+/// spans several, with a drawing of where it is, and the footer has one.
+pub fn regex_error(error: &regex::Error) -> String {
+    match error {
+        regex::Error::CompiledTooBig(_) => "too big".into(),
+        other => {
+            let text = other.to_string();
+            let last = text.lines().last().unwrap_or_default();
+            last.strip_prefix("error: ").unwrap_or(last).to_string()
+        }
+    }
 }
 
 impl Pattern {
@@ -100,6 +139,20 @@ impl Pattern {
                 return Err("Empty search".into());
             }
             return Ok(Pattern::Bytes(bytes));
+        }
+        if spec.regex {
+            let refused = |e: regex::Error| format!("Invalid regex: {}", regex_error(&e));
+            let text = regex::RegexBuilder::new(&spec.text)
+                .case_insensitive(!spec.case_sensitive)
+                .size_limit(REGEX_SIZE)
+                .build()
+                .map_err(refused)?;
+            let bytes = regex::bytes::RegexBuilder::new(&spec.text)
+                .case_insensitive(!spec.case_sensitive)
+                .size_limit(REGEX_SIZE)
+                .build()
+                .map_err(refused)?;
+            return Ok(Pattern::Regex { text, bytes });
         }
         let case = spec.case_sensitive;
         let norm = |s: &str| -> Vec<char> { s.chars().map(|c| fold(c, case)).collect() };
@@ -127,6 +180,18 @@ impl Pattern {
 
     /// Last occurrence that starts before character `before`.
     pub fn rfind_in_line(&self, line: &str, before: usize) -> Option<(usize, usize)> {
+        if let Pattern::Regex { text, .. } = self {
+            // The matches from the left, none inside another: the last one
+            // that starts before `before`. A match of nothing is not one.
+            let limit = char_to_byte(line, before);
+            let found = text
+                .find_iter(line)
+                .take_while(|m| m.start() < limit)
+                .filter(|m| !m.is_empty())
+                .last()?;
+            let start = line[..found.start()].chars().count();
+            return Some((start, start + found.as_str().chars().count()));
+        }
         let chars: Vec<char> = line.chars().collect();
         match self {
             Pattern::Text {
@@ -168,6 +233,7 @@ impl Pattern {
                 let e = text[..pos + needle.len()].chars().count();
                 Some((s, e))
             }
+            Pattern::Regex { .. } => unreachable!("answered above"),
         }
     }
 
@@ -205,12 +271,41 @@ impl Pattern {
                 let e = text[..pos + bytes.len()].chars().count();
                 Some((s, e))
             }
+            Pattern::Regex { text: regex, .. } => {
+                let text: String = chars.iter().collect();
+                let mut at = char_to_byte(&text, from);
+                // A match of nothing (`x*` where there is no x) is not one:
+                // the search goes on from the next character.
+                let found = loop {
+                    if at > text.len() {
+                        return None;
+                    }
+                    let found = regex.find_at(&text, at)?;
+                    if !found.is_empty() {
+                        break found;
+                    }
+                    at = found.end() + text[found.end()..].chars().next().map_or(1, char::len_utf8);
+                };
+                let s = text[..found.start()].chars().count();
+                Some((s, s + found.as_str().chars().count()))
+            }
         }
     }
 
     /// Byte position of the next occurrence in `data` starting at `from`
     /// (for the viewer's hex mode).
     pub fn find_in_bytes(&self, data: &[u8], from: usize) -> Option<(usize, usize)> {
+        if let Pattern::Regex { bytes, .. } = self {
+            let mut at = from;
+            while at <= data.len() {
+                let found = bytes.find_at(data, at)?;
+                if !found.is_empty() {
+                    return Some((found.start(), found.end()));
+                }
+                at = found.end() + 1;
+            }
+            return None;
+        }
         let needle = self.as_bytes();
         let pos = match self {
             Pattern::Text {
@@ -224,6 +319,16 @@ impl Pattern {
 
     /// Last occurrence in `data` that starts before `before`.
     pub fn rfind_in_bytes(&self, data: &[u8], before: usize) -> Option<(usize, usize)> {
+        if let Pattern::Regex { bytes, .. } = self {
+            // One pass: starting again after each match, as below, would
+            // read a block once for every match in it.
+            return bytes
+                .find_iter(data)
+                .take_while(|m| m.start() < before)
+                .filter(|m| !m.is_empty())
+                .last()
+                .map(|m| (m.start(), m.end()));
+        }
         let mut best = None;
         let mut from = 0;
         while let Some((s, e)) = self.find_in_bytes(data, from) {
@@ -244,6 +349,8 @@ impl Pattern {
                 let joined: Vec<String> = parts.iter().map(|p| p.iter().collect()).collect();
                 joined.join("*").into_bytes()
             }
+            // Its callers answer for a regular expression before they ask.
+            Pattern::Regex { .. } => Vec::new(),
         }
     }
 
@@ -259,7 +366,7 @@ impl Pattern {
     ) -> io::Result<Option<bool>> {
         let found = match self {
             Pattern::Bytes(needle) => scan_bytes(reader, needle, kept, until),
-            Pattern::Text { .. } => self.scan_lines(reader, kept, until),
+            Pattern::Text { .. } | Pattern::Regex { .. } => self.scan_lines(reader, kept, until),
         };
         match found {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
@@ -278,10 +385,12 @@ impl Pattern {
             let room = (MAX_LINE - line.len()) as u64;
             let n = Read::take(&mut *reader, room).read_until(b'\n', line)?;
             if n == 0 || line.ends_with(b"\n") || line.len() >= MAX_LINE {
-                if self
-                    .find_in_line(&String::from_utf8_lossy(line), 0)
-                    .is_some()
-                {
+                // Without the end of the line, as the viewer shows it: `$`
+                // in a regular expression is the end of the text.
+                let text = String::from_utf8_lossy(line);
+                let text = text.strip_suffix('\n').unwrap_or(&text);
+                let text = text.strip_suffix('\r').unwrap_or(text);
+                if self.find_in_line(text, 0).is_some() {
                     return Ok(Some(true));
                 }
                 line.clear();
@@ -526,6 +635,136 @@ pub fn open_file(path: &Path) -> io::Result<Box<dyn BufRead>> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    fn regex(text: &str) -> Pattern {
+        Pattern::new(&SearchSpec {
+            regex: true,
+            ..SearchSpec::new(text)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_regex_finds_in_a_line_forward_and_back() {
+        let p = regex(r"inv-\d{3}");
+        let line = "ação: INV-001, inv-22, Inv-333 e INV-4444";
+        assert_eq!(p.find_in_line(line, 0), Some((6, 13)), "in characters");
+        assert_eq!(p.find_in_line(line, 7), Some((23, 30)), "from the next one");
+        assert_eq!(p.find_in_line(line, 35), None);
+        assert_eq!(p.rfind_in_line(line, usize::MAX), Some((33, 40)));
+        assert_eq!(p.rfind_in_line(line, 33), Some((23, 30)), "starts before");
+        assert_eq!(p.rfind_in_line(line, 6), None);
+    }
+
+    #[test]
+    fn a_regex_follows_f2_for_the_case() {
+        let case = Pattern::new(&SearchSpec {
+            regex: true,
+            case_sensitive: true,
+            ..SearchSpec::new("ERROR .* timeout")
+        })
+        .unwrap();
+        assert_eq!(case.find_in_line("error: a timeout", 0), None);
+        assert_eq!(case.find_in_line("ERROR: a timeout", 0), None, "no space");
+        assert_eq!(case.find_in_line("x ERROR a timeout", 0), Some((2, 17)));
+        assert!(
+            regex("ERROR .* timeout")
+                .find_in_line("error a TIMEOUT", 0)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_match_of_nothing_is_not_a_match() {
+        // `x*` matches the empty text everywhere.
+        let p = regex("x*");
+        assert_eq!(p.find_in_line("ação", 0), None);
+        assert_eq!(p.find_in_line("açxxo", 0), Some((2, 4)));
+        assert_eq!(p.rfind_in_line("xx ação", usize::MAX), Some((0, 2)));
+        assert_eq!(p.find_in_bytes(b"abc", 0), None);
+        assert_eq!(p.find_in_bytes(b"abxxc", 0), Some((2, 4)));
+        assert_eq!(p.rfind_in_bytes(b"xab", usize::MAX), Some((0, 1)));
+        // Only the start of a line, or the end: nothing to show.
+        assert_eq!(regex("^").find_in_line("abc", 0), None);
+        assert_eq!(regex("$").find_in_line("abc", 0), None);
+    }
+
+    #[test]
+    fn a_regex_knows_where_the_line_starts() {
+        let p = regex("^ab");
+        assert_eq!(p.find_in_line("abab", 0), Some((0, 2)));
+        assert_eq!(p.find_in_line("abab", 1), None, "not at character 2");
+    }
+
+    #[test]
+    fn a_regex_finds_in_bytes_forward_and_back() {
+        let p = regex(r"v\d+");
+        let data = b"\x00\xffV1\x00v22\xfe v333";
+        assert_eq!(p.find_in_bytes(data, 0), Some((2, 4)));
+        assert_eq!(p.find_in_bytes(data, 3), Some((5, 8)));
+        assert_eq!(p.rfind_in_bytes(data, data.len()), Some((10, 14)));
+        assert_eq!(p.rfind_in_bytes(data, 10), Some((5, 8)));
+        assert_eq!(p.rfind_in_bytes(data, 2), None);
+        assert_eq!(p.find_in_bytes(data, data.len() + 1), None);
+    }
+
+    #[test]
+    fn a_bad_regex_is_refused_in_one_line() {
+        let refused = |text: &str| {
+            Pattern::new(&SearchSpec {
+                regex: true,
+                ..SearchSpec::new(text)
+            })
+            .unwrap_err()
+        };
+        let why = refused("a(b");
+        assert!(why.starts_with("Invalid regex: "), "{why}");
+        assert!(!why.contains('\n'), "{why}");
+        assert_eq!(refused(r"\w{9000}{9000}"), "Invalid regex: too big");
+        assert_eq!(refused(""), "Empty search");
+    }
+
+    #[test]
+    fn hex_comes_before_regex_and_text_reads_a_regex_as_itself() {
+        let hex = Pattern::new(&SearchSpec {
+            regex: true,
+            hex: true,
+            ..SearchSpec::new("4d 5a")
+        })
+        .unwrap();
+        assert!(matches!(hex, Pattern::Bytes(_)));
+        assert_eq!(pat(r"\d+").find_in_line(r"12 \d+", 0), Some((3, 6)));
+    }
+
+    #[test]
+    fn a_regex_reads_a_file_line_by_line() {
+        let p = regex(r"^senha: \w+$");
+        assert!(p.matches_reader(Cursor::new("a\nSENHA: abc\nb\n")).unwrap());
+        assert!(!p.matches_reader(Cursor::new("a senha: abc d\n")).unwrap());
+    }
+
+    #[test]
+    fn f4_in_the_viewer_goes_text_regex_hex() {
+        let mut spec = SearchSpec::new("x");
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            seen.push(spec.mode_label());
+            spec.next_viewer_mode();
+        }
+        assert_eq!(
+            seen,
+            [
+                "text, ignore case",
+                "regex, ignore case",
+                "hex",
+                "text, ignore case"
+            ]
+        );
+        // Ctrl+S has no regex: its F4 leaves none behind.
+        spec.regex = true;
+        spec.next_tagged_mode();
+        assert!(!spec.regex);
+    }
 
     fn pat(text: &str) -> Pattern {
         Pattern::new(&SearchSpec::new(text)).unwrap()

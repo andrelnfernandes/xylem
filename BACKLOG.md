@@ -149,15 +149,14 @@ as a link is what `cp -a` and `rsync -l` do).
   hostile: the `regex` crate matches in linear time, and the pattern needs a
   size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
   memory. A bad pattern is refused with the crate's message, as a bad column is.
-- **Regular expressions in the viewer's search** (asked on 2026-12-02): today
-  `F`, `B` and `/` look for plain text, and a regex works only in the line
-  filter (`&`, F4). A regex mode at the search prompt (F4, as in `&`) would
-  find `INV-\d{6}` or `ERROR .* timeout` in a log and highlight every match on
-  the screen, in text and in hex, then `+`/`-` and Space walk them as now.
-  Same rules as the line filter: the `regex` crate (linear time), a size
-  limit on the pattern, a bad pattern refused with the crate's message. To
-  decide: whether Ctrl+V's Space (the term shared with Ctrl+S) takes the
-  regex too, and what a regex does over a windowed text bigger than 16 MiB.
+- **Regular expressions in the viewer's search** (asked on 2026-12-02;
+  [docs/plans/viewer-search-regex.md](docs/plans/viewer-search-regex.md);
+  [the manual](docs/manual/viewer.md#searching)): done. F4 at the prompt of
+  `F`, `B` and `/` goes through text, regex and hex, in text, in hex and in
+  every view that searches; Space in Ctrl+V takes the regex to the next tagged
+  files, and Ctrl+S reads it as text. Still open: highlighting every match on
+  the screen (only the current one is, as with plain text), and a match longer
+  than the overlap of two blocks in a text of more than 16 MiB.
 - **Links to the tagged files** (asked on 2026-12-02): no command makes a
   link today. One that makes a symbolic link (or, by choice, a hard link) to
   the file under the cursor or to each tagged file, in a folder typed or

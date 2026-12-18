@@ -337,7 +337,7 @@ impl App {
                 } else if tagged {
                     spec.next_tagged_mode();
                 } else {
-                    spec.hex = !spec.hex;
+                    spec.next_viewer_mode();
                 }
                 prompt.label = prompt.kind.search_label().unwrap_or_default();
                 return;
@@ -619,7 +619,10 @@ impl App {
             Command::OpenArchive => self.open_archive(),
             Command::SearchTagged => {
                 if self.sources_or_warn(true).is_some() {
-                    let spec = self.search.clone().unwrap_or_else(|| SearchSpec::new(""));
+                    let mut spec = self.search.clone().unwrap_or_else(|| SearchSpec::new(""));
+                    // Ctrl+S has terms with AND, OR and NOT, not a regex:
+                    // one left by the viewer's search is read as text.
+                    spec.regex = false;
                     let text = spec.text.clone();
                     let kind = PromptKind::SearchTagged { spec };
                     let label = kind.search_label().unwrap_or_default();

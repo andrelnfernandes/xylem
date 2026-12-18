@@ -104,6 +104,8 @@ impl App {
                 PromptKind::Chmod(_) | PromptKind::NewDate(_) => "attributes",
                 PromptKind::Prune { .. } => "delete",
                 PromptKind::SearchTagged { .. } => "search",
+                // The syntax of a regular expression is on the filter's page.
+                PromptKind::ViewerSearch { ref spec, .. } if spec.regex && !spec.hex => "filter",
                 PromptKind::ViewerSearch { .. }
                 | PromptKind::ViewerGoto
                 | PromptKind::PdfPassword => "viewer",

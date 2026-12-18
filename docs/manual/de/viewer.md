@@ -33,9 +33,28 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 sucht in derselben Richtung weiter, **+** und **-** wählen die Richtung. Der
 Treffer wird hervorgehoben. In der Sucheingabezeile schaltet **F2** die
 Groß-/Kleinschreibung um (wird sie ignoriert, gilt das auch für Buchstaben mit Akzent: `AÇÃO` findet
-`ação`) und **F4** wechselt zwischen Text und Hex
+`ação`) und **F4** wechselt zwischen Text, regulärem Ausdruck und Hex
 (Byte-Paare wie `4d 5a`). Ein `*` in der Mitte des Suchbegriffs steht für
 beliebige Zeichen in derselben Zeile (`error*disk`).
+
+**Ein regulärer Ausdruck** findet `INV-\d{6}` oder `ERROR .* timeout`, mit der Syntax
+des [Zeilenfilters](filter.md#reguläre-ausdrücke); **F1** in der Eingabezeile zeigt
+sie.
+
+- **`^` und `$`** sind der Anfang und das Ende einer Zeile, und ein Treffer bleibt in
+  einer Zeile.
+- **Groß-/Kleinschreibung** wird ignoriert, solange **F2** nichts anderes sagt;
+  Akzente werden hier nicht ignoriert.
+- **Ein Treffer von nichts** ist kein Treffer: `x*` findet nur, wo ein `x` steht.
+- **In Hex und Dump** durchsucht er die Bytes der Datei. Für genaue Bytes gibt es den
+  Hex-Modus: `.` passt nicht auf ein Byte, das kein gültiges UTF-8 ist.
+- **Ein fehlerhafter Ausdruck** wird mit dem Grund abgelehnt, und einer, der
+  kompiliert mehr als 4 MiB bräuchte, ist `too big`.
+- **Ctrl+S** (die markierten Dateien) kennt keinen regulären Ausdruck: dort wird
+  derselbe Text als einfache Begriffe gelesen.
+- **In einer Datei von mehr als 16 MiB**, die gelesen wird, während der Bildschirm sich
+  bewegt, kann ein Treffer von mehr als 64 KiB übersehen werden, wo zwei der gelesenen
+  Blöcke aneinanderstoßen.
 
 **F3** kehrt die Richtung der Suche um, sodass F allein auch tut, was B tut: vorwärts vom Anfang oder rückwärts vom Ende.
 

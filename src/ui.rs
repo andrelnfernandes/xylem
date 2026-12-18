@@ -3075,7 +3075,10 @@ fn prompt_lines(
                 help.push(("F3", "direction"));
             }
             if prompt.is_viewer_search() {
-                help.push(("F4", "text/hex"));
+                help.push(("F4", "text/regex/hex"));
+                if prompt.is_regex_search() {
+                    help.push(("F1", "regex help"));
+                }
             } else {
                 help.push(("F4", "Unicode/text/hex"));
             }
