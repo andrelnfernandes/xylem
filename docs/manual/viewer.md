@@ -34,9 +34,27 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 **/** (or `S`) from the current page and **\\** backwards from it; **Space**
 continues in the same direction, **+** and **-** choose the direction. The
 match is highlighted. At the search prompt, **F2** toggles case sensitivity
-(ignoring case, accents count too: `AÇÃO` finds `ação`) and **F4** switches
-between text and hex (byte pairs such as `4d 5a`). A `*` in the middle of the
-term matches anything on the same line (`error*disk`).
+(ignoring case, accents count too: `AÇÃO` finds `ação`) and **F4** goes through
+text, regular expression and hex (byte pairs such as `4d 5a`). A `*` in the
+middle of the term matches anything on the same line (`error*disk`).
+
+**A regular expression** finds `INV-\d{6}` or `ERROR .* timeout`, with the syntax
+of the [line filter](filter.md#regular-expressions); **F1** at the prompt shows
+it.
+
+- **`^` and `$`** are the start and the end of a line, and a match stays in one
+  line.
+- **Case** is ignored unless **F2** says otherwise; accents are not ignored
+  here.
+- **A match of nothing** is not a match: `x*` finds only where there is an `x`.
+- **In hex and dump** it looks through the bytes of the file. For exact bytes
+  use the hex mode: `.` does not match a byte that is not valid UTF-8.
+- **A bad expression** is refused with the reason, and one that would take more
+  than 4 MiB compiled is `too big`.
+- **Ctrl+S** (the tagged files) has no regular expression: there the same text
+  is read as plain terms.
+- **In a file of more than 16 MiB**, read as the screen moves, a match longer
+  than 64 KiB may be missed where two of the blocks read meet.
 
 **F3** turns the direction of the search, so F alone does what B does: forward from the start or backward from the end.
 

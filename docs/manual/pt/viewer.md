@@ -35,9 +35,26 @@ partir do fim, **/** (ou `S`) a partir da página atual e **\\** para trás a
 partir dela; **Space** continua na mesma direção, **+** e **-** escolhem a
 direção. A ocorrência é destacada. No prompt de busca, **F2** alterna a
 diferenciação de maiúsculas e minúsculas (ao ignorar maiúsculas/minúsculas,
-isso vale também para letras acentuadas: `AÇÃO` encontra `ação`) e **F4** alterna entre
-texto e hexadecimal (pares de bytes como `4d 5a`). Um `*` no meio do termo
+isso vale também para letras acentuadas: `AÇÃO` encontra `ação`) e **F4** passa por
+texto, expressão regular e hexadecimal (pares de bytes como `4d 5a`). Um `*` no meio do termo
 corresponde a qualquer trecho na mesma linha (`error*disk`).
+
+**Uma expressão regular** encontra `INV-\d{6}` ou `ERROR .* timeout`, com a sintaxe
+do [filtro de linhas](filter.md#expressões-regulares); **F1** no prompt a mostra.
+
+- **`^` e `$`** são o começo e o fim de uma linha, e uma ocorrência fica numa linha
+  só.
+- **Maiúsculas e minúsculas** são ignoradas, a menos que **F2** diga o contrário; os
+  acentos não são ignorados aqui.
+- **Uma ocorrência de nada** não é uma ocorrência: `x*` só encontra onde há um `x`.
+- **Em hex e em dump** ela procura nos bytes do arquivo. Para bytes exatos há o modo
+  hexadecimal: `.` não corresponde a um byte que não seja UTF-8 válido.
+- **Uma expressão errada** é recusada com o motivo, e uma que ocuparia mais de 4 MiB
+  compilada é `too big`.
+- **Ctrl+S** (os arquivos marcados) não tem expressão regular: lá o mesmo texto é
+  lido como termos simples.
+- **Num arquivo de mais de 16 MiB**, lido conforme a tela se move, uma ocorrência de
+  mais de 64 KiB pode não ser encontrada onde dois dos blocos lidos se juntam.
 
 **F3** inverte a direção da busca, e assim o F sozinho faz o que o B faz: para a frente desde o início ou para trás desde o fim.
 

@@ -1414,6 +1414,33 @@ mod tests {
     }
 
     #[test]
+    fn a_regex_goes_over_the_file_both_ways() {
+        let regex = |text: &str| {
+            Pattern::new(&SearchSpec {
+                regex: true,
+                ..SearchSpec::new(text)
+            })
+            .unwrap()
+        };
+        let (_tmp, mut v) = open("a.txt", &numbered(5_000));
+        settle(&mut v);
+        // The first line that ends in 777 with four digits.
+        assert!(v.search(&regex(r"^line \d777$"), true, SearchFrom::Edge));
+        settle(&mut v);
+        let hit = v.hit.unwrap();
+        assert_eq!((hit.line, hit.start, hit.end), (1_777, 0, 9));
+        assert!(v.search_next(&regex(r"^line \d777$"), true));
+        settle(&mut v);
+        assert_eq!(v.hit.unwrap().line, 2_777);
+        assert!(v.search_next(&regex(r"\d{3}9$"), false));
+        settle(&mut v);
+        assert_eq!(v.hit.unwrap().line, 2_769);
+        assert!(v.search(&regex(r"line \d{5}"), true, SearchFrom::Edge));
+        settle(&mut v);
+        assert_eq!(v.note.as_deref(), Some("Not found"));
+    }
+
+    #[test]
     fn a_filter_goes_over_the_file_and_the_search_sees_what_it_kept() {
         let (_tmp, mut v) = open("a.txt", &numbered(5_000));
         settle(&mut v);
