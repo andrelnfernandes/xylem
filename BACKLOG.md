@@ -180,6 +180,10 @@ as a link is what `cp -a` and `rsync -l` do).
   BMP in V and in Autoview, drawn by the terminal in Kitty and Ghostty and in
   half blocks elsewhere, with zoom, compressed for Kitty and Ghostty from 1.4.0
   (by the version the terminal gives; [docs/plans/viewer-pictures-finish.md](docs/plans/viewer-pictures-finish.md)).
+  Each image is decoded in a process of its own, `xy --image-worker`, shut in
+  on Linux ([docs/plans/autoview-worker.md](docs/plans/autoview-worker.md)); still
+  decoded in the main process, on whatever file the cursor passes over:
+  certificates, executables, packages, Office documents and an EPUB as text.
   Still open: Sixel and iTerm2 terminals,
   tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
   cells there; EXIF as a report and as
