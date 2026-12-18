@@ -25,7 +25,8 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
-| Esc | close |
+| Esc or `Q` | close |
+| `V` or Enter | close too, as the keys that open the viewer from the list; with `xy --view` they do nothing |
 
 ## Searching
 

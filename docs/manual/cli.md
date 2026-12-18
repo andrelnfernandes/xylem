@@ -23,6 +23,7 @@ The same addresses work in `L` (Log) inside Xylem. See
 `xy --view FILE` shows one file of this disk in [the viewer](viewer.md), as `V` does, and nothing else of the program: a pager for whatever the viewer reads (text, tables, books, pictures, PDF, reports).
 
 - **Q or Esc** goes back to the shell. The exit code is 0.
+- **V and Enter do nothing.** In the file manager they close the viewer because they open it from the list; here no key opened it.
 - **The keys of the viewer** work as they do after `V`: moving and GOTO, the search, hex and text, wrapping and line numbers, the encoding, the filter of lines and of a table, the pages of a book, a comic or a PDF, the options of the reader, the Git diff, the help (F1).
 - **E** opens your editor on the file and comes back to the viewer with the new contents.
 - **A key that would leave the viewer** is refused, and the viewer says `Not available with --view`: today that is the Batch of the records (Ctrl+B).

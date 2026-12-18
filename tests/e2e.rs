@@ -280,6 +280,21 @@ fn view_esc_goes_back_to_the_shell() {
 }
 
 #[test]
+fn view_v_and_enter_stay_in_the_viewer() {
+    let (home, project) = sample();
+    let file = project.join("b.txt");
+    let mut xy = Xy::start(home.path(), &["--view", file.to_str().unwrap()]);
+    xy.wait_for("hello");
+    xy.press("v");
+    xy.press("\r");
+    // A key of the viewer answers after them: the program is still there.
+    xy.press("h");
+    xy.wait_for("00000000");
+    xy.press("q");
+    assert!(xy.wait_exit());
+}
+
+#[test]
 fn view_refuses_a_key_that_leaves_the_viewer_and_stays() {
     let (home, project) = sample();
     let file = project.join("t.csv");

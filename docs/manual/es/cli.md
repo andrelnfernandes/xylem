@@ -23,6 +23,7 @@ Las mismas direcciones funcionan en el comando `L` (Log) dentro de Xylem. Consul
 `xy --view ARCHIVO` muestra un archivo de este disco en [el visor](viewer.md), como hace `V`, y nada más del programa: un paginador para todo lo que el visor lee (texto, tablas, libros, imágenes, PDF, informes).
 
 - **Q o Esc** vuelve al shell. El código de salida es 0.
+- **V y Enter no hacen nada.** En el gestor de archivos cierran el visor porque lo abren desde la lista; aquí ninguna tecla lo abrió.
 - **Las teclas del visor** funcionan como después de `V`: moverse y GOTO, la búsqueda, hexadecimal y texto, ajuste de línea y números de línea, la codificación, el filtro de líneas y el de una tabla, las páginas de un libro, de un cómic o de un PDF, las opciones del lector, el diff de Git, la ayuda (F1).
 - **E** abre tu editor con el archivo y vuelve al visor con el contenido nuevo.
 - **Una tecla que saldría del visor** se rechaza, y el visor dice `Not available with --view`: hoy es el Batch de los registros (Ctrl+B).

@@ -8667,6 +8667,34 @@ fn view_only_q_closes_too() {
 }
 
 #[test]
+fn view_only_v_and_enter_do_not_close() {
+    let (tmp, mut app) = sample();
+    app.view_file(tmp.path().join("b.txt"));
+    type_text(&mut app, "vV");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.viewer.is_some(), "no key opened this viewer");
+    assert!(!app.view_only_over());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.view_only_over());
+}
+
+#[test]
+fn v_and_enter_close_the_viewer_they_opened() {
+    for close in ["v", "V", "\n"] {
+        let (tmp, mut app) = sample();
+        app.view_file(tmp.path().join("b.txt"));
+        app.view_only = false; // as after V in the list
+        assert!(app.viewer.is_some());
+        if close == "\n" {
+            press(&mut app, KeyCode::Enter);
+        } else {
+            type_text(&mut app, close);
+        }
+        assert!(app.viewer.is_none(), "{close:?} left the viewer open");
+    }
+}
+
+#[test]
 fn view_only_a_file_that_cannot_be_read_leaves_the_reason() {
     let (tmp, mut app) = sample();
     app.view_file(tmp.path().join("gone.txt"));

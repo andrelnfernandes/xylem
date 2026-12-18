@@ -25,7 +25,8 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 | `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown. Do hexadecimal ou do dump, volta à tabela, à árvore, ao documento ou à figura; num arquivo sem nenhum desses, vai ao texto |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
-| Esc | fecha |
+| Esc ou `Q` | fecha |
+| `V` ou Enter | fecham também, por serem as teclas que abrem o visualizador a partir da lista; com `xy --view` não fazem nada |
 
 ## Busca
 
