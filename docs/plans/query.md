@@ -358,6 +358,25 @@ nenhum. O catálogo é uma opção para o usuário que quiser guardar os dados e
 nas próximas consultas, como o índice de palavras é uma opção para o `words()`. Quem não
 pedir nunca tem um.
 
+**Critério do autor (2026-12-18):** "se até uns 2 milhões de arquivos não fizer
+diferença, acredito que mais de 90% dos usuários não precisariam do arquivo sqlite salvo
+em disco." Então:
+
+- se a consulta sobre a árvore lida, com 2.000.000 de arquivos, responder em tempo de
+  uso interativo, **o catálogo sai da etapa 3**. A etapa começa mais simples: sem
+  escrita em disco e sem regra nova no processo fechado;
+- ele fica como ideia para onde ler a árvore é caro seja qual for o número de arquivos
+  (montagem de nuvem, SSH lento, compartilhamento de rede), e para guardar retratos do
+  mesmo ramo no tempo, que é outro uso.
+
+O que já se mediu aponta para isso sem fechar a questão: com 2.000.000 de arquivos, o
+retrato da árvore para a Tabela do Alt+V leva 150 ms e 278 MiB, e refazer a lista do
+Showall 0,66 s ([views.md](views.md), "Medição da Tabela"; BACKLOG, "To evaluate"). Uma
+árvore já lida não custa nada para consultar. Faltam duas medidas: um `GROUP BY` do
+SQLite sobre a tabela virtual com esse número de linhas, que é o único custo novo da
+etapa, e o tempo de ler a árvore, que é o que o catálogo pouparia (o BACKLOG tem em
+aberto a medição de um log de `/` e de um home grande).
+
 O que segue é um rascunho de desenho para esse estudo.
 
 - **O quê:** uma tabela `files` com uma linha por arquivo do ramo e as colunas que vêm
