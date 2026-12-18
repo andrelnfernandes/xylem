@@ -591,7 +591,10 @@ O que os números dizem:
 - **Memória:** a tabela virtual não gasta nada no SQLite; o processo todo usou 350 MiB
   na primeira rodada, quase tudo das linhas inventadas. Com a cópia e o índice, 890 MiB.
 
-Para decidir, com o autor:
+**Decidido pelo autor em 2026-12-18, depois da medição: "por enquanto, ficaremos com
+sqlite."** Os 1,5 a 3 s para agrupar 2.000.000 de arquivos são aceitos por ora, e os
+agrupamentos não são refeitos em Rust nem se troca de motor. O que segue fica como o que
+rever se o tempo incomodar no uso:
 
 - se 1,5 a 3 s para agrupar 2.000.000 de arquivos serve. Com 200.000 arquivos deve ficar
   dez vezes menor (não medido);
