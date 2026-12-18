@@ -32,9 +32,10 @@ Most formats are read by parsers in Rust, inside the main process, each with
 a ceiling on what it reads, on what it decompresses and on its time. A panic
 in one of them is caught and shown as an error.
 
-PDF, SQLite, Parquet and spreadsheets get more than
-that: each file is read in a separate process, which reads that one file and
-holds nothing else.
+PDF, SQLite, Parquet, spreadsheets, images, certificates, keys and
+executables get more than that: each file is read in a separate process,
+which reads that one file, or is sent its bytes and opens none, and holds
+nothing else.
 
 **SQLite and Parquet** are read by libraries in C (SQLite itself, and zstd for
 Parquet pages compressed with it). On Linux, where their process is shut in,

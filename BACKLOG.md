@@ -181,9 +181,11 @@ as a link is what `cp -a` and `rsync -l` do).
   half blocks elsewhere, with zoom, compressed for Kitty and Ghostty from 1.4.0
   (by the version the terminal gives; [docs/plans/viewer-pictures-finish.md](docs/plans/viewer-pictures-finish.md)).
   Each image is decoded in a process of its own, `xy --image-worker`, shut in
-  on Linux ([docs/plans/autoview-worker.md](docs/plans/autoview-worker.md)); still
-  decoded in the main process, on whatever file the cursor passes over:
-  certificates, executables, packages, Office documents and an EPUB as text.
+  on Linux ([docs/plans/autoview-worker.md](docs/plans/autoview-worker.md)).
+  Certificates, keys and executables are read in a process of their own too,
+  `xy --report-worker` (same plan); still read in the main process, on
+  whatever file the cursor passes over: Linux packages, Office documents and
+  an EPUB as text.
   Still open: Sixel and iTerm2 terminals,
   tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
   cells there; EXIF as a report and as
@@ -479,9 +481,13 @@ planned yet; each one needs a spec and a threat model before any code.
   Rust replacement exists. Linux only, and the larger of the two: the readers
   would have to run in a process of their own. Done for the PDF reader
   (`xy --pdf-worker`, [docs/plans/sandbox-pdf.md](docs/plans/sandbox-pdf.md)):
-  Landlock and a seccomp list on Linux, `pdf_sandbox` to turn it off. Done for
-  SQLite and Parquet too (`xy --table-worker`,
-  [docs/plans/table-worker.md](docs/plans/table-worker.md)); bringing them back
-  to Autoview is the last stage of that plan. Left: Windows and macOS. Mentioned in passing in
+  Landlock and a seccomp list on Linux, `sandbox` (was `pdf_sandbox`) to turn
+  it off. Done for SQLite and Parquet too (`xy --table-worker`,
+  [docs/plans/table-worker.md](docs/plans/table-worker.md)), which are back in
+  Autoview on Linux; for images (`xy --image-worker`) and for certificates,
+  keys and executables (`xy --report-worker`,
+  [docs/plans/autoview-worker.md](docs/plans/autoview-worker.md)). Left:
+  Windows and macOS, and the readers still in the main process (Linux
+  packages, Office documents, an EPUB as text). Mentioned in passing in
   [docs/plans/viewers.md](docs/plans/viewers.md) and
   [docs/plans/query-metadata.md](docs/plans/query-metadata.md).
