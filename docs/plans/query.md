@@ -540,6 +540,68 @@ erros por hora neste log". O autor achou isso interessante em 2026-12-18.
   (syslog, Apache, nginx), que é trabalho à parte. Fica como continuação da etapa 3, sem
   data.
 
+#### Medição: o SQLite sobre 2.000.000 de linhas (2026-12-18)
+
+Pedida pelo autor. Um programa à parte (fora do repositório, em
+`~/.cache/xt-dev/sqlmeasure`; quando a etapa for escrita, um teste `*_measure` ignorado
+toma o lugar dele), com o `rusqlite` 0.41.1 do projeto (SQLite 3.54.1 embutido),
+compilado em release, num i5-1135G7 de 8 núcleos. Os dados são inventados: 2.000.000 de
+arquivos em 125.000 pastas, 39 extensões com poucas concentrando a maioria, nomes
+repetidos, `modified` já como texto. A tabela virtual percorre essas linhas na memória e
+não aceita restrição nenhuma (sem índice). Cada número é de uma rodada; duas rodadas
+seguidas deram os mesmos tempos com menos de 3% de diferença.
+
+| Consulta (número da lista abaixo) | Tabela virtual | Tabela do SQLite em memória |
+|---|---|---|
+| 2: espaço por extensão | 1,54 s | 1,64 s |
+| 3: extensões acima de 1 GiB (`HAVING`) | 1,48 s | 1,59 s |
+| 4: os 20 maiores | 0,08 s | 0,21 s |
+| 5: pastas com mais bytes | 2,49 s | 2,32 s |
+| 6: grandes e antigos | 0,13 s | 0,22 s |
+| 7: por ano | 2,10 s | 2,15 s |
+| 8: por faixa de tamanho | 0,71 s | 0,78 s |
+| 12: mesmo nome em várias pastas | 2,19 s | 2,28 s |
+| 13: nomes que só diferem em maiúsculas | 3,08 s | 2,78 s |
+| 18: por profundidade | 1,08 s | 1,10 s |
+| 20: escrita para todos | 0,13 s | 0,24 s |
+| 14: RAW sem JPG (`LEFT JOIN`) | parada aos 60 s, com 144 linhas | 0,70 s; com índice em `(dir, ext)`, 0,25 s |
+
+Para escala, a mesma soma por uma tabela de hash em Rust, sem SQL: 0,05 s por extensão
+e 0,07 s por pasta.
+
+O que os números dizem:
+
+- **Filtrar e ordenar é imediato** (0,1 a 0,2 s). **Agrupar leva de 0,7 a 3 s.** O SQLite
+  agrupa ordenando as linhas, não por hash: daí as 30 vezes de distância para a tabela
+  de hash. É usável, mas está no limite do que se chama interativo, e o limite de 3 s
+  que as consultas num banco SQLite têm hoje cortaria a 13.
+- **A tabela virtual e a tabela do SQLite dão os mesmos tempos** para agrupar. Guardar
+  as linhas no SQLite não acelera a consulta. Isso responde ao critério do catálogo: com
+  a árvore lida, o catálogo em disco não poupa nada na consulta; só pouparia ler a
+  árvore.
+- **O `JOIN` é a exceção.** Sobre a tabela virtual sem índice ele é quadrático e não
+  termina. Copiar as linhas para uma tabela do SQLite leva 1,2 s e 288 MiB, e aí o
+  `JOIN` sai em 0,7 s (o SQLite monta um índice sozinho). Para uma consulta com `JOIN`,
+  ou se copia antes, ou a tabela virtual passa a aceitar igualdade em `dir` e `name`
+  (`best_index`).
+- **Os arquivos temporários do SQLite.** Por padrão a ordenação vai para um arquivo
+  temporário, e assim os agrupamentos saem em metade do tempo (0,83 s por extensão em
+  vez de 1,54 s). No processo fechado não há onde escrever, e o Xylem não escreve em
+  `/tmp`: os números da tabela são com `temp_store = MEMORY`, que é o que valeria.
+- **Memória:** a tabela virtual não gasta nada no SQLite; o processo todo usou 350 MiB
+  na primeira rodada, quase tudo das linhas inventadas. Com a cópia e o índice, 890 MiB.
+
+Para decidir, com o autor:
+
+- se 1,5 a 3 s para agrupar 2.000.000 de arquivos serve. Com 200.000 arquivos deve ficar
+  dez vezes menor (não medido);
+- se não servir, o que acelera é agrupar por hash: fazer em Rust os agrupamentos das
+  consultas prontas, que são poucos e conhecidos, e deixar o SQLite para o que o usuário
+  escreve; ou um motor que agrupe por hash (DataFusion, DuckDB), com o custo já descrito.
+
+Não medido: dados reais, outra máquina, `type` e `owner`, `contains()` dentro de um
+`SELECT`, e o tempo de passar as linhas do processo principal para o processo fechado.
+
 #### Consultas para testar quando a etapa 3 estiver pronta
 
 Pedido do autor em 2026-12-18: guardar aqui consultas úteis a quem usa, para rodar
