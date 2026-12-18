@@ -28,6 +28,7 @@ place entre guillemets simples et les nombres s'écrivent entiers.
 | fichiers modifiés au cours des 7 derniers jours | `age_days < 7` |
 | fichiers Markdown et texte | `ext IN ('md', 'txt')` |
 | noms commençant par `report` | `name LIKE 'report%'` |
+| noms tels que `log-2026.txt`, par une expression régulière | `name REGEXP '^log-[0-9]{4}'` |
 | fichiers pas encore marqués | `NOT tagged` |
 | fichiers contenant un texte | `contains('invoice')` |
 

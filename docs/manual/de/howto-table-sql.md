@@ -39,6 +39,7 @@ entfernten Rechner oder in einem Archiv öffnet sich als normaler Text.
 | eine Zahl in einem Bereich liegt | `balance >= 0 AND balance < 100` |
 | ein Text mit etwas beginnt | `name LIKE 'Ana%'` |
 | ein Text unabhängig von Groß-/Kleinschreibung vorkommt | `city ILIKE '%paulo%'` |
+| ein Text auf einen regulären Ausdruck passt | `code REGEXP '^INV-[0-9]{6}$'` |
 | eine Zelle leer ist | `email IS NULL` |
 | eine Spalte keinen nutzbaren Namen hat | Spaltenbuchstaben nutzen: `C = 'pro'` |
 

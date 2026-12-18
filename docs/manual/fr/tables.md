@@ -64,6 +64,7 @@ B ILIKE '%silva%'
 | `=` `!=` `<>` `<` `<=` `>` `>=` | comparent |
 | `AND` `OR` `NOT` et parenthèses | combinent des conditions (`AND` passe avant `OR`) |
 | `LIKE` `ILIKE` | correspondent à un motif, `%` pour n'importe quel texte et `_` pour un caractère ; `ILIKE` ignore la casse |
+| `REGEXP` `NOT REGEXP` | trouvent une expression régulière n'importe où dans le texte : `name REGEXP '^log-[0-9]{4}'`. La casse compte ; `(?i)` au début l'ignore. La syntaxe est celle du [filtre de lignes](filter.md#expressions-régulières) |
 | `IN (...)` `NOT IN (...)` | est, ou n'est pas, dans la liste |
 | `IS NULL` `IS NOT NULL` | la cellule est, ou n'est pas, vide |
 

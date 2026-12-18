@@ -29,6 +29,7 @@ ficam entre aspas simples e números são escritos inteiros.
 | arquivos modificados na última semana | `age_days < 7` |
 | arquivos Markdown e de texto | `ext IN ('md', 'txt')` |
 | nomes iniciados por `report` | `name LIKE 'report%'` |
+| nomes como `log-2026.txt`, por uma expressão regular | `name REGEXP '^log-[0-9]{4}'` |
 | arquivos ainda não marcados | `NOT tagged` |
 | arquivos que contenham um texto | `contains('invoice')` |
 

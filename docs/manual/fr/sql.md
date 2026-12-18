@@ -30,7 +30,7 @@ Chaque fichier constitue une ligne avec ces colonnes :
 | `type` | le type de fichier comme dans Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`) ; lu seulement si la condition le requiert |
 | `dup` | numéro du groupe de doublons (1, 2...), si Alt+D a été exécuté ; `NULL` si le fichier n'est pas un doublon |
 
-Les opérateurs sont ceux du [filtre de tables](tables.md#le-filtre-sql) : `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` et parenthèses. Les nombres s'écrivent en entier (`10000000`, non `10e6`). Un nom de colonne inexistant est rejeté avec la liste des colonnes valides, et une condition à laquelle aucun fichier ne correspond ne modifie rien.
+Les opérateurs sont ceux du [filtre de tables](tables.md#le-filtre-sql) : `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` et parenthèses. Les nombres s'écrivent en entier (`10000000`, non `10e6`). Un nom de colonne inexistant est rejeté avec la liste des colonnes valides, et une condition à laquelle aucun fichier ne correspond ne modifie rien.
 
 Le titre de la fenêtre affiche la condition après le filespec, et le message indique le nombre de fichiers correspondants. **Ctrl+T** les marque tous, permettant de les copier, déplacer, supprimer ou passer à un [Batch](execute.md). **W** avec une saisie vide réaffiche la liste complète. La première fois, **↑** affiche plusieurs exemples modifiables.
 

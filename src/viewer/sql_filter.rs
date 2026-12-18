@@ -1,11 +1,11 @@
 //! Lexer, parser and evaluator for mini-SQL `WHERE` predicates over tabular rows.
 //!
 //! Designed for the Xylem table viewer:
-//! - Pure safe Rust, zero dependencies.
+//! - Pure safe Rust; the only dependency is the `regex` crate, for REGEXP.
 //! - Bounded recursion and resource usage to prevent denial of service.
 //! - Supports column identifiers by header name or spreadsheet letters (A, B, C...).
 //! - Operators: comparison (=, !=, <>, <, <=, >, >=), logic (AND, OR, NOT),
-//!   strings (LIKE, ILIKE), and set/null checks (IN, IS NULL, IS NOT NULL).
+//!   strings (LIKE, ILIKE, REGEXP), and set/null checks (IN, IS NULL, IS NOT NULL).
 
 use std::fmt;
 
@@ -89,6 +89,28 @@ pub enum BinaryOp {
     Or,
 }
 
+/// The pattern of a REGEXP, compiled once when the condition is read: a
+/// condition is asked of every row or file.
+#[derive(Debug, Clone)]
+pub struct Regexp(regex::Regex);
+
+impl Regexp {
+    /// The pattern as it was written.
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    pub fn is_match(&self, text: &str) -> bool {
+        self.0.is_match(text)
+    }
+}
+
+impl PartialEq for Regexp {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
 /// Abstract Syntax Tree for SQL expressions.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -107,6 +129,11 @@ pub enum Expr {
         expr: Box<Expr>,
         list: Vec<Expr>,
         negated: bool,
+    },
+    /// `expr REGEXP 'pattern'`: the pattern is found anywhere in the text.
+    Regexp {
+        expr: Box<Expr>,
+        pattern: Regexp,
     },
     /// `name(args)`: only where the caller asked for functions (see
     /// [`SqlFilter::parse_with_calls`]), and answered by [`RowContext::call`].
@@ -135,6 +162,7 @@ enum Token {
     Not,
     Like,
     ILike,
+    Regexp,
     In,
     Is,
     True,
@@ -284,6 +312,7 @@ impl<'a> Lexer<'a> {
                         "NOT" => Token::Not,
                         "LIKE" => Token::Like,
                         "ILIKE" => Token::ILike,
+                        "REGEXP" => Token::Regexp,
                         "IN" => Token::In,
                         "IS" => Token::Is,
                         "NULL" => Token::Null,
@@ -492,6 +521,10 @@ impl SqlFilter {
                     right: Box::new(right),
                 })
             }
+            Some(Token::Regexp) => {
+                self.next();
+                self.parse_regexp(left)
+            }
             Some(Token::Is) => {
                 self.next();
                 let negated = if self.peek() == Some(&Token::Not) {
@@ -529,8 +562,13 @@ impl SqlFilter {
                             right: Box::new(right),
                         })));
                     }
+                    // `x NOT REGEXP p`: `NOT (x REGEXP p)`.
+                    if self.peek() == Some(&Token::Regexp) {
+                        self.next();
+                        return Ok(Expr::Not(Box::new(self.parse_regexp(left)?)));
+                    }
                     if self.peek() != Some(&Token::In) {
-                        return Err("Expected IN, LIKE or ILIKE after NOT".to_string());
+                        return Err("Expected IN, LIKE, ILIKE or REGEXP after NOT".to_string());
                     }
                     self.next();
                     true
@@ -562,6 +600,20 @@ impl SqlFilter {
             }
             _ => Ok(left),
         }
+    }
+
+    /// What follows `REGEXP`: the pattern, a text in quotes. It is compiled
+    /// here, so a bad one is said when the condition is typed, and matching
+    /// never compiles anything.
+    fn parse_regexp(&mut self, left: Expr) -> Result<Expr, String> {
+        let Some(Token::StringLit(pattern)) = self.next() else {
+            return Err("REGEXP takes a pattern in quotes".to_string());
+        };
+        let regex = crate::model::regex_build::build(&pattern, false)?;
+        Ok(Expr::Regexp {
+            expr: Box::new(left),
+            pattern: Regexp(regex),
+        })
     }
 
     fn parse_primary(&mut self, depth: usize) -> Result<Expr, String> {
@@ -663,6 +715,7 @@ pub fn columns_in<'a>(expr: &'a Expr, found: &mut Vec<&'a str>) {
         Expr::Not(inner) | Expr::IsNull(inner) | Expr::IsNotNull(inner) => {
             columns_in(inner, found);
         }
+        Expr::Regexp { expr, .. } => columns_in(expr, found),
         Expr::InList { expr, list, .. } => {
             columns_in(expr, found);
             for item in list {
@@ -710,6 +763,15 @@ pub fn eval_expr<R: RowContext>(expr: &Expr, ctx: &R) -> Result<Value, String> {
         Expr::IsNotNull(inner) => {
             let v = eval_expr(inner, ctx)?;
             Ok(Value::Bool(!matches!(v, Value::Null)))
+        }
+        Expr::Regexp { expr, pattern } => {
+            let v = eval_expr(expr, ctx)?;
+            // As LIKE: nothing matches no value.
+            Ok(Value::Bool(match v {
+                Value::Null => false,
+                Value::Text(text) => pattern.is_match(&text),
+                other => pattern.is_match(&other.to_string()),
+            }))
         }
         Expr::InList {
             expr,
@@ -817,6 +879,81 @@ mod tests {
         assert!(!takes("apple"));
         assert!(!takes("banana"));
         assert!(SqlFilter::parse("name NOT = 1").is_err());
+    }
+
+    #[test]
+    fn regexp_finds_its_pattern_anywhere_in_the_text() {
+        struct Row(Value);
+        impl RowContext for Row {
+            fn get_value(&self, _: &str) -> Option<Value> {
+                Some(self.0.clone())
+            }
+        }
+        let takes = |query: &str, value: Value| {
+            let expr = SqlFilter::parse(query).unwrap();
+            eval_expr(&expr, &Row(value)).unwrap().is_truthy()
+        };
+        let text = |t: &str| Value::Text(t.into());
+        let log = "name REGEXP '^log-[0-9]{4}'";
+        assert!(takes(log, text("log-2026.txt")));
+        assert!(!takes(log, text("log-26.txt")));
+        assert!(!takes(log, text("old-log-2026.txt")), "anchored");
+        assert!(takes("name regexp '[0-9]{4}'", text("old-log-2026.txt")));
+        // The case counts, as in LIKE; `(?i)` ignores it.
+        assert!(!takes(log, text("LOG-2026.txt")));
+        assert!(takes(
+            "name REGEXP '(?i)^log-[0-9]{4}'",
+            text("LOG-2026.txt")
+        ));
+        // With the other operators, and negated.
+        assert!(takes("name NOT REGEXP '\\.bak$'", text("a.txt")));
+        assert!(!takes("name NOT REGEXP '\\.bak$'", text("a.bak")));
+        assert!(takes(
+            "name REGEXP '^a' AND NOT name REGEXP 'z$' OR name = 'q'",
+            text("abc")
+        ));
+        // A number is matched as it is written; no value matches nothing.
+        assert!(takes("n REGEXP '^20[0-9]{2}$'", Value::Int(2026)));
+        assert!(!takes("n REGEXP '.*'", Value::Null));
+        assert!(!takes("n NOT REGEXP 'x' AND n REGEXP ''", Value::Null));
+    }
+
+    #[test]
+    fn a_regexp_that_cannot_be_read_is_refused_when_the_condition_is() {
+        let refused = |query: &str| SqlFilter::parse(query).unwrap_err();
+        let why = refused("name REGEXP 'a(b'");
+        assert!(why.starts_with("invalid regex /a(b/ at column "), "{why}");
+        assert!(!why.contains('\n'), "{why}");
+        let why = refused("name REGEXP '\\w{9000}{9000}'");
+        assert!(why.contains("is too big"), "{why}");
+        // The pattern is a text in quotes, not a column or a number.
+        for query in ["name REGEXP other", "name REGEXP 12", "name REGEXP"] {
+            assert_eq!(
+                refused(query),
+                "REGEXP takes a pattern in quotes",
+                "{query}"
+            );
+        }
+        assert_eq!(
+            refused("name NOT 'x'"),
+            "Expected IN, LIKE, ILIKE or REGEXP after NOT"
+        );
+    }
+
+    #[test]
+    fn a_regexp_names_its_column_and_compares_by_its_pattern() {
+        let expr = SqlFilter::parse("name REGEXP '^a' OR city REGEXP 'b$'").unwrap();
+        let mut found = Vec::new();
+        columns_in(&expr, &mut found);
+        assert_eq!(found, ["name", "city"]);
+        assert_eq!(
+            expr,
+            SqlFilter::parse("name REGEXP '^a' OR city REGEXP 'b$'").unwrap()
+        );
+        assert_ne!(
+            expr,
+            SqlFilter::parse("name REGEXP '^a' OR city REGEXP 'c$'").unwrap()
+        );
     }
 
     #[test]

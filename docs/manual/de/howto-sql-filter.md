@@ -29,6 +29,7 @@ steht in einfachen Anführungszeichen, Zahlen werden als Ganzes geschrieben.
 | in der letzten Woche geänderten Dateien | `age_days < 7` |
 | Markdown- und Textdateien | `ext IN ('md', 'txt')` |
 | Namen, die mit `report` beginnen | `name LIKE 'report%'` |
+| Namen wie `log-2026.txt`, über einen regulären Ausdruck | `name REGEXP '^log-[0-9]{4}'` |
 | noch nicht markierten Dateien | `NOT tagged` |
 | Dateien, die einen Text enthalten | `contains('invoice')` |
 

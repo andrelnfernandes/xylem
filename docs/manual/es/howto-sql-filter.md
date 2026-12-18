@@ -28,6 +28,7 @@ va entre comillas simples y los números se escriben enteros.
 | archivos modificados en la última semana | `age_days < 7` |
 | archivos Markdown y de texto | `ext IN ('md', 'txt')` |
 | nombres que empiezan por `report` | `name LIKE 'report%'` |
+| nombres como `log-2026.txt`, por una expresión regular | `name REGEXP '^log-[0-9]{4}'` |
 | archivos no marcados todavía | `NOT tagged` |
 | archivos que contienen un texto | `contains('invoice')` |
 

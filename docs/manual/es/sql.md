@@ -30,7 +30,7 @@ Cada archivo es una fila con estas columnas:
 | `type` | qué es el archivo, como en Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); se lee solo cuando la condición lo necesita |
 | `dup` | número de grupo de duplicados (1, 2...), si Alt+D se ejecutó; `NULL` si no es un duplicado |
 
-Los operadores son los del [filtro de tablas](tables.md#el-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` y paréntesis. Los números se escriben enteros (`10000000`, no `10e6`). Un nombre de columna que no existe se rechaza indicando la lista de las disponibles, y una condición que ningún archivo cumple no cambia nada.
+Los operadores son los del [filtro de tablas](tables.md#el-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` y paréntesis. Los números se escriben enteros (`10000000`, no `10e6`). Un nombre de columna que no existe se rechaza indicando la lista de las disponibles, y una condición que ningún archivo cumple no cambia nada.
 
 El título de la ventana de archivos muestra la condición después del filespec, y el mensaje dice cuántos archivos la cumplieron. **Ctrl+T** los marca todos, y desde ahí se pueden copiar, mover, eliminar o enviar a un [Batch](execute.md). **W** con el prompt vacío vuelve a mostrar la lista completa. La primera vez, **↑** muestra varios ejemplos para modificar.
 

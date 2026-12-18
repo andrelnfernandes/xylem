@@ -30,7 +30,7 @@ Each file is a row with these columns:
 | `type` | what the file is, as in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); read only when the condition needs it |
 | `dup` | duplicate group number (1, 2...), if Alt+D has run; `NULL` if not a duplicate |
 
-The operators are those of the [table filter](tables.md#the-sql-filter): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` and parentheses. Numbers are written whole (`10000000`, not `10e6`). A name of a column that does not exist is refused with the list of those that do, and a condition that no file meets changes nothing.
+The operators are those of the [table filter](tables.md#the-sql-filter): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` and parentheses. Numbers are written whole (`10000000`, not `10e6`). A name of a column that does not exist is refused with the list of those that do, and a condition that no file meets changes nothing.
 
 The title of the file window shows the condition after the filespec, and the message says how many files met it. **Ctrl+T** then tags them all, and from there they can be copied, moved, deleted or sent to a [Batch](execute.md). **W** with an empty prompt shows the whole list again. The first time, **↑** lists a few examples to change.
 

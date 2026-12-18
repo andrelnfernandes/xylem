@@ -37,6 +37,7 @@ archive opens as text.
 | a number is in a range | `balance >= 0 AND balance < 100` |
 | a text starts with something | `name LIKE 'Ana%'` |
 | a text contains something, in any case | `city ILIKE '%paulo%'` |
+| a text matches a regular expression | `code REGEXP '^INV-[0-9]{6}$'` |
 | a cell is empty | `email IS NULL` |
 | a column has no usable name | use its letter: `C = 'pro'` |
 

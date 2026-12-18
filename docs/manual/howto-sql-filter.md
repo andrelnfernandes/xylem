@@ -28,6 +28,7 @@ quotes, and numbers are written whole.
 | files changed in the last week | `age_days < 7` |
 | Markdown and text files | `ext IN ('md', 'txt')` |
 | names that start with `report` | `name LIKE 'report%'` |
+| names such as `log-2026.txt`, by a regular expression | `name REGEXP '^log-[0-9]{4}'` |
 | files not tagged yet | `NOT tagged` |
 | files that contain a text | `contains('invoice')` |
 
