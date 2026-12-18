@@ -473,7 +473,7 @@ An executable, a library or an object file opens as a report, whatever its name:
 - **identity**: build ID, debug link, UUID, PDB path, the compiler, the Go version; the build date of a PE, which the linker writes and can be anything;
 - the libraries it needs, and the lists of sections, segments, imports, exports and symbols, of up to 2,000 rows each.
 
-Nothing is run or loaded to make the report: not even `ldd`, which runs the program in some cases. `H` shows the bytes, and comes back. A file bigger than the read limit is read only where the report needs it, 256 MiB at most in all; Autoview reports on the start it read, and says it may miss things.
+Nothing is run or loaded to make the report: not even `ldd`, which runs the program in some cases. The file is read by a process of its own (`xy --report-worker`), one for each file, with a ceiling on its memory and shut in on Linux as the image's is; if it ends badly the bytes show, and the note says why. `H` shows the bytes, and comes back. A file bigger than the read limit is read only where the report needs it, 256 MiB at most in all; Autoview reports on the start it read, and says it may miss things.
 
 ## Certificates and keys
 
@@ -484,7 +484,7 @@ A certificate, a chain or bundle of them, a certificate request (CSR), a revocat
 - **A private key:** only its kind and size (RSA 2048 bits, EC P-256, PKCS#8 encrypted with PBES2...) and, for OpenSSH, whether it is encrypted and its fingerprint. Its numbers are never shown in the report. In Autoview, a private key shows this report, never its text, so it does not appear on the screen just by passing over it; `T` in the viewer shows the text.
 - **Public keys, `authorized_keys` and `known_hosts`:** one row per key, with its kind and size, its SHA-256 fingerprint as `ssh-keygen -l` writes it, and its comment. A `command=` option is marked, since it changes what the key allows; a hashed host shows as such.
 
-Nothing is fetched: the addresses of a CRL or OCSP are only shown. Before any parser sees a block, its nesting (at most 64 levels) and lengths are checked; a file has at most 1,000 blocks of 64 KiB each. PKCS#12 (`.p12`, `.pfx`) and PGP keys are not read.
+Nothing is fetched: the addresses of a CRL or OCSP are only shown. The blocks are read by a process of its own (`xy --report-worker`), shut in on Linux, which is sent the bytes and opens no file. Before any parser sees a block, its nesting (at most 64 levels) and lengths are checked; a file has at most 1,000 blocks of 64 KiB each. PKCS#12 (`.p12`, `.pfx`) and PGP keys are not read.
 
 ## Linux packages
 

@@ -13,8 +13,8 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 use x509_parser::prelude::*;
 
-use super::doc_events::{DocEvents, Look};
-use super::markdown::{self, Doc};
+use super::doc_events::{DocEvents, Look, Report};
+use super::markdown::Doc;
 
 /// Most of a file searched for PEM blocks, most blocks, and most of one.
 const MAX_SEARCH: usize = 1 << 20;
@@ -663,13 +663,25 @@ pub fn render(
     budget: usize,
     width: usize,
 ) -> Result<Doc, String> {
-    let mut d = DocEvents::new(MAX_EVENTS);
     let now = chrono::Utc::now().timestamp();
-    let name = path
-        .file_name()
+    Ok(report(&file_name(path), data, now)?.doc(time, budget, width))
+}
+
+/// The name of the file, which tells a `known_hosts` from other keys.
+pub fn file_name(path: &Path) -> String {
+    path.file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("")
-        .to_ascii_lowercase();
+        .to_string()
+}
+
+/// The report on the certificates and keys in `data`, a file called `name`,
+/// with `now` (seconds since 1970) to tell what has expired. It reads
+/// nothing but `data`: it is what the process apart runs
+/// (`super::report_worker`).
+pub fn report(name: &str, data: &[u8], now: i64) -> Result<Report, String> {
+    let mut d = DocEvents::new(MAX_EVENTS);
+    let name = name.to_ascii_lowercase();
     let mut links: Vec<Link> = Vec::new();
     let mut certs = 0;
     let mut blocks = 0;
@@ -777,12 +789,7 @@ pub fn render(
     }
     let mut events = head_events.events;
     events.append(&mut d.events);
-    let mut doc = markdown::from_events("", events, time, budget);
-    if d.cut {
-        doc.mark_cut();
-    }
-    doc.layout(width);
-    Ok(doc)
+    Ok(Report { events, cut: d.cut })
 }
 
 fn request(d: &mut DocEvents, der: &[u8]) {

@@ -475,7 +475,7 @@ Un ejecutable, una biblioteca o un archivo objeto se abre como un informe, sea c
 - **identidad**: build ID, debug link, UUID, ruta del PDB, el compilador, la versión de Go; la fecha de compilación de un PE, que escribe el enlazador y puede ser cualquiera;
 - las bibliotecas que necesita, y las listas de secciones, segmentos, importaciones, exportaciones y símbolos, de hasta 2.000 filas cada una.
 
-Nada se ejecuta ni se carga para hacer el informe: ni siquiera `ldd`, que en algunos casos ejecuta el programa. `H` muestra los bytes, y vuelve. Un archivo más grande que el límite de lectura se lee solo donde el informe lo necesita, 256 MiB como máximo en total; Autoview hace el informe del comienzo que leyó, y dice que puede dejar cosas fuera.
+Nada se ejecuta ni se carga para hacer el informe: ni siquiera `ldd`, que en algunos casos ejecuta el programa. El archivo lo lee un proceso propio (`xy --report-worker`), uno por cada archivo, con un techo de memoria y encerrado en Linux como el de las imágenes; si termina mal se muestran los bytes, y la nota dice por qué. `H` muestra los bytes, y vuelve. Un archivo más grande que el límite de lectura se lee solo donde el informe lo necesita, 256 MiB como máximo en total; Autoview hace el informe del comienzo que leyó, y dice que puede dejar cosas fuera.
 
 ## Certificados y claves
 
@@ -486,7 +486,7 @@ Un certificado, una cadena o un conjunto de ellos, una solicitud de certificado 
 - **Una clave privada:** solo su tipo y su tamaño (RSA 2048 bits, EC P-256, PKCS#8 cifrada con PBES2...) y, en OpenSSH, si está cifrada y su huella. Sus números nunca aparecen en el informe. En Autoview, una clave privada muestra este informe, nunca su texto, para que no aparezca en la pantalla solo por pasar sobre ella; `T` en el visor muestra el texto.
 - **Claves públicas, `authorized_keys` y `known_hosts`:** una fila por clave, con su tipo y tamaño, su huella SHA-256 tal como la escribe `ssh-keygen -l`, y su comentario. Una opción `command=` se marca, porque cambia lo que la clave permite; un host con hash se muestra como tal.
 
-Nada se descarga: las direcciones de una CRL o de un OCSP solo se muestran. Antes de que cualquier parser vea un bloque, se comprueban su anidamiento (64 niveles como máximo) y sus longitudes; un archivo tiene como máximo 1.000 bloques de 64 KiB cada uno. No se leen PKCS#12 (`.p12`, `.pfx`) ni claves PGP.
+Nada se descarga: las direcciones de una CRL o de un OCSP solo se muestran. Los bloques los lee un proceso propio (`xy --report-worker`), encerrado en Linux, que recibe los bytes y no abre ningún archivo. Antes de que cualquier parser vea un bloque, se comprueban su anidamiento (64 niveles como máximo) y sus longitudes; un archivo tiene como máximo 1.000 bloques de 64 KiB cada uno. No se leen PKCS#12 (`.p12`, `.pfx`) ni claves PGP.
 
 ## Paquetes de Linux
 

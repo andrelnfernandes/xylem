@@ -84,10 +84,56 @@ foto grande, onde pesam os bytes que vão e os pixels que voltam pelo pipe. Falt
   e iniciar outro programa.
 - Fuzz: alvo `image_protocol` (o pedido e a resposta).
 
+## Relatórios: `xy --report-worker`
+
+Segunda entrega: certificados e chaves (`certs`) e executáveis (`binaries`).
+
+Os leitores de relatório montam uma lista de eventos (`DocEvents`) e só então o
+documento (`markdown::from_events`), que é refeito a cada largura com `Doc::layout`.
+O processo devolve os eventos, e o viewer monta e dispõe o documento. Assim o
+documento não atravessa o pipe e o processo não precisa ficar vivo: a mudança de
+largura não fala com ele.
+
+`src/viewer/report_worker/`: `protocol`, `worker` e `client`. `doc_events::Report` é a
+lista de eventos mais o sinal de cortado; `certs::report`, `binaries::report_bytes` e
+`binaries::report_file` são o que o processo roda.
+
+- **Pedido:** `Certs` (o nome do arquivo, a hora atual e os bytes), `Binary` (os bytes e
+  se o arquivo continua depois deles) ou `BinaryFile` (o limite de leitura; o arquivo é
+  o do argumento do processo, aberto antes de ele se fechar, com `Calls::Seeks`; sem arquivo, o processo se fecha com
+  `Calls::Stream`, como o das imagens). O
+  processo não olha o relógio: a hora vem no pedido. Até 64 MiB de bytes por pedido;
+  um executável maior é relatado pelo começo, ou lido do arquivo com V.
+- **Resposta:** os eventos, numa codificação própria com só os tipos de que um
+  relatório é feito (texto, código, quebras, régua, parágrafo, títulos, negrito,
+  itálico, riscado, listas, bloco de código, tabela), ou o texto da recusa. Até
+  64 MiB e um milhão de eventos; acima disso o relatório chega cortado. Um evento de
+  outro tipo vira recusa.
+- **Conferência:** cada texto em UTF-8 e dentro do quadro, cada contagem dentro do que
+  o quadro tem. O conteúdo dos textos é limpo quando o documento é montado, como o de
+  qualquer texto (controles como `·`, bidi marcado).
+- **Tempo:** a leitura é síncrona, como era. O processo tem o tempo da leitura (3 s
+  com V, 100 ms no Autoview) mais 2 s para iniciar e se fechar, e é morto depois. Antes
+  não havia prazo para o leitor em si, só para montar o documento.
+- **Memória:** 384 MiB mais duas vezes o que lê.
+
+Custo medido (debug, mediana de 9, com outras compilações rodando na máquina): um
+certificado, 0,2 ms aqui e 4,7 ms pelo processo; um executável de 1 GiB lido do
+arquivo, 1.663 ms aqui e 1.735 ms pelo processo.
+
+Testes: o protocolo (ida e volta de todo tipo de evento, corte, recusas); o processo dá
+o mesmo relatório que a leitura aqui, para um certificado e para um executável pelos
+bytes e pelo arquivo; a recusa do leitor chega com as palavras dele; o prazo mata o
+processo; o processo entra na sonda do sandbox. Fuzz: alvo `report_protocol`, que
+decodifica a resposta e monta o documento.
+
+Fica no processo principal: o Scan (Alt+V), que chama `binaries::warnings` em cada
+arquivo da lista.
+
 ## Os próximos formatos
 
-Certificados, executáveis, pacotes, Office e EPUB como texto devolvem um documento
-(`markdown::Doc`), refeito a cada mudança de largura. Para ir ao processo, ou o
-documento atravessa o pipe, ou o processo fica vivo para refazer o layout. A decidir
-na entrega de cada um. A capa de um gibi ainda lê o ZIP, o RAR ou o 7z no processo
-principal antes de mandar a imagem ao processo.
+Pacotes do Linux, Office e EPUB como texto também montam eventos, e podem entrar no
+mesmo processo de relatórios. O pacote tem uma segunda fase que lê o arquivo numa
+thread; o Office e o EPUB leem um ZIP, dos bytes ou do arquivo; o EPUB devolve, além
+do documento, as figuras e os lugares do livro. A capa de um gibi ainda lê o ZIP, o
+RAR ou o 7z no processo principal antes de mandar a imagem ao processo.

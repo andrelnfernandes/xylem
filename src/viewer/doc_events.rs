@@ -10,6 +10,36 @@ use std::ops::Range;
 
 use pulldown_cmark::{Alignment, CodeBlockKind, CowStr, Event, HeadingLevel, Tag, TagEnd};
 
+/// The events of a document, each with the range of the source it came
+/// from (empty in a document Xylem makes itself).
+pub type Events = Vec<(Event<'static>, Range<usize>)>;
+
+/// A report as its reader made it, before it is laid out: what a process
+/// apart sends back (`super::report_worker`).
+pub struct Report {
+    pub events: Events,
+    /// The reader stopped at one of its limits.
+    pub cut: bool,
+}
+
+impl Report {
+    /// The report as a document laid out for `width`, built within `time`
+    /// and the memory `budget`.
+    pub fn doc(
+        self,
+        time: std::time::Duration,
+        budget: usize,
+        width: usize,
+    ) -> super::markdown::Doc {
+        let mut doc = super::markdown::from_events("", self.events, time, budget);
+        if self.cut {
+            doc.mark_cut();
+        }
+        doc.layout(width);
+        doc
+    }
+}
+
 /// Events, with the place in the source each one stands for.
 pub struct DocEvents {
     pub events: Vec<(Event<'static>, Range<usize>)>,

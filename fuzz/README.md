@@ -17,6 +17,7 @@ Each target is one line in `fuzz_targets/` that calls a function of
 | `pdf_protocol` | requests and replies of `xy --pdf-worker` | |
 | `book_protocol` | requests and replies of `xy --book-worker` | |
 | `image_protocol` | the request and the answer of `xy --image-worker` | a picture with a side over what was asked, or pixels that are not as many as its size |
+| `report_protocol` | the request and the answer of `xy --report-worker`, the answer laid out as a document | |
 | `parquet` | a Parquet file, as the table process reads it | more columns, or cells in a record, than `MAX_COLS` |
 | `sftp` | the replies of an SFTP server to one session that makes every request the program makes | a name in a listing that is not one name (`..`, or with a `/`) |
 | `office` | `.docx`, `.odt`, `.pptx`, `.odp` (first byte), as a ZIP or as its parts: as the viewer shows it, and what the Scan says | |

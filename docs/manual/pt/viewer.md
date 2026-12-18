@@ -474,7 +474,7 @@ Um executável, uma biblioteca ou um arquivo objeto abre como um relatório, sej
 - **identidade**: build ID, debug link, UUID, caminho do PDB, o compilador, a versão do Go; a data de compilação de um PE, que o linker escreve e pode ser qualquer uma;
 - as bibliotecas de que precisa, e as listas de seções, segmentos, importações, exportações e símbolos, de até 2.000 linhas cada.
 
-Nada é executado ou carregado para fazer o relatório: nem o `ldd`, que em alguns casos executa o programa. `H` mostra os bytes, e volta. Um arquivo maior que o limite de leitura é lido só onde o relatório precisa, 256 MiB no máximo ao todo; o Autoview faz o relatório do começo que leu, e diz que ele pode deixar coisas de fora.
+Nada é executado ou carregado para fazer o relatório: nem o `ldd`, que em alguns casos executa o programa. O arquivo é lido por um processo próprio (`xy --report-worker`), um para cada arquivo, com um teto de memória e preso no Linux como o das imagens; se ele termina mal os bytes aparecem, e a nota diz por quê. `H` mostra os bytes, e volta. Um arquivo maior que o limite de leitura é lido só onde o relatório precisa, 256 MiB no máximo ao todo; o Autoview faz o relatório do começo que leu, e diz que ele pode deixar coisas de fora.
 
 ## Certificados e chaves
 
@@ -485,7 +485,7 @@ Um certificado, uma corrente ou um conjunto deles, um pedido de certificado (CSR
 - **Uma chave privada:** só o tipo e o tamanho (RSA 2048 bits, EC P-256, PKCS#8 cifrada com PBES2...) e, no OpenSSH, se está cifrada e o fingerprint. Os números dela nunca aparecem no relatório. No Autoview, uma chave privada mostra este relatório, nunca o texto, para que ela não apareça na tela só por passar sobre ela; `T` no viewer mostra o texto.
 - **Chaves públicas, `authorized_keys` e `known_hosts`:** uma linha por chave, com o tipo e o tamanho, o fingerprint SHA-256 como o `ssh-keygen -l` o escreve, e o comentário. Uma opção `command=` é marcada, porque muda o que a chave permite; um host com hash aparece como tal.
 
-Nada é baixado: os endereços de uma CRL ou de um OCSP só são mostrados. Antes que qualquer parser veja um bloco, o aninhamento (no máximo 64 níveis) e os tamanhos são conferidos; um arquivo tem no máximo 1.000 blocos de 64 KiB cada. PKCS#12 (`.p12`, `.pfx`) e chaves PGP não são lidos.
+Nada é baixado: os endereços de uma CRL ou de um OCSP só são mostrados. Os blocos são lidos por um processo próprio (`xy --report-worker`), preso no Linux, que recebe os bytes e não abre arquivo nenhum. Antes que qualquer parser veja um bloco, o aninhamento (no máximo 64 níveis) e os tamanhos são conferidos; um arquivo tem no máximo 1.000 blocos de 64 KiB cada. PKCS#12 (`.p12`, `.pfx`) e chaves PGP não são lidos.
 
 ## Pacotes do Linux
 

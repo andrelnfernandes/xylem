@@ -25,6 +25,7 @@ jobs:
           - pdf_protocol
           - book_protocol
           - image_protocol
+          - report_protocol
           - parquet
           - sftp
           - office
