@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 Die erste sagt, welche Erweiterungen den meisten Platz belegen; die zweite nennt die Ordner mit mehr als 1 GB; die dritte die `.iso`-Dateien, neben denen keine Signatur liegt.
 
+`human(n)` schreibt eine Anzahl Bytes so, wie die Panels es tun: `human(sum(size))` ergibt `1.4 GiB`. Es ist Text, sortiert wird also nach den Bytes selbst: `ORDER BY sum(size) DESC`.
+
 Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, Unterabfragen, `CASE` und seine Funktionen (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Was sich von einer Bedingung unterscheidet:
 
 | | Bedingung (`ext = 'jpg'`) | Ganze Abfrage (`SELECT ...`) |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 Sind Zeilen markiert (`m`), werden nur deren Dateien markiert; ist ein Filter aktiv, nur die der Zeilen, die er behält. Eine Datei, die in mehreren Zeilen steht, wird einmal markiert. Die Notiz sagt, wie viele markiert wurden, wie viele es schon waren und wie viele nicht mehr im Baum sind (gelöscht oder umbenannt, seit die Abfrage lief). Ein Ergebnis aus Gruppen (`GROUP BY ext`) hat keine Datei in seinen Zeilen, und Ctrl+T sagt, was fehlt.
 
 Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
+
+### Fertige Abfragen
+
+Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet zehn Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Ziffer daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in die Eingabe von W, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
+
+| | Abfrage | Was sie zeigt |
+|---|---|---|
+| 1 | Space by extension | für jede Erweiterung: Gesamtgröße, Anzahl der Dateien, Durchschnittsgröße |
+| 2 | The 20 largest files | Pfad, Größe und Datum |
+| 3 | The folders with the most bytes in them | die 20 Ordner, deren eigene Dateien (nicht die ihrer Unterordner) am meisten ausmachen |
+| 4 | Large files not changed for over a year | über 100 MiB und älter als 365 Tage |
+| 5 | How much is kept from each year | Dateien und Gesamtgröße nach dem Jahr der letzten Änderung |
+| 6 | Files by range of size | unter 1 KiB, unter 1 MiB, unter 1 GiB, 1 GiB und mehr |
+| 7 | What the duplicates waste | für jede Gruppe von Duplikaten: Kopien, Größe jeder einzelnen und was die überzähligen Kopien belegen. Vorher [Alt+D](duplicates.md) ausführen: ohne das gibt es keine Gruppen, und die Abfrage liefert keine Zeilen |
+| 8 | The same name in more than one folder | Namen, die sich wiederholen, und an wie vielen Orten |
+| 9 | Empty files, by folder | wie viele Dateien der Größe 0 jeder Ordner hat |
+| 0 | What changed in the last 30 days, day by day | Dateien und Gesamtgröße für jeden Tag |
+
+Die Abfragen 2 und 4 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
 
 ### Woher die Idee kommt
 

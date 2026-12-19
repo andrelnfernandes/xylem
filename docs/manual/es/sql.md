@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 La primera dice qué extensiones ocupan más espacio; la segunda, las carpetas con más de 1 GB; la tercera, los archivos `.iso` que no tienen una firma al lado.
 
+`human(n)` escribe un número de bytes como lo hacen los paneles: `human(sum(size))` da `1.4 GiB`. Es texto, así que se ordena por los bytes mismos: `ORDER BY sum(size) DESC`.
+
 La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subconsultas, `CASE` y sus funciones (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Lo que cambia respecto a una condición:
 
 | | Condición (`ext = 'jpg'`) | Consulta entera (`SELECT ...`) |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 Con filas marcadas (`m`), solo se marcan sus archivos; con un filtro activo, solo los de las filas que el filtro conserva. Un archivo que está en varias filas se marca una vez. La nota dice cuántos se marcaron, cuántos ya lo estaban y cuántos ya no están en el árbol (borrados o renombrados desde que se ejecutó la consulta). Un resultado de grupos (`GROUP BY ext`) no tiene ningún archivo en sus filas, y Ctrl+T dice qué falta.
 
 Una consulta solo lee. SQLite trabaja en memoria, sobre una copia de la lista tomada cuando la consulta empieza, y no abre ningún archivo: no se crea, cambia ni adjunta nada, y `PRAGMA` se rechaza. Una sentencia cada vez. Mientras se ejecuta, el pie muestra la consulta y los segundos, y **Esc** la detiene. Un resultado de más de 256 MiB se corta ahí, y la nota lo dice; una consulta que necesita más de 1 GiB para ordenar o combinar se rechaza.
+
+### Consultas listas
+
+Para las preguntas que casi todos hacen no hay que escribir SQL: **Alt+V**, luego **Q**, lista diez consultas por lo que cada una responde. **Enter**, o el dígito que tiene al lado, ejecuta la consulta sobre la lista. **E** pone en cambio su SQL en el prompt de W, para cambiarlo antes de ejecutar: `LIMIT 20` por `LIMIT 50`, o `365` días por `90`.
+
+| | Consulta | Qué muestra |
+|---|---|---|
+| 1 | Space by extension | para cada extensión: tamaño total, número de archivos, tamaño medio |
+| 2 | The 20 largest files | ruta, tamaño y fecha |
+| 3 | The folders with the most bytes in them | las 20 carpetas cuyos archivos propios (no los de sus subcarpetas) suman más |
+| 4 | Large files not changed for over a year | más de 100 MiB y más de 365 días |
+| 5 | How much is kept from each year | archivos y tamaño total por el año del último cambio |
+| 6 | Files by range of size | menos de 1 KiB, menos de 1 MiB, menos de 1 GiB, 1 GiB o más |
+| 7 | What the duplicates waste | para cada grupo de duplicados: copias, tamaño de cada una y lo que ocupan las copias de más. Ejecute antes [Alt+D](duplicates.md): sin eso no hay grupos, y la consulta no da filas |
+| 8 | The same name in more than one folder | nombres que se repiten, y en cuántos lugares |
+| 9 | Empty files, by folder | cuántos archivos de tamaño 0 tiene cada carpeta |
+| 0 | What changed in the last 30 days, day by day | archivos y tamaño total de cada día |
+
+Las consultas 2 y 4 dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos.
 
 ### De dónde viene la idea
 

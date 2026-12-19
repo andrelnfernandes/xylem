@@ -100,6 +100,7 @@ impl App {
                 "L",
                 Command::ViewTable,
             ),
+            run("Queries: ready-made questions", "Q", Command::ViewQueries),
         ];
         let list = match self.focus {
             Focus::Tree => crate::mouse::List::Tree(crate::mouse::Owner::Main(self.active)),
@@ -114,6 +115,36 @@ impl App {
             lines,
             selected: 1,
             at,
+            letters: true,
+        });
+    }
+
+    /// Alt+V, Q: the ready-made queries, by what each one answers. Enter
+    /// (or its digit) runs one over the list; E puts its SQL in the prompt of
+    /// W, to change.
+    pub(crate) fn open_queries(&mut self) {
+        if self.files.is_empty() {
+            self.message = Some("No files in the list to query".into());
+            return;
+        }
+        let mut lines = vec![MenuLine::Title(
+            "Queries over the list: Enter runs, E edits the SQL".into(),
+        )];
+        lines.extend(
+            crate::viewer::list_query::READY
+                .iter()
+                .enumerate()
+                .map(|(i, ready)| MenuLine::Run {
+                    label: ready.title.into(),
+                    // 1 to 9, then 0.
+                    key: ((i + 1) % 10).to_string(),
+                    action: context_menu::MenuAction::Query(i),
+                }),
+        );
+        self.context_menu = Some(ContextMenu {
+            lines,
+            selected: 1,
+            at: (4, 2),
             letters: true,
         });
     }

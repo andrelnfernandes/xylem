@@ -268,9 +268,31 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       files tagged in the tree", e o painel mostrou 996.223 bytes marcados, a soma dos
       dois.
     - Não medido com um resultado de milhões de linhas.
+  - **Consultas prontas: feitas** (2026-12-19, mesma branch).
+    - **Alt+V, Q** abre um menu com as dez de fábrica, pelo título em linguagem comum
+      (`list_query::READY`). Enter ou o dígito ao lado (1 a 9, e 0) roda sobre a lista;
+      **E** põe o SQL no prompt do W, para alterar. O comando é `view_queries`, sem tecla
+      própria, como as outras visões.
+    - São as dez do plano (2, 4, 5, 6, 7, 8, 11, 12, 17, 23 da lista de teste), com os
+      tamanhos por `human()` e a ordem pelos bytes. A 7 usa `substr(modified, 1, 4)` em
+      vez de `strftime`. As de arquivo (maiores, grandes e parados) trazem `path`, e o
+      Ctrl+T marca; a dos duplicados traz um caminho de exemplo por grupo.
+    - **`human(n)`**: função registrada no SQLite, que escreve bytes como os painéis
+      (`usage::size`: `1.4 GiB`). É texto: ordena-se pelos bytes. Resolve "tamanhos
+      legíveis" da lista de faltas pelo lado da função, não da tabela.
+    - Um teste roda as dez sobre uma lista pequena: nenhuma dá erro de SQL.
+    - Conferido no app real: o menu aparece com as dez; `1` deu `rs, 2.0 MiB, 44,
+      47.2 KiB` na pasta `src`; E na segunda pôs o SQL no prompt, e Enter deu 20 linhas.
+    - **Não feito:** guardar consultas do usuário com título (pede decidir onde no
+      arquivo de configuração); rodar uma consulta pronta só sobre os marcados (com E
+      e Ctrl+W dá); a coluna da pasta de cima (`top`), que o plano aponta como a
+      primeira que essa pessoa procura.
+    - **Visto de passagem, sem investigar:** rodando o Xylem dentro do `tmux`, a
+      primeira tecla depois de abrir é perdida (Alt+V, `b`), mesmo esperando 4 s; a
+      segunda em diante funciona. Pode ser só do `tmux`.
   - **Falta na etapa 3:** as colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
-    consultas prontas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`) e
-    os tamanhos legíveis; ordenar o resultado com `s` na tabela (hoje só pelo
+    consultas do usuário guardadas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`);
+    ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.
 

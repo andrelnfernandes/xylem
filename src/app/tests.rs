@@ -8308,3 +8308,49 @@ fn ctrl_t_in_a_result_with_no_file_says_what_is_missing() {
         Some("3 files tagged in the tree, 1 no longer in the tree")
     );
 }
+
+#[test]
+fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    alt(&mut app, 'v');
+    press(&mut app, KeyCode::Char('q'));
+    let menu = app.context_menu.as_ref().expect("the menu of queries");
+    assert_eq!(menu.lines.len(), 11);
+    press(&mut app, KeyCode::Char('1'));
+    assert!(app.context_menu.is_none());
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["ext", "total", "files", "average"]);
+    assert_eq!(
+        rows,
+        [["rs", "18 B", "3", "6 B"], ["txt", "1 B", "1", "1 B"]]
+    );
+}
+
+#[test]
+fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::Down); // the 20 largest files
+    press(&mut app, KeyCode::Char('e'));
+    assert!(app.context_menu.is_none());
+    let typed = app
+        .prompt
+        .as_ref()
+        .expect("the prompt of W")
+        .input
+        .text
+        .clone();
+    assert!(typed.starts_with("SELECT path, human(size)"), "{typed}");
+    // Changed and run: the 2 largest.
+    let two = typed.replace("LIMIT 20", "LIMIT 2");
+    answer_prompt(&mut app, &two);
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0][0].ends_with("a.rs"), "{rows:?}");
+    assert_eq!(rows[0][1], "13 B");
+}

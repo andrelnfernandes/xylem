@@ -9,6 +9,7 @@ A small menu asks which one, each with its letter:
 | `S` | [Scan](#scan) | What in these files deserves a look? |
 | `T` | [Timeline](#timeline) | What changed, and when? |
 | `L` | [Table](#table) | Which files meet this condition, seen as a table? |
+| `Q` | [Queries](sql.md#ready-made-queries) | What takes the space, what is largest, what repeats? Ten ready-made SQL queries |
 
 A view works on **the current list**: the directory, the Branch or the
 Showall, with the filespec and the `W` condition that are on. It only reads:
@@ -19,7 +20,7 @@ with a condition.
 
 Each view can also have a key of its own in `[keys]`
 ([configuration](configuration.md)), with no key by default: `view_scan`,
-`view_timeline`, `view_table`.
+`view_timeline`, `view_table`, `view_queries`.
 
 ## Scan
 

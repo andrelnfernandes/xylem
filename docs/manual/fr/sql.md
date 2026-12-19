@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 La première dit quelles extensions prennent le plus de place ; la deuxième, les dossiers de plus de 1 Go ; la troisième, les fichiers `.iso` qui n'ont pas de signature à côté d'eux.
 
+`human(n)` écrit un nombre d'octets comme le font les panneaux : `human(sum(size))` donne `1.4 GiB`. C'est du texte, on trie donc par les octets eux-mêmes : `ORDER BY sum(size) DESC`.
+
 La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, sous-requêtes, `CASE` et ses fonctions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Ce qui diffère d'une condition :
 
 | | Condition (`ext = 'jpg'`) | Requête entière (`SELECT ...`) |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 Avec des lignes marquées (`m`), seuls leurs fichiers sont marqués ; avec un filtre actif, seulement ceux des lignes qu'il garde. Un fichier présent dans plusieurs lignes est marqué une fois. La note dit combien ont été marqués, combien l'étaient déjà et combien ne sont plus dans l'arborescence (supprimés ou renommés depuis l'exécution de la requête). Un résultat de groupes (`GROUP BY ext`) n'a aucun fichier dans ses lignes, et Ctrl+T dit ce qui manque.
 
 Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
+
+### Requêtes prêtes
+
+Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrire : **Alt+V**, puis **Q**, liste dix requêtes par ce à quoi chacune répond. **Enter**, ou le chiffre à côté, exécute la requête sur la liste. **E** met à la place son SQL dans l'invite de W, pour le modifier avant de l'exécuter : `LIMIT 20` en `LIMIT 50`, ou `365` jours en `90`.
+
+| | Requête | Ce qu'elle montre |
+|---|---|---|
+| 1 | Space by extension | pour chaque extension : taille totale, nombre de fichiers, taille moyenne |
+| 2 | The 20 largest files | chemin, taille et date |
+| 3 | The folders with the most bytes in them | les 20 dossiers dont les fichiers propres (pas ceux de leurs sous-dossiers) pèsent le plus |
+| 4 | Large files not changed for over a year | plus de 100 Mio et plus de 365 jours |
+| 5 | How much is kept from each year | fichiers et taille totale par année de la dernière modification |
+| 6 | Files by range of size | moins de 1 Kio, moins de 1 Mio, moins de 1 Gio, 1 Gio et plus |
+| 7 | What the duplicates waste | pour chaque groupe de doublons : copies, taille de chacune et ce que prennent les copies en trop. Lancez d'abord [Alt+D](duplicates.md) : sans cela il n'y a pas de groupes, et la requête ne donne aucune ligne |
+| 8 | The same name in more than one folder | les noms qui se répètent, et en combien d'endroits |
+| 9 | Empty files, by folder | combien de fichiers de taille 0 chaque dossier contient |
+| 0 | What changed in the last 30 days, day by day | fichiers et taille totale pour chaque jour |
+
+Les requêtes 2 et 4 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
 
 ### D'où vient l'idée
 

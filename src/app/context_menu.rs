@@ -14,6 +14,8 @@ pub enum MenuAction {
     Cmd(Command),
     /// A key of the viewer, which has its own keys, not commands.
     Key(KeyEvent),
+    /// One of the ready-made queries (`list_query::READY`), by its place.
+    Query(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -410,6 +412,19 @@ impl App {
             }
             // The menu's key again closes it.
             _ if is_menu_key(key) => self.context_menu = None,
+            // On a ready-made query, E puts its SQL in the prompt of W.
+            KeyCode::Char('e' | 'E')
+                if matches!(
+                    menu.lines.get(menu.selected),
+                    Some(MenuLine::Run {
+                        action: MenuAction::Query(_),
+                        ..
+                    })
+                ) =>
+            {
+                let i = menu.selected;
+                self.edit_menu_query(i);
+            }
             KeyCode::Char(c) if menu.letters => {
                 let line = menu.lines.iter().position(|l| {
                     matches!(l, MenuLine::Run { key, .. }
@@ -440,6 +455,38 @@ impl App {
                 self.sync_autoview();
             }
             MenuAction::Key(key) => self.handle_key(key),
+            MenuAction::Query(i) => {
+                self.message = None;
+                if let Some(ready) = crate::viewer::list_query::READY.get(i)
+                    && let Err(why) = self.start_select(ready.sql, false)
+                {
+                    self.message = Some(why);
+                }
+            }
+        }
+    }
+
+    /// E on line `i` of the menu of queries: the SQL of that query in the
+    /// prompt of W, to change and run.
+    fn edit_menu_query(&mut self, i: usize) {
+        let Some(menu) = self.context_menu.take() else {
+            return;
+        };
+        let Some(MenuLine::Run {
+            action: MenuAction::Query(q),
+            ..
+        }) = menu.lines.get(i)
+        else {
+            self.context_menu = Some(menu);
+            return;
+        };
+        if let Some(ready) = crate::viewer::list_query::READY.get(*q) {
+            self.message = None;
+            self.open_prompt(
+                PromptKind::Where { tagged: false },
+                "WHERE (files of the list): ".into(),
+                ready.sql,
+            );
         }
     }
 }

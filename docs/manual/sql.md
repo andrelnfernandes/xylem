@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 The first one says which extensions take the most space; the second, the folders with more than 1 GB; the third, the `.iso` files with no signature beside them.
 
+`human(n)` writes a number of bytes as the panels do: `human(sum(size))` gives `1.4 GiB`. It is text, so sort by the bytes themselves: `ORDER BY sum(size) DESC`.
+
 The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subqueries, `CASE`, and its functions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). What differs from a condition:
 
 | | Condition (`ext = 'jpg'`) | Whole query (`SELECT ...`) |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 With rows marked (`m`), only their files are tagged; with a filter on, only those of the rows it keeps. A file of several rows is tagged once. The note says how many were tagged, how many already were, and how many are no longer in the tree (deleted or renamed since the query ran). A result of groups (`GROUP BY ext`) has no file in its rows, and Ctrl+T says what is missing.
 
 A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
+
+### Ready-made queries
+
+For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists ten queries by what each one answers. **Enter**, or the digit beside it, runs the query over the list. **E** puts its SQL in the prompt of W instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
+
+| | Query | What it shows |
+|---|---|---|
+| 1 | Space by extension | for each extension: total size, number of files, average size |
+| 2 | The 20 largest files | path, size and date |
+| 3 | The folders with the most bytes in them | the 20 folders whose own files (not those of their subfolders) add up to the most |
+| 4 | Large files not changed for over a year | over 100 MiB and older than 365 days |
+| 5 | How much is kept from each year | files and total size by the year of the last change |
+| 6 | Files by range of size | under 1 KiB, under 1 MiB, under 1 GiB, 1 GiB and over |
+| 7 | What the duplicates waste | for each group of duplicates: copies, size of each, and what the extra copies take. Run [Alt+D](duplicates.md) first: without it there are no groups, and the query gives no rows |
+| 8 | The same name in more than one folder | names that repeat, and in how many places |
+| 9 | Empty files, by folder | how many files of size 0 each folder has |
+| 0 | What changed in the last 30 days, day by day | files and total size for each day |
+
+Queries 2 and 4 give the path of each file, so **Ctrl+T** in their result tags those files.
 
 ### Where the idea comes from
 

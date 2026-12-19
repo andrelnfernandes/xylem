@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 A primeira diz quais extensões ocupam mais espaço; a segunda, as pastas com mais de 1 GB; a terceira, os arquivos `.iso` que não têm uma assinatura ao lado.
 
+`human(n)` escreve um número de bytes como os painéis fazem: `human(sum(size))` dá `1.4 GiB`. É texto, então a ordenação é pelos próprios bytes: `ORDER BY sum(size) DESC`.
+
 Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subconsultas, `CASE` e as suas funções (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). O que muda em relação a uma condição:
 
 | | Condição (`ext = 'jpg'`) | Consulta inteira (`SELECT ...`) |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 Com linhas marcadas (`m`), só os arquivos delas são marcados; com um filtro ligado, só os das linhas que ele mantém. Um arquivo que está em várias linhas é marcado uma vez. A nota diz quantos foram marcados, quantos já estavam e quantos não estão mais na árvore (apagados ou renomeados depois que a consulta rodou). Um resultado de grupos (`GROUP BY ext`) não tem arquivo nas linhas, e o Ctrl+T diz o que falta.
 
 Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista tirada quando a consulta começa, e não abre arquivo nenhum: nada é criado, alterado ou anexado, e `PRAGMA` é recusado. Um comando por vez. Enquanto ela roda, o rodapé mostra a consulta e os segundos, e **Esc** a interrompe. Um resultado maior que 256 MiB é cortado ali, e a nota avisa; uma consulta que precisa de mais de 1 GiB para ordenar ou juntar é recusada.
+
+### Consultas prontas
+
+Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista dez consultas pelo que cada uma responde. **Enter**, ou o dígito ao lado, roda a consulta sobre a lista. **E** põe o SQL dela no prompt do W, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
+
+| | Consulta | O que mostra |
+|---|---|---|
+| 1 | Space by extension | para cada extensão: tamanho total, número de arquivos, tamanho médio |
+| 2 | The 20 largest files | caminho, tamanho e data |
+| 3 | The folders with the most bytes in them | as 20 pastas cujos arquivos próprios (não os das subpastas) somam mais |
+| 4 | Large files not changed for over a year | acima de 100 MiB e com mais de 365 dias |
+| 5 | How much is kept from each year | arquivos e tamanho total pelo ano da última alteração |
+| 6 | Files by range of size | abaixo de 1 KiB, abaixo de 1 MiB, abaixo de 1 GiB, 1 GiB ou mais |
+| 7 | What the duplicates waste | para cada grupo de duplicados: cópias, tamanho de cada uma e quanto as cópias a mais ocupam. Rode antes o [Alt+D](duplicates.md): sem ele não há grupos, e a consulta não dá linhas |
+| 8 | The same name in more than one folder | nomes que se repetem, e em quantos lugares |
+| 9 | Empty files, by folder | quantos arquivos de tamanho 0 cada pasta tem |
+| 0 | What changed in the last 30 days, day by day | arquivos e tamanho total de cada dia |
+
+As consultas 2 e 4 trazem o caminho de cada arquivo, então **Ctrl+T** no resultado marca esses arquivos.
 
 ### De onde vem a ideia
 

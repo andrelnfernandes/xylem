@@ -334,6 +334,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         "Table: the list in the table viewer, with its SQL filter",
     ),
     (
+        "view_queries",
+        Command::ViewQueries,
+        "Queries: ready-made questions to ask the list",
+    ),
+    (
         "kbyte",
         Command::Kbyte,
         "show size or file count of each directory in the tree",
@@ -1278,7 +1283,10 @@ mod tests {
             // the user gives it one.
             if matches!(
                 cmd,
-                Command::ViewScan | Command::ViewTimeline | Command::ViewTable
+                Command::ViewScan
+                    | Command::ViewTimeline
+                    | Command::ViewTable
+                    | Command::ViewQueries
             ) {
                 continue;
             }

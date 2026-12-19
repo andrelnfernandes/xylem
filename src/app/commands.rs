@@ -685,6 +685,7 @@ impl App {
             Command::ViewScan => self.open_scan(),
             Command::ViewTimeline => self.open_timeline(),
             Command::ViewTable => self.open_list_table(),
+            Command::ViewQueries => self.open_queries(),
             Command::OpenWith { tagged } => self.open_with(tagged),
             Command::CompareBranch => self.ask_compare(true),
             Command::Parent => {

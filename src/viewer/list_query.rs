@@ -52,6 +52,75 @@ pub const RESULT_BYTES: usize = 256 << 20;
 /// asks for more fails with "out of memory" instead of taking the machine's.
 const HEAP_LIMIT: i64 = 1 << 30;
 
+/// A query ready to run, for who does not write SQL.
+pub struct Ready {
+    /// What it answers, as the menu says it.
+    pub title: &'static str,
+    pub sql: &'static str,
+}
+
+/// The ready-made queries (Alt+V, Q), at most ten: the menu gives each a
+/// digit. Sizes are shown by `human()` and sorted by the bytes. Those of
+/// single files give `path`, so that Ctrl+T tags them.
+pub const READY: &[Ready] = &[
+    Ready {
+        title: "Space by extension",
+        sql: "SELECT ext, human(sum(size)) AS total, count(*) AS files, \
+              human(avg(size)) AS average FROM files GROUP BY ext ORDER BY sum(size) DESC",
+    },
+    Ready {
+        title: "The 20 largest files",
+        sql: "SELECT path, human(size) AS readable, modified FROM files \
+              ORDER BY size DESC LIMIT 20",
+    },
+    Ready {
+        title: "The folders with the most bytes in them",
+        sql: "SELECT dir, human(sum(size)) AS total, count(*) AS files FROM files \
+              GROUP BY dir ORDER BY sum(size) DESC LIMIT 20",
+    },
+    Ready {
+        title: "Large files not changed for over a year",
+        sql: "SELECT path, human(size) AS readable, modified FROM files \
+              WHERE size > 104857600 AND age_days > 365 ORDER BY size DESC",
+    },
+    Ready {
+        title: "How much is kept from each year",
+        sql: "SELECT substr(modified, 1, 4) AS year, count(*) AS files, \
+              human(sum(size)) AS total FROM files GROUP BY year ORDER BY year",
+    },
+    Ready {
+        title: "Files by range of size",
+        sql: "SELECT CASE WHEN size < 1024 THEN '1: under 1 KiB' \
+              WHEN size < 1048576 THEN '2: under 1 MiB' \
+              WHEN size < 1073741824 THEN '3: under 1 GiB' \
+              ELSE '4: 1 GiB and over' END AS range, count(*) AS files, \
+              human(sum(size)) AS total FROM files GROUP BY range ORDER BY range",
+    },
+    Ready {
+        title: "What the duplicates waste (after Alt+D)",
+        sql: "SELECT dup, count(*) AS copies, human(min(size)) AS each, \
+              human((count(*) - 1) * min(size)) AS wasted, min(path) AS one_of_them \
+              FROM files WHERE dup IS NOT NULL GROUP BY dup \
+              ORDER BY (count(*) - 1) * min(size) DESC",
+    },
+    Ready {
+        title: "The same name in more than one folder",
+        sql: "SELECT name, count(*) AS places, human(sum(size)) AS total FROM files \
+              GROUP BY name HAVING count(*) > 1 ORDER BY places DESC, name",
+    },
+    Ready {
+        title: "Empty files, by folder",
+        sql: "SELECT dir, count(*) AS files FROM files WHERE size = 0 \
+              GROUP BY dir ORDER BY files DESC",
+    },
+    Ready {
+        title: "What changed in the last 30 days, day by day",
+        sql: "SELECT substr(modified, 1, 10) AS day, count(*) AS files, \
+              human(sum(size)) AS total FROM files WHERE age_days < 30 \
+              GROUP BY day ORDER BY day DESC",
+    },
+];
+
 /// Whether what was typed at `W` is a whole query and not a condition.
 pub fn is_select(text: &str) -> bool {
     let first: String = text
@@ -196,6 +265,26 @@ fn add_regexp(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// `human(n)`: a number of bytes as the panels show it (`1.4 GiB`), for a
+/// result someone reads. It is text: to sort, the bytes themselves
+/// (`ORDER BY sum(size)`). NULL stays NULL.
+fn add_human(conn: &Connection) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "human",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let bytes = match ctx.get_raw(0) {
+                ValueRef::Integer(n) => n as f64,
+                ValueRef::Real(x) => x,
+                _ => return Ok(None),
+            };
+            // An average has decimals, and nothing here is below zero.
+            Ok(Some(crate::usage::size(bytes.round().max(0.0) as u64)))
+        },
+    )
+}
+
 /// A database in memory whose only table is `files`, the rows of `list`.
 fn open(list: &Arc<ListSnapshot>) -> Result<Connection, String> {
     let fail = |e: rusqlite::Error| format!("Failed to prepare the query: {e}");
@@ -224,6 +313,7 @@ fn open(list: &Arc<ListSnapshot>) -> Result<Connection, String> {
     }
     limit_sqlite_sizes(&conn)?;
     add_regexp(&conn).map_err(fail)?;
+    add_human(&conn).map_err(fail)?;
     const MODULE: Module<FilesTab> = Module::eponymous_only_module();
     conn.create_module(c"files", &MODULE, Some(list.clone()))
         .map_err(fail)?;
@@ -719,6 +809,35 @@ mod tests {
         .unwrap();
         let err = groups.paths(&none, None).unwrap_err();
         assert!(err.starts_with("To tag the files"), "{err}");
+    }
+
+    #[test]
+    fn every_ready_made_query_runs() {
+        assert!(READY.len() <= 10, "the menu has ten digits");
+        let mut with_rows = 0;
+        for ready in READY {
+            let result = run(&list(), ready.sql, &budget())
+                .unwrap_or_else(|e| panic!("{}: {e}", ready.title));
+            with_rows += usize::from(!result.is_empty());
+        }
+        // All but the large old files, the duplicates, the repeated names
+        // and the empty files, which this list has none of.
+        assert_eq!(with_rows, 6);
+        let by_ext = run(&list(), READY[0].sql, &budget()).unwrap();
+        assert_eq!(by_ext.columns, ["ext", "total", "files", "average"]);
+        assert_eq!(by_ext.shown(0), ["jpg", "7.8 KiB", "2", "3.9 KiB"]);
+        // The largest files say their path: Ctrl+T can tag them.
+        let largest = run(&list(), READY[1].sql, &budget()).unwrap();
+        let files = largest.paths(&BTreeSet::new(), None).unwrap();
+        assert_eq!(files[0], PathBuf::from("/data/photos/b.JPG"));
+    }
+
+    #[test]
+    fn human_shows_bytes_as_the_panels_do() {
+        assert_eq!(
+            rows("SELECT human(0), human(1536), human(1073741824), human(NULL), human(2.6)"),
+            [["0 B", "1.5 KiB", "1.0 GiB", "", "3 B"]]
+        );
     }
 
     #[test]

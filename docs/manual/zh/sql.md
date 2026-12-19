@@ -93,6 +93,8 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 
 第一条给出哪些扩展名占用空间最多；第二条给出超过 1 GB 的文件夹；第三条给出旁边没有签名文件的 `.iso` 文件。
 
+`human(n)` 按面板的写法显示字节数：`human(sum(size))` 得到 `1.4 GiB`。它是文本，所以排序要用字节数本身：`ORDER BY sum(size) DESC`。
+
 查询由 SQLite 执行，因此语言就是 SQLite 的：`GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`、子查询、`CASE` 以及它的函数 (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...)。与条件的不同之处：
 
 | | 条件（`ext = 'jpg'`） | 完整查询（`SELECT ...`） |
@@ -113,6 +115,25 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 如果有已标记的行（`m`），只标记这些行的文件；如果启用了筛选，只标记筛选保留的行的文件。出现在多行中的文件只标记一次。提示会说明标记了多少个、有多少个原本已标记，以及有多少个已不在目录树中（查询运行后被删除或重命名）。分组的结果（`GROUP BY ext`）各行没有对应的文件，此时 Ctrl+T 会说明缺少什么。
 
 查询只读取。SQLite 在内存中工作，使用查询开始时取得的列表副本，不打开任何文件：不会创建、修改或附加任何东西，`PRAGMA` 会被拒绝。一次只能执行一条语句。运行期间，页脚显示查询和已用秒数，**Esc** 可停止它。超过 256 MiB 的结果会在该处截断，提示中会说明；排序或连接需要超过 1 GiB 内存的查询会被拒绝。
+
+### 现成的查询
+
+对于多数人都会问的问题，不必自己写 SQL：按 **Alt+V**，再按 **Q**，会按各自回答的问题列出十条查询。**Enter** 或旁边的数字在列表上运行该查询。**E** 则把它的 SQL 放进 W 的输入栏，以便在运行前修改：把 `LIMIT 20` 改成 `LIMIT 50`，或把 `365` 天改成 `90`。
+
+| | 查询 | 显示内容 |
+|---|---|---|
+| 1 | Space by extension | 每个扩展名：总大小、文件数、平均大小 |
+| 2 | The 20 largest files | 路径、大小和日期 |
+| 3 | The folders with the most bytes in them | 自身文件（不含子文件夹）合计最大的 20 个文件夹 |
+| 4 | Large files not changed for over a year | 超过 100 MiB 且超过 365 天未改动 |
+| 5 | How much is kept from each year | 按最后修改年份统计的文件数和总大小 |
+| 6 | Files by range of size | 小于 1 KiB、小于 1 MiB、小于 1 GiB、1 GiB 及以上 |
+| 7 | What the duplicates waste | 每组重复文件：副本数、单个大小，以及多余副本占用的空间。请先运行 [Alt+D](duplicates.md)：否则没有分组，查询不会返回任何行 |
+| 8 | The same name in more than one folder | 重复出现的文件名，以及出现在多少处 |
+| 9 | Empty files, by folder | 每个文件夹中大小为 0 的文件数 |
+| 0 | What changed in the last 30 days, day by day | 每天的文件数和总大小 |
+
+查询 2 和 4 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件。
 
 ### 这个想法从何而来
 
