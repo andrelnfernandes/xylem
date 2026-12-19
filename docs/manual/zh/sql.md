@@ -101,7 +101,9 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 |---|---|---|
 | `LIKE` | 区分大小写；`ILIKE` 不区分 | 对字母 A 到 Z 不区分大小写；没有 `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
-| `type`、`contains()`、`words()` | 支持 | 暂不支持 |
+| `contains()`、`words()` | 支持 | 暂不支持 |
+| `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
+| `owner`、`group_name` | | 文件所属的用户和组，与 `ls -l` 显示的一致：`GROUP BY owner`、`owner <> 'root'`。只有查询用到时才逐个文件向磁盘查询。不在本机磁盘上时以及在 Windows 上为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
 | `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
 

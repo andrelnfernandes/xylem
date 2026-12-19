@@ -101,7 +101,9 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 |---|---|---|
 | `LIKE` | majuscules et minuscules diffèrent ; `ILIKE` ignore la différence | ignore la casse des lettres de A à Z ; il n'y a pas de `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
-| `type`, `contains()`, `words()` | oui | pas encore |
+| `contains()`, `words()` | oui | pas encore |
+| `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |
+| `owner`, `group_name` | | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `GROUP BY owner`, `owner <> 'root'`. Demandés au disque pour chaque fichier, seulement si la requête les utilise. `NULL` hors du disque de cette machine, et sous Windows. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
 | `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
 

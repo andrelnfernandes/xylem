@@ -306,7 +306,33 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       e 89 arquivos, `.` 2.0 MiB e 44, `app` 870.5 KiB e 20...) batem em bytes e em
       número de arquivos com a soma feita por fora, em Python.
     - Numa pasta só (sem Branch) a coluna é `.` em todas as linhas: o manual diz.
-  - **Falta na etapa 3:** as colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
+  - **As colunas `type`, `owner` e `group_name`: feitas** (2026-12-19, mesma branch).
+    - **Lidas só quando a consulta usa a coluna**, sem código nosso para isso: o SQLite
+      só pede à tabela virtual a coluna de uma linha onde a consulta precisa dela. Um
+      `WHERE ext = 'jpg' AND type LIKE 'PNG%'` abre só os `.jpg`. Das duas saídas que o
+      plano deixava para o dono (ler quando usado, ou guardar uid e gid ao ler a pasta),
+      ficou a primeira; a segunda continua possível se a medição pedir.
+    - **`type`** é o do Alt+F (`filetype::describe`), que lê os primeiros 512 bytes.
+      **`owner` e `group_name`** vêm de `platform::owner` (um `lstat` por arquivo, os
+      nomes lembrados por id); a consulta que usa os dois pergunta ao disco uma vez por
+      linha.
+    - **O grupo chama `group_name`, não `group`** como o autor pediu: `group` é palavra
+      do SQL (`GROUP BY`), e a coluna teria de ser escrita entre aspas em toda consulta.
+      **A confirmar com o autor** o nome.
+    - **Roda na thread da consulta**, não na da tela: diferente do `type` na condição do
+      W, que o plano registra como pendência por ler na thread da tela.
+    - **Fora do disco desta máquina** (arquivo compactado, máquina remota, montagem de
+      nuvem): nenhum arquivo é aberto, `type` é o que o nome diz sozinho (quase sempre
+      só `file`) e `owner` e `group_name` são `NULL`. Numa máquina remota o Xylem sabe o
+      dono (`Remote::owner`), mas seria uma ida à rede por arquivo: ficou de fora.
+    - Conferido no app real em `/etc`: `GROUP BY owner, group_name` deu `root, root,
+      103` e `root, shadow, 4`, os números do `find -printf '%u:%g'`; `GROUP BY type`
+      deu `ASCII text` 88, `file` 6, `sh script` 2 e os links.
+    - Não medido: o tempo de `GROUP BY owner` e de `GROUP BY type` numa árvore grande
+      (um `lstat`, ou uma abertura, por arquivo). Entra na medição que o autor vai fazer.
+    - A consulta 1 da lista de teste (a do autor, por `type`) e a 10 (por `owner`)
+      passam a rodar.
+  - **Falta na etapa 3:** `contains()` e `words()` dentro da consulta; as
     consultas do usuário guardadas; `JOIN` com arquivo de fora;
     ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as

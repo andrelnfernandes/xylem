@@ -101,7 +101,9 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 |---|---|---|
 | `LIKE` | mayúsculas y minúsculas son distintas; `ILIKE` ignora la diferencia | ignora mayúsculas y minúsculas en las letras de la A a la Z; no hay `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
-| `type`, `contains()`, `words()` | sí | todavía no |
+| `contains()`, `words()` | sí | todavía no |
+| `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |
+| `owner`, `group_name` | | el usuario y el grupo dueños del archivo, como los muestra `ls -l`: `GROUP BY owner`, `owner <> 'root'`. Se preguntan al disco por cada archivo, solo si la consulta los usa. `NULL` fuera del disco de esta máquina, y en Windows. El grupo es `group_name` porque `group` es una palabra de SQL |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
 | `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
 

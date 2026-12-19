@@ -101,7 +101,9 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 |---|---|---|
 | `LIKE` | Groß- und Kleinschreibung zählen; `ILIKE` ignoriert den Unterschied | ignoriert die Groß- und Kleinschreibung der Buchstaben A bis Z; es gibt kein `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
-| `type`, `contains()`, `words()` | ja | noch nicht |
+| `contains()`, `words()` | ja | noch nicht |
+| `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
+| `owner`, `group_name` | | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `GROUP BY owner`, `owner <> 'root'`. Für jede Datei bei der Platte erfragt, nur wenn die Abfrage sie verwendet. `NULL` außerhalb der Platte dieses Rechners und unter Windows. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
 | `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 

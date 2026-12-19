@@ -778,7 +778,12 @@ impl App {
         let root = pane.tree.path(pane.view_root());
         let list = Arc::new(
             crate::viewer::list_rows::ListSnapshot::new(dirs, files, std::time::SystemTime::now())
-                .under(&root),
+                .under(&root)
+                .on_disk(
+                    pane.remote.is_none()
+                        && pane.archive.is_none()
+                        && !pane.tree.reads_slowly(&root),
+                ),
         );
         (title, list)
     }

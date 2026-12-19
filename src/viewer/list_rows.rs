@@ -46,6 +46,9 @@ pub struct ListSnapshot {
     /// For each of `dirs`, the folder of the first level it is under (see
     /// [`ListSnapshot::under`]); empty when the list was given no root.
     tops: Vec<Option<Box<str>>>,
+    /// The files are on this machine's disk, and reading one costs little
+    /// (see [`ListSnapshot::on_disk`]).
+    disk: bool,
 }
 
 impl ListSnapshot {
@@ -63,7 +66,27 @@ impl ListSnapshot {
             now,
             columns,
             tops: Vec::new(),
+            disk: false,
         }
+    }
+
+    /// Says whether the files are on this machine's disk, where one can be
+    /// opened or asked its owner at little cost: not inside an archive, not
+    /// on another machine, not on a cloud mount.
+    pub fn on_disk(mut self, disk: bool) -> Self {
+        self.disk = disk;
+        self
+    }
+
+    /// Whether the files can be read here (see [`ListSnapshot::on_disk`]).
+    pub fn is_on_disk(&self) -> bool {
+        self.disk
+    }
+
+    /// The path of the file at `i`.
+    pub fn path(&self, i: usize) -> Option<PathBuf> {
+        let f = self.files.get(i)?;
+        Some(self.dirs.get(f.dir as usize)?.0.join(&f.entry.name))
     }
 
     /// Says where the list starts (the folder, the branch, or the root of

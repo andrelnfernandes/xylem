@@ -8371,3 +8371,19 @@ fn the_top_folder_of_a_query_is_below_the_branch() {
     // a.rs and b.txt in the root; c.rs and deep/a.rs under sub.
     assert_eq!(shown_table(&app).1, [[".", "2", "14"], ["sub", "2", "5"]]);
 }
+
+#[test]
+fn a_query_tells_the_type_of_the_files_from_their_bytes() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT name, type, owner IS NOT NULL FROM files ORDER BY name",
+    );
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows[0][0], "a.rs");
+    assert!(rows[0][1].starts_with("Rust"), "{rows:?}");
+    assert_eq!(rows[1][..2], ["b.txt", "ASCII text"]);
+    // The owner is known on Unix; Windows has none to tell.
+    assert_eq!(rows[0][2], if cfg!(unix) { "1" } else { "0" });
+}

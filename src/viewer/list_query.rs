@@ -11,6 +11,7 @@
 //! result is kept in memory up to [`RESULT_BYTES`].
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::{CStr, c_int};
 use std::marker::PhantomData;
@@ -33,18 +34,37 @@ use super::sql_filter::{Expr, RowContext, Value, eval_expr};
 use super::table::TableGrid;
 use super::table_window::Opener;
 
-/// The columns of `files`: those of `W` but `type`, which reads each file,
-/// and `top`, the folder of the first level each file is under.
+/// The columns of `files`: those of `W`, and `top` (the folder of the first
+/// level each file is under), `owner` and `group_name`. `type`, `owner` and
+/// `group_name` ask the disk about each file, and only when a query uses
+/// them: SQLite asks for a column of a row only where the query needs it.
+/// The group is not `group`, a word of SQL that would need quotes.
 pub const COLUMNS: &[&str] = &[
-    "name", "ext", "path", "dir", "top", "depth", "size", "disk", "modified", "age_days", "mode",
-    "kind", "tagged", "git", "dup",
+    "name",
+    "ext",
+    "path",
+    "dir",
+    "top",
+    "depth",
+    "size",
+    "disk",
+    "modified",
+    "age_days",
+    "mode",
+    "kind",
+    "tagged",
+    "git",
+    "dup",
+    "type",
+    "owner",
+    "group_name",
 ];
 
 /// What SQLite is told the table is. The order is that of [`COLUMNS`].
 const SCHEMA: &CStr =
     c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, top TEXT, depth INTEGER, \
     size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
-    tagged INTEGER, git TEXT, dup INTEGER)";
+    tagged INTEGER, git TEXT, dup INTEGER, type TEXT, owner TEXT, group_name TEXT)";
 
 /// The most a result may take in memory; what comes after is left out, and
 /// the table says so.
@@ -180,6 +200,7 @@ unsafe impl<'vtab> VTab<'vtab> for FilesTab {
             base: ffi::sqlite3_vtab_cursor::default(),
             list: self.list.clone(),
             at: 0,
+            owner: RefCell::new(None),
             phantom: PhantomData,
         })
     }
@@ -190,7 +211,44 @@ struct FilesCursor<'vtab> {
     base: ffi::sqlite3_vtab_cursor,
     list: Arc<ListSnapshot>,
     at: usize,
+    /// The row whose owner was last asked, and the answer (`user:group`):
+    /// a query that wants both asks the disk once.
+    owner: RefCell<Option<(usize, Option<String>)>>,
     phantom: PhantomData<&'vtab FilesTab>,
+}
+
+impl FilesCursor<'_> {
+    /// What the file of this row is, as Alt+F says it: read from its first
+    /// bytes on this machine's disk, told by the name alone elsewhere.
+    fn file_type(&self) -> Option<String> {
+        let entry = &self.list.files.get(self.at)?.entry;
+        let path = self.list.path(self.at)?;
+        Some(crate::filetype::describe(
+            &path,
+            entry.kind,
+            entry.size,
+            self.list.is_on_disk(),
+        ))
+    }
+
+    /// The owner of the file of this row, or its group. `None` where there
+    /// is none to ask: off this machine's disk, and on Windows.
+    fn owner(&self, group: bool) -> Option<String> {
+        if !self.list.is_on_disk() {
+            return None;
+        }
+        let mut last = self.owner.borrow_mut();
+        if last.as_ref().is_none_or(|(row, _)| *row != self.at) {
+            let both = self
+                .list
+                .path(self.at)
+                .and_then(|path| crate::platform::owner(&path));
+            *last = Some((self.at, both));
+        }
+        let both = last.as_ref()?.1.as_deref()?;
+        let (user, of_group) = both.split_once(':')?;
+        Some(if group { of_group } else { user }.to_string())
+    }
 }
 
 // SAFETY: `base` is the first field of a `repr(C)` struct, as SQLite needs.
@@ -219,6 +277,9 @@ unsafe impl VTabCursor for FilesCursor<'_> {
         let value = match column {
             // Not a column of W: it depends on where the list starts.
             Some(&"top") => self.list.top(self.at).map(|t| Value::Text(t.into())),
+            Some(&"type") => self.file_type().map(Value::Text),
+            Some(&"owner") => self.owner(false).map(Value::Text),
+            Some(&"group_name") => self.owner(true).map(Value::Text),
             Some(c) => self.list.value(self.at, c),
             None => None,
         };
@@ -645,7 +706,8 @@ mod tests {
     fn the_columns_are_those_of_w() {
         let got = rows(
             "SELECT name, ext, path, dir, top, depth, size, disk, modified >= '2023-11-14', \
-             age_days, mode, kind, tagged, git, dup FROM files WHERE name = 'b.JPG'",
+             age_days, mode, kind, tagged, git, dup, type, owner, group_name \
+             FROM files WHERE name = 'b.JPG'",
         );
         assert_eq!(
             got,
@@ -663,6 +725,10 @@ mod tests {
                 "644",
                 "file",
                 "1",
+                "",
+                "",
+                // Not on this machine's disk: what the name alone tells, no owner.
+                "file",
                 "",
                 ""
             ]]
@@ -890,6 +956,40 @@ mod tests {
         ));
         let result = run(&none, "SELECT top IS NULL FROM files", &budget()).unwrap();
         assert_eq!(result.shown(0), ["1"]);
+    }
+
+    #[test]
+    fn type_and_owner_come_from_the_disk_when_the_files_are_on_it() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR").unwrap();
+        // A text with the name of an image: the bytes say what it is.
+        std::fs::write(tmp.path().join("b.jpg"), "plain words\n").unwrap();
+        let snapshot = |disk: bool| {
+            Arc::new(
+                ListSnapshot::new(
+                    vec![(tmp.path().to_path_buf(), 0)],
+                    vec![file("a.png", 0, 16, false), file("b.jpg", 0, 12, false)],
+                    SystemTime::now(),
+                )
+                .on_disk(disk),
+            )
+        };
+        let sql = "SELECT name, type, owner, group_name FROM files ORDER BY name";
+        let on = run(&snapshot(true), sql, &budget()).unwrap();
+        assert!(on.shown(0)[1].starts_with("PNG image"), "{:?}", on.shown(0));
+        assert!(on.shown(1)[1].contains("text"), "{:?}", on.shown(1));
+        #[cfg(unix)]
+        {
+            let both = crate::platform::owner(&tmp.path().join("a.png")).unwrap();
+            let (user, group) = both.split_once(':').unwrap();
+            assert_eq!(on.shown(0)[2..], [user, group]);
+            let by_owner = "SELECT owner, count(*) FROM files GROUP BY owner";
+            let grouped = run(&snapshot(true), by_owner, &budget()).unwrap();
+            assert_eq!(grouped.shown(0), [user, "2"]);
+        }
+        // Not said to be on the disk: nothing is opened, no owner is asked.
+        let off = run(&snapshot(false), sql, &budget()).unwrap();
+        assert_eq!(off.shown(1)[1..], ["file", "", ""]);
     }
 
     #[test]
