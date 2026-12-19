@@ -8633,3 +8633,139 @@ fn a_query_tells_the_type_of_the_files_from_their_bytes() {
     // The owner is known on Unix; Windows has none to tell.
     assert_eq!(rows[0][2], if cfg!(unix) { "1" } else { "0" });
 }
+
+#[test]
+fn view_only_shows_the_file_and_ends_when_the_viewer_closes() {
+    let (tmp, mut app) = sample();
+    assert!(
+        !app.view_only_over(),
+        "the file manager never ends this way"
+    );
+    app.view_file(tmp.path().join("a.rs"));
+    assert!(app.view_only);
+    let v = app.viewer.as_ref().expect("the viewer is open");
+    assert!(v.path.ends_with("a.rs"));
+    assert!(!app.view_only_over());
+    // Something that stays in the viewer.
+    type_text(&mut app, "h");
+    assert!(app.viewer.is_some());
+    assert!(!app.view_only_over());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.viewer.is_none());
+    assert!(app.view_only_over());
+    assert_eq!(app.message, None, "closed by a key: nothing went wrong");
+}
+
+#[test]
+fn view_only_q_closes_too() {
+    let (tmp, mut app) = sample();
+    app.view_file(tmp.path().join("b.txt"));
+    type_text(&mut app, "q");
+    assert!(app.view_only_over());
+    assert!(!app.should_quit, "no question about quitting is asked");
+    assert!(app.confirm.is_none());
+}
+
+#[test]
+fn view_only_v_and_enter_do_not_close() {
+    let (tmp, mut app) = sample();
+    app.view_file(tmp.path().join("b.txt"));
+    type_text(&mut app, "vV");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.viewer.is_some(), "no key opened this viewer");
+    assert!(!app.view_only_over());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.view_only_over());
+}
+
+#[test]
+fn v_and_enter_close_the_viewer_they_opened() {
+    for close in ["v", "V", "\n"] {
+        let (tmp, mut app) = sample();
+        app.view_file(tmp.path().join("b.txt"));
+        app.view_only = false; // as after V in the list
+        assert!(app.viewer.is_some());
+        if close == "\n" {
+            press(&mut app, KeyCode::Enter);
+        } else {
+            type_text(&mut app, close);
+        }
+        assert!(app.viewer.is_none(), "{close:?} left the viewer open");
+    }
+}
+
+#[test]
+fn view_only_a_file_that_cannot_be_read_leaves_the_reason() {
+    let (tmp, mut app) = sample();
+    app.view_file(tmp.path().join("gone.txt"));
+    assert!(app.viewer.is_none());
+    assert!(app.view_only_over());
+    let why = app.message.as_deref().unwrap_or_default();
+    assert!(why.starts_with("Cannot view file: "), "{why}");
+}
+
+#[test]
+fn view_only_refuses_what_leaves_the_viewer() {
+    let (tmp, mut app) = sample();
+    app.view_file(tmp.path().join("a.rs"));
+    for action in [ViewerAction::Batch, ViewerAction::ToList] {
+        app.viewer_action(action);
+        let v = app.viewer.as_ref().expect("the viewer stays");
+        assert_eq!(v.note.as_deref(), Some("Not available with --view"));
+        assert!(app.prompt.is_none(), "{action:?} asked something");
+        app.viewer.as_mut().unwrap().note = None;
+    }
+    assert!(!app.view_only_over());
+}
+
+#[test]
+fn view_only_e_hands_the_file_to_the_editor_and_the_viewer_waits() {
+    let (tmp, mut app) = sample();
+    app.options.editor = "true".into();
+    app.view_file(tmp.path().join("a.rs"));
+    app.viewer_action(ViewerAction::Edit);
+    if app.external.is_some() {
+        assert!(!app.view_only_over(), "the editor has the terminal");
+        app.external = None;
+        app.reload_after_edit();
+    }
+    assert!(app.viewer.is_some(), "back in the viewer");
+    assert!(!app.view_only_over());
+}
+
+#[test]
+fn every_action_of_the_viewer_has_its_class_in_view_only() {
+    use crate::viewer::InViewOnly::{Refused, Stays};
+    let from = SearchFrom::Page;
+    let classes = [
+        (ViewerAction::None, Stays),
+        (ViewerAction::Close, Stays),
+        (ViewerAction::Edit, Stays),
+        (ViewerAction::Diff, Stays),
+        (
+            ViewerAction::Search {
+                forward: true,
+                from,
+            },
+            Stays,
+        ),
+        (ViewerAction::Continue { forward: None }, Stays),
+        (ViewerAction::CopyPath, Stays),
+        (ViewerAction::GotoLine, Stays),
+        (ViewerAction::FilterSql, Stays),
+        (ViewerAction::FilterLines, Stays),
+        (ViewerAction::Next, Stays),
+        (ViewerAction::Prev, Stays),
+        (ViewerAction::First, Stays),
+        (ViewerAction::Last, Stays),
+        (ViewerAction::Untag, Stays),
+        (ViewerAction::NextFile, Stays),
+        (ViewerAction::Batch, Refused),
+        (ViewerAction::ToList, Refused),
+        (ViewerAction::TagResult, Refused),
+        (ViewerAction::SaveQuery, Refused),
+    ];
+    for (action, class) in classes {
+        assert_eq!(action.in_view_only(), class, "{action:?}");
+    }
+}

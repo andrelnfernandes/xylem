@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file ARCHIVO] [DÓNDE]
+xy --view ARCHIVO
 ```
 
 ## Qué abrir
@@ -17,10 +18,26 @@ xy [--cwd-file ARCHIVO] [DÓNDE]
 Las mismas direcciones funcionan en el comando `L` (Log) dentro de Xylem. Consulta
 [máquinas remotas](remote.md).
 
+## Un archivo en el visor
+
+`xy --view ARCHIVO` muestra un archivo de este disco en [el visor](viewer.md), como hace `V`, y nada más del programa: un paginador para todo lo que el visor lee (texto, tablas, libros, imágenes, PDF, informes).
+
+- **Q o Esc** vuelve al shell. El código de salida es 0.
+- **V y Enter no hacen nada.** En el gestor de archivos cierran el visor porque lo abren desde la lista; aquí ninguna tecla lo abrió.
+- **Las teclas del visor** funcionan como después de `V`: moverse y GOTO, la búsqueda, hexadecimal y texto, ajuste de línea y números de línea, la codificación, el filtro de líneas y el de una tabla, las páginas de un libro, de un cómic o de un PDF, las opciones del lector, el diff de Git, la ayuda (F1).
+- **E** abre tu editor con el archivo y vuelve al visor con el contenido nuevo.
+- **Una tecla que saldría del visor** se rechaza, y el visor dice `Not available with --view`: hoy es el Batch de los registros (Ctrl+B).
+- **Lo que sigue a `--view` es el nombre**, tenga el aspecto que tenga: `xy --view -x` muestra el archivo `-x`.
+- **Un nombre que no se puede mostrar** se dice antes de que cambie la pantalla, con código de salida 1: `cannot view FILE` y el motivo, o `FILE is a directory`. `--view` toma un archivo y no admite ni un directorio ni `--cwd-file`.
+- **Un archivo cuya lectura falla después** (en un montaje lento, donde se lee en segundo plano y Esc cancela) termina el programa con el motivo y código de salida 1.
+
+El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`, con los mismos límites ([Seguridad](security.md)). Todavía no se lee así: la entrada estándar, varios archivos, un archivo de otra máquina o de dentro de un archivador.
+
 ## Opciones
 
 | Opción | Qué hace |
 |---|---|
+| `--view ARCHIVO` | Muestra `ARCHIVO` en el visor y nada más; Q o Esc sale. Consulta [Un archivo en el visor](#un-archivo-en-el-visor). |
 | `--cwd-file ARCHIVO` | Al pulsar Alt+Q, escribe el directorio actual en `ARCHIVO`. Una función del shell lo lee y cambia de directorio. [Salir y cambiar el directorio de la shell](quit.md) incluye la función. |
 | `--default-config` | Muestra un archivo de configuración con cada opción, su valor predeterminado y un comentario explicativo. |
 | `--man` | Muestra la página de manual. Con la salida redirigida, imprime su código fuente roff. |

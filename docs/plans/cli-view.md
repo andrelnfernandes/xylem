@@ -1,0 +1,166 @@
+# Plano: `xy --view ARQUIVO`
+
+Origem: pedido de zoomosis em 2026-12-17
+([issue 191](https://github.com/andrelnfernandes/xylem/issues/191)): abrir o viewer
+interno pela linha de comando e voltar ao shell com Q ou Esc.
+
+Decisões do autor em 2026-12-17: o `--view` é um pager, que mostra o viewer e nada mais
+do programa; Esc e Q saem para o shell; o E (editar) fica; abrir o programa inteiro com
+o cursor num arquivo é outro recurso, para depois.
+
+## O que existe hoje
+
+- `main` ([src/lib.rs](../../src/lib.rs)) aceita `--cwd-file`, `--default-config`,
+  `--man`, `--help`, `--version` e um lugar (pasta, SSH, container). Outra opção com
+  `-` é `unknown option`; um arquivo no lugar da pasta é `is not a directory`.
+- O viewer vive dentro do `App` (`app.viewer: Option<Viewer>`). V chama
+  `App::open_viewer`, que lê o arquivo com `load_viewer(path, size)`, ou numa thread
+  quando a pasta é de uma montagem lenta (`views_in_background(path)`,
+  `view_in_background(path, None)`). As três recebem o caminho, não o cursor.
+- O laço principal (`run`) roda enquanto `app.should_quit` é falso, e a cada volta chama
+  `table_tick`, que traz o que o viewer lê em segundo plano (tabela, imagem, a senha de
+  um PDF) e as leituras de V em thread.
+- Q e Esc no viewer dão `ViewerAction::Close`, que em
+  [src/app/view.rs](../../src/app/view.rs) faz `self.viewer = None`. O viewer também é
+  fechado por outros caminhos: o editor (`terminal.rs`, `remote_edit.rs`), o Git
+  (`git_cmd.rs`) e W na tabela da lista (`views_cmd.rs`).
+
+## O desenho
+
+O `--view` usa o `App` e o laço dele, com o viewer já aberto, a saída trocada e as
+teclas que levam a outra tela recusadas. Não há um laço só para o viewer.
+
+Por quê: o que o viewer faz além de mostrar texto passa pelo `App` e pelo laço: o prompt
+da busca e da senha do PDF, as leituras em segundo plano, o desenho das imagens pelo
+terminal, o F12 das opções do leitor, o editor com E, a posição de leitura de um livro.
+Um laço próprio teria de repetir isso tudo, e cada tecla nova do viewer teria de ser
+lembrada em dois lugares.
+
+### A linha de comando
+
+```
+xy --view ARQUIVO
+```
+
+- Um arquivo, deste disco. Sem `-v`: `-V` já é a versão, e as duas letras se confundem.
+- Erros, ditos antes de o terminal entrar no modo de tela cheia, com código de saída 1:
+  `--view needs a file name`; `cannot view ARQUIVO: <erro do sistema>` quando não
+  existe ou não pode ser lido; `ARQUIVO is a directory` para uma pasta.
+- `--view` com um lugar (`xy --view a.txt /tmp`) ou com `--cwd-file` é erro: o Alt+Q não
+  tem para onde ir.
+
+### A abertura
+
+1. O arquivo é resolvido (`dunce::canonicalize`) e conferido: existe e não é pasta.
+2. A configuração é lida como sempre (tema, opções do viewer, quebra de linha, fontes do
+   livro).
+3. Sem tela de abertura e sem a consulta de versão nova: o programa abre para mostrar
+   um arquivo e sai.
+4. `app.view_only = true`, e o viewer abre do caminho, com as opções de V: `load_viewer`,
+   ou a leitura em thread numa montagem lenta, com a tela dizendo que está lendo.
+
+O cursor da lista não vai ao arquivo e nada depende do que a pasta tem. O `App` precisa
+de uma raiz, que é a pasta do arquivo; a lista dela nunca aparece. Se ler essa pasta
+pesar na abertura (passo 3 dos passos), o `App` do `--view` passa a nascer sem lê-la.
+
+### As teclas
+
+- **Ficam, porque não saem do viewer:** rolar e ir a uma linha, a busca, hex e texto,
+  quebra de linha e números, a codificação, F12, copiar o caminho, as páginas de um
+  livro, de um gibi e de um PDF, o filtro e a ordenação de uma tabela, a ajuda (F1).
+- **E (editar) fica:** abre o editor no arquivo e volta ao viewer, como o `v` do `less`.
+- **Recusadas, com uma nota no rodapé** (`Not available with --view`): as que levam a
+  outra tela do programa ou a outro arquivo. Entre elas o arquivo seguinte e o anterior
+  de uma imagem ou de um gibi, que andam pela lista da pasta.
+
+A lista das recusadas sai da implementação: cada `ViewerAction` e cada comando que o
+viewer repassa ao `App` é classificado numa das três linhas acima, num só lugar, e um
+teste confere que nenhum fica sem classe. Uma tecla nova do viewer que ninguém
+classificou é recusada no `--view`, e não o contrário.
+
+### A saída
+
+Uma regra no laço principal, e não em cada lugar que fecha o viewer:
+
+> com `view_only`, quando não há viewer, nem leitura de V em andamento, nem editor ou
+> programa externo com o terminal, o programa termina.
+
+Assim Q, Esc e qualquer outro caminho que feche o viewer voltam ao shell, e nenhum deixa
+o usuário na lista de arquivos. O código de saída é 0.
+
+- **E:** o viewer sai da tela enquanto o editor roda e volta depois. A regra não encerra
+  o programa nesse intervalo; quando o editor termina, o arquivo é lido de novo e o
+  viewer volta.
+- **Leitura em thread que falha ou é cancelada com Esc:** não há viewer para mostrar; o
+  programa termina, e a mensagem do erro vai para o stderr depois de o terminal ser
+  restaurado, com código 1.
+
+### O que não muda
+
+- **Segurança:** o arquivo passa pelos mesmos leitores e pelos mesmos processos à parte
+  (PDF, tabelas, imagens, relatórios, livros) que V usa, com os mesmos limites. O
+  `--view` é mais uma porta para eles, e nenhuma nova para o arquivo. O nome do arquivo
+  vem do usuário e é tratado como caminho, nunca como opção nem como comando.
+- **O estado gravado:** histórico e bookmarks são lidos e não mudam; a posição de
+  leitura de um livro é gravada como em V.
+
+## Fora desta entrega
+
+- **`xy ARQUIVO`, sem opção:** abrir o programa inteiro na pasta do arquivo, com o
+  cursor nele e sem viewer; Esc não sai. É outro recurso, e continua a ser erro até ter
+  o seu plano.
+- O arquivo seguinte e o anterior no `--view`.
+- Vários arquivos (`xy --view a b c`).
+- A entrada padrão (`comando | xy --view -`). Pede ler tudo para a memória ou para um
+  arquivo em `~/.cache`, e reabrir o terminal para as teclas.
+- Um arquivo de outra máquina (`xy --view user@host:arquivo`) ou de dentro de um
+  archive.
+- Uma linha ou uma página de partida (`+120`).
+
+## Passos
+
+1. `main`: a opção, os erros e os casos que não combinam. A leitura dos argumentos sai
+   para uma função com testes unitários (hoje está dentro de `main`).
+2. `App::view_only`, a abertura do caminho e a regra de saída no laço.
+3. A classificação das teclas, com o teste, e a medida da abertura: `xy --view` num
+   arquivo pequeno dentro de uma pasta com muitos arquivos, contra `less`.
+4. Testes e2e ([tests/e2e.rs](../../tests/e2e.rs)): abre e mostra o texto; Q sai com 0;
+   Esc sai com 0; uma tecla recusada mostra a nota e o viewer continua; arquivo que não
+   existe, pasta e `--view` sem nome dão a mensagem e o código 1 sem mexer no terminal.
+5. `USAGE`, a página de `--man`, e por último o manual nos seis idiomas
+   ([cli.md](../manual/cli.md), uma linha em [viewer.md](../manual/viewer.md)) e o
+   BACKLOG.
+
+Antes do commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` e
+`cargo test`.
+
+## Implementação (2026-12-17)
+
+Feitos os cinco passos: o `USAGE`, o manual nos seis idiomas
+([cli.md](../manual/cli.md#one-file-in-the-viewer), uma linha em
+[viewer.md](../manual/viewer.md)) e o item no BACKLOG, com o que fica para depois.
+
+- **Argumentos:** `parse_args` em [src/lib.rs](../../src/lib.rs) devolve um
+  `Invocation`; `main` só age sobre ele. O que vem depois de `--view` é o nome, mesmo
+  começando com `-` ou parecendo um endereço remoto. `--view` duas vezes é
+  `--view shows one file`.
+- **Abertura:** `view` (lib.rs) confere o nome, lê a configuração e chama
+  `App::view_file`, depois de `graphics::detect`, para a imagem saber o que o terminal
+  desenha. O erro de configuração, que o viewer cobriria, vai para o stderr na saída.
+- **Saída:** `App::view_only_over`, conferida no topo do laço. O que sobra em
+  `app.message` na saída é o motivo de não haver viewer (uma tecla limpa a mensagem, e
+  fechar com Q ou Esc é uma tecla): vai para o stderr com código 1.
+- **Teclas:** `Action::in_view_only` em [src/viewer.rs](../../src/viewer.rs), um `match`
+  sem `_`: uma ação nova não compila até ser classificada. Recusadas hoje: `Batch`
+  (Ctrl+B, escreve um arquivo e tem tela própria) e `ToList` (vai para a lista). O diff
+  do Git ficou, porque não sai do viewer. As teclas de Ctrl+V (anterior, primeiro,
+  último, desmarcar) não fazem nada sem arquivos marcados, como em V, e por isso não
+  dão a nota.
+- **Enquanto o arquivo é lido em thread:** a tela mostra só a mensagem da leitura, nunca
+  a lista (`draw_screen` em [src/ui.rs](../../src/ui.rs)).
+- **Medida da abertura** (binário de debug, pseudo-terminal que não responde às
+  consultas do terminal, o que soma um tempo fixo): pasta com 2 arquivos, 2,03 s; pasta
+  com 50.000 arquivos, 2,22 s. Ler a pasta custa 0,2 s em 50.000 arquivos; o `App` do
+  `--view` continua a lê-la. Não medido num terminal real nem em release.
+- **Não testado:** E com o editor de verdade num terminal (o teste unitário confere só
+  que o viewer espera e volta); a leitura em thread numa montagem lenta com `--view`.

@@ -1,6 +1,7 @@
 # The viewer
 
 `V` opens the file in the viewer (Autoview, F7, shows it next to the list).
+From the shell, `xy --view FILE` opens the viewer on one file and goes back to the shell when it closes (see [The command line](cli.md#one-file-in-the-viewer)).
 Binary files open in hex. A big file on disk is not read whole: the viewer reads what the screen shows as it moves (see [Big files](#big-files)). What cannot be read that way shows only its beginning, up to the size limit.
 Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.md)).
 A PNG, JPEG, GIF, WebP or BMP image opens as a picture (see [Images](#images)).
@@ -24,7 +25,8 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
-| Esc | close |
+| Esc or `Q` | close |
+| `V` or Enter | close too, as the keys that open the viewer from the list; with `xy --view` they do nothing |
 
 ## Searching
 

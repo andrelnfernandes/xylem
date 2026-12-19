@@ -1,6 +1,7 @@
 # O visualizador
 
 `V` abre o arquivo no visualizador (o Autoview, F7, o mostra ao lado da lista).
+Do shell, `xy --view ARQUIVO` abre o visualizador num só arquivo e volta ao shell quando ele fecha (veja [A linha de comando](cli.md#um-arquivo-no-visualizador)).
 Arquivos binários abrem em hexadecimal. Um arquivo grande no disco não é lido inteiro: o visualizador lê o que a tela mostra conforme ela anda (veja [Arquivos grandes](#arquivos-grandes)). O que não pode ser lido assim mostra só o começo, até o limite de tamanho.
 Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.md)).
 Uma imagem PNG, JPEG, GIF, WebP ou BMP abre como figura (veja [Imagens](#imagens)).
@@ -24,7 +25,8 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 | `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown. Do hexadecimal ou do dump, volta à tabela, à árvore, ao documento ou à figura; num arquivo sem nenhum desses, vai ao texto |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
-| Esc | fecha |
+| Esc ou `Q` | fecha |
+| `V` ou Enter | fecham também, por serem as teclas que abrem o visualizador a partir da lista; com `xy --view` não fazem nada |
 
 ## Busca
 

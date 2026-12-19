@@ -1,7 +1,7 @@
 # La visionneuse
 
 `V` ouvre le fichier dans la visionneuse (Autoview, F7, l'affiche à côté de la
-liste). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
+liste). Depuis le shell, `xy --view FICHIER` ouvre la visionneuse sur un seul fichier et revient au shell quand elle se ferme (voir [La ligne de commande](cli.md#un-fichier-dans-la-visionneuse)). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
 Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [Tableaux](tables.md)).
 Une image PNG, JPEG, GIF, WebP ou BMP s'ouvre comme une image (voir [Images](#images)).
 Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf)).
@@ -24,7 +24,8 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown. Depuis l'hexadécimal ou le dump, retour au tableau, à l'arbre, au document ou à l'image ; dans un fichier sans aucun d'eux, au texte |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
-| Esc | fermer |
+| Esc ou `Q` | fermer |
+| `V` ou Enter | ferment aussi, étant les touches qui ouvrent la visionneuse depuis la liste ; avec `xy --view` elles ne font rien |
 
 ## Rechercher
 
