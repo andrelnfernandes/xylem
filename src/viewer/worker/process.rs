@@ -6,8 +6,8 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -108,8 +108,11 @@ pub(crate) struct Process {
     child: Child,
     input: ChildStdin,
     answers: Receiver<std::io::Result<Option<Vec<u8>>>>,
-    /// The ceiling on the next frame, read by the thread that reads them.
-    ceiling: Arc<AtomicU32>,
+    /// The ceiling on each frame waited for, to the thread that reads them:
+    /// one for each wait. That thread reads the length of a frame and then
+    /// waits here for the ceiling of whoever asks for it, so an answer that
+    /// comes before the wait begins is not measured against no ceiling.
+    ceilings: Sender<u32>,
     errors: Arc<Mutex<Vec<u8>>>,
 }
 
@@ -141,12 +144,13 @@ impl Process {
             let _ = child.wait();
             return Err(Death::Start);
         };
-        let ceiling = Arc::new(AtomicU32::new(0));
+        let (ceilings, asked) = mpsc::channel::<u32>();
         let (send, answers) = mpsc::channel();
-        let limit = ceiling.clone();
         std::thread::spawn(move || {
             loop {
-                let frame = read_frame_within(&mut output, || limit.load(Ordering::Acquire));
+                // No one waits any more (the `Process` is gone): no frame
+                // is let through.
+                let frame = read_frame_within(&mut output, || asked.recv().unwrap_or(0));
                 let last = !matches!(frame, Ok(Some(_)));
                 if send.send(frame).is_err() || last {
                     return;
@@ -171,7 +175,7 @@ impl Process {
             child,
             input,
             answers,
-            ceiling,
+            ceilings,
             errors,
         })
     }
@@ -200,7 +204,7 @@ impl Process {
         time: Duration,
         stop: &AtomicBool,
     ) -> Result<Vec<u8>, Death> {
-        self.ceiling.store(ceiling, Ordering::Release);
+        let _ = self.ceilings.send(ceiling);
         let deadline = Instant::now() + time;
         loop {
             match self.answers.recv_timeout(TICK) {
@@ -256,5 +260,36 @@ impl Process {
 impl Drop for Process {
     fn drop(&mut self) {
         self.kill();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::viewer::image::AUTOVIEW;
+    use crate::viewer::image_worker::protocol::{max_answer, request};
+    use crate::viewer::image_worker::worker::ARG;
+
+    /// The process may answer before the viewer begins to wait (a loaded
+    /// machine): the answer is then measured against the ceiling of that
+    /// wait, not against none.
+    #[test]
+    fn an_answer_that_comes_before_the_wait_is_still_read() {
+        let stop = AtomicBool::new(false);
+        let mut process = Process::start(ARG, Path::new("-"), 256 << 20).unwrap();
+        write_frame(&mut process.input, &request(AUTOVIEW, b"not an image")).unwrap();
+        // Long enough for the process to answer and end.
+        std::thread::sleep(Duration::from_millis(500));
+        let frame = process.wait_frame(max_answer(AUTOVIEW), Duration::from_secs(20), &stop);
+        assert!(frame.is_ok(), "{frame:?}");
+    }
+
+    #[test]
+    fn a_frame_over_the_ceiling_of_its_wait_is_refused() {
+        let stop = AtomicBool::new(false);
+        let mut process = Process::start(ARG, Path::new("-"), 256 << 20).unwrap();
+        let asked = request(AUTOVIEW, b"not an image");
+        let frame = process.ask_frame(&asked, 2, Duration::from_secs(20), &stop);
+        assert_eq!(frame, Err(Death::Crashed));
     }
 }
