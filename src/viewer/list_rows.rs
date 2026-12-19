@@ -43,6 +43,9 @@ pub struct ListSnapshot {
     pub now: SystemTime,
     /// The columns shown: `git` and `dup` only when some file has one.
     columns: Vec<&'static str>,
+    /// For each of `dirs`, the folder of the first level it is under (see
+    /// [`ListSnapshot::under`]); empty when the list was given no root.
+    tops: Vec<Option<Box<str>>>,
 }
 
 impl ListSnapshot {
@@ -59,7 +62,34 @@ impl ListSnapshot {
             files,
             now,
             columns,
+            tops: Vec::new(),
         }
+    }
+
+    /// Says where the list starts (the folder, the branch, or the root of
+    /// the tree in Showall): each file then knows its top folder.
+    pub fn under(mut self, root: &std::path::Path) -> Self {
+        self.tops = self
+            .dirs
+            .iter()
+            .map(|(dir, _)| {
+                let below = dir.strip_prefix(root).ok()?;
+                Some(match below.components().next() {
+                    Some(first) => first.as_os_str().to_string_lossy().into(),
+                    // A file of the root itself.
+                    None => ".".into(),
+                })
+            })
+            .collect();
+        self
+    }
+
+    /// The top folder of the file at `i`: the name of the folder right
+    /// below the root of the list that the file is in, at any depth; `.` for
+    /// a file of the root itself. `None` when the root is not known.
+    pub fn top(&self, i: usize) -> Option<&str> {
+        let dir = self.files.get(i)?.dir as usize;
+        self.tops.get(dir)?.as_deref()
     }
 
     /// The value of `column` for the file at `i`, as `W` sees it.

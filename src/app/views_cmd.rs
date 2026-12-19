@@ -136,8 +136,11 @@ impl App {
                 .enumerate()
                 .map(|(i, ready)| MenuLine::Run {
                     label: ready.title.into(),
-                    // 1 to 9, then 0.
-                    key: ((i + 1) % 10).to_string(),
+                    key: QUERY_KEYS
+                        .chars()
+                        .nth(i)
+                        .map(String::from)
+                        .unwrap_or_default(),
                     action: context_menu::MenuAction::Query(i),
                 }),
         );
@@ -709,6 +712,10 @@ impl App {
     }
 }
 
+/// The keys of the ready-made queries in their menu, in order: the digits,
+/// then letters. E is not one of them: it edits the query under the cursor.
+const QUERY_KEYS: &str = "1234567890ABCDFGHIJKLMNOPRSTUVWXYZ";
+
 /// A query of W running in its own thread.
 pub struct SelectJob {
     /// What was typed.
@@ -768,11 +775,11 @@ impl App {
             FileView::Showall => "Showall",
         };
         let title = format!("{what} {}", pane.tree.path(pane.view_root()).display());
-        let list = Arc::new(crate::viewer::list_rows::ListSnapshot::new(
-            dirs,
-            files,
-            std::time::SystemTime::now(),
-        ));
+        let root = pane.tree.path(pane.view_root());
+        let list = Arc::new(
+            crate::viewer::list_rows::ListSnapshot::new(dirs, files, std::time::SystemTime::now())
+                .under(&root),
+        );
         (title, list)
     }
 

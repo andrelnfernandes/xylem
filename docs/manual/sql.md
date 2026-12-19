@@ -103,6 +103,7 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
 | `type`, `contains()`, `words()` | yes | not yet |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
+| `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 
@@ -118,22 +119,23 @@ A query only reads. SQLite works in memory, over a copy of the list taken when t
 
 ### Ready-made queries
 
-For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists ten queries by what each one answers. **Enter**, or the digit beside it, runs the query over the list. **E** puts its SQL in the prompt of W instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
+For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists the ready-made queries by what each one answers. **Enter**, or the key beside it, runs the query over the list. **E** puts its SQL in the prompt of W instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
 
 | | Query | What it shows |
 |---|---|---|
-| 1 | Space by extension | for each extension: total size, number of files, average size |
-| 2 | The 20 largest files | path, size and date |
-| 3 | The folders with the most bytes in them | the 20 folders whose own files (not those of their subfolders) add up to the most |
-| 4 | Large files not changed for over a year | over 100 MiB and older than 365 days |
-| 5 | How much is kept from each year | files and total size by the year of the last change |
-| 6 | Files by range of size | under 1 KiB, under 1 MiB, under 1 GiB, 1 GiB and over |
-| 7 | What the duplicates waste | for each group of duplicates: copies, size of each, and what the extra copies take. Run [Alt+D](duplicates.md) first: without it there are no groups, and the query gives no rows |
-| 8 | The same name in more than one folder | names that repeat, and in how many places |
-| 9 | Empty files, by folder | how many files of size 0 each folder has |
-| 0 | What changed in the last 30 days, day by day | files and total size for each day |
+| 1 | Space by top folder, with all that is under it | for each first-level folder of the list: total size and number of files, subfolders included; `.` is the files of the starting folder itself. Use it in Branch or Showall: in a single folder there is only `.` |
+| 2 | Space by extension | for each extension: total size, number of files, average size |
+| 3 | The 20 largest files | path, size and date |
+| 4 | The folders with the most bytes in them | the 20 folders whose own files (not those of their subfolders) add up to the most |
+| 5 | Large files not changed for over a year | over 100 MiB and older than 365 days |
+| 6 | How much is kept from each year | files and total size by the year of the last change |
+| 7 | Files by range of size | under 1 KiB, under 1 MiB, under 1 GiB, 1 GiB and over |
+| 8 | What the duplicates waste | for each group of duplicates: copies, size of each, and what the extra copies take. Run [Alt+D](duplicates.md) first: without it there are no groups, and the query gives no rows |
+| 9 | The same name in more than one folder | names that repeat, and in how many places |
+| 0 | Empty files, by folder | how many files of size 0 each folder has |
+| A | What changed in the last 30 days, day by day | files and total size for each day |
 
-Queries 2 and 4 give the path of each file, so **Ctrl+T** in their result tags those files.
+Queries 3 and 5 give the path of each file, so **Ctrl+T** in their result tags those files.
 
 ### Where the idea comes from
 

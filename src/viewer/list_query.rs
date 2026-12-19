@@ -33,14 +33,16 @@ use super::sql_filter::{Expr, RowContext, Value, eval_expr};
 use super::table::TableGrid;
 use super::table_window::Opener;
 
-/// The columns of `files`: those of `W` but `type`, which reads each file.
+/// The columns of `files`: those of `W` but `type`, which reads each file,
+/// and `top`, the folder of the first level each file is under.
 pub const COLUMNS: &[&str] = &[
-    "name", "ext", "path", "dir", "depth", "size", "disk", "modified", "age_days", "mode", "kind",
-    "tagged", "git", "dup",
+    "name", "ext", "path", "dir", "top", "depth", "size", "disk", "modified", "age_days", "mode",
+    "kind", "tagged", "git", "dup",
 ];
 
 /// What SQLite is told the table is. The order is that of [`COLUMNS`].
-const SCHEMA: &CStr = c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, depth INTEGER, \
+const SCHEMA: &CStr =
+    c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, top TEXT, depth INTEGER, \
     size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
     tagged INTEGER, git TEXT, dup INTEGER)";
 
@@ -59,10 +61,15 @@ pub struct Ready {
     pub sql: &'static str,
 }
 
-/// The ready-made queries (Alt+V, Q), at most ten: the menu gives each a
-/// digit. Sizes are shown by `human()` and sorted by the bytes. Those of
+/// The ready-made queries (Alt+V, Q): the menu gives each a digit, and a
+/// letter past the tenth. Sizes are shown by `human()` and sorted by the bytes. Those of
 /// single files give `path`, so that Ctrl+T tags them.
 pub const READY: &[Ready] = &[
+    Ready {
+        title: "Space by top folder, with all that is under it",
+        sql: "SELECT top, human(sum(size)) AS total, count(*) AS files FROM files \
+              GROUP BY top ORDER BY sum(size) DESC",
+    },
     Ready {
         title: "Space by extension",
         sql: "SELECT ext, human(sum(size)) AS total, count(*) AS files, \
@@ -209,7 +216,12 @@ unsafe impl VTabCursor for FilesCursor<'_> {
 
     fn column(&self, ctx: &mut Context, i: c_int) -> rusqlite::Result<()> {
         let column = usize::try_from(i).ok().and_then(|i| COLUMNS.get(i));
-        let value = column.and_then(|c| self.list.value(self.at, c));
+        let value = match column {
+            // Not a column of W: it depends on where the list starts.
+            Some(&"top") => self.list.top(self.at).map(|t| Value::Text(t.into())),
+            Some(c) => self.list.value(self.at, c),
+            None => None,
+        };
         match value {
             None | Some(Value::Null) => ctx.set_result(rusqlite::types::Null),
             Some(Value::Bool(b)) => ctx.set_result(b),
@@ -585,20 +597,23 @@ mod tests {
     }
 
     fn list() -> Arc<ListSnapshot> {
-        Arc::new(ListSnapshot::new(
-            vec![
-                (PathBuf::from("/data"), 0),
-                (PathBuf::from("/data/photos"), 1),
-            ],
-            vec![
-                file("a.jpg", 1, 3000, false),
-                file("b.JPG", 1, 5000, true),
-                file("notes.md", 0, 100, false),
-                file("log-2024.txt", 0, 40, false),
-                file("Makefile", 0, 7, false),
-            ],
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_086_400),
-        ))
+        Arc::new(
+            ListSnapshot::new(
+                vec![
+                    (PathBuf::from("/data"), 0),
+                    (PathBuf::from("/data/photos"), 1),
+                ],
+                vec![
+                    file("a.jpg", 1, 3000, false),
+                    file("b.JPG", 1, 5000, true),
+                    file("notes.md", 0, 100, false),
+                    file("log-2024.txt", 0, 40, false),
+                    file("Makefile", 0, 7, false),
+                ],
+                SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_086_400),
+            )
+            .under(std::path::Path::new("/data")),
+        )
     }
 
     fn budget() -> Budget {
@@ -629,7 +644,7 @@ mod tests {
     #[test]
     fn the_columns_are_those_of_w() {
         let got = rows(
-            "SELECT name, ext, path, dir, depth, size, disk, modified >= '2023-11-14', \
+            "SELECT name, ext, path, dir, top, depth, size, disk, modified >= '2023-11-14', \
              age_days, mode, kind, tagged, git, dup FROM files WHERE name = 'b.JPG'",
         );
         assert_eq!(
@@ -639,6 +654,7 @@ mod tests {
                 "jpg",
                 "/data/photos/b.JPG",
                 "/data/photos",
+                "photos",
                 "1",
                 "5000",
                 "5000",
@@ -813,7 +829,6 @@ mod tests {
 
     #[test]
     fn every_ready_made_query_runs() {
-        assert!(READY.len() <= 10, "the menu has ten digits");
         let mut with_rows = 0;
         for ready in READY {
             let result = run(&list(), ready.sql, &budget())
@@ -822,12 +837,15 @@ mod tests {
         }
         // All but the large old files, the duplicates, the repeated names
         // and the empty files, which this list has none of.
-        assert_eq!(with_rows, 6);
-        let by_ext = run(&list(), READY[0].sql, &budget()).unwrap();
+        assert_eq!(with_rows, 7);
+        let by_top = run(&list(), READY[0].sql, &budget()).unwrap();
+        assert_eq!(by_top.shown(0), ["photos", "7.8 KiB", "2"]);
+        assert_eq!(by_top.shown(1), [".", "147 B", "3"]);
+        let by_ext = run(&list(), READY[1].sql, &budget()).unwrap();
         assert_eq!(by_ext.columns, ["ext", "total", "files", "average"]);
         assert_eq!(by_ext.shown(0), ["jpg", "7.8 KiB", "2", "3.9 KiB"]);
         // The largest files say their path: Ctrl+T can tag them.
-        let largest = run(&list(), READY[1].sql, &budget()).unwrap();
+        let largest = run(&list(), READY[2].sql, &budget()).unwrap();
         let files = largest.paths(&BTreeSet::new(), None).unwrap();
         assert_eq!(files[0], PathBuf::from("/data/photos/b.JPG"));
     }
@@ -838,6 +856,40 @@ mod tests {
             rows("SELECT human(0), human(1536), human(1073741824), human(NULL), human(2.6)"),
             [["0 B", "1.5 KiB", "1.0 GiB", "", "3 B"]]
         );
+    }
+
+    #[test]
+    fn top_is_the_first_folder_below_the_root_of_the_list() {
+        let list = Arc::new(
+            ListSnapshot::new(
+                vec![
+                    (PathBuf::from("/r"), 0),
+                    (PathBuf::from("/r/a"), 1),
+                    (PathBuf::from("/r/a/deep/er"), 3),
+                    (PathBuf::from("/r/b"), 1),
+                ],
+                vec![
+                    file("0", 0, 1, false),
+                    file("1", 1, 10, false),
+                    file("2", 2, 100, false),
+                    file("3", 3, 1000, false),
+                ],
+                SystemTime::now(),
+            )
+            .under(std::path::Path::new("/r")),
+        );
+        let sum = "SELECT top, sum(size) FROM files GROUP BY top ORDER BY top";
+        let result = run(&list, sum, &budget()).unwrap();
+        let got: Vec<_> = (0..result.len()).map(|i| result.shown(i)).collect();
+        assert_eq!(got, [[".", "1"], ["a", "110"], ["b", "1000"]]);
+        // A list that was given no root: no top folder to tell.
+        let none = Arc::new(ListSnapshot::new(
+            vec![(PathBuf::from("/r/a"), 1)],
+            vec![file("1", 0, 10, false)],
+            SystemTime::now(),
+        ));
+        let result = run(&none, "SELECT top IS NULL FROM files", &budget()).unwrap();
+        assert_eq!(result.shown(0), ["1"]);
     }
 
     #[test]

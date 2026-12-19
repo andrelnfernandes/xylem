@@ -103,6 +103,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
 | `type`、`contains()`、`words()` | 支持 | 暂不支持 |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
+| `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
 
 在结果表格中，`\` 筛选行，**Ctrl+B** 通过 [Batch](execute.md) 把它们写入文件，与任何表格一样。下方的提示说明从多少个文件得到多少行，以及用了多长时间。
 
@@ -118,22 +119,23 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 
 ### 现成的查询
 
-对于多数人都会问的问题，不必自己写 SQL：按 **Alt+V**，再按 **Q**，会按各自回答的问题列出十条查询。**Enter** 或旁边的数字在列表上运行该查询。**E** 则把它的 SQL 放进 W 的输入栏，以便在运行前修改：把 `LIMIT 20` 改成 `LIMIT 50`，或把 `365` 天改成 `90`。
+对于多数人都会问的问题，不必自己写 SQL：按 **Alt+V**，再按 **Q**，会按各自回答的问题列出现成的查询。**Enter** 或旁边的按键在列表上运行该查询。**E** 则把它的 SQL 放进 W 的输入栏，以便在运行前修改：把 `LIMIT 20` 改成 `LIMIT 50`，或把 `365` 天改成 `90`。
 
 | | 查询 | 显示内容 |
 |---|---|---|
-| 1 | Space by extension | 每个扩展名：总大小、文件数、平均大小 |
-| 2 | The 20 largest files | 路径、大小和日期 |
-| 3 | The folders with the most bytes in them | 自身文件（不含子文件夹）合计最大的 20 个文件夹 |
-| 4 | Large files not changed for over a year | 超过 100 MiB 且超过 365 天未改动 |
-| 5 | How much is kept from each year | 按最后修改年份统计的文件数和总大小 |
-| 6 | Files by range of size | 小于 1 KiB、小于 1 MiB、小于 1 GiB、1 GiB 及以上 |
-| 7 | What the duplicates waste | 每组重复文件：副本数、单个大小，以及多余副本占用的空间。请先运行 [Alt+D](duplicates.md)：否则没有分组，查询不会返回任何行 |
-| 8 | The same name in more than one folder | 重复出现的文件名，以及出现在多少处 |
-| 9 | Empty files, by folder | 每个文件夹中大小为 0 的文件数 |
-| 0 | What changed in the last 30 days, day by day | 每天的文件数和总大小 |
+| 1 | Space by top folder, with all that is under it | 列表中每个第一层文件夹：总大小和文件数，包含子文件夹；`.` 表示起点文件夹自身的文件。请在 Branch 或 Showall 中使用：在单个文件夹中只有 `.` |
+| 2 | Space by extension | 每个扩展名：总大小、文件数、平均大小 |
+| 3 | The 20 largest files | 路径、大小和日期 |
+| 4 | The folders with the most bytes in them | 自身文件（不含子文件夹）合计最大的 20 个文件夹 |
+| 5 | Large files not changed for over a year | 超过 100 MiB 且超过 365 天未改动 |
+| 6 | How much is kept from each year | 按最后修改年份统计的文件数和总大小 |
+| 7 | Files by range of size | 小于 1 KiB、小于 1 MiB、小于 1 GiB、1 GiB 及以上 |
+| 8 | What the duplicates waste | 每组重复文件：副本数、单个大小，以及多余副本占用的空间。请先运行 [Alt+D](duplicates.md)：否则没有分组，查询不会返回任何行 |
+| 9 | The same name in more than one folder | 重复出现的文件名，以及出现在多少处 |
+| 0 | Empty files, by folder | 每个文件夹中大小为 0 的文件数 |
+| A | What changed in the last 30 days, day by day | 每天的文件数和总大小 |
 
-查询 2 和 4 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件。
+查询 3 和 5 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件。
 
 ### 这个想法从何而来
 

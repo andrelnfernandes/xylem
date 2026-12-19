@@ -9,7 +9,7 @@ responden bien. Un pequeño menú pregunta cuál, cada una con su letra:
 | `S` | [Escaneo](#escaneo) | ¿Qué hay en estos archivos que merezca una mirada? |
 | `T` | [Línea de tiempo](#línea-de-tiempo) | ¿Qué cambió, y cuándo? |
 | `L` | [Tabla](#tabla) | ¿Qué archivos cumplen esta condición, vistos como una tabla? |
-| `Q` | [Consultas](sql.md#consultas-listas) | ¿Qué ocupa el espacio, qué es lo más grande, qué se repite? Diez consultas SQL listas |
+| `Q` | [Consultas](sql.md#consultas-listas) | ¿Qué ocupa el espacio, qué es lo más grande, qué se repite? Consultas SQL listas |
 
 Una vista trabaja sobre **la lista actual**: el directorio, el Branch o el
 Showall, con el filespec y la condición `W` que estén en vigor. Solo lee: nada

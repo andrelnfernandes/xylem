@@ -285,13 +285,29 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       47.2 KiB` na pasta `src`; E na segunda pôs o SQL no prompt, e Enter deu 20 linhas.
     - **Não feito:** guardar consultas do usuário com título (pede decidir onde no
       arquivo de configuração); rodar uma consulta pronta só sobre os marcados (com E
-      e Ctrl+W dá); a coluna da pasta de cima (`top`), que o plano aponta como a
-      primeira que essa pessoa procura.
+      e Ctrl+W dá).
     - **Visto de passagem, sem investigar:** rodando o Xylem dentro do `tmux`, a
       primeira tecla depois de abrir é perdida (Alt+V, `b`), mesmo esperando 4 s; a
       segunda em diante funciona. Pode ser só do `tmux`.
+  - **A coluna da pasta de cima, `top`: feita** (2026-12-19, mesma branch).
+    - **O que é:** o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo
+      do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer
+      profundidade. Um arquivo da própria pasta de partida tem `.`. `GROUP BY top` soma
+      cada pasta de primeiro nível com as subpastas.
+    - **O nome, não o caminho:** todas têm o mesmo pai, então o nome não se repete, e
+      cabe na tabela.
+    - **Só na consulta inteira, não na condição do W:** depende de onde a lista começa,
+      que o `Place` da condição não tem. O `ListSnapshot` recebe a raiz (`under`) e
+      calcula uma vez por pasta. Sem raiz (a Tabela do Alt+V não passa por aqui), `NULL`.
+    - **Consulta pronta nova, a primeira do menu:** "Space by top folder, with all that
+      is under it". As outras desceram uma posição; a décima primeira tem a letra `A`
+      (as teclas do menu passaram a ser os dígitos e depois letras, menos o `E`).
+    - Conferido no app real, em Branch no `src` do Xylem: as 8 linhas (`viewer` 2.3 MiB
+      e 89 arquivos, `.` 2.0 MiB e 44, `app` 870.5 KiB e 20...) batem em bytes e em
+      número de arquivos com a soma feita por fora, em Python.
+    - Numa pasta só (sem Branch) a coluna é `.` em todas as linhas: o manual diz.
   - **Falta na etapa 3:** as colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
-    consultas do usuário guardadas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`);
+    consultas do usuário guardadas; `JOIN` com arquivo de fora;
     ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.

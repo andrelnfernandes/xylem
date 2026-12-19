@@ -103,6 +103,7 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
 | `type`, `contains()`, `words()` | ja | noch nicht |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
+| `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
@@ -118,22 +119,23 @@ Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste
 
 ### Fertige Abfragen
 
-Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet zehn Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Ziffer daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in die Eingabe von W, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
+Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet die fertigen Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Taste daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in die Eingabe von W, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
 
 | | Abfrage | Was sie zeigt |
 |---|---|---|
-| 1 | Space by extension | für jede Erweiterung: Gesamtgröße, Anzahl der Dateien, Durchschnittsgröße |
-| 2 | The 20 largest files | Pfad, Größe und Datum |
-| 3 | The folders with the most bytes in them | die 20 Ordner, deren eigene Dateien (nicht die ihrer Unterordner) am meisten ausmachen |
-| 4 | Large files not changed for over a year | über 100 MiB und älter als 365 Tage |
-| 5 | How much is kept from each year | Dateien und Gesamtgröße nach dem Jahr der letzten Änderung |
-| 6 | Files by range of size | unter 1 KiB, unter 1 MiB, unter 1 GiB, 1 GiB und mehr |
-| 7 | What the duplicates waste | für jede Gruppe von Duplikaten: Kopien, Größe jeder einzelnen und was die überzähligen Kopien belegen. Vorher [Alt+D](duplicates.md) ausführen: ohne das gibt es keine Gruppen, und die Abfrage liefert keine Zeilen |
-| 8 | The same name in more than one folder | Namen, die sich wiederholen, und an wie vielen Orten |
-| 9 | Empty files, by folder | wie viele Dateien der Größe 0 jeder Ordner hat |
-| 0 | What changed in the last 30 days, day by day | Dateien und Gesamtgröße für jeden Tag |
+| 1 | Space by top folder, with all that is under it | für jeden Ordner der ersten Ebene der Liste: Gesamtgröße und Anzahl der Dateien, Unterordner eingeschlossen; `.` sind die Dateien des Startordners selbst. In Branch oder Showall verwenden: in einem einzelnen Ordner gibt es nur `.` |
+| 2 | Space by extension | für jede Erweiterung: Gesamtgröße, Anzahl der Dateien, Durchschnittsgröße |
+| 3 | The 20 largest files | Pfad, Größe und Datum |
+| 4 | The folders with the most bytes in them | die 20 Ordner, deren eigene Dateien (nicht die ihrer Unterordner) am meisten ausmachen |
+| 5 | Large files not changed for over a year | über 100 MiB und älter als 365 Tage |
+| 6 | How much is kept from each year | Dateien und Gesamtgröße nach dem Jahr der letzten Änderung |
+| 7 | Files by range of size | unter 1 KiB, unter 1 MiB, unter 1 GiB, 1 GiB und mehr |
+| 8 | What the duplicates waste | für jede Gruppe von Duplikaten: Kopien, Größe jeder einzelnen und was die überzähligen Kopien belegen. Vorher [Alt+D](duplicates.md) ausführen: ohne das gibt es keine Gruppen, und die Abfrage liefert keine Zeilen |
+| 9 | The same name in more than one folder | Namen, die sich wiederholen, und an wie vielen Orten |
+| 0 | Empty files, by folder | wie viele Dateien der Größe 0 jeder Ordner hat |
+| A | What changed in the last 30 days, day by day | Dateien und Gesamtgröße für jeden Tag |
 
-Die Abfragen 2 und 4 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
+Die Abfragen 3 und 5 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
 
 ### Woher die Idee kommt
 

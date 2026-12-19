@@ -9,7 +9,7 @@ beantworten. Ein kleines Menü fragt, welche, jede mit ihrem Buchstaben:
 | `S` | [Scan](#scan) | Was in diesen Dateien verdient einen Blick? |
 | `T` | [Zeitleiste](#zeitleiste) | Was hat sich geändert, und wann? |
 | `L` | [Tabelle](#tabelle) | Welche Dateien erfüllen diese Bedingung, als Tabelle gesehen? |
-| `Q` | [Abfragen](sql.md#fertige-abfragen) | Was belegt den Platz, was ist am größten, was wiederholt sich? Zehn fertige SQL-Abfragen |
+| `Q` | [Abfragen](sql.md#fertige-abfragen) | Was belegt den Platz, was ist am größten, was wiederholt sich? Fertige SQL-Abfragen |
 
 Eine Ansicht arbeitet auf **der aktuellen Liste**: dem Verzeichnis, dem Branch
 oder dem Showall, mit der Filespec und der `W`-Bedingung, die gelten. Sie

@@ -9,7 +9,7 @@ liste répondent mal. Un petit menu demande laquelle, chacune avec sa lettre :
 | `S` | [Scan](#scan) | Qu'est-ce qui, dans ces fichiers, mérite un coup d'œil ? |
 | `T` | [Timeline](#timeline) | Qu'est-ce qui a changé, et quand ? |
 | `L` | [Table](#table) | Quels fichiers remplissent cette condition, vus comme un tableau ? |
-| `Q` | [Requêtes](sql.md#requêtes-prêtes) | Qu'est-ce qui prend la place, qu'est-ce qui est le plus gros, qu'est-ce qui se répète ? Dix requêtes SQL prêtes |
+| `Q` | [Requêtes](sql.md#requêtes-prêtes) | Qu'est-ce qui prend la place, qu'est-ce qui est le plus gros, qu'est-ce qui se répète ? Requêtes SQL prêtes |
 
 Une vue porte sur **la liste courante** : le répertoire, le Branch ou le
 Showall, avec le filespec et la condition `W` en vigueur. Elle ne fait que lire :

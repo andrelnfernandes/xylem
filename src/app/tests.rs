@@ -8316,8 +8316,10 @@ fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
     alt(&mut app, 'v');
     press(&mut app, KeyCode::Char('q'));
     let menu = app.context_menu.as_ref().expect("the menu of queries");
-    assert_eq!(menu.lines.len(), 11);
-    press(&mut app, KeyCode::Char('1'));
+    assert_eq!(menu.lines.len(), 12);
+    // The eleventh has a letter.
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "A"));
+    press(&mut app, KeyCode::Char('2'));
     assert!(app.context_menu.is_none());
     while app.busy() {
         app.tick(Duration::from_millis(50));
@@ -8335,6 +8337,7 @@ fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
     let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
     app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Down); // the 20 largest files
     press(&mut app, KeyCode::Char('e'));
     assert!(app.context_menu.is_none());
@@ -8353,4 +8356,18 @@ fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
     assert_eq!(rows.len(), 2);
     assert!(rows[0][0].ends_with("a.rs"), "{rows:?}");
     assert_eq!(rows[0][1], "13 B");
+}
+
+#[test]
+fn the_top_folder_of_a_query_is_below_the_branch() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT top, count(*), sum(size) FROM files GROUP BY top ORDER BY top",
+    );
+    // a.rs and b.txt in the root; c.rs and deep/a.rs under sub.
+    assert_eq!(shown_table(&app).1, [[".", "2", "14"], ["sub", "2", "5"]]);
 }

@@ -103,6 +103,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
 | `type`, `contains()`, `words()` | sim | ainda não |
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
+| `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
 
 Na tabela do resultado, `\` filtra as linhas e **Ctrl+B** as grava num arquivo com o [Batch](execute.md), como em qualquer tabela. A nota abaixo diz quantas linhas vieram de quantos arquivos, e quanto tempo levou.
 
@@ -118,22 +119,23 @@ Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista t
 
 ### Consultas prontas
 
-Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista dez consultas pelo que cada uma responde. **Enter**, ou o dígito ao lado, roda a consulta sobre a lista. **E** põe o SQL dela no prompt do W, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
+Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista as consultas prontas pelo que cada uma responde. **Enter**, ou a tecla ao lado, roda a consulta sobre a lista. **E** põe o SQL dela no prompt do W, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
 
 | | Consulta | O que mostra |
 |---|---|---|
-| 1 | Space by extension | para cada extensão: tamanho total, número de arquivos, tamanho médio |
-| 2 | The 20 largest files | caminho, tamanho e data |
-| 3 | The folders with the most bytes in them | as 20 pastas cujos arquivos próprios (não os das subpastas) somam mais |
-| 4 | Large files not changed for over a year | acima de 100 MiB e com mais de 365 dias |
-| 5 | How much is kept from each year | arquivos e tamanho total pelo ano da última alteração |
-| 6 | Files by range of size | abaixo de 1 KiB, abaixo de 1 MiB, abaixo de 1 GiB, 1 GiB ou mais |
-| 7 | What the duplicates waste | para cada grupo de duplicados: cópias, tamanho de cada uma e quanto as cópias a mais ocupam. Rode antes o [Alt+D](duplicates.md): sem ele não há grupos, e a consulta não dá linhas |
-| 8 | The same name in more than one folder | nomes que se repetem, e em quantos lugares |
-| 9 | Empty files, by folder | quantos arquivos de tamanho 0 cada pasta tem |
-| 0 | What changed in the last 30 days, day by day | arquivos e tamanho total de cada dia |
+| 1 | Space by top folder, with all that is under it | para cada pasta de primeiro nível da lista: tamanho total e número de arquivos, com as subpastas; `.` são os arquivos da própria pasta de partida. Use em Branch ou Showall: numa pasta só existe apenas `.` |
+| 2 | Space by extension | para cada extensão: tamanho total, número de arquivos, tamanho médio |
+| 3 | The 20 largest files | caminho, tamanho e data |
+| 4 | The folders with the most bytes in them | as 20 pastas cujos arquivos próprios (não os das subpastas) somam mais |
+| 5 | Large files not changed for over a year | acima de 100 MiB e com mais de 365 dias |
+| 6 | How much is kept from each year | arquivos e tamanho total pelo ano da última alteração |
+| 7 | Files by range of size | abaixo de 1 KiB, abaixo de 1 MiB, abaixo de 1 GiB, 1 GiB ou mais |
+| 8 | What the duplicates waste | para cada grupo de duplicados: cópias, tamanho de cada uma e quanto as cópias a mais ocupam. Rode antes o [Alt+D](duplicates.md): sem ele não há grupos, e a consulta não dá linhas |
+| 9 | The same name in more than one folder | nomes que se repetem, e em quantos lugares |
+| 0 | Empty files, by folder | quantos arquivos de tamanho 0 cada pasta tem |
+| A | What changed in the last 30 days, day by day | arquivos e tamanho total de cada dia |
 
-As consultas 2 e 4 trazem o caminho de cada arquivo, então **Ctrl+T** no resultado marca esses arquivos.
+As consultas 3 e 5 trazem o caminho de cada arquivo, então **Ctrl+T** no resultado marca esses arquivos.
 
 ### De onde vem a ideia
 

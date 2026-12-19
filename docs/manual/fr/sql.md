@@ -103,6 +103,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
 | `type`, `contains()`, `words()` | oui | pas encore |
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
+| `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
 
 Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
 
@@ -118,22 +119,23 @@ Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la
 
 ### Requêtes prêtes
 
-Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrire : **Alt+V**, puis **Q**, liste dix requêtes par ce à quoi chacune répond. **Enter**, ou le chiffre à côté, exécute la requête sur la liste. **E** met à la place son SQL dans l'invite de W, pour le modifier avant de l'exécuter : `LIMIT 20` en `LIMIT 50`, ou `365` jours en `90`.
+Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrire : **Alt+V**, puis **Q**, liste les requêtes prêtes par ce à quoi chacune répond. **Enter**, ou la touche à côté, exécute la requête sur la liste. **E** met à la place son SQL dans l'invite de W, pour le modifier avant de l'exécuter : `LIMIT 20` en `LIMIT 50`, ou `365` jours en `90`.
 
 | | Requête | Ce qu'elle montre |
 |---|---|---|
-| 1 | Space by extension | pour chaque extension : taille totale, nombre de fichiers, taille moyenne |
-| 2 | The 20 largest files | chemin, taille et date |
-| 3 | The folders with the most bytes in them | les 20 dossiers dont les fichiers propres (pas ceux de leurs sous-dossiers) pèsent le plus |
-| 4 | Large files not changed for over a year | plus de 100 Mio et plus de 365 jours |
-| 5 | How much is kept from each year | fichiers et taille totale par année de la dernière modification |
-| 6 | Files by range of size | moins de 1 Kio, moins de 1 Mio, moins de 1 Gio, 1 Gio et plus |
-| 7 | What the duplicates waste | pour chaque groupe de doublons : copies, taille de chacune et ce que prennent les copies en trop. Lancez d'abord [Alt+D](duplicates.md) : sans cela il n'y a pas de groupes, et la requête ne donne aucune ligne |
-| 8 | The same name in more than one folder | les noms qui se répètent, et en combien d'endroits |
-| 9 | Empty files, by folder | combien de fichiers de taille 0 chaque dossier contient |
-| 0 | What changed in the last 30 days, day by day | fichiers et taille totale pour chaque jour |
+| 1 | Space by top folder, with all that is under it | pour chaque dossier de premier niveau de la liste : taille totale et nombre de fichiers, sous-dossiers compris ; `.` désigne les fichiers du dossier de départ lui-même. À utiliser dans Branch ou Showall : dans un seul dossier il n'y a que `.` |
+| 2 | Space by extension | pour chaque extension : taille totale, nombre de fichiers, taille moyenne |
+| 3 | The 20 largest files | chemin, taille et date |
+| 4 | The folders with the most bytes in them | les 20 dossiers dont les fichiers propres (pas ceux de leurs sous-dossiers) pèsent le plus |
+| 5 | Large files not changed for over a year | plus de 100 Mio et plus de 365 jours |
+| 6 | How much is kept from each year | fichiers et taille totale par année de la dernière modification |
+| 7 | Files by range of size | moins de 1 Kio, moins de 1 Mio, moins de 1 Gio, 1 Gio et plus |
+| 8 | What the duplicates waste | pour chaque groupe de doublons : copies, taille de chacune et ce que prennent les copies en trop. Lancez d'abord [Alt+D](duplicates.md) : sans cela il n'y a pas de groupes, et la requête ne donne aucune ligne |
+| 9 | The same name in more than one folder | les noms qui se répètent, et en combien d'endroits |
+| 0 | Empty files, by folder | combien de fichiers de taille 0 chaque dossier contient |
+| A | What changed in the last 30 days, day by day | fichiers et taille totale pour chaque jour |
 
-Les requêtes 2 et 4 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
+Les requêtes 3 et 5 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
 
 ### D'où vient l'idée
 

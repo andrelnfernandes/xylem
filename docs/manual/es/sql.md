@@ -103,6 +103,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
 | `type`, `contains()`, `words()` | sí | todavía no |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
+| `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
 
 En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
 
@@ -118,22 +119,23 @@ Una consulta solo lee. SQLite trabaja en memoria, sobre una copia de la lista to
 
 ### Consultas listas
 
-Para las preguntas que casi todos hacen no hay que escribir SQL: **Alt+V**, luego **Q**, lista diez consultas por lo que cada una responde. **Enter**, o el dígito que tiene al lado, ejecuta la consulta sobre la lista. **E** pone en cambio su SQL en el prompt de W, para cambiarlo antes de ejecutar: `LIMIT 20` por `LIMIT 50`, o `365` días por `90`.
+Para las preguntas que casi todos hacen no hay que escribir SQL: **Alt+V**, luego **Q**, lista las consultas listas por lo que cada una responde. **Enter**, o la tecla que tiene al lado, ejecuta la consulta sobre la lista. **E** pone en cambio su SQL en el prompt de W, para cambiarlo antes de ejecutar: `LIMIT 20` por `LIMIT 50`, o `365` días por `90`.
 
 | | Consulta | Qué muestra |
 |---|---|---|
-| 1 | Space by extension | para cada extensión: tamaño total, número de archivos, tamaño medio |
-| 2 | The 20 largest files | ruta, tamaño y fecha |
-| 3 | The folders with the most bytes in them | las 20 carpetas cuyos archivos propios (no los de sus subcarpetas) suman más |
-| 4 | Large files not changed for over a year | más de 100 MiB y más de 365 días |
-| 5 | How much is kept from each year | archivos y tamaño total por el año del último cambio |
-| 6 | Files by range of size | menos de 1 KiB, menos de 1 MiB, menos de 1 GiB, 1 GiB o más |
-| 7 | What the duplicates waste | para cada grupo de duplicados: copias, tamaño de cada una y lo que ocupan las copias de más. Ejecute antes [Alt+D](duplicates.md): sin eso no hay grupos, y la consulta no da filas |
-| 8 | The same name in more than one folder | nombres que se repiten, y en cuántos lugares |
-| 9 | Empty files, by folder | cuántos archivos de tamaño 0 tiene cada carpeta |
-| 0 | What changed in the last 30 days, day by day | archivos y tamaño total de cada día |
+| 1 | Space by top folder, with all that is under it | para cada carpeta de primer nivel de la lista: tamaño total y número de archivos, subcarpetas incluidas; `.` son los archivos de la propia carpeta de partida. Úsela en Branch o Showall: en una sola carpeta solo hay `.` |
+| 2 | Space by extension | para cada extensión: tamaño total, número de archivos, tamaño medio |
+| 3 | The 20 largest files | ruta, tamaño y fecha |
+| 4 | The folders with the most bytes in them | las 20 carpetas cuyos archivos propios (no los de sus subcarpetas) suman más |
+| 5 | Large files not changed for over a year | más de 100 MiB y más de 365 días |
+| 6 | How much is kept from each year | archivos y tamaño total por el año del último cambio |
+| 7 | Files by range of size | menos de 1 KiB, menos de 1 MiB, menos de 1 GiB, 1 GiB o más |
+| 8 | What the duplicates waste | para cada grupo de duplicados: copias, tamaño de cada una y lo que ocupan las copias de más. Ejecute antes [Alt+D](duplicates.md): sin eso no hay grupos, y la consulta no da filas |
+| 9 | The same name in more than one folder | nombres que se repiten, y en cuántos lugares |
+| 0 | Empty files, by folder | cuántos archivos de tamaño 0 tiene cada carpeta |
+| A | What changed in the last 30 days, day by day | archivos y tamaño total de cada día |
 
-Las consultas 2 y 4 dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos.
+Las consultas 3 y 5 dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos.
 
 ### De dónde viene la idea
 

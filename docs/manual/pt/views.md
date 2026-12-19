@@ -9,7 +9,7 @@ respondem bem. Um pequeno menu pergunta qual, cada uma com a sua letra:
 | `S` | [Varredura](#varredura) | O que nestes arquivos merece um olhar? |
 | `T` | [Linha do tempo](#linha-do-tempo) | O que mudou, e quando? |
 | `L` | [Tabela](#tabela) | Quais arquivos atendem a esta condição, vistos como tabela? |
-| `Q` | [Consultas](sql.md#consultas-prontas) | O que ocupa o espaço, o que é maior, o que se repete? Dez consultas SQL prontas |
+| `Q` | [Consultas](sql.md#consultas-prontas) | O que ocupa o espaço, o que é maior, o que se repete? Consultas SQL prontas |
 
 Uma visão trabalha sobre **a lista atual**: o diretório, o Branch ou o
 Showall, com o filespec e a condição `W` que estão em vigor. Ela só lê: nada
