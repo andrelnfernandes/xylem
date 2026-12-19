@@ -130,7 +130,31 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 
 Com linhas marcadas (`m`), só os arquivos delas são marcados; com um filtro ligado, só os das linhas que ele mantém. Um arquivo que está em várias linhas é marcado uma vez. A nota diz quantos foram marcados, quantos já estavam e quantos não estão mais na árvore (apagados ou renomeados depois que a consulta rodou). Um resultado de grupos (`GROUP BY ext`) não tem arquivo nas linhas, e o Ctrl+T diz o que falta.
 
-Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista tirada quando a consulta começa, e não abre arquivo nenhum: nada é criado, alterado ou anexado, e `PRAGMA` é recusado. Um comando por vez. Enquanto ela roda, o rodapé mostra a consulta e os segundos, e **Esc** a interrompe. Um resultado maior que 256 MiB é cortado ali, e a nota avisa; uma consulta que precisa de mais de 1 GiB para ordenar ou juntar é recusada.
+#### Uma tabela vinda de um arquivo: file()
+
+`file('caminho')` numa consulta é uma tabela guardada num arquivo, para cruzar com a lista: uma planilha com o dono de cada projeto, uma lista de nomes que deveriam existir, uma exportação de outro programa.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+A primeira acrescenta a cada arquivo o dono que um CSV dá a ele; a segunda, os nomes que o CSV espera e a lista não tem; a terceira, os arquivos que a segunda planilha de um arquivo de planilhas não lista.
+
+| | |
+|---|---|
+| Formatos | os que o visualizador mostra como [tabela](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Caminho | um texto entre aspas, escrito na consulta; relativo à pasta onde a lista começa, ou inteiro (`/data/x.csv`, `~/x.csv`). Sempre um arquivo no disco desta máquina |
+| Uma planilha | pelo número, a partir de 1: `file('book.xlsx', 2)`. Sem ele, a primeira |
+| Uma tabela de um banco de dados | pelo nome: `file('data.sqlite', 'people')`. Sem ele, a primeira |
+| Colunas | os nomes que o arquivo dá. Um nome vazio vira `col3` (pela posição), um repetido `name_2`; um nome com espaços vai entre aspas duplas: `o."Full name"` |
+| Valores | uma célula que é número é número, mesmo num CSV: `quota > 9` compara números, e `007` é 7 |
+| Limites | 4 arquivos numa consulta, cada um com até 64 MiB de células. Um maior é recusado, não cortado: um cruzamento com metade da tabela daria uma resposta errada |
+
+O arquivo é lido inteiro antes de a consulta começar, pelos leitores do visualizador, e copiado para a memória; ele não é alterado, e o SQLite não o abre. `ATTACH` continua recusado.
+
+Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista tirada quando a consulta começa, e ele mesmo não abre arquivo nenhum: nada é criado, alterado ou anexado, e `PRAGMA` é recusado. Um comando por vez. Enquanto ela roda, o rodapé mostra a consulta e os segundos, e **Esc** a interrompe. Um resultado maior que 256 MiB é cortado ali, e a nota avisa; uma consulta que precisa de mais de 1 GiB para ordenar ou juntar é recusada.
 
 ### Consultas prontas
 

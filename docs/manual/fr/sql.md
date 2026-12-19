@@ -130,7 +130,31 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 
 Avec des lignes marquées (`m`), seuls leurs fichiers sont marqués ; avec un filtre actif, seulement ceux des lignes qu'il garde. Un fichier présent dans plusieurs lignes est marqué une fois. La note dit combien ont été marqués, combien l'étaient déjà et combien ne sont plus dans l'arborescence (supprimés ou renommés depuis l'exécution de la requête). Un résultat de groupes (`GROUP BY ext`) n'a aucun fichier dans ses lignes, et Ctrl+T dit ce qui manque.
 
-Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
+#### Une table venue d'un fichier : file()
+
+`file('chemin')` dans une requête est une table gardée dans un fichier, à joindre à la liste : un tableur avec le propriétaire de chaque projet, une liste de noms qui devraient exister, un export d'un autre programme.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+La première ajoute à chaque fichier le propriétaire qu'un CSV lui donne ; la deuxième, les noms que le CSV attend et que la liste n'a pas ; la troisième, les fichiers que la deuxième feuille d'un tableur ne liste pas.
+
+| | |
+|---|---|
+| Formats | ceux que la visionneuse montre comme [tableau](tables.md) : `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Chemin | un texte entre guillemets, écrit dans la requête ; relatif au dossier où la liste commence, ou entier (`/data/x.csv`, `~/x.csv`). Toujours un fichier sur le disque de cette machine |
+| Une feuille | par son numéro, à partir de 1 : `file('book.xlsx', 2)`. Sans lui, la première |
+| Une table d'une base de données | par son nom : `file('data.sqlite', 'people')`. Sans lui, la première |
+| Colonnes | les noms que donne le fichier. Un nom vide devient `col3` (selon sa place), un nom répété `name_2` ; un nom avec des espaces se met entre guillemets doubles : `o."Full name"` |
+| Valeurs | une cellule qui est un nombre est un nombre, même dans un CSV : `quota > 9` compare des nombres, et `007` vaut 7 |
+| Limites | 4 fichiers dans une requête, chacun d'au plus 64 MiB de cellules. Un fichier plus gros est refusé, non tronqué : une jointure avec la moitié d'une table donnerait une réponse fausse |
+
+Le fichier est lu en entier avant le départ de la requête, par les lecteurs de la visionneuse, et copié en mémoire ; il n'est pas modifié, et SQLite ne l'ouvre pas. `ATTACH` reste refusé.
+
+Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre lui-même aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
 
 ### Requêtes prêtes
 

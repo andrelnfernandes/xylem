@@ -132,8 +132,9 @@ as a link is what `cp -a` and `rsync -l` do).
   `tantivy` index per branch, and the search box. Stage 3 has its first part
   (2026-12-19): `W` with a `SELECT` runs it in SQLite over the list and shows
   the result as a table, where `Ctrl+T` tags in the tree the files of its rows.
+  A table kept in a file joins with it: `JOIN file('owners.csv')`.
   Still open in stage 3: `contains()` and `words()` in a query over an
-  archive or another machine, and a `JOIN` with a file from outside.
+  archive or another machine.
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read

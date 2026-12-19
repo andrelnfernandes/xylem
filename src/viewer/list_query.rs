@@ -9,6 +9,11 @@
 //! for what a query asks of its contents: `type`, `contains()` and `words()`
 //! (see [`Contents`]), and only a file of the list.
 //!
+//! A query may also name a table kept in a file from outside,
+//! `file('owners.csv')`, to join with `files`. That file is read before the
+//! query runs, by the readers of the viewer, and copied into a table of the
+//! database in memory (see [`copy_outside`]); SQLite itself never opens it.
+//!
 //! The query may only read ([`may`]), is stopped by its budget, and its
 //! result is kept in memory up to [`RESULT_BYTES`].
 
@@ -600,8 +605,361 @@ fn add_contents(conn: &Connection, contents: &Arc<Contents>) -> rusqlite::Result
     Ok(())
 }
 
-/// A database in memory whose only table is `files`, the rows of `list`.
-fn open(list: &Arc<ListSnapshot>, budget: &Budget) -> Result<Connection, String> {
+/// The most the cells of a file from outside may take: it is copied whole
+/// into SQLite's memory before the query runs.
+pub const OUTSIDE_BYTES: usize = 64 << 20;
+/// How many files from outside a query may name.
+const OUTSIDE_FILES: usize = 4;
+/// The longest name of a column of a file from outside, in characters.
+const OUTSIDE_NAME: usize = 64;
+
+/// What `file('path', part)` asks for besides the path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OutsidePart {
+    /// The first sheet or table.
+    First,
+    /// A sheet of a spreadsheet, from 1.
+    Sheet(usize),
+    /// A table of a database.
+    Table(String),
+}
+
+/// A file from outside named in a query: `file('owners.csv')`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OutsideFile {
+    path: String,
+    part: OutsidePart,
+}
+
+const OUTSIDE_USAGE: &str = "file() takes the path of a table in quotes: file('list.csv'); \
+     a sheet by its number, file('book.xlsx', 2); a table by its name, file('data.sqlite', 'people')";
+
+/// Where the text or name in quotes that starts at `i` ends (after its
+/// closing quote, doubled inside), or the comment that starts there.
+fn skip_opaque(bytes: &[u8], i: usize) -> Option<usize> {
+    let close = match bytes.get(i)? {
+        b'\'' | b'"' | b'`' => bytes[i],
+        b'[' => b']',
+        b'-' if bytes[i..].starts_with(b"--") => {
+            let line = bytes[i..].iter().position(|&c| c == b'\n');
+            return Some(line.map_or(bytes.len(), |n| i + n));
+        }
+        b'/' if bytes[i..].starts_with(b"/*") => {
+            let end = bytes[i + 2..].windows(2).position(|w| w == b"*/");
+            return Some(end.map_or(bytes.len(), |n| i + 2 + n + 2));
+        }
+        _ => return None,
+    };
+    let mut at = i + 1;
+    while at < bytes.len() {
+        if bytes[at] == close {
+            if close != b']' && bytes.get(at + 1) == Some(&close) {
+                at += 1;
+            } else {
+                return Some(at + 1);
+            }
+        }
+        at += 1;
+    }
+    Some(bytes.len())
+}
+
+/// Finds the files from outside a query names, and gives the query with
+/// each `file('path')` changed into the name of the table it is copied to
+/// (`"file_1"`, `"file_2"`...): SQLite then sees an ordinary table, with
+/// the columns of the file. The same file named twice is one table.
+///
+/// As in [`with_file_ids`], the text is read only to find those calls, and
+/// only a path written in the query is ever opened: never a value of a row.
+fn with_outside_files(sql: &str) -> Result<(String, Vec<OutsideFile>), String> {
+    let bytes = sql.as_bytes();
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let spaces = |at: &mut usize| {
+        while bytes.get(*at).is_some_and(u8::is_ascii_whitespace) {
+            *at += 1;
+        }
+    };
+    // A text in quotes at `at`: what it says, and where it ends.
+    let text = |at: usize| -> Option<(String, usize)> {
+        if bytes.get(at) != Some(&b'\'') {
+            return None;
+        }
+        let end = skip_opaque(bytes, at)?;
+        let inner = sql.get(at + 1..end.checked_sub(1)?)?;
+        (end > at + 1 && bytes[end - 1] == b'\'').then(|| (inner.replace("''", "'"), end))
+    };
+    let mut files: Vec<OutsideFile> = Vec::new();
+    let mut out = String::with_capacity(sql.len());
+    let (mut copied, mut i, mut before) = (0, 0, b' ');
+    while i < bytes.len() {
+        if let Some(end) = skip_opaque(bytes, i) {
+            before = bytes[end - 1];
+            i = end;
+        } else if word(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && word(bytes[i]) {
+                i += 1;
+            }
+            let mut at = i;
+            spaces(&mut at);
+            let ours = sql[start..i].eq_ignore_ascii_case("file")
+                && before != b'.'
+                && bytes.get(at) == Some(&b'(');
+            before = bytes[i - 1];
+            if !ours {
+                continue;
+            }
+            at += 1;
+            spaces(&mut at);
+            let (path, mut at) = text(at).ok_or(OUTSIDE_USAGE)?;
+            spaces(&mut at);
+            let mut part = OutsidePart::First;
+            if bytes.get(at) == Some(&b',') {
+                at += 1;
+                spaces(&mut at);
+                if let Some((name, end)) = text(at) {
+                    part = OutsidePart::Table(name);
+                    at = end;
+                } else {
+                    let digits = at;
+                    while bytes.get(at).is_some_and(u8::is_ascii_digit) {
+                        at += 1;
+                    }
+                    let sheet = sql[digits..at].parse().ok().filter(|n| *n >= 1);
+                    part = OutsidePart::Sheet(sheet.ok_or(OUTSIDE_USAGE)?);
+                }
+                spaces(&mut at);
+            }
+            if bytes.get(at) != Some(&b')') || path.trim().is_empty() {
+                return Err(OUTSIDE_USAGE.into());
+            }
+            let file = OutsideFile { path, part };
+            let n = match files.iter().position(|f| *f == file) {
+                Some(n) => n,
+                None if files.len() >= OUTSIDE_FILES => {
+                    return Err(format!(
+                        "A query reads at most {OUTSIDE_FILES} files from outside"
+                    ));
+                }
+                None => {
+                    files.push(file);
+                    files.len() - 1
+                }
+            };
+            out.push_str(&sql[copied..start]);
+            out.push_str(&format!("\"file_{}\"", n + 1));
+            copied = at + 1;
+            i = at + 1;
+            before = b')';
+        } else {
+            if !bytes[i].is_ascii_whitespace() {
+                before = bytes[i];
+            }
+            i += 1;
+        }
+    }
+    out.push_str(&sql[copied.min(sql.len())..]);
+    Ok((out, files))
+}
+
+/// The rows of a file from outside, as its reader gives them.
+#[derive(Default)]
+struct OutsideRows {
+    columns: Vec<String>,
+    rows: Vec<Vec<Kept>>,
+    bytes: usize,
+    /// It has more than [`OUTSIDE_BYTES`]: the reading was refused.
+    over: bool,
+}
+
+impl RecordSink for OutsideRows {
+    fn sheets(&mut self, _names: &[String], _current: usize) {}
+
+    fn columns(&mut self, names: &[String]) {
+        self.columns = names.to_vec();
+    }
+
+    fn columns_cut(&mut self) {}
+
+    fn record(&mut self, cells: &[Cell<'_>]) -> ControlFlow<()> {
+        let row: Vec<Kept> = cells
+            .iter()
+            .map(|cell| match cell {
+                Cell::Null => Kept::Null,
+                Cell::Bool(b) => Kept::Int(i64::from(*b)),
+                Cell::Int(n) => Kept::Int(*n),
+                Cell::Float(x) => Kept::Float(*x),
+                Cell::Text(s) => {
+                    self.bytes += s.len();
+                    Kept::Text(s.as_ref().into())
+                }
+                Cell::Bytes(b) => {
+                    self.bytes += b.len();
+                    Kept::Bytes((*b).into())
+                }
+            })
+            .collect();
+        self.bytes += row.len() * std::mem::size_of::<Kept>();
+        if self.bytes > OUTSIDE_BYTES {
+            self.over = true;
+            return ControlFlow::Break(());
+        }
+        self.rows.push(row);
+        ControlFlow::Continue(())
+    }
+}
+
+/// The names of the columns of a file from outside, made into names a
+/// query can write: what the file says is not trusted. Without control or
+/// direction characters, at most [`OUTSIDE_NAME`] long, none empty (`col3`)
+/// and none twice, whatever the case (`name_2`).
+fn outside_names(names: &[String], width: usize) -> Vec<String> {
+    let mut taken: HashSet<String> = HashSet::new();
+    (0..width)
+        .map(|i| {
+            let said: String = names
+                .get(i)
+                .map(|n| n.trim())
+                .unwrap_or_default()
+                .chars()
+                .take(OUTSIDE_NAME)
+                .map(|c| {
+                    if c.is_control() || crate::bidi::is_bidi(c) {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let base = if said.is_empty() {
+                format!("col{}", i + 1)
+            } else {
+                said
+            };
+            let mut name = base.clone();
+            let mut n = 2;
+            while !taken.insert(name.to_lowercase()) {
+                name = format!("{base}_{n}");
+                n += 1;
+            }
+            name
+        })
+        .collect()
+}
+
+/// Reads `file` with the readers of the viewer (a spreadsheet, a database
+/// and a Parquet file in the process apart) and copies it into `table`, a
+/// table of the database in memory. The file is from outside and is not
+/// trusted: it only gives cells and names, and too many of them are refused
+/// instead of cut, since a join with half a table gives a wrong answer.
+fn copy_outside(
+    conn: &Connection,
+    table: &str,
+    file: &OutsideFile,
+    base: Option<&std::path::Path>,
+    budget: &Budget,
+) -> Result<(), String> {
+    use super::records::{SqlitePart, read_table};
+    let shown = crate::bidi::escape(&file.path);
+    let path = crate::ops::resolve_path(&file.path, base.unwrap_or(std::path::Path::new("/")));
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err(format!("file('{shown}') is not a file")),
+        Err(e) => return Err(format!("file('{shown}'): {e}")),
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let database = matches!(ext.as_str(), "sqlite" | "sqlite3" | "db");
+    let book = matches!(ext.as_str(), "xlsx" | "ods" | "xls" | "xlsb");
+    let (sheet, part) = match &file.part {
+        OutsidePart::First => (0, SqlitePart::First),
+        OutsidePart::Sheet(n) if book => (n - 1, SqlitePart::First),
+        OutsidePart::Table(name) if database => (0, SqlitePart::Table(name)),
+        OutsidePart::Sheet(_) => {
+            return Err(format!(
+                "file('{shown}', number): only a spreadsheet has sheets"
+            ));
+        }
+        OutsidePart::Table(_) => {
+            return Err(format!(
+                "file('{shown}', 'name'): only a database has tables; a sheet goes by its number"
+            ));
+        }
+    };
+    let mut rows = OutsideRows::default();
+    let end = read_table(&path, sheet, part, budget.clone(), &mut rows).map_err(|e| {
+        if e == "Not supported" {
+            format!(
+                "file('{shown}'): not a table Xylem reads (csv, tsv, jsonl, xlsx, ods, xls, \
+                 xlsb, dbf, sqlite, parquet)"
+            )
+        } else {
+            format!("file('{shown}'): {e}")
+        }
+    })?;
+    if rows.over {
+        return Err(format!(
+            "file('{shown}') is too large to join: over 64 MiB of cells"
+        ));
+    }
+    if matches!(end, End::OutOfTime) || budget.over() {
+        return Err("The query was stopped".into());
+    }
+    let width = rows
+        .rows
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .max(rows.columns.len());
+    if width == 0 {
+        return Err(format!("file('{shown}') has no columns"));
+    }
+    let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
+    // NUMERIC: a cell that is a number compares as one, whatever the file
+    // says it is (a CSV has only text); any other text stays text.
+    let columns: Vec<String> = outside_names(&rows.columns, width)
+        .iter()
+        .map(|name| format!("{} NUMERIC", quoted(name)))
+        .collect();
+    let fail = |e: rusqlite::Error| format!("file('{shown}'): {}", query_error(e));
+    conn.execute_batch(&format!(
+        "BEGIN; CREATE TABLE {}({})",
+        quoted(table),
+        columns.join(", ")
+    ))
+    .map_err(fail)?;
+    {
+        let marks = vec!["?"; width].join(", ");
+        let mut insert = conn
+            .prepare(&format!("INSERT INTO {} VALUES ({marks})", quoted(table)))
+            .map_err(fail)?;
+        for row in &rows.rows {
+            let cells = (0..width).map(|i| match row.get(i) {
+                None | Some(Kept::Null) => rusqlite::types::Value::Null,
+                Some(Kept::Int(n)) => (*n).into(),
+                Some(Kept::Float(x)) => (*x).into(),
+                Some(Kept::Text(s)) => s.to_string().into(),
+                Some(Kept::Bytes(b)) => b.to_vec().into(),
+            });
+            insert
+                .execute(rusqlite::params_from_iter(cells))
+                .map_err(fail)?;
+        }
+    }
+    conn.execute_batch("COMMIT").map_err(fail)
+}
+
+/// A database in memory whose tables are `files`, the rows of `list`, and
+/// the files from outside the query names, copied.
+fn open(
+    list: &Arc<ListSnapshot>,
+    budget: &Budget,
+    outside: &[OutsideFile],
+) -> Result<Connection, String> {
     let fail = |e: rusqlite::Error| format!("Failed to prepare the query: {e}");
     let mut conn = Connection::open_in_memory().map_err(fail)?;
     // SAFETY: the handle is a valid connection, kept by rusqlite.
@@ -638,7 +996,11 @@ fn open(list: &Arc<ListSnapshot>, budget: &Budget) -> Result<Connection, String>
     const MODULE: Module<FilesTab> = Module::eponymous_only_module();
     conn.create_module(c"files", &MODULE, Some(list.clone()))
         .map_err(fail)?;
-    // Last: the PRAGMAs above are not among what it lets through.
+    for (n, file) in outside.iter().enumerate() {
+        copy_outside(&conn, &format!("file_{}", n + 1), file, list.root(), budget)?;
+    }
+    // Last: the PRAGMAs and the tables above are not among what it lets
+    // through.
     conn.authorizer(Some(|context: AuthContext<'_>| may(&context.action)))
         .map_err(fail)?;
     Ok(conn)
@@ -874,14 +1236,15 @@ fn query_error(error: rusqlite::Error) -> String {
 /// Runs `sql` over the files of `list`, until its last row, the budget
 /// running out or the result reaching [`RESULT_BYTES`].
 pub fn run(list: &Arc<ListSnapshot>, sql: &str, budget: &Budget) -> Result<QueryResult, String> {
-    let mut conn = open(list, budget)?;
+    let (sql, outside) = with_outside_files(sql.trim().trim_end_matches(';'))?;
+    let mut conn = open(list, budget, &outside)?;
     limit_sqlite_time(&mut conn, budget)?;
     // Esc while a file is being read comes as an error of the function.
     let query_error = |e: rusqlite::Error| match budget.over() {
         true => "The query was stopped".into(),
         false => query_error(e),
     };
-    let sql = with_file_ids(sql.trim().trim_end_matches(';'));
+    let sql = with_file_ids(&sql);
     let mut stmt = conn.prepare(&sql).map_err(query_error)?;
     let cols = stmt.column_count();
     if cols == 0 || !stmt.readonly() {
@@ -1563,6 +1926,183 @@ mod tests {
         let mut names = Names(Vec::new());
         source.read_from(3, budget(), &mut names).unwrap();
         assert_eq!(names.0, ["log-2024.txt", "Makefile"]);
+    }
+
+    #[test]
+    fn a_file_from_outside_is_found_in_the_text_of_the_query() {
+        let file = |path: &str, part: OutsidePart| OutsideFile {
+            path: path.into(),
+            part,
+        };
+        let (sql, files) = with_outside_files(
+            "SELECT * FROM files f JOIN File ( 'o''wners.csv' ) o ON o.name = f.name \
+             JOIN file('b.xlsx', 2) JOIN file('d.sqlite' , 'people') JOIN file('o''wners.csv')",
+        )
+        .unwrap();
+        assert_eq!(
+            sql,
+            "SELECT * FROM files f JOIN \"file_1\" o ON o.name = f.name \
+             JOIN \"file_2\" JOIN \"file_3\" JOIN \"file_1\""
+        );
+        assert_eq!(
+            files,
+            [
+                file("o'wners.csv", OutsidePart::First),
+                file("b.xlsx", OutsidePart::Sheet(2)),
+                file("d.sqlite", OutsidePart::Table("people".into())),
+            ]
+        );
+        // Not a call of ours, or inside quotes or a comment.
+        for sql in [
+            "SELECT 'file(''x'')', t.file('x'), myfile('x'), file FROM files -- file('x')",
+            "SELECT 1 /* file('x') */",
+        ] {
+            assert_eq!(with_outside_files(sql).unwrap(), (sql.to_string(), vec![]));
+        }
+        // A path is a text written in the query, never a value of a row.
+        for sql in [
+            "SELECT * FROM file(name)",
+            "SELECT * FROM file('a' || 'b')",
+            "SELECT * FROM file('')",
+            "SELECT * FROM file('a.xlsx', 0)",
+            "SELECT * FROM file('a.csv'",
+        ] {
+            let said = with_outside_files(sql).unwrap_err();
+            assert!(said.starts_with("file() takes the path"), "{sql}: {said}");
+        }
+        let five = "SELECT 1 FROM file('1'), file('2'), file('3'), file('4'), file('5')";
+        assert!(with_outside_files(five).unwrap_err().contains("at most 4"));
+    }
+
+    #[test]
+    fn a_query_joins_the_list_with_a_file_from_outside() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(
+            tmp.path(),
+            &[
+                ("a.txt", b"a"),
+                ("b.txt", b"bb"),
+                ("c.txt", b"ccc"),
+                ("10", b"x"),
+            ],
+        );
+        std::fs::write(
+            tmp.path().join("owners.csv"),
+            "name,owner,quota\na.txt,ana,9\nc.txt,carl,10\n10,dan,007\ngone.txt,eve,1\n",
+        )
+        .unwrap();
+        let rows = |sql: &str| -> Vec<Vec<String>> {
+            let result = run(&list, sql, &budget()).unwrap();
+            (0..result.len()).map(|i| result.shown(i)).collect()
+        };
+        // The path is taken from where the list starts.
+        assert_eq!(
+            rows(
+                "SELECT f.name, o.owner FROM files f JOIN file('owners.csv') o \
+                 ON o.name = f.name ORDER BY f.name"
+            ),
+            [["10", "dan"], ["a.txt", "ana"], ["c.txt", "carl"]]
+        );
+        // What the file lists and the list does not have, and the other way.
+        assert_eq!(
+            rows(
+                "SELECT o.name FROM file('owners.csv') o LEFT JOIN files f \
+                 ON f.name = o.name WHERE f.name IS NULL"
+            ),
+            [["gone.txt"]]
+        );
+        assert_eq!(
+            rows("SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('owners.csv'))"),
+            [["b.txt"]]
+        );
+        // A cell that is a number is a number: 10 is over 9, and 007 is 7.
+        assert_eq!(
+            rows("SELECT owner, quota FROM file('owners.csv') WHERE quota > 8 ORDER BY quota"),
+            [["ana", "9"], ["carl", "10"]]
+        );
+        assert_eq!(
+            rows("SELECT sum(quota), typeof(owner) FROM file('owners.csv')"),
+            [["27", "text"]]
+        );
+        // The whole path, and JSON Lines, whose columns grow as it is read.
+        let lines = tmp.path().join("notes.jsonl");
+        std::fs::write(
+            &lines,
+            "{\"name\": \"a.txt\"}\n{\"name\": \"b.txt\", \"note\": \"keep\"}\n",
+        )
+        .unwrap();
+        let sql = format!(
+            "SELECT f.size, n.note FROM files f JOIN file('{}') n ON n.name = f.name ORDER BY 1",
+            lines.display()
+        );
+        assert_eq!(rows(&sql), [["1", ""], ["2", "keep"]]);
+        // A query still only reads, the table from outside too.
+        let said = run(&list, "DELETE FROM file('owners.csv')", &budget()).unwrap_err();
+        assert!(said.contains("only reads"), "{said}");
+    }
+
+    #[test]
+    fn the_names_of_the_columns_of_a_file_from_outside_are_not_trusted() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(tmp.path(), &[("a.txt", b"a")]);
+        std::fs::write(
+            tmp.path().join("bad.csv"),
+            "Name,name,,a\"b); DROP TABLE x; --,\u{202e}rtl\n1,2,3,4,5\n",
+        )
+        .unwrap();
+        let result = run(&list, "SELECT * FROM file('bad.csv')", &budget()).unwrap();
+        assert_eq!(
+            result.columns,
+            ["Name", "name_2", "col3", "a\"b); DROP TABLE x; --", "_rtl"]
+        );
+        assert_eq!(result.shown(0), ["1", "2", "3", "4", "5"]);
+        assert_eq!(
+            outside_names(&["x".repeat(200), "X".repeat(200)], 3),
+            [
+                "x".repeat(64),
+                format!("{}_2", "X".repeat(64)),
+                "col3".into()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_from_outside_that_cannot_be_joined_says_why() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(
+            tmp.path(),
+            &[("a.txt", b"a"), ("list.csv", b"name\na.txt\n")],
+        );
+        std::fs::create_dir(tmp.path().join("sub.csv")).unwrap();
+        for (sql, why) in [
+            ("SELECT * FROM file('none.csv')", "file('none.csv'): "),
+            ("SELECT * FROM file('sub.csv')", "is not a file"),
+            ("SELECT * FROM file('a.txt')", "not a table Xylem reads"),
+            (
+                "SELECT * FROM file('list.csv', 2)",
+                "only a spreadsheet has sheets",
+            ),
+            (
+                "SELECT * FROM file('list.csv', 't')",
+                "only a database has tables",
+            ),
+            (
+                "SELECT missing FROM file('list.csv')",
+                "no such column: missing",
+            ),
+        ] {
+            let said = run(&list, sql, &budget()).unwrap_err();
+            assert!(said.contains(why), "{sql}: {said}");
+        }
+        // Too many cells are refused, not cut.
+        let mut rows = OutsideRows::default();
+        let cell = "x".repeat(1 << 20);
+        let mut taken = 0;
+        while rows.record(&[Cell::Text(cell.as_str().into())]) == ControlFlow::Continue(()) {
+            taken += 1;
+        }
+        assert!(rows.over);
+        assert_eq!(taken, 63);
     }
 
     #[test]

@@ -413,8 +413,45 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       vezes na coluna dos bytes deu a ordem decrescente do `find` somado por pasta.
     - Não medido: o tempo de ordenar um resultado de milhões de linhas (roda na
       thread da tela).
-  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina;
-    `JOIN` com arquivo de fora. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
+  - **`JOIN` com um arquivo de fora: feito** (2026-12-19, mesma branch).
+    - **Sintaxe:** `file('caminho')` no lugar de uma tabela: `FROM files f JOIN
+      file('owners.csv') o ON o.name = f.name`. Uma planilha de um livro pelo número
+      (`file('book.xlsx', 2)`), uma tabela de um banco pelo nome (`file('d.sqlite',
+      'people')`).
+    - **Como chega ao SQLite:** o texto da consulta é lido antes (`with_outside_files`,
+      o mesmo leitor de tokens do `contains`), cada `file(...)` é trocado pelo nome de
+      uma tabela (`"file_1"`), e o arquivo é lido e copiado para essa tabela, uma
+      tabela comum do banco em memória, antes de o autorizador ser instalado. O SQLite
+      nunca abre o arquivo; `ATTACH` continua recusado.
+      - Tabela comum, e não virtual: o SQLite monta sozinho um índice para o `JOIN`
+        (o plano mediu que o `JOIN` sobre a virtual sem índice é quadrático).
+      - Descartada a função de tabela (`FROM file('x')` como módulo): o SQLite exige
+        as colunas fixas ao registrar o módulo, e elas vêm do arquivo.
+    - **Modelo de ameaça:** o caminho é texto escrito na consulta, nunca valor de uma
+      linha (`file(name)` é recusado). O arquivo é hostil: é lido pelos leitores do
+      visualizador (`records::read_table`; planilha, banco SQLite e Parquet no
+      processo à parte), que só entregam células e nomes. Os nomes das colunas são
+      limpos (sem caracteres de controle nem de direção, até 64 caracteres, vazio vira
+      `col3`, repetido vira `name_2`) e vão entre aspas no `CREATE TABLE`. Tem de ser
+      um arquivo comum (não pasta, não FIFO).
+    - **Limites:** 4 arquivos por consulta, 64 MiB de células cada. Acima disso é
+      recusado, não cortado: um `JOIN` com metade da tabela daria resposta errada. As
+      linhas contam também no teto de 1 GiB do SQLite.
+    - **Tipos:** as colunas têm afinidade `NUMERIC`: célula que é número vira número
+      mesmo num CSV (`quota > 9` compara números), e `007` vira 7. **A confirmar com o
+      autor**; a alternativa é tudo texto, com `CAST` onde se quer número.
+    - **Caminho relativo** conta da pasta onde a lista começa; `~/` é a pasta do
+      usuário. Sempre no disco desta máquina, mesmo com a janela em máquina remota ou
+      em arquivo compactado.
+    - Conferido no app real sobre `src`: `LEFT JOIN` com um CSV de 30 linhas agrupado
+      por equipe deu `(none)` 14, `core` 15, `ui` 15 e os mesmos bytes de uma contagem
+      em Python; o mesmo com `file('teams.sqlite', 'people')` (lido pelo processo à
+      parte) deu `core` 15 e `ui` 15.
+    - Não conferido: planilha, Parquet e dBase como arquivo de fora (o caminho é o
+      mesmo `read_table`, mas não rodei); arquivo perto dos 64 MiB; uma planilha pelo
+      nome (só pelo número).
+    - Os erros de SQL mostram o nome `"file_1"`, não o caminho.
+  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.
 
 ## A ideia

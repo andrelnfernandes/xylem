@@ -8464,6 +8464,32 @@ fn s_in_a_result_sorts_it_by_the_column_of_the_cursor() {
 }
 
 #[test]
+fn a_query_joins_the_list_with_a_table_in_a_file() {
+    let (tmp, mut app) = sample();
+    std::fs::write(
+        tmp.path().join("sub/notes.csv"),
+        "name,note\nb.txt,keep\nc.rs,review\n",
+    )
+    .unwrap();
+    // Read before the file was made: the list does not have it. The path is
+    // taken from the folder of the list.
+    run_query(
+        &mut app,
+        "SELECT f.name, n.note FROM files f JOIN file('sub/notes.csv') n ON n.name = f.name",
+    );
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["name", "note"]);
+    assert_eq!(rows, [["b.txt", "keep"]]);
+    press(&mut app, KeyCode::Esc);
+    // A file that is not there: the prompt says so, and nothing opens.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT * FROM file('nothing.csv')");
+    assert!(app.viewer.is_none());
+    let said = app.message.clone().unwrap();
+    assert!(said.starts_with("file('nothing.csv'): "), "{said}");
+}
+
+#[test]
 fn only_twenty_queries_are_kept() {
     let (_tmp, mut app) = sample();
     for i in 0..crate::state::QUERIES_MAX {

@@ -130,7 +130,31 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 
 Sind Zeilen markiert (`m`), werden nur deren Dateien markiert; ist ein Filter aktiv, nur die der Zeilen, die er behält. Eine Datei, die in mehreren Zeilen steht, wird einmal markiert. Die Notiz sagt, wie viele markiert wurden, wie viele es schon waren und wie viele nicht mehr im Baum sind (gelöscht oder umbenannt, seit die Abfrage lief). Ein Ergebnis aus Gruppen (`GROUP BY ext`) hat keine Datei in seinen Zeilen, und Ctrl+T sagt, was fehlt.
 
-Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
+#### Eine Tabelle aus einer Datei: file()
+
+`file('Pfad')` in einer Abfrage ist eine Tabelle, die in einer Datei liegt, zum Verknüpfen mit der Liste: eine Tabellenkalkulation mit dem Eigentümer jedes Projekts, eine Liste von Namen, die es geben sollte, ein Export aus einem anderen Programm.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+Die erste gibt jeder Datei den Eigentümer, den eine CSV-Datei ihr zuordnet; die zweite die Namen, die die CSV-Datei erwartet und die die Liste nicht hat; die dritte die Dateien, die das zweite Blatt einer Tabellenkalkulation nicht aufführt.
+
+| | |
+|---|---|
+| Formate | die, die der Betrachter als [Tabelle](tables.md) zeigt: `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Pfad | ein Text in Anführungszeichen, in der Abfrage geschrieben; relativ zu dem Ordner, in dem die Liste beginnt, oder vollständig (`/data/x.csv`, `~/x.csv`). Immer eine Datei auf der Platte dieses Rechners |
+| Ein Blatt | nach seiner Nummer, ab 1: `file('book.xlsx', 2)`. Ohne Angabe das erste |
+| Eine Tabelle einer Datenbank | nach ihrem Namen: `file('data.sqlite', 'people')`. Ohne Angabe die erste |
+| Spalten | die Namen, die die Datei angibt. Ein leerer Name wird zu `col3` (nach seiner Stelle), ein wiederholter zu `name_2`; ein Name mit Leerzeichen steht in doppelten Anführungszeichen: `o."Full name"` |
+| Werte | eine Zelle, die eine Zahl ist, ist eine Zahl, auch in einer CSV-Datei: `quota > 9` vergleicht Zahlen, und `007` ist 7 |
+| Grenzen | 4 Dateien in einer Abfrage, jede mit bis zu 64 MiB an Zellen. Eine größere wird abgelehnt, nicht abgeschnitten: eine Verknüpfung mit einer halben Tabelle gäbe eine falsche Antwort |
+
+Die Datei wird vor dem Start der Abfrage vollständig gelesen, von den Lesern des Betrachters, und in den Speicher kopiert; sie wird nicht geändert, und SQLite öffnet sie nicht. `ATTACH` bleibt abgelehnt.
+
+Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet selbst keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
 
 ### Fertige Abfragen
 

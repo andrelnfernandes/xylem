@@ -130,7 +130,31 @@ SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
 
 With rows marked (`m`), only their files are tagged; with a filter on, only those of the rows it keeps. A file of several rows is tagged once. The note says how many were tagged, how many already were, and how many are no longer in the tree (deleted or renamed since the query ran). A result of groups (`GROUP BY ext`) has no file in its rows, and Ctrl+T says what is missing.
 
-A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
+#### A table from a file: file()
+
+`file('path')` in a query is a table kept in a file, to join with the list: a spreadsheet with the owner of each project, a list of names that should exist, an export from another program.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+The first one adds to each file the owner a CSV gives it; the second, the names the CSV expects and the list does not have; the third, the files the second sheet of a spreadsheet does not list.
+
+| | |
+|---|---|
+| Formats | those the viewer shows as a [table](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Path | a text in quotes, written in the query; relative to the folder where the list starts, or whole (`/data/x.csv`, `~/x.csv`). Always a file on this machine's disk |
+| A sheet | by its number, from 1: `file('book.xlsx', 2)`. Without it, the first |
+| A table of a database | by its name: `file('data.sqlite', 'people')`. Without it, the first |
+| Columns | the names the file gives. An empty name becomes `col3` (by its place), a repeated one `name_2`; a name with spaces goes in double quotes: `o."Full name"` |
+| Values | a cell that is a number is a number, even in a CSV: `quota > 9` compares numbers, and `007` is 7 |
+| Limits | 4 files in a query, each of up to 64 MiB of cells. A bigger one is refused, not cut: a join with half a table would give a wrong answer |
+
+The file is read whole before the query starts, by the readers of the viewer, and copied to memory; it is not changed, and SQLite does not open it. `ATTACH` stays refused.
+
+A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file itself: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
 
 ### Ready-made queries
 
