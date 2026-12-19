@@ -8562,6 +8562,42 @@ fn a_query_looks_inside_the_files_with_contains() {
 }
 
 #[test]
+fn a_query_looks_inside_the_files_of_an_archive() {
+    let (_tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    app.apply(Command::Branch);
+    run_query(
+        &mut app,
+        "SELECT name, contains('fn a'), words('FN') FROM files ORDER BY contains('fn a') DESC, path",
+    );
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows[0], ["a.rs", "1", "1"], "{rows:?}");
+    assert!(rows[1..].iter().all(|r| r[1] != "1"), "{rows:?}");
+    // The owner is not asked of an archive.
+    press(&mut app, KeyCode::Esc);
+    run_query(&mut app, "SELECT DISTINCT owner IS NULL FROM files");
+    assert_eq!(shown_table(&app).1, [["1"]]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_query_looks_inside_the_files_of_another_machine() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    app.apply(Command::Branch);
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    run_query(
+        &mut app,
+        "SELECT name FROM files WHERE contains('deep') OR words('MAIN') ORDER BY path",
+    );
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["a.rs"], ["a.rs"]]);
+}
+
+#[test]
 fn a_query_tells_the_type_of_the_files_from_their_bytes() {
     let (_tmp, mut app) = sample();
     press(&mut app, KeyCode::Char('w'));

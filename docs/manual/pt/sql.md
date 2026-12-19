@@ -101,7 +101,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 |---|---|---|
 | `LIKE` | maiúsculas e minúsculas são diferentes; `ILIKE` ignora a diferença | ignora maiúsculas e minúsculas nas letras de A a Z; não existe `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
-| `contains()`, `words()` | uma condição por si; pergunta antes de ler; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, só no disco desta máquina (veja abaixo) |
+| `contains()`, `words()` | uma condição por si; pergunta antes de ler; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar (veja abaixo) |
 | `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
 | `owner`, `group_name` | | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `GROUP BY owner`, `owner <> 'root'`. Perguntados ao disco para cada arquivo, só se a consulta os usa. `NULL` fora do disco desta máquina, e no Windows. O grupo é `group_name` porque `group` é uma palavra do SQL |
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
@@ -114,7 +114,7 @@ SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
 SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
 ```
 
-Cada uma vale 1 ou 0 para o seu arquivo, e `NULL` para um arquivo deixado de fora (binário, link simbólico, com mais de 256 MiB, ou que não pôde ser lido); assim esse arquivo não é resultado nem de `contains(...)` nem de `NOT contains(...)`, e `WHERE contains('x') IS NULL` os lista. `words` é respondido pelo índice do ramo onde há um; `contains` sempre lê. Não há pergunta antes da leitura: só são lidos os arquivos das linhas que chegam à chamada (com `WHERE ext = 'md' AND contains('x')`, só os `.md`), o rodapé mostra a consulta rodando, e **Esc** a interrompe. Dentro de um arquivo compactado, em outra máquina ou numa montagem de nuvem elas são recusadas numa consulta; uma condição do **W** lê ali.
+Cada uma vale 1 ou 0 para o seu arquivo, e `NULL` para um arquivo deixado de fora (binário, link simbólico, com mais de 256 MiB, ou que não pôde ser lido); assim esse arquivo não é resultado nem de `contains(...)` nem de `NOT contains(...)`, e `WHERE contains('x') IS NULL` os lista. `words` é respondido pelo índice do ramo onde há um; `contains` sempre lê. Não há pergunta antes da leitura: só são lidos os arquivos das linhas que chegam à chamada (com `WHERE ext = 'md' AND contains('x')`, só os `.md`), o rodapé mostra a consulta rodando, e **Esc** a interrompe. Dentro de um arquivo compactado elas leem as entradas dele, e em outra máquina os arquivos são baixados por SSH à medida que são lidos, também sem pergunta: uma consulta com `contains` sobre um ramo remoto grande baixa tudo, então estreite-a antes (`WHERE ext = 'log' AND contains('x')`). O índice do `words` é só do disco desta máquina. Numa montagem de nuvem elas são recusadas, como numa condição.
 
 Numa consulta que cita `files` duas vezes, diga qual com a coluna escondida `file_id`: `contains(a.file_id, 'x')`.
 

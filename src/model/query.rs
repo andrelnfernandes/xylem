@@ -594,7 +594,20 @@ pub fn read_for(
     reader: &mut dyn BufRead,
     stop: &dyn Fn() -> bool,
 ) -> std::io::Result<Option<bool>> {
-    let start = reader.fill_buf()?;
+    // An entry of an archive, or a file of another machine, may have nothing
+    // to give yet.
+    let start = loop {
+        match reader.fill_buf() {
+            Ok(_) => break reader.fill_buf()?,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if stop() {
+                    return Err(std::io::Error::other("the reading was stopped"));
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    };
     if start[..start.len().min(BINARY_PROBE)].contains(&0) {
         return Ok(None);
     }

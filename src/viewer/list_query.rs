@@ -32,7 +32,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::vtab::{Context, Filters, IndexInfo, Module, VTab, VTabConnection, VTabCursor};
 use rusqlite::{Connection, ffi};
 
-use super::list_rows::ListSnapshot;
+use super::list_rows::{ContentsFrom, ListSnapshot};
 use super::records::{
     Budget, Cell, End, Progress, RecordSink, RowSource, is_interrupted, limit_sqlite_sizes,
     limit_sqlite_time,
@@ -473,25 +473,48 @@ struct Looked {
     known: HashMap<u32, Option<bool>>,
 }
 
+/// Opens a file of the list for reading, from where the list is.
+type Open = crate::archive::ThreadOpener;
+
 /// The contents of the files of the list, for `contains()` and `words()`.
 ///
 /// Only a file of the list is opened, by the number of its row, never by a
-/// path the query writes. What `W` leaves out is NULL here, so it is never a
+/// path the query writes. It is read from where the list is: this machine's
+/// disk, the archive it is inside of, or another machine through SSH; on a
+/// cloud mount the query is refused, as `W` refuses there. What `W` leaves out is NULL here, so it is never a
 /// result, not even of `NOT contains(...)`: a binary file, a symbolic link,
 /// a file over [`MAX_READ`], one that cannot be read.
 struct Contents {
     list: Arc<ListSnapshot>,
     budget: Budget,
     looked: Mutex<HashMap<(bool, String), Looked>>,
+    /// Made at the first file read: an archive is opened only if asked.
+    open: Mutex<Option<Open>>,
 }
 
 impl Contents {
+    /// Opens the file at `path`, from where the list is.
+    fn reader(&self, path: &std::path::Path) -> std::io::Result<Box<dyn std::io::BufRead>> {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        let open = open.get_or_insert_with(|| match self.list.contents() {
+            ContentsFrom::Archive(archive) => crate::archive::search_opener_for_a_thread(archive),
+            ContentsFrom::Remote(remote) => {
+                let remote = remote.clone();
+                Box::new(move |path: &std::path::Path| {
+                    let file = remote.open(path)?;
+                    Ok(Box::new(std::io::BufReader::new(file)) as Box<dyn std::io::BufRead>)
+                })
+            }
+            ContentsFrom::Disk | ContentsFrom::Nowhere => Box::new(crate::search::open_file),
+        });
+        open(path)
+    }
+
     fn has(&self, row: i64, text: &str, words: bool) -> Result<Option<bool>, String> {
         let name = if words { "words" } else { "contains" };
-        if !self.list.is_on_disk() {
+        if matches!(self.list.contents(), ContentsFrom::Nowhere) {
             return Err(format!(
-                "{name}() in a query reads only files on this machine's disk: \
-                 not in an archive, on another machine or on a cloud mount"
+                "{name}() does not read files on a cloud mount: each one would be downloaded"
             ));
         }
         let mut looked = self.looked.lock().unwrap_or_else(|e| e.into_inner());
@@ -504,7 +527,9 @@ impl Contents {
             if text.is_empty() || term.words.as_ref().is_some_and(Vec::is_empty) {
                 return Err(format!("{name}('{text}') has nothing to look for"));
             }
-            let index = match (words, self.list.root()) {
+            // The indexes are of this machine's disk.
+            let on_disk = matches!(self.list.contents(), ContentsFrom::Disk);
+            let index = match (words && on_disk, self.list.root()) {
                 (true, Some(root)) => Some(crate::index::lookup(
                     &crate::index::touching(root),
                     std::slice::from_ref(&term),
@@ -565,7 +590,8 @@ impl Contents {
                 None => {}
             }
         }
-        let read = crate::search::open_file(&path)
+        let read = self
+            .reader(&path)
             .and_then(|mut reader| read_for(&looked.term, &mut reader, &|| self.budget.over()));
         match read {
             Ok(answer) => Ok(answer),
@@ -991,6 +1017,7 @@ fn open(
         list: list.clone(),
         budget: budget.clone(),
         looked: Mutex::new(HashMap::new()),
+        open: Mutex::new(None),
     });
     add_contents(&conn, &contents).map_err(fail)?;
     const MODULE: Module<FilesTab> = Module::eponymous_only_module();
@@ -1825,9 +1852,12 @@ mod tests {
             first_column(&list, "SELECT contains('text') IS NULL FROM files"),
             ["1"]
         );
-        // Off this machine's disk nothing is opened.
+        // On a cloud mount nothing is opened.
         let said = fails(&self::list(), "SELECT name FROM files WHERE contains('x')");
-        assert!(said.contains("only files on this machine's disk"), "{said}");
+        assert!(
+            said.contains("does not read files on a cloud mount"),
+            "{said}"
+        );
         // The row is not among the columns of `SELECT *`.
         let all = run(&self::list(), "SELECT * FROM files", &budget()).unwrap();
         assert_eq!(all.columns, COLUMNS);

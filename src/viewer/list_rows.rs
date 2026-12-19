@@ -25,6 +25,21 @@ const COLUMNS: &[&str] = &[
     "dup",
 ];
 
+/// Where the contents of the files of a list are read from, for what a
+/// whole query asks of them (`contains()`, `words()`).
+#[derive(Clone, Default)]
+pub enum ContentsFrom {
+    /// Nowhere: a cloud mount, where each file would be downloaded.
+    #[default]
+    Nowhere,
+    /// This machine's disk.
+    Disk,
+    /// The archive the list is inside of.
+    Archive(PathBuf),
+    /// Another machine, through SSH.
+    Remote(Arc<crate::remote::Remote>),
+}
+
 /// One file of the list.
 pub struct ListFile {
     pub entry: FileEntry,
@@ -51,6 +66,7 @@ pub struct ListSnapshot {
     disk: bool,
     /// Where the list starts, when it was said (see [`ListSnapshot::under`]).
     root: Option<PathBuf>,
+    contents: ContentsFrom,
 }
 
 impl ListSnapshot {
@@ -70,6 +86,7 @@ impl ListSnapshot {
             tops: Vec::new(),
             disk: false,
             root: None,
+            contents: ContentsFrom::Nowhere,
         }
     }
 
@@ -78,7 +95,22 @@ impl ListSnapshot {
     /// on another machine, not on a cloud mount.
     pub fn on_disk(mut self, disk: bool) -> Self {
         self.disk = disk;
+        if disk {
+            self.contents = ContentsFrom::Disk;
+        }
         self
+    }
+
+    /// Says where the contents of the files are read from, when it is not
+    /// this machine's disk.
+    pub fn contents_from(mut self, contents: ContentsFrom) -> Self {
+        self.contents = contents;
+        self
+    }
+
+    /// Where the contents of the files are read from.
+    pub fn contents(&self) -> &ContentsFrom {
+        &self.contents
     }
 
     /// Whether the files can be read here (see [`ListSnapshot::on_disk`]).

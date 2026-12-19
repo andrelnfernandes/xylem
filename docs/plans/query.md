@@ -357,9 +357,8 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       quantos arquivos vai abrir. Lê só as linhas que chegam à chamada, na thread da
       consulta; o Esc para, também no meio de um arquivo. **A confirmar com o autor**
       se basta.
-    - **Só no disco desta máquina.** Em arquivo compactado, máquina remota ou montagem
-      de nuvem a consulta é recusada com a explicação (o W lê nos dois primeiros). Fica
-      em aberto.
+    - **Só no disco desta máquina** nesta primeira parte; arquivo compactado e máquina
+      remota vieram depois (ver "fora do disco desta máquina", abaixo).
     - **A mensagem do fim não conta** os lidos, os respondidos pelo índice e os deixados
       de fora, como a do W conta. Fica em aberto.
     - Conferido no app real em Branch sobre `src` (172 arquivos): `sum(contains('TODO'))`
@@ -451,7 +450,36 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       mesmo `read_table`, mas não rodei); arquivo perto dos 64 MiB; uma planilha pelo
       nome (só pelo número).
     - Os erros de SQL mostram o nome `"file_1"`, não o caminho.
-  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
+  - **`contains()` e `words()` fora do disco desta máquina: feitos** (2026-12-19, mesma
+    branch).
+    - **De onde lê:** a cópia da lista diz de onde vem o conteúdo (`ContentsFrom`):
+      o disco, o arquivo compactado em que a lista está, ou a máquina remota. A
+      consulta usa os mesmos leitores do W: `archive::Extractor` (as entradas saem em
+      fluxo, de uma thread que abre o arquivo compactado uma vez) e `Remote::open`
+      (SFTP, em pedaços). O leitor é criado no primeiro arquivo lido: uma consulta sem
+      `contains` não abre o arquivo compactado.
+    - **Montagem de nuvem continua recusada**, com a frase do W ("each one would be
+      downloaded").
+    - **O índice de `words()`** só vale no disco desta máquina, como no W.
+    - **Sem pergunta antes de ler**, também na máquina remota, onde o W avisa que vai
+      baixar por SSH. O Esc para. O manual diz para estreitar a consulta antes
+      (`WHERE ext = 'log' AND contains('x')`). **A confirmar com o autor**: é onde a
+      falta da pergunta custa mais.
+    - A sessão SFTP da janela é uma só, com um `Mutex`: enquanto a consulta lê um
+      pedaço, outra operação da tela na mesma máquina espera esse pedaço.
+    - `type` continua sendo o que o nome diz, e `owner` e `group_name` `NULL`, fora do
+      disco.
+    - Conferido no app real: um zip de `app`, `model` e `search` (30 arquivos), aberto
+      com Alt+F5, em Branch: `sum(contains('TODO'))` e `sum(words('budget'))` por pasta
+      deram os números do `grep` nas pastas de origem (0/7, 0/2, 0/0).
+    - A máquina remota só foi conferida no teste, que fala com o `sftp-server` do
+      OpenSSH de verdade; não rodei o app contra uma máquina por SSH.
+    - Não medido: arquivo compactado grande (num `.tar.gz` cada entrada pedida fora de
+      ordem relê o arquivo desde o início); muitos arquivos por SSH.
+  - **A etapa 3 está feita** no que o plano listava. Em aberto, registrado acima: a
+    pergunta antes de ler, a contagem de lidos e deixados de fora na mensagem do fim,
+    ordenar colunas de `human()` pelo valor, uma planilha pelo nome, e as medições na
+    máquina maior. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.
 
 ## A ideia

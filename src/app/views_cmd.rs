@@ -869,14 +869,20 @@ impl App {
         };
         let title = format!("{what} {}", pane.tree.path(pane.view_root()).display());
         let root = pane.tree.path(pane.view_root());
+        use crate::viewer::list_rows::ContentsFrom;
+        // Where `contains()` reads the files from: as W, not on a cloud
+        // mount, where each one would be downloaded.
+        let contents = match (&pane.remote, &pane.archive) {
+            (Some(remote), _) => ContentsFrom::Remote(remote.clone()),
+            (None, Some(archive)) => ContentsFrom::Archive(archive.clone()),
+            (None, None) if pane.tree.reads_slowly(&root) => ContentsFrom::Nowhere,
+            (None, None) => ContentsFrom::Disk,
+        };
         let list = Arc::new(
             crate::viewer::list_rows::ListSnapshot::new(dirs, files, std::time::SystemTime::now())
                 .under(&root)
-                .on_disk(
-                    pane.remote.is_none()
-                        && pane.archive.is_none()
-                        && !pane.tree.reads_slowly(&root),
-                ),
+                .on_disk(matches!(contents, ContentsFrom::Disk))
+                .contents_from(contents),
         );
         (title, list)
     }

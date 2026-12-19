@@ -101,7 +101,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 |---|---|---|
 | `LIKE` | 区分大小写；`ILIKE` 不区分 | 对字母 A 到 Z 不区分大小写；没有 `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
-| `contains()`、`words()` | 只能单独作为条件；读取前会询问；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取，仅限本机磁盘（见下文） |
+| `contains()`、`words()` | 只能单独作为条件；读取前会询问；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取（见下文） |
 | `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
 | `owner`、`group_name` | | 文件所属的用户和组，与 `ls -l` 显示的一致：`GROUP BY owner`、`owner <> 'root'`。只有查询用到时才逐个文件向磁盘查询。不在本机磁盘上时以及在 Windows 上为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
@@ -114,7 +114,7 @@ SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
 SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
 ```
 
-每个调用对其文件给出 1 或 0，对被排除的文件（二进制文件、符号链接、超过 256 MiB 或无法读取）给出 `NULL`，因此这样的文件既不是 `contains(...)` 的结果，也不是 `NOT contains(...)` 的结果；`WHERE contains('x') IS NULL` 可列出它们。分支有索引时，`words` 由索引回答；`contains` 始终读取文件。读取前不会询问：只读取到达该调用的行所对应的文件（`WHERE ext = 'md' AND contains('x')` 只读取 `.md` 文件），底部显示查询正在运行，按 **Esc** 可终止。在压缩包内、另一台机器上或云挂载上，查询中会拒绝这两个函数；**W** 的条件在那里可以读取。
+每个调用对其文件给出 1 或 0，对被排除的文件（二进制文件、符号链接、超过 256 MiB 或无法读取）给出 `NULL`，因此这样的文件既不是 `contains(...)` 的结果，也不是 `NOT contains(...)` 的结果；`WHERE contains('x') IS NULL` 可列出它们。分支有索引时，`words` 由索引回答；`contains` 始终读取文件。读取前不会询问：只读取到达该调用的行所对应的文件（`WHERE ext = 'md' AND contains('x')` 只读取 `.md` 文件），底部显示查询正在运行，按 **Esc** 可终止。在压缩包内，它们读取其中的条目；在另一台机器上，文件在读取时通过 SSH 下载，同样不会询问：对一个很大的远程分支使用 `contains` 的查询会把它全部下载，所以请先缩小范围（`WHERE ext = 'log' AND contains('x')`）。`words` 的索引只针对本机磁盘。在云挂载上它们会被拒绝，与条件中一样。
 
 查询中两次用到 `files` 时，用隐藏列 `file_id` 指明是哪一个：`contains(a.file_id, 'x')`。
 
