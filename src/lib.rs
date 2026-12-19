@@ -15,6 +15,7 @@ mod app;
 mod archive;
 mod bidi;
 mod charset;
+mod checksum;
 mod clipboard;
 mod compare;
 mod config;

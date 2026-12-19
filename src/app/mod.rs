@@ -55,6 +55,7 @@ mod duplicates_cmd;
 mod fuzzy_cmd;
 pub use fuzzy_cmd::Fuzzy;
 mod git_cmd;
+mod hash_cmd;
 mod mouse;
 mod prompts;
 mod remote_cmd;
@@ -212,6 +213,8 @@ pub struct App {
     pub content_job: Option<(crate::model::query::ContentJob, usize, bool)>,
     /// W with a SELECT: the query running, in another thread.
     pub select_job: Option<views_cmd::SelectJob>,
+    /// H: a file being hashed, in another thread.
+    pub hash_job: Option<hash_cmd::HashJob>,
     /// Alt+N: a branch being indexed, in another thread.
     pub index_job: Option<crate::index::IndexJob>,
     /// Last search term (Ctrl+S and the viewer share it, so that
@@ -411,6 +414,7 @@ impl App {
             content_job: None,
             index_job: None,
             select_job: None,
+            hash_job: None,
             search: None,
             batch_preview: None,
             batch_job: None,
@@ -715,6 +719,7 @@ impl App {
             || self.content_job.as_ref().is_some_and(|(_, _, go)| *go)
             || self.index_job.is_some()
             || self.select_job.is_some()
+            || self.hash_job.is_some()
             || self.archive_job.is_some()
             || self.duplicates_job.is_some()
             || self.op.as_ref().is_some_and(|op| op.conflict.is_none())
@@ -820,6 +825,14 @@ impl App {
                     }
                     Err(e) => format!("Cannot create archive: {e}"),
                 });
+            }
+            return;
+        }
+        if self.hash_job.is_some() {
+            self.hash_tick();
+            // The thread works by itself: only a little wait here.
+            if self.hash_job.is_some() {
+                std::thread::sleep(budget.min(Duration::from_millis(20)));
             }
             return;
         }

@@ -209,6 +209,12 @@ impl App {
             }
             return;
         }
+        if self.hash_job.is_some() {
+            if key.code == KeyCode::Esc {
+                self.stop_hash();
+            }
+            return;
+        }
         if self.content_job.as_ref().is_some_and(|(_, _, go)| *go) {
             if key.code == KeyCode::Esc {
                 self.finish_content(true);
@@ -601,6 +607,7 @@ impl App {
             Command::Split => self.toggle_split(),
             Command::Compare => self.ask_compare(false),
             Command::Jfc => self.jfc(),
+            Command::Hash => self.prompt_hash(),
             Command::Prune => {
                 let id = self.current();
                 if id == ROOT {

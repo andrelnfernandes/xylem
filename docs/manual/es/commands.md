@@ -22,6 +22,7 @@ En el orden de los menús. "Árbol" y "Archivos" indican dónde funciona la tecl
 | `D` | Delete | sí | sí | Elimina el archivo, tras pedir confirmación. En el árbol, elimina el directorio si está vacío. [Eliminar](delete.md) |
 | `E` | Edit | | sí | Abre el archivo en tu editor. [Editar](execute.md) |
 | `F` | Filespec | sí | sí | Define qué archivos muestra la ventana, por nombre, fecha y tamaño. [Filespec](filespec.md) |
+| `H` | Hash | | sí | Comprueba el archivo contra un hash: el que usted pega, o el que da un archivo de sumas a su lado (`SHA256SUMS`, `nombre.sha256`); sin ninguno, muestra su SHA-256 y lo copia. |
 | `I` | Invert | sí | sí | Marca los archivos no marcados y desmarca los marcados: del directorio en el árbol, de la lista en la ventana de archivos. |
 | `J` | Jfc | | sí | Compara dos archivos lado a lado: los dos marcados, el archivo con el del mismo nombre en la otra ventana, o con el que escribas. [JFC](jfc.md) |
 | `L` | Log | sí | | Abre otro directorio, o una máquina remota, como árbol de esta ventana. [Treespec y Log](treespec.md) |

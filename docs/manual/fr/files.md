@@ -91,6 +91,41 @@ de là-bas, il n'y a pas d'adresse `file://`, et une forme de plus copie le chem
 cette machine sans `user@host:`. Dans une archive, il n'y a pas non plus d'adresse
 `file://`.
 
+## Vérifier une empreinte
+
+`H` sur un fichier le vérifie contre une empreinte, pour savoir qu'un téléchargement
+est arrivé entier et qu'il est le fichier que son éditeur a produit. Il demande
+l'empreinte :
+
+- **Collez-la** et appuyez sur Entrée. Les chiffres seuls, en majuscules ou en
+  minuscules, avec une étiquette devant (`sha256:…`), ou la ligne entière d'un
+  fichier de sommes conviennent tous.
+- **Entrée sans rien taper** cherche un fichier de sommes à côté du fichier : un du
+  fichier seul (`name.sha256`, `name.sha512`, `name.sha1`...), puis un du dossier
+  (`SHA256SUMS`, `SHA512SUMS`, `CHECKSUMS`, `checksums.txt`...), et y prend la ligne
+  de ce fichier.
+- **Sans l'un ni l'autre**, le SHA-256 du fichier est montré et copié dans le
+  presse-papiers, pour le comparer à l'œil ou le coller ailleurs.
+
+Le type d'empreinte vient de sa longueur : SHA-256 (64 chiffres), SHA-512 (128),
+SHA-384, SHA-224 et SHA-1 (40). La réponse dit `MATCHES` ou `DOES NOT MATCH`, contre
+quoi, et l'empreinte qu'a le fichier. Le fichier est lu en arrière-plan : le pied de
+page montre où il en est, et `Esc` l'arrête.
+
+MD5 est refusé, et une concordance par SHA-1 vient avec un avertissement : un fichier
+peut être fabriqué exprès pour avoir le MD5, ou le SHA-1, d'un autre ; ils
+distinguent donc un téléchargement abîmé d'un entier, mais pas un fichier falsifié du
+vrai. Un fichier de sommes ne protège qu'autant que sa provenance : téléchargé au
+même endroit que le fichier, il dit que le téléchargement est entier, pas que
+l'endroit était honnête.
+
+Ce qui est collé et ce que contient un fichier de sommes sont lus comme du texte venu
+de l'extérieur : seuls des chiffres hexadécimaux d'une longueur connue sont pris pour
+une empreinte, les noms d'un fichier de sommes sont seulement comparés au nom du
+fichier (aucun n'est ouvert ni suivi), et 4 MiB au plus en sont lus. `H` fonctionne
+sur le disque de cette machine, pas sur une autre machine ni dans une archive ; là,
+`sha256()` dans une [requête](sql.md) lit les fichiers.
+
 ## Autres commandes
 
 | Touche | Action |

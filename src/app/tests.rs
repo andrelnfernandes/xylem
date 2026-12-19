@@ -3471,6 +3471,61 @@ fn test_clipboard_copy_file() {
 }
 
 #[test]
+fn h_checks_the_file_against_a_hash_pasted_or_found_beside_it() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    let hash = crate::checksum::hex(
+        &crate::checksum::of_file(
+            &tmp.path().join("a.rs"),
+            crate::checksum::Algo::Sha256,
+            &|_| (),
+            &|| false,
+        )
+        .unwrap(),
+    );
+    let check = |app: &mut App, pasted: &str| {
+        press(app, KeyCode::Char('h'));
+        assert!(app.prompt.is_some(), "the prompt of the hash");
+        answer_prompt(app, pasted);
+        while app.busy() {
+            app.tick(Duration::from_millis(20));
+        }
+        app.message.clone().unwrap_or_default()
+    };
+    // Pasted: in upper case and with spaces around, it is the same hash.
+    assert_eq!(
+        check(&mut app, &format!("  {}\n", hash.to_uppercase())),
+        format!("a.rs MATCHES the value pasted: SHA-256 {hash}")
+    );
+    let other = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    assert_eq!(
+        check(&mut app, other),
+        format!("a.rs DOES NOT MATCH the value pasted: its SHA-256 is {hash}, not {other}")
+    );
+    // What is not a hash is said, and nothing is read.
+    assert_eq!(check(&mut app, "$(rm -rf ~)"), crate::checksum::NOT_A_HASH);
+    assert_eq!(check(&mut app, &"a".repeat(32)), crate::checksum::MD5);
+    // Nothing pasted and no checksum file: the hash is shown and copied.
+    assert_eq!(
+        check(&mut app, ""),
+        format!("SHA-256 of a.rs, copied to the clipboard: {hash}")
+    );
+    assert_eq!(crate::clipboard::copied().as_deref(), Some(hash.as_str()));
+    // With a checksum file in the folder, Enter alone checks against it.
+    write(
+        tmp.path().join("SHA256SUMS"),
+        format!("{other}  b.txt\n{hash}  a.rs\n"),
+    )
+    .unwrap();
+    assert_eq!(
+        check(&mut app, ""),
+        format!("a.rs MATCHES SHA256SUMS: SHA-256 {hash}")
+    );
+    write(tmp.path().join("a.rs.sha256"), format!("{other}\n")).unwrap();
+    assert!(check(&mut app, "").starts_with("a.rs DOES NOT MATCH a.rs.sha256"));
+}
+
+#[test]
 fn alt_y_copies_the_path_in_the_form_chosen() {
     let (tmp, mut app) = sample();
     press(&mut app, KeyCode::Enter);

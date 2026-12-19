@@ -231,6 +231,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
     ),
     ("jfc", Command::Jfc, "compare two files side by side"),
     (
+        "hash",
+        Command::Hash,
+        "check the file against a hash pasted or found beside it",
+    ),
+    (
         "open",
         Command::OpenWith { tagged: false },
         "open file with its default program",
@@ -567,6 +572,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("c", Files, "copy"),
     ("e", Files, "edit"),
     ("j", Files, "jfc"),
+    ("h", Files, "hash"),
     ("m", Files, "move"),
     ("o", Files, "open"),
     ("v", Files, "view"),

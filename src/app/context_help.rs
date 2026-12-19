@@ -97,6 +97,7 @@ impl App {
                 PromptKind::Where { .. } => "sql",
                 PromptKind::QueryTitle { .. } => "sql#ready-made-queries",
                 PromptKind::ExportDuplicates => "duplicates",
+                PromptKind::Hash(_) => "files#checking-a-hash",
                 PromptKind::Log | PromptKind::Treespec { .. } => "treespec",
                 PromptKind::CompareWith { .. } => "jfc",
                 PromptKind::Fuzzy(_) => "fuzzy",

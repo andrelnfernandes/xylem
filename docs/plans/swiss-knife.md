@@ -7,7 +7,8 @@ tinha pensado. Saíram catorze, cada uma apoiada em algo que o Xylem já tem.
 **Estado:** as catorze estão registradas aqui a pedido do autor. As três primeiras foram
 aprovadas na mesma conversa ("vamos começar com 1, 2 e 3") e estão feitas; ver
 "Implementação". A 8, a 13 e a 14 foram aprovadas em seguida ("podemos fazer 8, 13 e
-14?") e estão feitas; ver "8, 13 e 14". As outras oito não estão aprovadas nem
+14?") e estão feitas; ver "8, 13 e 14". A 9 veio depois ("vamos fazer a 9, a conferência
+de hash") e está feita; ver "9". As outras sete não estão aprovadas nem
 especificadas: cada uma pede o seu desenho e o seu modelo de ameaça antes de qualquer
 código.
 
@@ -56,7 +57,7 @@ código.
    colar do terminal funciona por SSH e no tmux; o Xylem hoje só escreve na área de
    transferência, e ler por OSC 52 costuma vir desligado). Para o baixado, um
    `nome.sha256` ao lado ou um `SHA256SUMS` na pasta: procura-se a linha do arquivo, e
-   só o hash é lido dela. Esse leitor é o que falta a `file('SHA256SUMS')`.
+   só o hash é lido dela. Esse leitor é o que falta a `file('SHA256SUMS')`. **Feita.**
 10. **Nomes com normalização Unicode diferente.** O mesmo nome em NFC e em NFD (macOS e
     Linux) parece igual e não é. Achar, e corrigir renomeando. A decidir: se é uma
     coluna de `W`, uma consulta pronta ou um comando; pede uma tabela de normalização
@@ -239,3 +240,89 @@ Branch `file-knife`, em cima de `query-functions`.
 - Não conferido no programa: Alt+Y com marcados, numa janela de SSH e dentro de um
   arquivo compactado (só nos testes); um `.torrent` real, da rede; o `.torrent` no
   Autoview; nada disso no macOS nem no Windows.
+
+## 9: a conferência de hash (2026-12-19)
+
+Branch `hash-check`, em cima de `file-knife`.
+
+### O que foi decidido
+
+- **A tecla é `H`, na janela de arquivos**, com a palavra `Hash` no menu. Estava livre.
+- **Um prompt só, com três saídas:**
+  - colou um hash e Enter: confere contra ele;
+  - Enter sem nada: procura um arquivo de checksums ao lado e confere contra a linha
+    deste arquivo;
+  - nem um nem outro: mostra o SHA-256 e copia para a área de transferência.
+- **O colado vem pelo prompt**, não pela leitura da área de transferência: o colar do
+  terminal funciona em qualquer lugar, e o Xylem continua só escrevendo nela. O que se
+  cola pode ser os dígitos, em maiúsculas ou minúsculas, com um rótulo (`sha256:…`), ou
+  a linha inteira de um arquivo de checksums. O prompt não guarda histórico.
+- **Os arquivos procurados**, nesta ordem: os do arquivo só (`nome.sha256`,
+  `.sha256sum`, `.sha512`, `.sha512sum`, `.sha1`, `.sha1sum`, `.sha256.txt`,
+  `.sha512.txt`), depois os da pasta (`SHA256SUMS`, `SHA512SUMS`, `SHA1SUMS`,
+  `CHECKSUMS`, `checksums.txt` e variações). O primeiro que tiver a linha do arquivo
+  vale.
+- **As formas lidas:** a do `sha256sum` (`hash  nome`, `hash *nome`, e a linha que
+  começa com `\`), a do BSD e do `openssl` (`SHA256 (nome) = hash`), e o hash sozinho.
+- **O tipo sai do tamanho:** SHA-1 (40 dígitos), SHA-224, SHA-256, SHA-384, SHA-512.
+- **MD5 é recusado**, com a razão: dois arquivos diferentes podem ser feitos para ter o
+  mesmo. Uma conferência por SHA-1 passa, com o aviso de que ele não distingue um
+  arquivo forjado. Decisão do assistente, a confirmar pelo autor: muitos espelhos
+  ainda publicam só `MD5SUMS`, e aceitar com aviso é a alternativa (pede o crate
+  `md-5`, que não está na árvore).
+- **Em segundo plano**, numa thread, com o rodapé dizendo o quanto já leu, e `Esc`
+  para.
+- **A resposta diz `MATCHES` ou `DOES NOT MATCH`**, contra o quê, e o hash que o
+  arquivo tem; no que não bate, o esperado também.
+- **`file('SHA256SUMS')` numa consulta** passou a ser uma tabela, com `hash`, `name` e
+  `algo`, pelo mesmo leitor. As colunas são texto: um hash só de dígitos não vira
+  número.
+
+### Modelo de ameaça
+
+- **O que se cola e o que o arquivo de checksums traz são texto de fora.** Só vale como
+  hash o que é só dígitos hexadecimais de um tamanho conhecido; o resto é recusado com
+  uma frase fixa, sem repetir o que foi colado.
+- **Um nome do arquivo de checksums nunca é aberto nem seguido:** só é comparado, pela
+  sua última parte, com o nome do arquivo sob o cursor. `../../etc/passwd` é só o nome
+  `passwd`.
+- **Limites:** 4 MiB lidos do arquivo de checksums, 100.000 linhas aproveitadas, linhas
+  de até 8.192 bytes; só arquivo comum, aberto sem bloquear.
+- **O que a conferência prova, e o que não prova**, está dito no manual: um arquivo de
+  checksums baixado do mesmo lugar que o arquivo diz que o download chegou inteiro, não
+  que o lugar era honesto. Assinaturas (`.asc`, `.sig`) não são conferidas.
+- **O arquivo conferido é lido como bytes**, em pedaços de 1 MiB; nada dele é
+  interpretado.
+
+### Implementação
+
+- **`src/checksum.rs`** (novo): `pasted`, `entries`, `entry_for`, `candidates`, `read`,
+  `beside`, `Hasher`, `of_file`.
+- **`src/app/hash_cmd.rs`** (novo): o prompt, `HashJob`, o que é dito no fim.
+- **`src/viewer/list_query.rs`**: `checksum_rows`, e `copy_outside` recorre a ele
+  quando o arquivo não é uma das tabelas.
+- Tecla, comando, menu, rodapé e ajuda de contexto nos lugares de sempre.
+
+### Conferido no programa
+
+- `H` num arquivo com o hash colado: `MATCHES the value pasted`, com o hash igual ao do
+  `sha256sum`.
+- Com o último dígito trocado: `DOES NOT MATCH`, com os dois hashes.
+- Enter sem nada, com um `SHA256SUMS` na pasta: `MATCHES SHA256SUMS`.
+- Num arquivo de 3 GiB: o rodapé mostrou a porcentagem, e `Esc` parou.
+- Não conferido no programa: a forma do BSD, `nome.sha256`, SHA-1 e SHA-512, e
+  `file('SHA256SUMS')` (só nos testes); nada no macOS nem no Windows.
+
+### O que ficou de fora
+
+- MD5 e CRC32 (`.sfv`).
+- Em outra máquina e dentro de um arquivo compactado, `H` recusa; ali `sha256()` numa
+  consulta lê os arquivos.
+- Os arquivos marcados: `H` confere um arquivo. Para vários, a consulta com
+  `file('SHA256SUMS')`.
+- Uma consulta só calcula SHA-256: um `SHA512SUMS` é lido como tabela, mas não há
+  `sha512()` para comparar.
+- Gravar um arquivo de checksums dos marcados (a outra metade da ideia de "arquivos de
+  checksum como tabela").
+- A mensagem do que não bate tem dois hashes e não cabe numa tela estreita; o começo,
+  `DOES NOT MATCH`, cabe.

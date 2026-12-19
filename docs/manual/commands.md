@@ -21,6 +21,7 @@ In the order of the menus. "Tree" and "Files" say where the key works.
 | `D` | Delete | yes | yes | Deletes the file, after asking. In the tree, deletes the directory if it is empty. [Delete](delete.md) |
 | `E` | Edit | | yes | Opens the file in your editor. [Edit](execute.md) |
 | `F` | Filespec | yes | yes | Sets which files the window shows, by name, date and size. [Filespec](filespec.md) |
+| `H` | Hash | | yes | Checks the file against a hash: the one you paste, or the one a checksum file beside it gives (`SHA256SUMS`, `name.sha256`); with neither, shows its SHA-256 and copies it. [Checking a hash](files.md#checking-a-hash) |
 | `I` | Invert | yes | yes | Tags the untagged files and untags the tagged ones: of the directory in the tree, of the list in the file window. |
 | `J` | Jfc | | yes | Compares two files side by side: the two tagged ones, the file with the one of the same name in the other window, or with the one you type. [JFC](jfc.md) |
 | `L` | Log | yes | | Opens another directory, or a remote machine, as the tree of this window. [Log](treespec.md) |

@@ -17,6 +17,8 @@ pub(crate) enum PromptKind {
     },
     /// Duplicates: where to write the list.
     ExportDuplicates,
+    /// H: the hash to check the file at this path against.
+    Hash(PathBuf),
     Transfer {
         kind: OpKind,
         sources: Vec<Source>,
@@ -141,6 +143,8 @@ impl PromptKind {
             | PromptKind::Askpass { .. }
             | PromptKind::PdfPassword
             | PromptKind::QueryTitle { .. }
+            // A hash is pasted once, for one file.
+            | PromptKind::Hash(_)
             | PromptKind::Fuzzy(_) => {
                 return None;
             }
@@ -831,6 +835,7 @@ impl App {
                 }
             }
             PromptKind::ExportDuplicates => self.export_duplicates(&text),
+            PromptKind::Hash(path) => self.start_hash(path, &text),
             // Navigation already happened while typing; Enter waits for what
             // was still being read, to get to the end. Outside the tree, it
             // becomes a Log.

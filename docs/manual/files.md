@@ -85,6 +85,39 @@ window on another machine the path in quotes is the one there, there is no
 `file://` address, and one more form copies the path on that machine without
 `user@host:`. Inside an archive there is no `file://` address either.
 
+## Checking a hash
+
+`H` on a file checks it against a hash, to know that a download arrived whole
+and is the file its publisher made. It asks for the hash:
+
+- **Paste it** and press Enter. The digits alone, in upper or lower case, with
+  a label before them (`sha256:…`), or the whole line of a checksum file all
+  do.
+- **Enter with nothing typed** looks for a checksum file beside the file: one
+  of the file alone (`name.sha256`, `name.sha512`, `name.sha1`...), then one of
+  the folder (`SHA256SUMS`, `SHA512SUMS`, `CHECKSUMS`, `checksums.txt`...), and
+  takes from it the line of this file.
+- **With neither**, the SHA-256 of the file is shown and copied to the
+  clipboard, to compare by eye or paste elsewhere.
+
+The kind of hash comes from its length: SHA-256 (64 digits), SHA-512 (128),
+SHA-384, SHA-224 and SHA-1 (40). The answer says `MATCHES` or `DOES NOT MATCH`,
+against what, and the hash the file has. The file is read in the background:
+the footer shows how far it got, and `Esc` stops it.
+
+MD5 is refused, and a match by SHA-1 comes with a warning: a file can be made
+on purpose to have the MD5, or the SHA-1, of another, so they tell a damaged
+download from a whole one but not a forged file from the real one. A checksum
+file protects only as much as where it came from: one downloaded from the same
+place as the file says the download is whole, not that the place was honest.
+
+What is pasted and what a checksum file holds are read as text from outside:
+only hexadecimal digits of a known length are taken as a hash, the names in a
+checksum file are only compared with the name of the file (none is opened or
+followed), and at most 4 MiB of it are read. `H` works on this machine's disk,
+not on another machine nor inside an archive; there, `sha256()` in a
+[query](sql.md#a-whole-query-select) reads the files.
+
 ## Other commands
 
 | Key | What it does |
