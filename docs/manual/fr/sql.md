@@ -120,6 +120,8 @@ Dans une requête qui nomme `files` deux fois, la colonne cachée `file_id` dit 
 
 Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
 
+**s** trie les lignes selon la colonne sous le curseur, et **s** de nouveau sur la même colonne les trie dans l'autre sens ; la requête n'est pas relancée. L'ordre est celui de `ORDER BY` : les cellules vides (`NULL`) d'abord, puis les nombres selon leur valeur, puis les textes, sans différence entre majuscules et minuscules. Une colonne faite avec `human()` est du texte, et se trie comme du texte : pour trier par taille, ayez aussi les octets dans une colonne (`sum(size) AS bytes`) et triez sur celle-là. Le tri efface les marques des lignes.
+
 **Ctrl+T** marque dans l'arborescence les fichiers des lignes, et à partir de là ils peuvent être copiés, déplacés ou supprimés comme tous les fichiers marqués. Pour cela la requête doit dire quel fichier est chaque ligne, avec la colonne `path`, ou avec `dir` et `name` :
 
 ```sql

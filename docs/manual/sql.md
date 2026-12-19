@@ -120,6 +120,8 @@ In a query that names `files` twice, say which one with its hidden column `file_
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 
+**s** sorts the rows by the column under the cursor, and **s** again on the same column sorts them the other way; the query does not run again. The order is that of `ORDER BY`: empty cells (`NULL`) first, then numbers by their value, then texts, without the difference of upper and lower case. A column made with `human()` is text, and sorts as text: to sort by size, have the bytes in a column too (`sum(size) AS bytes`) and sort by that one. Sorting clears the marks of the rows.
+
 **Ctrl+T** tags in the tree the files of the rows, and from there they can be copied, moved or deleted as any tagged files. For that the query must say which file each row is, with the column `path`, or with `dir` and `name`:
 
 ```sql

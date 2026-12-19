@@ -670,18 +670,91 @@ impl Kept {
 #[derive(Debug)]
 pub struct QueryResult {
     pub columns: Vec<String>,
-    rows: Vec<Box<[Kept]>>,
+    /// The rows as the query gave them, shared by the result sorted
+    /// another way.
+    rows: Arc<Vec<Box<[Kept]>>>,
+    /// The rows in the order `s` asked for, by their numbers; `None` for
+    /// the order of the query.
+    order: Option<Vec<u32>>,
+    /// The column it is sorted by with `s`, and whether descending.
+    pub sort: Option<(usize, bool)>,
     /// There were more rows than [`RESULT_BYTES`] holds.
     pub cut: bool,
 }
 
+/// What a cell sorts by, in the order of SQLite's `ORDER BY`: NULL first,
+/// then the numbers by their value, then the texts, then the bytes. Texts
+/// without the difference of case, as the table of the list sorts names.
+#[derive(PartialEq, PartialOrd)]
+enum SortKey<'a> {
+    Null,
+    Number(f64),
+    Text(String, &'a str),
+    Bytes(&'a [u8]),
+}
+
+impl Kept {
+    fn sort_key(&self) -> SortKey<'_> {
+        match self {
+            Kept::Null => SortKey::Null,
+            Kept::Int(n) => SortKey::Number(*n as f64),
+            // SQLite keeps no NaN: it is NULL there.
+            Kept::Float(x) => SortKey::Number(*x),
+            Kept::Text(s) => SortKey::Text(s.to_lowercase(), s),
+            Kept::Bytes(b) => SortKey::Bytes(b),
+        }
+    }
+}
+
 impl QueryResult {
+    /// The row shown at `i`.
+    fn row(&self, i: usize) -> Option<&[Kept]> {
+        let at = match &self.order {
+            Some(order) => *order.get(i)? as usize,
+            None => i,
+        };
+        self.rows.get(at).map(|row| &**row)
+    }
+
+    /// The rows as they are shown, from the one at `from`.
+    fn rows_from(&self, from: usize) -> impl Iterator<Item = &[Kept]> {
+        (from..self.rows.len()).filter_map(|i| self.row(i))
+    }
+
+    /// The same rows sorted by the column at `column`, descending or not:
+    /// `s` in the table. The rows themselves are shared, not copied. A
+    /// stable sort: ties keep the order of the query.
+    pub fn sorted_by(&self, column: usize, descending: bool) -> QueryResult {
+        let mut order: Vec<u32> = (0..self.rows.len() as u32).collect();
+        order.sort_by(|a, b| {
+            let key = |i: &u32| self.rows[*i as usize].get(column).map(Kept::sort_key);
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        if descending {
+            order.reverse();
+        }
+        QueryResult {
+            columns: self.columns.clone(),
+            rows: self.rows.clone(),
+            order: Some(order),
+            sort: Some((column, descending)),
+            cut: self.cut,
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.rows.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
+    }
+
+    #[cfg(test)]
+    fn opener_for_test(self) -> Box<dyn RowSource> {
+        Box::new(ResultRows(Arc::new(self)))
     }
 
     /// The source a table window reads it through.
@@ -721,7 +794,7 @@ impl QueryResult {
         };
         let mut seen = HashSet::new();
         let mut paths = Vec::new();
-        for (i, row) in self.rows.iter().enumerate() {
+        for (i, row) in self.rows_from(0).enumerate() {
             if !marked.is_empty() && !marked.contains(&i) {
                 continue;
             }
@@ -750,7 +823,8 @@ impl QueryResult {
     /// The cells of row `i` as the grid shows them.
     #[cfg(test)]
     pub fn shown(&self, i: usize) -> Vec<String> {
-        self.rows[i].iter().map(|c| c.cell().display()).collect()
+        let row = self.row(i).unwrap_or_default();
+        row.iter().map(|c| c.cell().display()).collect()
     }
 }
 
@@ -814,11 +888,8 @@ pub fn run(list: &Arc<ListSnapshot>, sql: &str, budget: &Budget) -> Result<Query
         return Err("A query only reads: SELECT ... FROM files".into());
     }
     let columns: Vec<String> = stmt.column_names().map(str::to_string).collect();
-    let mut result = QueryResult {
-        columns,
-        rows: Vec::new(),
-        cut: false,
-    };
+    let mut kept_rows = Vec::new();
+    let mut cut = false;
     let mut bytes = 0usize;
     let mut rows = stmt.query([]).map_err(query_error)?;
     while let Some(row) = rows.next().map_err(query_error)? {
@@ -840,12 +911,18 @@ pub fn run(list: &Arc<ListSnapshot>, sql: &str, budget: &Budget) -> Result<Query
         }
         bytes += cols * std::mem::size_of::<Kept>() + std::mem::size_of::<Box<[Kept]>>();
         if bytes > RESULT_BYTES {
-            result.cut = true;
+            cut = true;
             break;
         }
-        result.rows.push(kept.into_boxed_slice());
+        kept_rows.push(kept.into_boxed_slice());
     }
-    Ok(result)
+    Ok(QueryResult {
+        columns,
+        rows: Arc::new(kept_rows),
+        order: None,
+        sort: None,
+        cut,
+    })
 }
 
 /// The rows of a [`QueryResult`], for the table window.
@@ -861,8 +938,8 @@ impl RowSource for ResultRows {
         let result = &self.0;
         sink.columns(&result.columns);
         let mut cells = Vec::with_capacity(result.columns.len());
-        for (i, row) in result.rows.iter().enumerate().skip(from) {
-            if (i - from) & 0xFF == 0 && budget.over() {
+        for (i, row) in result.rows_from(from).enumerate() {
+            if i & 0xFF == 0 && budget.over() {
                 return Ok(End::OutOfTime);
             }
             cells.clear();
@@ -1433,6 +1510,59 @@ mod tests {
         // `contains` always reads.
         let sql = "SELECT name FROM files WHERE contains('lemon')";
         assert_eq!(first_column(&list, sql), ["a.txt"]);
+    }
+
+    #[test]
+    fn a_result_is_sorted_by_a_column_as_order_by_would() {
+        let result = run(
+            &list(),
+            "SELECT name, size, CASE WHEN ext = 'md' THEN NULL WHEN size > 100 THEN size / 2.0 \
+             ELSE ext END AS mixed FROM files",
+            &budget(),
+        )
+        .unwrap();
+        let column = |r: &QueryResult, c: usize| -> Vec<String> {
+            (0..r.len()).map(|i| r.shown(i).remove(c)).collect()
+        };
+        // Names with no difference of case; numbers by their value.
+        let by_name = result.sorted_by(0, false);
+        assert_eq!(
+            column(&by_name, 0),
+            ["a.jpg", "b.JPG", "log-2024.txt", "Makefile", "notes.md"]
+        );
+        assert_eq!(by_name.sort, Some((0, false)));
+        let by_size = result.sorted_by(1, true);
+        assert_eq!(column(&by_size, 1), ["5000", "3000", "100", "40", "7"]);
+        // NULL, then numbers, then texts (the empty one first).
+        assert_eq!(
+            column(&result.sorted_by(2, false), 2),
+            ["", "1500", "2500", "", "txt"]
+        );
+        // The rows of the query are as they were, and the files of the
+        // rows are those of the sorted ones.
+        assert_eq!(column(&result, 0)[0], "a.jpg");
+        let dirs = run(&list(), "SELECT dir, name, size FROM files", &budget()).unwrap();
+        let largest = dirs.sorted_by(2, true);
+        let first = BTreeSet::from([0]);
+        assert_eq!(
+            largest.paths(&first, None).unwrap(),
+            [PathBuf::from("/data/photos/b.JPG")]
+        );
+        // The table reads it in that order, from any row.
+        let mut source = largest.opener_for_test();
+        struct Names(Vec<String>);
+        impl RecordSink for Names {
+            fn columns(&mut self, _: &[String]) {}
+            fn sheets(&mut self, _: &[String], _: usize) {}
+            fn columns_cut(&mut self) {}
+            fn record(&mut self, cells: &[Cell<'_>]) -> ControlFlow<()> {
+                self.0.push(cells[1].display());
+                ControlFlow::Continue(())
+            }
+        }
+        let mut names = Names(Vec::new());
+        source.read_from(3, budget(), &mut names).unwrap();
+        assert_eq!(names.0, ["log-2024.txt", "Makefile"]);
     }
 
     #[test]

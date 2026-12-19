@@ -120,6 +120,8 @@ In einer Abfrage, die `files` zweimal nennt, sagt die versteckte Spalte `file_id
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
+**s** sortiert die Zeilen nach der Spalte unter dem Cursor, und **s** noch einmal auf derselben Spalte sortiert sie andersherum; die Abfrage läuft nicht erneut. Die Reihenfolge ist die von `ORDER BY`: leere Zellen (`NULL`) zuerst, dann Zahlen nach ihrem Wert, dann Texte, ohne Unterschied zwischen Groß- und Kleinschreibung. Eine mit `human()` erzeugte Spalte ist Text und wird als Text sortiert: Um nach Größe zu sortieren, auch die Bytes in eine Spalte nehmen (`sum(size) AS bytes`) und nach dieser sortieren. Das Sortieren löscht die Markierungen der Zeilen.
+
 **Ctrl+T** markiert im Baum die Dateien der Zeilen, und von da an lassen sie sich kopieren, verschieben oder löschen wie alle markierten Dateien. Dafür muss die Abfrage sagen, welche Datei jede Zeile ist, mit der Spalte `path` oder mit `dir` und `name`:
 
 ```sql

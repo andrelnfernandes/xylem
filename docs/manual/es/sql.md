@@ -120,6 +120,8 @@ En una consulta que nombra `files` dos veces, se dice cuál con su columna ocult
 
 En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
 
+**s** ordena las filas por la columna bajo el cursor, y **s** otra vez en la misma columna las ordena al revés; la consulta no se ejecuta de nuevo. El orden es el de `ORDER BY`: primero las celdas vacías (`NULL`), después los números por su valor, después los textos, sin diferencia entre mayúsculas y minúsculas. Una columna hecha con `human()` es texto, y se ordena como texto: para ordenar por tamaño, tenga también los bytes en una columna (`sum(size) AS bytes`) y ordene por ella. Ordenar borra las marcas de las filas.
+
 **Ctrl+T** marca en el árbol los archivos de las filas, y a partir de ahí se pueden copiar, mover o borrar como cualquier archivo marcado. Para eso la consulta tiene que decir qué archivo es cada fila, con la columna `path`, o con `dir` y `name`:
 
 ```sql

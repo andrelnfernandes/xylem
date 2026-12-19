@@ -394,10 +394,27 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       tecla `B`, e `B` rodou.
     - **Não feito:** mudar a ordem das consultas; rodar uma guardada só sobre os
       marcados (com E e Ctrl+W dá).
+  - **Ordenar o resultado com `s` na tabela: feito** (2026-12-19, mesma branch).
+    - `s` ordena pelas células da coluna do cursor; `s` de novo na mesma coluna
+      inverte. A consulta não roda de novo: as linhas guardadas são as mesmas
+      (`Arc`), e o resultado ordenado guarda só a ordem, um número de 4 bytes por
+      linha.
+    - **A ordem é a do `ORDER BY` do SQLite:** `NULL` primeiro, depois os números pelo
+      valor, depois os textos, depois os bytes. Nos textos, sem diferença de maiúsculas
+      (como a tabela da lista ordena os nomes), o que difere do `ORDER BY` puro.
+      Ordenação estável: empates ficam na ordem da consulta.
+    - **Uma coluna de `human()` é texto** e ordena como texto (`1.4 GiB` antes de
+      `2.0 KiB`). O manual diz para ter os bytes numa coluna também. Fica em aberto
+      ordenar essas colunas pelo valor.
+    - O filtro `\` continua ligado depois de ordenar; as marcas das linhas são
+      apagadas, porque as linhas mudam de lugar. Ctrl+T e Ctrl+B usam as linhas na
+      ordem mostrada.
+    - Conferido no app real em Branch sobre `src`: `sum(size)` por `top`, `s` duas
+      vezes na coluna dos bytes deu a ordem decrescente do `find` somado por pasta.
+    - Não medido: o tempo de ordenar um resultado de milhões de linhas (roda na
+      thread da tela).
   - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina;
-    `JOIN` com arquivo de fora;
-    ordenar o resultado com `s` na tabela (hoje só pelo
-    `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
+    `JOIN` com arquivo de fora. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.
 
 ## A ideia

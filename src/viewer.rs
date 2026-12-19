@@ -7101,6 +7101,42 @@ impl Viewer {
         Some(result.paths(&t.marked, t.filter_expr.as_ref()))
     }
 
+    /// `s` in the result of a query: sorts its rows by the column under
+    /// the cursor, and the other way round on the same column. The query
+    /// does not run again, and the filter that was on stays on; the marks
+    /// are of rows that changed place, and go.
+    fn sort_result(&mut self) {
+        let (Some(result), Some(t)) = (&self.result, &self.table) else {
+            return;
+        };
+        let col = t.cursor_col;
+        let Some(column) = t.headers.get(col).cloned() else {
+            return;
+        };
+        let descending = matches!(result.sort, Some((c, false)) if c == col);
+        let sorted = Arc::new(result.sorted_by(col, descending));
+        let filter = t.active_filter.clone();
+        match tabular_loader::load_list(&self.path, sorted.opener()) {
+            Ok(mut grid) => {
+                grid.cursor_col = col;
+                self.table = Some(grid);
+                self.result = Some(sorted);
+                if let Some(filter) = filter {
+                    self.sql_prompt(&filter);
+                }
+                let way = if descending {
+                    "descending"
+                } else {
+                    "ascending"
+                };
+                self.note = Some(format!(
+                    "Sorted by {column}, {way} (s again: the other way)"
+                ));
+            }
+            Err(e) => self.note = Some(format!("Cannot sort: {e}")),
+        }
+    }
+
     /// `s` in the table of the list: sorts it by the column under the
     /// cursor, and the other way round on the same column. The filter that
     /// was on stays on.
@@ -8421,6 +8457,12 @@ impl Viewer {
                 if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
             {
                 Action::SaveQuery
+            }
+            KeyCode::Char('s' | 'S')
+                if self.result.is_some() && self.mode == ViewMode::Table && !ctrl && !alt =>
+            {
+                self.sort_result();
+                Action::None
             }
             KeyCode::Char('s' | 'S')
                 if self.list.is_some() && self.mode == ViewMode::Table && !ctrl && !alt =>

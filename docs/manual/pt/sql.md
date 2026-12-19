@@ -120,6 +120,8 @@ Numa consulta que cita `files` duas vezes, diga qual com a coluna escondida `fil
 
 Na tabela do resultado, `\` filtra as linhas e **Ctrl+B** as grava num arquivo com o [Batch](execute.md), como em qualquer tabela. A nota abaixo diz quantas linhas vieram de quantos arquivos, e quanto tempo levou.
 
+**s** ordena as linhas pela coluna sob o cursor, e **s** de novo na mesma coluna as ordena ao contrário; a consulta não roda de novo. A ordem é a do `ORDER BY`: primeiro as células vazias (`NULL`), depois os números pelo valor, depois os textos, sem diferença entre maiúsculas e minúsculas. Uma coluna feita com `human()` é texto, e ordena como texto: para ordenar por tamanho, tenha também os bytes numa coluna (`sum(size) AS bytes`) e ordene por ela. Ordenar apaga as marcas das linhas.
+
 **Ctrl+T** marca na árvore os arquivos das linhas, e daí em diante eles podem ser copiados, movidos ou apagados como quaisquer arquivos marcados. Para isso a consulta precisa dizer qual arquivo é cada linha, com a coluna `path`, ou com `dir` e `name`:
 
 ```sql

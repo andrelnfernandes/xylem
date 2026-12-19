@@ -8425,6 +8425,45 @@ fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
 }
 
 #[test]
+fn s_in_a_result_sorts_it_by_the_column_of_the_cursor() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    run_query(&mut app, "SELECT name, size, path FROM files ORDER BY path");
+    let sizes = |app: &App| -> Vec<String> {
+        shown_table(app)
+            .1
+            .into_iter()
+            .map(|r| r[1].clone())
+            .collect()
+    };
+    assert_eq!(sizes(&app), ["13", "1", "1", "4"]);
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(sizes(&app), ["1", "1", "4", "13"]);
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(
+        v.note.as_deref(),
+        Some("Sorted by size, ascending (s again: the other way)")
+    );
+    assert_eq!(v.table.as_ref().unwrap().cursor_col, 1);
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(sizes(&app), ["13", "4", "1", "1"]);
+    // The files of the rows are those of the sorted rows: the largest,
+    // marked, is the only one tagged.
+    press(&mut app, KeyCode::Char('m'));
+    ctrl(&mut app, 't');
+    press(&mut app, KeyCode::Esc);
+    let tagged: Vec<u64> = app
+        .files
+        .iter()
+        .map(|&f| app.file(f))
+        .filter(|f| f.tagged)
+        .map(|f| f.size)
+        .collect();
+    assert_eq!(tagged, [13]);
+}
+
+#[test]
 fn only_twenty_queries_are_kept() {
     let (_tmp, mut app) = sample();
     for i in 0..crate::state::QUERIES_MAX {
