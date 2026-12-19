@@ -2609,20 +2609,34 @@ fn finish_op(app: &mut App) {
     }
 }
 
-fn wait_for(path: &Path) -> bool {
-    (0..100).any(|_| {
+/// How long a test waits for what a program started in the background
+/// does: it is another process, and on a busy machine (the Windows runner
+/// of the CI, where it is started through a shell) it took over the two
+/// seconds this once was. Nothing waits this long when it works.
+const BACKGROUND: Duration = Duration::from_secs(60);
+
+/// Looks every 20 ms until `done` says so, or [`BACKGROUND`] is over.
+fn wait_until(done: impl Fn() -> bool) -> bool {
+    let started = std::time::Instant::now();
+    loop {
         std::thread::sleep(Duration::from_millis(20));
-        path.exists()
-    })
+        if done() {
+            return true;
+        }
+        if started.elapsed() >= BACKGROUND {
+            return false;
+        }
+    }
+}
+
+fn wait_for(path: &Path) -> bool {
+    wait_until(|| path.exists())
 }
 
 /// Waits until `path` has exactly `text`: the opener runs in the
 /// background and may have created the file without finishing it.
 fn wait_for_text(path: &Path, text: &str) -> bool {
-    (0..100).any(|_| {
-        std::thread::sleep(Duration::from_millis(20));
-        fs::read_to_string(path).is_ok_and(|t| t == text)
-    })
+    wait_until(|| fs::read_to_string(path).is_ok_and(|t| t == text))
 }
 
 #[test]
