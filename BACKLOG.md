@@ -126,11 +126,24 @@ as a link is what `cp -a` and `rsync -l` do).
   mount was being read in the background, the main thread was seen waiting for
   rclone, for a reason not found yet.
 - **Querying the disk, by name and by content**
-  ([docs/plans/query.md](docs/plans/query.md)): stages 1, 2, 4 and 5 are done
+  ([docs/plans/query.md](docs/plans/query.md)): done. Stages 1, 2, 4 and 5
   (PRs #118 and #119, 2026-11-15): `W` and `Ctrl+W` keep the files that meet a SQL
   condition, by name, by contents (`contains`, read with no index) or through a
-  `tantivy` index per branch, and the search box. Still open: stage 3, the result
-  as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
+  `tantivy` index per branch, and the search box. Stage 3 (2026-12-19): `W` with
+  a `SELECT` runs it in SQLite over the list and shows the result as a table,
+  sorted with `s`, where `Ctrl+T` tags in the tree the files of its rows;
+  ready-made queries and one's own under Alt+V, Q; `contains()` and `words()`
+  inside a query, in an archive and over SSH too; and a table kept in a file
+  joins with the list (`JOIN file('owners.csv')`). Left of stage 3:
+  - the message at the end does not count the files read, answered by the
+    index and left out, as that of `W` does;
+  - a column made with `human()` sorts as text, not by its value;
+  - a sheet of a spreadsheet is picked by its number, not by its name;
+  - `type` off this machine's disk is what the name alone tells, and `owner`
+    is not asked of another machine;
+  - not measured: over 2,000,000 files, the 1 GiB ceiling, `GROUP BY owner`
+    and `type` on a large tree, `contains()` over many files, sorting a result
+    of millions of rows.
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read

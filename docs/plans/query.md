@@ -187,7 +187,308 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       como o SQLite), e a caixa fica vazia sem dizer por quê;
     - a árvore de 200.000 arquivos das medições não existe mais em
       `~/.cache/xt-dev/bigtree/`: os números não foram reconferidos.
-- **Etapa 3:** depois dela, pelo SQLite (decidido).
+- **Etapa 3, primeira parte: feita** na branch `query-select` (2026-12-19).
+  - `src/viewer/list_query.rs`: o SQLite em memória lê a lista por uma tabela virtual
+    `files` sobre o `ListSnapshot` da Tabela do Alt+V (a cópia compacta da lista). As
+    colunas são as do W menos `type`: `name`, `ext`, `path`, `dir`, `depth`, `size`,
+    `disk`, `modified`, `age_days`, `mode`, `kind`, `tagged`, `git`, `dup`, com os
+    valores de `file_value`, os mesmos do W.
+  - **Entrada pelo próprio W:** o texto que começa com `SELECT` ou `WITH` é uma
+    consulta inteira; qualquer outro continua sendo a condição de sempre. `Ctrl+W` dá à
+    consulta só os marcados. A lista não muda.
+  - **Roda em outra thread**, sobre a cópia da lista tirada na hora; o rodapé mostra a
+    consulta e os segundos, e Esc para (pelo `progress_handler` do SQLite). O resultado
+    fica na memória e abre no modo tabela do viewer, onde o filtro `\` e o Batch
+    (Ctrl+B) funcionam; a nota diz linhas, arquivos e tempo.
+  - **O que a consulta pode:** só ler. Autorizador próprio (`may`): `SELECT`, leitura
+    e funções, menos `load_extension`; nenhum `PRAGMA`, `ATTACH` ou escrita. Modo
+    defensivo, extensões desligadas, os limites de `limit_sqlite_sizes` (que o leitor
+    de `.sqlite` já usa), `temp_store = MEMORY`, um comando por vez.
+  - **Tetos:** resultado de até 256 MiB (o que passa é cortado e a nota diz); o SQLite
+    pode alocar até 1 GiB (`hard_heap_limit`, que vale para o processo inteiro), e a
+    consulta que pede mais falha com erro em vez de tomar a memória da máquina.
+  - **`REGEXP`** registrado com a mesma biblioteca `regex` e a mesma construção
+    (`regex_build::build`) do W: acha em qualquer ponto, diferencia maiúsculas, `(?i)`
+    ignora. O padrão escrito na consulta é compilado uma vez.
+  - **`LIKE` ficou como o SQLite faz** (ignora maiúsculas em A-Z; conferido por
+    teste), diferente do W. O manual diz a diferença numa tabela. Alinhar os dois
+    continua sendo decisão do autor.
+  - **Roda no processo principal, não no processo das tabelas.** O ponto estava
+    "levantado, sem decisão". Escolhido assim para começar porque a tabela virtual lê
+    a lista que já está na memória, sem copiar 2.000.000 de linhas para outro processo,
+    e porque o SQLite aqui não abre arquivo nenhum: recebe a consulta que o usuário
+    digitou e nomes de arquivos como valores. O custo: um defeito do SQLite derruba o
+    Xylem em vez de um processo à parte, e o teto de memória é o do `hard_heap_limit`,
+    não o do processo fechado. **A decidir pelo autor** se passa para o processo das
+    tabelas antes de publicar.
+  - Conferido no app real (build de debug, HOME isolado), em Branch no `src` do Xylem:
+    `SELECT ext, count(*), sum(size), round(avg(size)) FROM files GROUP BY ext ORDER BY
+    3 DESC`, e, com o ramo logado, `SELECT dir, count(*), sum(size) FROM files WHERE
+    name REGEXP '\.rs$' GROUP BY dir HAVING count(*) > 3 ORDER BY bytes DESC LIMIT 5`:
+    5 linhas sobre 172 arquivos, o número que o `find` conta. No viewer, `&` com uma
+    consulta inteira responde que isso é só para bancos SQLite, e a condição filtra.
+  - **Não medido nesta versão:** o tempo com 2.000.000 de arquivos. A medição do plano
+    lia os campos direto; aqui cada célula passa por `file_value`, que compara o nome
+    da coluna como texto e monta `path` a cada leitura. Medir antes de dar por pronto.
+    O teto de 1 GiB não foi exercitado até o erro.
+  - **2.000.000 é pouco para medir (autor, 2026-12-19):** "minha máquina tem cerca de
+    1.600.000 arquivos, máquinas com mais de 2 milhões de arquivos devem ser
+    relativamente comuns." O número veio do critério do catálogo, não de quantos
+    arquivos as máquinas têm. **A medir com 2, 5 e 10 milhões, no código desta branch.**
+    O autor vai testar numa máquina maior, com 96 GB de RAM e bem mais arquivos. O que
+    anotar lá, com o disco inteiro logado e em Showall:
+    - o tempo de logar e a memória do Xylem depois (o BACKLOG tem essa medição em
+      aberto): pode ser isso, e não a consulta, o que limita primeiro;
+    - o tempo que a nota do resultado diz para: por extensão (`GROUP BY ext`), por
+      pasta (`GROUP BY dir`), por nome repetido (`GROUP BY name HAVING count(*) > 1`),
+      os 20 maiores (`ORDER BY size DESC LIMIT 20`) e um `SELECT * FROM files`;
+    - a memória do processo durante cada uma;
+    - se alguma é recusada pelo teto de 1 GiB do SQLite ("The query needs more memory
+      than it may take") ou cortada nos 256 MiB do resultado.
+    O que se espera, por extrapolação e sem medida: o SQLite agrupa ordenando, então os
+    1,5 a 3 s de 2 milhões viram algo como 8 a 20 s com 10 milhões; a cópia da lista
+    passa de 278 MiB para perto de 1,4 GiB. Os dois tetos foram escolhidos pensando em
+    2 milhões e devem ser revistos com esses números, assim como a leitura das colunas
+    (`file_value`) e a conclusão de que o catálogo sai da etapa 3.
+  - **Marcar na árvore os arquivos do resultado: feito** (2026-12-19, mesma branch).
+    - **`Ctrl+T` na tabela do resultado** (a tecla que marca tudo na lista). O `t` sem
+      Ctrl é o modo Texto do viewer.
+    - **Que arquivo é cada linha:** a coluna `path`, ou `dir` e `name` juntos, pelo nome
+      da coluna no resultado (um `AS` muda isso). Sem elas (um `GROUP BY ext`), a nota
+      diz o que falta: "To tag the files, the query must give path, or dir and name".
+    - **Quais linhas:** as marcadas com `m`, se houver; e só as que o filtro `\` da
+      tabela mantém. Lidas do resultado guardado, não da grade, que só tem a janela.
+      Um arquivo em várias linhas (um `JOIN`) é marcado uma vez.
+    - **Só o que a árvore ainda tem** (regra 1): o caminho é procurado na árvore pela
+      pasta e pelo nome; o que não está mais lá é contado e dito ("N no longer in the
+      tree"), nunca marcado. A nota diz também quantos já estavam marcados.
+    - A marca vale para o arquivo mesmo que o filespec da lista não o mostre agora.
+    - Conferido no app real: `SELECT path, size FROM files WHERE size > 150000 ORDER BY
+      size DESC` na pasta `src` deu os 2 arquivos que o `find` acha; Ctrl+T respondeu "2
+      files tagged in the tree", e o painel mostrou 996.223 bytes marcados, a soma dos
+      dois.
+    - Não medido com um resultado de milhões de linhas.
+  - **Consultas prontas: feitas** (2026-12-19, mesma branch).
+    - **Alt+V, Q** abre um menu com as dez de fábrica, pelo título em linguagem comum
+      (`list_query::READY`). Enter ou o dígito ao lado (1 a 9, e 0) roda sobre a lista;
+      **E** põe o SQL no prompt do W, para alterar. O comando é `view_queries`, sem tecla
+      própria, como as outras visões.
+    - São as dez do plano (2, 4, 5, 6, 7, 8, 11, 12, 17, 23 da lista de teste), com os
+      tamanhos por `human()` e a ordem pelos bytes. A 7 usa `substr(modified, 1, 4)` em
+      vez de `strftime`. As de arquivo (maiores, grandes e parados) trazem `path`, e o
+      Ctrl+T marca; a dos duplicados traz um caminho de exemplo por grupo.
+    - **`human(n)`**: função registrada no SQLite, que escreve bytes como os painéis
+      (`usage::size`: `1.4 GiB`). É texto: ordena-se pelos bytes. Resolve "tamanhos
+      legíveis" da lista de faltas pelo lado da função, não da tabela.
+    - Um teste roda as dez sobre uma lista pequena: nenhuma dá erro de SQL.
+    - Conferido no app real: o menu aparece com as dez; `1` deu `rs, 2.0 MiB, 44,
+      47.2 KiB` na pasta `src`; E na segunda pôs o SQL no prompt, e Enter deu 20 linhas.
+    - **Não feito:** guardar consultas do usuário com título (pede decidir onde no
+      arquivo de configuração); rodar uma consulta pronta só sobre os marcados (com E
+      e Ctrl+W dá).
+    - **Visto de passagem, sem investigar:** rodando o Xylem dentro do `tmux`, a
+      primeira tecla depois de abrir é perdida (Alt+V, `b`), mesmo esperando 4 s; a
+      segunda em diante funciona. Pode ser só do `tmux`.
+  - **A coluna da pasta de cima, `top`: feita** (2026-12-19, mesma branch).
+    - **O que é:** o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo
+      do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer
+      profundidade. Um arquivo da própria pasta de partida tem `.`. `GROUP BY top` soma
+      cada pasta de primeiro nível com as subpastas.
+    - **O nome, não o caminho:** todas têm o mesmo pai, então o nome não se repete, e
+      cabe na tabela.
+    - **Só na consulta inteira, não na condição do W:** depende de onde a lista começa,
+      que o `Place` da condição não tem. O `ListSnapshot` recebe a raiz (`under`) e
+      calcula uma vez por pasta. Sem raiz (a Tabela do Alt+V não passa por aqui), `NULL`.
+    - **Consulta pronta nova, a primeira do menu:** "Space by top folder, with all that
+      is under it". As outras desceram uma posição; a décima primeira tem a letra `A`
+      (as teclas do menu passaram a ser os dígitos e depois letras, menos o `E`).
+    - Conferido no app real, em Branch no `src` do Xylem: as 8 linhas (`viewer` 2.3 MiB
+      e 89 arquivos, `.` 2.0 MiB e 44, `app` 870.5 KiB e 20...) batem em bytes e em
+      número de arquivos com a soma feita por fora, em Python.
+    - Numa pasta só (sem Branch) a coluna é `.` em todas as linhas: o manual diz.
+  - **As colunas `type`, `owner` e `group_name`: feitas** (2026-12-19, mesma branch).
+    - **Lidas só quando a consulta usa a coluna**, sem código nosso para isso: o SQLite
+      só pede à tabela virtual a coluna de uma linha onde a consulta precisa dela. Um
+      `WHERE ext = 'jpg' AND type LIKE 'PNG%'` abre só os `.jpg`. Das duas saídas que o
+      plano deixava para o dono (ler quando usado, ou guardar uid e gid ao ler a pasta),
+      ficou a primeira; a segunda continua possível se a medição pedir.
+    - **`type`** é o do Alt+F (`filetype::describe`), que lê os primeiros 512 bytes.
+      **`owner` e `group_name`** vêm de `platform::owner` (um `lstat` por arquivo, os
+      nomes lembrados por id); a consulta que usa os dois pergunta ao disco uma vez por
+      linha.
+    - **O grupo chama `group_name`, não `group`** como o autor pediu: `group` é palavra
+      do SQL (`GROUP BY`), e a coluna teria de ser escrita entre aspas em toda consulta.
+      **A confirmar com o autor** o nome.
+    - **Roda na thread da consulta**, não na da tela: diferente do `type` na condição do
+      W, que o plano registra como pendência por ler na thread da tela.
+    - **Fora do disco desta máquina** (arquivo compactado, máquina remota, montagem de
+      nuvem): nenhum arquivo é aberto, `type` é o que o nome diz sozinho (quase sempre
+      só `file`) e `owner` e `group_name` são `NULL`. Numa máquina remota o Xylem sabe o
+      dono (`Remote::owner`), mas seria uma ida à rede por arquivo: ficou de fora.
+    - Conferido no app real em `/etc`: `GROUP BY owner, group_name` deu `root, root,
+      103` e `root, shadow, 4`, os números do `find -printf '%u:%g'`; `GROUP BY type`
+      deu `ASCII text` 88, `file` 6, `sh script` 2 e os links.
+    - Não medido: o tempo de `GROUP BY owner` e de `GROUP BY type` numa árvore grande
+      (um `lstat`, ou uma abertura, por arquivo). Entra na medição que o autor vai fazer.
+    - A consulta 1 da lista de teste (a do autor, por `type`) e a 10 (por `owner`)
+      passam a rodar.
+  - **`contains()` e `words()` dentro da consulta: feitos** (2026-12-19, mesma branch).
+    - **Como a função sabe o arquivo:** a tabela `files` ganhou uma coluna escondida,
+      `file_id` (o número da linha; `SELECT *` não a mostra), e o texto da consulta é
+      reescrito antes de chegar ao SQLite: `contains('x')` vira `contains(file_id, 'x')`.
+      Só é reescrita a chamada cujo primeiro argumento é um texto entre aspas, fora de
+      aspas e de comentários (`with_file_ids`, um leitor de tokens pequeno, sem analisar
+      o SQL). Numa consulta com `files` duas vezes o SQLite recusa com `ambiguous column
+      name: file_id`, e quem escreve diz qual: `contains(a.file_id, 'x')`.
+      - Descartado: a função ler "a linha atual" do cursor. Daria resposta errada, sem
+        erro, num `JOIN`, numa subconsulta ou depois de um `ORDER BY`.
+    - **A função só abre arquivo da lista**, pelo número da linha, nunca por um caminho
+      escrito na consulta.
+    - **O que o W deixa de fora vira `NULL`** (binário, link simbólico, mais de 256 MiB,
+      ilegível): pela lógica de três valores do SQL não é resultado nem de
+      `contains(...)` nem de `NOT contains(...)`, a mesma regra do W, e `contains('x') IS
+      NULL` lista esses arquivos.
+    - **É um valor, em qualquer lugar da consulta** (`sum(contains('TODO'))`), diferente
+      do W, onde só vale como condição por si.
+    - **`words()` responde pelo índice** do ramo quando ele tem o arquivo como está
+      (`index::lookup`, uma vez por texto); o resto é lido. `contains()` sempre lê.
+      A leitura é a do W (`model::query::read_for`, com `Pattern` e `WordSplitter`).
+    - **Sem pergunta antes de ler**, diferente do W: a consulta não sabe de antemão
+      quantos arquivos vai abrir. Lê só as linhas que chegam à chamada, na thread da
+      consulta; o Esc para, também no meio de um arquivo. **A confirmar com o autor**
+      se basta.
+    - **Só no disco desta máquina** nesta primeira parte; arquivo compactado e máquina
+      remota vieram depois (ver "fora do disco desta máquina", abaixo).
+    - **A mensagem do fim não conta** os lidos, os respondidos pelo índice e os deixados
+      de fora, como a do W conta. Fica em aberto.
+    - Conferido no app real em Branch sobre `src` (172 arquivos): `sum(contains('TODO'))`
+      por `top` deu 1, 0, 0, 0, 0, 0, 0, 2, os números do `grep -lia`; `sum(words(
+      'budget'))` deu 9, 7, 2, 1, 0, 0, 0, 30, os do `grep` com `_` contando como
+      separador (o `grep -w` dá 8 e 27, porque para ele `_` é letra).
+    - Não medido: árvore grande; o Esc no meio de um arquivo grande no app real (só o
+      teste de `read_for`).
+  - **As consultas do usuário, guardadas com título: feitas** (2026-12-19, mesma branch).
+    - **Guardar:** Ctrl+S na tabela do resultado pede um título e guarda a consulta que
+      deu aquele resultado. O rodapé da tabela mostra a tecla.
+    - **Listar e rodar:** Alt+V, Q mostra as do usuário depois das prontas, sob o título
+      `Yours`, com as teclas seguintes (`B`, `C`...). Enter roda, E põe o SQL no prompt
+      do W, como nas prontas.
+    - **Alterar:** não há tela de edição. E, rodar, Ctrl+S: o prompt oferece o título
+      que a consulta já tem, e o mesmo título (sem diferença de maiúsculas) substitui.
+    - **Apagar:** Del sobre uma consulta do usuário, com pergunta antes.
+    - **Onde ficam:** no arquivo de estado (`~/.local/state/xylem/history.toml`, chave
+      `[[queries]]`), ao lado do histórico e dos marcadores de pasta, e não no
+      `config.toml` como o desenho dizia: é o arquivo que o programa já grava sozinho,
+      inteiro ou nada, legível só pelo dono. **A confirmar com o autor.**
+    - **Limites:** 20 consultas (cada uma tem uma tecla no menu), título de até 60
+      caracteres sem caracteres de controle nem de direção, SQL de até 8 KiB.
+    - **O arquivo pode ter sido escrito à mão ou por outro:** ao ler, a consulta sem
+      título, sem texto ou longa demais fica de fora, as além da vigésima também, e o
+      título é mostrado sem caracteres de controle. O SQL guardado roda pela mesma
+      conexão que só lê.
+    - Uma versão anterior do Xylem que grave o arquivo de estado perde as consultas
+      guardadas (ela não conhece a chave).
+    - Conferido no app real: Ctrl+S com o título "How many of each kind" gravou a
+      consulta no arquivo (modo 0600); depois de fechar e abrir, o menu a mostrou com a
+      tecla `B`, e `B` rodou.
+    - **Não feito:** mudar a ordem das consultas; rodar uma guardada só sobre os
+      marcados (com E e Ctrl+W dá).
+  - **Ordenar o resultado com `s` na tabela: feito** (2026-12-19, mesma branch).
+    - `s` ordena pelas células da coluna do cursor; `s` de novo na mesma coluna
+      inverte. A consulta não roda de novo: as linhas guardadas são as mesmas
+      (`Arc`), e o resultado ordenado guarda só a ordem, um número de 4 bytes por
+      linha.
+    - **A ordem é a do `ORDER BY` do SQLite:** `NULL` primeiro, depois os números pelo
+      valor, depois os textos, depois os bytes. Nos textos, sem diferença de maiúsculas
+      (como a tabela da lista ordena os nomes), o que difere do `ORDER BY` puro.
+      Ordenação estável: empates ficam na ordem da consulta.
+    - **Uma coluna de `human()` é texto** e ordena como texto (`1.4 GiB` antes de
+      `2.0 KiB`). O manual diz para ter os bytes numa coluna também. Fica em aberto
+      ordenar essas colunas pelo valor.
+    - O filtro `\` continua ligado depois de ordenar; as marcas das linhas são
+      apagadas, porque as linhas mudam de lugar. Ctrl+T e Ctrl+B usam as linhas na
+      ordem mostrada.
+    - Conferido no app real em Branch sobre `src`: `sum(size)` por `top`, `s` duas
+      vezes na coluna dos bytes deu a ordem decrescente do `find` somado por pasta.
+    - Não medido: o tempo de ordenar um resultado de milhões de linhas (roda na
+      thread da tela).
+  - **`JOIN` com um arquivo de fora: feito** (2026-12-19, mesma branch).
+    - **Sintaxe:** `file('caminho')` no lugar de uma tabela: `FROM files f JOIN
+      file('owners.csv') o ON o.name = f.name`. Uma planilha de um livro pelo número
+      (`file('book.xlsx', 2)`), uma tabela de um banco pelo nome (`file('d.sqlite',
+      'people')`).
+    - **Como chega ao SQLite:** o texto da consulta é lido antes (`with_outside_files`,
+      o mesmo leitor de tokens do `contains`), cada `file(...)` é trocado pelo nome de
+      uma tabela (`"file_1"`), e o arquivo é lido e copiado para essa tabela, uma
+      tabela comum do banco em memória, antes de o autorizador ser instalado. O SQLite
+      nunca abre o arquivo; `ATTACH` continua recusado.
+      - Tabela comum, e não virtual: o SQLite monta sozinho um índice para o `JOIN`
+        (o plano mediu que o `JOIN` sobre a virtual sem índice é quadrático).
+      - Descartada a função de tabela (`FROM file('x')` como módulo): o SQLite exige
+        as colunas fixas ao registrar o módulo, e elas vêm do arquivo.
+    - **Modelo de ameaça:** o caminho é texto escrito na consulta, nunca valor de uma
+      linha (`file(name)` é recusado). O arquivo é hostil: é lido pelos leitores do
+      visualizador (`records::read_table`; planilha, banco SQLite e Parquet no
+      processo à parte), que só entregam células e nomes. Os nomes das colunas são
+      limpos (sem caracteres de controle nem de direção, até 64 caracteres, vazio vira
+      `col3`, repetido vira `name_2`) e vão entre aspas no `CREATE TABLE`. Tem de ser
+      um arquivo comum (não pasta, não FIFO).
+    - **Limites:** 4 arquivos por consulta, 64 MiB de células cada. Acima disso é
+      recusado, não cortado: um `JOIN` com metade da tabela daria resposta errada. As
+      linhas contam também no teto de 1 GiB do SQLite.
+    - **Tipos:** as colunas têm afinidade `NUMERIC`: célula que é número vira número
+      mesmo num CSV (`quota > 9` compara números), e `007` vira 7. **A confirmar com o
+      autor**; a alternativa é tudo texto, com `CAST` onde se quer número.
+    - **Caminho relativo** conta da pasta onde a lista começa; `~/` é a pasta do
+      usuário. Sempre no disco desta máquina, mesmo com a janela em máquina remota ou
+      em arquivo compactado.
+    - Conferido no app real sobre `src`: `LEFT JOIN` com um CSV de 30 linhas agrupado
+      por equipe deu `(none)` 14, `core` 15, `ui` 15 e os mesmos bytes de uma contagem
+      em Python; o mesmo com `file('teams.sqlite', 'people')` (lido pelo processo à
+      parte) deu `core` 15 e `ui` 15.
+    - Não conferido: planilha, Parquet e dBase como arquivo de fora (o caminho é o
+      mesmo `read_table`, mas não rodei); arquivo perto dos 64 MiB; uma planilha pelo
+      nome (só pelo número).
+    - Os erros de SQL mostram o nome `"file_1"`, não o caminho.
+  - **`contains()` e `words()` fora do disco desta máquina: feitos** (2026-12-19, mesma
+    branch).
+    - **De onde lê:** a cópia da lista diz de onde vem o conteúdo (`ContentsFrom`):
+      o disco, o arquivo compactado em que a lista está, ou a máquina remota. A
+      consulta usa os mesmos leitores do W: `archive::Extractor` (as entradas saem em
+      fluxo, de uma thread que abre o arquivo compactado uma vez) e `Remote::open`
+      (SFTP, em pedaços). O leitor é criado no primeiro arquivo lido: uma consulta sem
+      `contains` não abre o arquivo compactado.
+    - **Montagem de nuvem continua recusada**, com a frase do W ("each one would be
+      downloaded").
+    - **O índice de `words()`** só vale no disco desta máquina, como no W.
+    - **Na máquina remota a consulta pergunta antes de ler** (pedido do autor em
+      2026-12-19, depois da primeira versão sem pergunta): `The query reads the
+      contents of files through SSH: up to N files (X) may be downloaded. Run it?`.
+      - Pergunta quando a janela é remota e o texto da consulta chama `contains` ou
+        `words` fora de aspas e comentários (`reads_contents`). Um nome que só parece
+        chamada dá uma pergunta a mais, nunca uma a menos.
+      - O número é o da lista inteira (ou dos marcados, com Ctrl+W), o máximo: a
+        consulta não sabe antes de rodar quais linhas chegam à chamada. O W diz o
+        número exato porque decide o resto da condição antes.
+      - Vale para o W, para as consultas prontas e para as guardadas. "Não" não roda
+        nada.
+      - No disco e em arquivo compactado continua sem pergunta.
+    - A sessão SFTP da janela é uma só, com um `Mutex`: enquanto a consulta lê um
+      pedaço, outra operação da tela na mesma máquina espera esse pedaço.
+    - `type` continua sendo o que o nome diz, e `owner` e `group_name` `NULL`, fora do
+      disco.
+    - Conferido no app real: um zip de `app`, `model` e `search` (30 arquivos), aberto
+      com Alt+F5, em Branch: `sum(contains('TODO'))` e `sum(words('budget'))` por pasta
+      deram os números do `grep` nas pastas de origem (0/7, 0/2, 0/0).
+    - A máquina remota só foi conferida no teste, que fala com o `sftp-server` do
+      OpenSSH de verdade; não rodei o app contra uma máquina por SSH.
+    - Não medido: arquivo compactado grande (num `.tar.gz` cada entrada pedida fora de
+      ordem relê o arquivo desde o início); muitos arquivos por SSH.
+  - **A etapa 3 está feita** no que o plano listava. Em aberto, registrado acima: a
+    pergunta antes de ler, a contagem de lidos e deixados de fora na mensagem do fim,
+    ordenar colunas de `human()` pelo valor, uma planilha pelo nome, e as medições na
+    máquina maior. O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
+    cinco traduções.
 
 ## A ideia
 

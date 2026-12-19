@@ -14,6 +14,7 @@ pub mod jupyter;
 pub mod line_filter;
 pub mod lines;
 pub mod linux_pkg;
+pub mod list_query;
 pub mod list_rows;
 pub mod log;
 pub mod markdown;
@@ -144,6 +145,11 @@ pub enum Action {
     Batch,
     /// W in the table of the list: its filter becomes the list's `W`.
     ToList,
+    /// Ctrl+T in the result of a query: tags in the tree the files of its
+    /// rows.
+    TagResult,
+    /// Ctrl+S in the result of a query: keeps the query under a title.
+    SaveQuery,
 }
 
 /// How a file is read: how much of it, and whether a compressed file is
@@ -780,6 +786,9 @@ pub struct Viewer {
     /// The table is the file list (Alt+V, Table), read through this source
     /// and not from a file.
     pub list: Option<list_rows::ListTable>,
+    /// The result of a query over the list (W with a SELECT), which the
+    /// table shows: its rows, kept in memory.
+    pub result: Option<Arc<list_query::QueryResult>>,
     /// The list of the table's sheets, while it is open (Tab).
     pub sheet_list: Option<table::SheetList>,
     /// The index of a patch read whole (see `patch`).
@@ -1985,7 +1994,11 @@ impl Viewer {
                     );
                 }
                 Ok(batch::Source::Table {
-                    rows: self.list.as_ref().map(|l| l.opener.clone()),
+                    rows: self
+                        .list
+                        .as_ref()
+                        .map(|l| l.opener.clone())
+                        .or_else(|| self.result.as_ref().map(|r| r.opener())),
                     path: self.path.clone(),
                     sheet: t.current_sheet,
                     table: t.sheets.get(t.current_sheet).cloned(),
@@ -2041,7 +2054,7 @@ impl Viewer {
     /// What says the table's file is the one read: the list of Alt+V
     /// does not change under its table.
     fn table_stamp(&self) -> records::Stamp {
-        if self.list.is_some() {
+        if self.list.is_some() || self.result.is_some() {
             return None;
         }
         records::file_stamp(&self.path)
@@ -7063,6 +7076,67 @@ impl Viewer {
         Ok(v)
     }
 
+    /// The result of a query over the list (W with a SELECT) as a table:
+    /// `title` names it in the header.
+    pub fn from_query(
+        title: PathBuf,
+        result: Arc<list_query::QueryResult>,
+    ) -> Result<Self, String> {
+        let opener = result.opener();
+        let grid = tabular_loader::load_list(&title, opener.clone())?;
+        let mut v = Self::from_bytes(title, 0, Vec::new());
+        v.on_disk = false;
+        v.table = Some(grid);
+        v.result = Some(result);
+        v.mode = ViewMode::Table;
+        Ok(v)
+    }
+
+    /// The files of the rows of a query's result (see
+    /// [`list_query::QueryResult::paths`]): of the marked rows when some
+    /// are, and of those the filter of the table keeps.
+    pub fn result_paths(&self) -> Option<Result<Vec<PathBuf>, String>> {
+        let result = self.result.as_ref()?;
+        let t = self.table.as_ref()?;
+        Some(result.paths(&t.marked, t.filter_expr.as_ref()))
+    }
+
+    /// `s` in the result of a query: sorts its rows by the column under
+    /// the cursor, and the other way round on the same column. The query
+    /// does not run again, and the filter that was on stays on; the marks
+    /// are of rows that changed place, and go.
+    fn sort_result(&mut self) {
+        let (Some(result), Some(t)) = (&self.result, &self.table) else {
+            return;
+        };
+        let col = t.cursor_col;
+        let Some(column) = t.headers.get(col).cloned() else {
+            return;
+        };
+        let descending = matches!(result.sort, Some((c, false)) if c == col);
+        let sorted = Arc::new(result.sorted_by(col, descending));
+        let filter = t.active_filter.clone();
+        match tabular_loader::load_list(&self.path, sorted.opener()) {
+            Ok(mut grid) => {
+                grid.cursor_col = col;
+                self.table = Some(grid);
+                self.result = Some(sorted);
+                if let Some(filter) = filter {
+                    self.sql_prompt(&filter);
+                }
+                let way = if descending {
+                    "descending"
+                } else {
+                    "ascending"
+                };
+                self.note = Some(format!(
+                    "Sorted by {column}, {way} (s again: the other way)"
+                ));
+            }
+            Err(e) => self.note = Some(format!("Cannot sort: {e}")),
+        }
+    }
+
     /// `s` in the table of the list: sorts it by the column under the
     /// cursor, and the other way round on the same column. The filter that
     /// was on stays on.
@@ -7190,6 +7264,7 @@ impl Viewer {
             problem: None,
             table: None,
             list: None,
+            result: None,
             sheet_list: None,
             structure_view: None,
             record_view: None,
@@ -8371,6 +8446,22 @@ impl Viewer {
             }
             KeyCode::Right if self.mode == ViewMode::Rendered || self.pans() => {
                 self.left += PAN_STEP;
+                Action::None
+            }
+            KeyCode::Char('t' | 'T')
+                if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
+            {
+                Action::TagResult
+            }
+            KeyCode::Char('s' | 'S')
+                if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
+            {
+                Action::SaveQuery
+            }
+            KeyCode::Char('s' | 'S')
+                if self.result.is_some() && self.mode == ViewMode::Table && !ctrl && !alt =>
+            {
+                self.sort_result();
                 Action::None
             }
             KeyCode::Char('s' | 'S')

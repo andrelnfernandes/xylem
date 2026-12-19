@@ -76,6 +76,110 @@ Ce que l'index ignore : fichiers binaires, fichiers de plus de 64 Mio (W les lit
 
 L'index est une copie des mots des fichiers conservée dans le cache de Xylem (`~/.cache/xylem/index`, dans un dossier accessible uniquement à vous ; `%LOCALAPPDATA%\xylem\cache\index` sous Windows) jusqu'à suppression via Alt+N ou effacement du dossier. Un index illisible (endommagé ou issu d'une autre version) est signalé, ses fichiers sont lus directement et Alt+N le recrée.
 
+### Une requête entière : SELECT
+
+Quand ce qui est saisi à **W** commence par `SELECT` (ou `WITH`), c'est une requête entière et non une condition : la liste reste telle quelle, et la réponse s'ouvre comme un [tableau](tables.md) dans la visionneuse. Les fichiers de la liste sont la table `files`, avec les colonnes ci-dessus. **Ctrl+W** ne donne à la requête que les fichiers marqués.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+La première dit quelles extensions prennent le plus de place ; la deuxième, les dossiers de plus de 1 Go ; la troisième, les fichiers `.iso` qui n'ont pas de signature à côté d'eux.
+
+`human(n)` écrit un nombre d'octets comme le font les panneaux : `human(sum(size))` donne `1.4 GiB`. C'est du texte, on trie donc par les octets eux-mêmes : `ORDER BY sum(size) DESC`.
+
+La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, sous-requêtes, `CASE` et ses fonctions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Ce qui diffère d'une condition :
+
+| | Condition (`ext = 'jpg'`) | Requête entière (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | majuscules et minuscules diffèrent ; `ILIKE` ignore la différence | ignore la casse des lettres de A à Z ; il n'y a pas de `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
+| `contains()`, `words()` | une condition à part entière ; demande avant de lire ; un fichier laissé de côté n'est pas un résultat | une valeur, n'importe où dans la requête : 1, 0, ou `NULL` pour un fichier laissé de côté ; lit sans demander, sauf sur une autre machine (voir ci-dessous) |
+| `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |
+| `owner`, `group_name` | | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `GROUP BY owner`, `owner <> 'root'`. Demandés au disque pour chaque fichier, seulement si la requête les utilise. `NULL` hors du disque de cette machine, et sous Windows. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
+| `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
+| `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
+
+[`contains('text')`](#inside-the-files-contains) et [`words('a b')`](#whole-words-and-an-index-words) regardent dans les fichiers comme dans une condition, et peuvent se placer n'importe où dans une requête :
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Chacune vaut 1 ou 0 pour son fichier, et `NULL` pour un fichier laissé de côté (binaire, lien symbolique, de plus de 256 MiB, ou illisible) : un tel fichier n'est donc un résultat ni de `contains(...)` ni de `NOT contains(...)` ; `WHERE contains('x') IS NULL` les liste. `words` est résolu par l'index de la branche là où il y en a un ; `contains` lit toujours. Il n'y a pas de question avant la lecture : seuls sont lus les fichiers des lignes qui atteignent l'appel (avec `WHERE ext = 'md' AND contains('x')`, seuls les `.md`), le pied de page montre la requête en cours, et **Esc** l'arrête. Dans une archive, elles lisent ses entrées. Sur une autre machine, les fichiers sont téléchargés par SSH au fil de la lecture, et là la requête demande d'abord : `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. Le nombre est celui de toute la liste, le plus qu'il puisse être : une requête ne sait pas avant de s'exécuter quels fichiers elle lira, donc restreignez-la (`WHERE ext = 'log' AND contains('x')`) pour télécharger moins. L'index de `words` ne concerne que le disque de cette machine. Sur un montage cloud, elles sont refusées, comme dans une condition.
+
+Dans une requête qui nomme `files` deux fois, la colonne cachée `file_id` dit laquelle : `contains(a.file_id, 'x')`.
+
+Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
+
+**s** trie les lignes selon la colonne sous le curseur, et **s** de nouveau sur la même colonne les trie dans l'autre sens ; la requête n'est pas relancée. L'ordre est celui de `ORDER BY` : les cellules vides (`NULL`) d'abord, puis les nombres selon leur valeur, puis les textes, sans différence entre majuscules et minuscules. Une colonne faite avec `human()` est du texte, et se trie comme du texte : pour trier par taille, ayez aussi les octets dans une colonne (`sum(size) AS bytes`) et triez sur celle-là. Le tri efface les marques des lignes.
+
+**Ctrl+T** marque dans l'arborescence les fichiers des lignes, et à partir de là ils peuvent être copiés, déplacés ou supprimés comme tous les fichiers marqués. Pour cela la requête doit dire quel fichier est chaque ligne, avec la colonne `path`, ou avec `dir` et `name` :
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Avec des lignes marquées (`m`), seuls leurs fichiers sont marqués ; avec un filtre actif, seulement ceux des lignes qu'il garde. Un fichier présent dans plusieurs lignes est marqué une fois. La note dit combien ont été marqués, combien l'étaient déjà et combien ne sont plus dans l'arborescence (supprimés ou renommés depuis l'exécution de la requête). Un résultat de groupes (`GROUP BY ext`) n'a aucun fichier dans ses lignes, et Ctrl+T dit ce qui manque.
+
+#### Une table venue d'un fichier : file()
+
+`file('chemin')` dans une requête est une table gardée dans un fichier, à joindre à la liste : un tableur avec le propriétaire de chaque projet, une liste de noms qui devraient exister, un export d'un autre programme.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+La première ajoute à chaque fichier le propriétaire qu'un CSV lui donne ; la deuxième, les noms que le CSV attend et que la liste n'a pas ; la troisième, les fichiers que la deuxième feuille d'un tableur ne liste pas.
+
+| | |
+|---|---|
+| Formats | ceux que la visionneuse montre comme [tableau](tables.md) : `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Chemin | un texte entre guillemets, écrit dans la requête ; relatif au dossier où la liste commence, ou entier (`/data/x.csv`, `~/x.csv`). Toujours un fichier sur le disque de cette machine |
+| Une feuille | par son numéro, à partir de 1 : `file('book.xlsx', 2)`. Sans lui, la première |
+| Une table d'une base de données | par son nom : `file('data.sqlite', 'people')`. Sans lui, la première |
+| Colonnes | les noms que donne le fichier. Un nom vide devient `col3` (selon sa place), un nom répété `name_2` ; un nom avec des espaces se met entre guillemets doubles : `o."Full name"` |
+| Valeurs | une cellule qui est un nombre est un nombre, même dans un CSV : `quota > 9` compare des nombres, et `007` vaut 7 |
+| Limites | 4 fichiers dans une requête, chacun d'au plus 64 MiB de cellules. Un fichier plus gros est refusé, non tronqué : une jointure avec la moitié d'une table donnerait une réponse fausse |
+
+Le fichier est lu en entier avant le départ de la requête, par les lecteurs de la visionneuse, et copié en mémoire ; il n'est pas modifié, et SQLite ne l'ouvre pas. `ATTACH` reste refusé.
+
+Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre lui-même aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
+
+### Requêtes prêtes
+
+Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrire : **Alt+V**, puis **Q**, liste les requêtes prêtes par ce à quoi chacune répond. **Enter**, ou la touche à côté, exécute la requête sur la liste. **E** met à la place son SQL dans l'invite de W, pour le modifier avant de l'exécuter : `LIMIT 20` en `LIMIT 50`, ou `365` jours en `90`.
+
+| | Requête | Ce qu'elle montre |
+|---|---|---|
+| 1 | Space by top folder, with all that is under it | pour chaque dossier de premier niveau de la liste : taille totale et nombre de fichiers, sous-dossiers compris ; `.` désigne les fichiers du dossier de départ lui-même. À utiliser dans Branch ou Showall : dans un seul dossier il n'y a que `.` |
+| 2 | Space by extension | pour chaque extension : taille totale, nombre de fichiers, taille moyenne |
+| 3 | The 20 largest files | chemin, taille et date |
+| 4 | The folders with the most bytes in them | les 20 dossiers dont les fichiers propres (pas ceux de leurs sous-dossiers) pèsent le plus |
+| 5 | Large files not changed for over a year | plus de 100 Mio et plus de 365 jours |
+| 6 | How much is kept from each year | fichiers et taille totale par année de la dernière modification |
+| 7 | Files by range of size | moins de 1 Kio, moins de 1 Mio, moins de 1 Gio, 1 Gio et plus |
+| 8 | What the duplicates waste | pour chaque groupe de doublons : copies, taille de chacune et ce que prennent les copies en trop. Lancez d'abord [Alt+D](duplicates.md) : sans cela il n'y a pas de groupes, et la requête ne donne aucune ligne |
+| 9 | The same name in more than one folder | les noms qui se répètent, et en combien d'endroits |
+| 0 | Empty files, by folder | combien de fichiers de taille 0 chaque dossier contient |
+| A | What changed in the last 30 days, day by day | fichiers et taille totale pour chaque jour |
+
+Les requêtes 3 et 5 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
+
+Une requête à vous entre dans la même liste. Dans le tableau de son résultat, **Ctrl+S** demande un titre et garde la requête sous ce titre ; dès lors **Alt+V**, **Q** la liste après les requêtes toutes faites, sous `Yours`, avec la touche suivante (`B`, `C`...). **Enter** l'exécute et **E** modifie son SQL, comme pour les autres. Pour changer une requête gardée, modifiez-la avec **E**, exécutez-la et gardez-la de nouveau avec **Ctrl+S** : l'invite propose son titre, et le même titre remplace l'ancienne requête. **Del** sur une requête à vous l'oublie, après confirmation.
+
+Jusqu'à 20 requêtes sont gardées, avec des titres d'au plus 60 caractères, dans `~/.local/state/xylem/history.toml`, à côté de l'historique des invites. Une requête gardée ne peut que lire, comme toute autre.
+
 ### D'où vient l'idée
 
 Poser des questions à un disque en SQL est une idée ancienne. Au début des années 2000, Microsoft a prévu WinFS, un stockage relationnel au-dessus de NTFS construit sur le moteur de SQL Server, pour la version de Windows alors appelée Longhorn ; il a été retiré de cette version en 2004 et abandonné en 2006. L'intérêt de l'auteur pour le sujet vient de là. Xylem prend la partie de l'idée qui ne demande pas de nouveau système de fichiers : les fichiers restent où ils sont, et une condition SQL choisit parmi ceux qui sont déjà lus.

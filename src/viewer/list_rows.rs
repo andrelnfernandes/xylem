@@ -25,6 +25,21 @@ const COLUMNS: &[&str] = &[
     "dup",
 ];
 
+/// Where the contents of the files of a list are read from, for what a
+/// whole query asks of them (`contains()`, `words()`).
+#[derive(Clone, Default)]
+pub enum ContentsFrom {
+    /// Nowhere: a cloud mount, where each file would be downloaded.
+    #[default]
+    Nowhere,
+    /// This machine's disk.
+    Disk,
+    /// The archive the list is inside of.
+    Archive(PathBuf),
+    /// Another machine, through SSH.
+    Remote(Arc<crate::remote::Remote>),
+}
+
 /// One file of the list.
 pub struct ListFile {
     pub entry: FileEntry,
@@ -43,6 +58,15 @@ pub struct ListSnapshot {
     pub now: SystemTime,
     /// The columns shown: `git` and `dup` only when some file has one.
     columns: Vec<&'static str>,
+    /// For each of `dirs`, the folder of the first level it is under (see
+    /// [`ListSnapshot::under`]); empty when the list was given no root.
+    tops: Vec<Option<Box<str>>>,
+    /// The files are on this machine's disk, and reading one costs little
+    /// (see [`ListSnapshot::on_disk`]).
+    disk: bool,
+    /// Where the list starts, when it was said (see [`ListSnapshot::under`]).
+    root: Option<PathBuf>,
+    contents: ContentsFrom,
 }
 
 impl ListSnapshot {
@@ -59,25 +83,99 @@ impl ListSnapshot {
             files,
             now,
             columns,
+            tops: Vec::new(),
+            disk: false,
+            root: None,
+            contents: ContentsFrom::Nowhere,
         }
     }
 
-    /// The cell of `column` for the file at `i`.
-    fn cell(&self, i: usize, column: &str) -> Cell<'static> {
-        let f = &self.files[i];
+    /// Says whether the files are on this machine's disk, where one can be
+    /// opened or asked its owner at little cost: not inside an archive, not
+    /// on another machine, not on a cloud mount.
+    pub fn on_disk(mut self, disk: bool) -> Self {
+        self.disk = disk;
+        if disk {
+            self.contents = ContentsFrom::Disk;
+        }
+        self
+    }
+
+    /// Says where the contents of the files are read from, when it is not
+    /// this machine's disk.
+    pub fn contents_from(mut self, contents: ContentsFrom) -> Self {
+        self.contents = contents;
+        self
+    }
+
+    /// Where the contents of the files are read from.
+    pub fn contents(&self) -> &ContentsFrom {
+        &self.contents
+    }
+
+    /// Whether the files can be read here (see [`ListSnapshot::on_disk`]).
+    pub fn is_on_disk(&self) -> bool {
+        self.disk
+    }
+
+    /// The path of the file at `i`.
+    pub fn path(&self, i: usize) -> Option<PathBuf> {
+        let f = self.files.get(i)?;
+        Some(self.dirs.get(f.dir as usize)?.0.join(&f.entry.name))
+    }
+
+    /// Says where the list starts (the folder, the branch, or the root of
+    /// the tree in Showall): each file then knows its top folder.
+    pub fn under(mut self, root: &std::path::Path) -> Self {
+        self.tops = self
+            .dirs
+            .iter()
+            .map(|(dir, _)| {
+                let below = dir.strip_prefix(root).ok()?;
+                Some(match below.components().next() {
+                    Some(first) => first.as_os_str().to_string_lossy().into(),
+                    // A file of the root itself.
+                    None => ".".into(),
+                })
+            })
+            .collect();
+        self.root = Some(root.to_path_buf());
+        self
+    }
+
+    /// Where the list starts, if it was said.
+    pub fn root(&self) -> Option<&std::path::Path> {
+        self.root.as_deref()
+    }
+
+    /// The top folder of the file at `i`: the name of the folder right
+    /// below the root of the list that the file is in, at any depth; `.` for
+    /// a file of the root itself. `None` when the root is not known.
+    pub fn top(&self, i: usize) -> Option<&str> {
+        let dir = self.files.get(i)?.dir as usize;
+        self.tops.get(dir)?.as_deref()
+    }
+
+    /// The value of `column` for the file at `i`, as `W` sees it.
+    pub fn value(&self, i: usize, column: &str) -> Option<Value> {
+        let f = self.files.get(i)?;
         let place = self
             .dirs
             .get(f.dir as usize)
             .map(|(dir, depth)| Place { dir, depth: *depth });
-        let value = file_value(
+        file_value(
             column,
             &f.entry,
             place,
             self.now,
             f.git.as_deref(),
             f.dup.map(i64::from),
-        );
-        match value {
+        )
+    }
+
+    /// The cell of `column` for the file at `i`.
+    fn cell(&self, i: usize, column: &str) -> Cell<'static> {
+        match self.value(i, column) {
             None | Some(Value::Null) => Cell::Null,
             Some(Value::Bool(b)) => Cell::Bool(b),
             Some(Value::Int(n)) => Cell::Int(n),

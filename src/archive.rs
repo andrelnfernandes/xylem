@@ -716,6 +716,14 @@ const SEARCH_WAIT: Duration = Duration::from_millis(20);
 /// from one thread that opens the archive once. An entry slow to decompress
 /// answers `WouldBlock` instead of holding the screen up.
 pub fn search_opener(archive: &Path) -> crate::search::Opener {
+    search_opener_for_a_thread(archive)
+}
+
+/// An opener that can go to another thread.
+pub type ThreadOpener = Box<dyn Fn(&Path) -> io::Result<Box<dyn BufRead>> + Send>;
+
+/// [`search_opener`] for who reads in a thread of its own (a whole query).
+pub fn search_opener_for_a_thread(archive: &Path) -> ThreadOpener {
     let root = archive.to_path_buf();
     let extractor = Extractor::open(archive);
     Box::new(move |path: &Path| {

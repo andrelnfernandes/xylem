@@ -76,6 +76,110 @@ What the index leaves out: binary files, files over 64 MiB (W reads them when as
 
 The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the question, its files are read instead, and Alt+N makes it again.
 
+### A whole query: SELECT
+
+When what is typed at **W** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and the answer opens as a [table](tables.md) in the viewer. The files of the list are the table `files`, with the columns above. **Ctrl+W** gives the query only the tagged files.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+The first one says which extensions take the most space; the second, the folders with more than 1 GB; the third, the `.iso` files with no signature beside them.
+
+`human(n)` writes a number of bytes as the panels do: `human(sum(size))` gives `1.4 GiB`. It is text, so sort by the bytes themselves: `ORDER BY sum(size) DESC`.
+
+The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subqueries, `CASE`, and its functions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). What differs from a condition:
+
+| | Condition (`ext = 'jpg'`) | Whole query (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
+| `contains()`, `words()` | a condition of its own; asks before reading; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
+| `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
+| `owner`, `group_name` | | the user and the group that own the file, as `ls -l` shows them: `GROUP BY owner`, `owner <> 'root'`. Asked of the disk for each file, only if the query uses them. `NULL` off this machine's disk, and on Windows. The group is `group_name` because `group` is a word of SQL |
+| `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
+| `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
+
+[`contains('text')`](#inside-the-files-contains) and [`words('a b')`](#whole-words-and-an-index-words) look inside the files as in a condition, and can go anywhere in a query:
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Each one is 1 or 0 for its file, and `NULL` for a file that is left out (binary, a symbolic link, over 256 MiB, or one that could not be read), so such a file is a result neither of `contains(...)` nor of `NOT contains(...)`; `WHERE contains('x') IS NULL` lists them. `words` is answered by the index of the branch where there is one; `contains` always reads. There is no question before the reading: only the files of the rows that reach the call are read (with `WHERE ext = 'md' AND contains('x')`, only the `.md` files), the footer shows the query running, and **Esc** stops it. Inside an archive they read its entries. On another machine the files are downloaded through SSH as they are read, and there the query asks first: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. The number is the whole list, the most it can be: a query does not know before it runs which files it will read, so narrow it (`WHERE ext = 'log' AND contains('x')`) to download less. The index of `words` is only of this machine's disk. On a cloud mount they are refused, as in a condition.
+
+In a query that names `files` twice, say which one with its hidden column `file_id`: `contains(a.file_id, 'x')`.
+
+In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
+
+**s** sorts the rows by the column under the cursor, and **s** again on the same column sorts them the other way; the query does not run again. The order is that of `ORDER BY`: empty cells (`NULL`) first, then numbers by their value, then texts, without the difference of upper and lower case. A column made with `human()` is text, and sorts as text: to sort by size, have the bytes in a column too (`sum(size) AS bytes`) and sort by that one. Sorting clears the marks of the rows.
+
+**Ctrl+T** tags in the tree the files of the rows, and from there they can be copied, moved or deleted as any tagged files. For that the query must say which file each row is, with the column `path`, or with `dir` and `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+With rows marked (`m`), only their files are tagged; with a filter on, only those of the rows it keeps. A file of several rows is tagged once. The note says how many were tagged, how many already were, and how many are no longer in the tree (deleted or renamed since the query ran). A result of groups (`GROUP BY ext`) has no file in its rows, and Ctrl+T says what is missing.
+
+#### A table from a file: file()
+
+`file('path')` in a query is a table kept in a file, to join with the list: a spreadsheet with the owner of each project, a list of names that should exist, an export from another program.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+The first one adds to each file the owner a CSV gives it; the second, the names the CSV expects and the list does not have; the third, the files the second sheet of a spreadsheet does not list.
+
+| | |
+|---|---|
+| Formats | those the viewer shows as a [table](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Path | a text in quotes, written in the query; relative to the folder where the list starts, or whole (`/data/x.csv`, `~/x.csv`). Always a file on this machine's disk |
+| A sheet | by its number, from 1: `file('book.xlsx', 2)`. Without it, the first |
+| A table of a database | by its name: `file('data.sqlite', 'people')`. Without it, the first |
+| Columns | the names the file gives. An empty name becomes `col3` (by its place), a repeated one `name_2`; a name with spaces goes in double quotes: `o."Full name"` |
+| Values | a cell that is a number is a number, even in a CSV: `quota > 9` compares numbers, and `007` is 7 |
+| Limits | 4 files in a query, each of up to 64 MiB of cells. A bigger one is refused, not cut: a join with half a table would give a wrong answer |
+
+The file is read whole before the query starts, by the readers of the viewer, and copied to memory; it is not changed, and SQLite does not open it. `ATTACH` stays refused.
+
+A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file itself: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
+
+### Ready-made queries
+
+For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists the ready-made queries by what each one answers. **Enter**, or the key beside it, runs the query over the list. **E** puts its SQL in the prompt of W instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
+
+| | Query | What it shows |
+|---|---|---|
+| 1 | Space by top folder, with all that is under it | for each first-level folder of the list: total size and number of files, subfolders included; `.` is the files of the starting folder itself. Use it in Branch or Showall: in a single folder there is only `.` |
+| 2 | Space by extension | for each extension: total size, number of files, average size |
+| 3 | The 20 largest files | path, size and date |
+| 4 | The folders with the most bytes in them | the 20 folders whose own files (not those of their subfolders) add up to the most |
+| 5 | Large files not changed for over a year | over 100 MiB and older than 365 days |
+| 6 | How much is kept from each year | files and total size by the year of the last change |
+| 7 | Files by range of size | under 1 KiB, under 1 MiB, under 1 GiB, 1 GiB and over |
+| 8 | What the duplicates waste | for each group of duplicates: copies, size of each, and what the extra copies take. Run [Alt+D](duplicates.md) first: without it there are no groups, and the query gives no rows |
+| 9 | The same name in more than one folder | names that repeat, and in how many places |
+| 0 | Empty files, by folder | how many files of size 0 each folder has |
+| A | What changed in the last 30 days, day by day | files and total size for each day |
+
+Queries 3 and 5 give the path of each file, so **Ctrl+T** in their result tags those files.
+
+A query of your own goes in the same list. In the table of its result, **Ctrl+S** asks for a title and keeps the query under it; from then on **Alt+V**, **Q** lists it after the ready-made ones, under `Yours`, with the next key (`B`, `C`...). **Enter** runs it and **E** edits its SQL, as with the others. To change a kept query, edit it with **E**, run it, and keep it again with **Ctrl+S**: the prompt offers its title, and the same title replaces the old query. **Del** on a query of yours forgets it, after asking.
+
+Up to 20 queries are kept, with titles of up to 60 characters, in `~/.local/state/xylem/history.toml`, beside the history of the prompts. A kept query can only read, as any other.
+
 ### Where the idea comes from
 
 Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among those already read.
