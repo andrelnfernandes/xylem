@@ -39,6 +39,7 @@ dentro de un archivo comprimido se abre como texto.
 | un número esté en un rango | `balance >= 0 AND balance < 100` |
 | un texto comience con un prefijo | `name LIKE 'Ana%'` |
 | un texto contenga un fragmento, sin distinguir mayúsculas | `city ILIKE '%paulo%'` |
+| un texto coincida con una expresión regular | `code REGEXP '^INV-[0-9]{6}$'` |
 | una celda esté vacía | `email IS NULL` |
 | una columna no tenga nombre utilizable | usa su letra: `C = 'pro'` |
 

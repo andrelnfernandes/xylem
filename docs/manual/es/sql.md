@@ -30,7 +30,7 @@ Cada archivo es una fila con estas columnas:
 | `type` | qué es el archivo, como en Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); se lee solo cuando la condición lo necesita |
 | `dup` | número de grupo de duplicados (1, 2...), si Alt+D se ejecutó; `NULL` si no es un duplicado |
 
-Los operadores son los del [filtro de tablas](tables.md#el-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` y paréntesis. Los números se escriben enteros (`10000000`, no `10e6`). Un nombre de columna que no existe se rechaza indicando la lista de las disponibles, y una condición que ningún archivo cumple no cambia nada.
+Los operadores son los del [filtro de tablas](tables.md#el-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` y paréntesis. Los números se escriben enteros (`10000000`, no `10e6`). Un nombre de columna que no existe se rechaza indicando la lista de las disponibles, y una condición que ningún archivo cumple no cambia nada.
 
 El título de la ventana de archivos muestra la condición después del filespec, y el mensaje dice cuántos archivos la cumplieron. **Ctrl+T** los marca todos, y desde ahí se pueden copiar, mover, eliminar o enviar a un [Batch](execute.md). **W** con el prompt vacío vuelve a mostrar la lista completa. La primera vez, **↑** muestra varios ejemplos para modificar.
 
@@ -100,7 +100,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | | Condición (`ext = 'jpg'`) | Consulta entera (`SELECT ...`) |
 |---|---|---|
 | `LIKE` | mayúsculas y minúsculas son distintas; `ILIKE` ignora la diferencia | ignora mayúsculas y minúsculas en las letras de la A a la Z; no hay `ILIKE` |
-| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
+| `REGEXP` | igual | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
 | `contains()`, `words()` | una condición por sí sola; pregunta antes de leer; un archivo dejado fuera no es resultado | un valor, en cualquier lugar de la consulta: 1, 0, o `NULL` para un archivo dejado fuera; lee sin preguntar, salvo en otra máquina (véase abajo) |
 | `lines()`, `sha256()` | | el número de líneas de un archivo de texto y el SHA-256 de cualquier archivo: véase más abajo. Cada una lee su archivo entero |
 | `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |

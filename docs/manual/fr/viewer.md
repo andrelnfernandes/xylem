@@ -35,9 +35,29 @@ fin, **/** (ou `S`) depuis la page courante et **\\** à rebours depuis celle-ci
 direction. L'occurrence trouvée est mise en surbrillance. À l'invite de
 recherche, **F2** active ou désactive la sensibilité à la casse (en ignorant la
 casse, cela vaut aussi pour les lettres accentuées : `AÇÃO` trouve `ação`) et **F4**
-bascule entre texte et hexadécimal (paires d'octets telles que `4d 5a`). Un `*`
+passe par texte, expression régulière et hexadécimal (paires d'octets telles que `4d 5a`). Un `*`
 au milieu du terme correspond à n'importe quelle suite de caractères sur la même
 ligne (`error*disk`).
+
+**Une expression régulière** trouve `INV-\d{6}` ou `ERROR .* timeout`, avec la syntaxe
+du [filtre de lignes](filter.md#expressions-régulières) ; **F1** à l'invite la
+montre.
+
+- **`^` et `$`** sont le début et la fin d'une ligne, et une occurrence reste dans une
+  seule ligne.
+- **La casse** est ignorée tant que **F2** ne dit pas le contraire ; les accents ne
+  sont pas ignorés ici.
+- **Une occurrence de rien** n'en est pas une : `x*` ne trouve que là où il y a un `x`.
+- **En hex et en dump** elle parcourt les octets du fichier. Pour des octets exacts il
+  y a le mode hexadécimal : `.` ne correspond pas à un octet qui n'est pas de l'UTF-8
+  valide.
+- **Une expression incorrecte** est refusée avec la raison, et une expression qui
+  prendrait plus de 4 MiB une fois compilée est `too big`.
+- **Ctrl+S** (les fichiers marqués) n'a pas d'expression régulière : le même texte y
+  est lu comme de simples termes.
+- **Dans un fichier de plus de 16 MiB**, lu à mesure que l'écran se déplace, une
+  occurrence de plus de 64 KiB peut être manquée là où deux des blocs lus se
+  rejoignent.
 
 **F3** inverse le sens de la recherche, si bien que F seul fait ce que fait B : vers l'avant depuis le début ou vers l'arrière depuis la fin.
 

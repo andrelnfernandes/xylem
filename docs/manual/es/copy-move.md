@@ -41,6 +41,25 @@ ambos se muestran en el propio prompt. El modo inicial es `copy_paths` (página
 4 de la [configuración](configuration.md)). Dentro de un archivo comprimido, las
 rutas empiezan como máximo en la raíz del archivo comprimido.
 
+## Cuánto falta
+
+Mientras una copia o un movimiento está en curso, el pie muestra la barra, el
+porcentaje y los bytes, y tras dos segundos de trabajo la tasa y el tiempo que
+falta: `12.0 MiB/s  1:25 left`.
+
+- **El tiempo que falta** cuenta un coste por byte y un coste por archivo, ambos
+  tomados de los últimos diez segundos de trabajo: muchos archivos pequeños
+  después de uno grande no se prometen para ya, y un enlace más lento se nota en
+  segundos.
+- **La tasa** aparece solo mientras se copian bytes. Un movimiento dentro de un
+  mismo disco renombra los archivos y no copia nada: tiene tiempo y no tiene tasa.
+- **La espera de una respuesta** (el archivo ya existe) no se cuenta.
+- **En una pantalla estrecha** sale primero la tasa y después el tiempo, de modo
+  que el resto de la línea queda como estaba.
+- **Un archivo grande en un disco local** empieza rápido, mientras el sistema lo
+  guarda en memoria, y va más despacio cuando se escribe: las primeras
+  estimaciones son cortas.
+
 ## Cuando el archivo ya existe
 
 Xylem pregunta **Yes** / **No** / **All** / **Skip all**, mostrando el

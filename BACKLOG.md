@@ -174,21 +174,20 @@ as a link is what `cp -a` and `rsync -l` do).
   as Duplicates does. Mirroring (removing on the other side what this side
   lacks) only with a clear question, since it deletes. Both trees are hostile:
   reads bounded and stoppable with Esc.
-- **Regular expressions in W** (asked on 2026-12-02): an operator in the SQL
-  condition of W (and so of Ctrl+W and the table filter, which share it), such
-  as `name REGEXP '^log-[0-9]{4}'`, next to `LIKE` and `ILIKE`. Names are
-  hostile: the `regex` crate matches in linear time, and the pattern needs a
-  size limit (`RegexBuilder::size_limit`) so a typed pattern cannot take the
-  memory. A bad pattern is refused with the crate's message, as a bad column is.
-- **Regular expressions in the viewer's search** (asked on 2026-12-02): today
-  `F`, `B` and `/` look for plain text, and a regex works only in the line
-  filter (`&`, F4). A regex mode at the search prompt (F4, as in `&`) would
-  find `INV-\d{6}` or `ERROR .* timeout` in a log and highlight every match on
-  the screen, in text and in hex, then `+`/`-` and Space walk them as now.
-  Same rules as the line filter: the `regex` crate (linear time), a size
-  limit on the pattern, a bad pattern refused with the crate's message. To
-  decide: whether Ctrl+V's Space (the term shared with Ctrl+S) takes the
-  regex too, and what a regex does over a windowed text bigger than 16 MiB.
+- **Regular expressions in W** (asked on 2026-12-02;
+  [docs/plans/w-regexp.md](docs/plans/w-regexp.md);
+  [the manual](docs/manual/tables.md#the-sql-filter)): done. `REGEXP` and
+  `NOT REGEXP` in the SQL condition of W, Ctrl+W, the table filter and the
+  Batch, as in `name REGEXP '^log-[0-9]{4}'`, compiled once with a size limit.
+  The case counts; `(?i)` ignores it. Not done: a pattern taken from a column.
+- **Regular expressions in the viewer's search** (asked on 2026-12-02;
+  [docs/plans/viewer-search-regex.md](docs/plans/viewer-search-regex.md);
+  [the manual](docs/manual/viewer.md#searching)): done. F4 at the prompt of
+  `F`, `B` and `/` goes through text, regex and hex, in text, in hex and in
+  every view that searches; Space in Ctrl+V takes the regex to the next tagged
+  files, and Ctrl+S reads it as text. Still open: highlighting every match on
+  the screen (only the current one is, as with plain text), and a match longer
+  than the overlap of two blocks in a text of more than 16 MiB.
 - **Links to the tagged files** (asked on 2026-12-02): no command makes a
   link today. One that makes a symbolic link (or, by choice, a hard link) to
   the file under the cursor or to each tagged file, in a folder typed or
@@ -199,12 +198,14 @@ as a link is what `cp -a` and `rsync -l` do).
   default). A hard link across file systems is refused with the reason. On a
   remote machine, SFTP's SYMLINK takes its paths in the other order in
   OpenSSH (see phase 3 above): the target first.
-- **Time left in Copy and Move** (asked on 2026-12-02): the progress shows the
-  percent and the bytes, with no estimate of how long is left. An estimate from
-  the rate of the last seconds, counting a cost per file so that many small
-  files after a large one do not bring it to 00:00 early, and the rate itself
-  (MB/s): most useful over SSH and rclone, where a copy takes minutes. Also for
-  the other long jobs with a byte count (Duplicates, Usage), if it fits there.
+- **Time left in Copy and Move** (asked on 2026-12-02;
+  [docs/plans/copy-eta.md](docs/plans/copy-eta.md);
+  [the manual](docs/manual/copy-move.md#how-long-is-left)): done. The footer
+  shows the rate and the time left, from a cost per byte and a cost per file
+  over the last ten seconds. Still open: the same for the other long jobs with
+  a byte count (Duplicates, Usage). Not measured: a copy over SSH and on an
+  rclone mount. On a local disk the first estimates of a large file are short,
+  since the system takes the first gigabytes in memory.
 - **One file in the viewer from the shell** (`xy --view FILE`, asked in issue
   191 on 2026-12-17; [docs/plans/cli-view.md](docs/plans/cli-view.md);
   [the manual](docs/manual/cli.md#one-file-in-the-viewer)): done for one file

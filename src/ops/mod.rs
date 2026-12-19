@@ -16,7 +16,12 @@ use crate::archive;
 use crate::platform;
 use crate::remote::{Remote, RemoteWriter};
 
+pub mod pace;
+
 const CHUNK: usize = 1024 * 1024;
+/// The most of the time between two steps that counts as work: longer than
+/// this, the program was stopped or the terminal held it.
+const GAP: Duration = Duration::from_secs(1);
 /// How long a step waits for the next block of an archive entry.
 const WAIT: Duration = Duration::from_millis(10);
 
@@ -254,6 +259,13 @@ pub struct Operation {
     pub skipped: usize,
     pub done_bytes: u64,
     pub total_bytes: u64,
+    /// Of `done_bytes`, the ones copied: not those of a file skipped, failed
+    /// or moved by a rename.
+    copied_bytes: u64,
+    /// How fast it goes, for the time left.
+    pace: pace::Pace,
+    /// When the last step ended, unless it ended on a question.
+    stepped: Option<Instant>,
     pub errors: Vec<String>,
     /// The source files are inside this archive...
     archive: Option<ArchiveSource>,
@@ -398,6 +410,9 @@ impl Operation {
             done_files: 0,
             skipped: 0,
             done_bytes: 0,
+            copied_bytes: 0,
+            pace: pace::Pace::default(),
+            stepped: None,
             errors: Vec::new(),
             #[cfg(test)]
             force_cross_device: false,
@@ -520,16 +535,79 @@ impl Operation {
     /// Works until done, `budget` runs out or an answer is needed.
     pub fn step(&mut self, budget: Duration) {
         let start = Instant::now();
+        // The time since the last step went to drawing the screen: part of
+        // what the operation takes. Not so the wait for an answer.
+        let gap = self
+            .stepped
+            .take()
+            .map_or(Duration::ZERO, |end| start.duration_since(end).min(GAP));
+        let (bytes, files) = (self.copied_bytes, self.next);
+        let (mut byte_work, mut file_work) = (Duration::ZERO, Duration::ZERO);
+        let mut at = start;
         while self.conflict.is_none() && !self.is_done() {
-            if self.transfer.is_some() {
+            let copying = self.transfer.is_some();
+            if copying {
                 self.copy_chunk();
             } else {
                 self.start_item();
             }
-            if start.elapsed() >= budget {
+            let now = Instant::now();
+            // A block copied, or waited for; the end of a file is the file's.
+            if copying && self.transfer.is_some() {
+                byte_work += now - at;
+            } else {
+                file_work += now - at;
+            }
+            at = now;
+            if at - start >= budget {
                 break;
             }
         }
+        if at == start {
+            return;
+        }
+        self.pace.record(
+            gap + (at - start),
+            byte_work,
+            file_work,
+            self.copied_bytes - bytes,
+            (self.next - files) as u64,
+        );
+        if self.conflict.is_none() {
+            self.stepped = Some(at);
+        }
+        let (bytes_left, files_left) = self.left();
+        self.pace.refresh(bytes_left, files_left);
+    }
+
+    /// The bytes still to copy and the files still to do. Of the bytes not
+    /// done, only the share that was copied so far counts: a Move inside one
+    /// disk renames, and copies nothing.
+    fn left(&self) -> (u64, u64) {
+        let left = self.total_bytes.saturating_sub(self.done_bytes);
+        let copied = if self.done_bytes == 0 {
+            1.0
+        } else {
+            self.copied_bytes as f64 / self.done_bytes as f64
+        };
+        (
+            (left as f64 * copied) as u64,
+            (self.items.len() - self.next.min(self.items.len())) as u64,
+        )
+    }
+
+    /// Tests only: the estimate to show.
+    #[cfg(test)]
+    pub fn show_estimate(&mut self, left: Duration, rate: Option<u64>) {
+        self.pace.show(pace::Estimate { left, rate });
+    }
+
+    /// How long the operation still takes and how fast it goes, once there
+    /// is enough to go by. Copy and Move only.
+    pub fn estimate(&self) -> Option<pace::Estimate> {
+        matches!(self.kind, OpKind::Copy | OpKind::Move)
+            .then(|| self.pace.shown())
+            .flatten()
     }
 
     fn skip(&mut self) {
@@ -885,7 +963,10 @@ impl Operation {
         });
         match result {
             Ok(0) => self.finish_transfer(),
-            Ok(n) => self.done_bytes += n as u64,
+            Ok(n) => {
+                self.done_bytes += n as u64;
+                self.copied_bytes += n as u64;
+            }
             // Still extracting: next step.
             Err(e) if e.kind() == ErrorKind::WouldBlock => {}
             Err(e) => {
@@ -1093,6 +1174,104 @@ mod tests {
         assert!(a.join("one.txt").exists());
         assert!(no_temp_files(&b));
         assert_eq!(op.touched_dirs(), [a, b]);
+    }
+
+    #[test]
+    fn a_copy_counts_the_bytes_it_copied_and_a_rename_none() {
+        let (_tmp, a, b) = setup();
+        let sources = vec![src(&a.join("one.txt")), src(&a.join("two.txt"))];
+        let mut op = Operation::transfer(OpKind::Copy, sources.clone(), &b, None).unwrap();
+        assert_eq!(op.left(), (7, 2), "before anything, every byte is to copy");
+        run(&mut op);
+        assert_eq!((op.done_bytes, op.copied_bytes), (7, 7));
+        assert_eq!(op.left(), (0, 0));
+
+        // A Move inside one disk renames: the bytes are done, not copied.
+        let c = a.parent().unwrap().join("c");
+        fs::create_dir(&c).unwrap();
+        fs::write(a.join("three.txt"), "three").unwrap();
+        let mut sources = sources;
+        sources.push(src(&a.join("three.txt")));
+        let mut op = Operation::transfer(OpKind::Move, sources, &c, None).unwrap();
+        op.step(Duration::ZERO);
+        assert!(!op.is_done());
+        assert_eq!(op.copied_bytes, 0);
+        assert!(op.done_bytes > 0);
+        let (bytes, files) = op.left();
+        assert_eq!(bytes, 0, "what is left will be renamed too");
+        assert!(files > 0);
+    }
+
+    #[test]
+    fn the_wait_for_an_answer_is_not_time_of_the_operation() {
+        let (_tmp, a, b) = setup();
+        fs::write(b.join("one.txt"), "old").unwrap();
+        let sources = vec![src(&a.join("one.txt")), src(&a.join("two.txt"))];
+        let mut op = Operation::transfer(OpKind::Copy, sources, &b, None).unwrap();
+        run(&mut op);
+        assert!(op.conflict.is_some());
+        assert_eq!(op.stepped, None, "the next step counts no time before it");
+        // Asked again with the question still there: nothing runs.
+        run(&mut op);
+        assert_eq!(op.stepped, None);
+        op.answer(Answer::Yes);
+        op.step(Duration::ZERO);
+        assert!(op.stepped.is_some() || op.is_done());
+    }
+
+    #[test]
+    fn only_copy_and_move_say_how_long_is_left() {
+        let (_tmp, a, b) = setup();
+        let left = Duration::from_secs(5);
+        for (kind, said) in [(OpKind::Copy, true), (OpKind::Move, true)] {
+            let mut op =
+                Operation::transfer(kind, vec![src(&a.join("one.txt"))], &b, None).unwrap();
+            assert_eq!(op.estimate(), None, "nothing to go by yet");
+            op.show_estimate(left, None);
+            assert_eq!(op.estimate().is_some(), said, "{kind:?}");
+        }
+        let mut op = Operation::delete(vec![src(&a.join("one.txt"))], false);
+        op.show_estimate(left, None);
+        assert_eq!(op.estimate(), None);
+    }
+
+    /// A real copy, to see the estimate against the time it takes:
+    /// `XY_ETA_DIR=~/.cache/xt-dev/eta XY_ETA_MIB=4096 cargo test --release
+    /// eta_measure -- --ignored --nocapture`. The file is sparse.
+    #[test]
+    #[ignore = "a measurement, with a file of gigabytes"]
+    fn eta_measure() {
+        let dir = PathBuf::from(std::env::var_os("XY_ETA_DIR").expect("XY_ETA_DIR"));
+        let mib: u64 = std::env::var("XY_ETA_MIB").map_or(2048, |v| v.parse().unwrap());
+        let (from, to) = (dir.join("eta-from.bin"), dir.join("eta-to"));
+        fs::create_dir_all(&to).unwrap();
+        File::create(&from).unwrap().set_len(mib << 20).unwrap();
+        let mut op = Operation::transfer(OpKind::Copy, vec![src(&from)], &to, None).unwrap();
+        let start = Instant::now();
+        let mut said = Vec::new();
+        let mut last = None;
+        while !op.is_done() {
+            op.step(Duration::from_millis(15));
+            if op.estimate() != last {
+                last = op.estimate();
+                said.push((start.elapsed(), last));
+            }
+        }
+        let took = start.elapsed();
+        for (at, e) in said {
+            let Some(e) = e else { continue };
+            println!(
+                "at {:5.1} s: {} left, {} MiB/s; it took {:.1} s more",
+                at.as_secs_f64(),
+                pace::clock(e.left),
+                e.rate.unwrap_or(0) >> 20,
+                (took - at).as_secs_f64()
+            );
+        }
+        println!("{mib} MiB in {:.1} s", took.as_secs_f64());
+        fs::remove_file(&from).unwrap();
+        fs::remove_file(to.join("eta-from.bin")).unwrap();
+        fs::remove_dir(&to).unwrap();
     }
 
     #[test]

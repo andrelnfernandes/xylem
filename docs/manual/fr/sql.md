@@ -30,7 +30,7 @@ Chaque fichier constitue une ligne avec ces colonnes :
 | `type` | le type de fichier comme dans Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`) ; lu seulement si la condition le requiert |
 | `dup` | numéro du groupe de doublons (1, 2...), si Alt+D a été exécuté ; `NULL` si le fichier n'est pas un doublon |
 
-Les opérateurs sont ceux du [filtre de tables](tables.md#le-filtre-sql) : `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` et parenthèses. Les nombres s'écrivent en entier (`10000000`, non `10e6`). Un nom de colonne inexistant est rejeté avec la liste des colonnes valides, et une condition à laquelle aucun fichier ne correspond ne modifie rien.
+Les opérateurs sont ceux du [filtre de tables](tables.md#le-filtre-sql) : `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` et parenthèses. Les nombres s'écrivent en entier (`10000000`, non `10e6`). Un nom de colonne inexistant est rejeté avec la liste des colonnes valides, et une condition à laquelle aucun fichier ne correspond ne modifie rien.
 
 Le titre de la fenêtre affiche la condition après le filespec, et le message indique le nombre de fichiers correspondants. **Ctrl+T** les marque tous, permettant de les copier, déplacer, supprimer ou passer à un [Batch](execute.md). **W** avec une saisie vide réaffiche la liste complète. La première fois, **↑** affiche plusieurs exemples modifiables.
 
@@ -100,7 +100,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | | Condition (`ext = 'jpg'`) | Requête entière (`SELECT ...`) |
 |---|---|---|
 | `LIKE` | majuscules et minuscules diffèrent ; `ILIKE` ignore la différence | ignore la casse des lettres de A à Z ; il n'y a pas de `ILIKE` |
-| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
+| `REGEXP` | de même | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
 | `contains()`, `words()` | une condition à part entière ; demande avant de lire ; un fichier laissé de côté n'est pas un résultat | une valeur, n'importe où dans la requête : 1, 0, ou `NULL` pour un fichier laissé de côté ; lit sans demander, sauf sur une autre machine (voir ci-dessous) |
 | `lines()`, `sha256()` | | le nombre de lignes d'un fichier texte et le SHA-256 de n'importe quel fichier : voir plus bas. Chacune lit son fichier en entier |
 | `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |

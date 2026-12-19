@@ -39,6 +39,7 @@ dans une archive s'ouvre en mode texte brut.
 | un nombre est dans un intervalle | `balance >= 0 AND balance < 100` |
 | un texte commence par un préfixe | `name LIKE 'Ana%'` |
 | un texte contient un fragment, sans distinction de casse | `city ILIKE '%paulo%'` |
+| un texte correspond à une expression régulière | `code REGEXP '^INV-[0-9]{6}$'` |
 | une cellule est vide | `email IS NULL` |
 | une colonne n'a pas de nom exploitable | utiliser sa lettre : `C = 'pro'` |
 

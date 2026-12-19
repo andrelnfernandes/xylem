@@ -22,6 +22,7 @@
 | 最近一周修改过的文件 | `age_days < 7` |
 | Markdown 与文本文件 | `ext IN ('md', 'txt')` |
 | 文件名以 `report` 开头 | `name LIKE 'report%'` |
+| 用正则表达式匹配 `log-2026.txt` 这样的文件名 | `name REGEXP '^log-[0-9]{4}'` |
 | 尚未标记的文件 | `NOT tagged` |
 | 包含指定文本的文件 | `contains('invoice')` |
 

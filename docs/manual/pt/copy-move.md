@@ -40,6 +40,25 @@ ambos aparecem no próprio prompt. O modo inicial é `copy_paths` (página 4 da
 [configuração](configuration.md)). Dentro de um arquivo compactado, os caminhos
 começam no máximo na raiz do arquivo compactado.
 
+## Quanto falta
+
+Enquanto uma cópia ou um move está em curso, o rodapé mostra a barra, o
+percentual e os bytes, e depois de dois segundos de trabalho a taxa e o tempo que
+falta: `12.0 MiB/s  1:25 left`.
+
+- **O tempo que falta** conta um custo por byte e um custo por arquivo, os dois
+  tirados dos últimos dez segundos de trabalho: muitos arquivos pequenos depois de
+  um grande não são prometidos para já, e um enlace mais lento aparece em
+  segundos.
+- **A taxa** aparece só enquanto bytes são copiados. Um move dentro de um mesmo
+  disco renomeia os arquivos e não copia nada: tem tempo e não tem taxa.
+- **A espera por uma resposta** (o arquivo já existe) não é contada.
+- **Numa tela estreita** sai primeiro a taxa e depois o tempo, de modo que o resto
+  da linha fica como era.
+- **Um arquivo grande num disco local** começa rápido, enquanto o sistema o guarda
+  na memória, e fica mais lento quando é gravado: as primeiras estimativas saem
+  curtas.
+
 ## Quando o arquivo já existe
 
 O Xylem pergunta **Yes** / **No** / **All** / **Skip all**, mostrando o tamanho

@@ -64,6 +64,7 @@ B ILIKE '%silva%'
 | `=` `!=` `<>` `<` `<=` `>` `>=` | compare |
 | `AND` `OR` `NOT` and parentheses | combine conditions (`AND` comes before `OR`) |
 | `LIKE` `ILIKE` | match a pattern, `%` for any text and `_` for one character; `ILIKE` ignores case |
+| `REGEXP` `NOT REGEXP` | find a regular expression anywhere in the text: `name REGEXP '^log-[0-9]{4}'`. The case counts; `(?i)` at the start ignores it. The syntax is that of the [line filter](filter.md#regular-expressions) |
 | `IN (...)` `NOT IN (...)` | is, or is not, in the list |
 | `IS NULL` `IS NOT NULL` | the cell is, or is not, empty |
 

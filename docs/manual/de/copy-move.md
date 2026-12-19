@@ -41,6 +41,26 @@ schaltet die Modi durch; beides wird direkt in der Eingabezeile angezeigt. Der
 Startmodus ist `copy_paths` (Seite 4 der [Konfiguration](configuration.md)).
 Innerhalb eines Archivs beginnen Pfade höchstens an der Wurzel des Archivs.
 
+## Wie lange es noch dauert
+
+Während eine Kopie oder ein Verschieben läuft, zeigt die Fußzeile den Balken, den
+Prozentsatz und die Bytes, und nach zwei Sekunden Arbeit die Rate und die
+verbleibende Zeit: `12.0 MiB/s  1:25 left`.
+
+- **Die verbleibende Zeit** rechnet mit Kosten pro Byte und Kosten pro Datei, beide
+  aus den letzten zehn Sekunden Arbeit: viele kleine Dateien nach einer großen
+  werden nicht für sofort versprochen, und eine langsamere Verbindung zeigt sich
+  binnen Sekunden.
+- **Die Rate** erscheint nur, solange Bytes kopiert werden. Ein Verschieben
+  innerhalb eines Datenträgers benennt die Dateien um und kopiert nichts: es hat
+  eine Zeit und keine Rate.
+- **Das Warten auf eine Antwort** (die Datei existiert bereits) wird nicht gezählt.
+- **Auf einem schmalen Bildschirm** fällt zuerst die Rate weg und dann die Zeit, so
+  dass der Rest der Zeile bleibt, wie er war.
+- **Eine große Datei auf einem lokalen Datenträger** beginnt schnell, solange das
+  System sie im Speicher hält, und wird langsamer, wenn sie geschrieben wird: die
+  ersten Schätzungen sind zu kurz.
+
 ## Wenn die Datei bereits existiert
 
 Xylem fragt **Yes** / **No** / **All** / **Skip all** und zeigt Größe und Datum

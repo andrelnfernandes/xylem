@@ -227,6 +227,11 @@ impl Prompt {
         matches!(self.kind, PromptKind::ViewerSearch { .. })
     }
 
+    /// Find in the viewer, with a regular expression (F1 explains them).
+    pub fn is_regex_search(&self) -> bool {
+        matches!(&self.kind, PromptKind::ViewerSearch { spec, .. } if spec.regex && !spec.hex)
+    }
+
     /// The line filter's prompt accepts F2 (case), F3 (invert) and F4
     /// (text/regex).
     pub fn is_line_filter(&self) -> bool {

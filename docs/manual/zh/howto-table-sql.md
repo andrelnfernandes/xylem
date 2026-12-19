@@ -33,6 +33,7 @@
 | 数值位于某个区间内 | `balance >= 0 AND balance < 100` |
 | 文本以特定内容开头 | `name LIKE 'Ana%'` |
 | 文本包含特定内容（不区分大小写） | `city ILIKE '%paulo%'` |
+| 文本匹配某个正则表达式 | `code REGEXP '^INV-[0-9]{6}$'` |
 | 单元格为空 | `email IS NULL` |
 | 某列没有可用的名称 | 使用列字母代号：`C = 'pro'` |
 

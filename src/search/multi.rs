@@ -178,7 +178,7 @@ impl Matcher {
                     node: Node::Term(0),
                     terms: vec![Term::Bytes(b)],
                 },
-                Pattern::Text { .. } => unreachable!("hex gives bytes"),
+                Pattern::Text { .. } | Pattern::Regex { .. } => unreachable!("hex gives bytes"),
             }
         } else {
             expr::parse(&spec.text)?
@@ -217,6 +217,7 @@ impl Matcher {
                 text: text.clone(),
                 case_sensitive: cs,
                 hex: false,
+                regex: false,
                 unicode: false,
             })?;
             let wildcard = matches!(&pattern, Pattern::Text { parts, .. } if parts.len() > 1);
