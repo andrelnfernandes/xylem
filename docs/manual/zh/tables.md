@@ -113,6 +113,6 @@ SQLite 数据库（`.db`、`.sqlite`、`.sqlite3`）、Parquet 文件和电子�
 - **时间和 Esc：** 时间限制和 Esc 会结束进程，无论它正在做什么。
 - **在 Linux 上被关起来：** 与读取 PDF 的进程相同（见[读取什么，以及限制](viewer.md#读取什么以及限制)）：它读取自己的文件并作出回答，任何其他调用都会结束它。在配置文件中设置 `sandbox = false` 可以让进程不受限制（见[配置](configuration.md)）。
 - **SQLite 数据库**按不会变化的文件打开：Xylem 不加锁，也不在它旁边创建任何文件。仍在 `-wal` 文件中的修改不会显示，标题栏会显示 `changes still in the WAL file are not shown`。此刻正被其他程序写入的数据库，读到的可能是改了一半的内容，也可能读取失败。
-- **自动预览：** 在 Linux 上，它像打开其他表格一样打开这些文件。在 Windows、macOS 和 FreeBSD 上，进程有内存和时间限制，但没有被关起来，因此自动预览把 SQLite、Parquet、`.ods` 和 `.xls` 显示为普通内容，并给出提示 `Parquet or SQLite: V opens the table` 或 `ODS or XLS: V opens the table`。Linux 上设置了 `sandbox = false` 时也是如此。在这些系统上，只有在接受此风险时，才用 `V` 打开来源不可信的数据库。
+- **自动预览：** 在 Linux 上，它像打开其他表格一样打开这些文件。在 Windows、macOS 和 FreeBSD 上，进程有内存和时间限制，但没有被关起来，因此自动预览把 SQLite、Parquet、`.ods` 和 `.xls` 显示为普通内容，并给出提示 `Parquet or SQLite: V opens the table` 或 `ODS or XLS: V opens the table`。Linux 上设置了 `sandbox = false` 时也是如此；内核没有实施 seccomp 过滤器的 Linux（x86_64 和 aarch64 以外的架构，或拒绝该过滤器的内核）同样如此：Xylem 用一个把自己关起来、什么也不读取的进程（`xy --sandbox-check`）向内核询问一次。在这些系统上，只有在接受此风险时，才用 `V` 打开来源不可信的数据库。
 
 另请参阅：[查看器](viewer.md)。

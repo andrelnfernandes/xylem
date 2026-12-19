@@ -34,10 +34,14 @@ pub const NOT_AN_ANSWER: &str = "The reader of the table answered something that
 /// file the cursor passes over.
 pub const AUTOVIEW_MEMORY: u64 = 256 << 20;
 
-/// Whether the processes that read tables are shut in: on Linux, unless the
+/// Whether the processes that read tables are shut in: where the kernel
+/// enforces the seccomp filter (Linux on x86_64 and aarch64; asked of the
+/// kernel once, not taken from the name of the system), unless the
 /// configuration turned that off (`sandbox`).
 pub fn shut_in() -> bool {
-    cfg!(target_os = "linux") && crate::viewer::worker::process::sandbox_on()
+    use crate::viewer::worker::process::{sandbox_on, shut_here, shut_in_enough};
+    // The option first: with it off, no process is started to ask.
+    sandbox_on() && shut_in_enough(true, shut_here())
 }
 
 /// What a typed query over the largest request ends with.

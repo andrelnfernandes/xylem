@@ -158,6 +158,9 @@ pub fn main() -> anyhow::Result<()> {
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::pdf::worker::ARG)) {
         std::process::exit(viewer::pdf::worker::run(args));
     }
+    if first.as_deref() == Some(std::ffi::OsStr::new(viewer::worker::sandbox::CHECK_ARG)) {
+        std::process::exit(viewer::worker::sandbox::check());
+    }
     if first.as_deref() == Some(std::ffi::OsStr::new(viewer::table_worker::worker::ARG)) {
         std::process::exit(viewer::table_worker::worker::run(args));
     }
