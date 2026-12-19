@@ -910,6 +910,17 @@ impl App {
     /// another thread over a copy of the list, or of its tagged files, and
     /// the result opens as a table when it ends (see [`App::select_tick`]).
     pub(crate) fn start_select(&mut self, sql: &str, tagged: bool) -> Result<(), String> {
+        self.start_select_asked(sql, tagged, false)
+    }
+
+    /// [`App::start_select`]; `asked` once the user agreed to the reading of
+    /// contents through SSH.
+    pub(crate) fn start_select_asked(
+        &mut self,
+        sql: &str,
+        tagged: bool,
+        asked: bool,
+    ) -> Result<(), String> {
         if self.select_job.is_some() {
             return Err("A query is already running: Esc stops it".into());
         }
@@ -920,6 +931,28 @@ impl App {
             } else {
                 "No files in the list to query".into()
             });
+        }
+        // On another machine `contains()` downloads each file it reads: as
+        // W, the query asks first. How many it will read is not known before
+        // it runs, so the question says the most it can be.
+        if !asked && self.remote.is_some() && crate::viewer::list_query::reads_contents(sql) {
+            let n = list.files.len();
+            let bytes: u64 = list.files.iter().map(|f| f.entry.size).sum();
+            let question = format!(
+                "The query reads the contents of files through SSH: up to {} {} ({}) may be \
+                 downloaded. Run it?",
+                info::group(n as u64),
+                if n == 1 { "file" } else { "files" },
+                crate::usage::size(bytes)
+            );
+            self.ask(
+                ConfirmKind::QueryOverSsh {
+                    sql: sql.to_string(),
+                    tagged,
+                },
+                question,
+            );
+            return Ok(());
         }
         let files = list.files.len();
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));

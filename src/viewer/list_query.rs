@@ -163,6 +163,40 @@ pub const READY: &[Ready] = &[
     },
 ];
 
+/// Whether a query calls `contains()` or `words()`, and so reads the
+/// contents of files: asked before it runs where reading costs (another
+/// machine). A name that only looks like a call counts too: at worst a
+/// question more.
+pub fn reads_contents(sql: &str) -> bool {
+    let bytes = sql.as_bytes();
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let (mut i, mut before) = (0, b' ');
+    while i < bytes.len() {
+        if let Some(end) = skip_opaque(bytes, i) {
+            before = bytes[end - 1];
+            i = end;
+        } else if word(bytes[i]) {
+            let start = i;
+            while i < bytes.len() && word(bytes[i]) {
+                i += 1;
+            }
+            let name = &sql[start..i];
+            let ours = name.eq_ignore_ascii_case("contains") || name.eq_ignore_ascii_case("words");
+            let next = bytes[i..].iter().find(|b| !b.is_ascii_whitespace());
+            if ours && before != b'.' && next == Some(&b'(') {
+                return true;
+            }
+            before = bytes[i - 1];
+        } else {
+            if !bytes[i].is_ascii_whitespace() {
+                before = bytes[i];
+            }
+            i += 1;
+        }
+    }
+    false
+}
+
 /// Whether what was typed at `W` is a whole query and not a condition.
 pub fn is_select(text: &str) -> bool {
     let first: String = text
@@ -2133,6 +2167,24 @@ mod tests {
         }
         assert!(rows.over);
         assert_eq!(taken, 63);
+    }
+
+    #[test]
+    fn a_query_that_reads_contents_is_told_from_one_that_does_not() {
+        for sql in [
+            "SELECT name FROM files WHERE contains('x')",
+            "SELECT sum(Words ('a b')) FROM files",
+            "SELECT 1 FROM files a JOIN files b WHERE contains(a.file_id, 'x')",
+        ] {
+            assert!(reads_contents(sql), "{sql}");
+        }
+        for sql in [
+            "SELECT name FROM files WHERE name LIKE '%contains(%'",
+            "SELECT 1 AS contains, words FROM files -- contains('x')",
+            "SELECT t.contains('x'), mycontains('x') FROM files /* words('x') */",
+        ] {
+            assert!(!reads_contents(sql), "{sql}");
+        }
     }
 
     #[test]

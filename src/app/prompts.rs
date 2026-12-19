@@ -374,6 +374,12 @@ const COMPARE_OPTIONS: &[&str] = &[
 pub(crate) enum ConfirmKind {
     /// Del in the menu of queries: forget the one kept under this title.
     RemoveQuery(String),
+    /// A whole query with `contains()` on another machine: run it,
+    /// downloading the files it reads.
+    QueryOverSsh {
+        sql: String,
+        tagged: bool,
+    },
     Quit,
     /// Alt+Q: quit and leave this directory for the shell.
     QuitChangeDir(PathBuf),
@@ -1231,6 +1237,13 @@ impl App {
                     self.delete_index(id);
                 } else if (exists && choice == 'i') || (!exists && yes) {
                     self.start_index(id);
+                }
+            }
+            ConfirmKind::QueryOverSsh { sql, tagged } => {
+                if !yes {
+                    self.message = Some("The query was not run".into());
+                } else if let Err(why) = self.start_select_asked(&sql, tagged, true) {
+                    self.message = Some(why);
                 }
             }
             ConfirmKind::RemoveQuery(title) => {

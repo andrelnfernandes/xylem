@@ -33,7 +33,9 @@ impl App {
                 ConfirmKind::DeleteReadingTime(_) => "configuration#reading-time",
                 ConfirmKind::CheckUpdates => "configuration#new-versions",
                 ConfirmKind::RemoveQuery(_) => "sql#ready-made-queries",
-                ConfirmKind::ReadContents | ConfirmKind::IndexBranch { .. } => "sql",
+                ConfirmKind::ReadContents
+                | ConfirmKind::IndexBranch { .. }
+                | ConfirmKind::QueryOverSsh { .. } => "sql",
                 ConfirmKind::DeleteFolders { .. } | ConfirmKind::ReadThroughNetwork(_) => {
                     "duplicates"
                 }

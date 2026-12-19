@@ -461,10 +461,18 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
     - **Montagem de nuvem continua recusada**, com a frase do W ("each one would be
       downloaded").
     - **O índice de `words()`** só vale no disco desta máquina, como no W.
-    - **Sem pergunta antes de ler**, também na máquina remota, onde o W avisa que vai
-      baixar por SSH. O Esc para. O manual diz para estreitar a consulta antes
-      (`WHERE ext = 'log' AND contains('x')`). **A confirmar com o autor**: é onde a
-      falta da pergunta custa mais.
+    - **Na máquina remota a consulta pergunta antes de ler** (pedido do autor em
+      2026-12-19, depois da primeira versão sem pergunta): `The query reads the
+      contents of files through SSH: up to N files (X) may be downloaded. Run it?`.
+      - Pergunta quando a janela é remota e o texto da consulta chama `contains` ou
+        `words` fora de aspas e comentários (`reads_contents`). Um nome que só parece
+        chamada dá uma pergunta a mais, nunca uma a menos.
+      - O número é o da lista inteira (ou dos marcados, com Ctrl+W), o máximo: a
+        consulta não sabe antes de rodar quais linhas chegam à chamada. O W diz o
+        número exato porque decide o resto da condição antes.
+      - Vale para o W, para as consultas prontas e para as guardadas. "Não" não roda
+        nada.
+      - No disco e em arquivo compactado continua sem pergunta.
     - A sessão SFTP da janela é uma só, com um `Mutex`: enquanto a consulta lê um
       pedaço, outra operação da tela na mesma máquina espera esse pedaço.
     - `type` continua sendo o que o nome diz, e `owner` e `group_name` `NULL`, fora do

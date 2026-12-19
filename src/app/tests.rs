@@ -8589,12 +8589,33 @@ fn a_query_looks_inside_the_files_of_another_machine() {
     while app.busy() {
         app.tick(Duration::from_millis(50));
     }
-    run_query(
-        &mut app,
-        "SELECT name FROM files WHERE contains('deep') OR words('MAIN') ORDER BY path",
+    let sql = "SELECT name FROM files WHERE contains('deep') OR words('MAIN') ORDER BY path";
+    // It asks first, saying the most it may download; no runs nothing.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, sql);
+    let question = app.confirm.as_ref().expect("it asks").question.clone();
+    assert_eq!(
+        question,
+        "The query reads the contents of files through SSH: up to 4 files (19 B) may be \
+         downloaded. Run it?"
     );
+    assert!(!app.busy());
+    press(&mut app, KeyCode::Char('n'));
+    assert!(app.viewer.is_none() && !app.busy());
+    assert_eq!(app.message.as_deref(), Some("The query was not run"));
+    // Yes runs it.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, sql);
+    press(&mut app, KeyCode::Char('y'));
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
     let (_, rows) = shown_table(&app);
     assert_eq!(rows, [["a.rs"], ["a.rs"]]);
+    press(&mut app, KeyCode::Esc);
+    // A query that reads no contents does not ask.
+    run_query(&mut app, "SELECT count(*) FROM files");
+    assert_eq!(shown_table(&app).1, [["4"]]);
 }
 
 #[test]
