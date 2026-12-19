@@ -147,6 +147,7 @@ impl App {
             || self.archive_job.is_some()
             || self.index_job.is_some()
             || self.select_job.is_some()
+            || self.hash_job.is_some()
             || self.search_job.is_some()
             || self.search_box.is_some()
             || self.content_job.as_ref().is_some_and(|(_, _, go)| *go)

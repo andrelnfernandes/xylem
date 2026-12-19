@@ -33,6 +33,8 @@ pub enum Command {
     Compare,
     /// J: compares two files side by side.
     Jfc,
+    /// H: the hash of the file, checked against one pasted or found beside it.
+    Hash,
     /// Opens a ZIP/TAR as if it were a directory (Alt+F5).
     OpenArchive,
     /// Opens the file (or the tagged ones) in the system's default program.

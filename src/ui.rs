@@ -2460,6 +2460,21 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ]),
             menu_line("", &[("Esc", "stop: what was indexed stays")]),
         ]
+    } else if let Some(job) = &app.hash_job {
+        let read = job.read.load(std::sync::atomic::Ordering::Relaxed);
+        let percent = (read * 100).checked_div(job.size).unwrap_or(100).min(100);
+        vec![
+            Line::from(vec![
+                Span::styled(format!("{} of ", job.algo.name()), bold),
+                Span::raw(format!(
+                    "{}: {percent}% of {}, {} s",
+                    job.name,
+                    crate::usage::size(job.size),
+                    job.started.elapsed().as_secs()
+                )),
+            ]),
+            menu_line("", &[("Esc", "stop")]),
+        ]
     } else if let Some(job) = &app.select_job {
         let of = if job.tagged { "tagged files" } else { "files" };
         vec![
@@ -2650,6 +2665,7 @@ const FILE_WORDS: &[&str] = &[
     "Delete",
     "Edit",
     "Filespec",
+    "Hash",
     "Invert",
     "Jfc",
     "Move",

@@ -23,6 +23,7 @@ funktioniert.
 | `D` | Delete | ja | ja | Löscht die Datei nach Bestätigung. Im Baum wird das Verzeichnis gelöscht, wenn es leer ist. [Löschen](delete.md) |
 | `E` | Edit | | ja | Öffnet die Datei im Editor. [Bearbeiten](execute.md) |
 | `F` | Filespec | ja | ja | Legt fest, welche Dateien das Fenster anzeigt, nach Name, Datum und Größe. [Filespec](filespec.md) |
+| `H` | Hash | | ja | Prüft die Datei gegen einen Hash: den, den Sie einfügen, oder den einer Prüfsummendatei daneben (`SHA256SUMS`, `name.sha256`); ohne beides zeigt es ihren SHA-256 und kopiert ihn. |
 | `I` | Invert | ja | ja | Markiert nicht markierte Dateien und hebt Markierungen markierter Dateien auf: für das Verzeichnis im Baum, für die Liste im Dateifenster. |
 | `J` | Jfc | | ja | Vergleicht zwei Dateien nebeneinander: die beiden markierten, die Datei mit der gleichnamigen im anderen Fenster oder mit der, die Sie eingeben. [JFC](jfc.md) |
 | `L` | Log | ja | | Öffnet ein anderes Verzeichnis oder einen entfernten Rechner als Baum dieses Fensters. [Treespec und Log](treespec.md) |

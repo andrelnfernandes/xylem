@@ -138,7 +138,14 @@ SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names 
 
 每次调用都会从头到尾读取其文件，因此请在它之前缩小查询范围：使用 `WHERE size > 1000000 AND sha256() = '...'` 时，只读取超过该大小的文件。无论查询中调用出现多少次，一个文件只读取一次。与 `contains()` 一样，读取前不询问，**Esc** 停止查询，在压缩包内读取其条目，在另一台机器上查询会在下载前询问，在云挂载上则被拒绝。查询中两次使用 `files` 时：`lines(a.file_id)`。
 
-校验和文件（`SHA256SUMS`）不属于 `file()` 能读取的表格。将它改为含 `hash` 和 `name` 两列的 CSV 后即可读取，此时 `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` 会列出内容不在列表中的那些名称。
+校验和文件对 `file()` 来说是一张表格，包含 `hash`、`name` 和 `algo` 三列，因此用一条查询就能对照它校验整个文件夹：
+
+```sql
+SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
+FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
+```
+
+`sha256()` 是查询能计算的唯一一种哈希，所以这适用于 SHA-256 的校验和文件。要用任意一种哈希校验单个文件，请用 `H`。
 
 在结果表格中，`\` 筛选行，**Ctrl+B** 通过 [Batch](execute.md) 把它们写入文件，与任何表格一样。下方的提示说明从多少个文件得到多少行，以及用了多长时间。
 
@@ -166,7 +173,7 @@ SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
 
 | | |
 |---|---|
-| 格式 | 查看器能以[表格](tables.md)显示的格式：`csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| 格式 | 查看器能以[表格](tables.md)显示的格式：`csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet`。还有校验和文件，无论叫什么名字（`SHA256SUMS`、`name.sha256`，`sha256sum` 或 BSD 格式的行）：`hash` 为小写，`name` 按文件中的写法，`algo`；全部为文本，最多读取 4 MiB、100,000 行 |
 | 路径 | 写在查询中的带引号文本；相对于列表起点所在的文件夹，或完整路径（`/data/x.csv`、`~/x.csv`）。始终是本机磁盘上的文件 |
 | 工作表 | 按编号，从 1 开始：`file('book.xlsx', 2)`。不写则为第一个 |
 | 数据库中的表 | 按名称：`file('data.sqlite', 'people')`。不写则为第一个 |

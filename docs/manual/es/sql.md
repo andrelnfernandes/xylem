@@ -138,7 +138,14 @@ La primera cuenta las líneas de código de cada extensión; la segunda encuentr
 
 Cada llamada lee su archivo de principio a fin, así que acote la consulta antes: con `WHERE size > 1000000 AND sha256() = '...'` solo se leen los archivos de más de ese tamaño. Un archivo se lee una vez, por muchas veces que la consulta nombre la llamada. Como con `contains()`, no hay pregunta previa, **Esc** detiene la consulta, dentro de un archivador se leen sus entradas, en otra máquina la consulta pregunta antes de descargar, y en un montaje en la nube se rechazan. Con `files` dos veces en la consulta: `lines(a.file_id)`.
 
-Un archivo de sumas de comprobación (`SHA256SUMS`) no es una de las tablas que lee `file()`. Como CSV con las columnas `hash` y `name` sí lo es, y entonces `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` lista los nombres cuyo contenido no está en la lista.
+Un archivo de sumas de comprobación es una tabla para `file()`, con las columnas `hash`, `name` y `algo`, de modo que una carpeta entera se comprueba contra él en una sola consulta:
+
+```sql
+SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
+FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
+```
+
+`sha256()` es el único hash que calcula una consulta, así que esto sirve para un archivo de SHA-256. Para comprobar un archivo contra cualquiera de los hashes está `H`.
 
 En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
 
@@ -166,7 +173,7 @@ La primera añade a cada archivo el dueño que le da un CSV; la segunda, los nom
 
 | | |
 |---|---|
-| Formatos | los que el visor muestra como [tabla](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Formatos | los que el visor muestra como [tabla](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet`. Y un archivo de sumas de comprobación, se llame como se llame (`SHA256SUMS`, `name.sha256`, las líneas de `sha256sum` o de BSD): `hash` en minúsculas, `name` como lo escribe el archivo, `algo`; todo texto, hasta 4 MiB y 100.000 líneas |
 | Ruta | un texto entre comillas, escrito en la consulta; relativa a la carpeta donde empieza la lista, o entera (`/data/x.csv`, `~/x.csv`). Siempre un archivo en el disco de esta máquina |
 | Una hoja | por su número, desde 1: `file('book.xlsx', 2)`. Sin él, la primera |
 | Una tabla de una base de datos | por su nombre: `file('data.sqlite', 'people')`. Sin él, la primera |

@@ -21,6 +21,7 @@ Na ordem dos menus. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | `D` | Delete | sim | sim | Exclui o arquivo, após confirmação. Na árvore, exclui o diretório se estiver vazio. [Excluir](delete.md) |
 | `E` | Edit | | sim | Abre o arquivo no seu editor. [Edit](execute.md) |
 | `F` | Filespec | sim | sim | Define quais arquivos a janela exibe, por nome, data e tamanho. [Filespec](filespec.md) |
+| `H` | Hash | | sim | Confere o arquivo contra um hash: o que você cola, ou o que um arquivo de somas ao lado dá (`SHA256SUMS`, `nome.sha256`); sem nenhum dos dois, mostra o SHA-256 e o copia. |
 | `I` | Invert | sim | sim | Marca os desmarcados e desmarca os marcados: do diretório na árvore, da lista na janela de arquivos. |
 | `J` | Jfc | | sim | Compara dois arquivos lado a lado: os dois marcados, o arquivo com o de mesmo nome na outra janela, ou com o que você digitar. [JFC](jfc.md) |
 | `L` | Log | sim | | Abre outro diretório, ou máquina remota, como a árvore desta janela. [Log](treespec.md) |

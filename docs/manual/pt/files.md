@@ -86,6 +86,39 @@ janela de outra máquina o caminho entre aspas é o de lá, não há endereço `
 uma forma a mais copia o caminho naquela máquina sem `user@host:`. Dentro de um
 arquivo compactado também não há endereço `file://`.
 
+## Conferir um hash
+
+`H` num arquivo confere-o contra um hash, para saber que um download chegou inteiro
+e é o arquivo que quem o publica fez. Ele pede o hash:
+
+- **Cole** e pressione Enter. Servem os dígitos sozinhos, em maiúsculas ou
+  minúsculas, com um rótulo antes (`sha256:…`), ou a linha inteira de um arquivo de
+  somas.
+- **Enter sem digitar nada** procura um arquivo de somas ao lado do arquivo: um do
+  arquivo só (`name.sha256`, `name.sha512`, `name.sha1`...), depois um da pasta
+  (`SHA256SUMS`, `SHA512SUMS`, `CHECKSUMS`, `checksums.txt`...), e tira dele a linha
+  deste arquivo.
+- **Sem nenhum dos dois**, o SHA-256 do arquivo é mostrado e copiado para a área de
+  transferência, para comparar a olho ou colar em outro lugar.
+
+O tipo do hash sai do tamanho dele: SHA-256 (64 dígitos), SHA-512 (128), SHA-384,
+SHA-224 e SHA-1 (40). A resposta diz `MATCHES` ou `DOES NOT MATCH`, contra o quê, e
+o hash que o arquivo tem. O arquivo é lido em segundo plano: o rodapé mostra até
+onde chegou, e `Esc` para.
+
+MD5 é recusado, e uma conferência por SHA-1 vem com um aviso: um arquivo pode ser
+feito de propósito para ter o MD5, ou o SHA-1, de outro, então eles distinguem um
+download estragado de um inteiro, mas não um arquivo forjado do verdadeiro. Um
+arquivo de somas protege só o tanto que a origem dele protege: um baixado do mesmo
+lugar que o arquivo diz que o download está inteiro, não que o lugar era honesto.
+
+O que é colado e o que um arquivo de somas traz são lidos como texto de fora: só
+dígitos hexadecimais de um tamanho conhecido valem como hash, os nomes de um arquivo
+de somas são só comparados com o nome do arquivo (nenhum é aberto nem seguido), e no
+máximo 4 MiB dele são lidos. `H` funciona no disco desta máquina, não em outra
+máquina nem dentro de um arquivo compactado; ali, `sha256()` numa
+[consulta](sql.md) lê os arquivos.
+
 ## Outros comandos
 
 | Tecla | O que faz |

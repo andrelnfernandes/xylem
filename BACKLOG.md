@@ -140,6 +140,11 @@ as a link is what `cp -a` and `rsync -l` do).
   From the same plan: Alt+Y copies the path in other forms (the name, the
   folder, in quotes for a shell, `file://`), Info shows the extended
   attributes of a file, and a `.torrent` opens as a report. Left of these:
+  `H` checks a file against a hash pasted or found in a checksum file beside
+  it, and `file('SHA256SUMS')` is a table in a query. Left of these: MD5 and
+  CRC (`.sfv`) are not checked; `H` does not read on another machine nor
+  inside an archive; it checks one file, not the tagged ones; a query
+  computes only SHA-256;
   `y` in the viewer has no menu of forms; the origin of a download on Windows
   (the `Zone.Identifier` stream) is not read; `.url`, `.desktop` and
   `.webloc` shortcuts got no report, since they already open as text.
@@ -150,8 +155,6 @@ as a link is what `cp -a` and `rsync -l` do).
   - a sheet of a spreadsheet is picked by its number, not by its name;
   - the title of a column with no `AS` shows the row the query was given:
     `sha256(file_id)` for `sha256()`;
-  - `file()` does not read a file of checksums (`SHA256SUMS`, `.sha256`,
-    `.md5`): it has to be made a CSV first;
   - names that differ only in case are found for A to Z, not for accented
     letters, and folders are not looked at;
   - `type` off this machine's disk is what the name alone tells, and `owner`

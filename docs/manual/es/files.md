@@ -86,6 +86,39 @@ una ventana de otra máquina la ruta entre comillas es la de allí, no hay direc
 `file://`, y una forma más copia la ruta en esa máquina sin `user@host:`. Dentro de
 un archivador tampoco hay dirección `file://`.
 
+## Comprobar un hash
+
+`H` sobre un archivo lo comprueba contra un hash, para saber que una descarga llegó
+entera y es el archivo que hizo quien lo publica. Pide el hash:
+
+- **Péguelo** y pulse Enter. Sirven los dígitos solos, en mayúsculas o minúsculas,
+  con una etiqueta delante (`sha256:…`), o la línea entera de un archivo de sumas.
+- **Enter sin escribir nada** busca un archivo de sumas junto al archivo: uno del
+  archivo solo (`name.sha256`, `name.sha512`, `name.sha1`...), luego uno de la
+  carpeta (`SHA256SUMS`, `SHA512SUMS`, `CHECKSUMS`, `checksums.txt`...), y toma de
+  él la línea de este archivo.
+- **Sin ninguno de los dos**, se muestra el SHA-256 del archivo y se copia al
+  portapapeles, para compararlo a ojo o pegarlo en otro lugar.
+
+El tipo de hash sale de su longitud: SHA-256 (64 dígitos), SHA-512 (128), SHA-384,
+SHA-224 y SHA-1 (40). La respuesta dice `MATCHES` o `DOES NOT MATCH`, contra qué, y
+el hash que tiene el archivo. El archivo se lee en segundo plano: el pie muestra
+hasta dónde llegó, y `Esc` lo detiene.
+
+MD5 se rechaza, y una coincidencia por SHA-1 llega con un aviso: un archivo puede
+hacerse a propósito para que tenga el MD5, o el SHA-1, de otro, así que distinguen
+una descarga dañada de una entera, pero no un archivo falsificado del verdadero. Un
+archivo de sumas protege solo tanto como su procedencia: uno descargado del mismo
+lugar que el archivo dice que la descarga está entera, no que el lugar fuera
+honesto.
+
+Lo que se pega y lo que contiene un archivo de sumas se leen como texto de fuera:
+solo se toman como hash dígitos hexadecimales de una longitud conocida, los nombres
+de un archivo de sumas solo se comparan con el nombre del archivo (ninguno se abre
+ni se sigue), y se leen como mucho 4 MiB de él. `H` funciona en el disco de esta
+máquina, no en otra máquina ni dentro de un archivador; allí, `sha256()` en una
+[consulta](sql.md) lee los archivos.
+
 ## Otros comandos
 
 | Tecla | Qué hace |

@@ -91,6 +91,42 @@ Rechner ist der Pfad in Anführungszeichen der dortige, es gibt keine
 `file://`-Adresse, und eine weitere Form kopiert den Pfad auf jenem Rechner ohne
 `user@host:`. In einem Archiv gibt es ebenfalls keine `file://`-Adresse.
 
+## Einen Hash prüfen
+
+`H` auf einer Datei prüft sie gegen einen Hash, um zu wissen, dass ein Download
+vollständig angekommen ist und die Datei ist, die ihr Herausgeber erstellt hat. Es
+fragt nach dem Hash:
+
+- **Einfügen** und Enter drücken. Die Ziffern allein, in Groß- oder
+  Kleinbuchstaben, mit einem Etikett davor (`sha256:…`) oder die ganze Zeile einer
+  Prüfsummendatei gehen alle.
+- **Enter ohne Eingabe** sucht eine Prüfsummendatei neben der Datei: eine der Datei
+  allein (`name.sha256`, `name.sha512`, `name.sha1`...), dann eine des Ordners
+  (`SHA256SUMS`, `SHA512SUMS`, `CHECKSUMS`, `checksums.txt`...), und nimmt daraus
+  die Zeile dieser Datei.
+- **Ohne beides** wird der SHA-256 der Datei gezeigt und in die Zwischenablage
+  kopiert, um ihn mit dem Auge zu vergleichen oder anderswo einzufügen.
+
+Die Art des Hashes ergibt sich aus seiner Länge: SHA-256 (64 Ziffern), SHA-512
+(128), SHA-384, SHA-224 und SHA-1 (40). Die Antwort sagt `MATCHES` oder `DOES NOT
+MATCH`, wogegen, und den Hash, den die Datei hat. Die Datei wird im Hintergrund
+gelesen: die Fußzeile zeigt, wie weit sie ist, und `Esc` hält an.
+
+MD5 wird abgelehnt, und eine Übereinstimmung per SHA-1 kommt mit einer Warnung: eine
+Datei kann absichtlich so gemacht werden, dass sie den MD5 oder den SHA-1 einer
+anderen hat; sie unterscheiden also einen beschädigten Download von einem
+vollständigen, aber keine gefälschte Datei von der echten. Eine Prüfsummendatei
+schützt nur so weit wie ihre Herkunft: eine, die vom selben Ort wie die Datei
+heruntergeladen wurde, sagt, dass der Download vollständig ist, nicht, dass der Ort
+ehrlich war.
+
+Was eingefügt wird und was eine Prüfsummendatei enthält, wird als Text von außen
+gelesen: nur hexadezimale Ziffern bekannter Länge gelten als Hash, die Namen in
+einer Prüfsummendatei werden nur mit dem Namen der Datei verglichen (keiner wird
+geöffnet oder verfolgt), und höchstens 4 MiB davon werden gelesen. `H` arbeitet auf
+dem Datenträger dieses Rechners, nicht auf einem anderen Rechner und nicht in einem
+Archiv; dort liest `sha256()` in einer [Abfrage](sql.md) die Dateien.
+
 ## Weitere Befehle
 
 | Taste | Funktion |

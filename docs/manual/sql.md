@@ -138,7 +138,14 @@ The first one counts the lines of code of each extension; the second finds the f
 
 Each call reads its file from start to end, so narrow the query before it: with `WHERE size > 1000000 AND sha256() = '...'`, only the files over that size are read. A file is read once however many times the query names the call. As with `contains()`, there is no question first, **Esc** stops the query, inside an archive the entries are read, on another machine the query asks before it downloads, and on a cloud mount they are refused. With `files` twice in the query: `lines(a.file_id)`.
 
-A file of checksums (`SHA256SUMS`) is not one of the tables [`file()`](#a-whole-query-select) reads. As a CSV with the columns `hash` and `name` it is, and then `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` lists the names whose contents are not in the list.
+A file of checksums is a table for [`file()`](#a-whole-query-select), with the columns `hash`, `name` and `algo`, so a whole folder is checked against it in one query:
+
+```sql
+SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
+FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
+```
+
+`sha256()` is the only hash a query computes, so this serves a file of SHA-256. To check one file against any of the hashes, there is [`H`](files.md#checking-a-hash).
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 
@@ -166,7 +173,7 @@ The first one adds to each file the owner a CSV gives it; the second, the names 
 
 | | |
 |---|---|
-| Formats | those the viewer shows as a [table](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Formats | those the viewer shows as a [table](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet`. And a file of checksums, whatever its name (`SHA256SUMS`, `name.sha256`, the lines of `sha256sum` or of BSD): `hash` in lower case, `name` as the file writes it, `algo`; all text, up to 4 MiB of it and 100,000 lines |
 | Path | a text in quotes, written in the query; relative to the folder where the list starts, or whole (`/data/x.csv`, `~/x.csv`). Always a file on this machine's disk |
 | A sheet | by its number, from 1: `file('book.xlsx', 2)`. Without it, the first |
 | A table of a database | by its name: `file('data.sqlite', 'people')`. Without it, the first |

@@ -138,7 +138,14 @@ Die erste zählt die Codezeilen jeder Erweiterung; die zweite findet die Datei m
 
 Jeder Aufruf liest seine Datei von Anfang bis Ende, also grenzen Sie die Abfrage davor ein: mit `WHERE size > 1000000 AND sha256() = '...'` werden nur die Dateien über dieser Größe gelesen. Eine Datei wird einmal gelesen, wie oft die Abfrage den Aufruf auch nennt. Wie bei `contains()` wird vorher nicht gefragt, **Esc** hält die Abfrage an, in einem Archiv werden die Einträge gelesen, auf einem anderen Rechner fragt die Abfrage vor dem Herunterladen, und auf einem Cloud-Mount werden sie abgelehnt. Mit `files` zweimal in der Abfrage: `lines(a.file_id)`.
 
-Eine Prüfsummendatei (`SHA256SUMS`) gehört nicht zu den Tabellen, die `file()` liest. Als CSV mit den Spalten `hash` und `name` schon, und dann listet `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` die Namen, deren Inhalt nicht in der Liste ist.
+Eine Prüfsummendatei ist für `file()` eine Tabelle mit den Spalten `hash`, `name` und `algo`, sodass ein ganzer Ordner in einer Abfrage gegen sie geprüft wird:
+
+```sql
+SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
+FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
+```
+
+`sha256()` ist der einzige Hash, den eine Abfrage berechnet, das dient also einer Datei mit SHA-256. Um eine einzelne Datei gegen einen beliebigen der Hashes zu prüfen, gibt es `H`.
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
@@ -166,7 +173,7 @@ Die erste gibt jeder Datei den Eigentümer, den eine CSV-Datei ihr zuordnet; die
 
 | | |
 |---|---|
-| Formate | die, die der Betrachter als [Tabelle](tables.md) zeigt: `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Formate | die, die der Betrachter als [Tabelle](tables.md) zeigt: `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet`. Und eine Prüfsummendatei, gleich wie sie heißt (`SHA256SUMS`, `name.sha256`, die Zeilen von `sha256sum` oder von BSD): `hash` in Kleinbuchstaben, `name` wie die Datei ihn schreibt, `algo`; alles Text, bis zu 4 MiB davon und 100.000 Zeilen |
 | Pfad | ein Text in Anführungszeichen, in der Abfrage geschrieben; relativ zu dem Ordner, in dem die Liste beginnt, oder vollständig (`/data/x.csv`, `~/x.csv`). Immer eine Datei auf der Platte dieses Rechners |
 | Ein Blatt | nach seiner Nummer, ab 1: `file('book.xlsx', 2)`. Ohne Angabe das erste |
 | Eine Tabelle einer Datenbank | nach ihrem Namen: `file('data.sqlite', 'people')`. Ohne Angabe die erste |

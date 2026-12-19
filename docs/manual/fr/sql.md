@@ -138,7 +138,14 @@ La première compte les lignes de code de chaque extension ; la deuxième trouve
 
 Chaque appel lit son fichier du début à la fin : restreignez donc la requête avant lui. Avec `WHERE size > 1000000 AND sha256() = '...'`, seuls les fichiers au-dessus de cette taille sont lus. Un fichier est lu une seule fois, quel que soit le nombre de fois où la requête nomme l'appel. Comme pour `contains()`, aucune question n'est posée avant, **Esc** arrête la requête, dans une archive ce sont ses entrées qui sont lues, sur une autre machine la requête demande avant de télécharger, et sur un montage cloud elles sont refusées. Avec `files` deux fois dans la requête : `lines(a.file_id)`.
 
-Un fichier de sommes de contrôle (`SHA256SUMS`) n'est pas l'un des tableaux que lit `file()`. En CSV avec les colonnes `hash` et `name`, il l'est, et alors `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` liste les noms dont le contenu n'est pas dans la liste.
+Un fichier de sommes de contrôle est un tableau pour `file()`, avec les colonnes `hash`, `name` et `algo`, si bien qu'un dossier entier est vérifié contre lui en une seule requête :
+
+```sql
+SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
+FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
+```
+
+`sha256()` est la seule empreinte qu'une requête calcule : cela sert donc à un fichier de SHA-256. Pour vérifier un fichier contre n'importe laquelle des empreintes, il y a `H`.
 
 Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
 
@@ -166,7 +173,7 @@ La première ajoute à chaque fichier le propriétaire qu'un CSV lui donne ; la 
 
 | | |
 |---|---|
-| Formats | ceux que la visionneuse montre comme [tableau](tables.md) : `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Formats | ceux que la visionneuse montre comme [tableau](tables.md) : `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet`. Et un fichier de sommes de contrôle, quel que soit son nom (`SHA256SUMS`, `name.sha256`, les lignes de `sha256sum` ou de BSD) : `hash` en minuscules, `name` tel que le fichier l'écrit, `algo` ; tout en texte, jusqu'à 4 MiB et 100 000 lignes |
 | Chemin | un texte entre guillemets, écrit dans la requête ; relatif au dossier où la liste commence, ou entier (`/data/x.csv`, `~/x.csv`). Toujours un fichier sur le disque de cette machine |
 | Une feuille | par son numéro, à partir de 1 : `file('book.xlsx', 2)`. Sans lui, la première |
 | Une table d'une base de données | par son nom : `file('data.sqlite', 'people')`. Sans lui, la première |

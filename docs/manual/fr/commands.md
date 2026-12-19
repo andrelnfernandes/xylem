@@ -23,6 +23,7 @@ fonctionne.
 | `D` | Delete | oui | oui | Supprime le fichier, après confirmation. Dans l'arborescence, supprime le répertoire s'il est vide. [Supprimer](delete.md) |
 | `E` | Edit | | oui | Ouvre le fichier dans votre éditeur. [Éditer](execute.md) |
 | `F` | Filespec | oui | oui | Définit les fichiers affichés par la fenêtre, par nom, date et taille. [Filespec](filespec.md) |
+| `H` | Hash | | oui | Vérifie le fichier contre une empreinte : celle que vous collez, ou celle que donne un fichier de sommes à côté (`SHA256SUMS`, `nom.sha256`) ; sans l'une ni l'autre, montre son SHA-256 et le copie. |
 | `I` | Invert | oui | oui | Marque les fichiers non marqués et démarque les marqués : du répertoire dans l'arborescence, de la liste dans les fichiers. |
 | `J` | Jfc | | oui | Compare deux fichiers côte à côte : les deux marqués, le fichier avec celui du même nom dans l'autre fenêtre, ou avec celui que vous tapez. [JFC](jfc.md) |
 | `L` | Log | oui | | Ouvre un autre répertoire, ou une machine distante, comme arborescence de cette fenêtre. [Treespec et Log](treespec.md) |

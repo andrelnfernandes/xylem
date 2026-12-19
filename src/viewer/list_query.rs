@@ -995,6 +995,33 @@ struct OutsideRows {
     bytes: usize,
     /// It has more than [`OUTSIDE_BYTES`]: the reading was refused.
     over: bool,
+    /// Its cells are text whatever they look like: a hash of digits alone
+    /// is not a number.
+    text: bool,
+}
+
+/// A file of checksums (`SHA256SUMS`, `name.sha256`) as a table, for
+/// `file()`: `hash`, `name` and `algo` of each line understood.
+fn checksum_rows(path: &std::path::Path) -> Option<OutsideRows> {
+    let entries = crate::checksum::read(path).filter(|e| !e.is_empty())?;
+    let mut rows = OutsideRows {
+        columns: vec!["hash".into(), "name".into(), "algo".into()],
+        text: true,
+        ..Default::default()
+    };
+    for entry in entries {
+        let name = match &entry.name {
+            Some(name) => Kept::Text(name.as_str().into()),
+            None => Kept::Null,
+        };
+        rows.bytes += 3 * std::mem::size_of::<Kept>() + 2 * entry.hash.len();
+        rows.rows.push(vec![
+            Kept::Text(crate::checksum::hex(&entry.hash).into()),
+            name,
+            Kept::Text(entry.algo.name().into()),
+        ]);
+    }
+    Some(rows)
 }
 
 impl RecordSink for OutsideRows {
@@ -1115,22 +1142,29 @@ fn copy_outside(
         }
     };
     let mut rows = OutsideRows::default();
-    let end = read_table(&path, sheet, part, budget.clone(), &mut rows).map_err(|e| {
-        if e == "Not supported" {
-            format!(
-                "file('{shown}'): not a table Xylem reads (csv, tsv, jsonl, xlsx, ods, xls, \
-                 xlsb, dbf, sqlite, parquet)"
-            )
-        } else {
-            format!("file('{shown}'): {e}")
-        }
-    })?;
+    let out_of_time = match read_table(&path, sheet, part, budget.clone(), &mut rows) {
+        Ok(end) => matches!(end, End::OutOfTime),
+        // Not a table by its name: a file of checksums is one all the same.
+        Err(e) if e == "Not supported" => match checksum_rows(&path) {
+            Some(checksums) => {
+                rows = checksums;
+                false
+            }
+            None => {
+                return Err(format!(
+                    "file('{shown}'): not a table Xylem reads (csv, tsv, jsonl, xlsx, ods, \
+                     xls, xlsb, dbf, sqlite, parquet, or a file of checksums)"
+                ));
+            }
+        },
+        Err(e) => return Err(format!("file('{shown}'): {e}")),
+    };
     if rows.over {
         return Err(format!(
             "file('{shown}') is too large to join: over 64 MiB of cells"
         ));
     }
-    if matches!(end, End::OutOfTime) || budget.over() {
+    if out_of_time || budget.over() {
         return Err("The query was stopped".into());
     }
     let width = rows
@@ -1148,7 +1182,13 @@ fn copy_outside(
     // says it is (a CSV has only text); any other text stays text.
     let columns: Vec<String> = outside_names(&rows.columns, width)
         .iter()
-        .map(|name| format!("{} NUMERIC", quoted(name)))
+        .map(|name| {
+            format!(
+                "{} {}",
+                quoted(name),
+                if rows.text { "TEXT" } else { "NUMERIC" }
+            )
+        })
         .collect();
     let fail = |e: rusqlite::Error| format!("file('{shown}'): {}", query_error(e));
     conn.execute_batch(&format!(
@@ -2180,6 +2220,58 @@ mod tests {
             ),
             [["a.txt+d.txt"]]
         );
+    }
+
+    #[test]
+    fn a_file_of_checksums_joins_with_the_hashes_of_the_list() {
+        let tmp = crate::testing::tempdir();
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        // A hash of digits alone stays text: it is not a number.
+        let digits = "1".repeat(64);
+        std::fs::write(
+            tmp.path().join("SHA256SUMS"),
+            format!("{abc}  good.txt\n{abc}  changed.txt\n{empty} *gone.txt\n{digits}  odd\n"),
+        )
+        .unwrap();
+        let list = on_disk(
+            tmp.path(),
+            &[
+                ("good.txt", b"abc"),
+                ("changed.txt", b"abd"),
+                ("new.txt", b"x"),
+            ],
+        );
+        let cells = |sql: &str| {
+            let result = run(&list, sql, &budget()).unwrap();
+            (0..result.len())
+                .map(|i| result.shown(i))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            cells("SELECT name, algo, hash FROM file('SHA256SUMS') WHERE name = 'odd'"),
+            [["odd", "SHA-256", digits.as_str()]]
+        );
+        // Each line of the file of checksums against the file of that name.
+        assert_eq!(
+            cells(
+                "SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' \
+                 WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END \
+                 FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name \
+                 WHERE s.name <> 'odd' ORDER BY s.name"
+            ),
+            [
+                ["changed.txt", "different"],
+                ["gone.txt", "missing"],
+                ["good.txt", "equal"]
+            ]
+        );
+        // What is not a table nor a file of checksums is still refused.
+        std::fs::write(tmp.path().join("notes"), "nothing like a hash\n").unwrap();
+        let said = run(&list, "SELECT * FROM file('notes')", &budget())
+            .err()
+            .unwrap();
+        assert!(said.contains("or a file of checksums"), "{said}");
     }
 
     #[test]
