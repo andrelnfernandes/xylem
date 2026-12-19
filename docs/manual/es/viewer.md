@@ -488,6 +488,12 @@ Un certificado, una cadena o un conjunto de ellos, una solicitud de certificado 
 
 Nada se descarga: las direcciones de una CRL o de un OCSP solo se muestran. Los bloques los lee un proceso propio (`xy --report-worker`), encerrado en Linux, que recibe los bytes y no abre ningún archivo. Antes de que cualquier parser vea un bloque, se comprueban su anidamiento (64 niveles como máximo) y sus longitudes; un archivo tiene como máximo 1.000 bloques de 64 KiB cada uno. No se leen PKCS#12 (`.p12`, `.pfx`) ni claves PGP.
 
+## Torrents
+
+Un archivo `.torrent` se abre como un informe de lo que descargaría: su nombre, el tamaño total y el número de archivos, el tamaño y el número de sus piezas, cuándo y con qué se hizo, su comentario, su info hash (el SHA-1 de su parte `info`, que es lo que nombra el torrent ante un tracker; en la versión 2, también el SHA-256), sus trackers y semillas web, y sus archivos con el tamaño de cada uno, hasta 5.000. **H** muestra los bytes.
+
+No se descarga nada, y no se pregunta a ningún tracker: las direcciones solo se muestran. Una ruta del torrent que saldría de la carpeta de la descarga (una parte que es `..`, está vacía o tiene una barra) se cuenta, y el informe dice cuántas hay, porque un programa que confía en esas rutas escribe en otro lugar. El archivo lo lee el proceso de los informes (`xy --report-worker`), encerrado en Linux, sin recursión, con 64 niveles de anidamiento como máximo y topes en lo que se guarda; uno cortado por la mitad muestra lo que se leyó y lo dice. No se leen los enlaces magnet ni los archivos de reanudación de cada programa.
+
 ## Paquetes de Linux
 
 Un paquete Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) y un paquete de Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) se abren como un informe, con **V** y en Autoview. El paquete solo se lee: no se instala, no se extrae ni se ejecuta nada.

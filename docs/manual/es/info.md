@@ -4,6 +4,14 @@
   (modificación, acceso y cambio), inodo, enlaces y dispositivo del archivo o
   directorio; para un enlace, adónde apunta; para un directorio, también lo que
   hay registrado en él y en su rama.
+  En Linux, macOS y los BSD, también los atributos extendidos del archivo, cuando
+  tiene alguno: de dónde dice un navegador o `wget` que vino una descarga
+  (`user.xdg.origin.url`), la cuarentena de macOS (`com.apple.quarantine`), la
+  etiqueta de SELinux, las ACL. Son texto escrito por quien hizo el archivo: un
+  valor que no es texto simple se muestra como sus primeros bytes en hexadecimal,
+  se listan hasta 64 atributos, y los de un enlace simbólico son los suyos, no los
+  del archivo al que apunta. No se muestran en otra máquina ni dentro de un
+  archivador.
 - **Avail (`A` en el árbol):** los sistemas de archivos montados con total,
   usado, libre y % usado, como `df`.
 - **Estadísticas (`?`):** lo que la ventana ha registrado, la lista, los

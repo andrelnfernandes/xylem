@@ -117,3 +117,10 @@ path = "fuzz_targets/nesting.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "torrent"
+path = "fuzz_targets/torrent.rs"
+test = false
+doc = false
+bench = false

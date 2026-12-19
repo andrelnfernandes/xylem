@@ -39,6 +39,7 @@ mod mouse;
 mod ops;
 mod pane;
 mod panic_guard;
+mod pathform;
 mod picker;
 mod platform;
 mod rclone;

@@ -50,6 +50,17 @@ pub fn binary(data: &[u8], cut: bool, time: Duration) -> Result<Report, String> 
     )
 }
 
+/// The report on the torrent in `data`.
+pub fn torrent(data: &[u8], time: Duration) -> Result<Report, String> {
+    let data = &data[..data.len().min(MAX_DATA)];
+    ask(
+        Path::new(NO_FILE),
+        &Request::Torrent { data },
+        data.len() as u64,
+        time,
+    )
+}
+
 /// The report on the executable in the file at `path`, read where the
 /// report needs it, up to `limit` bytes in all.
 pub fn binary_file(path: &Path, limit: u64, time: Duration) -> Result<Report, String> {

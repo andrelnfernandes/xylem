@@ -4,6 +4,14 @@
   Zeitstempel (Änderung, Zugriff und Statusänderung), Inode, Links und Gerät
   der Datei oder des Verzeichnisses; bei einem Link das Ziel; bei einem
   Verzeichnis außerdem, was in ihm und in seinem Zweig eingelesen ist.
+  Unter Linux, macOS und den BSDs außerdem die erweiterten Attribute der Datei,
+  wenn sie welche hat: woher ein Browser oder `wget` einen Download bezogen hat
+  (`user.xdg.origin.url`), die Quarantäne von macOS (`com.apple.quarantine`),
+  das SELinux-Label, ACLs. Sie sind Text von dem, der die Datei erstellt hat: ein
+  Wert, der kein einfacher Text ist, wird als seine ersten Bytes hexadezimal
+  gezeigt, bis zu 64 Attribute werden aufgelistet, und die eines symbolischen
+  Links sind seine eigenen, nicht die der Datei, auf die er zeigt. Nicht auf
+  einem anderen Rechner und nicht in einem Archiv.
 - **Avail (`A` im Baum):** die eingehängten Dateisysteme mit Gesamtplatz,
   belegtem und freiem Platz sowie Belegung in %, ähnlich wie `df`.
 - **Statistiken (`?`):** was das Fenster eingelesen hat, die aktuelle Liste,

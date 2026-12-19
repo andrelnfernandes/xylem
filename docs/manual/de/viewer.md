@@ -488,6 +488,12 @@ Ein Zertifikat, eine Kette oder ein Bündel davon, ein Zertifikatsantrag (CSR), 
 
 Nichts wird geladen: Die Adressen einer CRL oder eines OCSP werden nur gezeigt. Die Blöcke liest ein eigener Prozess (`xy --report-worker`), unter Linux eingesperrt, der die Bytes geschickt bekommt und keine Datei öffnet. Bevor ein Parser einen Block sieht, werden seine Verschachtelung (höchstens 64 Ebenen) und seine Längen geprüft; eine Datei hat höchstens 1.000 Blöcke zu je 64 KiB. PKCS#12 (`.p12`, `.pfx`) und PGP-Schlüssel werden nicht gelesen.
 
+## Torrents
+
+Eine `.torrent`-Datei öffnet sich als Bericht darüber, was sie herunterladen würde: ihr Name, die Gesamtgröße und die Zahl der Dateien, Größe und Zahl ihrer Teile, wann und womit sie erstellt wurde, ihr Kommentar, ihr Info-Hash (der SHA-1 ihres `info`-Teils, der den Torrent gegenüber einem Tracker benennt; bei Version 2 auch der SHA-256), ihre Tracker und Web-Seeds und ihre Dateien mit der Größe jeder einzelnen, bis zu 5.000. **H** zeigt die Bytes.
+
+Nichts wird heruntergeladen, und kein Tracker wird gefragt: die Adressen werden nur gezeigt. Ein Pfad des Torrents, der den Ordner des Downloads verlassen würde (ein Teil, der `..` ist, leer ist oder einen Schrägstrich enthält), wird gezählt, und der Bericht sagt, wie viele es sind, denn ein Programm, das solchen Pfaden vertraut, schreibt anderswohin. Die Datei wird vom Prozess der Berichte gelesen (`xy --report-worker`), unter Linux eingesperrt, ohne Rekursion, mit höchstens 64 Verschachtelungsebenen und Obergrenzen für das, was behalten wird; eine mittendrin abgeschnittene Datei zeigt, was gelesen wurde, und sagt es. Magnet-Links und die Fortsetzungsdateien der einzelnen Programme werden nicht gelesen.
+
 ## Linux-Pakete
 
 Ein Debian-Paket (`.deb`, `.udeb`, `.ddeb`), ein RPM (`.rpm`) und ein Arch-Linux-Paket (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) öffnen sich als Bericht, mit **V** und im Autoview. Das Paket wird nur gelesen: Nichts wird installiert, entpackt oder ausgeführt.

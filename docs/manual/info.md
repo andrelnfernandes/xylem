@@ -3,7 +3,14 @@
 - **Info (Alt+I):** type, size, permissions, owner and group, dates
   (modification, access and change), inode, links and device of the file or
   directory; for a link, where it points; for a directory, also what is logged
-  in it and in its branch.
+  in it and in its branch. On Linux, macOS and the BSDs, also the extended
+  attributes of the file, when it has any: where a browser or `wget` says a
+  download came from (`user.xdg.origin.url`), the quarantine of macOS
+  (`com.apple.quarantine`), the label of SELinux, ACLs. They are text written
+  by whoever made the file: a value that is not plain text is shown as its
+  first bytes in hexadecimal, up to 64 attributes are listed, and those of a
+  symbolic link are its own, not those of the file it points to. Not shown on
+  another machine nor inside an archive.
 - **Avail (`A` in the tree):** the mounted file systems with total, used, free
   and % used, like `df`.
 - **Statistics (`?`):** what the window has logged, the list, the tagged files

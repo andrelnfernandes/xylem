@@ -4,6 +4,14 @@
   (modification, accès et changement d'état), inœud, liens et périphérique du
   fichier ou du répertoire ; pour un lien, sa cible ; pour un répertoire, aussi
   ce qui est lu dedans et dans sa branche.
+  Sous Linux, macOS et les BSD, aussi les attributs étendus du fichier, quand il en
+  a : d'où un navigateur ou `wget` dit qu'un téléchargement provient
+  (`user.xdg.origin.url`), la quarantaine de macOS (`com.apple.quarantine`),
+  l'étiquette SELinux, les ACL. C'est du texte écrit par celui qui a créé le
+  fichier : une valeur qui n'est pas du texte simple est montrée par ses premiers
+  octets en hexadécimal, 64 attributs au plus sont listés, et ceux d'un lien
+  symbolique sont les siens, pas ceux du fichier qu'il désigne. Non montrés sur une
+  autre machine ni dans une archive.
 - **Avail (`A` dans l'arborescence) :** les systèmes de fichiers montés avec
   l'espace total, utilisé, libre et le % utilisé, comme `df`.
 - **Statistiques (`?`) :** ce que la fenêtre a lu, la liste, les fichiers

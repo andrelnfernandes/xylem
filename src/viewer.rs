@@ -33,6 +33,7 @@ pub mod table_window;
 pub mod table_worker;
 pub mod tabular_loader;
 pub mod text_window;
+pub mod torrent;
 pub mod tree;
 pub mod typeset;
 pub mod worker;
@@ -838,6 +839,8 @@ pub struct Viewer {
     /// text of its own.
     cert: bool,
     cert_der: bool,
+    /// The file is a torrent (see `torrent`): it has no text of its own.
+    torrent: bool,
     /// The file is an image (see `image`): its format, what its header says
     /// and its picture once decoded, and the decoding in another thread.
     image: Option<image::Format>,
@@ -1677,6 +1680,7 @@ impl Viewer {
         self.exe = new.exe;
         self.cert = new.cert;
         self.cert_der = new.cert_der;
+        self.torrent = new.torrent;
         self.linux_pkg = new.linux_pkg;
         self.pkg = new.pkg;
         self.patch = new.patch;
@@ -2185,9 +2189,15 @@ impl Viewer {
             note = None;
         }
         v.cert_der = v.cert && found.binary;
-        v.image = (!failed && found.binary && !v.exe && v.linux_pkg.is_none() && !v.cert)
-            .then(|| image::detect(&v.data))
-            .flatten();
+        v.torrent = !failed
+            && !v.exe
+            && v.linux_pkg.is_none()
+            && !v.cert
+            && torrent::detect(shown_name, &v.data);
+        v.image =
+            (!failed && found.binary && !v.exe && v.linux_pkg.is_none() && !v.cert && !v.torrent)
+                .then(|| image::detect(&v.data))
+                .flatten();
         v.md_file = !failed && !found.binary && (markdown::is_markdown(shown_name) || v.notebook);
         if let Some(name) = &name {
             v = v.colored_as(name);
@@ -5781,6 +5791,34 @@ impl Viewer {
             }
             return self.md.is_some();
         }
+        if self.torrent {
+            let (time, budget, width) = (
+                self.load.limits.time,
+                self.load.limits.output.saturating_mul(16).max(16 << 20),
+                self.content_width(),
+            );
+            let data = &self.data;
+            // In the process apart, as a certificate is.
+            let read = || {
+                let report = if cfg!(fuzzing) {
+                    torrent::report(data)?
+                } else {
+                    report_worker::client::torrent(data, time)?
+                };
+                Ok::<_, String>(report.doc(time, budget, width))
+            };
+            match crate::panic_guard::catch(read) {
+                Some(Ok(doc)) => self.md = Some(doc),
+                Some(Err(why)) => {
+                    self.note.get_or_insert(why);
+                }
+                None => {
+                    self.note
+                        .get_or_insert_with(|| "Could not read this torrent".into());
+                }
+            }
+            return self.md.is_some();
+        }
         if !self.md_file {
             return false;
         }
@@ -6120,6 +6158,7 @@ impl Viewer {
             || (self.epub && !self.fb2_text())
             || self.exe
             || self.cert_der
+            || self.torrent
             || self.linux_pkg.is_some()
             || self.picture.is_some()
     }
@@ -7282,6 +7321,7 @@ impl Viewer {
             jumps_back: Vec::new(),
             exe: false,
             cert: false,
+            torrent: false,
             image: None,
             image_info: None,
             picture: None,

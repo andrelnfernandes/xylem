@@ -48,8 +48,94 @@ pub fn path_info(path: &Path) -> String {
     let (label, mode) = platform::describe_mode(platform::mode(&meta));
     row(&mut out, label, mode);
     system_rows(&mut out, &meta);
+    extended_rows(&mut out, path);
     out
 }
+
+/// The most extended attributes shown, and the most of a name and of a
+/// value: they are text from outside, written by whoever made the file.
+#[cfg(unix)]
+const MAX_ATTRIBUTES: usize = 64;
+#[cfg(unix)]
+const MAX_ATTRIBUTE_NAME: usize = 100;
+#[cfg(any(unix, test))]
+const MAX_ATTRIBUTE_VALUE: usize = 200;
+
+/// A name or a value of an extended attribute as text that is safe to
+/// show and fits: control characters become a dot, and what is over `max`
+/// characters is cut.
+#[cfg(any(unix, test))]
+fn attribute_text(text: &str, max: usize) -> String {
+    let mut out: String = text
+        .chars()
+        .take(max)
+        .map(|c| if c.is_control() { '·' } else { c })
+        .collect();
+    if text.chars().nth(max).is_some() {
+        out.push('…');
+    }
+    out
+}
+
+/// The value of an extended attribute: text if it is text (some end with
+/// a NUL), its first bytes in hexadecimal if not.
+#[cfg(any(unix, test))]
+fn attribute_value(value: &[u8]) -> String {
+    let end = value.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+    match std::str::from_utf8(&value[..end]) {
+        Ok(text) if !text.chars().any(char::is_control) => {
+            attribute_text(text, MAX_ATTRIBUTE_VALUE)
+        }
+        _ => {
+            let hex: Vec<String> = value.iter().take(32).map(|b| format!("{b:02x}")).collect();
+            let more = if value.len() > 32 { " …" } else { "" };
+            format!(
+                "{}{more} ({} bytes, not text)",
+                hex.join(" "),
+                group(value.len() as u64)
+            )
+        }
+    }
+}
+
+/// The extended attributes of the file itself, never of what a symbolic
+/// link points to: where a download came from (`user.xdg.origin.url`), the
+/// quarantine of macOS, the label of SELinux, ACLs. Nothing is shown where
+/// there are none or the file system has none.
+#[cfg(unix)]
+fn extended_rows(out: &mut String, path: &Path) {
+    let Ok(names) = xattr::list(path) else {
+        return;
+    };
+    let mut names: Vec<_> = names.take(MAX_ATTRIBUTES + 1).collect();
+    if names.is_empty() {
+        return;
+    }
+    let more = names.len() > MAX_ATTRIBUTES;
+    names.truncate(MAX_ATTRIBUTES);
+    names.sort();
+    let _ = writeln!(out, "\n  Extended attributes");
+    for name in names {
+        let shown = attribute_text(&name.to_string_lossy(), MAX_ATTRIBUTE_NAME);
+        // The resource fork of macOS is a whole file kept as an attribute.
+        let value = if name == "com.apple.ResourceFork" {
+            "(not read)".to_string()
+        } else {
+            match xattr::get(path, &name) {
+                Ok(Some(value)) => attribute_value(&value),
+                Ok(None) => "(gone)".into(),
+                Err(e) => format!("(cannot read: {e})"),
+            }
+        };
+        let _ = writeln!(out, "    {shown} = {value}");
+    }
+    if more {
+        let _ = writeln!(out, "    … and more: only {MAX_ATTRIBUTES} are shown");
+    }
+}
+
+#[cfg(not(unix))]
+fn extended_rows(_out: &mut String, _path: &Path) {}
 
 fn row(out: &mut String, k: &str, v: String) {
     let _ = writeln!(out, "  {k:<14}{v}");
@@ -355,6 +441,63 @@ fn minor(dev: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_value_of_an_attribute_is_shown_as_text_only_if_it_is_text() {
+        assert_eq!(
+            attribute_value(b"https://example.org/a.iso"),
+            "https://example.org/a.iso"
+        );
+        // SELinux ends its label with a NUL.
+        assert_eq!(
+            attribute_value(b"system_u:object_r:etc_t:s0\0"),
+            "system_u:object_r:etc_t:s0"
+        );
+        assert_eq!(attribute_value(b""), "");
+        // What would move the cursor or change the direction is not sent.
+        assert_eq!(
+            attribute_value(b"a\x1b[2Jb"),
+            "61 1b 5b 32 4a 62 (6 bytes, not text)"
+        );
+        assert_eq!(
+            attribute_value(&[0xff, 0, 1]),
+            "ff 00 01 (3 bytes, not text)"
+        );
+        let long = attribute_value(&[7; 40]);
+        assert!(long.ends_with("07 … (40 bytes, not text)"), "{long}");
+        assert_eq!(attribute_text("a\u{202e}b", 10), "a\u{202e}b");
+        assert_eq!(attribute_text("abcdef", 3), "abc…");
+        assert_eq!(attribute_text("a\nb", 3), "a·b");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_info_lists_the_extended_attributes_of_the_file_itself() {
+        let tmp = crate::testing::tempdir();
+        let f = tmp.path().join("a.iso");
+        fs::write(&f, "x").unwrap();
+        assert!(!path_info(&f).contains("Extended attributes"));
+        // Not every file system keeps them: then there is nothing to see.
+        if xattr::set(&f, "user.xdg.origin.url", b"https://example.org/a.iso").is_err() {
+            return;
+        }
+        xattr::set(&f, "user.odd", b"\x1b[31m\0\xff").unwrap();
+        let text = path_info(&f);
+        assert!(text.contains("  Extended attributes\n"), "{text}");
+        assert!(
+            text.contains("    user.xdg.origin.url = https://example.org/a.iso\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    user.odd = 1b 5b 33 31 6d 00 ff (7 bytes, not text)\n"),
+            "{text}"
+        );
+        assert!(!text.contains('\x1b'));
+        // A link shows its own, which it has none of, not those of the file.
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&f, &link).unwrap();
+        assert!(!path_info(&link).contains("Extended attributes"));
+    }
 
     #[cfg(unix)]
     #[test]

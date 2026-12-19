@@ -51,6 +51,8 @@ pub enum Request<'a> {
     /// The executable in the file the process was started with, read where
     /// the report needs it, up to `limit` bytes in all.
     BinaryFile { limit: u64 },
+    /// The torrent in `data`.
+    Torrent { data: &'a [u8] },
 }
 
 impl<'a> Request<'a> {
@@ -71,6 +73,10 @@ impl<'a> Request<'a> {
             Request::BinaryFile { limit } => {
                 out.push(2);
                 out.extend_from_slice(&limit.to_le_bytes());
+            }
+            Request::Torrent { data } => {
+                out.push(3);
+                out.extend_from_slice(data);
             }
         }
         out
@@ -101,6 +107,7 @@ impl<'a> Request<'a> {
                 f.end()?;
                 Ok(Request::BinaryFile { limit })
             }
+            3 => Ok(Request::Torrent { data: f.bytes }),
             _ => Err(bad("not a request")),
         }
     }
@@ -454,6 +461,9 @@ mod tests {
                 data: b"\x7fELF",
             },
             Request::BinaryFile { limit: 256 << 20 },
+            Request::Torrent {
+                data: b"d4:infodee",
+            },
         ] {
             assert_eq!(Request::decode(&request.encode()).unwrap(), request);
         }

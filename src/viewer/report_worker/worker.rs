@@ -86,6 +86,7 @@ pub fn answer(frame: &[u8], file: io::Result<Option<File>>) -> Answer {
         match request {
             Request::Certs { name, now, data } => certs::report(name, data, now),
             Request::Binary { cut, data } => binaries::report_bytes(data, cut),
+            Request::Torrent { data } => crate::viewer::torrent::report(data),
             Request::BinaryFile { limit } => match file {
                 Ok(Some(file)) => binaries::report_file(file, limit),
                 Ok(None) => Err("No file to read".into()),

@@ -169,6 +169,12 @@ pub enum Command {
     Clipboard {
         tagged: bool,
     },
+    /// Alt+Y: the menu of the forms a path is copied in; with a form, the
+    /// copy itself, of the file or of the tagged ones.
+    ClipboardAs {
+        tagged: bool,
+        form: Option<crate::pathform::PathForm>,
+    },
     /// F11: opens the directory bookmarks list / manager.
     Bookmarks,
     /// ': quick jump to a bookmark key.

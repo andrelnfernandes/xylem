@@ -5357,6 +5357,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "x509-parser",
+ "xattr",
  "zip",
 ]
 

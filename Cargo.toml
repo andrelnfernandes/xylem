@@ -120,6 +120,9 @@ sha1 = "0.11"
 brotli = "8"
 
 [target.'cfg(unix)'.dependencies]
+# The extended attributes of a file in Info (docs/plans/swiss-knife.md); already
+# here through tar.
+xattr = "1.6"
 nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }
 
 # The PDF process shut in by the kernel (docs/plans/sandbox-pdf.md): Landlock

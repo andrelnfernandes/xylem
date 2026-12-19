@@ -6,8 +6,10 @@ tinha pensado. Saíram catorze, cada uma apoiada em algo que o Xylem já tem.
 
 **Estado:** as catorze estão registradas aqui a pedido do autor. As três primeiras foram
 aprovadas na mesma conversa ("vamos começar com 1, 2 e 3") e estão feitas; ver
-"Implementação". As outras onze não estão aprovadas nem especificadas: cada uma pede o
-seu desenho e o seu modelo de ameaça antes de qualquer código.
+"Implementação". A 8, a 13 e a 14 foram aprovadas em seguida ("podemos fazer 8, 13 e
+14?") e estão feitas; ver "8, 13 e 14". As outras oito não estão aprovadas nem
+especificadas: cada uma pede o seu desenho e o seu modelo de ameaça antes de qualquer
+código.
 
 ## As ideias
 
@@ -41,14 +43,20 @@ seu desenho e o seu modelo de ameaça antes de qualquer código.
 8. **`.torrent` e atalhos.** O `.torrent` (bencode) como relatório: nome, arquivos e
    tamanhos, rastreadores; `.url`, `.desktop` e `.webloc` mostrando para onde apontam.
    São parsers novos diante de arquivo hostil: limites de profundidade, de tamanho e de
-   número de itens, e nada do que eles dizem é aberto ou executado.
+   número de itens, e nada do que eles dizem é aberto ou executado. **O `.torrent` está
+   feito; os atalhos ficaram de fora**, ver abaixo.
 
 ### Em cima dos comandos de arquivo
 
 9. **Conferir um hash colado.** Uma tecla calcula o SHA-256 do arquivo sob o cursor e
    compara com o que está na área de transferência. A decidir: a tecla, outros hashes
    (o tamanho do texto colado diz qual), e o que fazer com um arquivo grande (em
-   segundo plano, com `Esc`).
+   segundo plano, com `Esc`). Da conversa de 2026-12-19: a comparação pode ser contra um
+   valor colado ou contra um hash baixado. Para o colado, um prompt onde se cola (o
+   colar do terminal funciona por SSH e no tmux; o Xylem hoje só escreve na área de
+   transferência, e ler por OSC 52 costuma vir desligado). Para o baixado, um
+   `nome.sha256` ao lado ou um `SHA256SUMS` na pasta: procura-se a linha do arquivo, e
+   só o hash é lido dela. Esse leitor é o que falta a `file('SHA256SUMS')`.
 10. **Nomes com normalização Unicode diferente.** O mesmo nome em NFC e em NFD (macOS e
     Linux) parece igual e não é. Achar, e corrigir renomeando. A decidir: se é uma
     coluna de `W`, uma consulta pronta ou um comando; pede uma tabela de normalização
@@ -61,9 +69,9 @@ seu desenho e o seu modelo de ameaça antes de qualquer código.
     sobrescrito, `Esc`).
 13. **Atributos estendidos no painel de informações.** Os `user.*` do arquivo, com a
     marca de quarentena do macOS e a origem de um download. São texto de fora: mostrados
-    como qualquer texto hostil, com teto de tamanho e de quantidade.
+    como qualquer texto hostil, com teto de tamanho e de quantidade. **Feita.**
 14. **Variantes de copiar o caminho.** Relativo, entre aspas para o shell, como
-    `file://`, e como `host:caminho` num painel de SSH.
+    `file://`, e como `host:caminho` num painel de SSH. **Feita**, com Alt+Y.
 
 ## 1, 2 e 3: o que foi decidido
 
@@ -153,3 +161,81 @@ Branch `query-functions`, a partir do `main` depois dos PRs 195 e 196.
   consulta não sabe para onde os arquivos vão.
 - **Não medido:** `sha256()` e `lines()` sobre uma árvore grande, e a memória do que se
   guarda por linha (40 bytes por arquivo com hash) com milhões de arquivos.
+
+## 8, 13 e 14: o que foi decidido e feito (2026-12-19)
+
+Branch `file-knife`, em cima de `query-functions`.
+
+### 14: Alt+Y, as formas do caminho
+
+- **A tecla é Alt+Y.** Era de Duplicates até a 0.7 e estava livre; `Y` copia o caminho
+  inteiro e Ctrl+Y os dos marcados, como antes. No menu ALT a palavra é `Yank`.
+- **Um menu, não uma opção.** Cada linha mostra o que copiaria para o arquivo sob o
+  cursor; um dígito copia. Com arquivos marcados, as mesmas formas para todos eles, sob
+  letras: um caminho por linha, e entre aspas todos numa linha, separados por espaço.
+- **As formas:** inteiro, o nome, a pasta, a partir da pasta atual, entre aspas para um
+  shell, endereço `file://`. Em outra máquina não há `file://`, as aspas levam o
+  caminho de lá, e há uma forma a mais, o caminho de lá sem `user@host:` (o caminho
+  inteiro de uma janela remota já é `user@host:/caminho`, a forma do `scp`). Dentro de
+  um arquivo compactado não há `file://`.
+- **Ameaça: o nome do arquivo é texto de fora, e vai ser colado num shell.** As aspas
+  são as simples do `sh` (`shell::sh_quote`, que o `X` já usa), dentro das quais nada
+  vale nada. Um teste passa nomes com `$(...)`, crase, `;`, quebra de linha e `-rf`
+  por um `sh` de verdade e confere que chega um argumento só. No Windows são aspas
+  duplas, que um nome lá não pode ter; não foi testado num shell do Windows.
+- **`file://`:** todo byte que não é letra, dígito, `-._~/` vira `%XX`, byte a byte, de
+  modo que um nome que não é UTF-8 também tem endereço.
+- **De fora:** `y` no visualizador continua copiando só o caminho inteiro.
+
+### 13: os atributos estendidos no Info
+
+- **No Alt+I**, depois das linhas de hoje, um bloco `Extended attributes` com
+  `nome = valor`, só quando o arquivo tem algum. Nada novo quando não tem.
+- **Unix apenas** (Linux, macOS, BSDs), com o crate `xattr`, que já estava na árvore
+  pelo `tar`. No Windows a origem de um download fica num fluxo `Zone.Identifier`:
+  não é lido, por não haver onde testar.
+- **Ameaça: nome e valor são texto de quem fez o arquivo.** Um valor só é mostrado
+  como texto se for UTF-8 sem caractere de controle (um NUL no fim é tirado, como o do
+  rótulo do SELinux); senão, os primeiros 32 bytes em hexadecimal e o tamanho. Até 64
+  atributos, nomes de até 100 caracteres, valores de até 200. O `com.apple.ResourceFork`
+  não é lido: é um arquivo inteiro guardado como atributo.
+- **Do próprio arquivo, nunca do que um link aponta.**
+- **Não aparece** em outra máquina (o SFTP não os dá) nem dentro de um arquivo.
+- Os caracteres de direção (bidi) de um valor passam por aqui e são tratados pelo
+  visualizador, como em qualquer texto que ele mostra.
+
+### 8: o `.torrent` como relatório
+
+- **Só o `.torrent`.** Os atalhos (`.url`, `.desktop`, `.webloc` em XML) já abrem como
+  texto, e o texto já mostra para onde apontam: um relatório acrescentaria pouco. O
+  `.webloc` binário continua ilegível; fica anotado, sem prioridade.
+- **Detecção:** a extensão `.torrent` e os dois primeiros bytes de um dicionário de
+  bencode (`d` e um dígito). Só pelos bytes não daria: `d` e um dígito é pouco.
+- **O relatório:** nome, tamanho total e número de arquivos, tamanho e número das
+  peças, versão, se é privado, quando e por quem foi feito, comentário, o hash de
+  `info` (SHA-1; na versão 2, o SHA-256 também), rastreadores, sementes web e a tabela
+  dos arquivos (até 5.000). Versão 1 (`files`) e versão 2 (`file tree`).
+- **Ameaça:**
+  - nada é baixado e nenhum rastreador é consultado; os endereços são só texto;
+  - o leitor (`src/viewer/torrent.rs`) anda no arquivo token por token, sem recursão:
+    os contêineres abertos são um `Vec`, de no máximo 64; um texto nunca passa do fim
+    do arquivo; até 8.000.000 de tokens; 200 rastreadores e 5.000 arquivos guardados
+    (os outros são contados e somados); as peças são contadas, nunca copiadas;
+  - um caminho que sairia da pasta do download (uma parte `..`, vazia, ou com barra) é
+    contado, e o relatório diz quantos são;
+  - roda no processo dos relatórios (`xy --report-worker`), como os certificados: um
+    pedido novo no protocolo, `Request::Torrent`, que só leva os bytes;
+  - um arquivo cortado no meio mostra o que foi lido e diz que foi cortado;
+  - um alvo de fuzz novo, `torrent`, com dois arquivos de partida.
+
+### Conferido no programa (2026-12-19)
+
+- Alt+Y num arquivo chamado `it's a file.txt`: as seis formas no menu, e a de aspas
+  copiou `'/…/it'\''s a file.txt'`.
+- Alt+I num arquivo com `user.xdg.origin.url`: o bloco apareceu com o endereço.
+- `V` num `.torrent` de três arquivos feito à mão: 700,0 MiB, 67 peças, os dois
+  rastreadores, o aviso de um caminho com `..`, e o hash de `info` igual ao calculado
+  por fora (`9b47240199e9bd93654a39b35dc7a784d88f699b`).
+- Não conferido no programa: Alt+Y com marcados, numa janela de SSH e dentro de um
+  arquivo compactado (só nos testes); um `.torrent` real, da rede; o `.torrent` no
+  Autoview; nada disso no macOS nem no Windows.

@@ -3471,6 +3471,56 @@ fn test_clipboard_copy_file() {
 }
 
 #[test]
+fn alt_y_copies_the_path_in_the_form_chosen() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    alt(&mut app, 'y');
+    // A title and the six forms of a file of this machine: no tagged files.
+    let menu = app.context_menu.as_ref().expect("the menu of forms");
+    assert_eq!(menu.lines.len(), 7);
+    assert!(matches!(&menu.lines[2], MenuLine::Run { label, key, .. }
+        if label.starts_with("The name") && label.ends_with("a.rs") && key == "2"));
+    press(&mut app, KeyCode::Char('2'));
+    assert!(app.context_menu.is_none());
+    assert_eq!(crate::clipboard::copied().as_deref(), Some("a.rs"));
+    assert_eq!(app.message.as_deref(), Some("Copied to clipboard: a.rs"));
+
+    let copy = |app: &mut App, key: char| {
+        alt(app, 'y');
+        press(app, KeyCode::Char(key));
+        crate::clipboard::copied().expect("nothing copied")
+    };
+    let dir = tmp.path().to_string_lossy().into_owned();
+    assert_eq!(copy(&mut app, '3'), dir);
+    assert_eq!(copy(&mut app, '4'), "a.rs");
+    let url = copy(&mut app, '6');
+    assert!(
+        url.starts_with("file:///") && url.ends_with("/a.rs"),
+        "{url}"
+    );
+
+    // With tagged files, the same forms for all of them, under letters.
+    ctrl(&mut app, 't');
+    alt(&mut app, 'y');
+    let menu = app.context_menu.as_ref().unwrap();
+    assert_eq!(menu.lines.len(), 14);
+    assert!(matches!(&menu.lines[7], MenuLine::Title(t) if t.starts_with("The 2 tagged files")));
+    press(&mut app, KeyCode::Char('b'));
+    let names = crate::clipboard::copied().unwrap();
+    assert_eq!(names, "a.rs\nb.txt");
+    assert_eq!(app.message.as_deref(), Some("Copied 2 paths to clipboard"));
+    // In quotes they go on one line, for a command.
+    let quoted = copy(&mut app, 'e');
+    assert!(!quoted.contains('\n'), "{quoted}");
+    if cfg!(unix) {
+        assert!(
+            quoted.starts_with('\'') && quoted.contains("a.rs' '"),
+            "{quoted}"
+        );
+    }
+}
+
+#[test]
 fn test_clipboard_copy_tagged() {
     let (_tmp, mut app) = sample();
     press(&mut app, KeyCode::Enter);

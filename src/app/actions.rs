@@ -1,4 +1,6 @@
 use super::*;
+use crate::app::context_menu::MenuAction;
+use crate::pathform::PathForm;
 
 impl App {
     /// F2: picks the prompt's folder in a tree, starting at the one typed
@@ -1443,6 +1445,121 @@ impl App {
             let _ = crate::clipboard::set_clipboard(&text);
             self.message = Some(format!("Copied to clipboard: {text}"));
         }
+    }
+
+    /// The path under the cursor: of the file, or of the directory in the
+    /// tree.
+    fn path_under_cursor(&self) -> PathBuf {
+        if self.focus == Focus::Files
+            && let Some(f) = self.selected_file()
+        {
+            self.file_path(f)
+        } else {
+            self.current_path()
+        }
+    }
+
+    /// The forms this window's paths can be copied in.
+    fn path_forms(&self) -> Vec<PathForm> {
+        if self.remote.is_some() {
+            let mut forms = PathForm::ELSEWHERE.to_vec();
+            forms.push(PathForm::Remote);
+            forms
+        } else if self.archive.is_some() {
+            PathForm::ELSEWHERE.to_vec()
+        } else {
+            PathForm::LOCAL.to_vec()
+        }
+    }
+
+    /// `path` written in `form`, from where this window is.
+    fn path_written(&self, form: PathForm, path: &Path) -> String {
+        let there = self
+            .remote
+            .as_ref()
+            .map(|r| String::from_utf8_lossy(&r.remote_path(path)).into_owned());
+        crate::pathform::written(form, path, &self.current_path(), there.as_deref())
+    }
+
+    /// Alt+Y: the menu of the forms, each with what it would copy for the
+    /// path under the cursor; and for the tagged files, when there are any.
+    pub(crate) fn open_path_forms(&mut self) {
+        let path = self.path_under_cursor();
+        let forms = self.path_forms();
+        // The whole of a long path does not fit beside its label.
+        let shown = |text: String| -> String {
+            let text: String = text
+                .chars()
+                .map(|c| if c.is_control() { '·' } else { c })
+                .collect();
+            match text.chars().count() {
+                n if n > 48 => format!("…{}", text.chars().skip(n - 47).collect::<String>()),
+                _ => text,
+            }
+        };
+        let mut lines = vec![MenuLine::Title("Copy the path to the clipboard as".into())];
+        for (i, &form) in forms.iter().enumerate() {
+            lines.push(MenuLine::Run {
+                label: format!(
+                    "{:<30} {}",
+                    form.label(),
+                    shown(self.path_written(form, &path))
+                ),
+                key: (i + 1).to_string(),
+                action: MenuAction::Cmd(Command::ClipboardAs {
+                    tagged: false,
+                    form: Some(form),
+                }),
+            });
+        }
+        let tagged = self.sources(true).len();
+        if tagged > 0 {
+            let files = if tagged == 1 { "file" } else { "files" };
+            lines.push(MenuLine::Title(format!(
+                "The {} tagged {files}, one per line (in quotes: on one line)",
+                info::group(tagged as u64)
+            )));
+            for (&form, key) in forms.iter().zip('A'..='Z') {
+                lines.push(MenuLine::Run {
+                    label: form.label().into(),
+                    key: key.to_string(),
+                    action: MenuAction::Cmd(Command::ClipboardAs {
+                        tagged: true,
+                        form: Some(form),
+                    }),
+                });
+            }
+        }
+        self.context_menu = Some(ContextMenu {
+            lines,
+            selected: 1,
+            at: (4, 2),
+            letters: true,
+        });
+    }
+
+    /// Copies the path under the cursor, or those of the tagged files, in
+    /// one form.
+    pub(crate) fn clip_as(&mut self, tagged: bool, form: PathForm) {
+        let paths: Vec<PathBuf> = if tagged {
+            self.sources(true).into_iter().map(|s| s.path).collect()
+        } else {
+            vec![self.path_under_cursor()]
+        };
+        if paths.is_empty() {
+            self.message = Some("No tagged files to copy".into());
+            return;
+        }
+        let text = paths
+            .iter()
+            .map(|path| self.path_written(form, path))
+            .collect::<Vec<_>>()
+            .join(crate::pathform::separator(form));
+        let _ = crate::clipboard::set_clipboard(&text);
+        self.message = Some(match paths.len() {
+            1 => format!("Copied to clipboard: {text}"),
+            n => format!("Copied {} paths to clipboard", info::group(n as u64)),
+        });
     }
 }
 

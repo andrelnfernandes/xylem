@@ -67,6 +67,30 @@ marqués, un par ligne ; `y` dans la visionneuse copie le chemin du fichier
 consulté. Cela fonctionne via SSH et tmux (OSC 52) et conserve le presse-papiers
 après la fermeture de Xylem, sous X11 et Wayland.
 
+Alt+Y ouvre un menu des formes sous lesquelles le chemin peut être copié, chacune avec
+ce qu'elle copierait ; un chiffre, ou Entrée sur la ligne, la copie :
+
+| | Forme | Ce qui est copié |
+|---|---|---|
+| 1 | The whole path | ce que copie `Y` |
+| 2 | The name | `report.pdf` |
+| 3 | The folder | le dossier où se trouve le fichier |
+| 4 | From the current folder | le chemin sous le dossier où se trouve la fenêtre : dans un Branch, `2024/report.pdf` |
+| 5 | In quotes, for a shell | le chemin comme un seul argument d'une ligne de commande : `'/data/it'\''s here.txt'` |
+| 6 | As a `file://` address | `file:///data/a%20b.txt`, pour un navigateur ou un document |
+
+Avec des fichiers marqués, le menu a les mêmes formes pour eux tous sous des lettres
+(`A`, `B`...) : un chemin par ligne, et entre guillemets tous sur une ligne, séparés
+par des espaces, prêts à suivre une commande.
+
+Les guillemets sont les apostrophes d'un shell Unix, entre lesquelles rien ne signifie
+rien : un fichier dont le nom contient `$(...)`, un `;` ou un saut de ligne reste un
+seul argument et n'exécute rien une fois collé. Sous Windows, ce sont des guillemets
+doubles. Dans une fenêtre sur une autre machine, le chemin entre guillemets est celui
+de là-bas, il n'y a pas d'adresse `file://`, et une forme de plus copie le chemin sur
+cette machine sans `user@host:`. Dans une archive, il n'y a pas non plus d'adresse
+`file://`.
+
 ## Autres commandes
 
 | Touche | Action |
