@@ -1463,12 +1463,17 @@ mod tests {
              age_days, mode, kind, tagged, git, dup, type, owner, group_name \
              FROM files WHERE name = 'b.JPG'",
         );
+        let path = PathBuf::from("/data/photos")
+            .join("b.JPG")
+            .display()
+            .to_string();
         assert_eq!(
             got,
             [[
                 "b.JPG",
                 "jpg",
-                "/data/photos/b.JPG",
+                // The path is joined as this system joins it: `\` on Windows.
+                &path,
                 "/data/photos",
                 "photos",
                 "1",
