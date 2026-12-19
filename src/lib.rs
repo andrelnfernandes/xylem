@@ -265,6 +265,7 @@ pub fn main() -> anyhow::Result<()> {
         let state = state::load_state(path);
         app.history = state.history;
         app.bookmarks = state.bookmarks;
+        app.queries = state::usable_queries(state.queries);
     }
     // `init` also installs a panic hook that restores the terminal.
     let mut terminal = ratatui::init();

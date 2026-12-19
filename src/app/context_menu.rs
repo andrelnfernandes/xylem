@@ -16,6 +16,8 @@ pub enum MenuAction {
     Key(KeyEvent),
     /// One of the ready-made queries (`list_query::READY`), by its place.
     Query(usize),
+    /// One of the queries kept with a title (`App::queries`), by its place.
+    Saved(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -412,12 +414,28 @@ impl App {
             }
             // The menu's key again closes it.
             _ if is_menu_key(key) => self.context_menu = None,
-            // On a ready-made query, E puts its SQL in the prompt of W.
+            // On a query kept with a title, Del forgets it, after asking.
+            KeyCode::Delete => {
+                if let Some(MenuLine::Run {
+                    action: MenuAction::Saved(q),
+                    ..
+                }) = menu.lines.get(menu.selected)
+                    && let Some(query) = self.queries.get(*q)
+                {
+                    let (title, shown) = (query.title.clone(), query.shown_title());
+                    self.context_menu = None;
+                    self.ask(
+                        ConfirmKind::RemoveQuery(title),
+                        format!("Forget the query \"{shown}\"?"),
+                    );
+                }
+            }
+            // On a query, E puts its SQL in the prompt of W.
             KeyCode::Char('e' | 'E')
                 if matches!(
                     menu.lines.get(menu.selected),
                     Some(MenuLine::Run {
-                        action: MenuAction::Query(_),
+                        action: MenuAction::Query(_) | MenuAction::Saved(_),
                         ..
                     })
                 ) =>
@@ -455,10 +473,10 @@ impl App {
                 self.sync_autoview();
             }
             MenuAction::Key(key) => self.handle_key(key),
-            MenuAction::Query(i) => {
+            MenuAction::Query(_) | MenuAction::Saved(_) => {
                 self.message = None;
-                if let Some(ready) = crate::viewer::list_query::READY.get(i)
-                    && let Err(why) = self.start_select(ready.sql, false)
+                if let Some(sql) = self.menu_query(*action)
+                    && let Err(why) = self.start_select(&sql, false)
                 {
                     self.message = Some(why);
                 }
@@ -472,21 +490,30 @@ impl App {
         let Some(menu) = self.context_menu.take() else {
             return;
         };
-        let Some(MenuLine::Run {
-            action: MenuAction::Query(q),
-            ..
-        }) = menu.lines.get(i)
-        else {
+        let sql = match menu.lines.get(i) {
+            Some(MenuLine::Run { action, .. }) => self.menu_query(*action),
+            _ => None,
+        };
+        let Some(sql) = sql else {
             self.context_menu = Some(menu);
             return;
         };
-        if let Some(ready) = crate::viewer::list_query::READY.get(*q) {
-            self.message = None;
-            self.open_prompt(
-                PromptKind::Where { tagged: false },
-                "WHERE (files of the list): ".into(),
-                ready.sql,
-            );
+        self.message = None;
+        self.open_prompt(
+            PromptKind::Where { tagged: false },
+            "WHERE (files of the list): ".into(),
+            &sql,
+        );
+    }
+
+    /// The SQL of a line of the menu of queries.
+    fn menu_query(&self, action: MenuAction) -> Option<String> {
+        match action {
+            MenuAction::Query(i) => crate::viewer::list_query::READY
+                .get(i)
+                .map(|ready| ready.sql.to_string()),
+            MenuAction::Saved(i) => self.queries.get(i).map(|q| q.sql.clone()),
+            _ => None,
         }
     }
 }

@@ -1,5 +1,5 @@
-//! State that survives between runs: the prompt history, in
-//! `~/.local/state/xylem/history.toml` (or `$XDG_STATE_HOME/xylem/...`).
+//! State that survives between runs: the prompt history, the bookmarks and
+//! the queries kept with a title, in `~/.local/state/xylem/history.toml` (or `$XDG_STATE_HOME/xylem/...`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
@@ -124,12 +124,81 @@ impl<'de> Deserialize<'de> for Bookmark {
 
 pub type Bookmarks = BTreeMap<String, Bookmark>;
 
+/// A whole query of W kept with a title: Alt+V, Q lists it after the
+/// ready-made ones.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedQuery {
+    pub title: String,
+    pub sql: String,
+}
+
+/// The longest title a query can be kept under.
+pub const QUERY_TITLE_MAX: usize = 60;
+/// How many queries are kept: the menu gives each one a key.
+pub const QUERIES_MAX: usize = 20;
+/// The longest query kept, in bytes.
+pub const QUERY_SQL_MAX: usize = 8 << 10;
+
+impl SavedQuery {
+    /// The title to show: whatever the file says, without control or
+    /// direction characters and at most [`QUERY_TITLE_MAX`] long.
+    pub fn shown_title(&self) -> String {
+        self.title
+            .trim()
+            .chars()
+            .take(QUERY_TITLE_MAX)
+            .map(|c| {
+                if c.is_control() || crate::bidi::is_bidi(c) {
+                    '·'
+                } else {
+                    c
+                }
+            })
+            .collect()
+    }
+}
+
+/// The title typed for a query, checked.
+pub fn check_query_title(text: &str) -> Result<String, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("A query is kept under a title: type one".into());
+    }
+    if text.chars().count() > QUERY_TITLE_MAX {
+        return Err(format!(
+            "The title of a query has at most {QUERY_TITLE_MAX} characters"
+        ));
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() || crate::bidi::is_bidi(c))
+    {
+        return Err("The title of a query cannot have control or text direction characters".into());
+    }
+    Ok(text.to_string())
+}
+
+/// The queries of the file that can be listed and run: the file may have
+/// been written by hand, or by someone else. One with no title, with no
+/// text or too long is left out, and so are those past [`QUERIES_MAX`].
+pub fn usable_queries(queries: Vec<SavedQuery>) -> Vec<SavedQuery> {
+    queries
+        .into_iter()
+        .filter(|q| {
+            !q.title.trim().is_empty() && !q.sql.trim().is_empty() && q.sql.len() <= QUERY_SQL_MAX
+        })
+        .take(QUERIES_MAX)
+        .collect()
+}
+
 #[derive(Default, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StateFile {
     #[serde(default)]
     pub history: History,
     #[serde(default)]
     pub bookmarks: Bookmarks,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queries: Vec<SavedQuery>,
 }
 
 pub fn history_path() -> Option<PathBuf> {
@@ -190,9 +259,56 @@ pub fn save_bookmarks(path: &Path, bookmarks: &Bookmarks) -> io::Result<()> {
     save_state(path, &state)
 }
 
+/// Saves the queries while preserving the history and the bookmarks.
+pub fn save_queries(path: &Path, queries: &[SavedQuery]) -> io::Result<()> {
+    let mut state = load_state(path);
+    state.queries = queries.to_vec();
+    save_state(path, &state)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queries_are_kept_beside_the_history_and_checked_when_read() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("history.toml");
+        let mut history = History::new();
+        history.insert("where".into(), vec!["ext = 'rs'".into()]);
+        save_history(&path, &history).unwrap();
+        let query = |title: &str, sql: &str| SavedQuery {
+            title: title.into(),
+            sql: sql.into(),
+        };
+        let kept = vec![
+            query("By year", "SELECT 1"),
+            query("x\u{202e}y\n", "SELECT 2"),
+        ];
+        save_queries(&path, &kept).unwrap();
+        // Saving something else keeps them.
+        save_history(&path, &history).unwrap();
+        let state = load_state(&path);
+        assert_eq!(state.history, history);
+        assert_eq!(state.queries, kept);
+        assert_eq!(state.queries[1].shown_title(), "x·y");
+
+        // What cannot be listed is left out when the file is read.
+        let mut many = vec![
+            query("  ", "SELECT 1"),
+            query("empty", " "),
+            query("long", &"x".repeat(QUERY_SQL_MAX + 1)),
+        ];
+        many.extend((0..30).map(|i| query(&format!("q{i}"), "SELECT 1")));
+        let usable = usable_queries(many);
+        assert_eq!(usable.len(), QUERIES_MAX);
+        assert_eq!(usable[0].title, "q0");
+
+        assert!(check_query_title("  ").is_err());
+        assert!(check_query_title(&"x".repeat(61)).is_err());
+        assert!(check_query_title("a\u{202e}b").is_err());
+        assert_eq!(check_query_title(" Mine ").unwrap(), "Mine");
+    }
 
     #[test]
     fn saves_and_loads_privately() {

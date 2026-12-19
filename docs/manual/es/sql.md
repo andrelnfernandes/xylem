@@ -150,6 +150,10 @@ Para las preguntas que casi todos hacen no hay que escribir SQL: **Alt+V**, lueg
 
 Las consultas 3 y 5 dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos.
 
+Una consulta propia entra en la misma lista. En la tabla de su resultado, **Ctrl+S** pide un título y guarda la consulta con él; desde entonces **Alt+V**, **Q** la lista después de las ya hechas, bajo `Yours`, con la tecla siguiente (`B`, `C`...). **Enter** la ejecuta y **E** edita su SQL, como con las demás. Para cambiar una consulta guardada, edítela con **E**, ejecútela y guárdela de nuevo con **Ctrl+S**: el prompt ofrece su título, y el mismo título reemplaza la consulta anterior. **Del** sobre una consulta propia la olvida, tras preguntar.
+
+Se guardan hasta 20 consultas, con títulos de hasta 60 caracteres, en `~/.local/state/xylem/history.toml`, junto al historial de los prompts. Una consulta guardada solo puede leer, como cualquier otra.
+
 ### De dónde viene la idea
 
 Hacerle preguntas a un disco en SQL es una idea antigua. A principios de los años 2000 Microsoft planeó WinFS, un almacenamiento relacional sobre NTFS construido con el motor de SQL Server, para la versión de Windows que entonces se llamaba Longhorn; se retiró de esa versión en 2004 y se canceló en 2006. El interés del autor por el tema viene de ahí. Xylem toma la parte de la idea que no necesita un sistema de archivos nuevo: los archivos se quedan donde están, y una condición SQL elige entre los que ya se han leído.

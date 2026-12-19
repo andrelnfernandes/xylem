@@ -150,6 +150,10 @@ For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q
 
 Queries 3 and 5 give the path of each file, so **Ctrl+T** in their result tags those files.
 
+A query of your own goes in the same list. In the table of its result, **Ctrl+S** asks for a title and keeps the query under it; from then on **Alt+V**, **Q** lists it after the ready-made ones, under `Yours`, with the next key (`B`, `C`...). **Enter** runs it and **E** edits its SQL, as with the others. To change a kept query, edit it with **E**, run it, and keep it again with **Ctrl+S**: the prompt offers its title, and the same title replaces the old query. **Del** on a query of yours forgets it, after asking.
+
+Up to 20 queries are kept, with titles of up to 60 characters, in `~/.local/state/xylem/history.toml`, beside the history of the prompts. A kept query can only read, as any other.
+
 ### Where the idea comes from
 
 Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among those already read.

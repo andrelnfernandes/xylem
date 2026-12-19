@@ -150,6 +150,10 @@ Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+
 
 Die Abfragen 3 und 5 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
 
+Eine eigene Abfrage kommt in dieselbe Liste. In der Tabelle ihres Ergebnisses fragt **Ctrl+S** nach einem Titel und behält die Abfrage darunter; von da an führt **Alt+V**, **Q** sie nach den fertigen auf, unter `Yours`, mit der nächsten Taste (`B`, `C`...). **Enter** führt sie aus, und **E** bearbeitet ihr SQL, wie bei den anderen. Um eine behaltene Abfrage zu ändern: mit **E** bearbeiten, ausführen und mit **Ctrl+S** erneut behalten. Der Prompt bietet ihren Titel an, und derselbe Titel ersetzt die alte Abfrage. **Del** auf einer eigenen Abfrage vergisst sie, nach Rückfrage.
+
+Bis zu 20 Abfragen werden behalten, mit Titeln von bis zu 60 Zeichen, in `~/.local/state/xylem/history.toml`, neben dem Verlauf der Prompts. Eine behaltene Abfrage kann nur lesen, wie jede andere.
+
 ### Woher die Idee kommt
 
 Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter denen aus, die schon gelesen sind.

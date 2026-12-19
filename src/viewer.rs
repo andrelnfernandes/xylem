@@ -148,6 +148,8 @@ pub enum Action {
     /// Ctrl+T in the result of a query: tags in the tree the files of its
     /// rows.
     TagResult,
+    /// Ctrl+S in the result of a query: keeps the query under a title.
+    SaveQuery,
 }
 
 /// How a file is read: how much of it, and whether a compressed file is
@@ -8414,6 +8416,11 @@ impl Viewer {
                 if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
             {
                 Action::TagResult
+            }
+            KeyCode::Char('s' | 'S')
+                if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
+            {
+                Action::SaveQuery
             }
             KeyCode::Char('s' | 'S')
                 if self.list.is_some() && self.mode == ViewMode::Table && !ctrl && !alt =>

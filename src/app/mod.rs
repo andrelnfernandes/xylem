@@ -251,6 +251,8 @@ pub struct App {
     pub history: History,
     /// Directory bookmarks, mapped by key (e.g. "0"-"9", "a"-"z").
     pub bookmarks: Bookmarks,
+    /// The queries kept with a title (Ctrl+S in a result; Alt+V, Q lists).
+    pub queries: Vec<state::SavedQuery>,
     /// Active bookmarks manager view (F11), if open.
     pub bookmarks_view: Option<BookmarksView>,
     /// Alt+V, S: the Scan of the list, on screen.
@@ -427,6 +429,7 @@ impl App {
             pending_changes: HashSet::new(),
             history: History::new(),
             bookmarks: Bookmarks::new(),
+            queries: Vec::new(),
             bookmarks_view: None,
             scan: None,
             scan_back: None,

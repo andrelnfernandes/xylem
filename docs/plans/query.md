@@ -368,8 +368,34 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       separador (o `grep -w` dá 8 e 27, porque para ele `_` é letra).
     - Não medido: árvore grande; o Esc no meio de um arquivo grande no app real (só o
       teste de `read_for`).
-  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina; as
-    consultas do usuário guardadas; `JOIN` com arquivo de fora;
+  - **As consultas do usuário, guardadas com título: feitas** (2026-12-19, mesma branch).
+    - **Guardar:** Ctrl+S na tabela do resultado pede um título e guarda a consulta que
+      deu aquele resultado. O rodapé da tabela mostra a tecla.
+    - **Listar e rodar:** Alt+V, Q mostra as do usuário depois das prontas, sob o título
+      `Yours`, com as teclas seguintes (`B`, `C`...). Enter roda, E põe o SQL no prompt
+      do W, como nas prontas.
+    - **Alterar:** não há tela de edição. E, rodar, Ctrl+S: o prompt oferece o título
+      que a consulta já tem, e o mesmo título (sem diferença de maiúsculas) substitui.
+    - **Apagar:** Del sobre uma consulta do usuário, com pergunta antes.
+    - **Onde ficam:** no arquivo de estado (`~/.local/state/xylem/history.toml`, chave
+      `[[queries]]`), ao lado do histórico e dos marcadores de pasta, e não no
+      `config.toml` como o desenho dizia: é o arquivo que o programa já grava sozinho,
+      inteiro ou nada, legível só pelo dono. **A confirmar com o autor.**
+    - **Limites:** 20 consultas (cada uma tem uma tecla no menu), título de até 60
+      caracteres sem caracteres de controle nem de direção, SQL de até 8 KiB.
+    - **O arquivo pode ter sido escrito à mão ou por outro:** ao ler, a consulta sem
+      título, sem texto ou longa demais fica de fora, as além da vigésima também, e o
+      título é mostrado sem caracteres de controle. O SQL guardado roda pela mesma
+      conexão que só lê.
+    - Uma versão anterior do Xylem que grave o arquivo de estado perde as consultas
+      guardadas (ela não conhece a chave).
+    - Conferido no app real: Ctrl+S com o título "How many of each kind" gravou a
+      consulta no arquivo (modo 0600); depois de fechar e abrir, o menu a mostrou com a
+      tecla `B`, e `B` rodou.
+    - **Não feito:** mudar a ordem das consultas; rodar uma guardada só sobre os
+      marcados (com E e Ctrl+W dá).
+  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina;
+    `JOIN` com arquivo de fora;
     ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
     cinco traduções.

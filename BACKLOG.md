@@ -133,8 +133,7 @@ as a link is what `cp -a` and `rsync -l` do).
   (2026-12-19): `W` with a `SELECT` runs it in SQLite over the list and shows
   the result as a table, where `Ctrl+T` tags in the tree the files of its rows.
   Still open in stage 3: `contains()` and `words()` in a query over an
-  archive or another machine, saving a query of one's own among the
-  ready-made ones (Alt+V, Q), and a `JOIN` with a file from outside.
+  archive or another machine, and a `JOIN` with a file from outside.
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read

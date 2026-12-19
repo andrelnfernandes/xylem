@@ -8332,6 +8332,115 @@ fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
     );
 }
 
+/// Runs `sql` with W and waits for the table of its result.
+fn run_query(app: &mut App, sql: &str) {
+    press(app, KeyCode::Char('w'));
+    answer_prompt(app, sql);
+    shown_table(app);
+}
+
+#[test]
+fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
+    let (tmp, mut app) = sample();
+    let file = tmp.path().join("state/history.toml");
+    app.history_file = Some(file.clone());
+    app.apply(Command::Branch);
+    let sql = "SELECT name FROM files WHERE ext = 'txt'";
+    run_query(&mut app, sql);
+    ctrl(&mut app, 's');
+    // A title is asked for, and one is needed.
+    answer_prompt(&mut app, "  ");
+    assert!(app.queries.is_empty());
+    assert!(app.message.take().unwrap().contains("type one"));
+    ctrl(&mut app, 's');
+    answer_prompt(&mut app, "The text files");
+    assert_eq!(app.queries.len(), 1);
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert_eq!(note, "Query kept: Alt+V, Q lists it");
+    // It is in the file, beside the history.
+    let state = crate::state::load_state(&file);
+    assert_eq!(state.queries[0].title, "The text files");
+    assert_eq!(state.queries[0].sql, sql);
+    assert!(state.history.contains_key("where"));
+    press(&mut app, KeyCode::Esc);
+
+    // The menu lists it after the ready-made ones, with the next key.
+    app.apply(Command::ViewQueries);
+    let menu = app.context_menu.as_ref().unwrap();
+    assert_eq!(menu.lines.len(), 14);
+    assert!(matches!(&menu.lines[12], MenuLine::Title(t) if t.starts_with("Yours")));
+    assert!(matches!(
+        &menu.lines[13],
+        MenuLine::Run { label, key, .. } if label == "The text files" && key == "B"
+    ));
+    press(&mut app, KeyCode::Char('b'));
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["b.txt"]]);
+
+    // Kept again, the prompt offers its title; the same title replaces.
+    ctrl(&mut app, 's');
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "The text files");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    run_query(
+        &mut app,
+        "SELECT name FROM files WHERE ext = 'rs' ORDER BY path",
+    );
+    ctrl(&mut app, 's');
+    answer_prompt(&mut app, "the TEXT files");
+    assert_eq!(app.queries.len(), 1);
+    assert!(app.queries[0].sql.contains("'rs'"));
+    press(&mut app, KeyCode::Esc);
+
+    // E edits it, as a ready-made one.
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Char('e'));
+    assert!(app.prompt.as_ref().unwrap().input.text.contains("'rs'"));
+    press(&mut app, KeyCode::Esc);
+
+    // Del forgets it, after asking.
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::Delete);
+    assert!(
+        app.context_menu.is_some(),
+        "Del on a ready-made query does nothing"
+    );
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Delete);
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert_eq!(question, "Forget the query \"the TEXT files\"?");
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.queries.len(), 1);
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.queries.is_empty());
+    assert_eq!(app.message.as_deref(), Some("Query forgotten"));
+    assert!(crate::state::load_state(&file).queries.is_empty());
+}
+
+#[test]
+fn only_twenty_queries_are_kept() {
+    let (_tmp, mut app) = sample();
+    for i in 0..crate::state::QUERIES_MAX {
+        app.save_query("SELECT 1".into(), &format!("q{i}")).unwrap();
+    }
+    let said = app.save_query("SELECT 1".into(), "one more").unwrap_err();
+    assert!(said.starts_with("20 queries are kept at most"), "{said}");
+    // One that is there can still be changed.
+    app.save_query("SELECT 2".into(), "Q3").unwrap();
+    assert_eq!(app.queries[3].sql, "SELECT 2");
+    // Each has a key in the menu.
+    app.apply(Command::ViewQueries);
+    let menu = app.context_menu.as_ref().unwrap();
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "W"));
+}
+
 #[test]
 fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
     let (_tmp, mut app) = sample();

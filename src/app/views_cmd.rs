@@ -144,12 +144,105 @@ impl App {
                     action: context_menu::MenuAction::Query(i),
                 }),
         );
+        if !self.queries.is_empty() {
+            lines.push(MenuLine::Title(
+                "Yours (Ctrl+S in a result keeps one): Del forgets".into(),
+            ));
+            let ready = crate::viewer::list_query::READY.len();
+            lines.extend(self.queries.iter().enumerate().map(|(i, query)| {
+                MenuLine::Run {
+                    label: query.shown_title(),
+                    key: QUERY_KEYS
+                        .chars()
+                        .nth(ready + i)
+                        .map(String::from)
+                        .unwrap_or_default(),
+                    action: context_menu::MenuAction::Saved(i),
+                }
+            }));
+        }
         self.context_menu = Some(ContextMenu {
             lines,
             selected: 1,
             at: (4, 2),
             letters: true,
         });
+    }
+
+    /// Ctrl+S in the result of a query: asks the title to keep it under,
+    /// offering the one it already has.
+    pub(crate) fn ask_query_title(&mut self) {
+        let Some(sql) = self
+            .viewer
+            .as_ref()
+            .filter(|v| v.result.is_some())
+            .map(|v| v.path.to_string_lossy().into_owned())
+        else {
+            return;
+        };
+        let title = self
+            .queries
+            .iter()
+            .find(|q| q.sql == sql)
+            .map(|q| q.title.clone())
+            .unwrap_or_default();
+        self.open_prompt(
+            PromptKind::QueryTitle { sql },
+            "Title to keep this query under: ".into(),
+            &title,
+        );
+    }
+
+    /// Keeps `sql` under `title`, in place of the one that has that title.
+    pub(crate) fn save_query(&mut self, sql: String, title: &str) -> Result<(), String> {
+        let title = state::check_query_title(title)?;
+        if sql.len() > state::QUERY_SQL_MAX {
+            return Err("The query is too long to keep (over 8 KiB)".into());
+        }
+        let same = self
+            .queries
+            .iter()
+            .position(|q| q.title.to_lowercase() == title.to_lowercase());
+        let said = match same {
+            Some(i) => {
+                self.queries[i] = state::SavedQuery { title, sql };
+                "Query kept in place of the one with that title"
+            }
+            None if self.queries.len() >= state::QUERIES_MAX => {
+                return Err(format!(
+                    "{} queries are kept at most: Del in Alt+V, Q forgets one",
+                    state::QUERIES_MAX
+                ));
+            }
+            None => {
+                self.queries.push(state::SavedQuery { title, sql });
+                "Query kept: Alt+V, Q lists it"
+            }
+        };
+        self.say_of_queries(said.into());
+        Ok(())
+    }
+
+    /// Forgets the query kept under `title`.
+    pub(crate) fn remove_query(&mut self, title: &str) {
+        let before = self.queries.len();
+        self.queries.retain(|q| q.title != title);
+        if self.queries.len() < before {
+            self.say_of_queries("Query forgotten".into());
+        }
+    }
+
+    /// Writes the queries to the state file and says `said`, or why not.
+    fn say_of_queries(&mut self, mut said: String) {
+        if let Some(file) = &self.history_file
+            && let Err(e) = state::save_queries(file, &self.queries)
+        {
+            said = format!("Cannot save the queries to {}: {e}", file.display());
+        }
+        match &mut self.viewer {
+            Some(v) => v.note = Some(said),
+            None => self.message = Some(said),
+        }
     }
 
     fn scan_key_now(&self) -> ScanKey {

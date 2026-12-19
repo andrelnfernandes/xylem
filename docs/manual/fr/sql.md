@@ -150,6 +150,10 @@ Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrir
 
 Les requêtes 3 et 5 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
 
+Une requête à vous entre dans la même liste. Dans le tableau de son résultat, **Ctrl+S** demande un titre et garde la requête sous ce titre ; dès lors **Alt+V**, **Q** la liste après les requêtes toutes faites, sous `Yours`, avec la touche suivante (`B`, `C`...). **Enter** l'exécute et **E** modifie son SQL, comme pour les autres. Pour changer une requête gardée, modifiez-la avec **E**, exécutez-la et gardez-la de nouveau avec **Ctrl+S** : l'invite propose son titre, et le même titre remplace l'ancienne requête. **Del** sur une requête à vous l'oublie, après confirmation.
+
+Jusqu'à 20 requêtes sont gardées, avec des titres d'au plus 60 caractères, dans `~/.local/state/xylem/history.toml`, à côté de l'historique des invites. Une requête gardée ne peut que lire, comme toute autre.
+
 ### D'où vient l'idée
 
 Poser des questions à un disque en SQL est une idée ancienne. Au début des années 2000, Microsoft a prévu WinFS, un stockage relationnel au-dessus de NTFS construit sur le moteur de SQL Server, pour la version de Windows alors appelée Longhorn ; il a été retiré de cette version en 2004 et abandonné en 2006. L'intérêt de l'auteur pour le sujet vient de là. Xylem prend la partie de l'idée qui ne demande pas de nouveau système de fichiers : les fichiers restent où ils sont, et une condition SQL choisit parmi ceux qui sont déjà lus.

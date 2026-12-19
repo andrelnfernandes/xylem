@@ -103,6 +103,10 @@ pub(crate) enum PromptKind {
     /// The password of a PDF in the viewer: shown masked, kept in no
     /// history.
     PdfPassword,
+    /// Ctrl+S in the result of a query: the title to keep `sql` under.
+    QueryTitle {
+        sql: String,
+    },
 }
 
 impl PromptKind {
@@ -136,6 +140,7 @@ impl PromptKind {
             | PromptKind::BookmarkName(_)
             | PromptKind::Askpass { .. }
             | PromptKind::PdfPassword
+            | PromptKind::QueryTitle { .. }
             | PromptKind::Fuzzy(_) => {
                 return None;
             }
@@ -367,6 +372,8 @@ const COMPARE_OPTIONS: &[&str] = &[
 ];
 
 pub(crate) enum ConfirmKind {
+    /// Del in the menu of queries: forget the one kept under this title.
+    RemoveQuery(String),
     Quit,
     /// Alt+Q: quit and leave this directory for the shell.
     QuitChangeDir(PathBuf),
@@ -770,6 +777,7 @@ impl App {
                 self.refresh_files();
             }),
             PromptKind::Where { tagged } => self.set_query(&text, tagged),
+            PromptKind::QueryTitle { sql } => self.save_query(sql, &text),
             PromptKind::Log => self.log(&text),
             PromptKind::CompareWith { left } => {
                 self.compare_with(left, &text);
@@ -1223,6 +1231,11 @@ impl App {
                     self.delete_index(id);
                 } else if (exists && choice == 'i') || (!exists && yes) {
                     self.start_index(id);
+                }
+            }
+            ConfirmKind::RemoveQuery(title) => {
+                if yes {
+                    self.remove_query(&title);
                 }
             }
             ConfirmKind::DeleteReadingTime(n) => {
