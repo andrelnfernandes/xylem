@@ -134,11 +134,20 @@ as a link is what `cp -a` and `rsync -l` do).
   sorted with `s`, where `Ctrl+T` tags in the tree the files of its rows;
   ready-made queries and one's own under Alt+V, Q; `contains()` and `words()`
   inside a query, in an archive and over SSH too; and a table kept in a file
-  joins with the list (`JOIN file('owners.csv')`). Left of stage 3:
+  joins with the list (`JOIN file('owners.csv')`). After it: `lines()` and
+  `sha256()` in a query, and three ready-made queries on what Windows and
+  macOS would refuse ([docs/plans/swiss-knife.md](docs/plans/swiss-knife.md)).
+  Left of stage 3:
   - the message at the end does not count the files read, answered by the
     index and left out, as that of `W` does;
   - a column made with `human()` sorts as text, not by its value;
   - a sheet of a spreadsheet is picked by its number, not by its name;
+  - the title of a column with no `AS` shows the row the query was given:
+    `sha256(file_id)` for `sha256()`;
+  - `file()` does not read a file of checksums (`SHA256SUMS`, `.sha256`,
+    `.md5`): it has to be made a CSV first;
+  - names that differ only in case are found for A to Z, not for accented
+    letters, and folders are not looked at;
   - `type` off this machine's disk is what the name alone tells, and `owner`
     is not asked of another machine;
   - not measured: over 2,000,000 files, the 1 GiB ceiling, `GROUP BY owner`

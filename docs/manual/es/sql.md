@@ -102,6 +102,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | `LIKE` | mayúsculas y minúsculas son distintas; `ILIKE` ignora la diferencia | ignora mayúsculas y minúsculas en las letras de la A a la Z; no hay `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
 | `contains()`, `words()` | una condición por sí sola; pregunta antes de leer; un archivo dejado fuera no es resultado | un valor, en cualquier lugar de la consulta: 1, 0, o `NULL` para un archivo dejado fuera; lee sin preguntar, salvo en otra máquina (véase abajo) |
+| `lines()`, `sha256()` | | el número de líneas de un archivo de texto y el SHA-256 de cualquier archivo: véase más abajo. Cada una lee su archivo entero |
 | `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |
 | `owner`, `group_name` | | el usuario y el grupo dueños del archivo, como los muestra `ls -l`: `GROUP BY owner`, `owner <> 'root'`. Se preguntan al disco por cada archivo, solo si la consulta los usa. `NULL` fuera del disco de esta máquina, y en Windows. El grupo es `group_name` porque `group` es una palabra de SQL |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
@@ -117,6 +118,27 @@ SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files 
 Cada una vale 1 o 0 para su archivo, y `NULL` para un archivo que se deja fuera (binario, un enlace simbólico, de más de 256 MiB, o que no se pudo leer), de modo que ese archivo no es resultado ni de `contains(...)` ni de `NOT contains(...)`; `WHERE contains('x') IS NULL` los lista. `words` se responde con el índice de la rama donde lo hay; `contains` siempre lee. No hay pregunta antes de leer: solo se leen los archivos de las filas que llegan a la llamada (con `WHERE ext = 'md' AND contains('x')`, solo los `.md`), el pie de pantalla muestra la consulta en curso, y **Esc** la detiene. Dentro de un archivo comprimido leen sus entradas. En otra máquina los archivos se descargan por SSH a medida que se leen, y allí la consulta pregunta antes: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. El número es la lista entera, lo máximo que puede ser: una consulta no sabe antes de ejecutarse qué archivos va a leer, así que acótela (`WHERE ext = 'log' AND contains('x')`) para descargar menos. El índice de `words` es solo del disco de esta máquina. En un montaje de nube se rechazan, como en una condición.
 
 En una consulta que nombra `files` dos veces, se dice cuál con su columna oculta `file_id`: `contains(a.file_id, 'x')`.
+
+#### Líneas y hashes: lines() y sha256()
+
+Otras dos funciones leen los archivos, y no llevan nada entre sus paréntesis:
+
+```sql
+SELECT ext, count(*) AS files, sum(lines()) AS lines FROM files GROUP BY ext ORDER BY lines DESC
+SELECT path FROM files WHERE sha256() = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names FROM files GROUP BY hash HAVING copies > 1
+```
+
+La primera cuenta las líneas de código de cada extensión; la segunda encuentra el archivo que tiene un hash que alguien publicó; la tercera, los archivos con el mismo contenido entre los de la lista.
+
+| | |
+|---|---|
+| `lines()` | las líneas de un archivo de texto: cada fin de línea, y una más por una última línea que no lo tiene. Un archivo vacío tiene 0. `NULL` para los archivos que `contains()` deja fuera: binario, un enlace simbólico, de más de 256 MiB o que no se pudo leer. `sum(lines())` suma los demás |
+| `sha256()` | el SHA-256 del archivo, en los 64 dígitos que escribe `sha256sum`, en minúsculas. De cualquier archivo, sea texto o no, de cualquier tamaño. `NULL` para un enlace simbólico y para un archivo que no se pudo leer |
+
+Cada llamada lee su archivo de principio a fin, así que acote la consulta antes: con `WHERE size > 1000000 AND sha256() = '...'` solo se leen los archivos de más de ese tamaño. Un archivo se lee una vez, por muchas veces que la consulta nombre la llamada. Como con `contains()`, no hay pregunta previa, **Esc** detiene la consulta, dentro de un archivador se leen sus entradas, en otra máquina la consulta pregunta antes de descargar, y en un montaje en la nube se rechazan. Con `files` dos veces en la consulta: `lines(a.file_id)`.
+
+Un archivo de sumas de comprobación (`SHA256SUMS`) no es una de las tablas que lee `file()`. Como CSV con las columnas `hash` y `name` sí lo es, y entonces `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` lista los nombres cuyo contenido no está en la lista.
 
 En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
 
@@ -173,10 +195,13 @@ Para las preguntas que casi todos hacen no hay que escribir SQL: **Alt+V**, lueg
 | 9 | The same name in more than one folder | nombres que se repiten, y en cuántos lugares |
 | 0 | Empty files, by folder | cuántos archivos de tamaño 0 tiene cada carpeta |
 | A | What changed in the last 30 days, day by day | archivos y tamaño total de cada día |
+| B | Names that differ only in upper and lower case | en cada carpeta, los nombres que serían un solo archivo en un disco que no distingue `Readme` de `README` (Windows, macOS): cuántos, y cómo está escrito cada uno. Solo se comparan las letras de la A a la Z |
+| C | Names that Windows does not take | los archivos cuyo nombre tiene un carácter que Windows prohíbe (`< > : " \ | ? *` o un carácter de control), termina en punto o en espacio, o es uno que Windows se reserva (`CON`, `PRN`, `AUX`, `NUL`, `COM1` a `COM9`, `LPT1` a `LPT9`, con cualquier extensión), y cuál de los tres casos |
+| D | Paths too long for Windows (260 characters and over) | las rutas de 260 caracteres o más, las más largas primero. La ruta contada es la de esta máquina: en otro disco empieza de otro modo |
 
-Las consultas 3 y 5 dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos.
+Las consultas 3, 5, C y D dan la ruta de cada archivo, así que **Ctrl+T** en su resultado marca esos archivos: para renombrarlos antes de copiarlos a otro sistema, por ejemplo. No se miran las carpetas de la lista, solo sus archivos.
 
-Una consulta propia entra en la misma lista. En la tabla de su resultado, **Ctrl+S** pide un título y guarda la consulta con él; desde entonces **Alt+V**, **Q** la lista después de las ya hechas, bajo `Yours`, con la tecla siguiente (`B`, `C`...). **Enter** la ejecuta y **E** edita su SQL, como con las demás. Para cambiar una consulta guardada, edítela con **E**, ejecútela y guárdela de nuevo con **Ctrl+S**: el prompt ofrece su título, y el mismo título reemplaza la consulta anterior. **Del** sobre una consulta propia la olvida, tras preguntar.
+Una consulta propia entra en la misma lista. En la tabla de su resultado, **Ctrl+S** pide un título y guarda la consulta con él; desde entonces **Alt+V**, **Q** la lista después de las ya hechas, bajo `Yours`, con la tecla siguiente (`F`, `G`...; `E` edita). **Enter** la ejecuta y **E** edita su SQL, como con las demás. Para cambiar una consulta guardada, edítela con **E**, ejecútela y guárdela de nuevo con **Ctrl+S**: el prompt ofrece su título, y el mismo título reemplaza la consulta anterior. **Del** sobre una consulta propia la olvida, tras preguntar.
 
 Se guardan hasta 20 consultas, con títulos de hasta 60 caracteres, en `~/.local/state/xylem/history.toml`, junto al historial de los prompts. Una consulta guardada solo puede leer, como cualquier otra.
 

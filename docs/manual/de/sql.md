@@ -102,6 +102,7 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 | `LIKE` | Groß- und Kleinschreibung zählen; `ILIKE` ignoriert den Unterschied | ignoriert die Groß- und Kleinschreibung der Buchstaben A bis Z; es gibt kein `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
 | `contains()`, `words()` | eine Bedingung für sich; fragt vor dem Lesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
+| `lines()`, `sha256()` | | die Zahl der Zeilen einer Textdatei und der SHA-256 jeder Datei: siehe unten. Jede liest ihre Datei ganz |
 | `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
 | `owner`, `group_name` | | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `GROUP BY owner`, `owner <> 'root'`. Für jede Datei bei der Platte erfragt, nur wenn die Abfrage sie verwendet. `NULL` außerhalb der Platte dieses Rechners und unter Windows. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
@@ -117,6 +118,27 @@ SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files 
 Jede ergibt 1 oder 0 für ihre Datei und `NULL` für eine ausgelassene Datei (binär, ein symbolischer Link, über 256 MiB oder nicht lesbar). Eine solche Datei ist also weder ein Ergebnis von `contains(...)` noch von `NOT contains(...)`; `WHERE contains('x') IS NULL` listet sie auf. `words` wird vom Index des Zweigs beantwortet, wo es einen gibt; `contains` liest immer. Vor dem Lesen gibt es keine Rückfrage: Gelesen werden nur die Dateien der Zeilen, die den Aufruf erreichen (bei `WHERE ext = 'md' AND contains('x')` nur die `.md`-Dateien), die Fußzeile zeigt die laufende Abfrage, und **Esc** bricht sie ab. In einem Archiv lesen sie dessen Einträge. Auf einem anderen Rechner werden die Dateien beim Lesen über SSH heruntergeladen, und dort fragt die Abfrage vorher: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. Die Zahl ist die ganze Liste, das Höchste, was es sein kann: Eine Abfrage weiß vor dem Lauf nicht, welche Dateien sie lesen wird, also eingrenzen (`WHERE ext = 'log' AND contains('x')`), um weniger herunterzuladen. Den Index von `words` gibt es nur für die Platte dieses Rechners. In einem Cloud-Laufwerk werden sie abgelehnt, wie in einer Bedingung.
 
 In einer Abfrage, die `files` zweimal nennt, sagt die versteckte Spalte `file_id`, welche gemeint ist: `contains(a.file_id, 'x')`.
+
+#### Zeilen und Hashes: lines() und sha256()
+
+Zwei weitere Funktionen lesen die Dateien und nehmen nichts zwischen ihren Klammern:
+
+```sql
+SELECT ext, count(*) AS files, sum(lines()) AS lines FROM files GROUP BY ext ORDER BY lines DESC
+SELECT path FROM files WHERE sha256() = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names FROM files GROUP BY hash HAVING copies > 1
+```
+
+Die erste zählt die Codezeilen jeder Erweiterung; die zweite findet die Datei mit einem Hash, den jemand veröffentlicht hat; die dritte die Dateien mit gleichem Inhalt unter denen der Liste.
+
+| | |
+|---|---|
+| `lines()` | die Zeilen einer Textdatei: jedes Zeilenende, und eine mehr für eine letzte Zeile ohne Ende. Eine leere Datei hat 0. `NULL` für die Dateien, die `contains()` auslässt: binär, ein symbolischer Link, über 256 MiB oder nicht lesbar. `sum(lines())` zählt die übrigen zusammen |
+| `sha256()` | der SHA-256 der Datei, in den 64 Ziffern, die `sha256sum` schreibt, in Kleinbuchstaben. Von jeder Datei, Text oder nicht, jeder Größe. `NULL` für einen symbolischen Link und für eine Datei, die nicht gelesen werden konnte |
+
+Jeder Aufruf liest seine Datei von Anfang bis Ende, also grenzen Sie die Abfrage davor ein: mit `WHERE size > 1000000 AND sha256() = '...'` werden nur die Dateien über dieser Größe gelesen. Eine Datei wird einmal gelesen, wie oft die Abfrage den Aufruf auch nennt. Wie bei `contains()` wird vorher nicht gefragt, **Esc** hält die Abfrage an, in einem Archiv werden die Einträge gelesen, auf einem anderen Rechner fragt die Abfrage vor dem Herunterladen, und auf einem Cloud-Mount werden sie abgelehnt. Mit `files` zweimal in der Abfrage: `lines(a.file_id)`.
+
+Eine Prüfsummendatei (`SHA256SUMS`) gehört nicht zu den Tabellen, die `file()` liest. Als CSV mit den Spalten `hash` und `name` schon, und dann listet `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` die Namen, deren Inhalt nicht in der Liste ist.
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
@@ -173,10 +195,13 @@ Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+
 | 9 | The same name in more than one folder | Namen, die sich wiederholen, und an wie vielen Orten |
 | 0 | Empty files, by folder | wie viele Dateien der Größe 0 jeder Ordner hat |
 | A | What changed in the last 30 days, day by day | Dateien und Gesamtgröße für jeden Tag |
+| B | Names that differ only in upper and lower case | in jedem Ordner die Namen, die auf einem Datenträger, der `Readme` nicht von `README` unterscheidet (Windows, macOS), eine einzige Datei wären: wie viele, und wie jeder geschrieben ist. Verglichen werden nur die Buchstaben A bis Z |
+| C | Names that Windows does not take | die Dateien, deren Name ein Zeichen hat, das Windows verbietet (`< > : " \ | ? *` oder ein Steuerzeichen), mit einem Punkt oder Leerzeichen endet oder einer ist, den Windows für sich behält (`CON`, `PRN`, `AUX`, `NUL`, `COM1` bis `COM9`, `LPT1` bis `LPT9`, mit beliebiger Erweiterung), und welcher der drei Fälle |
+| D | Paths too long for Windows (260 characters and over) | die Pfade mit 260 Zeichen und mehr, die längsten zuerst. Gezählt wird der Pfad auf diesem Rechner: auf einem anderen Datenträger beginnt er anders |
 
-Die Abfragen 3 und 5 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
+Die Abfragen 3, 5, C und D geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert: etwa um sie umzubenennen, bevor sie auf ein anderes System kopiert werden. Die Ordner der Liste werden nicht betrachtet, nur ihre Dateien.
 
-Eine eigene Abfrage kommt in dieselbe Liste. In der Tabelle ihres Ergebnisses fragt **Ctrl+S** nach einem Titel und behält die Abfrage darunter; von da an führt **Alt+V**, **Q** sie nach den fertigen auf, unter `Yours`, mit der nächsten Taste (`B`, `C`...). **Enter** führt sie aus, und **E** bearbeitet ihr SQL, wie bei den anderen. Um eine behaltene Abfrage zu ändern: mit **E** bearbeiten, ausführen und mit **Ctrl+S** erneut behalten. Der Prompt bietet ihren Titel an, und derselbe Titel ersetzt die alte Abfrage. **Del** auf einer eigenen Abfrage vergisst sie, nach Rückfrage.
+Eine eigene Abfrage kommt in dieselbe Liste. In der Tabelle ihres Ergebnisses fragt **Ctrl+S** nach einem Titel und behält die Abfrage darunter; von da an führt **Alt+V**, **Q** sie nach den fertigen auf, unter `Yours`, mit der nächsten Taste (`F`, `G`...; `E` bearbeitet). **Enter** führt sie aus, und **E** bearbeitet ihr SQL, wie bei den anderen. Um eine behaltene Abfrage zu ändern: mit **E** bearbeiten, ausführen und mit **Ctrl+S** erneut behalten. Der Prompt bietet ihren Titel an, und derselbe Titel ersetzt die alte Abfrage. **Del** auf einer eigenen Abfrage vergisst sie, nach Rückfrage.
 
 Bis zu 20 Abfragen werden behalten, mit Titeln von bis zu 60 Zeichen, in `~/.local/state/xylem/history.toml`, neben dem Verlauf der Prompts. Eine behaltene Abfrage kann nur lesen, wie jede andere.
 

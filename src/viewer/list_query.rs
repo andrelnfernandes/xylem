@@ -40,7 +40,7 @@ use super::records::{
 use super::sql_filter::{Expr, RowContext, Value, eval_expr};
 use super::table::TableGrid;
 use super::table_window::Opener;
-use crate::model::query::{Candidate, Known, MAX_READ, Term, read_for, word_pats};
+use crate::model::query::{Candidate, Known, MAX_READ, Term, read_for, read_whole, word_pats};
 use crate::model::tree::FileKind;
 
 /// The columns of `files`: those of `W`, and `top` (the folder of the first
@@ -161,10 +161,35 @@ pub const READY: &[Ready] = &[
               human(sum(size)) AS total FROM files WHERE age_days < 30 \
               GROUP BY day ORDER BY day DESC",
     },
+    // What would not go to a disk of Windows or macOS as it is. `lower()`
+    // is SQLite's, which knows only A to Z.
+    Ready {
+        title: "Names that differ only in upper and lower case",
+        sql: "SELECT dir, lower(name) AS as_one, count(*) AS names, \
+              group_concat(name, ' | ') AS written FROM files \
+              GROUP BY dir, lower(name) HAVING count(*) > 1 ORDER BY dir, as_one",
+    },
+    Ready {
+        title: "Names that Windows does not take",
+        sql: "SELECT path, CASE WHEN name REGEXP '[<>:\"|?*\\\\\\x00-\\x1f]' \
+              THEN 'a character it forbids' \
+              WHEN name REGEXP '[. ]$' THEN 'ends with a dot or a space' \
+              ELSE 'a name it keeps for itself' END AS why FROM files \
+              WHERE name REGEXP '[<>:\"|?*\\\\\\x00-\\x1f]' OR name REGEXP '[. ]$' \
+              OR name REGEXP '(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\.|$)' ORDER BY path",
+    },
+    Ready {
+        title: "Paths too long for Windows (260 characters and over)",
+        sql: "SELECT length(path) AS characters, path FROM files \
+              WHERE length(path) >= 260 ORDER BY characters DESC",
+    },
 ];
 
-/// Whether a query calls `contains()` or `words()`, and so reads the
-/// contents of files: asked before it runs where reading costs (another
+/// The functions of a query that read the contents of the files.
+const READERS: [&str; 4] = ["contains", "words", "lines", "sha256"];
+
+/// Whether a query calls `contains()`, `words()`, `lines()` or `sha256()`,
+/// and so reads the contents of files: asked before it runs where reading costs (another
 /// machine). A name that only looks like a call counts too: at worst a
 /// question more.
 pub fn reads_contents(sql: &str) -> bool {
@@ -181,7 +206,7 @@ pub fn reads_contents(sql: &str) -> bool {
                 i += 1;
             }
             let name = &sql[start..i];
-            let ours = name.eq_ignore_ascii_case("contains") || name.eq_ignore_ascii_case("words");
+            let ours = READERS.iter().any(|f| name.eq_ignore_ascii_case(f));
             let next = bytes[i..].iter().find(|b| !b.is_ascii_whitespace());
             if ours && before != b'.' && next == Some(&b'(') {
                 return true;
@@ -410,11 +435,13 @@ fn add_human(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-/// `contains('text')` and `words('a b')` in a query, as in `W`. They have to
-/// know their file, so the query is given the row to each call before SQLite
-/// sees it: `contains('x')` becomes `contains(file_id, 'x')`. Only a call
-/// whose first argument is a text in quotes is changed, so a query over two
-/// `files` can say which: `contains(a.file_id, 'x')`.
+/// `contains('text')` and `words('a b')` in a query, as in `W`, and `lines()`
+/// and `sha256()`. They have to know their file, so the query is given the
+/// row to each call before SQLite sees it: `contains('x')` becomes
+/// `contains(file_id, 'x')`, and `lines()` becomes `lines(file_id)`. Only a
+/// call whose first argument is a text in quotes, or that has none, is
+/// changed, so a query over two `files` can say which:
+/// `contains(a.file_id, 'x')`, `lines(a.file_id)`.
 ///
 /// The text of the query is read only to find those calls: what is inside
 /// quotes or a comment is left as it is.
@@ -465,7 +492,7 @@ fn with_file_ids(sql: &str) -> String {
                 i += 1;
             }
             let name = &sql[start..i];
-            let ours = name.eq_ignore_ascii_case("contains") || name.eq_ignore_ascii_case("words");
+            let ours = READERS.iter().any(|f| name.eq_ignore_ascii_case(f));
             let mut at = i;
             let spaces = |at: &mut usize| {
                 while bytes.get(*at).is_some_and(u8::is_ascii_whitespace) {
@@ -477,10 +504,17 @@ fn with_file_ids(sql: &str) -> String {
                 let open = at + 1;
                 at = open;
                 spaces(&mut at);
-                if bytes.get(at) == Some(&b'\'') {
+                // A text to look for comes after the row; with nothing
+                // between the parentheses, the row is all there is.
+                let after = match bytes.get(at) {
+                    Some(b'\'') => Some(", "),
+                    Some(b')') => Some(""),
+                    _ => None,
+                };
+                if let Some(after) = after {
                     out.push_str(&sql[copied..open]);
                     out.push_str(FILE_ID);
-                    out.push_str(", ");
+                    out.push_str(after);
                     copied = open;
                 }
             }
@@ -522,6 +556,10 @@ struct Contents {
     list: Arc<ListSnapshot>,
     budget: Budget,
     looked: Mutex<HashMap<(bool, String), Looked>>,
+    /// The lines of each row already counted, and the hash of each already
+    /// read: a query that names the call twice reads the file once.
+    counted: Mutex<HashMap<u32, Option<i64>>>,
+    hashed: Mutex<HashMap<u32, Option<[u8; 32]>>>,
     /// Made at the first file read: an archive is opened only if asked.
     open: Mutex<Option<Open>>,
 }
@@ -588,6 +626,102 @@ impl Contents {
         let answer = self.look(looked, at as usize, file)?;
         looked.known.insert(at, answer);
         Ok(answer)
+    }
+
+    /// Reads the file of a row to its end, giving it piece by piece.
+    /// `None`: a file that is left out. With `text_only`, what `W` leaves
+    /// out; without, only what is not a file or cannot be read, whatever
+    /// its size.
+    fn whole(
+        &self,
+        name: &str,
+        row: i64,
+        text_only: bool,
+        each: &mut dyn FnMut(&[u8]),
+    ) -> Result<Option<()>, String> {
+        if matches!(self.list.contents(), ContentsFrom::Nowhere) {
+            return Err(format!(
+                "{name}() does not read files on a cloud mount: each one would be downloaded"
+            ));
+        }
+        let Some((at, file)) = usize::try_from(row)
+            .ok()
+            .and_then(|at| Some((at, self.list.files.get(at)?)))
+        else {
+            return Ok(None);
+        };
+        let entry = &file.entry;
+        if entry.kind != FileKind::File || (text_only && entry.size > MAX_READ) {
+            return Ok(None);
+        }
+        let Some(path) = self.list.path(at) else {
+            return Ok(None);
+        };
+        let read = self.reader(&path).and_then(|mut reader| {
+            read_whole(&mut reader, text_only, &|| self.budget.over(), each)
+        });
+        match read {
+            Ok(true) => Ok(Some(())),
+            Ok(false) => Ok(None),
+            Err(_) if self.budget.over() => Err("the query was stopped".into()),
+            // One that cannot be read is left out.
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// `lines()`: how many lines a text file has, as `wc -l` counts them
+    /// but for a last line with no end, which is a line too.
+    fn lines(&self, row: i64) -> Result<Option<i64>, String> {
+        let Ok(at) = u32::try_from(row) else {
+            return Ok(None);
+        };
+        let known = self
+            .counted
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&at)
+            .copied();
+        if let Some(known) = known {
+            return Ok(known);
+        }
+        let (mut lines, mut last) = (0_i64, b'\n');
+        let read = self.whole("lines", row, true, &mut |piece| {
+            lines += memchr::memchr_iter(b'\n', piece).count() as i64;
+            last = piece[piece.len() - 1];
+        })?;
+        let answer = read.map(|()| lines + i64::from(last != b'\n'));
+        self.counted
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(at, answer);
+        Ok(answer)
+    }
+
+    /// `sha256()`: the SHA-256 of a file, of any size, text or not, in the
+    /// 64 hexadecimal digits `sha256sum` writes.
+    fn sha256(&self, row: i64) -> Result<Option<String>, String> {
+        use sha2::Digest;
+        let Ok(at) = u32::try_from(row) else {
+            return Ok(None);
+        };
+        let hex = |hash: [u8; 32]| hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let known = self
+            .hashed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&at)
+            .copied();
+        if let Some(known) = known {
+            return Ok(known.map(hex));
+        }
+        let mut hash = sha2::Sha256::new();
+        let read = self.whole("sha256", row, false, &mut |piece| hash.update(piece))?;
+        let answer: Option<[u8; 32]> = read.map(|()| hash.finalize().into());
+        self.hashed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(at, answer);
+        Ok(answer.map(hex))
     }
 
     /// Asks the index, then the file itself.
@@ -662,6 +796,37 @@ fn add_contents(conn: &Connection, contents: &Arc<Contents>) -> rusqlite::Result
                 .map_err(|e| rusqlite::Error::UserFunctionError(Failure::from(e)))
         })?;
     }
+    // `lines(file_id)` and `sha256(file_id)`: the row and nothing else.
+    type Failure = Box<dyn std::error::Error + Send + Sync + 'static>;
+    let failed = |e: String| rusqlite::Error::UserFunctionError(Failure::from(e));
+    let row_of = move |ctx: &rusqlite::functions::Context<'_>, name: &str| match ctx.get_raw(0) {
+        ValueRef::Integer(row) => Ok(Some(row)),
+        // No row: the side of a LEFT JOIN with no file.
+        ValueRef::Null => Ok(None),
+        _ => Err(failed(format!(
+            "{name}() takes nothing between its parentheses: {name}()"
+        ))),
+    };
+    let of = contents.clone();
+    conn.create_scalar_function(
+        "lines",
+        1,
+        FunctionFlags::SQLITE_UTF8,
+        move |ctx| match row_of(ctx, "lines")? {
+            Some(row) => of.lines(row).map_err(failed),
+            None => Ok(None),
+        },
+    )?;
+    let of = contents.clone();
+    conn.create_scalar_function(
+        "sha256",
+        1,
+        FunctionFlags::SQLITE_UTF8,
+        move |ctx| match row_of(ctx, "sha256")? {
+            Some(row) => of.sha256(row).map_err(failed),
+            None => Ok(None),
+        },
+    )?;
     Ok(())
 }
 
@@ -1051,6 +1216,8 @@ fn open(
         list: list.clone(),
         budget: budget.clone(),
         looked: Mutex::new(HashMap::new()),
+        counted: Mutex::new(HashMap::new()),
+        hashed: Mutex::new(HashMap::new()),
         open: Mutex::new(None),
     });
     add_contents(&conn, &contents).map_err(fail)?;
@@ -1797,6 +1964,19 @@ mod tests {
             ("SELECT 'open", "SELECT 'open"),
             ("contains(", "contains("),
             ("ação = contains('é')", "ação = contains(file_id, 'é')"),
+            // With nothing between the parentheses, the row is all there is.
+            (
+                "SELECT sum(lines()), SHA256 ( ) FROM files",
+                "SELECT sum(lines(file_id)), SHA256 (file_id ) FROM files",
+            ),
+            (
+                "lines(a.file_id) + t.lines()",
+                "lines(a.file_id) + t.lines()",
+            ),
+            (
+                "count(*) AS lines, 'sha256()'",
+                "count(*) AS lines, 'sha256()'",
+            ),
         ] {
             assert_eq!(with_file_ids(sql), becomes, "{sql}");
         }
@@ -1900,6 +2080,223 @@ mod tests {
         // The row is not among the columns of `SELECT *`.
         let all = run(&self::list(), "SELECT * FROM files", &budget()).unwrap();
         assert_eq!(all.columns, COLUMNS);
+    }
+
+    #[test]
+    fn lines_counts_the_lines_of_the_text_files() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(
+            tmp.path(),
+            &[
+                ("a.rs", b"one\ntwo\n"),
+                // A last line with no end is a line too.
+                ("b.rs", b"one\ntwo\nthree"),
+                ("c.txt", b""),
+                ("d.bin", b"one\n\0two\n"),
+            ],
+        );
+        let cells = |sql: &str| {
+            let result = run(&list, sql, &budget()).unwrap();
+            (0..result.len())
+                .map(|i| result.shown(i))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            cells("SELECT name, lines() FROM files ORDER BY name"),
+            [["a.rs", "2"], ["b.rs", "3"], ["c.txt", "0"], ["d.bin", ""]]
+        );
+        // The lines of code of each extension; the binary file counts for none.
+        assert_eq!(
+            cells("SELECT ext, sum(lines()), count(lines()) FROM files GROUP BY ext ORDER BY ext"),
+            [["bin", "", "0"], ["rs", "5", "2"], ["txt", "0", "1"]]
+        );
+        assert_eq!(
+            cells("SELECT name FROM files WHERE lines() > 2 OR lines() IS NULL ORDER BY name"),
+            [["b.rs"], ["d.bin"]]
+        );
+        assert_eq!(
+            cells(
+                "SELECT a.name, b.name FROM files a JOIN files b \
+                 ON lines(a.file_id) + 1 = lines(b.file_id)"
+            ),
+            [["a.rs", "b.rs"]]
+        );
+    }
+
+    #[test]
+    fn sha256_is_that_of_sha256sum_for_any_file() {
+        use sha2::Digest;
+        let tmp = crate::testing::tempdir();
+        let binary = [b"\0\x01binary\n".as_slice(); 5000].concat();
+        let list = on_disk(
+            tmp.path(),
+            &[
+                ("a.txt", b"abc"),
+                ("b.txt", b""),
+                ("c.bin", &binary),
+                ("d.txt", b"abc"),
+            ],
+        );
+        let cells = |sql: &str| {
+            let result = run(&list, sql, &budget()).unwrap();
+            (0..result.len())
+                .map(|i| result.shown(i))
+                .collect::<Vec<_>>()
+        };
+        let of_binary: String = sha2::Sha256::digest(&binary)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(
+            cells("SELECT name, sha256() FROM files ORDER BY name"),
+            [
+                [
+                    "a.txt",
+                    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+                ],
+                [
+                    "b.txt",
+                    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                ],
+                ["c.bin", &of_binary],
+                [
+                    "d.txt",
+                    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+                ],
+            ]
+        );
+        // A file found by the hash someone published, and the equal ones.
+        assert_eq!(
+            cells(
+                "SELECT name FROM files WHERE sha256() = \
+                 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'"
+            ),
+            [["b.txt"]]
+        );
+        assert_eq!(
+            cells(
+                "SELECT group_concat(name, '+') FROM files GROUP BY sha256() \
+                 HAVING count(*) > 1"
+            ),
+            [["a.txt+d.txt"]]
+        );
+    }
+
+    #[test]
+    fn lines_and_sha256_say_what_they_cannot_do() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(tmp.path(), &[("a.txt", b"text\n")]);
+        let fails = |list: &Arc<ListSnapshot>, sql: &str| run(list, sql, &budget()).err().unwrap();
+        for (sql, why) in [
+            (
+                "SELECT lines(name) FROM files",
+                "nothing between its parentheses: lines()",
+            ),
+            ("SELECT sha256('x') FROM files", "wrong number of arguments"),
+            (
+                "SELECT 1 FROM files a JOIN files b WHERE lines() > 1",
+                "ambiguous column name: file_id",
+            ),
+        ] {
+            let said = fails(&list, sql);
+            assert!(said.contains(why), "{sql}: {said}");
+        }
+        // A query told to stop reads no file to its end.
+        let stopped = Budget::new(Duration::ZERO, u64::MAX);
+        let said = run(&list, "SELECT sha256() FROM files", &stopped)
+            .err()
+            .unwrap();
+        assert!(said.contains("stopped"), "{said}");
+        // A file that is gone is left out, not an error.
+        std::fs::remove_file(tmp.path().join("a.txt")).unwrap();
+        assert_eq!(
+            first_column(
+                &list,
+                "SELECT lines() IS NULL AND sha256() IS NULL FROM files"
+            ),
+            ["1"]
+        );
+        // On a cloud mount nothing is opened.
+        for sql in ["SELECT lines() FROM files", "SELECT sha256() FROM files"] {
+            let said = fails(&self::list(), sql);
+            assert!(
+                said.contains("does not read files on a cloud mount"),
+                "{said}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ready_made_queries_tell_what_another_system_would_refuse() {
+        let long = format!("{}.txt", "n".repeat(250));
+        let names = [
+            "Readme.md",
+            "README.MD",
+            "notes.txt",
+            "a:b.txt",
+            "what?.txt",
+            "tab\there",
+            "ends. ",
+            "dot.",
+            "NUL",
+            "con.tar.gz",
+            "Lpt1.txt",
+            "console.txt",
+            "com10",
+            long.as_str(),
+        ];
+        let files = names.iter().map(|name| file(name, 0, 1, false)).collect();
+        let list = Arc::new(ListSnapshot::new(
+            vec![(PathBuf::from("/data"), 0)],
+            files,
+            SystemTime::now(),
+        ));
+        let ready = |title: &str| {
+            let sql = READY
+                .iter()
+                .find(|r| r.title.starts_with(title))
+                .unwrap()
+                .sql;
+            let result = run(&list, sql, &budget()).unwrap();
+            (0..result.len())
+                .map(|i| result.shown(i))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ready("Names that differ only in upper"),
+            [["/data", "readme.md", "2", "Readme.md | README.MD"]]
+        );
+        let refused = ready("Names that Windows does not take");
+        let why = |name: &str| {
+            // A control character is shown as a dot in the middle.
+            let name = name.replace('\t', "·");
+            let path = PathBuf::from("/data").join(name).display().to_string();
+            refused
+                .iter()
+                .find(|row| row[0] == path)
+                .map(|row| row[1].as_str())
+        };
+        for name in ["a:b.txt", "what?.txt", "tab\there"] {
+            assert_eq!(why(name), Some("a character it forbids"), "{name}");
+        }
+        for name in ["ends. ", "dot."] {
+            assert_eq!(why(name), Some("ends with a dot or a space"), "{name}");
+        }
+        for name in ["NUL", "con.tar.gz", "Lpt1.txt"] {
+            assert_eq!(why(name), Some("a name it keeps for itself"), "{name}");
+        }
+        for name in [
+            "Readme.md",
+            "notes.txt",
+            "console.txt",
+            "com10",
+            long.as_str(),
+        ] {
+            assert_eq!(why(name), None, "{name}");
+        }
+        let too_long = ready("Paths too long for Windows");
+        assert_eq!(too_long.len(), 1);
+        assert_eq!(too_long[0][0], "260");
     }
 
     #[cfg(feature = "index")]
@@ -2180,6 +2577,8 @@ mod tests {
             "SELECT name FROM files WHERE contains('x')",
             "SELECT sum(Words ('a b')) FROM files",
             "SELECT 1 FROM files a JOIN files b WHERE contains(a.file_id, 'x')",
+            "SELECT ext, sum(lines()) FROM files GROUP BY ext",
+            "SELECT path FROM files WHERE sha256() = 'ab'",
         ] {
             assert!(reads_contents(sql), "{sql}");
         }
@@ -2187,6 +2586,7 @@ mod tests {
             "SELECT name FROM files WHERE name LIKE '%contains(%'",
             "SELECT 1 AS contains, words FROM files -- contains('x')",
             "SELECT t.contains('x'), mycontains('x') FROM files /* words('x') */",
+            "SELECT count(*) AS lines FROM files -- sha256()",
         ] {
             assert!(!reads_contents(sql), "{sql}");
         }

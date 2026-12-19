@@ -8316,9 +8316,9 @@ fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
     alt(&mut app, 'v');
     press(&mut app, KeyCode::Char('q'));
     let menu = app.context_menu.as_ref().expect("the menu of queries");
-    assert_eq!(menu.lines.len(), 12);
-    // The eleventh has a letter.
-    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "A"));
+    assert_eq!(menu.lines.len(), 15);
+    // Past the tenth they have letters.
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "D"));
     press(&mut app, KeyCode::Char('2'));
     assert!(app.context_menu.is_none());
     while app.busy() {
@@ -8367,13 +8367,14 @@ fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
     // The menu lists it after the ready-made ones, with the next key.
     app.apply(Command::ViewQueries);
     let menu = app.context_menu.as_ref().unwrap();
-    assert_eq!(menu.lines.len(), 14);
-    assert!(matches!(&menu.lines[12], MenuLine::Title(t) if t.starts_with("Yours")));
+    assert_eq!(menu.lines.len(), 17);
+    assert!(matches!(&menu.lines[15], MenuLine::Title(t) if t.starts_with("Yours")));
+    // E is not a key of the menu: it edits the query under the cursor.
     assert!(matches!(
-        &menu.lines[13],
-        MenuLine::Run { label, key, .. } if label == "The text files" && key == "B"
+        &menu.lines[16],
+        MenuLine::Run { label, key, .. } if label == "The text files" && key == "F"
     ));
-    press(&mut app, KeyCode::Char('b'));
+    press(&mut app, KeyCode::Char('f'));
     while app.busy() {
         app.tick(Duration::from_millis(50));
     }
@@ -8503,7 +8504,7 @@ fn only_twenty_queries_are_kept() {
     // Each has a key in the menu.
     app.apply(Command::ViewQueries);
     let menu = app.context_menu.as_ref().unwrap();
-    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "W"));
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "Z"));
 }
 
 #[test]
