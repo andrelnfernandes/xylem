@@ -100,7 +100,7 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 | | Condition (`ext = 'jpg'`) | Whole query (`SELECT ...`) |
 |---|---|---|
 | `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
-| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
+| `REGEXP` | the same | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
 | `contains()`, `words()` | a condition of its own; asks before reading; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
 | `lines()`, `sha256()` | | the number of lines of a text file, and the SHA-256 of any file: see [below](#a-whole-query-select). Each reads its file whole |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |

@@ -100,7 +100,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 | | Condição (`ext = 'jpg'`) | Consulta inteira (`SELECT ...`) |
 |---|---|---|
 | `LIKE` | maiúsculas e minúsculas são diferentes; `ILIKE` ignora a diferença | ignora maiúsculas e minúsculas nas letras de A a Z; não existe `ILIKE` |
-| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
+| `REGEXP` | igual | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
 | `contains()`, `words()` | uma condição por si; pergunta antes de ler; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
 | `lines()`, `sha256()` | | o número de linhas de um arquivo de texto e o SHA-256 de qualquer arquivo: veja abaixo. Cada uma lê o seu arquivo inteiro |
 | `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
