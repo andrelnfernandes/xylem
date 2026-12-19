@@ -4569,6 +4569,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         ViewMode::Text => " TEXT ".to_string(),
         ViewMode::Hex => " HEX ".to_string(),
         ViewMode::Dump => " DUMP ".to_string(),
+        ViewMode::Strings => " STRINGS ".to_string(),
         ViewMode::Rendered => " RENDERED ".to_string(),
         ViewMode::Image => " PICTURE ".to_string(),
         ViewMode::Tree => v.tree.as_ref().map_or(" TREE ".to_string(), |t| {
@@ -4698,6 +4699,17 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         }
         ViewMode::Hex => format!("Offset {:08X}", v.top * viewer::HEX_WIDTH),
         ViewMode::Dump => format!("Offset {:08X}", v.top * viewer::DUMP_WIDTH),
+        ViewMode::Strings => {
+            let (row, of) = (v.top + 1, v.line_count());
+            match of {
+                0 => "No runs of text".to_string(),
+                _ => format!(
+                    "Run {} of {}",
+                    fmt_num(row.min(of) as u64),
+                    fmt_num(of as u64)
+                ),
+            }
+        }
         ViewMode::Tree => {
             let rows = v.tree.as_ref().map_or(0, |t| t.rows().len());
             format!(

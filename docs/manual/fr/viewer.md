@@ -10,7 +10,7 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | faire défiler |
 | ← → | faire défiler horizontalement |
-| `H` | hexadécimal, depuis n'importe quelle autre vue ; `H` à nouveau passe au dump, et encore une fois revient à la vue dans laquelle le fichier s'est ouvert. La ligne de menu nomme les autres vues du fichier, chacune avec sa touche (dans un arbre : `Hex Dump Text`) ; une vue qu'aucune touche n'atteint directement d'où vous êtes est en minuscules |
+| `H` | hexadécimal, depuis n'importe quelle autre vue ; `H` à nouveau passe au dump, puis, dans un fichier qui n'est pas du texte, à ses suites de texte (voir plus bas), et encore une fois revient à la vue dans laquelle le fichier s'est ouvert. La ligne de menu nomme les autres vues du fichier, chacune avec sa touche (dans un arbre : `Hex Dump Text`) ; une vue qu'aucune touche n'atteint directement d'où vous êtes est en minuscules |
 | `O` | encodage suivant (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | activer ou désactiver la coloration syntaxique |
 | `W` | activer ou désactiver le retour à la ligne automatique |
@@ -262,7 +262,7 @@ Dans tout autre terminal, dans tmux et dans le terminal intégré à Xylem, l'im
 - **`+` et `-`** agrandissent et réduisent l'image, d'une fois et demie à chaque appui ; `-` s'arrête à la taille qui la montre entière. **`1`** la montre à sa taille réelle, un pixel de l'image pour chaque pixel de l'écran (en demi-blocs, pour chaque moitié de cellule) : c'est ainsi que se lit le texte d'un grand diagramme. **`0`** l'ajuste de nouveau entière. Le pied de page indique la taille en pourcentage.
 - **Les flèches** parcourent une image qui ne tient pas, d'un quart de ce qui est visible à la fois, et PgPréc et PgSuiv de presque un écran entier. Elles s'arrêtent aux bords.
 - **Une grande image agrandie :** le visualiseur garde une copie réduite d'une image plus grande que l'écran. La première fois qu'on l'agrandit, la copie s'affiche aussitôt, l'image entière est lue pendant ce temps puis prend sa place, nette. Elle reste en mémoire tant que le visualiseur est ouvert.
-- **`H`** montre les octets, `H` encore le dump, et une fois de plus l'image. `D` va au dump et en revient. Une image n'a pas de texte, donc `T` ne fait qu'y revenir depuis les octets.
+- **`H`** montre les octets, `H` encore le dump, puis les suites de texte du fichier, et une fois de plus l'image. `D` va au dump et en revient. Une image n'a pas de texte, donc `T` ne fait qu'y revenir depuis les octets.
 - **Pendant la lecture :** l'image est décodée en arrière-plan et ses octets s'affichent en attendant (dans Autoview, un cadre vide). Toutes les touches fonctionnent, et Échap ferme le visualiseur aussitôt.
 - **GIF et WebP animés :** seule la première image, et l'en-tête le dit (`frame 1 of 12`).
 - **Une photo prise avec l'appareil tourné** s'affiche dans le bon sens, d'après ce que l'appareil y a écrit.
@@ -556,6 +556,26 @@ Xylem trouve l'encodage seul, dans cet ordre : d'abord il décompresse le fichie
 **O** affiche le fichier dans l'encodage suivant : UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE, puis de nouveau UTF-8. Le pied de page dit lequel, et l'en-tête montre son nom quand ce n'est pas de l'UTF-8. Si vous choisissez l'UTF-16 pour un fichier ouvert en hexadécimal, il passe en texte. Votre choix reste après avoir modifié le fichier et être revenu.
 
 Pour toujours utiliser un seul encodage pour les vieux textes, au lieu de la devinette, réglez `legacy_charset` sur `cp850`, `cp1252` ou `cp437` (**K** à la page 2 de la [configuration](configuration.md)). La valeur par défaut est `auto`.
+
+## Le texte dans un fichier binaire
+
+Dans un fichier qui n'est pas du texte (un exécutable, une image, une base de données, un document Office, un fichier de type inconnu), `H` après le dump ne montre que les suites de texte trouvées parmi ses octets, comme le fait la commande `strings`, et le cadre dit `STRINGS`. C'est là qu'on lit une version, un chemin, une adresse, un message ou un nom gardés dans un programme, sans l'exécuter.
+
+```
+000003ab   /lib64/ld-linux-x86-64.so.2
+000020c1   __gmon_start__
+0004a310 w Could not open the file
+```
+
+Chaque ligne est une suite de 4 caractères ou plus et le décalage, en hexadécimal, où elle commence dans le fichier. Une suite est du texte d'un octet par caractère ou de l'UTF-8 : le texte accentué apparaît donc ; un `w` marque une suite gardée en UTF-16, deux octets par caractère, comme les programmes Windows gardent les leurs. Une suite de plus de 100 caractères continue sur la ligne suivante, avec son propre décalage.
+
+- **`F`, `B`, `/`** cherchent dans les suites, et `Space` va à la suivante trouvée.
+- **`g`** demande un décalage et va à la suite qui le contient, ou à la première après lui.
+- **`H`** revient à la vue dans laquelle le fichier s'est ouvert ; de là, `H` montre l'hexadécimal au décalage de la suite qui était en haut, pour voir les octets autour. `D` va au dump.
+
+Un fichier texte n'a pas cette étape dans `H` : ses suites seraient le texte lui-même.
+
+Rien dans le fichier n'est interprété : les octets sont seulement regardés. Les caractères de contrôle et ceux qui changent la direction du texte terminent une suite et ne sont jamais montrés. Au plus les 64 premiers MiB du fichier sont regardés, dans le temps que la visionneuse accorde à un fichier, et jusqu'à 500 000 suites sont gardées ; quand cela s'arrête avant la fin, la note dit combien a été regardé.
 
 ## Gros fichiers
 

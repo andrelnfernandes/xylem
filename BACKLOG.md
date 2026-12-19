@@ -145,6 +145,10 @@ as a link is what `cp -a` and `rsync -l` do).
   CRC (`.sfv`) are not checked; `H` does not read on another machine nor
   inside an archive; it checks one file, not the tagged ones; a query
   computes only SHA-256;
+  `H` after the dump shows the runs of text of a binary file, with their
+  offsets. Left of this: only the first 64 MiB are looked at, in the
+  viewer's own thread; the least length of a run (4) is fixed; UTF-16 big
+  endian and UTF-32 are not found;
   `y` in the viewer has no menu of forms; the origin of a download on Windows
   (the `Zone.Identifier` stream) is not read; `.url`, `.desktop` and
   `.webloc` shortcuts got no report, since they already open as text.

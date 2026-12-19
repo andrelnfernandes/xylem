@@ -34,7 +34,7 @@ código.
 
 5. **Modo `strings`.** Um modo a mais no ciclo do `H`: só as sequências de texto de um
    arquivo binário, cada uma com o seu deslocamento. A decidir: o tamanho mínimo (4,
-   como o `strings`), UTF-16 também, e como a busca e o `g` andam nele.
+   como o `strings`), UTF-16 também, e como a busca e o `g` andam nele. **Feita.**
 6. **Inspetor de dados no hex.** Os bytes sob o cursor lidos como inteiro de 16, 32 e 64
    bits nas duas ordens, ponto flutuante e data Unix. A decidir: onde aparece (uma
    linha do rodapé ou um painel).
@@ -326,3 +326,70 @@ Branch `hash-check`, em cima de `file-knife`.
   checksum como tabela").
 - A mensagem do que não bate tem dois hashes e não cabe numa tela estreita; o começo,
   `DOES NOT MATCH`, cabe.
+
+## 5: o modo strings (2026-12-19)
+
+Branch `strings-mode`, em cima de `hash-check`.
+
+### O que foi decidido
+
+- **`H` depois do dump**, e só num arquivo que não é texto: hex, dump, as sequências de
+  texto, e de volta à visão em que o arquivo abriu. Num arquivo de texto o ciclo
+  continua com três passos, porque as sequências seriam o próprio texto. Para os
+  binários, voltar ao começo custa um `H` a mais do que antes.
+- **Sem tecla direta.** `S` já é a busca (sinônimo de `/`). A linha de menu nomeia
+  `Strings` só entre as visões dos bytes (em hex e no dump): na de uma imagem ou de um
+  quadrinho não há lugar, e um teste confere que as teclas cabem inteiras.
+- **Uma sequência é** 4 caracteres ou mais que se mostram: ASCII, UTF-8 de mais de um
+  byte (texto acentuado aparece), e UTF-16 little endian com caracteres ASCII, marcado
+  com `w`. O tab conta, como no `strings`.
+- **Cada linha:** o deslocamento em hexadecimal, como no hex, e o texto. Uma sequência
+  de mais de 100 caracteres continua na linha seguinte, com o seu deslocamento.
+- **A busca** olha as sequências; **`g`** recebe um deslocamento e vai à sequência que o
+  contém, ou à primeira depois dele.
+- **O lugar é mantido entre os modos dos bytes:** do dump para as sequências, a que
+  contém o byte do topo; das sequências para o hex, o byte onde a do topo começa.
+
+### Modelo de ameaça
+
+- **Nada é interpretado**: os bytes são só olhados. O leitor (`src/viewer/strings.rs`)
+  não tem recursão nem estrutura a seguir.
+- **O que agiria no terminal não entra numa sequência:** um caractere de controle (o
+  ESC de uma sequência ANSI) ou de direção do texto (bidi) termina a sequência e nunca
+  é mostrado. UTF-8 inválido termina a sequência.
+- **Tetos:** os primeiros 64 MiB do arquivo, o tempo que o visualizador já dá a um
+  arquivo, 500.000 linhas e 32 MiB de texto guardado. Quando para antes do fim, a nota
+  diz quanto foi olhado.
+- **Um arquivo lido em janela** (acima de 16 MiB, no disco) tem os seus primeiros
+  64 MiB lidos do disco, como arquivo comum, sem bloquear.
+
+### Implementação
+
+- **`src/viewer/strings.rs`** (novo): `extract`, `Found`, `Row`, `row_at`, `line`.
+- **`src/viewer.rs`**: `ViewMode::Strings`; `has_strings`, `ensure_strings` (as
+  sequências são achadas na primeira vez que o modo é pedido), `find_strings`; o ciclo
+  em `toggle_mode`; `keep_offset` passa a conhecer os três modos dos bytes; `goto_line`.
+- **`src/ui.rs`**: a moldura `STRINGS` e `Run N of M` no rodapé.
+- Dez testes antigos descreviam o ciclo de três passos num binário e foram mudados.
+
+### Conferido no programa
+
+- Num executável de 11,8 MB (`/usr/bin/ls` desta máquina): as quatro primeiras linhas,
+  com os deslocamentos, são as de `strings -t x -n 4`. O total foi 107.091, contra
+  99.927 do `strings`: a diferença são as sequências em UTF-8 e UTF-16, que o `strings`
+  não acha sem opções, e as longas cortadas em linhas.
+- De volta ao hex, o topo ficou no deslocamento da sequência que estava no topo.
+- Num arquivo de 141 MB, lido em janela: as sequências apareceram, a busca achou
+  `gmon_start`, e a nota disse `288,558 runs of text in the first 27.9 MiB of the
+  file: the rest was not looked at`. Foi o tempo que parou, não os 64 MiB: o binário
+  era o de depuração. **Não medido no binário de release.**
+
+### O que ficou de fora
+
+- Olhar o arquivo inteiro, em segundo plano: hoje é só o começo, na thread do
+  visualizador, dentro do tempo dele.
+- O tamanho mínimo (4) é fixo.
+- UTF-16 big endian e UTF-32.
+- Um arquivo dentro de um arquivo compactado ou de outra máquina: vale o que o
+  visualizador leu dele.
+- As sequências como coluna ou função numa consulta.
