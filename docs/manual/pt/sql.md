@@ -76,6 +76,114 @@ O que fica fora do índice: arquivos binários, arquivos acima de 64 MiB (W os l
 
 O índice é uma cópia das palavras dos arquivos, mantida no cache do Xylem (`~/.cache/xylem/index`, em uma pasta que só o seu usuário pode ler; `%LOCALAPPDATA%\xylem\cache\index` no Windows) até que você o apague com Alt+N ou exclua essa pasta. Um índice ilegível (corrompido ou de outra versão do Xylem) é informado na confirmação, seus arquivos são lidos normalmente, e Alt+N o reconstrói.
 
+### Uma consulta inteira: SELECT
+
+Quando o que se digita no **W** começa com `SELECT` (ou `WITH`), é uma consulta inteira e não uma condição: a lista fica como está, e a resposta abre como uma [tabela](tables.md) no viewer. Os arquivos da lista são a tabela `files`, com as colunas acima. **Ctrl+W** entrega à consulta apenas os arquivos marcados.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+A primeira diz quais extensões ocupam mais espaço; a segunda, as pastas com mais de 1 GB; a terceira, os arquivos `.iso` que não têm uma assinatura ao lado.
+
+`human(n)` escreve um número de bytes como os painéis fazem: `human(sum(size))` dá `1.4 GiB`. É texto, então a ordenação é pelos próprios bytes: `ORDER BY sum(size) DESC`.
+
+Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subconsultas, `CASE` e as suas funções (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). O que muda em relação a uma condição:
+
+| | Condição (`ext = 'jpg'`) | Consulta inteira (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | maiúsculas e minúsculas são diferentes; `ILIKE` ignora a diferença | ignora maiúsculas e minúsculas nas letras de A a Z; não existe `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
+| `contains()`, `words()` | uma condição por si; pergunta antes de ler; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
+| `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
+| `owner`, `group_name` | | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `GROUP BY owner`, `owner <> 'root'`. Perguntados ao disco para cada arquivo, só se a consulta os usa. `NULL` fora do disco desta máquina, e no Windows. O grupo é `group_name` porque `group` é uma palavra do SQL |
+| `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
+| `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
+
+[`contains('text')`](#inside-the-files-contains) e [`words('a b')`](#whole-words-and-an-index-words) olham dentro dos arquivos como numa condição, e podem ir em qualquer lugar de uma consulta:
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Cada uma vale 1 ou 0 para o seu arquivo, e `NULL` para um arquivo deixado de fora (binário, link simbólico, com mais de 256 MiB, ou que não pôde ser lido); assim esse arquivo não é resultado nem de `contains(...)` nem de `NOT contains(...)`, e `WHERE contains('x') IS NULL` os lista. `words` é respondido pelo índice do ramo onde há um; `contains` sempre lê. Não há pergunta antes da leitura: só são lidos os arquivos das linhas que chegam à chamada (com `WHERE ext = 'md' AND contains('x')`, só os `.md`), o rodapé mostra a consulta rodando, e **Esc** a interrompe. Dentro de um arquivo compactado elas leem as entradas dele. Em outra máquina os arquivos são baixados por SSH à medida que são lidos, e ali a consulta pergunta antes: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. O número é o da lista inteira, o máximo que pode ser: uma consulta não sabe antes de rodar quais arquivos vai ler, então estreite-a (`WHERE ext = 'log' AND contains('x')`) para baixar menos. O índice do `words` é só do disco desta máquina. Numa montagem de nuvem elas são recusadas, como numa condição.
+
+Numa consulta que cita `files` duas vezes, diga qual com a coluna escondida `file_id`: `contains(a.file_id, 'x')`.
+
+Na tabela do resultado, `\` filtra as linhas e **Ctrl+B** as grava num arquivo com o [Batch](execute.md), como em qualquer tabela. A nota abaixo diz quantas linhas vieram de quantos arquivos, e quanto tempo levou.
+
+**s** ordena as linhas pela coluna sob o cursor, e **s** de novo na mesma coluna as ordena ao contrário; a consulta não roda de novo. A ordem é a do `ORDER BY`: primeiro as células vazias (`NULL`), depois os números pelo valor, depois os textos, sem diferença entre maiúsculas e minúsculas. Uma coluna feita com `human()` é texto, e ordena como texto: para ordenar por tamanho, tenha também os bytes numa coluna (`sum(size) AS bytes`) e ordene por ela. Ordenar apaga as marcas das linhas.
+
+**Ctrl+T** marca na árvore os arquivos das linhas, e daí em diante eles podem ser copiados, movidos ou apagados como quaisquer arquivos marcados. Para isso a consulta precisa dizer qual arquivo é cada linha, com a coluna `path`, ou com `dir` e `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Com linhas marcadas (`m`), só os arquivos delas são marcados; com um filtro ligado, só os das linhas que ele mantém. Um arquivo que está em várias linhas é marcado uma vez. A nota diz quantos foram marcados, quantos já estavam e quantos não estão mais na árvore (apagados ou renomeados depois que a consulta rodou). Um resultado de grupos (`GROUP BY ext`) não tem arquivo nas linhas, e o Ctrl+T diz o que falta.
+
+#### Uma tabela vinda de um arquivo: file()
+
+`file('caminho')` numa consulta é uma tabela guardada num arquivo, para cruzar com a lista: uma planilha com o dono de cada projeto, uma lista de nomes que deveriam existir, uma exportação de outro programa.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+A primeira acrescenta a cada arquivo o dono que um CSV dá a ele; a segunda, os nomes que o CSV espera e a lista não tem; a terceira, os arquivos que a segunda planilha de um arquivo de planilhas não lista.
+
+| | |
+|---|---|
+| Formatos | os que o visualizador mostra como [tabela](tables.md): `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Caminho | um texto entre aspas, escrito na consulta; relativo à pasta onde a lista começa, ou inteiro (`/data/x.csv`, `~/x.csv`). Sempre um arquivo no disco desta máquina |
+| Uma planilha | pelo número, a partir de 1: `file('book.xlsx', 2)`. Sem ele, a primeira |
+| Uma tabela de um banco de dados | pelo nome: `file('data.sqlite', 'people')`. Sem ele, a primeira |
+| Colunas | os nomes que o arquivo dá. Um nome vazio vira `col3` (pela posição), um repetido `name_2`; um nome com espaços vai entre aspas duplas: `o."Full name"` |
+| Valores | uma célula que é número é número, mesmo num CSV: `quota > 9` compara números, e `007` é 7 |
+| Limites | 4 arquivos numa consulta, cada um com até 64 MiB de células. Um maior é recusado, não cortado: um cruzamento com metade da tabela daria uma resposta errada |
+
+O arquivo é lido inteiro antes de a consulta começar, pelos leitores do visualizador, e copiado para a memória; ele não é alterado, e o SQLite não o abre. `ATTACH` continua recusado.
+
+Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista tirada quando a consulta começa, e ele mesmo não abre arquivo nenhum: nada é criado, alterado ou anexado, e `PRAGMA` é recusado. Um comando por vez. Enquanto ela roda, o rodapé mostra a consulta e os segundos, e **Esc** a interrompe. Um resultado maior que 256 MiB é cortado ali, e a nota avisa; uma consulta que precisa de mais de 1 GiB para ordenar ou juntar é recusada.
+
+### Consultas prontas
+
+Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista as consultas prontas pelo que cada uma responde. **Enter**, ou a tecla ao lado, roda a consulta sobre a lista. **E** põe o SQL dela no prompt do W, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
+
+| | Consulta | O que mostra |
+|---|---|---|
+| 1 | Space by top folder, with all that is under it | para cada pasta de primeiro nível da lista: tamanho total e número de arquivos, com as subpastas; `.` são os arquivos da própria pasta de partida. Use em Branch ou Showall: numa pasta só existe apenas `.` |
+| 2 | Space by extension | para cada extensão: tamanho total, número de arquivos, tamanho médio |
+| 3 | The 20 largest files | caminho, tamanho e data |
+| 4 | The folders with the most bytes in them | as 20 pastas cujos arquivos próprios (não os das subpastas) somam mais |
+| 5 | Large files not changed for over a year | acima de 100 MiB e com mais de 365 dias |
+| 6 | How much is kept from each year | arquivos e tamanho total pelo ano da última alteração |
+| 7 | Files by range of size | abaixo de 1 KiB, abaixo de 1 MiB, abaixo de 1 GiB, 1 GiB ou mais |
+| 8 | What the duplicates waste | para cada grupo de duplicados: cópias, tamanho de cada uma e quanto as cópias a mais ocupam. Rode antes o [Alt+D](duplicates.md): sem ele não há grupos, e a consulta não dá linhas |
+| 9 | The same name in more than one folder | nomes que se repetem, e em quantos lugares |
+| 0 | Empty files, by folder | quantos arquivos de tamanho 0 cada pasta tem |
+| A | What changed in the last 30 days, day by day | arquivos e tamanho total de cada dia |
+
+As consultas 3 e 5 trazem o caminho de cada arquivo, então **Ctrl+T** no resultado marca esses arquivos.
+
+Uma consulta sua entra na mesma lista. Na tabela do resultado dela, **Ctrl+S** pede um título e guarda a consulta com ele; a partir daí **Alt+V**, **Q** a lista depois das prontas, sob `Yours`, com a tecla seguinte (`B`, `C`...). **Enter** a roda e **E** edita o SQL, como nas outras. Para alterar uma consulta guardada, edite-a com **E**, rode, e guarde de novo com **Ctrl+S**: o prompt oferece o título dela, e o mesmo título substitui a consulta antiga. **Del** sobre uma consulta sua a esquece, depois de perguntar.
+
+São guardadas até 20 consultas, com títulos de até 60 caracteres, em `~/.local/state/xylem/history.toml`, ao lado do histórico dos prompts. Uma consulta guardada só pode ler, como qualquer outra.
+
+### De onde vem a ideia
+
+Fazer perguntas a um disco em SQL é uma ideia antiga. No começo dos anos 2000 a Microsoft planejou o WinFS, um armazenamento relacional sobre o NTFS construído com o motor do SQL Server, para a versão do Windows então chamada Longhorn; ele foi tirado dessa versão em 2004 e cancelado em 2006. O interesse do autor pelo assunto vem daí. O Xylem fica com a parte da ideia que não pede um sistema de arquivos novo: os arquivos ficam onde estão, e uma condição SQL escolhe entre os que já foram lidos.
+
 ## A caixa de busca (P)
 
 **P** abre uma caixa de busca sobre a tela, e **Ctrl+P** abre sobre os arquivos marcados. Ela localiza arquivos pelas palavras neles contidas, sem uma condição SQL.

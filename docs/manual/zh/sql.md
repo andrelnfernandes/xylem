@@ -76,6 +76,114 @@ words('fatur* 2024')
 
 索引是文件词语的副本，保存在 Xylem 的缓存目录中（`~/.cache/xylem/index`，仅您本人可读取；Windows 上为 `%LOCALAPPDATA%\xylem\cache\index`），直至通过 Alt+N 删除或手动清理该目录。遇到损坏或版本不兼容的索引，系统会提示并直接读取文件，可通过 Alt+N 重新生成。
 
+### 完整查询：SELECT
+
+在 **W** 中输入的内容若以 `SELECT`（或 `WITH`）开头，它就是一条完整查询而不是条件：列表保持不变，结果在查看器中以[表格](tables.md)形式打开。列表中的文件就是表 `files`，列如上所述。**Ctrl+W** 只把已标记的文件交给查询。
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+第一条给出哪些扩展名占用空间最多；第二条给出超过 1 GB 的文件夹；第三条给出旁边没有签名文件的 `.iso` 文件。
+
+`human(n)` 按面板的写法显示字节数：`human(sum(size))` 得到 `1.4 GiB`。它是文本，所以排序要用字节数本身：`ORDER BY sum(size) DESC`。
+
+查询由 SQLite 执行，因此语言就是 SQLite 的：`GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`、子查询、`CASE` 以及它的函数 (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...)。与条件的不同之处：
+
+| | 条件（`ext = 'jpg'`） | 完整查询（`SELECT ...`） |
+|---|---|---|
+| `LIKE` | 区分大小写；`ILIKE` 不区分 | 对字母 A 到 Z 不区分大小写；没有 `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
+| `contains()`、`words()` | 只能单独作为条件；读取前会询问；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取，另一台机器上除外（见下文） |
+| `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
+| `owner`、`group_name` | | 文件所属的用户和组，与 `ls -l` 显示的一致：`GROUP BY owner`、`owner <> 'root'`。只有查询用到时才逐个文件向磁盘查询。不在本机磁盘上时以及在 Windows 上为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
+| `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
+| `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
+
+[`contains('text')`](#inside-the-files-contains) 和 [`words('a b')`](#whole-words-and-an-index-words) 像在条件中一样查看文件内容，并且可以用在查询的任何位置：
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+每个调用对其文件给出 1 或 0，对被排除的文件（二进制文件、符号链接、超过 256 MiB 或无法读取）给出 `NULL`，因此这样的文件既不是 `contains(...)` 的结果，也不是 `NOT contains(...)` 的结果；`WHERE contains('x') IS NULL` 可列出它们。分支有索引时，`words` 由索引回答；`contains` 始终读取文件。读取前不会询问：只读取到达该调用的行所对应的文件（`WHERE ext = 'md' AND contains('x')` 只读取 `.md` 文件），底部显示查询正在运行，按 **Esc** 可终止。在压缩包内，它们读取其中的条目。在另一台机器上，文件在读取时通过 SSH 下载，这时查询会先询问：`The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`。这个数字是整个列表，也就是可能的最大值：查询在运行前并不知道会读取哪些文件，所以请缩小范围（`WHERE ext = 'log' AND contains('x')`）以减少下载。`words` 的索引只针对本机磁盘。在云挂载上它们会被拒绝，与条件中一样。
+
+查询中两次用到 `files` 时，用隐藏列 `file_id` 指明是哪一个：`contains(a.file_id, 'x')`。
+
+在结果表格中，`\` 筛选行，**Ctrl+B** 通过 [Batch](execute.md) 把它们写入文件，与任何表格一样。下方的提示说明从多少个文件得到多少行，以及用了多长时间。
+
+**s** 按光标所在的列对行排序，在同一列上再按一次 **s** 则反向排序；查询不会重新运行。顺序与 `ORDER BY` 相同：空单元格（`NULL`）在前，然后是按数值排列的数字，然后是文本，不区分大小写。用 `human()` 生成的列是文本，按文本排序：要按大小排序，请同时把字节数放在一列中（`sum(size) AS bytes`）并按该列排序。排序会清除行的标记。
+
+**Ctrl+T** 在目录树中标记各行对应的文件，之后就可以像其他已标记文件一样复制、移动或删除它们。为此，查询必须说明每一行是哪个文件：给出 `path` 列，或者同时给出 `dir` 和 `name`：
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+如果有已标记的行（`m`），只标记这些行的文件；如果启用了筛选，只标记筛选保留的行的文件。出现在多行中的文件只标记一次。提示会说明标记了多少个、有多少个原本已标记，以及有多少个已不在目录树中（查询运行后被删除或重命名）。分组的结果（`GROUP BY ext`）各行没有对应的文件，此时 Ctrl+T 会说明缺少什么。
+
+#### 来自文件的表：file()
+
+查询中的 `file('路径')` 是保存在文件里的一张表，用来与列表连接：记录每个项目负责人的电子表格、应当存在的名称清单、其他程序的导出文件。
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+第一条为每个文件加上 CSV 给出的负责人；第二条列出 CSV 期望而列表中没有的名称；第三条列出电子表格第二个工作表没有列出的文件。
+
+| | |
+|---|---|
+| 格式 | 查看器能以[表格](tables.md)显示的格式：`csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| 路径 | 写在查询中的带引号文本；相对于列表起点所在的文件夹，或完整路径（`/data/x.csv`、`~/x.csv`）。始终是本机磁盘上的文件 |
+| 工作表 | 按编号，从 1 开始：`file('book.xlsx', 2)`。不写则为第一个 |
+| 数据库中的表 | 按名称：`file('data.sqlite', 'people')`。不写则为第一个 |
+| 列 | 文件给出的名称。空名称变为 `col3`（按其位置），重复的名称变为 `name_2`；带空格的名称用双引号：`o."Full name"` |
+| 值 | 是数字的单元格就是数字，即使在 CSV 中：`quota > 9` 按数字比较，`007` 是 7 |
+| 限制 | 一条查询最多 4 个文件，每个文件的单元格最多 64 MiB。更大的文件会被拒绝而不是截断：与半张表连接会得到错误的结果 |
+
+文件在查询开始前由查看器的读取器完整读取并复制到内存；文件不会被修改，SQLite 也不会打开它。`ATTACH` 仍被拒绝。
+
+查询只读取。SQLite 在内存中工作，使用查询开始时取得的列表副本，它自己不打开任何文件：不会创建、修改或附加任何东西，`PRAGMA` 会被拒绝。一次只能执行一条语句。运行期间，页脚显示查询和已用秒数，**Esc** 可停止它。超过 256 MiB 的结果会在该处截断，提示中会说明；排序或连接需要超过 1 GiB 内存的查询会被拒绝。
+
+### 现成的查询
+
+对于多数人都会问的问题，不必自己写 SQL：按 **Alt+V**，再按 **Q**，会按各自回答的问题列出现成的查询。**Enter** 或旁边的按键在列表上运行该查询。**E** 则把它的 SQL 放进 W 的输入栏，以便在运行前修改：把 `LIMIT 20` 改成 `LIMIT 50`，或把 `365` 天改成 `90`。
+
+| | 查询 | 显示内容 |
+|---|---|---|
+| 1 | Space by top folder, with all that is under it | 列表中每个第一层文件夹：总大小和文件数，包含子文件夹；`.` 表示起点文件夹自身的文件。请在 Branch 或 Showall 中使用：在单个文件夹中只有 `.` |
+| 2 | Space by extension | 每个扩展名：总大小、文件数、平均大小 |
+| 3 | The 20 largest files | 路径、大小和日期 |
+| 4 | The folders with the most bytes in them | 自身文件（不含子文件夹）合计最大的 20 个文件夹 |
+| 5 | Large files not changed for over a year | 超过 100 MiB 且超过 365 天未改动 |
+| 6 | How much is kept from each year | 按最后修改年份统计的文件数和总大小 |
+| 7 | Files by range of size | 小于 1 KiB、小于 1 MiB、小于 1 GiB、1 GiB 及以上 |
+| 8 | What the duplicates waste | 每组重复文件：副本数、单个大小，以及多余副本占用的空间。请先运行 [Alt+D](duplicates.md)：否则没有分组，查询不会返回任何行 |
+| 9 | The same name in more than one folder | 重复出现的文件名，以及出现在多少处 |
+| 0 | Empty files, by folder | 每个文件夹中大小为 0 的文件数 |
+| A | What changed in the last 30 days, day by day | 每天的文件数和总大小 |
+
+查询 3 和 5 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件。
+
+你自己的查询也放在同一个列表里。在查询结果的表格中，**Ctrl+S** 会询问标题并以该标题保存查询；此后 **Alt+V**、**Q** 会把它列在现成查询之后的 `Yours` 之下，使用下一个按键（`B`、`C`……）。与其他查询一样，**Enter** 运行，**E** 编辑其 SQL。要修改已保存的查询，用 **E** 编辑、运行，再用 **Ctrl+S** 保存一次：提示行会给出它的标题，相同的标题会替换旧查询。在自己的查询上按 **Del**，确认后将其删除。
+
+最多保存 20 个查询，标题最长 60 个字符，保存在 `~/.local/state/xylem/history.toml` 中，与提示行的历史记录放在一起。已保存的查询和其他查询一样只能读取。
+
+### 这个想法从何而来
+
+用 SQL 向磁盘提问是一个老想法。2000 年代初，微软为当时代号 Longhorn 的 Windows 版本规划了 WinFS：一个建立在 NTFS 之上、基于 SQL Server 引擎的关系型存储；它在 2004 年被从该版本中移除，并于 2006 年取消。作者对这个主题的兴趣即源于此。Xylem 只取这个想法中不需要新文件系统的部分：文件留在原处，SQL 条件在已读取的文件中进行筛选。
+
 ## 搜索框 (P)
 
 **P** 在屏幕上方打开一个搜索框，**Ctrl+P** 在已标记的文件上打开搜索框。它根据文件包含的词语查找文件，无需编写 SQL 条件。

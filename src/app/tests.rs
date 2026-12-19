@@ -8139,3 +8139,497 @@ fn the_password_of_a_pdf_is_asked_masked_and_kept_in_no_history() {
         Some("This PDF needs a password: showing its bytes")
     );
 }
+
+/// The table the viewer shows: its headers and its rows.
+fn shown_table(app: &App) -> (Vec<String>, Vec<Vec<String>>) {
+    let t = app
+        .viewer
+        .as_ref()
+        .and_then(|v| v.table.as_ref())
+        .expect("a table in the viewer");
+    (
+        t.headers.clone(),
+        t.rows.iter().map(|r| r.cells.clone()).collect(),
+    )
+}
+
+#[test]
+fn w_takes_a_whole_query_and_shows_the_result_as_a_table() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT ext, count(*) AS quantity, sum(size) AS total FROM files \
+         GROUP BY ext ORDER BY quantity DESC",
+    );
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["ext", "quantity", "total"]);
+    assert_eq!(rows, [["rs", "3", "18"], ["txt", "1", "1"]]);
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note.starts_with("2 rows from 4 files in "), "{note}");
+    // The list is the one there was: a query filters nothing.
+    assert!(app.query.is_none());
+    assert_eq!(names(&app).len(), 4);
+}
+
+#[test]
+fn ctrl_w_runs_the_query_over_the_tagged_files() {
+    let (_tmp, mut app) = sample();
+    ctrl(&mut app, 'w');
+    answer_prompt(&mut app, "SELECT name FROM files");
+    assert_eq!(app.message.as_deref(), Some("No tagged file to query"));
+    assert!(app.viewer.is_none());
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('t')); // a.rs
+    ctrl(&mut app, 'w');
+    answer_prompt(&mut app, "SELECT name, tagged FROM files");
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["a.rs", "1"]]);
+}
+
+#[test]
+fn a_query_that_does_not_run_says_why() {
+    let (_tmp, mut app) = sample();
+    for (sql, says) in [
+        (
+            "SELECT colour FROM files",
+            "SQL error: no such column: colour",
+        ),
+        (
+            "SELECT name FROM files WHERE size < 0",
+            "The query gave no rows",
+        ),
+        (
+            "select 1; select 2",
+            "One query at a time: only one statement",
+        ),
+        (
+            "WITH t AS (SELECT 1) DELETE FROM files",
+            "SQL error: table files may not be modified",
+        ),
+    ] {
+        press(&mut app, KeyCode::Char('w'));
+        answer_prompt(&mut app, sql);
+        assert!(app.viewer.is_none(), "{sql}");
+        assert!(
+            app.message.as_deref().is_some_and(|m| m.starts_with(says)),
+            "{sql}: {:?}",
+            app.message
+        );
+    }
+}
+
+#[test]
+fn esc_stops_a_query_that_does_not_end() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('w'));
+    ctrl(&mut app, 'u');
+    type_text(
+        &mut app,
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+    );
+    press(&mut app, KeyCode::Enter);
+    assert!(app.busy());
+    for _ in 0..3 {
+        app.tick(Duration::from_millis(10));
+    }
+    // Another key does nothing while it runs.
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.select_job.is_some());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.select_job.is_none());
+    assert!(!app.busy());
+    assert!(app.viewer.is_none());
+    let said = app.message.clone().unwrap();
+    assert!(said.starts_with("Query stopped after "), "{said}");
+}
+
+#[test]
+fn ctrl_t_in_a_result_tags_its_files_in_the_tree() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT path, size FROM files WHERE ext = 'rs' ORDER BY path",
+    );
+    assert_eq!(shown_table(&app).1.len(), 3);
+    ctrl(&mut app, 't');
+    let note = |app: &App| app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert_eq!(note(&app), "3 files tagged in the tree");
+    // Again: nothing new to tag.
+    ctrl(&mut app, 't');
+    assert_eq!(note(&app), "0 files tagged in the tree, 3 already were");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.viewer.is_none());
+    assert_eq!(tagged(&app), ["a.rs", "a.rs", "c.rs"]);
+}
+
+#[test]
+fn ctrl_t_in_a_result_tags_only_the_marked_rows() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT dir, name FROM files ORDER BY name DESC, dir",
+    );
+    // The first row is c.rs: marked, it alone is tagged.
+    press(&mut app, KeyCode::Char('m'));
+    ctrl(&mut app, 't');
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(tagged(&app), ["c.rs"]);
+}
+
+#[test]
+fn ctrl_t_in_a_result_with_no_file_says_what_is_missing() {
+    let (tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT ext, count(*) FROM files GROUP BY ext");
+    ctrl(&mut app, 't');
+    let note = |app: &App| app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note(&app).starts_with("To tag the files, the query must give path"));
+    press(&mut app, KeyCode::Esc);
+    assert!(tagged(&app).is_empty());
+
+    // A file that left the tree after the query is counted, not tagged.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT path FROM files");
+    std::fs::remove_file(tmp.path().join("b.txt")).unwrap();
+    app.apply(Command::Relog);
+    ctrl(&mut app, 't');
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("3 files tagged in the tree, 1 no longer in the tree")
+    );
+}
+
+#[test]
+fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    alt(&mut app, 'v');
+    press(&mut app, KeyCode::Char('q'));
+    let menu = app.context_menu.as_ref().expect("the menu of queries");
+    assert_eq!(menu.lines.len(), 12);
+    // The eleventh has a letter.
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "A"));
+    press(&mut app, KeyCode::Char('2'));
+    assert!(app.context_menu.is_none());
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["ext", "total", "files", "average"]);
+    assert_eq!(
+        rows,
+        [["rs", "18 B", "3", "6 B"], ["txt", "1 B", "1", "1 B"]]
+    );
+}
+
+/// Runs `sql` with W and waits for the table of its result.
+fn run_query(app: &mut App, sql: &str) {
+    press(app, KeyCode::Char('w'));
+    answer_prompt(app, sql);
+    shown_table(app);
+}
+
+#[test]
+fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
+    let (tmp, mut app) = sample();
+    let file = tmp.path().join("state/history.toml");
+    app.history_file = Some(file.clone());
+    app.apply(Command::Branch);
+    let sql = "SELECT name FROM files WHERE ext = 'txt'";
+    run_query(&mut app, sql);
+    ctrl(&mut app, 's');
+    // A title is asked for, and one is needed.
+    answer_prompt(&mut app, "  ");
+    assert!(app.queries.is_empty());
+    assert!(app.message.take().unwrap().contains("type one"));
+    ctrl(&mut app, 's');
+    answer_prompt(&mut app, "The text files");
+    assert_eq!(app.queries.len(), 1);
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert_eq!(note, "Query kept: Alt+V, Q lists it");
+    // It is in the file, beside the history.
+    let state = crate::state::load_state(&file);
+    assert_eq!(state.queries[0].title, "The text files");
+    assert_eq!(state.queries[0].sql, sql);
+    assert!(state.history.contains_key("where"));
+    press(&mut app, KeyCode::Esc);
+
+    // The menu lists it after the ready-made ones, with the next key.
+    app.apply(Command::ViewQueries);
+    let menu = app.context_menu.as_ref().unwrap();
+    assert_eq!(menu.lines.len(), 14);
+    assert!(matches!(&menu.lines[12], MenuLine::Title(t) if t.starts_with("Yours")));
+    assert!(matches!(
+        &menu.lines[13],
+        MenuLine::Run { label, key, .. } if label == "The text files" && key == "B"
+    ));
+    press(&mut app, KeyCode::Char('b'));
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["b.txt"]]);
+
+    // Kept again, the prompt offers its title; the same title replaces.
+    ctrl(&mut app, 's');
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "The text files");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    run_query(
+        &mut app,
+        "SELECT name FROM files WHERE ext = 'rs' ORDER BY path",
+    );
+    ctrl(&mut app, 's');
+    answer_prompt(&mut app, "the TEXT files");
+    assert_eq!(app.queries.len(), 1);
+    assert!(app.queries[0].sql.contains("'rs'"));
+    press(&mut app, KeyCode::Esc);
+
+    // E edits it, as a ready-made one.
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Char('e'));
+    assert!(app.prompt.as_ref().unwrap().input.text.contains("'rs'"));
+    press(&mut app, KeyCode::Esc);
+
+    // Del forgets it, after asking.
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::Delete);
+    assert!(
+        app.context_menu.is_some(),
+        "Del on a ready-made query does nothing"
+    );
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Delete);
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert_eq!(question, "Forget the query \"the TEXT files\"?");
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.queries.len(), 1);
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.queries.is_empty());
+    assert_eq!(app.message.as_deref(), Some("Query forgotten"));
+    assert!(crate::state::load_state(&file).queries.is_empty());
+}
+
+#[test]
+fn s_in_a_result_sorts_it_by_the_column_of_the_cursor() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    run_query(&mut app, "SELECT name, size, path FROM files ORDER BY path");
+    let sizes = |app: &App| -> Vec<String> {
+        shown_table(app)
+            .1
+            .into_iter()
+            .map(|r| r[1].clone())
+            .collect()
+    };
+    assert_eq!(sizes(&app), ["13", "1", "1", "4"]);
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(sizes(&app), ["1", "1", "4", "13"]);
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(
+        v.note.as_deref(),
+        Some("Sorted by size, ascending (s again: the other way)")
+    );
+    assert_eq!(v.table.as_ref().unwrap().cursor_col, 1);
+    press(&mut app, KeyCode::Char('s'));
+    assert_eq!(sizes(&app), ["13", "4", "1", "1"]);
+    // The files of the rows are those of the sorted rows: the largest,
+    // marked, is the only one tagged.
+    press(&mut app, KeyCode::Char('m'));
+    ctrl(&mut app, 't');
+    press(&mut app, KeyCode::Esc);
+    let tagged: Vec<u64> = app
+        .files
+        .iter()
+        .map(|&f| app.file(f))
+        .filter(|f| f.tagged)
+        .map(|f| f.size)
+        .collect();
+    assert_eq!(tagged, [13]);
+}
+
+#[test]
+fn a_query_joins_the_list_with_a_table_in_a_file() {
+    let (tmp, mut app) = sample();
+    std::fs::write(
+        tmp.path().join("sub/notes.csv"),
+        "name,note\nb.txt,keep\nc.rs,review\n",
+    )
+    .unwrap();
+    // Read before the file was made: the list does not have it. The path is
+    // taken from the folder of the list.
+    run_query(
+        &mut app,
+        "SELECT f.name, n.note FROM files f JOIN file('sub/notes.csv') n ON n.name = f.name",
+    );
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["name", "note"]);
+    assert_eq!(rows, [["b.txt", "keep"]]);
+    press(&mut app, KeyCode::Esc);
+    // A file that is not there: the prompt says so, and nothing opens.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT * FROM file('nothing.csv')");
+    assert!(app.viewer.is_none());
+    let said = app.message.clone().unwrap();
+    assert!(said.starts_with("file('nothing.csv'): "), "{said}");
+}
+
+#[test]
+fn only_twenty_queries_are_kept() {
+    let (_tmp, mut app) = sample();
+    for i in 0..crate::state::QUERIES_MAX {
+        app.save_query("SELECT 1".into(), &format!("q{i}")).unwrap();
+    }
+    let said = app.save_query("SELECT 1".into(), "one more").unwrap_err();
+    assert!(said.starts_with("20 queries are kept at most"), "{said}");
+    // One that is there can still be changed.
+    app.save_query("SELECT 2".into(), "Q3").unwrap();
+    assert_eq!(app.queries[3].sql, "SELECT 2");
+    // Each has a key in the menu.
+    app.apply(Command::ViewQueries);
+    let menu = app.context_menu.as_ref().unwrap();
+    assert!(matches!(menu.lines.last(), Some(MenuLine::Run { key, .. }) if key == "W"));
+}
+
+#[test]
+fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    app.apply(Command::ViewQueries);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down); // the 20 largest files
+    press(&mut app, KeyCode::Char('e'));
+    assert!(app.context_menu.is_none());
+    let typed = app
+        .prompt
+        .as_ref()
+        .expect("the prompt of W")
+        .input
+        .text
+        .clone();
+    assert!(typed.starts_with("SELECT path, human(size)"), "{typed}");
+    // Changed and run: the 2 largest.
+    let two = typed.replace("LIMIT 20", "LIMIT 2");
+    answer_prompt(&mut app, &two);
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0][0].ends_with("a.rs"), "{rows:?}");
+    assert_eq!(rows[0][1], "13 B");
+}
+
+#[test]
+fn the_top_folder_of_a_query_is_below_the_branch() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT top, count(*), sum(size) FROM files GROUP BY top ORDER BY top",
+    );
+    // a.rs and b.txt in the root; c.rs and deep/a.rs under sub.
+    assert_eq!(shown_table(&app).1, [[".", "2", "14"], ["sub", "2", "5"]]);
+}
+
+#[test]
+fn a_query_looks_inside_the_files_with_contains() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT name, dir FROM files WHERE contains('deep') OR words('MAIN')",
+    );
+    let (_, rows) = shown_table(&app);
+    let names: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(names, ["a.rs", "a.rs"], "{rows:?}");
+    assert_ne!(rows[0][1], rows[1][1]);
+}
+
+#[test]
+fn a_query_looks_inside_the_files_of_an_archive() {
+    let (_tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    app.apply(Command::Branch);
+    run_query(
+        &mut app,
+        "SELECT name, contains('fn a'), words('FN') FROM files ORDER BY contains('fn a') DESC, path",
+    );
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows[0], ["a.rs", "1", "1"], "{rows:?}");
+    assert!(rows[1..].iter().all(|r| r[1] != "1"), "{rows:?}");
+    // The owner is not asked of an archive.
+    press(&mut app, KeyCode::Esc);
+    run_query(&mut app, "SELECT DISTINCT owner IS NULL FROM files");
+    assert_eq!(shown_table(&app).1, [["1"]]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_query_looks_inside_the_files_of_another_machine() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    app.apply(Command::Branch);
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let sql = "SELECT name FROM files WHERE contains('deep') OR words('MAIN') ORDER BY path";
+    // It asks first, saying the most it may download; no runs nothing.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, sql);
+    let question = app.confirm.as_ref().expect("it asks").question.clone();
+    assert_eq!(
+        question,
+        "The query reads the contents of files through SSH: up to 4 files (19 B) may be \
+         downloaded. Run it?"
+    );
+    assert!(!app.busy());
+    press(&mut app, KeyCode::Char('n'));
+    assert!(app.viewer.is_none() && !app.busy());
+    assert_eq!(app.message.as_deref(), Some("The query was not run"));
+    // Yes runs it.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, sql);
+    press(&mut app, KeyCode::Char('y'));
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["a.rs"], ["a.rs"]]);
+    press(&mut app, KeyCode::Esc);
+    // A query that reads no contents does not ask.
+    run_query(&mut app, "SELECT count(*) FROM files");
+    assert_eq!(shown_table(&app).1, [["4"]]);
+}
+
+#[test]
+fn a_query_tells_the_type_of_the_files_from_their_bytes() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT name, type, owner IS NOT NULL FROM files ORDER BY name",
+    );
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows[0][0], "a.rs");
+    assert!(rows[0][1].starts_with("Rust"), "{rows:?}");
+    assert_eq!(rows[1][..2], ["b.txt", "ASCII text"]);
+    // The owner is known on Unix; Windows has none to tell.
+    assert_eq!(rows[0][2], if cfg!(unix) { "1" } else { "0" });
+}

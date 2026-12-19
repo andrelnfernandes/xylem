@@ -32,7 +32,10 @@ impl App {
                 ConfirmKind::KeepListing => "cloud",
                 ConfirmKind::DeleteReadingTime(_) => "configuration#reading-time",
                 ConfirmKind::CheckUpdates => "configuration#new-versions",
-                ConfirmKind::ReadContents | ConfirmKind::IndexBranch { .. } => "sql",
+                ConfirmKind::RemoveQuery(_) => "sql#ready-made-queries",
+                ConfirmKind::ReadContents
+                | ConfirmKind::IndexBranch { .. }
+                | ConfirmKind::QueryOverSsh { .. } => "sql",
                 ConfirmKind::DeleteFolders { .. } | ConfirmKind::ReadThroughNetwork(_) => {
                     "duplicates"
                 }
@@ -92,6 +95,7 @@ impl App {
                 PromptKind::Transfer { .. } => "copy-move",
                 PromptKind::Filespec => "filespec",
                 PromptKind::Where { .. } => "sql",
+                PromptKind::QueryTitle { .. } => "sql#ready-made-queries",
                 PromptKind::ExportDuplicates => "duplicates",
                 PromptKind::Log | PromptKind::Treespec { .. } => "treespec",
                 PromptKind::CompareWith { .. } => "jfc",

@@ -76,6 +76,114 @@ Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (W liest dies
 
 Der Index ist eine Kopie der Wörter im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis er mit Alt+N oder durch Löschen des Ordners entfernt wird. Ein unlesbarer Index wird gemeldet, die Dateien werden direkt gelesen und Alt+N baut ihn neu auf.
 
+### Eine ganze Abfrage: SELECT
+
+Beginnt das, was bei **W** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Dateien der Liste sind die Tabelle `files`, mit den Spalten von oben. **Ctrl+W** gibt der Abfrage nur die markierten Dateien.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+Die erste sagt, welche Erweiterungen den meisten Platz belegen; die zweite nennt die Ordner mit mehr als 1 GB; die dritte die `.iso`-Dateien, neben denen keine Signatur liegt.
+
+`human(n)` schreibt eine Anzahl Bytes so, wie die Panels es tun: `human(sum(size))` ergibt `1.4 GiB`. Es ist Text, sortiert wird also nach den Bytes selbst: `ORDER BY sum(size) DESC`.
+
+Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, Unterabfragen, `CASE` und seine Funktionen (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Was sich von einer Bedingung unterscheidet:
+
+| | Bedingung (`ext = 'jpg'`) | Ganze Abfrage (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | Groß- und Kleinschreibung zählen; `ILIKE` ignoriert den Unterschied | ignoriert die Groß- und Kleinschreibung der Buchstaben A bis Z; es gibt kein `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
+| `contains()`, `words()` | eine Bedingung für sich; fragt vor dem Lesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
+| `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
+| `owner`, `group_name` | | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `GROUP BY owner`, `owner <> 'root'`. Für jede Datei bei der Platte erfragt, nur wenn die Abfrage sie verwendet. `NULL` außerhalb der Platte dieses Rechners und unter Windows. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
+| `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
+| `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
+
+[`contains('text')`](#inside-the-files-contains) und [`words('a b')`](#whole-words-and-an-index-words) sehen in die Dateien wie in einer Bedingung und können überall in einer Abfrage stehen:
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Jede ergibt 1 oder 0 für ihre Datei und `NULL` für eine ausgelassene Datei (binär, ein symbolischer Link, über 256 MiB oder nicht lesbar). Eine solche Datei ist also weder ein Ergebnis von `contains(...)` noch von `NOT contains(...)`; `WHERE contains('x') IS NULL` listet sie auf. `words` wird vom Index des Zweigs beantwortet, wo es einen gibt; `contains` liest immer. Vor dem Lesen gibt es keine Rückfrage: Gelesen werden nur die Dateien der Zeilen, die den Aufruf erreichen (bei `WHERE ext = 'md' AND contains('x')` nur die `.md`-Dateien), die Fußzeile zeigt die laufende Abfrage, und **Esc** bricht sie ab. In einem Archiv lesen sie dessen Einträge. Auf einem anderen Rechner werden die Dateien beim Lesen über SSH heruntergeladen, und dort fragt die Abfrage vorher: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. Die Zahl ist die ganze Liste, das Höchste, was es sein kann: Eine Abfrage weiß vor dem Lauf nicht, welche Dateien sie lesen wird, also eingrenzen (`WHERE ext = 'log' AND contains('x')`), um weniger herunterzuladen. Den Index von `words` gibt es nur für die Platte dieses Rechners. In einem Cloud-Laufwerk werden sie abgelehnt, wie in einer Bedingung.
+
+In einer Abfrage, die `files` zweimal nennt, sagt die versteckte Spalte `file_id`, welche gemeint ist: `contains(a.file_id, 'x')`.
+
+In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
+
+**s** sortiert die Zeilen nach der Spalte unter dem Cursor, und **s** noch einmal auf derselben Spalte sortiert sie andersherum; die Abfrage läuft nicht erneut. Die Reihenfolge ist die von `ORDER BY`: leere Zellen (`NULL`) zuerst, dann Zahlen nach ihrem Wert, dann Texte, ohne Unterschied zwischen Groß- und Kleinschreibung. Eine mit `human()` erzeugte Spalte ist Text und wird als Text sortiert: Um nach Größe zu sortieren, auch die Bytes in eine Spalte nehmen (`sum(size) AS bytes`) und nach dieser sortieren. Das Sortieren löscht die Markierungen der Zeilen.
+
+**Ctrl+T** markiert im Baum die Dateien der Zeilen, und von da an lassen sie sich kopieren, verschieben oder löschen wie alle markierten Dateien. Dafür muss die Abfrage sagen, welche Datei jede Zeile ist, mit der Spalte `path` oder mit `dir` und `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Sind Zeilen markiert (`m`), werden nur deren Dateien markiert; ist ein Filter aktiv, nur die der Zeilen, die er behält. Eine Datei, die in mehreren Zeilen steht, wird einmal markiert. Die Notiz sagt, wie viele markiert wurden, wie viele es schon waren und wie viele nicht mehr im Baum sind (gelöscht oder umbenannt, seit die Abfrage lief). Ein Ergebnis aus Gruppen (`GROUP BY ext`) hat keine Datei in seinen Zeilen, und Ctrl+T sagt, was fehlt.
+
+#### Eine Tabelle aus einer Datei: file()
+
+`file('Pfad')` in einer Abfrage ist eine Tabelle, die in einer Datei liegt, zum Verknüpfen mit der Liste: eine Tabellenkalkulation mit dem Eigentümer jedes Projekts, eine Liste von Namen, die es geben sollte, ein Export aus einem anderen Programm.
+
+```sql
+SELECT f.path, o.owner FROM files f JOIN file('owners.csv') o ON o.name = f.name
+SELECT o.name FROM file('~/expected.csv') o LEFT JOIN files f ON f.name = o.name WHERE f.name IS NULL
+SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
+```
+
+Die erste gibt jeder Datei den Eigentümer, den eine CSV-Datei ihr zuordnet; die zweite die Namen, die die CSV-Datei erwartet und die die Liste nicht hat; die dritte die Dateien, die das zweite Blatt einer Tabellenkalkulation nicht aufführt.
+
+| | |
+|---|---|
+| Formate | die, die der Betrachter als [Tabelle](tables.md) zeigt: `csv`, `tsv`, `jsonl`, `xlsx`, `ods`, `xls`, `xlsb`, `dbf`, `sqlite`, `parquet` |
+| Pfad | ein Text in Anführungszeichen, in der Abfrage geschrieben; relativ zu dem Ordner, in dem die Liste beginnt, oder vollständig (`/data/x.csv`, `~/x.csv`). Immer eine Datei auf der Platte dieses Rechners |
+| Ein Blatt | nach seiner Nummer, ab 1: `file('book.xlsx', 2)`. Ohne Angabe das erste |
+| Eine Tabelle einer Datenbank | nach ihrem Namen: `file('data.sqlite', 'people')`. Ohne Angabe die erste |
+| Spalten | die Namen, die die Datei angibt. Ein leerer Name wird zu `col3` (nach seiner Stelle), ein wiederholter zu `name_2`; ein Name mit Leerzeichen steht in doppelten Anführungszeichen: `o."Full name"` |
+| Werte | eine Zelle, die eine Zahl ist, ist eine Zahl, auch in einer CSV-Datei: `quota > 9` vergleicht Zahlen, und `007` ist 7 |
+| Grenzen | 4 Dateien in einer Abfrage, jede mit bis zu 64 MiB an Zellen. Eine größere wird abgelehnt, nicht abgeschnitten: eine Verknüpfung mit einer halben Tabelle gäbe eine falsche Antwort |
+
+Die Datei wird vor dem Start der Abfrage vollständig gelesen, von den Lesern des Betrachters, und in den Speicher kopiert; sie wird nicht geändert, und SQLite öffnet sie nicht. `ATTACH` bleibt abgelehnt.
+
+Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet selbst keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
+
+### Fertige Abfragen
+
+Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet die fertigen Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Taste daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in die Eingabe von W, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
+
+| | Abfrage | Was sie zeigt |
+|---|---|---|
+| 1 | Space by top folder, with all that is under it | für jeden Ordner der ersten Ebene der Liste: Gesamtgröße und Anzahl der Dateien, Unterordner eingeschlossen; `.` sind die Dateien des Startordners selbst. In Branch oder Showall verwenden: in einem einzelnen Ordner gibt es nur `.` |
+| 2 | Space by extension | für jede Erweiterung: Gesamtgröße, Anzahl der Dateien, Durchschnittsgröße |
+| 3 | The 20 largest files | Pfad, Größe und Datum |
+| 4 | The folders with the most bytes in them | die 20 Ordner, deren eigene Dateien (nicht die ihrer Unterordner) am meisten ausmachen |
+| 5 | Large files not changed for over a year | über 100 MiB und älter als 365 Tage |
+| 6 | How much is kept from each year | Dateien und Gesamtgröße nach dem Jahr der letzten Änderung |
+| 7 | Files by range of size | unter 1 KiB, unter 1 MiB, unter 1 GiB, 1 GiB und mehr |
+| 8 | What the duplicates waste | für jede Gruppe von Duplikaten: Kopien, Größe jeder einzelnen und was die überzähligen Kopien belegen. Vorher [Alt+D](duplicates.md) ausführen: ohne das gibt es keine Gruppen, und die Abfrage liefert keine Zeilen |
+| 9 | The same name in more than one folder | Namen, die sich wiederholen, und an wie vielen Orten |
+| 0 | Empty files, by folder | wie viele Dateien der Größe 0 jeder Ordner hat |
+| A | What changed in the last 30 days, day by day | Dateien und Gesamtgröße für jeden Tag |
+
+Die Abfragen 3 und 5 geben den Pfad jeder Datei, sodass **Ctrl+T** in ihrem Ergebnis diese Dateien markiert.
+
+Eine eigene Abfrage kommt in dieselbe Liste. In der Tabelle ihres Ergebnisses fragt **Ctrl+S** nach einem Titel und behält die Abfrage darunter; von da an führt **Alt+V**, **Q** sie nach den fertigen auf, unter `Yours`, mit der nächsten Taste (`B`, `C`...). **Enter** führt sie aus, und **E** bearbeitet ihr SQL, wie bei den anderen. Um eine behaltene Abfrage zu ändern: mit **E** bearbeiten, ausführen und mit **Ctrl+S** erneut behalten. Der Prompt bietet ihren Titel an, und derselbe Titel ersetzt die alte Abfrage. **Del** auf einer eigenen Abfrage vergisst sie, nach Rückfrage.
+
+Bis zu 20 Abfragen werden behalten, mit Titeln von bis zu 60 Zeichen, in `~/.local/state/xylem/history.toml`, neben dem Verlauf der Prompts. Eine behaltene Abfrage kann nur lesen, wie jede andere.
+
+### Woher die Idee kommt
+
+Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter denen aus, die schon gelesen sind.
+
 ## Das Suchfeld (P)
 
 **P** öffnet ein Suchfeld über dem Bildschirm, und **Ctrl+P** öffnet es für die

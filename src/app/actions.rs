@@ -374,6 +374,9 @@ impl App {
             self.message = Some(format!("Condition off: {} files", self.files.len()));
             return Ok(());
         }
+        if crate::viewer::list_query::is_select(text) {
+            return self.start_select(text, tagged);
+        }
         let query = crate::model::query::FileQuery::parse(text, tagged)?;
         if query.uses_git() {
             self.refresh_git();

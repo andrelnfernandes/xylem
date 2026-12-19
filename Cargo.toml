@@ -67,7 +67,7 @@ regex-syntax = "0.8"
 # its default features bring the zstd in C.
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"], optional = true }
 memchr = "2"
-rusqlite = { version = "0.41", features = ["bundled", "hooks", "limits", "column_decltype"] }
+rusqlite = { version = "0.41", features = ["bundled", "hooks", "limits", "column_decltype", "vtab", "functions"] }
 ruzstd = "0.9"
 parquet = { version = "60.1", default-features = false, features = ["arrow", "snap", "flate2-zlib-rs", "lz4_flex", "zstd"] }
 arrow-array = "60.1"

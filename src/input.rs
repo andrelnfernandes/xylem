@@ -85,6 +85,8 @@ pub enum Command {
     ViewTimeline,
     /// The Table: the list in the table viewer, with its SQL filter.
     ViewTable,
+    /// The ready-made queries: questions to ask the list, with no SQL to write.
+    ViewQueries,
     /// Alt+Q: quits, leaving the shell in the current directory.
     QuitChangeDir,
     /// Alt+F: display mode of the file window.

@@ -1257,7 +1257,7 @@ fn read_book(
     }
 }
 
-fn is_interrupted(error: &rusqlite::Error) -> bool {
+pub(super) fn is_interrupted(error: &rusqlite::Error) -> bool {
     matches!(
         error,
         rusqlite::Error::SqliteFailure(e, _) if e.code == rusqlite::ErrorCode::OperationInterrupted
@@ -1526,7 +1526,7 @@ const SQLITE_PATTERN_BYTES: i32 = 1000;
 /// SQLite's own ceilings, lowered: whatever the file or a typed query asks
 /// beyond them is refused by SQLite with an error. No database can be
 /// attached, whoever asks.
-fn limit_sqlite_sizes(conn: &rusqlite::Connection) -> Result<(), String> {
+pub(super) fn limit_sqlite_sizes(conn: &rusqlite::Connection) -> Result<(), String> {
     use rusqlite::limits::Limit;
     for (limit, value) in [
         (Limit::SQLITE_LIMIT_SQL_LENGTH, SQLITE_SQL_BYTES),
@@ -1589,7 +1589,10 @@ fn sqlite_may(action: &rusqlite::hooks::AuthAction<'_>) -> rusqlite::hooks::Auth
 /// A query can take forever without giving a single row: SQLite looks at the
 /// budget every so many steps. Without it the query has no limit, so it is
 /// better not to read at all.
-fn limit_sqlite_time(conn: &mut rusqlite::Connection, budget: &Budget) -> Result<(), String> {
+pub(super) fn limit_sqlite_time(
+    conn: &mut rusqlite::Connection,
+    budget: &Budget,
+) -> Result<(), String> {
     if budget.deadline.is_some() || budget.cancel.is_some() {
         let budget = budget.clone();
         conn.progress_handler(SQLITE_STEPS, Some(move || budget.over()))
