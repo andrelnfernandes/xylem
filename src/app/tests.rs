@@ -8373,6 +8373,21 @@ fn the_top_folder_of_a_query_is_below_the_branch() {
 }
 
 #[test]
+fn a_query_looks_inside_the_files_with_contains() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT name, dir FROM files WHERE contains('deep') OR words('MAIN')",
+    );
+    let (_, rows) = shown_table(&app);
+    let names: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(names, ["a.rs", "a.rs"], "{rows:?}");
+    assert_ne!(rows[0][1], rows[1][1]);
+}
+
+#[test]
 fn a_query_tells_the_type_of_the_files_from_their_bytes() {
     let (_tmp, mut app) = sample();
     press(&mut app, KeyCode::Char('w'));

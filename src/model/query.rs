@@ -586,6 +586,42 @@ fn scan_words(
     }
 }
 
+/// Reads a file to the end for one term, for who cannot read it in steps (a
+/// function of a whole query): `None` for a binary file, which is left out.
+/// `stop` is asked now and then, and ends the reading with an error.
+pub fn read_for(
+    term: &Term,
+    reader: &mut dyn BufRead,
+    stop: &dyn Fn() -> bool,
+) -> std::io::Result<Option<bool>> {
+    let start = reader.fill_buf()?;
+    if start[..start.len().min(BINARY_PROBE)].contains(&0) {
+        return Ok(None);
+    }
+    let pattern = match &term.words {
+        Some(_) => None,
+        None => Some(Pattern::new(&SearchSpec::new(&term.text)).map_err(std::io::Error::other)?),
+    };
+    let mut scan = match &term.words {
+        None => Scan::Text(Vec::new()),
+        Some(words) => Scan::Words(WordSplitter::default(), words.clone()),
+    };
+    loop {
+        if stop() {
+            return Err(std::io::Error::other("the reading was stopped"));
+        }
+        let until = Instant::now() + Duration::from_millis(100);
+        let step = match (&mut scan, &pattern) {
+            (Scan::Text(kept), Some(pattern)) => pattern.scan(reader, kept, until)?,
+            (Scan::Words(splitter, left), _) => scan_words(reader, splitter, left, until)?,
+            (Scan::Text(_), None) => return Ok(Some(false)),
+        };
+        if let Some(has) = step {
+            return Ok(Some(has));
+        }
+    }
+}
+
 /// What the reading of the contents left out, and why.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Skipped {
@@ -1203,6 +1239,31 @@ mod tests {
         assert_eq!(job.skipped.unreadable, 1);
         assert!(job.summary(false).contains("First error:"));
         assert_eq!(names(job), ["b"]);
+    }
+
+    #[test]
+    fn a_file_is_read_whole_for_one_term_until_told_to_stop() {
+        let term = |text: &str, words: bool| Term {
+            text: text.into(),
+            words: words.then(|| word_pats(text)),
+        };
+        let read = |term: &Term, bytes: &[u8], stop: bool| {
+            read_for(term, &mut std::io::Cursor::new(bytes.to_vec()), &|| stop)
+        };
+        assert_eq!(
+            read(&term("voic", false), b"An Invoice\n", false).unwrap(),
+            Some(true)
+        );
+        assert_eq!(
+            read(&term("voic", true), b"An Invoice\n", false).unwrap(),
+            Some(false)
+        );
+        assert_eq!(
+            read(&term("invoice an", true), b"An Invoice\n", false).unwrap(),
+            Some(true)
+        );
+        assert_eq!(read(&term("x", false), b"x\0", false).unwrap(), None);
+        assert!(read(&term("x", false), b"x", true).is_err());
     }
 
     #[test]

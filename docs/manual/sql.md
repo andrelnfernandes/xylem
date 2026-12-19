@@ -101,11 +101,22 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 |---|---|---|
 | `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
-| `contains()`, `words()` | yes | not yet |
+| `contains()`, `words()` | a condition of its own; asks before reading; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, only on this machine's disk (see below) |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
 | `owner`, `group_name` | | the user and the group that own the file, as `ls -l` shows them: `GROUP BY owner`, `owner <> 'root'`. Asked of the disk for each file, only if the query uses them. `NULL` off this machine's disk, and on Windows. The group is `group_name` because `group` is a word of SQL |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
 | `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
+
+[`contains('text')`](#inside-the-files-contains) and [`words('a b')`](#whole-words-and-an-index-words) look inside the files as in a condition, and can go anywhere in a query:
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Each one is 1 or 0 for its file, and `NULL` for a file that is left out (binary, a symbolic link, over 256 MiB, or one that could not be read), so such a file is a result neither of `contains(...)` nor of `NOT contains(...)`; `WHERE contains('x') IS NULL` lists them. `words` is answered by the index of the branch where there is one; `contains` always reads. There is no question before the reading: only the files of the rows that reach the call are read (with `WHERE ext = 'md' AND contains('x')`, only the `.md` files), the footer shows the query running, and **Esc** stops it. Inside an archive, on another machine or on a cloud mount they are refused in a query; a condition of **W** reads there.
+
+In a query that names `files` twice, say which one with its hidden column `file_id`: `contains(a.file_id, 'x')`.
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 

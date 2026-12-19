@@ -101,11 +101,22 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 |---|---|---|
 | `LIKE` | mayúsculas y minúsculas son distintas; `ILIKE` ignora la diferencia | ignora mayúsculas y minúsculas en las letras de la A a la Z; no hay `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
-| `contains()`, `words()` | sí | todavía no |
+| `contains()`, `words()` | una condición por sí sola; pregunta antes de leer; un archivo dejado fuera no es resultado | un valor, en cualquier lugar de la consulta: 1, 0, o `NULL` para un archivo dejado fuera; lee sin preguntar, solo en el disco de esta máquina (véase abajo) |
 | `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |
 | `owner`, `group_name` | | el usuario y el grupo dueños del archivo, como los muestra `ls -l`: `GROUP BY owner`, `owner <> 'root'`. Se preguntan al disco por cada archivo, solo si la consulta los usa. `NULL` fuera del disco de esta máquina, y en Windows. El grupo es `group_name` porque `group` es una palabra de SQL |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
 | `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
+
+[`contains('text')`](#inside-the-files-contains) y [`words('a b')`](#whole-words-and-an-index-words) miran dentro de los archivos como en una condición, y pueden ir en cualquier lugar de una consulta:
+
+```sql
+SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
+SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files GROUP BY top
+```
+
+Cada una vale 1 o 0 para su archivo, y `NULL` para un archivo que se deja fuera (binario, un enlace simbólico, de más de 256 MiB, o que no se pudo leer), de modo que ese archivo no es resultado ni de `contains(...)` ni de `NOT contains(...)`; `WHERE contains('x') IS NULL` los lista. `words` se responde con el índice de la rama donde lo hay; `contains` siempre lee. No hay pregunta antes de leer: solo se leen los archivos de las filas que llegan a la llamada (con `WHERE ext = 'md' AND contains('x')`, solo los `.md`), el pie de pantalla muestra la consulta en curso, y **Esc** la detiene. Dentro de un archivo comprimido, en otra máquina o en un montaje de nube se rechazan en una consulta; una condición de **W** sí lee allí.
+
+En una consulta que nombra `files` dos veces, se dice cuál con su columna oculta `file_id`: `contains(a.file_id, 'x')`.
 
 En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
 

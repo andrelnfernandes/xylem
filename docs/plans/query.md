@@ -332,7 +332,43 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       (um `lstat`, ou uma abertura, por arquivo). Entra na medição que o autor vai fazer.
     - A consulta 1 da lista de teste (a do autor, por `type`) e a 10 (por `owner`)
       passam a rodar.
-  - **Falta na etapa 3:** `contains()` e `words()` dentro da consulta; as
+  - **`contains()` e `words()` dentro da consulta: feitos** (2026-12-19, mesma branch).
+    - **Como a função sabe o arquivo:** a tabela `files` ganhou uma coluna escondida,
+      `file_id` (o número da linha; `SELECT *` não a mostra), e o texto da consulta é
+      reescrito antes de chegar ao SQLite: `contains('x')` vira `contains(file_id, 'x')`.
+      Só é reescrita a chamada cujo primeiro argumento é um texto entre aspas, fora de
+      aspas e de comentários (`with_file_ids`, um leitor de tokens pequeno, sem analisar
+      o SQL). Numa consulta com `files` duas vezes o SQLite recusa com `ambiguous column
+      name: file_id`, e quem escreve diz qual: `contains(a.file_id, 'x')`.
+      - Descartado: a função ler "a linha atual" do cursor. Daria resposta errada, sem
+        erro, num `JOIN`, numa subconsulta ou depois de um `ORDER BY`.
+    - **A função só abre arquivo da lista**, pelo número da linha, nunca por um caminho
+      escrito na consulta.
+    - **O que o W deixa de fora vira `NULL`** (binário, link simbólico, mais de 256 MiB,
+      ilegível): pela lógica de três valores do SQL não é resultado nem de
+      `contains(...)` nem de `NOT contains(...)`, a mesma regra do W, e `contains('x') IS
+      NULL` lista esses arquivos.
+    - **É um valor, em qualquer lugar da consulta** (`sum(contains('TODO'))`), diferente
+      do W, onde só vale como condição por si.
+    - **`words()` responde pelo índice** do ramo quando ele tem o arquivo como está
+      (`index::lookup`, uma vez por texto); o resto é lido. `contains()` sempre lê.
+      A leitura é a do W (`model::query::read_for`, com `Pattern` e `WordSplitter`).
+    - **Sem pergunta antes de ler**, diferente do W: a consulta não sabe de antemão
+      quantos arquivos vai abrir. Lê só as linhas que chegam à chamada, na thread da
+      consulta; o Esc para, também no meio de um arquivo. **A confirmar com o autor**
+      se basta.
+    - **Só no disco desta máquina.** Em arquivo compactado, máquina remota ou montagem
+      de nuvem a consulta é recusada com a explicação (o W lê nos dois primeiros). Fica
+      em aberto.
+    - **A mensagem do fim não conta** os lidos, os respondidos pelo índice e os deixados
+      de fora, como a do W conta. Fica em aberto.
+    - Conferido no app real em Branch sobre `src` (172 arquivos): `sum(contains('TODO'))`
+      por `top` deu 1, 0, 0, 0, 0, 0, 0, 2, os números do `grep -lia`; `sum(words(
+      'budget'))` deu 9, 7, 2, 1, 0, 0, 0, 30, os do `grep` com `_` contando como
+      separador (o `grep -w` dá 8 e 27, porque para ele `_` é letra).
+    - Não medido: árvore grande; o Esc no meio de um arquivo grande no app real (só o
+      teste de `read_for`).
+  - **Falta na etapa 3:** `contains()` e `words()` fora do disco desta máquina; as
     consultas do usuário guardadas; `JOIN` com arquivo de fora;
     ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as

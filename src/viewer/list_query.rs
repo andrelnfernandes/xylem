@@ -4,20 +4,22 @@
 //! SQLite reads the list through a virtual table, `files`, over the same
 //! snapshot the Table of Alt+V shows ([`ListSnapshot`]), with the values `W`
 //! sees. It parses and computes, and keeps nothing: the database is in
-//! memory, holds no table of its own, and no file is opened. The names of the
-//! files reach SQLite as values of the table, never as text of the query.
+//! memory and holds no table of its own. The names of the files reach SQLite
+//! as values of the table, never as text of the query. A file is opened only
+//! for what a query asks of its contents: `type`, `contains()` and `words()`
+//! (see [`Contents`]), and only a file of the list.
 //!
 //! The query may only read ([`may`]), is stopped by its budget, and its
 //! result is kept in memory up to [`RESULT_BYTES`].
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::{CStr, c_int};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -33,6 +35,8 @@ use super::records::{
 use super::sql_filter::{Expr, RowContext, Value, eval_expr};
 use super::table::TableGrid;
 use super::table_window::Opener;
+use crate::model::query::{Candidate, Known, MAX_READ, Term, read_for, word_pats};
+use crate::model::tree::FileKind;
 
 /// The columns of `files`: those of `W`, and `top` (the folder of the first
 /// level each file is under), `owner` and `group_name`. `type`, `owner` and
@@ -64,7 +68,13 @@ pub const COLUMNS: &[&str] = &[
 const SCHEMA: &CStr =
     c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, top TEXT, depth INTEGER, \
     size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
-    tagged INTEGER, git TEXT, dup INTEGER, type TEXT, owner TEXT, group_name TEXT)";
+    tagged INTEGER, git TEXT, dup INTEGER, type TEXT, owner TEXT, group_name TEXT, \
+    file_id INTEGER HIDDEN)";
+
+/// The column after those of [`COLUMNS`], which `SELECT *` does not show:
+/// the number of the row, by which `contains()` and `words()` know their
+/// file.
+const FILE_ID: &str = "file_id";
 
 /// The most a result may take in memory; what comes after is left out, and
 /// the table says so.
@@ -273,6 +283,9 @@ unsafe impl VTabCursor for FilesCursor<'_> {
     }
 
     fn column(&self, ctx: &mut Context, i: c_int) -> rusqlite::Result<()> {
+        if usize::try_from(i).is_ok_and(|i| i == COLUMNS.len()) {
+            return ctx.set_result(self.at as i64);
+        }
         let column = usize::try_from(i).ok().and_then(|i| COLUMNS.get(i));
         let value = match column {
             // Not a column of W: it depends on where the list starts.
@@ -358,8 +371,237 @@ fn add_human(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// `contains('text')` and `words('a b')` in a query, as in `W`. They have to
+/// know their file, so the query is given the row to each call before SQLite
+/// sees it: `contains('x')` becomes `contains(file_id, 'x')`. Only a call
+/// whose first argument is a text in quotes is changed, so a query over two
+/// `files` can say which: `contains(a.file_id, 'x')`.
+///
+/// The text of the query is read only to find those calls: what is inside
+/// quotes or a comment is left as it is.
+fn with_file_ids(sql: &str) -> String {
+    let bytes = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len() + 16);
+    let mut copied = 0;
+    let mut i = 0;
+    // The last byte that was not a space, before the word being looked at.
+    let mut before = b' ';
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    while i < bytes.len() {
+        let b = bytes[i];
+        // A text or a name in quotes: to its closing quote (doubled inside).
+        let close = match b {
+            b'\'' | b'"' | b'`' => Some(b),
+            b'[' => Some(b']'),
+            _ => None,
+        };
+        if let Some(close) = close {
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == close {
+                    if close != b']' && bytes.get(i + 1) == Some(&close) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                i += 1;
+            }
+            i += 1;
+            before = close;
+        } else if bytes[i..].starts_with(b"--") {
+            i += bytes[i..]
+                .iter()
+                .position(|&c| c == b'\n')
+                .unwrap_or(bytes.len() - i);
+        } else if bytes[i..].starts_with(b"/*") {
+            i += 2;
+            while i < bytes.len() && !bytes[i..].starts_with(b"*/") {
+                i += 1;
+            }
+            i += 2;
+        } else if word(b) {
+            let start = i;
+            while i < bytes.len() && word(bytes[i]) {
+                i += 1;
+            }
+            let name = &sql[start..i];
+            let ours = name.eq_ignore_ascii_case("contains") || name.eq_ignore_ascii_case("words");
+            let mut at = i;
+            let spaces = |at: &mut usize| {
+                while bytes.get(*at).is_some_and(u8::is_ascii_whitespace) {
+                    *at += 1;
+                }
+            };
+            spaces(&mut at);
+            if ours && before != b'.' && bytes.get(at) == Some(&b'(') {
+                let open = at + 1;
+                at = open;
+                spaces(&mut at);
+                if bytes.get(at) == Some(&b'\'') {
+                    out.push_str(&sql[copied..open]);
+                    out.push_str(FILE_ID);
+                    out.push_str(", ");
+                    copied = open;
+                }
+            }
+            before = bytes[i - 1];
+        } else {
+            if !b.is_ascii_whitespace() {
+                before = b;
+            }
+            i += 1;
+        }
+    }
+    out.push_str(&sql[copied.min(sql.len())..]);
+    out
+}
+
+/// What one `contains` or `words` of a query looks for, and what is known
+/// of it so far.
+struct Looked {
+    term: Term,
+    /// `words`: what the indexes of the branch know, looked up once.
+    index: Option<crate::index::Lookup>,
+    /// The answer for each row already asked: a query that names the call
+    /// twice reads the file once.
+    known: HashMap<u32, Option<bool>>,
+}
+
+/// The contents of the files of the list, for `contains()` and `words()`.
+///
+/// Only a file of the list is opened, by the number of its row, never by a
+/// path the query writes. What `W` leaves out is NULL here, so it is never a
+/// result, not even of `NOT contains(...)`: a binary file, a symbolic link,
+/// a file over [`MAX_READ`], one that cannot be read.
+struct Contents {
+    list: Arc<ListSnapshot>,
+    budget: Budget,
+    looked: Mutex<HashMap<(bool, String), Looked>>,
+}
+
+impl Contents {
+    fn has(&self, row: i64, text: &str, words: bool) -> Result<Option<bool>, String> {
+        let name = if words { "words" } else { "contains" };
+        if !self.list.is_on_disk() {
+            return Err(format!(
+                "{name}() in a query reads only files on this machine's disk: \
+                 not in an archive, on another machine or on a cloud mount"
+            ));
+        }
+        let mut looked = self.looked.lock().unwrap_or_else(|e| e.into_inner());
+        let key = (words, text.to_string());
+        if !looked.contains_key(&key) {
+            let term = Term {
+                text: text.to_string(),
+                words: words.then(|| word_pats(text)),
+            };
+            if text.is_empty() || term.words.as_ref().is_some_and(Vec::is_empty) {
+                return Err(format!("{name}('{text}') has nothing to look for"));
+            }
+            let index = match (words, self.list.root()) {
+                (true, Some(root)) => Some(crate::index::lookup(
+                    &crate::index::touching(root),
+                    std::slice::from_ref(&term),
+                )),
+                _ => None,
+            };
+            let known = HashMap::new();
+            looked.insert(key.clone(), Looked { term, index, known });
+        }
+        let Some(looked) = looked.get_mut(&key) else {
+            return Ok(None);
+        };
+        let Some((at, file)) = u32::try_from(row)
+            .ok()
+            .and_then(|at| Some((at, self.list.files.get(at as usize)?)))
+        else {
+            return Ok(None);
+        };
+        if let Some(known) = looked.known.get(&at) {
+            return Ok(*known);
+        }
+        let answer = self.look(looked, at as usize, file)?;
+        looked.known.insert(at, answer);
+        Ok(answer)
+    }
+
+    /// Asks the index, then the file itself.
+    fn look(
+        &self,
+        looked: &Looked,
+        at: usize,
+        file: &super::list_rows::ListFile,
+    ) -> Result<Option<bool>, String> {
+        let entry = &file.entry;
+        if entry.kind != FileKind::File || entry.size > MAX_READ {
+            return Ok(None);
+        }
+        let Some(path) = self.list.path(at) else {
+            return Ok(None);
+        };
+        if let Some(index) = &looked.index {
+            let (dir, depth) = self.list.dirs[file.dir as usize].clone();
+            let candidate = Candidate {
+                path: path.clone(),
+                dir,
+                depth,
+                file: entry.clone(),
+                git: None,
+                dup: None,
+            };
+            match index.answer(&candidate) {
+                Some(Known::Binary) => return Ok(None),
+                Some(Known::Terms(terms)) => {
+                    if let Some(Some(has)) = terms.first() {
+                        return Ok(Some(*has));
+                    }
+                }
+                None => {}
+            }
+        }
+        let read = crate::search::open_file(&path)
+            .and_then(|mut reader| read_for(&looked.term, &mut reader, &|| self.budget.over()));
+        match read {
+            Ok(answer) => Ok(answer),
+            Err(_) if self.budget.over() => Err("the query was stopped".into()),
+            // One that cannot be read is left out, as a binary one is.
+            Err(_) => Ok(None),
+        }
+    }
+}
+
+/// `contains(file_id, 'text')` and `words(file_id, 'a b')`: see [`Contents`].
+/// The file may change while the query runs, so SQLite is not told the
+/// answer is always the same.
+fn add_contents(conn: &Connection, contents: &Arc<Contents>) -> rusqlite::Result<()> {
+    for (name, words) in [("contains", false), ("words", true)] {
+        let contents = contents.clone();
+        conn.create_scalar_function(name, 2, FunctionFlags::SQLITE_UTF8, move |ctx| {
+            type Failure = Box<dyn std::error::Error + Send + Sync + 'static>;
+            let row = match ctx.get_raw(0) {
+                ValueRef::Integer(row) => row,
+                // No row: the side of a LEFT JOIN with no file.
+                ValueRef::Null => return Ok(None),
+                _ => {
+                    let e = format!("{name}() takes one text in quotes: {name}('text')");
+                    return Err(rusqlite::Error::UserFunctionError(Failure::from(e)));
+                }
+            };
+            let ValueRef::Text(text) = ctx.get_raw(1) else {
+                let e = format!("{name}() takes one text in quotes: {name}('text')");
+                return Err(rusqlite::Error::UserFunctionError(Failure::from(e)));
+            };
+            contents
+                .has(row, &String::from_utf8_lossy(text), words)
+                .map_err(|e| rusqlite::Error::UserFunctionError(Failure::from(e)))
+        })?;
+    }
+    Ok(())
+}
+
 /// A database in memory whose only table is `files`, the rows of `list`.
-fn open(list: &Arc<ListSnapshot>) -> Result<Connection, String> {
+fn open(list: &Arc<ListSnapshot>, budget: &Budget) -> Result<Connection, String> {
     let fail = |e: rusqlite::Error| format!("Failed to prepare the query: {e}");
     let mut conn = Connection::open_in_memory().map_err(fail)?;
     // SAFETY: the handle is a valid connection, kept by rusqlite.
@@ -387,6 +629,12 @@ fn open(list: &Arc<ListSnapshot>) -> Result<Connection, String> {
     limit_sqlite_sizes(&conn)?;
     add_regexp(&conn).map_err(fail)?;
     add_human(&conn).map_err(fail)?;
+    let contents = Arc::new(Contents {
+        list: list.clone(),
+        budget: budget.clone(),
+        looked: Mutex::new(HashMap::new()),
+    });
+    add_contents(&conn, &contents).map_err(fail)?;
     const MODULE: Module<FilesTab> = Module::eponymous_only_module();
     conn.create_module(c"files", &MODULE, Some(list.clone()))
         .map_err(fail)?;
@@ -552,10 +800,15 @@ fn query_error(error: rusqlite::Error) -> String {
 /// Runs `sql` over the files of `list`, until its last row, the budget
 /// running out or the result reaching [`RESULT_BYTES`].
 pub fn run(list: &Arc<ListSnapshot>, sql: &str, budget: &Budget) -> Result<QueryResult, String> {
-    let mut conn = open(list)?;
+    let mut conn = open(list, budget)?;
     limit_sqlite_time(&mut conn, budget)?;
-    let sql = sql.trim().trim_end_matches(';');
-    let mut stmt = conn.prepare(sql).map_err(query_error)?;
+    // Esc while a file is being read comes as an error of the function.
+    let query_error = |e: rusqlite::Error| match budget.over() {
+        true => "The query was stopped".into(),
+        false => query_error(e),
+    };
+    let sql = with_file_ids(sql.trim().trim_end_matches(';'));
+    let mut stmt = conn.prepare(&sql).map_err(query_error)?;
     let cols = stmt.column_count();
     if cols == 0 || !stmt.readonly() {
         return Err("A query only reads: SELECT ... FROM files".into());
@@ -990,6 +1243,196 @@ mod tests {
         // Not said to be on the disk: nothing is opened, no owner is asked.
         let off = run(&snapshot(false), sql, &budget()).unwrap();
         assert_eq!(off.shown(1)[1..], ["file", "", ""]);
+    }
+
+    /// The files of a folder of the disk, as a list that may be read.
+    fn on_disk(dir: &std::path::Path, files: &[(&str, &[u8])]) -> Arc<ListSnapshot> {
+        let entries = files
+            .iter()
+            .map(|(name, bytes)| {
+                std::fs::write(dir.join(name), bytes).unwrap();
+                let mut f = file(name, 0, bytes.len() as u64, false);
+                f.entry.modified = std::fs::metadata(dir.join(name)).unwrap().modified().ok();
+                f
+            })
+            .collect();
+        Arc::new(
+            ListSnapshot::new(vec![(dir.to_path_buf(), 0)], entries, SystemTime::now())
+                .under(dir)
+                .on_disk(true),
+        )
+    }
+
+    fn first_column(list: &Arc<ListSnapshot>, sql: &str) -> Vec<String> {
+        let result = run(list, sql, &budget()).unwrap();
+        (0..result.len())
+            .map(|i| result.shown(i).remove(0))
+            .collect()
+    }
+
+    #[test]
+    fn a_call_is_given_its_row_and_nothing_else_is_touched() {
+        for (sql, becomes) in [
+            (
+                "SELECT name FROM files WHERE contains('a') AND NOT Words ( 'b c')",
+                "SELECT name FROM files WHERE contains(file_id, 'a') AND NOT Words (file_id,  'b c')",
+            ),
+            // The row is already said, or it is not a call of ours.
+            ("contains(a.file_id, 'x')", "contains(a.file_id, 'x')"),
+            (
+                "t.contains('x') + mycontains('x')",
+                "t.contains('x') + mycontains('x')",
+            ),
+            // Inside quotes and comments nothing is a call.
+            (
+                "SELECT 'contains(''x'')', \"words('x')\" -- contains('x')\n/* words('x') */",
+                "SELECT 'contains(''x'')', \"words('x')\" -- contains('x')\n/* words('x') */",
+            ),
+            ("SELECT 'open", "SELECT 'open"),
+            ("contains(", "contains("),
+            ("ação = contains('é')", "ação = contains(file_id, 'é')"),
+        ] {
+            assert_eq!(with_file_ids(sql), becomes, "{sql}");
+        }
+    }
+
+    #[test]
+    fn contains_and_words_read_the_files_of_the_list() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(
+            tmp.path(),
+            &[
+                ("a.txt", b"The Invoice of March\n"),
+                ("b.txt", b"invoices and a\xc3\xa7\xc3\xa3o\n"),
+                ("c.bin", b"invoice\0\0binary"),
+                ("d.txt", b"nothing here\n"),
+            ],
+        );
+        let names = |sql: &str| first_column(&list, sql);
+        assert_eq!(
+            names("SELECT name FROM files WHERE contains('invoice') ORDER BY name"),
+            ["a.txt", "b.txt"]
+        );
+        // Whole words, with no case and no accents; `*` for what starts so.
+        assert_eq!(
+            names("SELECT name FROM files WHERE words('march invoice')"),
+            ["a.txt"]
+        );
+        assert_eq!(
+            names("SELECT name FROM files WHERE words('invoice* acao')"),
+            ["b.txt"]
+        );
+        // A binary file is left out: NULL, on neither side of NOT.
+        assert_eq!(
+            names("SELECT name FROM files WHERE NOT contains('invoice')"),
+            ["d.txt"]
+        );
+        assert_eq!(
+            names("SELECT name FROM files WHERE contains('invoice') IS NULL"),
+            ["c.bin"]
+        );
+        // Among the columns and with GROUP BY, and of each side of a join.
+        assert_eq!(
+            run(
+                &list,
+                "SELECT ext, sum(contains('invoice')) FROM files GROUP BY ext ORDER BY ext",
+                &budget()
+            )
+            .map(|r| (r.shown(0), r.shown(1)))
+            .unwrap(),
+            (
+                vec!["bin".to_string(), "".into()],
+                vec!["txt".into(), "2".into()]
+            )
+        );
+        assert_eq!(
+            names(
+                "SELECT a.name || '+' || b.name FROM files a JOIN files b ON a.name < b.name \
+                 WHERE contains(a.file_id, 'march') AND contains(b.file_id, 'nothing')"
+            ),
+            ["a.txt+d.txt"]
+        );
+    }
+
+    #[test]
+    fn contains_says_what_it_cannot_do() {
+        let tmp = crate::testing::tempdir();
+        let list = on_disk(tmp.path(), &[("a.txt", b"text\n")]);
+        let fails = |list: &Arc<ListSnapshot>, sql: &str| run(list, sql, &budget()).err().unwrap();
+        for (sql, why) in [
+            ("SELECT contains('') FROM files", "nothing to look for"),
+            ("SELECT words('...') FROM files", "nothing to look for"),
+            (
+                "SELECT contains(name) FROM files",
+                "wrong number of arguments",
+            ),
+            (
+                "SELECT contains(file_id, 5) FROM files",
+                "one text in quotes",
+            ),
+            // Two tables: which one is not said.
+            (
+                "SELECT 1 FROM files a JOIN files b WHERE contains('x')",
+                "ambiguous column name: file_id",
+            ),
+        ] {
+            let said = fails(&list, sql);
+            assert!(said.contains(why), "{sql}: {said}");
+        }
+        // A file that is gone is left out, not an error.
+        std::fs::remove_file(tmp.path().join("a.txt")).unwrap();
+        assert_eq!(
+            first_column(&list, "SELECT contains('text') IS NULL FROM files"),
+            ["1"]
+        );
+        // Off this machine's disk nothing is opened.
+        let said = fails(&self::list(), "SELECT name FROM files WHERE contains('x')");
+        assert!(said.contains("only files on this machine's disk"), "{said}");
+        // The row is not among the columns of `SELECT *`.
+        let all = run(&self::list(), "SELECT * FROM files", &budget()).unwrap();
+        assert_eq!(all.columns, COLUMNS);
+    }
+
+    #[cfg(feature = "index")]
+    #[test]
+    fn words_is_answered_by_the_index_of_the_branch() {
+        let tmp = crate::testing::tempdir();
+        crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("indexes")));
+        let root = tmp.path().join("branch");
+        std::fs::create_dir(&root).unwrap();
+        let list = on_disk(
+            &root,
+            &[("a.txt", b"apple pie\n"), ("b.txt", b"grape jam\n")],
+        );
+        let path = root.join("a.txt");
+        let stamp = |f: &ListFile| crate::index::Stamp::of(f.entry.size, f.entry.modified);
+        let to_index = list
+            .files
+            .iter()
+            .enumerate()
+            .map(|(i, f)| crate::index::ToIndex {
+                path: list.path(i).unwrap(),
+                stamp: stamp(f),
+            })
+            .collect();
+        crate::index::IndexJob::start(root.clone(), to_index)
+            .wait()
+            .unwrap();
+        // Other words, with the size and the date the index knows: an answer
+        // with the old words comes from the index, not from the file.
+        let modified = list.files[0].entry.modified.unwrap();
+        std::fs::write(&path, b"lemon pie\n").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let sql = "SELECT name FROM files WHERE words('apple')";
+        assert_eq!(first_column(&list, sql), ["a.txt"]);
+        // `contains` always reads.
+        let sql = "SELECT name FROM files WHERE contains('lemon')";
+        assert_eq!(first_column(&list, sql), ["a.txt"]);
     }
 
     #[test]

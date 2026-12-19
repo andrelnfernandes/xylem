@@ -49,6 +49,8 @@ pub struct ListSnapshot {
     /// The files are on this machine's disk, and reading one costs little
     /// (see [`ListSnapshot::on_disk`]).
     disk: bool,
+    /// Where the list starts, when it was said (see [`ListSnapshot::under`]).
+    root: Option<PathBuf>,
 }
 
 impl ListSnapshot {
@@ -67,6 +69,7 @@ impl ListSnapshot {
             columns,
             tops: Vec::new(),
             disk: false,
+            root: None,
         }
     }
 
@@ -104,7 +107,13 @@ impl ListSnapshot {
                 })
             })
             .collect();
+        self.root = Some(root.to_path_buf());
         self
+    }
+
+    /// Where the list starts, if it was said.
+    pub fn root(&self) -> Option<&std::path::Path> {
+        self.root.as_deref()
     }
 
     /// The top folder of the file at `i`: the name of the folder right
