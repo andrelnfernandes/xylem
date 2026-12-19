@@ -102,6 +102,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | `LIKE` | majuscules et minuscules diffèrent ; `ILIKE` ignore la différence | ignore la casse des lettres de A à Z ; il n'y a pas de `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
 | `contains()`, `words()` | une condition à part entière ; demande avant de lire ; un fichier laissé de côté n'est pas un résultat | une valeur, n'importe où dans la requête : 1, 0, ou `NULL` pour un fichier laissé de côté ; lit sans demander, sauf sur une autre machine (voir ci-dessous) |
+| `lines()`, `sha256()` | | le nombre de lignes d'un fichier texte et le SHA-256 de n'importe quel fichier : voir plus bas. Chacune lit son fichier en entier |
 | `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |
 | `owner`, `group_name` | | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `GROUP BY owner`, `owner <> 'root'`. Demandés au disque pour chaque fichier, seulement si la requête les utilise. `NULL` hors du disque de cette machine, et sous Windows. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
@@ -117,6 +118,27 @@ SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files 
 Chacune vaut 1 ou 0 pour son fichier, et `NULL` pour un fichier laissé de côté (binaire, lien symbolique, de plus de 256 MiB, ou illisible) : un tel fichier n'est donc un résultat ni de `contains(...)` ni de `NOT contains(...)` ; `WHERE contains('x') IS NULL` les liste. `words` est résolu par l'index de la branche là où il y en a un ; `contains` lit toujours. Il n'y a pas de question avant la lecture : seuls sont lus les fichiers des lignes qui atteignent l'appel (avec `WHERE ext = 'md' AND contains('x')`, seuls les `.md`), le pied de page montre la requête en cours, et **Esc** l'arrête. Dans une archive, elles lisent ses entrées. Sur une autre machine, les fichiers sont téléchargés par SSH au fil de la lecture, et là la requête demande d'abord : `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. Le nombre est celui de toute la liste, le plus qu'il puisse être : une requête ne sait pas avant de s'exécuter quels fichiers elle lira, donc restreignez-la (`WHERE ext = 'log' AND contains('x')`) pour télécharger moins. L'index de `words` ne concerne que le disque de cette machine. Sur un montage cloud, elles sont refusées, comme dans une condition.
 
 Dans une requête qui nomme `files` deux fois, la colonne cachée `file_id` dit laquelle : `contains(a.file_id, 'x')`.
+
+#### Lignes et empreintes : lines() et sha256()
+
+Deux autres fonctions lisent les fichiers, et ne prennent rien entre leurs parenthèses :
+
+```sql
+SELECT ext, count(*) AS files, sum(lines()) AS lines FROM files GROUP BY ext ORDER BY lines DESC
+SELECT path FROM files WHERE sha256() = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names FROM files GROUP BY hash HAVING copies > 1
+```
+
+La première compte les lignes de code de chaque extension ; la deuxième trouve le fichier qui a une empreinte que quelqu'un a publiée ; la troisième, les fichiers de même contenu parmi ceux de la liste.
+
+| | |
+|---|---|
+| `lines()` | les lignes d'un fichier texte : chaque fin de ligne, et une de plus pour une dernière ligne qui n'en a pas. Un fichier vide en a 0. `NULL` pour les fichiers que `contains()` laisse de côté : binaire, lien symbolique, plus de 256 MiB, ou illisible. `sum(lines())` additionne les autres |
+| `sha256()` | le SHA-256 du fichier, dans les 64 chiffres qu'écrit `sha256sum`, en minuscules. De n'importe quel fichier, texte ou non, de n'importe quelle taille. `NULL` pour un lien symbolique et pour un fichier qui n'a pas pu être lu |
+
+Chaque appel lit son fichier du début à la fin : restreignez donc la requête avant lui. Avec `WHERE size > 1000000 AND sha256() = '...'`, seuls les fichiers au-dessus de cette taille sont lus. Un fichier est lu une seule fois, quel que soit le nombre de fois où la requête nomme l'appel. Comme pour `contains()`, aucune question n'est posée avant, **Esc** arrête la requête, dans une archive ce sont ses entrées qui sont lues, sur une autre machine la requête demande avant de télécharger, et sur un montage cloud elles sont refusées. Avec `files` deux fois dans la requête : `lines(a.file_id)`.
+
+Un fichier de sommes de contrôle (`SHA256SUMS`) n'est pas l'un des tableaux que lit `file()`. En CSV avec les colonnes `hash` et `name`, il l'est, et alors `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` liste les noms dont le contenu n'est pas dans la liste.
 
 Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
 
@@ -173,10 +195,13 @@ Pour les questions que presque tout le monde pose, il n'y a pas de SQL à écrir
 | 9 | The same name in more than one folder | les noms qui se répètent, et en combien d'endroits |
 | 0 | Empty files, by folder | combien de fichiers de taille 0 chaque dossier contient |
 | A | What changed in the last 30 days, day by day | fichiers et taille totale pour chaque jour |
+| B | Names that differ only in upper and lower case | dans chaque dossier, les noms qui ne feraient qu'un seul fichier sur un disque qui ne distingue pas `Readme` de `README` (Windows, macOS) : combien, et comment chacun est écrit. Seules les lettres de A à Z sont comparées |
+| C | Names that Windows does not take | les fichiers dont le nom contient un caractère que Windows interdit (`< > : " \ | ? *` ou un caractère de contrôle), se termine par un point ou une espace, ou est l'un de ceux que Windows se réserve (`CON`, `PRN`, `AUX`, `NUL`, `COM1` à `COM9`, `LPT1` à `LPT9`, avec n'importe quelle extension), et lequel des trois cas |
+| D | Paths too long for Windows (260 characters and over) | les chemins de 260 caractères et plus, les plus longs d'abord. Le chemin compté est celui de cette machine : sur un autre disque, il commence autrement |
 
-Les requêtes 3 et 5 donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers.
+Les requêtes 3, 5, C et D donnent le chemin de chaque fichier, si bien que **Ctrl+T** dans leur résultat marque ces fichiers : pour les renommer avant de les copier vers un autre système, par exemple. Les dossiers de la liste ne sont pas examinés, seulement ses fichiers.
 
-Une requête à vous entre dans la même liste. Dans le tableau de son résultat, **Ctrl+S** demande un titre et garde la requête sous ce titre ; dès lors **Alt+V**, **Q** la liste après les requêtes toutes faites, sous `Yours`, avec la touche suivante (`B`, `C`...). **Enter** l'exécute et **E** modifie son SQL, comme pour les autres. Pour changer une requête gardée, modifiez-la avec **E**, exécutez-la et gardez-la de nouveau avec **Ctrl+S** : l'invite propose son titre, et le même titre remplace l'ancienne requête. **Del** sur une requête à vous l'oublie, après confirmation.
+Une requête à vous entre dans la même liste. Dans le tableau de son résultat, **Ctrl+S** demande un titre et garde la requête sous ce titre ; dès lors **Alt+V**, **Q** la liste après les requêtes toutes faites, sous `Yours`, avec la touche suivante (`F`, `G`... ; `E` modifie). **Enter** l'exécute et **E** modifie son SQL, comme pour les autres. Pour changer une requête gardée, modifiez-la avec **E**, exécutez-la et gardez-la de nouveau avec **Ctrl+S** : l'invite propose son titre, et le même titre remplace l'ancienne requête. **Del** sur une requête à vous l'oublie, après confirmation.
 
 Jusqu'à 20 requêtes sont gardées, avec des titres d'au plus 60 caractères, dans `~/.local/state/xylem/history.toml`, à côté de l'historique des invites. Une requête gardée ne peut que lire, comme toute autre.
 

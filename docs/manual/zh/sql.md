@@ -102,6 +102,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 | `LIKE` | 区分大小写；`ILIKE` 不区分 | 对字母 A 到 Z 不区分大小写；没有 `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
 | `contains()`、`words()` | 只能单独作为条件；读取前会询问；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取，另一台机器上除外（见下文） |
+| `lines()`、`sha256()` | | 文本文件的行数，以及任何文件的 SHA-256：见下文。每个函数都会完整读取其文件 |
 | `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
 | `owner`、`group_name` | | 文件所属的用户和组，与 `ls -l` 显示的一致：`GROUP BY owner`、`owner <> 'root'`。只有查询用到时才逐个文件向磁盘查询。不在本机磁盘上时以及在 Windows 上为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
@@ -117,6 +118,27 @@ SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files 
 每个调用对其文件给出 1 或 0，对被排除的文件（二进制文件、符号链接、超过 256 MiB 或无法读取）给出 `NULL`，因此这样的文件既不是 `contains(...)` 的结果，也不是 `NOT contains(...)` 的结果；`WHERE contains('x') IS NULL` 可列出它们。分支有索引时，`words` 由索引回答；`contains` 始终读取文件。读取前不会询问：只读取到达该调用的行所对应的文件（`WHERE ext = 'md' AND contains('x')` 只读取 `.md` 文件），底部显示查询正在运行，按 **Esc** 可终止。在压缩包内，它们读取其中的条目。在另一台机器上，文件在读取时通过 SSH 下载，这时查询会先询问：`The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`。这个数字是整个列表，也就是可能的最大值：查询在运行前并不知道会读取哪些文件，所以请缩小范围（`WHERE ext = 'log' AND contains('x')`）以减少下载。`words` 的索引只针对本机磁盘。在云挂载上它们会被拒绝，与条件中一样。
 
 查询中两次用到 `files` 时，用隐藏列 `file_id` 指明是哪一个：`contains(a.file_id, 'x')`。
+
+#### 行数与哈希：lines() 和 sha256()
+
+另有两个函数会读取文件，括号内不带任何内容：
+
+```sql
+SELECT ext, count(*) AS files, sum(lines()) AS lines FROM files GROUP BY ext ORDER BY lines DESC
+SELECT path FROM files WHERE sha256() = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names FROM files GROUP BY hash HAVING copies > 1
+```
+
+第一条统计每种扩展名的代码行数；第二条找出具有某个已公布哈希的文件；第三条找出列表中内容相同的文件。
+
+| | |
+|---|---|
+| `lines()` | 文本文件的行数：每个行尾算一行，最后一行没有行尾时再加一行。空文件为 0。被 `contains()` 排除的文件为 `NULL`：二进制文件、符号链接、超过 256 MiB 的文件或无法读取的文件。`sum(lines())` 对其余文件求和 |
+| `sha256()` | 文件的 SHA-256，即 `sha256sum` 输出的 64 位小写十六进制数字。适用于任何文件，无论是否为文本，无论大小。符号链接和无法读取的文件为 `NULL` |
+
+每次调用都会从头到尾读取其文件，因此请在它之前缩小查询范围：使用 `WHERE size > 1000000 AND sha256() = '...'` 时，只读取超过该大小的文件。无论查询中调用出现多少次，一个文件只读取一次。与 `contains()` 一样，读取前不询问，**Esc** 停止查询，在压缩包内读取其条目，在另一台机器上查询会在下载前询问，在云挂载上则被拒绝。查询中两次使用 `files` 时：`lines(a.file_id)`。
+
+校验和文件（`SHA256SUMS`）不属于 `file()` 能读取的表格。将它改为含 `hash` 和 `name` 两列的 CSV 后即可读取，此时 `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` 会列出内容不在列表中的那些名称。
 
 在结果表格中，`\` 筛选行，**Ctrl+B** 通过 [Batch](execute.md) 把它们写入文件，与任何表格一样。下方的提示说明从多少个文件得到多少行，以及用了多长时间。
 
@@ -173,10 +195,13 @@ SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
 | 9 | The same name in more than one folder | 重复出现的文件名，以及出现在多少处 |
 | 0 | Empty files, by folder | 每个文件夹中大小为 0 的文件数 |
 | A | What changed in the last 30 days, day by day | 每天的文件数和总大小 |
+| B | Names that differ only in upper and lower case | 在每个文件夹中，那些在不区分 `Readme` 与 `README` 的磁盘（Windows、macOS）上会成为同一个文件的名称：有多少个，各自如何书写。只比较字母 A 到 Z |
+| C | Names that Windows does not take | 名称中含有 Windows 禁止的字符（`< > : " \ | ? *` 或控制字符）、以点或空格结尾，或属于 Windows 保留名称（`CON`、`PRN`、`AUX`、`NUL`、`COM1` 至 `COM9`、`LPT1` 至 `LPT9`，带任何扩展名）的文件，以及属于三种情况中的哪一种 |
+| D | Paths too long for Windows (260 characters and over) | 260 个字符及以上的路径，最长的在前。计算的是本机上的路径：在另一块磁盘上，路径的开头会不同 |
 
-查询 3 和 5 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件。
+查询 3、5、C 和 D 给出每个文件的路径，因此在它们的结果中按 **Ctrl+T** 会标记这些文件：例如在复制到另一个系统之前先重命名。只查看列表中的文件，不查看文件夹。
 
-你自己的查询也放在同一个列表里。在查询结果的表格中，**Ctrl+S** 会询问标题并以该标题保存查询；此后 **Alt+V**、**Q** 会把它列在现成查询之后的 `Yours` 之下，使用下一个按键（`B`、`C`……）。与其他查询一样，**Enter** 运行，**E** 编辑其 SQL。要修改已保存的查询，用 **E** 编辑、运行，再用 **Ctrl+S** 保存一次：提示行会给出它的标题，相同的标题会替换旧查询。在自己的查询上按 **Del**，确认后将其删除。
+你自己的查询也放在同一个列表里。在查询结果的表格中，**Ctrl+S** 会询问标题并以该标题保存查询；此后 **Alt+V**、**Q** 会把它列在现成查询之后的 `Yours` 之下，使用下一个按键（`F`、`G`……；`E` 用于编辑）。与其他查询一样，**Enter** 运行，**E** 编辑其 SQL。要修改已保存的查询，用 **E** 编辑、运行，再用 **Ctrl+S** 保存一次：提示行会给出它的标题，相同的标题会替换旧查询。在自己的查询上按 **Del**，确认后将其删除。
 
 最多保存 20 个查询，标题最长 60 个字符，保存在 `~/.local/state/xylem/history.toml` 中，与提示行的历史记录放在一起。已保存的查询和其他查询一样只能读取。
 

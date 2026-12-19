@@ -635,6 +635,43 @@ pub fn read_for(
     }
 }
 
+/// Gives a file to `each`, piece by piece, to its end, for a function of a
+/// whole query that reads all of it (`lines()`, `sha256()`). With
+/// `text_only`, a binary file is left out, as [`read_for`] leaves it:
+/// `false`, and nothing was given. `stop` is asked at each piece, and ends
+/// the reading with an error.
+pub fn read_whole(
+    reader: &mut dyn BufRead,
+    text_only: bool,
+    stop: &dyn Fn() -> bool,
+    each: &mut dyn FnMut(&[u8]),
+) -> std::io::Result<bool> {
+    let mut first = true;
+    loop {
+        if stop() {
+            return Err(std::io::Error::other("the reading was stopped"));
+        }
+        let piece = match reader.fill_buf() {
+            Ok(piece) => piece,
+            // An entry of an archive, or a file of another machine, may
+            // have nothing to give yet.
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+            Err(e) => return Err(e),
+        };
+        if piece.is_empty() {
+            return Ok(true);
+        }
+        if first && text_only && piece[..piece.len().min(BINARY_PROBE)].contains(&0) {
+            return Ok(false);
+        }
+        first = false;
+        each(piece);
+        let read = piece.len();
+        reader.consume(read);
+    }
+}
+
 /// What the reading of the contents left out, and why.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Skipped {
@@ -1277,6 +1314,31 @@ mod tests {
         );
         assert_eq!(read(&term("x", false), b"x\0", false).unwrap(), None);
         assert!(read(&term("x", false), b"x", true).is_err());
+    }
+
+    #[test]
+    fn a_file_is_given_whole_piece_by_piece_until_told_to_stop() {
+        let give = |bytes: &[u8], text_only: bool, stop: bool| {
+            let mut got = Vec::new();
+            // Pieces of 3 bytes, to see more than one.
+            let mut reader = std::io::BufReader::with_capacity(3, std::io::Cursor::new(bytes));
+            read_whole(&mut reader, text_only, &|| stop, &mut |piece| {
+                got.extend_from_slice(piece)
+            })
+            .map(|whole| (whole, got))
+        };
+        assert_eq!(
+            give(b"one\ntwo\n", true, false).unwrap(),
+            (true, b"one\ntwo\n".to_vec())
+        );
+        assert_eq!(give(b"", true, false).unwrap(), (true, Vec::new()));
+        // A binary file is left out of what reads text, and given to the rest.
+        assert_eq!(give(b"a\0b", true, false).unwrap(), (false, Vec::new()));
+        assert_eq!(
+            give(b"a\0b", false, false).unwrap(),
+            (true, b"a\0b".to_vec())
+        );
+        assert!(give(b"one", false, true).is_err());
     }
 
     #[test]

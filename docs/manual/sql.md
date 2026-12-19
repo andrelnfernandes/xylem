@@ -102,6 +102,7 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 | `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
 | `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
 | `contains()`, `words()` | a condition of its own; asks before reading; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
+| `lines()`, `sha256()` | | the number of lines of a text file, and the SHA-256 of any file: see [below](#a-whole-query-select). Each reads its file whole |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
 | `owner`, `group_name` | | the user and the group that own the file, as `ls -l` shows them: `GROUP BY owner`, `owner <> 'root'`. Asked of the disk for each file, only if the query uses them. `NULL` off this machine's disk, and on Windows. The group is `group_name` because `group` is a word of SQL |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
@@ -117,6 +118,27 @@ SELECT top, sum(words('invoice 2024')) AS with_it, count(*) AS files FROM files 
 Each one is 1 or 0 for its file, and `NULL` for a file that is left out (binary, a symbolic link, over 256 MiB, or one that could not be read), so such a file is a result neither of `contains(...)` nor of `NOT contains(...)`; `WHERE contains('x') IS NULL` lists them. `words` is answered by the index of the branch where there is one; `contains` always reads. There is no question before the reading: only the files of the rows that reach the call are read (with `WHERE ext = 'md' AND contains('x')`, only the `.md` files), the footer shows the query running, and **Esc** stops it. Inside an archive they read its entries. On another machine the files are downloaded through SSH as they are read, and there the query asks first: `The query reads the contents of files through SSH: up to 1,234 files (2.3 GiB) may be downloaded. Run it?`. The number is the whole list, the most it can be: a query does not know before it runs which files it will read, so narrow it (`WHERE ext = 'log' AND contains('x')`) to download less. The index of `words` is only of this machine's disk. On a cloud mount they are refused, as in a condition.
 
 In a query that names `files` twice, say which one with its hidden column `file_id`: `contains(a.file_id, 'x')`.
+
+#### Lines and hashes: lines() and sha256()
+
+Two more functions read the files, and take nothing between their parentheses:
+
+```sql
+SELECT ext, count(*) AS files, sum(lines()) AS lines FROM files GROUP BY ext ORDER BY lines DESC
+SELECT path FROM files WHERE sha256() = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+SELECT sha256() AS hash, count(*) AS copies, group_concat(name, ' | ') AS names FROM files GROUP BY hash HAVING copies > 1
+```
+
+The first one counts the lines of code of each extension; the second finds the file that has a hash someone published; the third, the files with the same contents among those of the list.
+
+| | |
+|---|---|
+| `lines()` | the lines of a text file: every line end, and one more for a last line that has none. An empty file has 0. `NULL` for the files `contains()` leaves out: binary, a symbolic link, over 256 MiB, or one that could not be read. `sum(lines())` adds up the others |
+| `sha256()` | the SHA-256 of the file, in the 64 digits `sha256sum` writes, lower case. Of any file, text or not, of any size. `NULL` for a symbolic link and for a file that could not be read |
+
+Each call reads its file from start to end, so narrow the query before it: with `WHERE size > 1000000 AND sha256() = '...'`, only the files over that size are read. A file is read once however many times the query names the call. As with `contains()`, there is no question first, **Esc** stops the query, inside an archive the entries are read, on another machine the query asks before it downloads, and on a cloud mount they are refused. With `files` twice in the query: `lines(a.file_id)`.
+
+A file of checksums (`SHA256SUMS`) is not one of the tables [`file()`](#a-whole-query-select) reads. As a CSV with the columns `hash` and `name` it is, and then `SELECT s.name FROM file('sums.csv') s LEFT JOIN files f ON sha256(f.file_id) = s.hash WHERE f.path IS NULL` lists the names whose contents are not in the list.
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 
@@ -173,10 +195,13 @@ For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q
 | 9 | The same name in more than one folder | names that repeat, and in how many places |
 | 0 | Empty files, by folder | how many files of size 0 each folder has |
 | A | What changed in the last 30 days, day by day | files and total size for each day |
+| B | Names that differ only in upper and lower case | in each folder, the names that would be one file on a disk that does not tell `Readme` from `README` (Windows, macOS): how many, and how each is written. Only the letters A to Z are compared |
+| C | Names that Windows does not take | the files whose name has a character Windows forbids (`< > : " \ | ? *` or a control character), ends with a dot or a space, or is one Windows keeps for itself (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with any extension), and which of the three |
+| D | Paths too long for Windows (260 characters and over) | the paths of 260 characters and over, longest first. The path counted is the one on this machine: on another disk it starts differently |
 
-Queries 3 and 5 give the path of each file, so **Ctrl+T** in their result tags those files.
+Queries 3, 5, C and D give the path of each file, so **Ctrl+T** in their result tags those files: to rename them before copying to another system, for one. The folders of the list are not looked at, only its files.
 
-A query of your own goes in the same list. In the table of its result, **Ctrl+S** asks for a title and keeps the query under it; from then on **Alt+V**, **Q** lists it after the ready-made ones, under `Yours`, with the next key (`B`, `C`...). **Enter** runs it and **E** edits its SQL, as with the others. To change a kept query, edit it with **E**, run it, and keep it again with **Ctrl+S**: the prompt offers its title, and the same title replaces the old query. **Del** on a query of yours forgets it, after asking.
+A query of your own goes in the same list. In the table of its result, **Ctrl+S** asks for a title and keeps the query under it; from then on **Alt+V**, **Q** lists it after the ready-made ones, under `Yours`, with the next key (`F`, `G`...; `E` edits). **Enter** runs it and **E** edits its SQL, as with the others. To change a kept query, edit it with **E**, run it, and keep it again with **Ctrl+S**: the prompt offers its title, and the same title replaces the old query. **Del** on a query of yours forgets it, after asking.
 
 Up to 20 queries are kept, with titles of up to 60 characters, in `~/.local/state/xylem/history.toml`, beside the history of the prompts. A kept query can only read, as any other.
 
