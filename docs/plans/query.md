@@ -231,6 +231,25 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
     lia os campos direto; aqui cada célula passa por `file_value`, que compara o nome
     da coluna como texto e monta `path` a cada leitura. Medir antes de dar por pronto.
     O teto de 1 GiB não foi exercitado até o erro.
+  - **2.000.000 é pouco para medir (autor, 2026-12-19):** "minha máquina tem cerca de
+    1.600.000 arquivos, máquinas com mais de 2 milhões de arquivos devem ser
+    relativamente comuns." O número veio do critério do catálogo, não de quantos
+    arquivos as máquinas têm. **A medir com 2, 5 e 10 milhões, no código desta branch.**
+    O autor vai testar numa máquina maior, com 96 GB de RAM e bem mais arquivos. O que
+    anotar lá, com o disco inteiro logado e em Showall:
+    - o tempo de logar e a memória do Xylem depois (o BACKLOG tem essa medição em
+      aberto): pode ser isso, e não a consulta, o que limita primeiro;
+    - o tempo que a nota do resultado diz para: por extensão (`GROUP BY ext`), por
+      pasta (`GROUP BY dir`), por nome repetido (`GROUP BY name HAVING count(*) > 1`),
+      os 20 maiores (`ORDER BY size DESC LIMIT 20`) e um `SELECT * FROM files`;
+    - a memória do processo durante cada uma;
+    - se alguma é recusada pelo teto de 1 GiB do SQLite ("The query needs more memory
+      than it may take") ou cortada nos 256 MiB do resultado.
+    O que se espera, por extrapolação e sem medida: o SQLite agrupa ordenando, então os
+    1,5 a 3 s de 2 milhões viram algo como 8 a 20 s com 10 milhões; a cópia da lista
+    passa de 278 MiB para perto de 1,4 GiB. Os dois tetos foram escolhidos pensando em
+    2 milhões e devem ser revistos com esses números, assim como a leitura das colunas
+    (`file_value`) e a conclusão de que o catálogo sai da etapa 3.
   - **Falta na etapa 3:** marcar na árvore os arquivos das linhas do resultado; as
     colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
     consultas prontas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`) e
