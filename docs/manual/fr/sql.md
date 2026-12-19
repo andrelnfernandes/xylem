@@ -76,6 +76,36 @@ Ce que l'index ignore : fichiers binaires, fichiers de plus de 64 Mio (W les lit
 
 L'index est une copie des mots des fichiers conservée dans le cache de Xylem (`~/.cache/xylem/index`, dans un dossier accessible uniquement à vous ; `%LOCALAPPDATA%\xylem\cache\index` sous Windows) jusqu'à suppression via Alt+N ou effacement du dossier. Un index illisible (endommagé ou issu d'une autre version) est signalé, ses fichiers sont lus directement et Alt+N le recrée.
 
+### Une requête entière : SELECT
+
+Quand ce qui est saisi à **W** commence par `SELECT` (ou `WITH`), c'est une requête entière et non une condition : la liste reste telle quelle, et la réponse s'ouvre comme un [tableau](tables.md) dans la visionneuse. Les fichiers de la liste sont la table `files`, avec les colonnes ci-dessus. **Ctrl+W** ne donne à la requête que les fichiers marqués.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+La première dit quelles extensions prennent le plus de place ; la deuxième, les dossiers de plus de 1 Go ; la troisième, les fichiers `.iso` qui n'ont pas de signature à côté d'eux.
+
+La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, sous-requêtes, `CASE` et ses fonctions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Ce qui diffère d'une condition :
+
+| | Condition (`ext = 'jpg'`) | Requête entière (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | majuscules et minuscules diffèrent ; `ILIKE` ignore la différence | ignore la casse des lettres de A à Z ; il n'y a pas de `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'` : une expression régulière trouvée n'importe où dans le texte ; la casse compte, `(?i)` au début l'ignore |
+| `type`, `contains()`, `words()` | oui | pas encore |
+| `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
+
+Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
+
+Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
+
 ### D'où vient l'idée
 
 Poser des questions à un disque en SQL est une idée ancienne. Au début des années 2000, Microsoft a prévu WinFS, un stockage relationnel au-dessus de NTFS construit sur le moteur de SQL Server, pour la version de Windows alors appelée Longhorn ; il a été retiré de cette version en 2004 et abandonné en 2006. L'intérêt de l'auteur pour le sujet vient de là. Xylem prend la partie de l'idée qui ne demande pas de nouveau système de fichiers : les fichiers restent où ils sont, et une condition SQL choisit parmi ceux qui sont déjà lus.

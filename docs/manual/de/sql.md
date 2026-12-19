@@ -76,6 +76,36 @@ Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (W liest dies
 
 Der Index ist eine Kopie der Wörter im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis er mit Alt+N oder durch Löschen des Ordners entfernt wird. Ein unlesbarer Index wird gemeldet, die Dateien werden direkt gelesen und Alt+N baut ihn neu auf.
 
+### Eine ganze Abfrage: SELECT
+
+Beginnt das, was bei **W** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Dateien der Liste sind die Tabelle `files`, mit den Spalten von oben. **Ctrl+W** gibt der Abfrage nur die markierten Dateien.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+Die erste sagt, welche Erweiterungen den meisten Platz belegen; die zweite nennt die Ordner mit mehr als 1 GB; die dritte die `.iso`-Dateien, neben denen keine Signatur liegt.
+
+Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, Unterabfragen, `CASE` und seine Funktionen (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Was sich von einer Bedingung unterscheidet:
+
+| | Bedingung (`ext = 'jpg'`) | Ganze Abfrage (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | Groß- und Kleinschreibung zählen; `ILIKE` ignoriert den Unterschied | ignoriert die Groß- und Kleinschreibung der Buchstaben A bis Z; es gibt kein `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
+| `type`, `contains()`, `words()` | ja | noch nicht |
+| `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
+
+In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
+
+Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
+
 ### Woher die Idee kommt
 
 Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter denen aus, die schon gelesen sind.

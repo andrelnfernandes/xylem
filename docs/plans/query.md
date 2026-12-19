@@ -187,7 +187,56 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
       como o SQLite), e a caixa fica vazia sem dizer por quê;
     - a árvore de 200.000 arquivos das medições não existe mais em
       `~/.cache/xt-dev/bigtree/`: os números não foram reconferidos.
-- **Etapa 3:** depois dela, pelo SQLite (decidido).
+- **Etapa 3, primeira parte: feita** na branch `query-select` (2026-12-19).
+  - `src/viewer/list_query.rs`: o SQLite em memória lê a lista por uma tabela virtual
+    `files` sobre o `ListSnapshot` da Tabela do Alt+V (a cópia compacta da lista). As
+    colunas são as do W menos `type`: `name`, `ext`, `path`, `dir`, `depth`, `size`,
+    `disk`, `modified`, `age_days`, `mode`, `kind`, `tagged`, `git`, `dup`, com os
+    valores de `file_value`, os mesmos do W.
+  - **Entrada pelo próprio W:** o texto que começa com `SELECT` ou `WITH` é uma
+    consulta inteira; qualquer outro continua sendo a condição de sempre. `Ctrl+W` dá à
+    consulta só os marcados. A lista não muda.
+  - **Roda em outra thread**, sobre a cópia da lista tirada na hora; o rodapé mostra a
+    consulta e os segundos, e Esc para (pelo `progress_handler` do SQLite). O resultado
+    fica na memória e abre no modo tabela do viewer, onde o filtro `\` e o Batch
+    (Ctrl+B) funcionam; a nota diz linhas, arquivos e tempo.
+  - **O que a consulta pode:** só ler. Autorizador próprio (`may`): `SELECT`, leitura
+    e funções, menos `load_extension`; nenhum `PRAGMA`, `ATTACH` ou escrita. Modo
+    defensivo, extensões desligadas, os limites de `limit_sqlite_sizes` (que o leitor
+    de `.sqlite` já usa), `temp_store = MEMORY`, um comando por vez.
+  - **Tetos:** resultado de até 256 MiB (o que passa é cortado e a nota diz); o SQLite
+    pode alocar até 1 GiB (`hard_heap_limit`, que vale para o processo inteiro), e a
+    consulta que pede mais falha com erro em vez de tomar a memória da máquina.
+  - **`REGEXP`** registrado com a mesma biblioteca `regex` e a mesma construção
+    (`regex_build::build`) do W: acha em qualquer ponto, diferencia maiúsculas, `(?i)`
+    ignora. O padrão escrito na consulta é compilado uma vez.
+  - **`LIKE` ficou como o SQLite faz** (ignora maiúsculas em A-Z; conferido por
+    teste), diferente do W. O manual diz a diferença numa tabela. Alinhar os dois
+    continua sendo decisão do autor.
+  - **Roda no processo principal, não no processo das tabelas.** O ponto estava
+    "levantado, sem decisão". Escolhido assim para começar porque a tabela virtual lê
+    a lista que já está na memória, sem copiar 2.000.000 de linhas para outro processo,
+    e porque o SQLite aqui não abre arquivo nenhum: recebe a consulta que o usuário
+    digitou e nomes de arquivos como valores. O custo: um defeito do SQLite derruba o
+    Xylem em vez de um processo à parte, e o teto de memória é o do `hard_heap_limit`,
+    não o do processo fechado. **A decidir pelo autor** se passa para o processo das
+    tabelas antes de publicar.
+  - Conferido no app real (build de debug, HOME isolado), em Branch no `src` do Xylem:
+    `SELECT ext, count(*), sum(size), round(avg(size)) FROM files GROUP BY ext ORDER BY
+    3 DESC`, e, com o ramo logado, `SELECT dir, count(*), sum(size) FROM files WHERE
+    name REGEXP '\.rs$' GROUP BY dir HAVING count(*) > 3 ORDER BY bytes DESC LIMIT 5`:
+    5 linhas sobre 172 arquivos, o número que o `find` conta. No viewer, `&` com uma
+    consulta inteira responde que isso é só para bancos SQLite, e a condição filtra.
+  - **Não medido nesta versão:** o tempo com 2.000.000 de arquivos. A medição do plano
+    lia os campos direto; aqui cada célula passa por `file_value`, que compara o nome
+    da coluna como texto e monta `path` a cada leitura. Medir antes de dar por pronto.
+    O teto de 1 GiB não foi exercitado até o erro.
+  - **Falta na etapa 3:** marcar na árvore os arquivos das linhas do resultado; as
+    colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
+    consultas prontas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`) e
+    os tamanhos legíveis; ordenar o resultado com `s` na tabela (hoje só pelo
+    `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as
+    cinco traduções.
 
 ## A ideia
 

@@ -2453,6 +2453,22 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ]),
             menu_line("", &[("Esc", "stop: what was indexed stays")]),
         ]
+    } else if let Some(job) = &app.select_job {
+        let of = if job.tagged { "tagged files" } else { "files" };
+        vec![
+            Line::from(vec![
+                Span::styled(
+                    format!(
+                        "Query over {} {of}, {} s: ",
+                        fmt_num(job.files as u64),
+                        job.started.elapsed().as_secs()
+                    ),
+                    bold,
+                ),
+                Span::raw(job.sql.clone()),
+            ]),
+            menu_line("", &[("Esc", "stop the query")]),
+        ]
     } else if let Some((job, _, true)) = &app.content_job {
         let name = job
             .current()

@@ -129,8 +129,12 @@ as a link is what `cp -a` and `rsync -l` do).
   ([docs/plans/query.md](docs/plans/query.md)): stages 1, 2, 4 and 5 are done
   (PRs #118 and #119, 2026-11-15): `W` and `Ctrl+W` keep the files that meet a SQL
   condition, by name, by contents (`contains`, read with no index) or through a
-  `tantivy` index per branch, and the search box. Still open: stage 3, the result
-  as a table (`SELECT`, `GROUP BY`, `JOIN`), through SQLite.
+  `tantivy` index per branch, and the search box. Stage 3 has its first part
+  (2026-12-19): `W` with a `SELECT` runs it in SQLite over the list and shows
+  the result as a table. Still open in stage 3: tagging in the tree the files
+  of the result, the columns `type`, `owner` and `group`, `contains()` and
+  `words()` inside a query, the ready-made queries, and a `JOIN` with a file
+  from outside.
 - **Compare by contents** (asked on 2026-12-02): a mode of Compare (`C`, and `B`
   for the whole branch) that ignores dates and tells files apart by what they
   hold: different sizes are different without reading; equal sizes are read

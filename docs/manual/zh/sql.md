@@ -76,6 +76,36 @@ words('fatur* 2024')
 
 索引是文件词语的副本，保存在 Xylem 的缓存目录中（`~/.cache/xylem/index`，仅您本人可读取；Windows 上为 `%LOCALAPPDATA%\xylem\cache\index`），直至通过 Alt+N 删除或手动清理该目录。遇到损坏或版本不兼容的索引，系统会提示并直接读取文件，可通过 Alt+N 重新生成。
 
+### 完整查询：SELECT
+
+在 **W** 中输入的内容若以 `SELECT`（或 `WITH`）开头，它就是一条完整查询而不是条件：列表保持不变，结果在查看器中以[表格](tables.md)形式打开。列表中的文件就是表 `files`，列如上所述。**Ctrl+W** 只把已标记的文件交给查询。
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+第一条给出哪些扩展名占用空间最多；第二条给出超过 1 GB 的文件夹；第三条给出旁边没有签名文件的 `.iso` 文件。
+
+查询由 SQLite 执行，因此语言就是 SQLite 的：`GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`、子查询、`CASE` 以及它的函数 (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...)。与条件的不同之处：
+
+| | 条件（`ext = 'jpg'`） | 完整查询（`SELECT ...`） |
+|---|---|---|
+| `LIKE` | 区分大小写；`ILIKE` 不区分 | 对字母 A 到 Z 不区分大小写；没有 `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`：在文本任意位置匹配的正则表达式；区分大小写，开头加 `(?i)` 则不区分 |
+| `type`、`contains()`、`words()` | 支持 | 暂不支持 |
+| `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
+
+在结果表格中，`\` 筛选行，**Ctrl+B** 通过 [Batch](execute.md) 把它们写入文件，与任何表格一样。下方的提示说明从多少个文件得到多少行，以及用了多长时间。
+
+查询只读取。SQLite 在内存中工作，使用查询开始时取得的列表副本，不打开任何文件：不会创建、修改或附加任何东西，`PRAGMA` 会被拒绝。一次只能执行一条语句。运行期间，页脚显示查询和已用秒数，**Esc** 可停止它。超过 256 MiB 的结果会在该处截断，提示中会说明；排序或连接需要超过 1 GiB 内存的查询会被拒绝。
+
 ### 这个想法从何而来
 
 用 SQL 向磁盘提问是一个老想法。2000 年代初，微软为当时代号 Longhorn 的 Windows 版本规划了 WinFS：一个建立在 NTFS 之上、基于 SQL Server 引擎的关系型存储；它在 2004 年被从该版本中移除，并于 2006 年取消。作者对这个主题的兴趣即源于此。Xylem 只取这个想法中不需要新文件系统的部分：文件留在原处，SQL 条件在已读取的文件中进行筛选。

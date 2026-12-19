@@ -678,15 +678,22 @@ impl App {
     }
 }
 
+/// A query of W running in its own thread.
+pub struct SelectJob {
+    /// What was typed.
+    pub sql: String,
+    /// How many files it runs over, and whether they are the tagged ones.
+    pub files: usize,
+    pub tagged: bool,
+    pub started: std::time::Instant,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    rx: std::sync::mpsc::Receiver<Result<crate::viewer::list_query::QueryResult, String>>,
+}
+
 impl App {
-    /// Alt+V, L: the list in the table viewer. The list is copied once,
-    /// compactly (see `viewer::list_rows`); W in the table brings its filter
-    /// back as the list's `W`.
-    pub(crate) fn open_list_table(&mut self) {
-        if self.files.is_empty() {
-            self.message = Some("No files in the list".into());
-            return;
-        }
+    /// The list, or its tagged files, copied once and compactly (see
+    /// `viewer::list_rows`), with the name of what was copied.
+    fn list_snapshot(&self, tagged: bool) -> (String, Arc<crate::viewer::list_rows::ListSnapshot>) {
         let pane = &**self;
         let wants_path = (pane.git_enabled && pane.remote.is_none() && pane.archive.is_none())
             || !pane.duplicate_groups.is_empty();
@@ -694,6 +701,9 @@ impl App {
         let mut dir_of = std::collections::HashMap::new();
         let mut files = Vec::with_capacity(pane.files.len());
         for &f in &pane.files {
+            if tagged && !pane.file(f).tagged {
+                continue;
+            }
             let dir = *dir_of.entry(f.dir).or_insert_with(|| {
                 let mut depth = 0;
                 let mut at = f.dir;
@@ -726,16 +736,24 @@ impl App {
             FileView::Branch(_) => "Branch",
             FileView::Showall => "Showall",
         };
-        let title = PathBuf::from(format!(
-            "{what} {}",
-            pane.tree.path(pane.view_root()).display()
-        ));
+        let title = format!("{what} {}", pane.tree.path(pane.view_root()).display());
         let list = Arc::new(crate::viewer::list_rows::ListSnapshot::new(
             dirs,
             files,
             std::time::SystemTime::now(),
         ));
-        match Viewer::from_list(title, list) {
+        (title, list)
+    }
+
+    /// Alt+V, L: the list in the table viewer. W in the table brings its
+    /// filter back as the list's `W`.
+    pub(crate) fn open_list_table(&mut self) {
+        if self.files.is_empty() {
+            self.message = Some("No files in the list".into());
+            return;
+        }
+        let (title, list) = self.list_snapshot(false);
+        match Viewer::from_list(PathBuf::from(title), list) {
             Ok(mut v) => {
                 v.note = Some(
                     "s sorts by the column, \\ filters, W takes the filter back to the list".into(),
@@ -743,6 +761,109 @@ impl App {
                 self.viewer = Some(v);
             }
             Err(e) => self.message = Some(format!("Cannot show the list as a table: {e}")),
+        }
+    }
+
+    /// W with a whole query (`SELECT ... FROM files`): SQLite runs it in
+    /// another thread over a copy of the list, or of its tagged files, and
+    /// the result opens as a table when it ends (see [`App::select_tick`]).
+    pub(crate) fn start_select(&mut self, sql: &str, tagged: bool) -> Result<(), String> {
+        if self.select_job.is_some() {
+            return Err("A query is already running: Esc stops it".into());
+        }
+        let (_, list) = self.list_snapshot(tagged);
+        if list.files.is_empty() {
+            return Err(if tagged {
+                "No tagged file to query".into()
+            } else {
+                "No files in the list to query".into()
+            });
+        }
+        let files = list.files.len();
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let budget = crate::viewer::records::Budget::cancellable(u64::MAX, cancel.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let text = sql.to_string();
+        std::thread::Builder::new()
+            .name("query".into())
+            .spawn(move || {
+                let result = crate::panic_guard::catch(|| {
+                    crate::viewer::list_query::run(&list, &text, &budget)
+                })
+                .unwrap_or_else(|| Err("The query failed inside SQLite".into()));
+                let _ = tx.send(result);
+            })
+            .map_err(|e| format!("Cannot start the query: {e}"))?;
+        self.select_job = Some(SelectJob {
+            sql: sql.trim().to_string(),
+            files,
+            tagged,
+            started: std::time::Instant::now(),
+            cancel,
+            rx,
+        });
+        Ok(())
+    }
+
+    /// Looks whether the query of W ended, and shows its result.
+    pub(crate) fn select_tick(&mut self) {
+        let Some(job) = &self.select_job else {
+            return;
+        };
+        let result = match job.rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("The query stopped without an answer".into())
+            }
+        };
+        let Some(job) = self.select_job.take() else {
+            return;
+        };
+        let result = match result {
+            Ok(result) => result,
+            Err(e) => {
+                self.message = Some(e);
+                return;
+            }
+        };
+        if result.is_empty() {
+            self.message = Some("The query gave no rows".into());
+            return;
+        }
+        let rows = result.len();
+        let cut = result.cut;
+        let of = if job.tagged { "tagged files" } else { "files" };
+        let note = format!(
+            "{} {} from {} {of} in {:.1} s{}",
+            info::group(rows as u64),
+            if rows == 1 { "row" } else { "rows" },
+            info::group(job.files as u64),
+            job.started.elapsed().as_secs_f64(),
+            if cut {
+                ": the result was cut at 256 MiB, there are more rows"
+            } else {
+                ""
+            }
+        );
+        match Viewer::from_query(PathBuf::from(job.sql), Arc::new(result)) {
+            Ok(mut v) => {
+                v.note = Some(note);
+                self.viewer = Some(v);
+            }
+            Err(e) => self.message = Some(format!("Cannot show the result: {e}")),
+        }
+    }
+
+    /// Esc while the query of W runs: SQLite is told to stop, and its
+    /// thread ends by itself.
+    pub(crate) fn stop_select(&mut self) {
+        if let Some(job) = self.select_job.take() {
+            job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.message = Some(format!(
+                "Query stopped after {:.1} s",
+                job.started.elapsed().as_secs_f64()
+            ));
         }
     }
 

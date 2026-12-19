@@ -62,22 +62,26 @@ impl ListSnapshot {
         }
     }
 
-    /// The cell of `column` for the file at `i`.
-    fn cell(&self, i: usize, column: &str) -> Cell<'static> {
-        let f = &self.files[i];
+    /// The value of `column` for the file at `i`, as `W` sees it.
+    pub fn value(&self, i: usize, column: &str) -> Option<Value> {
+        let f = self.files.get(i)?;
         let place = self
             .dirs
             .get(f.dir as usize)
             .map(|(dir, depth)| Place { dir, depth: *depth });
-        let value = file_value(
+        file_value(
             column,
             &f.entry,
             place,
             self.now,
             f.git.as_deref(),
             f.dup.map(i64::from),
-        );
-        match value {
+        )
+    }
+
+    /// The cell of `column` for the file at `i`.
+    fn cell(&self, i: usize, column: &str) -> Cell<'static> {
+        match self.value(i, column) {
             None | Some(Value::Null) => Cell::Null,
             Some(Value::Bool(b)) => Cell::Bool(b),
             Some(Value::Int(n)) => Cell::Int(n),

@@ -1,0 +1,599 @@
+//! A whole query over the file list: `SELECT ext, sum(size) FROM files GROUP
+//! BY ext` (docs/plans/query.md, stage 3).
+//!
+//! SQLite reads the list through a virtual table, `files`, over the same
+//! snapshot the Table of Alt+V shows ([`ListSnapshot`]), with the values `W`
+//! sees. It parses and computes, and keeps nothing: the database is in
+//! memory, holds no table of its own, and no file is opened. The names of the
+//! files reach SQLite as values of the table, never as text of the query.
+//!
+//! The query may only read ([`may`]), is stopped by its budget, and its
+//! result is kept in memory up to [`RESULT_BYTES`].
+
+use std::borrow::Cow;
+use std::ffi::{CStr, c_int};
+use std::marker::PhantomData;
+use std::ops::ControlFlow;
+use std::sync::Arc;
+
+use rusqlite::functions::FunctionFlags;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use rusqlite::types::ValueRef;
+use rusqlite::vtab::{Context, Filters, IndexInfo, Module, VTab, VTabConnection, VTabCursor};
+use rusqlite::{Connection, ffi};
+
+use super::list_rows::ListSnapshot;
+use super::records::{
+    Budget, Cell, End, Progress, RecordSink, RowSource, is_interrupted, limit_sqlite_sizes,
+    limit_sqlite_time,
+};
+use super::sql_filter::Value;
+use super::table_window::Opener;
+
+/// The columns of `files`: those of `W` but `type`, which reads each file.
+pub const COLUMNS: &[&str] = &[
+    "name", "ext", "path", "dir", "depth", "size", "disk", "modified", "age_days", "mode", "kind",
+    "tagged", "git", "dup",
+];
+
+/// What SQLite is told the table is. The order is that of [`COLUMNS`].
+const SCHEMA: &CStr = c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, depth INTEGER, \
+    size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
+    tagged INTEGER, git TEXT, dup INTEGER)";
+
+/// The most a result may take in memory; what comes after is left out, and
+/// the table says so.
+pub const RESULT_BYTES: usize = 256 << 20;
+
+/// The most SQLite may allocate, in the whole process: a sort or a join that
+/// asks for more fails with "out of memory" instead of taking the machine's.
+const HEAP_LIMIT: i64 = 1 << 30;
+
+/// Whether what was typed at `W` is a whole query and not a condition.
+pub fn is_select(text: &str) -> bool {
+    let first: String = text
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    first.eq_ignore_ascii_case("select") || first.eq_ignore_ascii_case("with")
+}
+
+#[repr(C)]
+struct FilesTab {
+    base: ffi::sqlite3_vtab,
+    list: Arc<ListSnapshot>,
+}
+
+// SAFETY: `base` is the first field of a `repr(C)` struct, as SQLite needs.
+unsafe impl<'vtab> VTab<'vtab> for FilesTab {
+    type Aux = Arc<ListSnapshot>;
+    type Cursor = FilesCursor<'vtab>;
+
+    fn connect(
+        _db: &mut VTabConnection,
+        aux: Option<&Arc<ListSnapshot>>,
+        _module: &[u8],
+        _database: &[u8],
+        _table: &[u8],
+        _args: &[&[u8]],
+    ) -> rusqlite::Result<(Cow<'static, CStr>, Self)> {
+        let list = aux
+            .ok_or_else(|| rusqlite::Error::ModuleError("no file list".into()))?
+            .clone();
+        let tab = FilesTab {
+            base: ffi::sqlite3_vtab::default(),
+            list,
+        };
+        Ok((Cow::Borrowed(SCHEMA), tab))
+    }
+
+    /// Always the whole list, in its order: there is no index to offer.
+    fn best_index(&self, info: &mut IndexInfo) -> rusqlite::Result<bool> {
+        let rows = self.list.files.len();
+        info.set_estimated_cost(rows as f64);
+        info.set_estimated_rows(rows as i64);
+        Ok(true)
+    }
+
+    fn open(&'vtab mut self) -> rusqlite::Result<FilesCursor<'vtab>> {
+        Ok(FilesCursor {
+            base: ffi::sqlite3_vtab_cursor::default(),
+            list: self.list.clone(),
+            at: 0,
+            phantom: PhantomData,
+        })
+    }
+}
+
+#[repr(C)]
+struct FilesCursor<'vtab> {
+    base: ffi::sqlite3_vtab_cursor,
+    list: Arc<ListSnapshot>,
+    at: usize,
+    phantom: PhantomData<&'vtab FilesTab>,
+}
+
+// SAFETY: `base` is the first field of a `repr(C)` struct, as SQLite needs.
+unsafe impl VTabCursor for FilesCursor<'_> {
+    fn filter(
+        &mut self,
+        _idx: c_int,
+        _str: Option<&str>,
+        _args: &Filters<'_>,
+    ) -> rusqlite::Result<()> {
+        self.at = 0;
+        Ok(())
+    }
+
+    fn next(&mut self) -> rusqlite::Result<()> {
+        self.at += 1;
+        Ok(())
+    }
+
+    fn eof(&self) -> bool {
+        self.at >= self.list.files.len()
+    }
+
+    fn column(&self, ctx: &mut Context, i: c_int) -> rusqlite::Result<()> {
+        let column = usize::try_from(i).ok().and_then(|i| COLUMNS.get(i));
+        let value = column.and_then(|c| self.list.value(self.at, c));
+        match value {
+            None | Some(Value::Null) => ctx.set_result(rusqlite::types::Null),
+            Some(Value::Bool(b)) => ctx.set_result(b),
+            Some(Value::Int(n)) => ctx.set_result(n),
+            Some(Value::Float(x)) => ctx.set_result(x),
+            Some(Value::Text(s)) => ctx.set_result(&s),
+        }
+    }
+
+    fn rowid(&self) -> rusqlite::Result<i64> {
+        Ok(self.at as i64)
+    }
+}
+
+/// What a query may do: read, and call functions. No PRAGMA, no ATTACH, no
+/// table made or changed, whoever asks.
+fn may(action: &AuthAction<'_>) -> Authorization {
+    let allowed = match action {
+        AuthAction::Select | AuthAction::Recursive | AuthAction::Read { .. } => true,
+        AuthAction::Function { function_name } => {
+            !function_name.eq_ignore_ascii_case("load_extension")
+        }
+        _ => false,
+    };
+    if allowed {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
+    }
+}
+
+/// `a REGEXP 'pattern'`, with the expressions of `W`: the pattern is found
+/// anywhere in the text, case matters, `(?i)` ignores it. NULL is no match.
+fn add_regexp(conn: &Connection) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "regexp",
+        2,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            type Failure = Box<dyn std::error::Error + Send + Sync + 'static>;
+            // Compiled once for a pattern written in the query.
+            let regex: Arc<regex::Regex> = ctx.get_or_create_aux(0, |pattern| {
+                let pattern = pattern.as_str().map_err(|e| Failure::from(e.to_string()))?;
+                crate::model::regex_build::build(pattern, false).map_err(Failure::from)
+            })?;
+            Ok(match ctx.get_raw(1) {
+                ValueRef::Text(text) => Some(regex.is_match(&String::from_utf8_lossy(text))),
+                ValueRef::Integer(n) => Some(regex.is_match(&n.to_string())),
+                ValueRef::Real(x) => Some(regex.is_match(&x.to_string())),
+                ValueRef::Null | ValueRef::Blob(_) => None,
+            })
+        },
+    )
+}
+
+/// A database in memory whose only table is `files`, the rows of `list`.
+fn open(list: &Arc<ListSnapshot>) -> Result<Connection, String> {
+    let fail = |e: rusqlite::Error| format!("Failed to prepare the query: {e}");
+    let mut conn = Connection::open_in_memory().map_err(fail)?;
+    // SAFETY: the handle is a valid connection, kept by rusqlite.
+    unsafe {
+        for (option, on) in [
+            (ffi::SQLITE_DBCONFIG_DEFENSIVE, 1),
+            (ffi::SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 0),
+        ] {
+            ffi::sqlite3_db_config(conn.handle(), option, on, std::ptr::null_mut::<i32>());
+        }
+    }
+    // What a large ORDER BY or GROUP BY would write to a temporary file
+    // stays in memory, under the ceiling: a query creates no file.
+    conn.execute_batch("PRAGMA trusted_schema = OFF; PRAGMA temp_store = MEMORY;")
+        .map_err(fail)?;
+    // SQLite answers with the ceiling it took: none, and nothing runs.
+    let ceiling: i64 = conn
+        .query_row(&format!("PRAGMA hard_heap_limit = {HEAP_LIMIT}"), [], |r| {
+            r.get(0)
+        })
+        .map_err(fail)?;
+    if ceiling != HEAP_LIMIT {
+        return Err("Failed to limit the memory of the query".into());
+    }
+    limit_sqlite_sizes(&conn)?;
+    add_regexp(&conn).map_err(fail)?;
+    const MODULE: Module<FilesTab> = Module::eponymous_only_module();
+    conn.create_module(c"files", &MODULE, Some(list.clone()))
+        .map_err(fail)?;
+    // Last: the PRAGMAs above are not among what it lets through.
+    conn.authorizer(Some(|context: AuthContext<'_>| may(&context.action)))
+        .map_err(fail)?;
+    Ok(conn)
+}
+
+/// A cell of a result.
+#[derive(Debug, Clone, PartialEq)]
+enum Kept {
+    Null,
+    Int(i64),
+    Float(f64),
+    Text(Box<str>),
+    Bytes(Box<[u8]>),
+}
+
+impl Kept {
+    fn cell(&self) -> Cell<'_> {
+        match self {
+            Kept::Null => Cell::Null,
+            Kept::Int(n) => Cell::Int(*n),
+            Kept::Float(x) => Cell::Float(*x),
+            Kept::Text(s) => Cell::Text(Cow::Borrowed(s)),
+            Kept::Bytes(b) => Cell::Bytes(b),
+        }
+    }
+}
+
+/// The rows a query gave.
+#[derive(Debug)]
+pub struct QueryResult {
+    pub columns: Vec<String>,
+    rows: Vec<Box<[Kept]>>,
+    /// There were more rows than [`RESULT_BYTES`] holds.
+    pub cut: bool,
+}
+
+impl QueryResult {
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// The source a table window reads it through.
+    pub fn opener(self: &Arc<Self>) -> Opener {
+        let result = self.clone();
+        Arc::new(move || Ok(Box::new(ResultRows(result.clone())) as Box<dyn RowSource>))
+    }
+
+    /// The cells of row `i` as the grid shows them.
+    #[cfg(test)]
+    pub fn shown(&self, i: usize) -> Vec<String> {
+        self.rows[i].iter().map(|c| c.cell().display()).collect()
+    }
+}
+
+/// What went wrong, in the words the prompt shows.
+fn query_error(error: rusqlite::Error) -> String {
+    use rusqlite::ErrorCode;
+    match &error {
+        e if is_interrupted(e) => "The query was stopped".into(),
+        rusqlite::Error::MultipleStatement => "One query at a time: only one statement".into(),
+        rusqlite::Error::SqliteFailure(e, _)
+            if e.code == ErrorCode::AuthorizationForStatementDenied =>
+        {
+            "A query only reads: SELECT ... FROM files".into()
+        }
+        rusqlite::Error::SqliteFailure(e, _) if e.code == ErrorCode::OutOfMemory => {
+            "The query needs more memory than it may take (1 GiB)".into()
+        }
+        rusqlite::Error::SqliteFailure(_, Some(text)) => format!("SQL error: {text}"),
+        e => format!("SQL error: {e}"),
+    }
+}
+
+/// Runs `sql` over the files of `list`, until its last row, the budget
+/// running out or the result reaching [`RESULT_BYTES`].
+pub fn run(list: &Arc<ListSnapshot>, sql: &str, budget: &Budget) -> Result<QueryResult, String> {
+    let mut conn = open(list)?;
+    limit_sqlite_time(&mut conn, budget)?;
+    let sql = sql.trim().trim_end_matches(';');
+    let mut stmt = conn.prepare(sql).map_err(query_error)?;
+    let cols = stmt.column_count();
+    if cols == 0 || !stmt.readonly() {
+        return Err("A query only reads: SELECT ... FROM files".into());
+    }
+    let columns: Vec<String> = stmt.column_names().map(str::to_string).collect();
+    let mut result = QueryResult {
+        columns,
+        rows: Vec::new(),
+        cut: false,
+    };
+    let mut bytes = 0usize;
+    let mut rows = stmt.query([]).map_err(query_error)?;
+    while let Some(row) = rows.next().map_err(query_error)? {
+        let mut kept = Vec::with_capacity(cols);
+        for i in 0..cols {
+            kept.push(match row.get_ref(i) {
+                Ok(ValueRef::Null) | Err(_) => Kept::Null,
+                Ok(ValueRef::Integer(n)) => Kept::Int(n),
+                Ok(ValueRef::Real(x)) => Kept::Float(x),
+                Ok(ValueRef::Text(t)) => {
+                    bytes += t.len();
+                    Kept::Text(String::from_utf8_lossy(t).into())
+                }
+                Ok(ValueRef::Blob(b)) => {
+                    bytes += b.len();
+                    Kept::Bytes(b.into())
+                }
+            });
+        }
+        bytes += cols * std::mem::size_of::<Kept>() + std::mem::size_of::<Box<[Kept]>>();
+        if bytes > RESULT_BYTES {
+            result.cut = true;
+            break;
+        }
+        result.rows.push(kept.into_boxed_slice());
+    }
+    Ok(result)
+}
+
+/// The rows of a [`QueryResult`], for the table window.
+struct ResultRows(Arc<QueryResult>);
+
+impl RowSource for ResultRows {
+    fn read_from(
+        &mut self,
+        from: usize,
+        budget: Budget,
+        sink: &mut dyn RecordSink,
+    ) -> Result<End, String> {
+        let result = &self.0;
+        sink.columns(&result.columns);
+        let mut cells = Vec::with_capacity(result.columns.len());
+        for (i, row) in result.rows.iter().enumerate().skip(from) {
+            if (i - from) & 0xFF == 0 && budget.over() {
+                return Ok(End::OutOfTime);
+            }
+            cells.clear();
+            cells.extend(row.iter().map(Kept::cell));
+            if sink.record(&cells) == ControlFlow::Break(()) {
+                return Ok(End::Refused);
+            }
+        }
+        Ok(End::Complete)
+    }
+
+    fn count(
+        &mut self,
+        _budget: Budget,
+        progress: &mut Progress<'_>,
+    ) -> Result<Option<usize>, String> {
+        let rows = self.0.rows.len();
+        progress(rows, None);
+        Ok(Some(rows))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::tree::{FileEntry, FileKind};
+    use crate::viewer::list_rows::ListFile;
+    use std::path::PathBuf;
+    use std::time::{Duration, SystemTime};
+
+    fn file(name: &str, dir: u32, size: u64, tagged: bool) -> ListFile {
+        ListFile {
+            entry: FileEntry {
+                name: name.into(),
+                size,
+                disk: size,
+                modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
+                mode: 0o644,
+                kind: FileKind::File,
+                tagged,
+                link: None,
+            },
+            dir,
+            git: None,
+            dup: None,
+        }
+    }
+
+    fn list() -> Arc<ListSnapshot> {
+        Arc::new(ListSnapshot::new(
+            vec![
+                (PathBuf::from("/data"), 0),
+                (PathBuf::from("/data/photos"), 1),
+            ],
+            vec![
+                file("a.jpg", 1, 3000, false),
+                file("b.JPG", 1, 5000, true),
+                file("notes.md", 0, 100, false),
+                file("log-2024.txt", 0, 40, false),
+                file("Makefile", 0, 7, false),
+            ],
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_086_400),
+        ))
+    }
+
+    fn budget() -> Budget {
+        Budget::new(Duration::from_secs(20), u64::MAX)
+    }
+
+    fn rows(sql: &str) -> Vec<Vec<String>> {
+        let result = run(&list(), sql, &budget()).unwrap();
+        (0..result.len()).map(|i| result.shown(i)).collect()
+    }
+
+    #[test]
+    fn a_query_groups_the_files_by_extension() {
+        let result = run(
+            &list(),
+            "SELECT ext, sum(size) AS total_size, count(*) AS quantity FROM files \
+             GROUP BY ext ORDER BY 2 DESC",
+            &budget(),
+        )
+        .unwrap();
+        assert_eq!(result.columns, ["ext", "total_size", "quantity"]);
+        assert_eq!(result.shown(0), ["jpg", "8000", "2"]);
+        assert_eq!(result.shown(1), ["md", "100", "1"]);
+        assert_eq!(result.len(), 4);
+        assert!(!result.cut);
+    }
+
+    #[test]
+    fn the_columns_are_those_of_w() {
+        let got = rows(
+            "SELECT name, ext, path, dir, depth, size, disk, modified >= '2023-11-14', \
+             age_days, mode, kind, tagged, git, dup FROM files WHERE name = 'b.JPG'",
+        );
+        assert_eq!(
+            got,
+            [[
+                "b.JPG",
+                "jpg",
+                "/data/photos/b.JPG",
+                "/data/photos",
+                "1",
+                "5000",
+                "5000",
+                "1",
+                "1",
+                "644",
+                "file",
+                "1",
+                "",
+                ""
+            ]]
+        );
+    }
+
+    #[test]
+    fn having_join_and_a_condition_on_tagged() {
+        assert_eq!(
+            rows("SELECT dir, count(*) FROM files GROUP BY dir HAVING count(*) > 2"),
+            [["/data", "3"]]
+        );
+        assert_eq!(rows("SELECT name FROM files WHERE tagged"), [["b.JPG"]]);
+        // SQLite's LIKE ignores the case of ASCII letters, unlike that of W.
+        assert_eq!(
+            rows("SELECT count(*) FROM files WHERE name LIKE '%.jpg'"),
+            [["2"]]
+        );
+        // The files that have another of the same extension beside them.
+        assert_eq!(
+            rows(
+                "SELECT a.name, b.name FROM files a JOIN files b \
+                 ON a.dir = b.dir AND a.ext = b.ext AND a.name < b.name"
+            ),
+            [["a.jpg", "b.JPG"]]
+        );
+    }
+
+    #[test]
+    fn regexp_is_that_of_w() {
+        assert_eq!(
+            rows("SELECT name FROM files WHERE name REGEXP '^log-[0-9]{4}'"),
+            [["log-2024.txt"]]
+        );
+        // Case matters, unless the pattern says otherwise.
+        assert_eq!(
+            rows("SELECT count(*) FROM files WHERE name REGEXP 'jpg$'"),
+            [["1"]]
+        );
+        assert_eq!(
+            rows("SELECT count(*) FROM files WHERE name REGEXP '(?i)jpg$'"),
+            [["2"]]
+        );
+        let err = run(&list(), "SELECT name REGEXP '(' FROM files", &budget()).unwrap_err();
+        assert!(err.starts_with("SQL error"), "{err}");
+    }
+
+    #[test]
+    fn a_query_only_reads() {
+        for sql in [
+            "CREATE TABLE t(a)",
+            "DELETE FROM files",
+            "ATTACH DATABASE '/tmp/x.db' AS x",
+            "PRAGMA temp_store = FILE",
+            "SELECT load_extension('x')",
+            "SELECT * FROM pragma_database_list",
+            "VACUUM INTO '/tmp/x.db'",
+        ] {
+            let err = run(&list(), sql, &budget()).unwrap_err();
+            assert!(
+                err.starts_with("A query only reads") || err.starts_with("SQL error"),
+                "{sql}: {err}"
+            );
+        }
+        let err = run(&list(), "SELECT 1; SELECT 2", &budget()).unwrap_err();
+        assert_eq!(err, "One query at a time: only one statement");
+    }
+
+    #[test]
+    fn a_name_is_a_value_and_never_sql() {
+        let hostile = "x'; DROP TABLE files; --.txt";
+        let list = Arc::new(ListSnapshot::new(
+            vec![(PathBuf::from("/d"), 0)],
+            vec![file(hostile, 0, 1, false)],
+            SystemTime::now(),
+        ));
+        let result = run(&list, "SELECT name FROM files", &budget()).unwrap();
+        assert_eq!(result.shown(0), [hostile]);
+    }
+
+    #[test]
+    fn a_query_with_no_end_is_stopped() {
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let budget = Budget::cancellable(u64::MAX, stop);
+        let err = run(
+            &list(),
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) \
+             SELECT count(*) FROM n",
+            &budget,
+        )
+        .unwrap_err();
+        assert_eq!(err, "The query was stopped");
+    }
+
+    #[test]
+    fn the_table_reads_a_result_from_any_row() {
+        struct Names(Vec<String>);
+        impl RecordSink for Names {
+            fn sheets(&mut self, _: &[String], _: usize) {}
+            fn columns(&mut self, _: &[String]) {}
+            fn columns_cut(&mut self) {}
+            fn record(&mut self, cells: &[Cell<'_>]) -> ControlFlow<()> {
+                self.0.push(cells[0].display());
+                ControlFlow::Continue(())
+            }
+        }
+        let result =
+            Arc::new(run(&list(), "SELECT name FROM files ORDER BY name", &budget()).unwrap());
+        let mut source = (result.opener())().unwrap();
+        let mut sink = Names(Vec::new());
+        let end = source.read_from(3, budget(), &mut sink).unwrap();
+        assert_eq!(end, End::Complete);
+        assert_eq!(sink.0, ["log-2024.txt", "notes.md"]);
+    }
+
+    #[test]
+    fn w_tells_a_query_from_a_condition() {
+        assert!(is_select("select * from files"));
+        assert!(is_select("  WITH t AS (SELECT 1) SELECT * FROM t"));
+        assert!(!is_select("ext = 'jpg'"));
+        assert!(!is_select("selected = 1"));
+    }
+}

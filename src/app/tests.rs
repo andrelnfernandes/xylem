@@ -8139,3 +8139,109 @@ fn the_password_of_a_pdf_is_asked_masked_and_kept_in_no_history() {
         Some("This PDF needs a password: showing its bytes")
     );
 }
+
+/// The table the viewer shows: its headers and its rows.
+fn shown_table(app: &App) -> (Vec<String>, Vec<Vec<String>>) {
+    let t = app
+        .viewer
+        .as_ref()
+        .and_then(|v| v.table.as_ref())
+        .expect("a table in the viewer");
+    (
+        t.headers.clone(),
+        t.rows.iter().map(|r| r.cells.clone()).collect(),
+    )
+}
+
+#[test]
+fn w_takes_a_whole_query_and_shows_the_result_as_a_table() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT ext, count(*) AS quantity, sum(size) AS total FROM files \
+         GROUP BY ext ORDER BY quantity DESC",
+    );
+    let (headers, rows) = shown_table(&app);
+    assert_eq!(headers, ["ext", "quantity", "total"]);
+    assert_eq!(rows, [["rs", "3", "18"], ["txt", "1", "1"]]);
+    let note = app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note.starts_with("2 rows from 4 files in "), "{note}");
+    // The list is the one there was: a query filters nothing.
+    assert!(app.query.is_none());
+    assert_eq!(names(&app).len(), 4);
+}
+
+#[test]
+fn ctrl_w_runs_the_query_over_the_tagged_files() {
+    let (_tmp, mut app) = sample();
+    ctrl(&mut app, 'w');
+    answer_prompt(&mut app, "SELECT name FROM files");
+    assert_eq!(app.message.as_deref(), Some("No tagged file to query"));
+    assert!(app.viewer.is_none());
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('t')); // a.rs
+    ctrl(&mut app, 'w');
+    answer_prompt(&mut app, "SELECT name, tagged FROM files");
+    let (_, rows) = shown_table(&app);
+    assert_eq!(rows, [["a.rs", "1"]]);
+}
+
+#[test]
+fn a_query_that_does_not_run_says_why() {
+    let (_tmp, mut app) = sample();
+    for (sql, says) in [
+        (
+            "SELECT colour FROM files",
+            "SQL error: no such column: colour",
+        ),
+        (
+            "SELECT name FROM files WHERE size < 0",
+            "The query gave no rows",
+        ),
+        (
+            "select 1; select 2",
+            "One query at a time: only one statement",
+        ),
+        (
+            "WITH t AS (SELECT 1) DELETE FROM files",
+            "SQL error: table files may not be modified",
+        ),
+    ] {
+        press(&mut app, KeyCode::Char('w'));
+        answer_prompt(&mut app, sql);
+        assert!(app.viewer.is_none(), "{sql}");
+        assert!(
+            app.message.as_deref().is_some_and(|m| m.starts_with(says)),
+            "{sql}: {:?}",
+            app.message
+        );
+    }
+}
+
+#[test]
+fn esc_stops_a_query_that_does_not_end() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('w'));
+    ctrl(&mut app, 'u');
+    type_text(
+        &mut app,
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+    );
+    press(&mut app, KeyCode::Enter);
+    assert!(app.busy());
+    for _ in 0..3 {
+        app.tick(Duration::from_millis(10));
+    }
+    // Another key does nothing while it runs.
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.select_job.is_some());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.select_job.is_none());
+    assert!(!app.busy());
+    assert!(app.viewer.is_none());
+    let said = app.message.clone().unwrap();
+    assert!(said.starts_with("Query stopped after "), "{said}");
+}

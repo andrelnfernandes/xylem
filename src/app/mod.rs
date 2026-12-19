@@ -210,6 +210,8 @@ pub struct App {
     /// W with `contains`: the files being read, in the window `.1`; `.2` once
     /// the user said yes to reading them.
     pub content_job: Option<(crate::model::query::ContentJob, usize, bool)>,
+    /// W with a SELECT: the query running, in another thread.
+    pub select_job: Option<views_cmd::SelectJob>,
     /// Alt+N: a branch being indexed, in another thread.
     pub index_job: Option<crate::index::IndexJob>,
     /// Last search term (Ctrl+S and the viewer share it, so that
@@ -406,6 +408,7 @@ impl App {
             search_box: None,
             content_job: None,
             index_job: None,
+            select_job: None,
             search: None,
             batch_preview: None,
             batch_job: None,
@@ -708,6 +711,7 @@ impl App {
             || self.search_job.is_some()
             || self.content_job.as_ref().is_some_and(|(_, _, go)| *go)
             || self.index_job.is_some()
+            || self.select_job.is_some()
             || self.archive_job.is_some()
             || self.duplicates_job.is_some()
             || self.op.as_ref().is_some_and(|op| op.conflict.is_none())
@@ -813,6 +817,14 @@ impl App {
                     }
                     Err(e) => format!("Cannot create archive: {e}"),
                 });
+            }
+            return;
+        }
+        if self.select_job.is_some() {
+            self.select_tick();
+            // The thread works by itself: only a little wait here.
+            if self.select_job.is_some() {
+                std::thread::sleep(budget.min(Duration::from_millis(20)));
             }
             return;
         }

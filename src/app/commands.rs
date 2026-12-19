@@ -203,6 +203,12 @@ impl App {
             }
             return;
         }
+        if self.select_job.is_some() {
+            if key.code == KeyCode::Esc {
+                self.stop_select();
+            }
+            return;
+        }
         if self.content_job.as_ref().is_some_and(|(_, _, go)| *go) {
             if key.code == KeyCode::Esc {
                 self.finish_content(true);

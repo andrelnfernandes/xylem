@@ -14,6 +14,7 @@ pub mod jupyter;
 pub mod line_filter;
 pub mod lines;
 pub mod linux_pkg;
+pub mod list_query;
 pub mod list_rows;
 pub mod log;
 pub mod markdown;
@@ -780,6 +781,9 @@ pub struct Viewer {
     /// The table is the file list (Alt+V, Table), read through this source
     /// and not from a file.
     pub list: Option<list_rows::ListTable>,
+    /// The result of a query over the list (W with a SELECT), which the
+    /// table shows: its rows, kept in memory.
+    pub result: Option<table_window::Opener>,
     /// The list of the table's sheets, while it is open (Tab).
     pub sheet_list: Option<table::SheetList>,
     /// The index of a patch read whole (see `patch`).
@@ -1985,7 +1989,11 @@ impl Viewer {
                     );
                 }
                 Ok(batch::Source::Table {
-                    rows: self.list.as_ref().map(|l| l.opener.clone()),
+                    rows: self
+                        .list
+                        .as_ref()
+                        .map(|l| l.opener.clone())
+                        .or_else(|| self.result.clone()),
                     path: self.path.clone(),
                     sheet: t.current_sheet,
                     table: t.sheets.get(t.current_sheet).cloned(),
@@ -2041,7 +2049,7 @@ impl Viewer {
     /// What says the table's file is the one read: the list of Alt+V
     /// does not change under its table.
     fn table_stamp(&self) -> records::Stamp {
-        if self.list.is_some() {
+        if self.list.is_some() || self.result.is_some() {
             return None;
         }
         records::file_stamp(&self.path)
@@ -7063,6 +7071,22 @@ impl Viewer {
         Ok(v)
     }
 
+    /// The result of a query over the list (W with a SELECT) as a table:
+    /// `title` names it in the header.
+    pub fn from_query(
+        title: PathBuf,
+        result: Arc<list_query::QueryResult>,
+    ) -> Result<Self, String> {
+        let opener = result.opener();
+        let grid = tabular_loader::load_list(&title, opener.clone())?;
+        let mut v = Self::from_bytes(title, 0, Vec::new());
+        v.on_disk = false;
+        v.table = Some(grid);
+        v.result = Some(opener);
+        v.mode = ViewMode::Table;
+        Ok(v)
+    }
+
     /// `s` in the table of the list: sorts it by the column under the
     /// cursor, and the other way round on the same column. The filter that
     /// was on stays on.
@@ -7190,6 +7214,7 @@ impl Viewer {
             problem: None,
             table: None,
             list: None,
+            result: None,
             sheet_list: None,
             structure_view: None,
             record_view: None,

@@ -76,6 +76,36 @@ What the index leaves out: binary files, files over 64 MiB (W reads them when as
 
 The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the question, its files are read instead, and Alt+N makes it again.
 
+### A whole query: SELECT
+
+When what is typed at **W** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and the answer opens as a [table](tables.md) in the viewer. The files of the list are the table `files`, with the columns above. **Ctrl+W** gives the query only the tagged files.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+The first one says which extensions take the most space; the second, the folders with more than 1 GB; the third, the `.iso` files with no signature beside them.
+
+The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subqueries, `CASE`, and its functions (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). What differs from a condition:
+
+| | Condition (`ext = 'jpg'`) | Whole query (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
+| `type`, `contains()`, `words()` | yes | not yet |
+| `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
+
+In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
+
+A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
+
 ### Where the idea comes from
 
 Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among those already read.

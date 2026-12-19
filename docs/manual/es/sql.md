@@ -76,6 +76,36 @@ Lo que el índice deja fuera: archivos binarios, archivos de más de 64 MiB (W l
 
 El índice es una copia de las palabras de los archivos guardada en la caché de Xylem (`~/.cache/xylem/index`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\index` en Windows) hasta que se elimine con Alt+N o se borre esa carpeta. Un índice ilegible (dañado o de otra versión de Xylem) se avisa en la confirmación, sus archivos se leen directamente y Alt+N lo reconstruye.
 
+### Una consulta entera: SELECT
+
+Cuando lo que se escribe en **W** empieza por `SELECT` (o `WITH`), es una consulta entera y no una condición: la lista queda como está, y la respuesta se abre como una [tabla](tables.md) en el visor. Los archivos de la lista son la tabla `files`, con las columnas de arriba. **Ctrl+W** da a la consulta solo los archivos marcados.
+
+```sql
+SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
+FROM files GROUP BY ext ORDER BY total_size DESC
+
+SELECT dir, sum(size) AS bytes FROM files GROUP BY dir HAVING sum(size) > 1000000000
+
+SELECT a.path FROM files a LEFT JOIN files b
+  ON b.dir = a.dir AND b.name = a.name || '.sig'
+WHERE a.ext = 'iso' AND b.name IS NULL
+```
+
+La primera dice qué extensiones ocupan más espacio; la segunda, las carpetas con más de 1 GB; la tercera, los archivos `.iso` que no tienen una firma al lado.
+
+La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`, `JOIN`, subconsultas, `CASE` y sus funciones (`count`, `sum`, `avg`, `min`, `max`, `group_concat`, `lower`, `substr`, `strftime`...). Lo que cambia respecto a una condición:
+
+| | Condición (`ext = 'jpg'`) | Consulta entera (`SELECT ...`) |
+|---|---|---|
+| `LIKE` | mayúsculas y minúsculas son distintas; `ILIKE` ignora la diferencia | ignora mayúsculas y minúsculas en las letras de la A a la Z; no hay `ILIKE` |
+| `REGEXP` | | `name REGEXP '^log-[0-9]{4}'`: una expresión regular que se busca en cualquier punto del texto; distingue mayúsculas, y `(?i)` al principio las ignora |
+| `type`, `contains()`, `words()` | sí | todavía no |
+| `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
+
+En la tabla del resultado, `\` filtra las filas y **Ctrl+B** las escribe en un archivo con [Batch](execute.md), como en cualquier tabla. La nota de abajo dice cuántas filas salieron de cuántos archivos, y cuánto tardó.
+
+Una consulta solo lee. SQLite trabaja en memoria, sobre una copia de la lista tomada cuando la consulta empieza, y no abre ningún archivo: no se crea, cambia ni adjunta nada, y `PRAGMA` se rechaza. Una sentencia cada vez. Mientras se ejecuta, el pie muestra la consulta y los segundos, y **Esc** la detiene. Un resultado de más de 256 MiB se corta ahí, y la nota lo dice; una consulta que necesita más de 1 GiB para ordenar o combinar se rechaza.
+
 ### De dónde viene la idea
 
 Hacerle preguntas a un disco en SQL es una idea antigua. A principios de los años 2000 Microsoft planeó WinFS, un almacenamiento relacional sobre NTFS construido con el motor de SQL Server, para la versión de Windows que entonces se llamaba Longhorn; se retiró de esa versión en 2004 y se canceló en 2006. El interés del autor por el tema viene de ahí. Xylem toma la parte de la idea que no necesita un sistema de archivos nuevo: los archivos se quedan donde están, y una condición SQL elige entre los que ya se han leído.
