@@ -11,9 +11,11 @@
 //! result is kept in memory up to [`RESULT_BYTES`].
 
 use std::borrow::Cow;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::{CStr, c_int};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rusqlite::functions::FunctionFlags;
@@ -27,7 +29,8 @@ use super::records::{
     Budget, Cell, End, Progress, RecordSink, RowSource, is_interrupted, limit_sqlite_sizes,
     limit_sqlite_time,
 };
-use super::sql_filter::Value;
+use super::sql_filter::{Expr, RowContext, Value, eval_expr};
+use super::table::TableGrid;
 use super::table_window::Opener;
 
 /// The columns of `files`: those of `W` but `type`, which reads each file.
@@ -276,10 +279,91 @@ impl QueryResult {
         Arc::new(move || Ok(Box::new(ResultRows(result.clone())) as Box<dyn RowSource>))
     }
 
+    /// The files the rows are of: those of the rows in `marked` (all, when
+    /// none is), that `filter` keeps. A row says its file by a column
+    /// `path`, or by `dir` and `name`; a file of several rows comes once.
+    pub fn paths(
+        &self,
+        marked: &BTreeSet<usize>,
+        filter: Option<&Expr>,
+    ) -> Result<Vec<PathBuf>, String> {
+        let column = |name: &str| {
+            self.columns
+                .iter()
+                .position(|c| c.eq_ignore_ascii_case(name))
+        };
+        let (path, dir, name) = (column("path"), column("dir"), column("name"));
+        if path.is_none() && (dir.is_none() || name.is_none()) {
+            return Err(
+                "To tag the files, the query must give path, or dir and name: SELECT path, ..."
+                    .into(),
+            );
+        }
+        let names: Vec<String> = self
+            .columns
+            .iter()
+            .map(|c| TableGrid::sanitize_cell(c))
+            .collect();
+        let text = |cell: &Kept| match cell {
+            Kept::Text(s) => Some(s.to_string()),
+            _ => None,
+        };
+        let mut seen = HashSet::new();
+        let mut paths = Vec::new();
+        for (i, row) in self.rows.iter().enumerate() {
+            if !marked.is_empty() && !marked.contains(&i) {
+                continue;
+            }
+            if let Some(filter) = filter {
+                let ctx = RowCells { names: &names, row };
+                if !eval_expr(filter, &ctx).is_ok_and(|v| v.is_truthy()) {
+                    continue;
+                }
+            }
+            let file = match path {
+                Some(path) => text(&row[path]).map(PathBuf::from),
+                None => dir
+                    .zip(name)
+                    .and_then(|(d, n)| Some(PathBuf::from(text(&row[d])?).join(text(&row[n])?))),
+            };
+            // A row with no file (NULL, a number): nothing to tag.
+            if let Some(file) = file
+                && seen.insert(file.clone())
+            {
+                paths.push(file);
+            }
+        }
+        Ok(paths)
+    }
+
     /// The cells of row `i` as the grid shows them.
     #[cfg(test)]
     pub fn shown(&self, i: usize) -> Vec<String> {
         self.rows[i].iter().map(|c| c.cell().display()).collect()
+    }
+}
+
+/// A row of a result for the filter of the table, which sees each cell as
+/// the table shows it.
+struct RowCells<'a> {
+    names: &'a [String],
+    row: &'a [Kept],
+}
+
+impl RowContext for RowCells<'_> {
+    fn get_value(&self, column: &str) -> Option<Value> {
+        let by_name = self
+            .names
+            .iter()
+            .position(|n| n.eq_ignore_ascii_case(column));
+        // A column by its letter, as in any table.
+        let index = by_name.or_else(|| match column.as_bytes() {
+            [b] if b.is_ascii_alphabetic() => Some((b.to_ascii_uppercase() - b'A') as usize),
+            _ => None,
+        })?;
+        self.row
+            .get(index)
+            .map(|c| Value::infer(&c.cell().display()))
     }
 }
 
@@ -390,7 +474,6 @@ mod tests {
     use super::*;
     use crate::model::tree::{FileEntry, FileKind};
     use crate::viewer::list_rows::ListFile;
-    use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
     fn file(name: &str, dir: u32, size: u64, tagged: bool) -> ListFile {
@@ -587,6 +670,55 @@ mod tests {
         let end = source.read_from(3, budget(), &mut sink).unwrap();
         assert_eq!(end, End::Complete);
         assert_eq!(sink.0, ["log-2024.txt", "notes.md"]);
+    }
+
+    #[test]
+    fn the_rows_of_a_result_say_their_files() {
+        let none = BTreeSet::new();
+        let by_path = run(
+            &list(),
+            "SELECT path, size FROM files ORDER BY name",
+            &budget(),
+        )
+        .unwrap();
+        let all = by_path.paths(&none, None).unwrap();
+        assert_eq!(all.len(), 5);
+        assert_eq!(all[0], PathBuf::from("/data/Makefile"));
+        // Only the marked rows, and only those the filter keeps.
+        let marked = BTreeSet::from([1, 2]);
+        assert_eq!(
+            by_path.paths(&marked, None).unwrap(),
+            [
+                PathBuf::from("/data/photos/a.jpg"),
+                PathBuf::from("/data/photos/b.JPG")
+            ]
+        );
+        let filter = crate::viewer::sql_filter::SqlFilter::parse("size > 4000").unwrap();
+        assert_eq!(
+            by_path.paths(&none, Some(&filter)).unwrap(),
+            [PathBuf::from("/data/photos/b.JPG")]
+        );
+        // By dir and name; a file of two rows comes once.
+        let joined = run(
+            &list(),
+            "SELECT a.dir, a.name FROM files a JOIN files b ON a.dir = b.dir WHERE a.ext = 'md'",
+            &budget(),
+        )
+        .unwrap();
+        assert_eq!(joined.len(), 3);
+        assert_eq!(
+            joined.paths(&none, None).unwrap(),
+            [PathBuf::from("/data/notes.md")]
+        );
+        // Groups have no file to tag.
+        let groups = run(
+            &list(),
+            "SELECT ext, count(*) FROM files GROUP BY ext",
+            &budget(),
+        )
+        .unwrap();
+        let err = groups.paths(&none, None).unwrap_err();
+        assert!(err.starts_with("To tag the files"), "{err}");
     }
 
     #[test]

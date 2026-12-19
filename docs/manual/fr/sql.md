@@ -104,6 +104,14 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 
 Dans le tableau du résultat, `\` filtre les lignes et **Ctrl+B** les écrit dans un fichier avec [Batch](execute.md), comme dans tout tableau. La note en dessous dit combien de lignes sont venues de combien de fichiers, et en combien de temps.
 
+**Ctrl+T** marque dans l'arborescence les fichiers des lignes, et à partir de là ils peuvent être copiés, déplacés ou supprimés comme tous les fichiers marqués. Pour cela la requête doit dire quel fichier est chaque ligne, avec la colonne `path`, ou avec `dir` et `name` :
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Avec des lignes marquées (`m`), seuls leurs fichiers sont marqués ; avec un filtre actif, seulement ceux des lignes qu'il garde. Un fichier présent dans plusieurs lignes est marqué une fois. La note dit combien ont été marqués, combien l'étaient déjà et combien ne sont plus dans l'arborescence (supprimés ou renommés depuis l'exécution de la requête). Un résultat de groupes (`GROUP BY ext`) n'a aucun fichier dans ses lignes, et Ctrl+T dit ce qui manque.
+
 Une requête ne fait que lire. SQLite travaille en mémoire, sur une copie de la liste prise au départ de la requête, et n'ouvre aucun fichier : rien n'est créé, modifié ni attaché, et `PRAGMA` est refusé. Une instruction à la fois. Pendant qu'elle s'exécute, le pied de page montre la requête et les secondes, et **Esc** l'arrête. Un résultat de plus de 256 Mio est coupé là, et la note le dit ; une requête qui demande plus de 1 Gio pour trier ou joindre est refusée.
 
 ### D'où vient l'idée

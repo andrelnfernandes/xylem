@@ -145,6 +145,9 @@ pub enum Action {
     Batch,
     /// W in the table of the list: its filter becomes the list's `W`.
     ToList,
+    /// Ctrl+T in the result of a query: tags in the tree the files of its
+    /// rows.
+    TagResult,
 }
 
 /// How a file is read: how much of it, and whether a compressed file is
@@ -783,7 +786,7 @@ pub struct Viewer {
     pub list: Option<list_rows::ListTable>,
     /// The result of a query over the list (W with a SELECT), which the
     /// table shows: its rows, kept in memory.
-    pub result: Option<table_window::Opener>,
+    pub result: Option<Arc<list_query::QueryResult>>,
     /// The list of the table's sheets, while it is open (Tab).
     pub sheet_list: Option<table::SheetList>,
     /// The index of a patch read whole (see `patch`).
@@ -1993,7 +1996,7 @@ impl Viewer {
                         .list
                         .as_ref()
                         .map(|l| l.opener.clone())
-                        .or_else(|| self.result.clone()),
+                        .or_else(|| self.result.as_ref().map(|r| r.opener())),
                     path: self.path.clone(),
                     sheet: t.current_sheet,
                     table: t.sheets.get(t.current_sheet).cloned(),
@@ -7082,9 +7085,18 @@ impl Viewer {
         let mut v = Self::from_bytes(title, 0, Vec::new());
         v.on_disk = false;
         v.table = Some(grid);
-        v.result = Some(opener);
+        v.result = Some(result);
         v.mode = ViewMode::Table;
         Ok(v)
+    }
+
+    /// The files of the rows of a query's result (see
+    /// [`list_query::QueryResult::paths`]): of the marked rows when some
+    /// are, and of those the filter of the table keeps.
+    pub fn result_paths(&self) -> Option<Result<Vec<PathBuf>, String>> {
+        let result = self.result.as_ref()?;
+        let t = self.table.as_ref()?;
+        Some(result.paths(&t.marked, t.filter_expr.as_ref()))
     }
 
     /// `s` in the table of the list: sorts it by the column under the
@@ -8397,6 +8409,11 @@ impl Viewer {
             KeyCode::Right if self.mode == ViewMode::Rendered || self.pans() => {
                 self.left += PAN_STEP;
                 Action::None
+            }
+            KeyCode::Char('t' | 'T')
+                if self.result.is_some() && self.mode == ViewMode::Table && ctrl && !alt =>
+            {
+                Action::TagResult
             }
             KeyCode::Char('s' | 'S')
                 if self.list.is_some() && self.mode == ViewMode::Table && !ctrl && !alt =>

@@ -250,8 +250,25 @@ Lido por quem retoma o trabalho; atualizado ao fim de cada etapa.
     passa de 278 MiB para perto de 1,4 GiB. Os dois tetos foram escolhidos pensando em
     2 milhões e devem ser revistos com esses números, assim como a leitura das colunas
     (`file_value`) e a conclusão de que o catálogo sai da etapa 3.
-  - **Falta na etapa 3:** marcar na árvore os arquivos das linhas do resultado; as
-    colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
+  - **Marcar na árvore os arquivos do resultado: feito** (2026-12-19, mesma branch).
+    - **`Ctrl+T` na tabela do resultado** (a tecla que marca tudo na lista). O `t` sem
+      Ctrl é o modo Texto do viewer.
+    - **Que arquivo é cada linha:** a coluna `path`, ou `dir` e `name` juntos, pelo nome
+      da coluna no resultado (um `AS` muda isso). Sem elas (um `GROUP BY ext`), a nota
+      diz o que falta: "To tag the files, the query must give path, or dir and name".
+    - **Quais linhas:** as marcadas com `m`, se houver; e só as que o filtro `\` da
+      tabela mantém. Lidas do resultado guardado, não da grade, que só tem a janela.
+      Um arquivo em várias linhas (um `JOIN`) é marcado uma vez.
+    - **Só o que a árvore ainda tem** (regra 1): o caminho é procurado na árvore pela
+      pasta e pelo nome; o que não está mais lá é contado e dito ("N no longer in the
+      tree"), nunca marcado. A nota diz também quantos já estavam marcados.
+    - A marca vale para o arquivo mesmo que o filespec da lista não o mostre agora.
+    - Conferido no app real: `SELECT path, size FROM files WHERE size > 150000 ORDER BY
+      size DESC` na pasta `src` deu os 2 arquivos que o `find` acha; Ctrl+T respondeu "2
+      files tagged in the tree", e o painel mostrou 996.223 bytes marcados, a soma dos
+      dois.
+    - Não medido com um resultado de milhões de linhas.
+  - **Falta na etapa 3:** as colunas `type`, `owner` e `group`; `contains()` e `words()` dentro da consulta; as
     consultas prontas; `JOIN` com arquivo de fora; a coluna da pasta de cima (`top`) e
     os tamanhos legíveis; ordenar o resultado com `s` na tabela (hoje só pelo
     `ORDER BY`). O manual tem a seção "A whole query: SELECT" em `sql.md`, com as

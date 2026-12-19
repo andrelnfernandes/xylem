@@ -104,6 +104,14 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 
 Na tabela do resultado, `\` filtra as linhas e **Ctrl+B** as grava num arquivo com o [Batch](execute.md), como em qualquer tabela. A nota abaixo diz quantas linhas vieram de quantos arquivos, e quanto tempo levou.
 
+**Ctrl+T** marca na árvore os arquivos das linhas, e daí em diante eles podem ser copiados, movidos ou apagados como quaisquer arquivos marcados. Para isso a consulta precisa dizer qual arquivo é cada linha, com a coluna `path`, ou com `dir` e `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Com linhas marcadas (`m`), só os arquivos delas são marcados; com um filtro ligado, só os das linhas que ele mantém. Um arquivo que está em várias linhas é marcado uma vez. A nota diz quantos foram marcados, quantos já estavam e quantos não estão mais na árvore (apagados ou renomeados depois que a consulta rodou). Um resultado de grupos (`GROUP BY ext`) não tem arquivo nas linhas, e o Ctrl+T diz o que falta.
+
 Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista tirada quando a consulta começa, e não abre arquivo nenhum: nada é criado, alterado ou anexado, e `PRAGMA` é recusado. Um comando por vez. Enquanto ela roda, o rodapé mostra a consulta e os segundos, e **Esc** a interrompe. Um resultado maior que 256 MiB é cortado ali, e a nota avisa; uma consulta que precisa de mais de 1 GiB para ordenar ou juntar é recusada.
 
 ### De onde vem a ideia

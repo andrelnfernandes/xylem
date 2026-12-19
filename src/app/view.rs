@@ -639,6 +639,7 @@ impl App {
             }
             ViewerAction::Batch => self.viewer_batch(),
             ViewerAction::ToList => self.list_table_to_list(),
+            ViewerAction::TagResult => self.tag_result(),
             ViewerAction::FilterLines => {
                 let Some(v) = &self.viewer else { return };
                 let spec = v.line_filter().cloned().unwrap_or_else(|| LineFilterSpec {

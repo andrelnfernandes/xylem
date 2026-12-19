@@ -855,6 +855,68 @@ impl App {
         }
     }
 
+    /// Ctrl+T in the result of a query: tags in the tree the files of its
+    /// rows (the marked ones, when some are; those the filter keeps). Only a
+    /// file the tree still has is tagged, and the note counts the others.
+    pub(crate) fn tag_result(&mut self) {
+        let Some(paths) = self.viewer.as_ref().and_then(Viewer::result_paths) else {
+            return;
+        };
+        let note = match paths {
+            Err(why) => why,
+            Ok(paths) => {
+                let total = paths.len();
+                let pane = &mut self.panes[self.active];
+                let mut dirs: std::collections::HashMap<PathBuf, Option<NodeId>> =
+                    std::collections::HashMap::new();
+                let (mut tagged, mut already) = (0usize, 0usize);
+                for path in paths {
+                    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+                        continue;
+                    };
+                    let node = match dirs.get(dir) {
+                        Some(node) => *node,
+                        None => {
+                            let node = pane.tree.find(dir);
+                            dirs.insert(dir.to_path_buf(), node);
+                            node
+                        }
+                    };
+                    let Some(node) = node else { continue };
+                    let files = &pane.tree.node(node).files;
+                    let Some(idx) = files.iter().position(|f| f.name == name) else {
+                        continue;
+                    };
+                    if files[idx].tagged {
+                        already += 1;
+                    } else {
+                        pane.tree.file_mut(node, idx).tagged = true;
+                        tagged += 1;
+                    }
+                }
+                let gone = total - tagged - already;
+                let mut note = format!(
+                    "{} {} tagged in the tree",
+                    info::group(tagged as u64),
+                    if tagged == 1 { "file" } else { "files" }
+                );
+                if already > 0 {
+                    note.push_str(&format!(", {} already were", info::group(already as u64)));
+                }
+                if gone > 0 {
+                    note.push_str(&format!(
+                        ", {} no longer in the tree",
+                        info::group(gone as u64)
+                    ));
+                }
+                note
+            }
+        };
+        if let Some(v) = &mut self.viewer {
+            v.note = Some(note);
+        }
+    }
+
     /// Esc while the query of W runs: SQLite is told to stop, and its
     /// thread ends by itself.
     pub(crate) fn stop_select(&mut self) {

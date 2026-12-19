@@ -4979,6 +4979,10 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("Esc", "close"),
             ]
         };
+        // The result of a query: its rows are files of the tree.
+        if v.result.is_some() && v.mode == ViewMode::Table {
+            keys.insert(keys.len() - 1, ("Ctrl+T", "tag files"));
+        }
         // Ctrl+D: D is Dump, so the diff key is spelled out.
         if diff {
             keys.insert(0, ("Ctrl+D", "diff"));

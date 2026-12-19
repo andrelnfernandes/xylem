@@ -104,6 +104,14 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
+**Ctrl+T** markiert im Baum die Dateien der Zeilen, und von da an lassen sie sich kopieren, verschieben oder löschen wie alle markierten Dateien. Dafür muss die Abfrage sagen, welche Datei jede Zeile ist, mit der Spalte `path` oder mit `dir` und `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+Sind Zeilen markiert (`m`), werden nur deren Dateien markiert; ist ein Filter aktiv, nur die der Zeilen, die er behält. Eine Datei, die in mehreren Zeilen steht, wird einmal markiert. Die Notiz sagt, wie viele markiert wurden, wie viele es schon waren und wie viele nicht mehr im Baum sind (gelöscht oder umbenannt, seit die Abfrage lief). Ein Ergebnis aus Gruppen (`GROUP BY ext`) hat keine Datei in seinen Zeilen, und Ctrl+T sagt, was fehlt.
+
 Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste, die beim Start der Abfrage gemacht wird, und öffnet keine Datei: nichts wird angelegt, geändert oder angehängt, und `PRAGMA` wird abgelehnt. Eine Anweisung auf einmal. Während sie läuft, zeigt die Fußzeile die Abfrage und die Sekunden, und **Esc** hält sie an. Ein Ergebnis über 256 MiB wird dort abgeschnitten, und die Notiz sagt es; eine Abfrage, die zum Sortieren oder Verknüpfen mehr als 1 GiB braucht, wird abgelehnt.
 
 ### Woher die Idee kommt

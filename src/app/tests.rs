@@ -8245,3 +8245,66 @@ fn esc_stops_a_query_that_does_not_end() {
     let said = app.message.clone().unwrap();
     assert!(said.starts_with("Query stopped after "), "{said}");
 }
+
+#[test]
+fn ctrl_t_in_a_result_tags_its_files_in_the_tree() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT path, size FROM files WHERE ext = 'rs' ORDER BY path",
+    );
+    assert_eq!(shown_table(&app).1.len(), 3);
+    ctrl(&mut app, 't');
+    let note = |app: &App| app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert_eq!(note(&app), "3 files tagged in the tree");
+    // Again: nothing new to tag.
+    ctrl(&mut app, 't');
+    assert_eq!(note(&app), "0 files tagged in the tree, 3 already were");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.viewer.is_none());
+    assert_eq!(tagged(&app), ["a.rs", "a.rs", "c.rs"]);
+}
+
+#[test]
+fn ctrl_t_in_a_result_tags_only_the_marked_rows() {
+    let (_tmp, mut app) = sample();
+    app.apply(Command::ExpandAll);
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(
+        &mut app,
+        "SELECT dir, name FROM files ORDER BY name DESC, dir",
+    );
+    // The first row is c.rs: marked, it alone is tagged.
+    press(&mut app, KeyCode::Char('m'));
+    ctrl(&mut app, 't');
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(tagged(&app), ["c.rs"]);
+}
+
+#[test]
+fn ctrl_t_in_a_result_with_no_file_says_what_is_missing() {
+    let (tmp, mut app) = sample();
+    app.apply(Command::Branch);
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT ext, count(*) FROM files GROUP BY ext");
+    ctrl(&mut app, 't');
+    let note = |app: &App| app.viewer.as_ref().unwrap().note.clone().unwrap();
+    assert!(note(&app).starts_with("To tag the files, the query must give path"));
+    press(&mut app, KeyCode::Esc);
+    assert!(tagged(&app).is_empty());
+
+    // A file that left the tree after the query is counted, not tagged.
+    press(&mut app, KeyCode::Char('w'));
+    answer_prompt(&mut app, "SELECT path FROM files");
+    std::fs::remove_file(tmp.path().join("b.txt")).unwrap();
+    app.apply(Command::Relog);
+    ctrl(&mut app, 't');
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("3 files tagged in the tree, 1 no longer in the tree")
+    );
+}

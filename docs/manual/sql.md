@@ -104,6 +104,14 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 
 In the table of the result, `\` filters the rows and **Ctrl+B** writes them to a file with [Batch](execute.md), as in any table. The note below it says how many rows came from how many files, and how long it took.
 
+**Ctrl+T** tags in the tree the files of the rows, and from there they can be copied, moved or deleted as any tagged files. For that the query must say which file each row is, with the column `path`, or with `dir` and `name`:
+
+```sql
+SELECT path, size FROM files WHERE size > 100000000 ORDER BY size DESC
+```
+
+With rows marked (`m`), only their files are tagged; with a filter on, only those of the rows it keeps. A file of several rows is tagged once. The note says how many were tagged, how many already were, and how many are no longer in the tree (deleted or renamed since the query ran). A result of groups (`GROUP BY ext`) has no file in its rows, and Ctrl+T says what is missing.
+
 A query only reads. SQLite works in memory, over a copy of the list taken when the query starts, and opens no file: nothing is created, changed or attached, and `PRAGMA` is refused. One statement at a time. While it runs, the footer shows the query and the seconds, and **Esc** stops it. A result bigger than 256 MiB is cut there, and the note says so; a query that needs more than 1 GiB to sort or join is refused.
 
 ### Where the idea comes from
