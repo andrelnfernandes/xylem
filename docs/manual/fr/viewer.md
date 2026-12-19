@@ -490,6 +490,12 @@ Un certificat, une chaîne ou un lot de certificats, une demande de certificat (
 
 Rien n'est téléchargé : les adresses d'une CRL ou d'un OCSP sont seulement montrées. Les blocs sont lus par un processus à lui (`xy --report-worker`), enfermé sous Linux, qui reçoit les octets et n'ouvre aucun fichier. Avant qu'un parseur ne voie un bloc, son imbrication (64 niveaux au plus) et ses longueurs sont vérifiées ; un fichier a au plus 1 000 blocs de 64 Kio chacun. PKCS#12 (`.p12`, `.pfx`) et les clés PGP ne sont pas lus.
 
+## Torrents
+
+Un fichier `.torrent` s'ouvre comme un rapport de ce qu'il téléchargerait : son nom, la taille totale et le nombre de fichiers, la taille et le nombre de ses pièces, quand et avec quoi il a été créé, son commentaire, son info hash (le SHA-1 de sa partie `info`, qui désigne le torrent auprès d'un tracker ; pour la version 2, le SHA-256 aussi), ses trackers et ses sources web, et ses fichiers avec la taille de chacun, jusqu'à 5 000. **H** montre les octets.
+
+Rien n'est téléchargé, et aucun tracker n'est interrogé : les adresses sont seulement montrées. Un chemin du torrent qui sortirait du dossier du téléchargement (une partie qui est `..`, vide, ou qui contient une barre oblique) est compté, et le rapport dit combien il y en a, car un programme qui se fie à de tels chemins écrit ailleurs. Le fichier est lu par le processus des rapports (`xy --report-worker`), enfermé sous Linux, sans récursion, avec au plus 64 niveaux d'imbrication et des plafonds sur ce qui est gardé ; un fichier coupé au milieu montre ce qui a été lu et le dit. Les liens magnet et les fichiers de reprise de chaque programme ne sont pas lus.
+
 ## Paquets Linux
 
 Un paquet Debian (`.deb`, `.udeb`, `.ddeb`), un RPM (`.rpm`) et un paquet Arch Linux (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) s'ouvrent comme un rapport, avec **V** et dans Autoview. Le paquet est seulement lu : rien n'est installé, extrait ni exécuté.

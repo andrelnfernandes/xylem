@@ -504,6 +504,17 @@ pub fn ebook(data: &[u8]) {
     }
 }
 
+/// A torrent: walked token by token, then made the document the viewer
+/// shows.
+pub fn torrent(data: &[u8]) {
+    use crate::viewer::torrent;
+    let _ = torrent::detect(Path::new("t.torrent"), data);
+    if let Ok(report) = torrent::report(data) {
+        let doc = report.doc(TIME, 16 << 20, 80);
+        let _ = doc.line_count();
+    }
+}
+
 /// A Norton Guide: read whole, then made the document the viewer shows.
 pub fn norton_guide(data: &[u8]) {
     let _ = ng::is_guide(Path::new("g.ng"), data);
@@ -598,7 +609,7 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 14] = [
+const TARGETS: [Target; 15] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
@@ -613,6 +624,7 @@ const TARGETS: [Target; 14] = [
     ("norton_guide", norton_guide),
     ("linux_package", linux_package),
     ("nesting", nesting),
+    ("torrent", torrent),
 ];
 
 #[cfg(test)]
@@ -1060,6 +1072,20 @@ mod tests {
         }
 
         write("norton_guide", "small", &ng::test_guides::small());
+
+        // A torrent of two files with a tracker, and one of version 2.
+        write(
+            "torrent",
+            "files",
+            b"d8:announce18:udp://t.example:8013:announce-listll18:udp://t.example:80ee\
+              4:infod5:filesld6:lengthi5e4:pathl3:sub5:a.txteed6:lengthi7e4:pathl1:beee\
+              4:name3:top12:piece lengthi16384e6:pieces20:01234567890123456789ee",
+        );
+        write(
+            "torrent",
+            "version2",
+            b"d4:infod9:file treed1:ad0:d6:lengthi3eeee12:meta versioni2e4:name1:xee",
+        );
 
         // A package of each kind, and of each compression of its parts.
         {

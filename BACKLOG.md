@@ -137,6 +137,12 @@ as a link is what `cp -a` and `rsync -l` do).
   joins with the list (`JOIN file('owners.csv')`). After it: `lines()` and
   `sha256()` in a query, and three ready-made queries on what Windows and
   macOS would refuse ([docs/plans/swiss-knife.md](docs/plans/swiss-knife.md)).
+  From the same plan: Alt+Y copies the path in other forms (the name, the
+  folder, in quotes for a shell, `file://`), Info shows the extended
+  attributes of a file, and a `.torrent` opens as a report. Left of these:
+  `y` in the viewer has no menu of forms; the origin of a download on Windows
+  (the `Zone.Identifier` stream) is not read; `.url`, `.desktop` and
+  `.webloc` shortcuts got no report, since they already open as text.
   Left of stage 3:
   - the message at the end does not count the files read, answered by the
     index and left out, as that of `W` does;

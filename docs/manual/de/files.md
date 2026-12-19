@@ -67,6 +67,30 @@ Dateien, einen pro Zeile; `y` im Betrachter kopiert den Pfad der betrachteten
 Datei. Dies funktioniert auch über SSH und tmux (OSC 52) und behält den Inhalt
 der Zwischenablage nach dem Beenden von Xylem unter X11 und Wayland bei.
 
+Alt+Y öffnet ein Menü der Formen, in denen der Pfad kopiert werden kann, jede mit dem,
+was sie kopieren würde; eine Ziffer oder Enter auf der Zeile kopiert:
+
+| | Form | Was kopiert wird |
+|---|---|---|
+| 1 | The whole path | was `Y` kopiert |
+| 2 | The name | `report.pdf` |
+| 3 | The folder | der Ordner, in dem die Datei liegt |
+| 4 | From the current folder | der Pfad unterhalb des Ordners, in dem das Fenster steht: in einem Branch `2024/report.pdf` |
+| 5 | In quotes, for a shell | der Pfad als ein Argument einer Befehlszeile: `'/data/it'\''s here.txt'` |
+| 6 | As a `file://` address | `file:///data/a%20b.txt`, für einen Browser oder ein Dokument |
+
+Mit markierten Dateien hat das Menü dieselben Formen für alle unter Buchstaben
+(`A`, `B`...): ein Pfad pro Zeile, und in Anführungszeichen alle in einer Zeile,
+durch Leerzeichen getrennt, bereit, einem Befehl zu folgen.
+
+Die Anführungszeichen sind die einfachen einer Unix-Shell, in denen nichts eine
+Bedeutung hat: eine Datei, deren Name `$(...)`, ein `;` oder einen Zeilenumbruch
+enthält, bleibt beim Einfügen ein einziges Argument und führt nichts aus. Unter
+Windows sind es doppelte Anführungszeichen. In einem Fenster auf einem anderen
+Rechner ist der Pfad in Anführungszeichen der dortige, es gibt keine
+`file://`-Adresse, und eine weitere Form kopiert den Pfad auf jenem Rechner ohne
+`user@host:`. In einem Archiv gibt es ebenfalls keine `file://`-Adresse.
+
 ## Weitere Befehle
 
 | Taste | Funktion |

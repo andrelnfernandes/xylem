@@ -63,6 +63,29 @@ linha; `y` no visualizador copia o caminho do arquivo visualizado. Funciona via
 SSH e tmux (OSC 52) e mantém a área de transferência após o Xylem fechar, no
 X11 e no Wayland.
 
+Alt+Y abre um menu das formas em que o caminho pode ser copiado, cada uma com o que
+copiaria; um dígito, ou Enter na linha, copia:
+
+| | Forma | O que é copiado |
+|---|---|---|
+| 1 | The whole path | o que `Y` copia |
+| 2 | The name | `report.pdf` |
+| 3 | The folder | a pasta em que o arquivo está |
+| 4 | From the current folder | o caminho abaixo da pasta em que a janela está: num Branch, `2024/report.pdf` |
+| 5 | In quotes, for a shell | o caminho como um argumento só de uma linha de comando: `'/data/it'\''s here.txt'` |
+| 6 | As a `file://` address | `file:///data/a%20b.txt`, para um navegador ou um documento |
+
+Com arquivos marcados, o menu tem as mesmas formas para todos eles sob letras
+(`A`, `B`...): um caminho por linha, e entre aspas todos numa linha, separados por
+espaços, prontos para vir depois de um comando.
+
+As aspas são as simples de um shell do Unix, dentro das quais nada significa nada: um
+arquivo cujo nome tem `$(...)`, um `;` ou uma quebra de linha continua sendo um
+argumento só e não executa nada ao ser colado. No Windows são aspas duplas. Numa
+janela de outra máquina o caminho entre aspas é o de lá, não há endereço `file://`, e
+uma forma a mais copia o caminho naquela máquina sem `user@host:`. Dentro de um
+arquivo compactado também não há endereço `file://`.
+
 ## Outros comandos
 
 | Tecla | O que faz |

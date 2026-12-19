@@ -62,6 +62,29 @@ to the clipboard; Ctrl+Y copies the paths of the tagged files, one per line;
 `y` in the viewer copies the path of the file being viewed. It works over SSH
 and tmux (OSC 52) and keeps the clipboard after Xylem exits, on X11 and Wayland.
 
+Alt+Y opens a menu of the forms the path can be copied in, each with what it
+would copy; a digit, or Enter on the line, copies it:
+
+| | Form | What is copied |
+|---|---|---|
+| 1 | The whole path | what `Y` copies |
+| 2 | The name | `report.pdf` |
+| 3 | The folder | the folder the file is in |
+| 4 | From the current folder | the path below the folder the window is in: in a Branch, `2024/report.pdf` |
+| 5 | In quotes, for a shell | the path as one argument of a command line: `'/data/it'\''s here.txt'` |
+| 6 | As a `file://` address | `file:///data/a%20b.txt`, for a browser or a document |
+
+With tagged files, the menu has the same forms for all of them under letters
+(`A`, `B`...): one path per line, and in quotes all on one line, separated by
+spaces, ready to follow a command.
+
+The quotes are the single quotes of a Unix shell, inside which nothing means
+anything: a file whose name has `$(...)`, a `;` or a line break stays one
+argument and runs nothing when pasted. On Windows they are double quotes. In a
+window on another machine the path in quotes is the one there, there is no
+`file://` address, and one more form copies the path on that machine without
+`user@host:`. Inside an archive there is no `file://` address either.
+
 ## Other commands
 
 | Key | What it does |

@@ -889,6 +889,11 @@ impl App {
                 self.open_prompt(PromptKind::MakeDir(id), label, "");
             }
             Command::Clipboard { tagged } => self.clip(tagged),
+            Command::ClipboardAs { form: None, .. } => self.open_path_forms(),
+            Command::ClipboardAs {
+                tagged,
+                form: Some(form),
+            } => self.clip_as(tagged, form),
             Command::Bookmarks => self.open_bookmarks(),
             Command::BookmarkJump => self.start_bookmark_jump(),
             Command::BookmarkSet => self.start_bookmark_set(),

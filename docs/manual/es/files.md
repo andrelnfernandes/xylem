@@ -63,6 +63,29 @@ portapapeles; Ctrl+Y copia las rutas de los archivos marcados, una por línea;
 `y` en el visor copia la ruta del archivo que se está viendo. Funciona por SSH y
 tmux (OSC 52) y conserva el portapapeles tras salir de Xylem, en X11 y Wayland.
 
+Alt+Y abre un menú de las formas en que se puede copiar la ruta, cada una con lo que
+copiaría; un dígito, o Enter sobre la línea, la copia:
+
+| | Forma | Qué se copia |
+|---|---|---|
+| 1 | The whole path | lo que copia `Y` |
+| 2 | The name | `report.pdf` |
+| 3 | The folder | la carpeta en la que está el archivo |
+| 4 | From the current folder | la ruta por debajo de la carpeta en la que está la ventana: en un Branch, `2024/report.pdf` |
+| 5 | In quotes, for a shell | la ruta como un solo argumento de una línea de comandos: `'/data/it'\''s here.txt'` |
+| 6 | As a `file://` address | `file:///data/a%20b.txt`, para un navegador o un documento |
+
+Con archivos marcados, el menú tiene las mismas formas para todos ellos bajo letras
+(`A`, `B`...): una ruta por línea, y entre comillas todas en una línea, separadas por
+espacios, listas para seguir a un comando.
+
+Las comillas son las simples de un shell de Unix, dentro de las cuales nada significa
+nada: un archivo cuyo nombre tiene `$(...)`, un `;` o un salto de línea sigue siendo
+un solo argumento y no ejecuta nada al pegarlo. En Windows son comillas dobles. En
+una ventana de otra máquina la ruta entre comillas es la de allí, no hay dirección
+`file://`, y una forma más copia la ruta en esa máquina sin `user@host:`. Dentro de
+un archivador tampoco hay dirección `file://`.
+
 ## Otros comandos
 
 | Tecla | Qué hace |

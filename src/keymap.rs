@@ -383,6 +383,14 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         Command::Clipboard { tagged: true },
         "copy paths of tagged files to clipboard",
     ),
+    (
+        "clip_as",
+        Command::ClipboardAs {
+            tagged: false,
+            form: None,
+        },
+        "copy the path in another form: name, folder, in quotes, file://",
+    ),
     ("info", Command::Info, "details of the file or directory"),
     (
         "avail",
@@ -501,6 +509,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("y", Any, "clip"),
     ("ctrl+insert", Any, "clip"),
     ("ctrl+y", Any, "clip_tagged"),
+    ("alt+y", Any, "clip_as"),
     ("x", Any, "execute"),
     ("alt+x", Any, "terminal"),
     ("alt+z", Any, "terminal_full"),
@@ -993,7 +1002,14 @@ mod tests {
         );
         // The old keys of Usage and Duplicates are gone.
         assert_eq!(map(KeyCode::Char('w'), alt, Focus::Tree), None);
-        assert_eq!(map(KeyCode::Char('y'), alt, Focus::Tree), None);
+        // Alt+Y came back for something else: the forms of a path.
+        assert_eq!(
+            map(KeyCode::Char('y'), alt, Focus::Tree),
+            Some(Command::ClipboardAs {
+                tagged: false,
+                form: None
+            })
+        );
     }
 
     #[test]

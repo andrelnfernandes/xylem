@@ -2714,6 +2714,7 @@ const ALT_TREE_WORDS: &[&str] = &[
     "Sort",
     "Usage",
     "Views",
+    "Yank",
     "iNdex",
 ];
 const ALT_FILE_WORDS: &[&str] = &[
@@ -2729,6 +2730,7 @@ const ALT_FILE_WORDS: &[&str] = &[
     "Sort",
     "Usage",
     "Views",
+    "Yank",
     "iNdex",
 ];
 

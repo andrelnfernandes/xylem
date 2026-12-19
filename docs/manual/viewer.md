@@ -488,6 +488,12 @@ A certificate, a chain or bundle of them, a certificate request (CSR), a revocat
 
 Nothing is fetched: the addresses of a CRL or OCSP are only shown. The blocks are read by a process of its own (`xy --report-worker`), shut in on Linux, which is sent the bytes and opens no file. Before any parser sees a block, its nesting (at most 64 levels) and lengths are checked; a file has at most 1,000 blocks of 64 KiB each. PKCS#12 (`.p12`, `.pfx`) and PGP keys are not read.
 
+## Torrents
+
+A `.torrent` file opens as a report of what it would download: its name, the total size and the number of files, the size and number of its pieces, when and by what it was made, its comment, its info hash (the SHA-1 of its `info` part, which is what names the torrent to a tracker; for version 2, the SHA-256 too), its trackers and web seeds, and its files with the size of each, up to 5,000 of them. **H** shows the bytes.
+
+Nothing is downloaded, and no tracker is asked: the addresses are only shown. A path of the torrent that would leave the folder of the download (a part that is `..`, empty, or has a slash) is counted, and the report says how many there are, since a program that trusts such paths writes elsewhere. The file is read by the process of the reports (`xy --report-worker`), shut in on Linux, with no recursion, at most 64 levels of nesting, and ceilings on what is kept; one cut in the middle shows what was read and says so. Magnet links and the resume files of each program are not read.
+
 ## Linux packages
 
 A Debian package (`.deb`, `.udeb`, `.ddeb`), an RPM (`.rpm`) and an Arch Linux package (`.pkg.tar.zst`, `.pkg.tar.xz`, `.pkg.tar.gz`, `.pkg.tar.bz2`) open as a report, with **V** and in Autoview. The package is only read: nothing is installed, extracted or run.
