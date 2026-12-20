@@ -17,6 +17,7 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | `W` | soft wrap on or off |
 | `#` or `L` | line numbers on or off (in text mode) |
 | `g` or `:` | jump to a line (a byte offset in hex, a row in table mode) |
+| `I` | in hex, the [data inspector](#the-data-inspector): the bytes at a cursor as numbers and dates |
 | `&` | show only the lines that match, plain text or regex ([filtering lines](filter.md)); in table mode, the SQL filter |
 | Ctrl+B | a line of output per record or line shown ([Batch in the viewer](execute.md)) |
 | `E` | edit the file; back in Xylem, the viewer shows the new contents at the same place (binary files only with an editor in [`[editors]`](execute.md)) |
@@ -592,6 +593,26 @@ Xylem finds the encoding by itself, in this order: a decompressed file first, th
 **O** shows the file in the next encoding: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE, and back to UTF-8. The footer says which one, and the header shows its name when it is not UTF-8. If you pick UTF-16 on a file that opened in hex, it switches to text. Your choice stays after you edit the file and come back.
 
 To always use one encoding for old text files instead of the guess, set `legacy_charset` to `cp850`, `cp1252` or `cp437` (**K** on page 2 of the [configuration](configuration.md)). The default is `auto`.
+
+## The data inspector
+
+In hex, `I` turns the data inspector on: a box that says what the bytes at a cursor are as numbers and as dates, the questions a hex dump leaves to mental arithmetic. `I` again, or Esc, turns it off.
+
+The cursor starts at the first byte on the screen and is marked in its two digits and in its character at the right. The arrows move it a byte and a row, Page Up and Page Down a screen, Home and End to the ends of the file; every other key does what it does in hex. When the view moves without it (the wheel, a search, a jump to an offset) the cursor comes along, in the same column.
+
+The title of the box is the offset of the cursor, in hexadecimal and in decimal. Each row is one reading of the bytes that start there, in little-endian and in big-endian order:
+
+| Row | What it reads |
+|---|---|
+| `8 bits` | the byte: decimal (and signed, when negative), hexadecimal, binary, and its character when it is printable ASCII |
+| `16 bits`, `32 bits` | an integer, and what it is signed when negative |
+| `64 bits`, `64 signed` | the same eight bytes, unsigned and signed |
+| `Float 32`, `Float 64` | a floating point number |
+| `Unix time 32` | seconds since 1970 |
+| `Unix time 64` | seconds since 1970, or milliseconds (`(ms)`) when the seconds are no date |
+| `FILETIME` | a date of Windows: periods of 100 ns since 1601 |
+
+Dates are in UTC, and only from 1601 to 9999: any other value shows `—`, as a value does when the file ends before its last byte. The box stands at the bottom of the bytes and moves to the top when the cursor is there; a screen too small for it does not show it.
 
 ## The text inside a binary file
 

@@ -11,6 +11,13 @@
   first bytes in hexadecimal, up to 64 attributes are listed, and those of a
   symbolic link are its own, not those of the file it points to. Not shown on
   another machine nor inside an archive.
+  For a text file, also its count, under `TEXT`: the encoding, the lines, the
+  words, the characters and the longest line, with its number. A line ends at
+  a line feed (the last one counts when it has anything), a word is what
+  stands between white space, and a character is a code point, the ends of
+  the lines included, as `wc -m` counts. The file is read whole for it, so one
+  over 32 MiB says `not counted`, and a file on a mount where each read goes
+  through a network (rclone, SMB, SSHFS, WebDAV) is not counted at all.
 - **Avail (`A` in the tree):** the mounted file systems with total, used, free
   and % used, like `df`.
 - **Statistics (`?`):** what the window has logged, the list, the tagged files

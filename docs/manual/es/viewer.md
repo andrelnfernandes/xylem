@@ -16,6 +16,7 @@ Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y
 | `W` | activar o desactivar el ajuste de línea |
 | `#` o `L` | activar o desactivar números de línea (en modo texto) |
 | `g` o `:` | saltar a una línea (un desplazamiento de byte en hexadecimal, una fila en modo tabla) |
+| `I` | en hexadecimal, el [inspector de datos](#el-inspector-de-datos): los bytes bajo un cursor como números y fechas |
 | `&` | muestra solo las líneas que coinciden, texto simple o regex ([filtrar líneas](filter.md)); en modo tabla, el filtro SQL |
 | Ctrl+B | una línea de salida por registro o línea mostrada ([Batch en el visor](execute.md)) |
 | `E` | editar el archivo; al volver a Xylem, el visor muestra el contenido nuevo en el mismo lugar (archivos binarios solo con un editor en [`[editors]`](execute.md)) |
@@ -595,6 +596,26 @@ Xylem descubre la codificación solo, en este orden: primero descomprime el arch
 **O** muestra el archivo en la siguiente codificación: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE y de nuevo UTF-8. El pie dice cuál, y la cabecera muestra su nombre cuando no es UTF-8. Si eliges UTF-16 en un archivo que se abrió en hexadecimal, pasa a texto. Tu elección se mantiene después de editar el archivo y volver.
 
 Para usar siempre una sola codificación en los textos antiguos, en lugar de la suposición, pon `legacy_charset` en `cp850`, `cp1252` o `cp437` (**K** en la página 2 de la [configuración](configuration.md)). El valor por defecto es `auto`.
+
+## El inspector de datos
+
+En hexadecimal, `I` activa el inspector de datos: un cuadro que dice qué son los bytes bajo un cursor como números y como fechas, lo que un volcado hexadecimal deja al cálculo mental. `I` otra vez, o Esc, lo desactiva.
+
+El cursor empieza en el primer byte de la pantalla y queda marcado en sus dos dígitos y en su carácter a la derecha. Las flechas lo mueven un byte y una fila, PgUp y PgDn una pantalla, Home y End a los extremos del archivo; cualquier otra tecla hace lo que hace en hexadecimal. Cuando la vista se mueve sin él (la rueda, una búsqueda, un salto a un desplazamiento) el cursor la acompaña, en la misma columna.
+
+El título del cuadro es el desplazamiento del cursor, en hexadecimal y en decimal. Cada fila es una lectura de los bytes que empiezan allí, en orden little-endian y big-endian:
+
+| Fila | Lo que lee |
+|---|---|
+| `8 bits` | el byte: decimal (y con signo, cuando es negativo), hexadecimal, binario, y su carácter cuando es ASCII imprimible |
+| `16 bits`, `32 bits` | un entero, y su valor con signo cuando es negativo |
+| `64 bits`, `64 signed` | los mismos ocho bytes, sin signo y con signo |
+| `Float 32`, `Float 64` | un número de coma flotante |
+| `Unix time 32` | segundos desde 1970 |
+| `Unix time 64` | segundos desde 1970, o milisegundos (`(ms)`) cuando los segundos no dan una fecha |
+| `FILETIME` | una fecha de Windows: periodos de 100 ns desde 1601 |
+
+Las fechas están en UTC, y solo de 1601 a 9999: cualquier otro valor muestra `—`, igual que un valor cuando el archivo termina antes de su último byte. El cuadro queda abajo, sobre los bytes, y pasa arriba cuando el cursor está allí; una pantalla demasiado pequeña para él no lo muestra.
 
 ## El texto dentro de un archivo binario
 

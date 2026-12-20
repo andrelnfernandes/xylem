@@ -158,6 +158,11 @@ as a link is what `cp -a` and `rsync -l` do).
   `y` in the viewer has no menu of forms; the origin of a download on Windows
   (the `Zone.Identifier` stream) is not read; `.url`, `.desktop` and
   `.webloc` shortcuts got no report, since they already open as text.
+  `I` in hex is a data inspector (the bytes at a cursor as integers, floats
+  and dates, in the two byte orders), and Info counts the lines, the words
+  and the characters of a text file. Left of these: a file over 32 MiB is
+  not counted (no count in the background); the inspector reads no UTF-8,
+  GUID or DOS date, and its cursor is not set with the mouse.
   Left of stage 3:
   - the message at the end does not count the files read, answered by the
     index and left out, as that of `W` does;

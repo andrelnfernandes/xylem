@@ -16,6 +16,7 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | `W` | Zeilenumbruch ein oder aus |
 | `#` oder `L` | Zeilennummern ein oder aus (im Textmodus) |
 | `g` oder `:` | zu einer Zeile springen (Byte-Offset im Hex-Modus, Tabellenzeile im Tabellenmodus) |
+| `I` | im Hex-Modus der [Dateninspektor](#der-dateninspektor): die Bytes an einem Cursor als Zahlen und Datumsangaben |
 | `&` | zeigt nur passende Zeilen, einfacher Text oder Regex ([Zeilen filtern](filter.md)); im Tabellenmodus der SQL-Filter |
 | Ctrl+B | eine Ausgabezeile pro angezeigtem Datensatz oder Zeile ([Batch im Betrachter](execute.md)) |
 | `E` | Datei bearbeiten; zurück in Xylem zeigt der Betrachter den neuen Inhalt an derselben Stelle (Binärdateien nur mit einem Editor unter [`[editors]`](execute.md)) |
@@ -594,6 +595,26 @@ Xylem erkennt die Kodierung selbst, in dieser Reihenfolge: zuerst wird die Datei
 **O** zeigt die Datei in der nächsten Kodierung: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE und wieder UTF-8. Die Fußzeile sagt, welche, und die Kopfzeile zeigt den Namen, wenn es nicht UTF-8 ist. Wählen Sie UTF-16 bei einer Datei, die in Hex geöffnet wurde, wechselt sie zu Text. Ihre Wahl bleibt, wenn Sie die Datei bearbeiten und zurückkehren.
 
 Um für alte Textdateien immer eine feste Kodierung statt der Vermutung zu nutzen, setzen Sie `legacy_charset` auf `cp850`, `cp1252` oder `cp437` (**K** auf Seite 2 der [Konfiguration](configuration.md)). Standard ist `auto`.
+
+## Der Dateninspektor
+
+Im Hex-Modus schaltet `I` den Dateninspektor ein: ein Kasten, der sagt, was die Bytes an einem Cursor als Zahlen und als Datumsangaben sind, also das, was ein Hex-Dump dem Kopfrechnen überlässt. Noch einmal `I` oder Esc schaltet ihn aus.
+
+Der Cursor beginnt beim ersten Byte auf dem Bildschirm und ist in seinen zwei Ziffern und in seinem Zeichen rechts markiert. Die Pfeiltasten bewegen ihn um ein Byte und um eine Zeile, PgUp und PgDn um einen Bildschirm, Home und End an die Enden der Datei; jede andere Taste tut, was sie im Hex-Modus tut. Bewegt sich die Ansicht ohne ihn (das Mausrad, eine Suche, ein Sprung zu einem Offset), kommt der Cursor mit, in derselben Spalte.
+
+Der Titel des Kastens ist der Offset des Cursors, hexadezimal und dezimal. Jede Zeile ist eine Lesart der Bytes, die dort beginnen, in Little-Endian- und in Big-Endian-Reihenfolge:
+
+| Zeile | Was sie liest |
+|---|---|
+| `8 bits` | das Byte: dezimal (und mit Vorzeichen, wenn negativ), hexadezimal, binär und sein Zeichen, wenn es druckbares ASCII ist |
+| `16 bits`, `32 bits` | eine ganze Zahl, und ihr Wert mit Vorzeichen, wenn er negativ ist |
+| `64 bits`, `64 signed` | dieselben acht Bytes, ohne und mit Vorzeichen |
+| `Float 32`, `Float 64` | eine Gleitkommazahl |
+| `Unix time 32` | Sekunden seit 1970 |
+| `Unix time 64` | Sekunden seit 1970, oder Millisekunden (`(ms)`), wenn die Sekunden kein Datum ergeben |
+| `FILETIME` | ein Datum von Windows: Abschnitte von 100 ns seit 1601 |
+
+Datumsangaben stehen in UTC und nur von 1601 bis 9999: Jeder andere Wert zeigt `—`, wie auch ein Wert, vor dessen letztem Byte die Datei endet. Der Kasten steht unten über den Bytes und wechselt nach oben, wenn der Cursor unten ist; ein Bildschirm, der zu klein für ihn ist, zeigt ihn nicht.
 
 ## Der Text in einer Binärdatei
 

@@ -393,3 +393,81 @@ Branch `strings-mode`, em cima de `hash-check`.
 - Um arquivo dentro de um arquivo compactado ou de outra máquina: vale o que o
   visualizador leu dele.
 - As sequências como coluna ou função numa consulta.
+
+## 6 e 7: o inspetor de dados e a contagem do texto (2026-12-19)
+
+Branch `inspect-count`, a partir de `main` (pedido do autor: "Vamos fazer a ideia 6 e
+a 7"). As decisões abaixo são do assistente, a confirmar pelo autor.
+
+### 6: o inspetor de dados no hex
+
+- **Tecla:** `I` no modo hex liga e desliga. Estava livre ali (no visualizador o `I`
+  só valia em tabela, livro e quadrinho).
+- **Um cursor de byte**, que o hex não tinha: começa no primeiro byte da tela e
+  aparece marcado nos dois dígitos e no caractere à direita. Com o inspetor ligado,
+  as setas andam um byte e uma linha, Page Up e Page Down uma tela, Home e End os
+  extremos do arquivo, e Esc desliga (sem fechar o visualizador). As outras teclas
+  fazem o que fazem no hex. Se a tela anda sem ele (roda do mouse, pesquisa, ir a um
+  deslocamento), o cursor acompanha, na mesma coluna da linha mais próxima.
+- **Onde aparece: uma caixa** (a dúvida registrada era rodapé ou painel). Dez valores
+  em duas ordens de byte não cabem numa linha. A caixa fica embaixo, à direita, sobre
+  os bytes, e passa para cima quando a linha do cursor está embaixo. O título diz o
+  deslocamento, em hexadecimal e em decimal. Numa tela com menos de 50 colunas ou
+  sem altura para ela, não é desenhada.
+- **O que mostra**, em little-endian e big-endian: 8 bits (decimal, com sinal quando
+  negativo, hexadecimal, binário e o caractere ASCII), 16 e 32 bits (com sinal quando
+  negativo), 64 bits sem e com sinal, ponto flutuante de 32 e 64, hora Unix de 32
+  bits, hora Unix de 64 (segundos; milissegundos quando os segundos não dão data) e
+  FILETIME do Windows (acrescentado: aparece em executáveis, atalhos e registros).
+  As datas são em UTC e só valem de 1601 a 9999; fora disso, `—`. Os bytes que
+  faltam no fim do arquivo também dão `—`.
+- **Arquivo lido em janela:** os bytes vêm do mesmo trecho que o hex já busca para a
+  tela, que traz uma linha além dela; o inspetor não lê nada por conta própria.
+
+**Modelo de ameaça.** O inspetor só lê até oito bytes que o visualizador já tem. Cada
+valor é um número fixo de bytes lido como está, sem tamanho nem deslocamento vindo
+do arquivo. O que vai para a tela são dígitos e letras do próprio Xylem; do arquivo,
+só um caractere ASCII imprimível. Um teste passa 2.000 sequências arbitrárias e
+confere dez linhas de texto imprimível, cada valor em até 30 caracteres.
+
+**Implementação.** `src/viewer/inspect.rs` (`rows`, com os testes dos valores);
+`src/viewer.rs` (`inspect`, `inspect_key`, `inspect_follows`, `inspected`,
+`hex_cursor_segments`); `src/ui.rs` (`draw_inspector` e a dica do rodapé).
+
+### 7: a contagem do texto no Info
+
+- **Onde:** no Info (Alt+I) de um arquivo regular, numa seção `TEXT`: codificação,
+  linhas, palavras, caracteres e a linha mais longa (quantos caracteres e em que
+  linha; de duas iguais, a primeira).
+- **Como conta:** uma linha termina em LF, e a última vale se tiver algo; palavra é
+  o que fica entre espaços em branco (Unicode); caractere é ponto de código, com os
+  fins de linha, como o `wc -m`; o CR de um CRLF não entra no comprimento da linha; a
+  marca de ordem de bytes não é caractere.
+- **Codificação:** a mesma detecção do visualizador (`charset::detect`). Arquivo que
+  ela dá como binário não ganha a seção; arquivo vazio também não.
+- **Limite:** o arquivo é lido inteiro e decodificado, até 32 MiB. Acima disso a
+  seção diz `not counted: over 32 MiB` e nada é lido.
+- **Não conta** numa montagem em que cada leitura passa pela rede (rclone, SMB,
+  SSHFS, WebDAV), para o Info não segurar a tela; nem em outra máquina ou dentro de
+  um arquivo compactado, onde o Info já é outro.
+
+**Modelo de ameaça.** Só arquivo regular (conferido de novo depois de aberto), nunca
+um link, um pipe ou um dispositivo; a leitura para em 32 MiB mais um byte mesmo que
+o arquivo cresça; o texto contado não vai para a tela, só os números.
+
+**Implementação.** `src/info.rs`: `count_text`, `text_rows`, `MAX_COUNTED`.
+
+### Conferido
+
+- No programa (tmux): o inspetor num arquivo montado com um inteiro, um `double` e
+  uma hora Unix conhecidos mostrou os três valores certos; o cursor aparece nos
+  dígitos e no caractere, e as setas o movem.
+- O Info com a contagem **não foi visto no programa** (o Alt+I não chegou pelo tmux);
+  o teste chama `path_info`, que é o texto que o Alt+I mostra.
+
+### O que ficou de fora
+
+- A contagem em segundo plano para arquivo acima de 32 MiB, que a ideia previa.
+- No inspetor: UTF-8 e UTF-16 no cursor, GUID, data do DOS, LEB128; escolher o
+  cursor com o mouse; levar o cursor ao que a pesquisa achou; o inspetor no dump.
+- Em tela estreita a caixa cobre parte dos bytes.

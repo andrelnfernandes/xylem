@@ -12,6 +12,14 @@
   octets en hexadécimal, 64 attributs au plus sont listés, et ceux d'un lien
   symbolique sont les siens, pas ceux du fichier qu'il désigne. Non montrés sur une
   autre machine ni dans une archive.
+  Pour un fichier texte, aussi son décompte, sous `TEXT` : l'encodage, les lignes,
+  les mots, les caractères et la ligne la plus longue, avec son numéro. Une ligne
+  se termine à un saut de ligne (la dernière compte quand elle contient quelque
+  chose), un mot est ce qui se tient entre des blancs, et un caractère est un
+  point de code, fins de ligne comprises, comme compte `wc -m`. Le fichier est lu
+  en entier pour cela, donc un fichier de plus de 32 MiB dit `not counted`, et un
+  fichier sur un montage où chaque lecture passe par un réseau (rclone, SMB,
+  SSHFS, WebDAV) n'est pas compté.
 - **Avail (`A` dans l'arborescence) :** les systèmes de fichiers montés avec
   l'espace total, utilisé, libre et le % utilisé, comme `df`.
 - **Statistiques (`?`) :** ce que la fenêtre a lu, la liste, les fichiers

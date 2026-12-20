@@ -12,6 +12,14 @@
   se listan hasta 64 atributos, y los de un enlace simbólico son los suyos, no los
   del archivo al que apunta. No se muestran en otra máquina ni dentro de un
   archivador.
+  Para un archivo de texto, también su recuento, bajo `TEXT`: la codificación, las
+  líneas, las palabras, los caracteres y la línea más larga, con su número. Una
+  línea termina en un salto de línea (la última cuenta cuando tiene algo), una
+  palabra es lo que hay entre espacios en blanco, y un carácter es un punto de
+  código, incluidos los finales de línea, como cuenta `wc -m`. El archivo se lee
+  entero para ello, así que uno de más de 32 MiB dice `not counted`, y un archivo
+  en un montaje donde cada lectura pasa por una red (rclone, SMB, SSHFS, WebDAV)
+  no se cuenta.
 - **Avail (`A` en el árbol):** los sistemas de archivos montados con total,
   usado, libre y % usado, como `df`.
 - **Estadísticas (`?`):** lo que la ventana ha registrado, la lista, los

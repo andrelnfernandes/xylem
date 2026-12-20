@@ -16,6 +16,7 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | `W` | activer ou désactiver le retour à la ligne automatique |
 | `#` ou `L` | activer ou désactiver les numéros de ligne (en mode texte) |
 | `g` ou `:` | aller à une ligne (un décalage d'octet en hexadécimal, une ligne de la grille en mode tableau) |
+| `I` | en hexadécimal, l'[inspecteur de données](#linspecteur-de-données) : les octets sous un curseur en nombres et en dates |
 | `&` | n'affiche que les lignes qui correspondent, texte simple ou regex ([filtrer les lignes](filter.md)) ; en mode tableau, le filtre SQL |
 | Ctrl+B | une ligne de sortie par enregistrement ou ligne affichée ([Batch dans la visionneuse](execute.md)) |
 | `E` | éditer le fichier ; de retour dans Xylem, la visionneuse affiche le nouveau contenu au même endroit (fichiers binaires uniquement avec un éditeur dans [`[editors]`](execute.md)) |
@@ -596,6 +597,26 @@ Xylem trouve l'encodage seul, dans cet ordre : d'abord il décompresse le fichie
 **O** affiche le fichier dans l'encodage suivant : UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE, puis de nouveau UTF-8. Le pied de page dit lequel, et l'en-tête montre son nom quand ce n'est pas de l'UTF-8. Si vous choisissez l'UTF-16 pour un fichier ouvert en hexadécimal, il passe en texte. Votre choix reste après avoir modifié le fichier et être revenu.
 
 Pour toujours utiliser un seul encodage pour les vieux textes, au lieu de la devinette, réglez `legacy_charset` sur `cp850`, `cp1252` ou `cp437` (**K** à la page 2 de la [configuration](configuration.md)). La valeur par défaut est `auto`.
+
+## L'inspecteur de données
+
+En hexadécimal, `I` active l'inspecteur de données : un cadre qui dit ce que sont les octets sous un curseur en nombres et en dates, ce qu'un dump hexadécimal laisse au calcul mental. `I` à nouveau, ou Esc, le désactive.
+
+Le curseur part du premier octet à l'écran et il est marqué dans ses deux chiffres et dans son caractère à droite. Les flèches le déplacent d'un octet et d'une ligne, PgUp et PgDn d'un écran, Home et End aux extrémités du fichier ; toute autre touche fait ce qu'elle fait en hexadécimal. Quand la vue bouge sans lui (la molette, une recherche, un saut à un décalage), le curseur suit, dans la même colonne.
+
+Le titre du cadre est le décalage du curseur, en hexadécimal et en décimal. Chaque ligne est une lecture des octets qui commencent là, dans l'ordre little-endian et big-endian :
+
+| Ligne | Ce qu'elle lit |
+|---|---|
+| `8 bits` | l'octet : décimal (et signé, quand il est négatif), hexadécimal, binaire, et son caractère quand c'est de l'ASCII imprimable |
+| `16 bits`, `32 bits` | un entier, et sa valeur signée quand elle est négative |
+| `64 bits`, `64 signed` | les mêmes huit octets, non signés et signés |
+| `Float 32`, `Float 64` | un nombre à virgule flottante |
+| `Unix time 32` | des secondes depuis 1970 |
+| `Unix time 64` | des secondes depuis 1970, ou des millisecondes (`(ms)`) quand les secondes ne donnent pas de date |
+| `FILETIME` | une date de Windows : des périodes de 100 ns depuis 1601 |
+
+Les dates sont en UTC, et seulement de 1601 à 9999 : toute autre valeur affiche `—`, comme le fait une valeur quand le fichier se termine avant son dernier octet. Le cadre se tient en bas, sur les octets, et passe en haut quand le curseur s'y trouve ; un écran trop petit pour lui ne l'affiche pas.
 
 ## Le texte dans un fichier binaire
 

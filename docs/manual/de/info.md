@@ -12,6 +12,14 @@
   gezeigt, bis zu 64 Attribute werden aufgelistet, und die eines symbolischen
   Links sind seine eigenen, nicht die der Datei, auf die er zeigt. Nicht auf
   einem anderen Rechner und nicht in einem Archiv.
+  Bei einer Textdatei auch ihre Zählung, unter `TEXT`: die Kodierung, die Zeilen,
+  die Wörter, die Zeichen und die längste Zeile mit ihrer Nummer. Eine Zeile
+  endet an einem Zeilenvorschub (die letzte zählt, wenn sie etwas enthält), ein
+  Wort ist, was zwischen Leerraum steht, und ein Zeichen ist ein Codepunkt, die
+  Zeilenenden eingeschlossen, wie `wc -m` zählt. Die Datei wird dafür ganz
+  gelesen, daher sagt eine über 32 MiB `not counted`, und eine Datei auf einem
+  Laufwerk, bei dem jeder Lesevorgang über ein Netzwerk geht (rclone, SMB,
+  SSHFS, WebDAV), wird gar nicht gezählt.
 - **Avail (`A` im Baum):** die eingehängten Dateisysteme mit Gesamtplatz,
   belegtem und freiem Platz sowie Belegung in %, ähnlich wie `df`.
 - **Statistiken (`?`):** was das Fenster eingelesen hat, die aktuelle Liste,
