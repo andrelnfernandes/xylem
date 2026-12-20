@@ -639,6 +639,16 @@ fn lay_block(
             StyleProperty::FontSize(run.size.clamp(MIN_SIZE, MAX_SIZE)),
             range.clone(),
         );
+        // Text larger than its block's takes lines as much higher, or the
+        // lines of a title set in a `span` would run into each other.
+        if run.size > look.size * 1.01 && look.size > 0.0 {
+            builder.push(
+                StyleProperty::LineHeight(LineHeight::Absolute(
+                    (look.line * run.size / look.size).clamp(1.0, MAX_SIZE * 5.0),
+                )),
+                range.clone(),
+            );
+        }
         if run.weight != 400 {
             builder.push(
                 StyleProperty::FontWeight(FontWeight::new(f32::from(run.weight))),

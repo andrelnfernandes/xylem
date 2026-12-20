@@ -166,7 +166,7 @@ Die Anmerkungen eines Buchs (ein EPUB-`aside` vom Typ footnote, der `notes`-Body
 
 ### Ein Buch in Seiten
 
-In Kitty und Ghostty öffnet `V` ein EPUB in Seiten, gesetzt wie ein gedrucktes Buch: in seinen eigenen Schriften und mit seinen eigenen Stylesheets, die Zeilen im Blocksatz, wenn das Buch es verlangt, seine Abbildungen, Tabellen und Listen an ihrem Platz. `T` wechselt zum oben beschriebenen Text und zurück, an derselben Stelle. Ein FictionBook, ein Mobipocket-Buch, ein Buch in einer komprimierten Datei oder einem Archiv, und Autoview bleiben Text.
+In Kitty und Ghostty öffnet `V` ein EPUB oder ein Mobipocket-Buch in Seiten, gesetzt wie ein gedrucktes Buch: in seinen eigenen Schriften und mit seinen eigenen Stylesheets (ein Mobipocket-Buch hat beides nicht: es wird in den Schriften von Xylem gesetzt, mit der Ausrichtung, den Einzügen und den Größen, die sein Text verlangt), die Zeilen im Blocksatz, wenn das Buch es verlangt, seine Abbildungen, Tabellen und Listen an ihrem Platz. `T` wechselt zum oben beschriebenen Text und zurück, an derselben Stelle. Ein FictionBook, ein Buch in einer komprimierten Datei oder einem Archiv, und Autoview bleiben Text.
 
 | Taste | Was sie tut |
 |---|---|
@@ -202,7 +202,7 @@ In Kitty und Ghostty öffnet `V` ein EPUB in Seiten, gesetzt wie ein gedrucktes 
 
 **Eingesperrt.** Das Buch wird von einem eigenen Prozess gelesen, gesetzt und gezeichnet, unter Linux eingesperrt wie der des PDF (siehe [Was gelesen wird, und die Grenzen](#was-gelesen-wird-und-die-grenzen)): er liest das Buch und die Schriften, die er bekommt, und schickt die Seiten zurück; jeder andere Aufruf hält ihn an. Die Schriften aus `book_fonts` liest der Viewer als Bytes, ohne hineinzusehen, und nur dieser Prozess interpretiert sie. Die Schriften eines Buchs werden innerhalb von Obergrenzen gelesen: 64 Schriften, je 16 MiB entpackt und 64 MiB insgesamt; der Datenstrom eines WOFF2 wird nur bis zu der Größe gelesen, die er angibt. Hält der Prozess an, startet der Viewer ihn an derselben Seite neu, bis zu dreimal, und kehrt danach zum Text zurück, mit dem Grund in der Fußzeile.
 
-**Noch nicht:** ein FictionBook oder ein Mobipocket-Buch in Seiten, Silbentrennung nach Wörterbuch, Rahmen und Hintergründe von Tabellen, ein Text mit `float` an einer Seite und ein Link auf einem Bild.
+**Noch nicht:** ein FictionBook in Seiten, Silbentrennung nach Wörterbuch, Rahmen und Hintergründe von Tabellen, ein Text mit `float` an einer Seite und ein Link auf einem Bild.
 
 ### Die Bilder eines Buchs
 
@@ -258,7 +258,7 @@ Ein Mobipocket-Buch (`.mobi`, `.azw`, `.prc`: das alte Format des Kindle) öffne
 - **Das Inhaltsverzeichnis** ist das des Buchs selbst, wenn es sagt, wo es steht: Jede Zeile darin, die ein Link ist, wird ein Eintrag, und eine Liste in einer Liste ist eine Ebene tiefer. Eine Seite mit weniger als drei Links gilt nicht als Inhaltsverzeichnis. Ein Buch ohne solche Seite erhält die Liste seiner Kapitel.
 - **Die Links** dieses Formats nennen ein Byte des Texts, keine Stelle mit Namen. Jeder führt zu der Zeile, in der dieses Byte liegt: zur Überschrift, wenn er auf eine zeigt, sonst zu dem Absatz, der dort beginnt.
 - **Der Text** wird als Windows-1252 oder UTF-8 gelesen, wie das Buch es angibt, unkomprimiert oder mit PalmDOC-Kompression, bis 64 MiB (4 MiB in Autoview). Es ist HTML alter Art, gelesen wie von einem Browser: Nichts muss geschlossen werden, und nichts darin wird ausgeführt oder geladen.
-- **`T`** hat nichts zu zeigen, da die Datei kein Text ist; `H` zeigt ihre Bytes. `J` (geteilte Absätze verbinden) wird nicht angeboten.
+- **`T`** wechselt zwischen den Seiten und dem Text, wo das Buch in Seiten gezeigt wird; anderswo hat es nichts zu zeigen, da die Datei kein Text ist; `H` zeigt ihre Bytes. `J` (geteilte Absätze verbinden) wird nicht angeboten.
 
 **Nicht gelesen** wird, und das steht auf der Titelseite und im Bericht, zusammen mit dem, was das Buch über sich selbst sagt (Titel, Autor, Verlag):
 

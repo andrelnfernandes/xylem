@@ -3183,7 +3183,7 @@ impl Viewer {
     /// already laid out for `T`) is also laid out in pages, in a process
     /// apart, and opens on them (docs/plans/viewer-ebook-graphic.md).
     fn start_book(&mut self) {
-        if !(self.epub && !self.fb2 && !self.mobi && self.load.asked && self.on_disk)
+        if !(self.epub && !self.fb2 && self.load.asked && self.on_disk)
             || self.compression.is_some()
             || self.comic.is_some()
             || self.md.is_none()
@@ -14243,6 +14243,21 @@ new mode 100755
             // It has no text of its own to show: H goes to the bytes.
             assert!(v.no_source());
         }
+        // Where the terminal draws, it opens in pages, as an EPUB does.
+        BOOK_PAGES.set(true);
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert!(
+            v.is_book_pages() && v.mode == ViewMode::Image,
+            "{:?}",
+            v.note
+        );
+        assert_eq!(v.comic.as_ref().map(comic::Comic::len), Some(4));
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Rendered);
         // A Palm database that is not a book is not read as one.
         let mut other = book.clone();
         other[60..68].copy_from_slice(b"applDATA");

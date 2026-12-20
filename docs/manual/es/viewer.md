@@ -167,7 +167,7 @@ Las notas de un libro (un `aside` de tipo footnote en EPUB, el cuerpo `notes` de
 
 ### Un libro en páginas
 
-En Kitty y Ghostty, `V` sobre un EPUB lo abre en páginas, compuestas como un libro impreso: en sus propias fuentes y con sus propias hojas de estilo, las líneas justificadas como el libro pide, sus figuras, tablas y listas en su sitio. `T` va al texto descrito arriba y vuelve, en el mismo lugar. Un FictionBook, un libro Mobipocket, un libro dentro de un archivo comprimido o de un paquete, y Autoview siguen en texto.
+En Kitty y Ghostty, `V` sobre un EPUB o un libro Mobipocket lo abre en páginas, compuestas como un libro impreso: en sus propias fuentes y con sus propias hojas de estilo (un libro Mobipocket no tiene ni unas ni otras: se compone en las de Xylem, con la alineación, las sangrías y los tamaños que su texto pide), las líneas justificadas como el libro pide, sus figuras, tablas y listas en su sitio. `T` va al texto descrito arriba y vuelve, en el mismo lugar. Un FictionBook, un libro dentro de un archivo comprimido o de un paquete, y Autoview siguen en texto.
 
 | Tecla | Qué hace |
 |---|---|
@@ -203,7 +203,7 @@ En Kitty y Ghostty, `V` sobre un EPUB lo abre en páginas, compuestas como un li
 
 **Encerrado.** El libro lo lee, lo compone y lo dibuja un proceso propio, encerrado en Linux como el del PDF (ver [Qué se lee, y los límites](#qué-se-lee-y-los-límites)): lee el libro y las fuentes que recibe, y devuelve las páginas; cualquier otra llamada lo detiene. Las fuentes de `book_fonts` las lee el visor como bytes, sin mirar dentro, y solo se interpretan en ese proceso. Las fuentes de un libro se leen dentro de topes: 64 fuentes, 16 MiB cada una descomprimida y 64 MiB en total; el flujo de un WOFF2 se lee solo hasta el tamaño que declara. Si el proceso se detiene, el visor lo inicia de nuevo en la misma página, hasta tres veces, y después vuelve al texto, con la razón en el pie.
 
-**Todavía no:** un FictionBook o un libro Mobipocket en páginas, la división de palabras por diccionario, los bordes y fondos de las tablas, un texto a un lado con `float`, y un enlace en una imagen.
+**Todavía no:** un FictionBook en páginas, la división de palabras por diccionario, los bordes y fondos de las tablas, un texto a un lado con `float`, y un enlace en una imagen.
 
 ### Las imágenes de un libro
 
@@ -259,7 +259,7 @@ Un libro Mobipocket (`.mobi`, `.azw`, `.prc`: el formato antiguo del Kindle) se 
 - **El índice** es el del propio libro, cuando dice dónde está: cada línea suya que es un enlace se convierte en una entrada, y una lista dentro de otra es un nivel más profundo. Una página con menos de tres enlaces no se toma como índice. Un libro sin esa página recibe la lista de sus capítulos.
 - **Los enlaces** de este formato nombran un byte del texto, no un lugar con nombre. Cada uno lleva a la línea en la que está ese byte: el encabezado, cuando apunta a uno, y si no el párrafo que empieza allí.
 - **El texto** se lee como Windows-1252 o UTF-8, según diga el libro, sin comprimir o con compresión PalmDOC, hasta 64 MiB (4 MiB en Autoview). Es HTML de un tipo antiguo, leído como lo haría un navegador: nada tiene que cerrarse, y nada de él se ejecuta ni se descarga.
-- **`T`** no tiene nada que mostrar, porque el archivo no es texto; `H` muestra sus bytes. `J` (unir párrafos cortados) no se ofrece.
+- **`T`** va de las páginas al texto y vuelve donde el libro está en páginas; en otros terminales no tiene nada que mostrar, porque el archivo no es texto; `H` muestra sus bytes. `J` (unir párrafos cortados) no se ofrece.
 
 **No se lee**, y así se dice en la portada y en el informe, junto con lo que el libro dice de sí mismo (título, autor, editorial):
 

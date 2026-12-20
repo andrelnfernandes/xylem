@@ -168,7 +168,7 @@ Les notes d'un livre (un `aside` EPUB de type footnote, le corps `notes` d'un FB
 
 ### Un livre en pages
 
-Dans Kitty et Ghostty, `V` sur un EPUB l'ouvre en pages, composées comme un livre imprimé : dans ses propres polices et avec ses propres feuilles de style, les lignes justifiées comme le livre le demande, ses figures, tableaux et listes à leur place. `T` passe au texte décrit plus haut et revient, au même endroit. Un FictionBook, un livre Mobipocket, un livre dans un fichier compressé ou dans une archive, et l'Autoview restent en texte.
+Dans Kitty et Ghostty, `V` sur un EPUB ou un livre Mobipocket l'ouvre en pages, composées comme un livre imprimé : dans ses propres polices et avec ses propres feuilles de style (un livre Mobipocket n'a ni les unes ni les autres : il est composé dans celles de Xylem, avec l'alignement, les retraits et les tailles que son texte demande), les lignes justifiées comme le livre le demande, ses figures, tableaux et listes à leur place. `T` passe au texte décrit plus haut et revient, au même endroit. Un FictionBook, un livre dans un fichier compressé ou dans une archive, et l'Autoview restent en texte.
 
 | Touche | Ce qu'elle fait |
 |---|---|
@@ -204,7 +204,7 @@ Dans Kitty et Ghostty, `V` sur un EPUB l'ouvre en pages, composées comme un liv
 
 **Enfermé.** Le livre est lu, composé et dessiné par un processus à lui, enfermé sous Linux comme celui du PDF (voir [Ce qui est lu, et les limites](#ce-qui-est-lu-et-les-limites)) : il lit le livre et les polices qu'on lui envoie, et renvoie les pages ; tout autre appel l'arrête. Les polices de `book_fonts` sont lues par la visionneuse comme des octets, sans regarder dedans, et interprétées seulement dans ce processus. Les polices d'un livre sont lues dans des plafonds : 64 polices, 16 Mio chacune décompressée et 64 Mio en tout ; le flux d'un WOFF2 n'est lu que jusqu'à la taille qu'il déclare. Si le processus s'arrête, la visionneuse le relance à la même page, jusqu'à trois fois, puis revient au texte, la raison dans le pied de page.
 
-**Pas encore :** un FictionBook ou un livre Mobipocket en pages, la coupure des mots par dictionnaire, les bordures et les fonds des tableaux, un texte placé sur un côté avec `float`, et un lien sur une image.
+**Pas encore :** un FictionBook en pages, la coupure des mots par dictionnaire, les bordures et les fonds des tableaux, un texte placé sur un côté avec `float`, et un lien sur une image.
 
 ### Les images d'un livre
 
@@ -260,7 +260,7 @@ Un livre Mobipocket (`.mobi`, `.azw`, `.prc` : l'ancien format du Kindle) s'ouvr
 - **La table des matières** est celle du livre lui-même, quand il dit où elle se trouve : chaque ligne qui est un lien devient une entrée, et une liste dans une liste est un niveau plus profond. Une page de moins de trois liens n'est pas prise pour une table des matières. Un livre sans cette page reçoit la liste de ses chapitres.
 - **Les liens** de ce format nomment un octet du texte, pas un endroit portant un nom. Chacun mène à la ligne où se trouve cet octet : le titre, quand il en désigne un, sinon le paragraphe qui commence là.
 - **Le texte** est lu en Windows-1252 ou en UTF-8, selon ce que dit le livre, brut ou avec la compression PalmDOC, jusqu'à 64 MiB (4 MiB dans l'Autoview). C'est du HTML d'un type ancien, lu comme le ferait un navigateur : rien n'a besoin d'être fermé, et rien n'y est exécuté ni récupéré.
-- **`T`** n'a rien à montrer, puisque le fichier n'est pas du texte ; `H` montre ses octets. `J` (joindre les paragraphes coupés) n'est pas proposé.
+- **`T`** passe des pages au texte et revient là où le livre est en pages ; ailleurs il n'a rien à montrer, puisque le fichier n'est pas du texte ; `H` montre ses octets. `J` (joindre les paragraphes coupés) n'est pas proposé.
 
 **N'est pas lu**, et c'est dit sur la page de titre et dans le rapport, avec ce que le livre dit de lui-même (titre, auteur, éditeur) :
 

@@ -23,8 +23,8 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use super::{
-    Book, Chapter, Entry, Findings, Front, Limits, MAX_CHAPTERS, MAX_TEXT, Opf, PictureAt, Writer,
-    assemble, attr, collapse, external,
+    Book, Chapter, Entry, Findings, Front, Limits, MAX_CHAPTERS, MAX_TEXT, Opf, PagesSource,
+    PictureAt, Writer, assemble, attr, collapse, external,
 };
 use crate::charset::{self, Charset};
 use crate::viewer::package::html;
@@ -741,6 +741,9 @@ struct Translator<'a> {
     apart: Vec<bool>,
     /// The first line of the chapter being read.
     first: FirstLine,
+    /// The same chapters as XHTML, when the book is read to be drawn in
+    /// pages.
+    x: Option<Xhtml>,
 }
 
 /// The first line of a chapter, which names it when nothing else does and
@@ -810,6 +813,7 @@ impl<'a> Translator<'a> {
             hint: None,
             apart: Vec::new(),
             first: FirstLine::Waiting,
+            x: None,
         }
     }
 
@@ -850,7 +854,13 @@ impl<'a> Translator<'a> {
             self.hint = None;
             self.first = FirstLine::Waiting;
             if self.chapters.len() >= MAX_CHAPTERS {
+                if let Some(x) = &mut self.x {
+                    x.begin(true);
+                }
                 return;
+            }
+            if let Some(x) = &mut self.x {
+                x.begin(false);
             }
             let place: Box<str> = format!("c{}", self.chapters.len() + 1).into();
             self.w.begin_chapter(PART, place.clone());
@@ -871,6 +881,9 @@ impl<'a> Translator<'a> {
         };
         if !c.title.is_empty() {
             // Over the limit of chapters: the text went into the last one.
+            if let Some(x) = &mut self.x {
+                x.finish(true);
+            }
             return;
         }
         // Nothing between two page breaks is no chapter: the next one
@@ -881,7 +894,15 @@ impl<'a> Translator<'a> {
             self.w.d.events.truncate(start);
             self.w.notes_at.retain(|r| r.end <= start);
             self.chapters.pop();
+            // A place that stood at an element of it waits for the next.
+            self.named = false;
+            if let Some(x) = &mut self.x {
+                x.finish(false);
+            }
             return;
+        }
+        if let Some(x) = &mut self.x {
+            x.finish(true);
         }
         let first = match std::mem::replace(&mut self.first, FirstLine::Waiting) {
             FirstLine::Done(title) => title,
@@ -919,11 +940,19 @@ impl<'a> Translator<'a> {
         } else {
             self.w.mark()
         };
-        for t in self.pending.drain(..) {
+        // The first one may stand at an element already.
+        let named = usize::from(self.named);
+        let chapter = self.chapters.len() - 1;
+        for (n, t) in self.pending.drain(..).enumerate() {
             self.w
                 .places
                 .entry((PART.to_string(), format!("f{t}")))
                 .or_insert_with(|| place.clone());
+            if n >= named
+                && let Some(x) = &mut self.x
+            {
+                x.anchor(t, chapter, self.titles.contains_key(&t));
+            }
         }
         self.named = false;
     }
@@ -957,6 +986,9 @@ impl<'a> Translator<'a> {
                 self.open.truncate(i);
                 self.apart.truncate(i);
                 self.w.close_element(&n);
+                if let Some(x) = &mut self.x {
+                    x.close(&n);
+                }
                 return;
             }
             if stops.contains(&n) {
@@ -1008,6 +1040,14 @@ impl<'a> Translator<'a> {
             a.retain(|(k, _)| k != "id");
             a.push(("id".to_string(), format!("f{first}")));
             self.named = true;
+            if let Some(x) = &mut self.x
+                && self.titles.contains_key(first)
+            {
+                x.at.entry(*first).or_insert(self.chapters.len() - 1);
+            }
+        } else {
+            // An id of the book's own could be taken for one of these.
+            a.retain(|(k, _)| k != "id");
         }
         if name == "a"
             && let Some(to) = filepos(&a)
@@ -1016,17 +1056,27 @@ impl<'a> Translator<'a> {
             a.push(("href".to_string(), format!("#f{to}")));
         }
         if void {
+            if let Some(x) = &mut self.x {
+                x.open(&name, &a, true);
+            }
             self.w.void_element(&name, &a);
         } else if self.open.len() < MAX_OPEN {
             self.apart.push(sets_apart(&name, &a));
             self.open.push(name.clone());
+            if let Some(x) = &mut self.x {
+                x.open(&name, &a, false);
+            }
             self.w.open_element(name, &a);
         }
         if heading && !self.pending.is_empty() {
             // The heading is where they all lead.
             let first = (PART.to_string(), format!("f{}", self.pending[0]));
             let place = self.w.places.get(&first).cloned();
+            let chapter = self.chapters.len() - 1;
             for t in self.pending.drain(..).skip(1) {
+                if let Some(x) = &mut self.x {
+                    x.anchor(t, chapter, self.titles.contains_key(&t));
+                }
                 if let Some(place) = &place {
                     self.w
                         .places
@@ -1054,10 +1104,15 @@ impl<'a> Translator<'a> {
                     .and_then(|i| Some((i, self.palm.record(i)?)))
                     .filter(|(_, r)| !r.is_empty());
                 match record {
-                    Some((i, r)) => (
-                        format!("{n}, {}", crate::info::human(r.len() as u64)),
-                        PictureAt::Binary(i.to_string()),
-                    ),
+                    Some((i, r)) => {
+                        if let Some(x) = &mut self.x {
+                            x.image(i, r);
+                        }
+                        (
+                            format!("{n}, {}", crate::info::human(r.len() as u64)),
+                            PictureAt::Binary(i.to_string()),
+                        )
+                    }
                     None => (format!("{n}, not in the file"), PictureAt::Nowhere),
                 }
             }
@@ -1090,6 +1145,9 @@ impl<'a> Translator<'a> {
         self.open.truncate(i);
         self.apart.truncate(i);
         self.w.close_element(name);
+        if let Some(x) = &mut self.x {
+            x.close(name);
+        }
         if is_block(name) {
             self.line_ends();
         }
@@ -1102,11 +1160,17 @@ impl<'a> Translator<'a> {
         if t.trim().is_empty() {
             if self.chapter_open {
                 self.w.text(t);
+                if let Some(x) = &mut self.x {
+                    x.text(t);
+                }
             }
             return;
         }
         self.in_chapter();
         self.settle(false);
+        if let Some(x) = &mut self.x {
+            x.text(t);
+        }
         match &mut self.first {
             FirstLine::Waiting => {
                 self.first = FirstLine::Reading(t.to_string(), self.apart.contains(&true));
@@ -1115,6 +1179,278 @@ impl<'a> Translator<'a> {
             _ => {}
         }
         self.w.text(t);
+    }
+}
+
+/// The chapters of the book as XHTML, for the pages drawn
+/// ([`crate::viewer::typeset`]): the same chapters the text has, in the
+/// same order, so a page and a line of the text name the same place. What
+/// the old HTML says by attributes (`align`, the `width` and `height` of a
+/// paragraph, the `size` of a `font`) is said in a `style`; a link leads to
+/// the id that stands where its `filepos` points; an image is its record.
+#[derive(Default)]
+struct Xhtml {
+    done: Vec<String>,
+    cur: String,
+    /// The elements open: the name the book gave and the one written
+    /// (none for one that is not written).
+    open: Vec<(String, Option<&'static str>)>,
+    /// The bytes that may still be written.
+    left: usize,
+    /// The chapter each place of the contents is in.
+    at: HashMap<u32, usize>,
+    images: HashMap<String, Vec<u8>>,
+    image_bytes: usize,
+}
+
+/// The elements written as they are.
+const KEPT: &[&str] = &[
+    "p",
+    "div",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "b",
+    "i",
+    "u",
+    "em",
+    "strong",
+    "a",
+    "blockquote",
+    "ul",
+    "ol",
+    "li",
+    "table",
+    "tbody",
+    "thead",
+    "tr",
+    "td",
+    "th",
+    "caption",
+    "br",
+    "hr",
+    "span",
+    "sup",
+    "sub",
+    "small",
+    "big",
+    "pre",
+    "code",
+    "tt",
+    "s",
+    "strike",
+    "del",
+    "cite",
+    "dl",
+    "dt",
+    "dd",
+];
+
+/// `text` as XHTML takes it, in a text or in an attribute; no control
+/// character but the line and the tab.
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\n' | '\t' => out.push(c),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A length of the old HTML (`2em`, `12pt`, `20`) as CSS has it.
+fn length(v: &str) -> Option<String> {
+    let v = v.trim();
+    let digits = v
+        .bytes()
+        .take_while(|b| b.is_ascii_digit() || *b == b'.')
+        .count();
+    let (number, unit) = v.split_at(digits);
+    if number.is_empty() || number.len() > 8 || number.parse::<f32>().is_err() {
+        return None;
+    }
+    match unit.to_ascii_lowercase().as_str() {
+        "" => Some(format!("{number}px")),
+        unit @ ("em" | "pt" | "px" | "%") => Some(format!("{number}{unit}")),
+        _ => None,
+    }
+}
+
+/// The size `<font size=…>` asks for, in ems: 1 to 7, or steps from 3.
+fn font_size(v: &str) -> Option<&'static str> {
+    let v = v.trim();
+    let n = match v.as_bytes().first()? {
+        b'+' | b'-' => 3 + v.parse::<i32>().ok()?,
+        _ => v.parse::<i32>().ok()?,
+    };
+    Some(match n.clamp(1, 7) {
+        1 => "0.63em",
+        2 => "0.82em",
+        3 => "1em",
+        4 => "1.13em",
+        5 => "1.5em",
+        6 => "2em",
+        _ => "3em",
+    })
+}
+
+impl Xhtml {
+    fn new(most: usize) -> Xhtml {
+        Xhtml {
+            left: most,
+            ..Xhtml::default()
+        }
+    }
+
+    /// A chapter starts; `again`, the last one goes on.
+    fn begin(&mut self, again: bool) {
+        self.open.clear();
+        self.cur = match again {
+            true => self.done.pop().unwrap_or_default(),
+            false => String::new(),
+        };
+    }
+
+    /// The chapter ends, with whatever it left open; one that is no
+    /// chapter is not kept.
+    fn finish(&mut self, keep: bool) {
+        while let Some((_, out)) = self.open.pop() {
+            if let Some(out) = out {
+                self.cur.push_str(&format!("</{out}>"));
+            }
+        }
+        let cur = std::mem::take(&mut self.cur);
+        if keep {
+            self.done.push(cur);
+        }
+    }
+
+    /// Writes `s` whole, or nothing once the book is over its size.
+    fn push(&mut self, s: &str) -> bool {
+        if s.len() > self.left {
+            self.left = 0;
+            return false;
+        }
+        self.left -= s.len();
+        self.cur.push_str(s);
+        true
+    }
+
+    fn open(&mut self, name: &str, a: &[(String, String)], void: bool) {
+        let out: Option<&'static str> = match name {
+            "center" => Some("div"),
+            "font" => Some("span"),
+            _ => KEPT.iter().find(|k| **k == name).copied(),
+        };
+        let Some(out) = out else {
+            // The place it stands for is kept.
+            if let Some(id) = attr(a, "id") {
+                self.push(&format!("<a id=\"{}\"></a>", escape(id)));
+            }
+            if !void {
+                self.open.push((name.to_string(), None));
+            }
+            return;
+        };
+        let mut style = String::new();
+        let block = matches!(out, "p" | "div" | "blockquote");
+        if name == "center" {
+            style.push_str("text-align:center;");
+        }
+        if name == "font"
+            && let Some(size) = attr(a, "size").and_then(font_size)
+        {
+            style.push_str(&format!("font-size:{size};"));
+        }
+        if block {
+            if let Some(v) = attr(a, "width").and_then(length) {
+                style.push_str(&format!("text-indent:{v};"));
+            }
+            if let Some(v) = attr(a, "height").and_then(length) {
+                style.push_str(&format!("margin-top:{v};"));
+            }
+        }
+        let mut tag = format!("<{out}");
+        for (k, v) in a {
+            let kept = match k.as_str() {
+                "id" | "href" => true,
+                "align" => matches!(
+                    v.to_ascii_lowercase().as_str(),
+                    "left" | "right" | "center" | "justify"
+                ),
+                "colspan" | "rowspan" => v.len() <= 3 && v.bytes().all(|b| b.is_ascii_digit()),
+                _ => false,
+            };
+            if kept && v.len() <= 2000 {
+                tag.push_str(&format!(" {k}=\"{}\"", escape(v)));
+            }
+        }
+        if !style.is_empty() {
+            tag.push_str(&format!(" style=\"{style}\""));
+        }
+        tag.push_str(if void { "/>" } else { ">" });
+        let written = self.push(&tag);
+        if !void {
+            self.open.push((name.to_string(), written.then_some(out)));
+        }
+    }
+
+    fn close(&mut self, name: &str) {
+        let Some(i) = self.open.iter().rposition(|(n, _)| n == name) else {
+            return;
+        };
+        for (_, out) in self.open.drain(i..).rev() {
+            if let Some(out) = out {
+                self.cur.push_str(&format!("</{out}>"));
+            }
+        }
+    }
+
+    fn text(&mut self, t: &str) {
+        self.push(&escape(t));
+    }
+
+    /// Place `t` of the book is here, in chapter `chapter`; `listed`, the
+    /// contents lead to it. After the last chapter ended, it is its end.
+    fn anchor(&mut self, t: u32, chapter: usize, listed: bool) {
+        let a = format!("<a id=\"f{t}\"></a>");
+        if listed {
+            self.at.entry(t).or_insert(chapter);
+        }
+        if self.done.len() > chapter {
+            if a.len() <= self.left {
+                self.left -= a.len();
+                self.done[chapter].push_str(&a);
+            }
+        } else {
+            self.push(&a);
+        }
+    }
+
+    /// The image in record `i`, whose bytes are `r`.
+    fn image(&mut self, i: usize, r: &[u8]) {
+        let name = format!("i{i}");
+        if !self.images.contains_key(&name) {
+            if image_kind(r).is_none()
+                || self.images.len() >= super::MAX_IMAGES
+                || r.len() > super::MAX_IMAGE_BYTES
+                || self.image_bytes + r.len() > super::MAX_IMAGES_BYTES
+            {
+                return;
+            }
+            self.image_bytes += r.len();
+            self.images.insert(name.clone(), r.to_vec());
+        }
+        self.push(&format!("<img src=\"{name}\"/>"));
     }
 }
 
@@ -1385,6 +1721,70 @@ pub fn render_with(
         width,
         reading,
     ))
+}
+
+/// The book in `bytes` as the pages drawn take it: the chapters
+/// [`render_with`] gives, as XHTML, with the images their text shows and
+/// the contents. A book whose text is not read is one chapter that says
+/// why.
+pub fn pages_source(bytes: &[u8], limits: Limits) -> Result<PagesSource, String> {
+    let deadline = Instant::now() + limits.time;
+    let not_one = "Not a Mobipocket book this viewer can read";
+    let palm = Palm::open(bytes).ok_or(not_one)?;
+    let header = palm.record(0).and_then(Header::read).ok_or(not_one)?;
+    let charset = header.charset().unwrap_or(Charset::Utf8);
+    let book_title = metadata(&palm, &header, charset)
+        .into_iter()
+        .find(|(label, _)| label == "Title")
+        .map(|(_, title)| title)
+        .unwrap_or_default();
+    let (text, _) = match unread(&header) {
+        Some(_) => (Vec::new(), false),
+        None => text_of(&palm, &header, limits, deadline),
+    };
+    let scan = Scan::read(&text, charset, deadline);
+    let mut t = Translator::new(&palm, &header, &scan, book_title);
+    t.x = Some(Xhtml::new(
+        usize::try_from(limits.total).unwrap_or(usize::MAX),
+    ));
+    if let Some(why) = unread(&header) {
+        t.in_chapter();
+        t.w.note(&format!("[{why}]"));
+        if let Some(x) = &mut t.x {
+            x.text(&format!("[{why}]"));
+        }
+        t.end_chapter();
+    } else {
+        t.run(&text, charset, deadline);
+    }
+    let x = t.x.take().unwrap_or_default();
+    let mut out = PagesSource {
+        images: x.images,
+        ..PagesSource::default()
+    };
+    out.chapters = x
+        .done
+        .into_iter()
+        .map(|body| {
+            (
+                PART.to_string(),
+                format!("<html><body>{body}</body></html>"),
+            )
+        })
+        .collect();
+    out.toc = scan
+        .toc
+        .iter()
+        .map(|e| {
+            (
+                e.level,
+                e.title.clone(),
+                x.at.get(&e.to).copied(),
+                Some(format!("f{}", e.to)),
+            )
+        })
+        .collect();
+    Ok(out)
 }
 
 /// Mobipocket books made here, for the tests and the seeds of the fuzzer.
@@ -1752,6 +2152,105 @@ mod tests {
         assert!(reading.contains("The end of it."), "{reading}");
         assert!(!reading.contains("filepos"), "{reading}");
         assert!(book.warning.is_none(), "{:?}", book.warning);
+    }
+
+    #[test]
+    fn the_pages_are_given_the_chapters_of_the_text_as_xhtml() {
+        let book = book2();
+        let p = pages_source(&book, limits()).unwrap();
+        let bodies: Vec<&str> = p
+            .chapters
+            .iter()
+            .map(|(part, c)| {
+                assert_eq!(part, PART);
+                c.strip_prefix("<html><body>")
+                    .and_then(|c| c.strip_suffix("</body></html>"))
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(
+            bodies,
+            [
+                "<p><b>Contents</b></p><p><a href=\"#f255\">The First</a><br/>\
+                 <a href=\"#f455\">The Second</a><br/><a href=\"#f511\">Notes</a></p>",
+                "<h2 id=\"f255\">The First</h2><p>Once upon a time &amp; long ago\
+                 <a href=\"#f511\"><sup>1</sup></a>.</p><p>A second paragraph, never closed.</p>\
+                 <p align=\"center\"><img src=\"i2\"/></p>",
+                "<h2 id=\"f455\">The Second</h2><p>The end of it.</p>",
+                "<p id=\"f511\">A note at the end.</p>",
+            ]
+        );
+        // As many chapters as the text has, and each entry in its own.
+        assert_eq!(read(&book).chapters.len(), p.chapters.len());
+        let toc: Vec<(&str, Option<usize>, Option<&str>)> = p
+            .toc
+            .iter()
+            .map(|(_, title, chapter, f)| (title.as_str(), *chapter, f.as_deref()))
+            .collect();
+        assert_eq!(
+            toc,
+            [
+                ("The First", Some(1), Some("f255")),
+                ("The Second", Some(2), Some("f455")),
+                ("Notes", Some(3), Some("f511")),
+            ]
+        );
+        assert_eq!(p.images.get("i2"), Some(&png()));
+        assert_eq!(p.images.len(), 1);
+    }
+
+    #[test]
+    fn the_old_attributes_become_a_style_and_what_is_unknown_keeps_its_place() {
+        let text = html(
+            "<body><p height=\"1em\" width=2em align=justify>One <font size=5 color=red>big</font> \
+             <center>mid</center><mbp:section><a filepos=#x########>go</a></mbp:section>\
+             <mbp:pagebreak/><blockquote width=0pt> </blockquote>\
+             <mbp:pagebreak/>@x<weird onclick=\"x\" style=\"position:fixed\">Two \"&lt;\"</weird>\
+             <p width=\"url(x)\" id=mine>Three",
+        );
+        let book = mobi(&Spec {
+            html: &text,
+            ..Spec::default()
+        });
+        let p = pages_source(&book, limits()).unwrap();
+        let bodies: Vec<&str> = p.chapters.iter().map(|(_, c)| c.as_str()).collect();
+        let to = bodies[0]
+            .split("href=\"#")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap();
+        assert_eq!(
+            bodies[0],
+            format!(
+                "<html><body><p align=\"justify\" style=\"text-indent:2em;margin-top:1em;\">One \
+                 <span style=\"font-size:1.5em;\">big</span> </p>\
+                 <div style=\"text-align:center;\">mid</div><a href=\"#{to}\">go</a></body></html>"
+            )
+        );
+        // The chapter of one space is none; the place the link leads to is
+        // in the one after it, though no element of it is written.
+        assert_eq!(
+            bodies[1],
+            format!(
+                "<html><body><a id=\"{to}\"></a>Two &quot;&lt;&quot;<p>Three</p></body></html>"
+            )
+        );
+        assert_eq!(bodies.len(), 2);
+        assert_eq!(read(&book).chapters.len(), 2);
+    }
+
+    #[test]
+    fn a_book_that_cannot_be_read_is_one_page_that_says_why() {
+        let book = mobi(&Spec {
+            html: b"<p>secret</p>",
+            encryption: 2,
+            ..Spec::default()
+        });
+        let p = pages_source(&book, limits()).unwrap();
+        assert_eq!(p.chapters.len(), 1);
+        assert!(p.chapters[0].1.contains("DRM"), "{}", p.chapters[0].1);
+        assert!(!p.chapters[0].1.contains("secret"));
+        assert!(pages_source(b"not a book", limits()).is_err());
     }
 
     #[test]

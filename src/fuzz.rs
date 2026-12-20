@@ -532,6 +532,9 @@ pub fn mobipocket(data: &[u8]) {
     if let Ok(book) = mobi::render_with(input, package_limits(), 80, screen, &nothing_read) {
         let _ = book.reading.line_count();
     }
+    if let Ok(pages) = mobi::pages_source(input, package_limits()) {
+        let _ = pages.chapters.len();
+    }
     for id in ["0", "1", "2", "3", "65535"] {
         let _ = mobi::picture_bytes(input, package_limits(), id);
     }

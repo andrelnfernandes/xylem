@@ -130,10 +130,19 @@ assim.
     antiga, e o relatório avisa que há a outra.
 12. **`.prc` e `.azw3` entram pelo nome, mas só com `BOOKMOBI` nos bytes.** Um `.prc`
     que é programa do Palm continua sendo bytes.
-13. **Sem `J`, sem páginas, sem `T`.** Juntar parágrafos cortados (`J`) é para EPUB
-    convertido de PDF; o livro em páginas (processo à parte, com fontes e CSS) é do
-    EPUB; e o arquivo não é texto, então `T` não tem o que mostrar e `H` vai aos bytes.
-    Igual ao FB2 nos dois primeiros.
+13. **Em páginas, como o EPUB; sem `J`.** (Mudada em 2026-12-19, a pedido do autor: a
+    primeira versão ficava só em texto.) Num terminal com gráficos o `V` abre o livro em
+    páginas, pelo mesmo compositor do EPUB (processo à parte), e `T` troca entre as
+    páginas e o texto. O `Translator` escreve, na mesma passada que alimenta o `Writer`,
+    o XHTML de cada capítulo (`Xhtml`): os mesmos capítulos, na mesma ordem, para que
+    página e linha do texto digam o mesmo lugar. O MOBI não tem CSS nem fontes: os
+    atributos do HTML antigo viram `style` (`align`; `width` de parágrafo é o recuo da
+    primeira linha e `height` o espaço acima; `size` de `<font>`; `<center>`); só os
+    elementos de uma lista fixa são escritos, e de atributos só `id`, `href`, `align`,
+    `colspan` e `rowspan`; um link leva ao `id` posto onde o `filepos` aponta; a imagem
+    é o seu registro, dentro dos tetos de imagens do EPUB. Livro que não pode ser lido
+    é uma página que diz por quê. Juntar parágrafos cortados (`J`) continua só do EPUB,
+    e `H` vai aos bytes.
 14. **Lido no processo do viewer, como o EPUB e o FB2 em texto.** Não há decodificador
     em C nem biblioteca de terceiros no caminho: é Rust seguro, com `panic_guard` em
     volta. As imagens são decodificadas no processo à parte que já existe.
@@ -169,7 +178,10 @@ O arquivo vem de qualquer lugar, e o formato só é conhecido por engenharia rev
   sumário), `Translator` (para o `Writer`), `metadata`, `picture_bytes`, `render_with`;
   e `test_books`, que monta livros para os testes e para as sementes.
 - `src/viewer.rs`: campo `mobi`; `embedded_picture`; o ramo do MOBI em `render_epub`;
-  fora do livro em páginas e do `J`; um arquivo grande não é aberto em janela.
+  fora do `J`; um arquivo grande não é aberto em janela.
+- `src/viewer/typeset/worker.rs`: o livro que começa como MOBI vem de
+  `mobi::pages_source`. `src/viewer/typeset/layout.rs`: um trecho maior que o texto do
+  seu bloco ganha linha mais alta na mesma proporção (vale também para o EPUB).
 - `src/filetype.rs`: `Mobipocket ebook`, e as extensões na categoria de documentos.
 - `src/fuzz.rs`, `fuzz/`: o alvo `mobipocket`, três sementes, a linha no workflow.
 - Testes: 17 no módulo (PalmDOC, bytes do fim, o HTML, o livro, imagens, links e notas,

@@ -164,7 +164,7 @@ The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB
 
 ### A book in pages
 
-In Kitty and Ghostty, `V` on an EPUB opens it in pages, set as a printed book is: in its own fonts and with its own style sheets, the lines justified as the book asks, its figures, tables and lists in place. `T` goes to the text described above and back, at the same place. A FictionBook, a Mobipocket book, a book inside a compressed file or an archive, and Autoview stay text.
+In Kitty and Ghostty, `V` on an EPUB or a Mobipocket book opens it in pages, set as a printed book is: in its own fonts and with its own style sheets (a Mobipocket book has neither: it is set in Xylem's, with the alignment, the indents and the sizes its text asks for), the lines justified as the book asks, its figures, tables and lists in place. `T` goes to the text described above and back, at the same place. A FictionBook, a book inside a compressed file or an archive, and Autoview stay text.
 
 | Key | What it does |
 |---|---|
@@ -200,7 +200,7 @@ In Kitty and Ghostty, `V` on an EPUB opens it in pages, set as a printed book is
 
 **Shut in.** The book is read, laid out and drawn by a process of its own, shut in on Linux as the PDF's is (see [Shut in, on Linux](#what-is-read-and-the-limits)): it reads the book and the fonts it is sent, and writes the pages back; any other call stops it. The fonts of `book_fonts` are read by the viewer as bytes, without looking inside, and interpreted only in that process. A book's fonts are read within ceilings: 64 fonts, 16 MiB each unpacked and 64 MiB in all; a WOFF2's stream is read only up to the size it declares. If the process stops, the viewer starts it again at the same page, up to three times, and then goes back to the text with the reason in the footer.
 
-**Not yet:** a FictionBook or a Mobipocket book in pages, hyphenation by dictionary, the borders and backgrounds of tables, a text set to a side with `float`, and a link on an image.
+**Not yet:** a FictionBook in pages, hyphenation by dictionary, the borders and backgrounds of tables, a text set to a side with `float`, and a link on an image.
 
 ### The images of a book
 
@@ -256,7 +256,7 @@ A Mobipocket book (`.mobi`, `.azw`, `.prc`: the old format of the Kindle) opens 
 - **The contents** are the book's own table of contents, when it says where that is: each line of it that is a link becomes an entry, and a list inside a list is a level deeper. A page with fewer than three links is not taken as one. A book with no such page gets the list of its chapters.
 - **The links** of this format name a byte of the text, not a place with a name. Each leads to the line that byte is in: the heading, when it points at one, else the paragraph that starts there.
 - **The text** is read as Windows-1252 or UTF-8, as the book says, plain or with PalmDOC compression, up to 64 MiB (4 MiB in Autoview). It is HTML of an old kind, read as a browser would: nothing has to close, and nothing in it is run or fetched.
-- **`T`** has nothing to show, since the file is not text; `H` shows its bytes. `J` (joining cut paragraphs) is not offered.
+- **`T`** goes from the pages to the text and back where the book is in pages (see [a book in pages](#a-book-in-pages)); elsewhere it has nothing to show, since the file is not text; `H` shows its bytes. `J` (joining cut paragraphs) is not offered.
 
 **Not read**, and said on the title page and in the report, with what the book says of itself (title, author, publisher):
 

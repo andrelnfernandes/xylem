@@ -164,7 +164,7 @@ As notas de um livro (um `aside` de tipo footnote no EPUB, o corpo `notes` de um
 
 ### Um livro em páginas
 
-No Kitty e no Ghostty, `V` num EPUB o abre em páginas, compostas como num livro impresso: nas fontes e com as folhas de estilo do próprio livro, as linhas justificadas como o livro pede, as figuras, tabelas e listas no lugar. `T` vai para o texto descrito acima e volta, no mesmo lugar. Um FictionBook, um livro Mobipocket, um livro dentro de um arquivo comprimido ou de um pacote, e o Autoview continuam em texto.
+No Kitty e no Ghostty, `V` num EPUB ou num livro Mobipocket o abre em páginas, compostas como num livro impresso: nas fontes e com as folhas de estilo do próprio livro (um livro Mobipocket não tem nem umas nem outras: é composto nas do Xylem, com o alinhamento, os recuos e os tamanhos que o seu texto pede), as linhas justificadas como o livro pede, as figuras, tabelas e listas no lugar. `T` vai para o texto descrito acima e volta, no mesmo lugar. Um FictionBook, um livro dentro de um arquivo comprimido ou de um pacote, e o Autoview continuam em texto.
 
 | Tecla | O que faz |
 |---|---|
@@ -200,7 +200,7 @@ No Kitty e no Ghostty, `V` num EPUB o abre em páginas, compostas como num livro
 
 **Preso.** O livro é lido, composto e desenhado por um processo próprio, preso no Linux como o do PDF (veja [O que é lido, e os limites](#o-que-é-lido-e-os-limites)): ele lê o livro e as fontes que recebe, e devolve as páginas; qualquer outra chamada o para. As fontes de `book_fonts` são lidas pelo visor como bytes, sem olhar dentro, e interpretadas só nesse processo. As fontes de um livro são lidas dentro de tetos: 64 fontes, 16 MiB cada desempacotada e 64 MiB ao todo; o fluxo de um WOFF2 é lido só até o tamanho que ele declara. Se o processo para, o visor o começa de novo na mesma página, até três vezes, e depois volta ao texto, com a razão no rodapé.
 
-**Ainda não:** um FictionBook ou um livro Mobipocket em páginas, a hifenização por dicionário, as bordas e os fundos das tabelas, um texto num lado com `float`, e um link numa imagem.
+**Ainda não:** um FictionBook em páginas, a hifenização por dicionário, as bordas e os fundos das tabelas, um texto num lado com `float`, e um link numa imagem.
 
 ### As imagens de um livro
 
@@ -256,7 +256,7 @@ Um livro Mobipocket (`.mobi`, `.azw`, `.prc`: o formato antigo do Kindle) abre c
 - **O sumário** é o do próprio livro, quando ele diz onde está: cada linha dele que é um link vira uma entrada, e uma lista dentro de outra é um nível mais fundo. Uma página com menos de três links não é tomada como sumário. Um livro sem essa página fica com a lista dos seus capítulos.
 - **Os links** deste formato dizem um byte do texto, não um lugar com nome. Cada um leva à linha em que esse byte está: o cabeçalho, quando aponta para um, senão o parágrafo que começa ali.
 - **O texto** é lido como Windows-1252 ou UTF-8, conforme o livro diz, cru ou com a compressão PalmDOC, até 64 MiB (4 MiB no Autoview). É HTML de um tipo antigo, lido como um navegador leria: nada precisa fechar, e nada nele é executado ou buscado.
-- **`T`** não tem o que mostrar, já que o arquivo não é texto; `H` mostra os bytes. `J` (juntar parágrafos cortados) não é oferecido.
+- **`T`** vai das páginas para o texto e volta onde o livro está em páginas; nos outros terminais não tem o que mostrar, já que o arquivo não é texto; `H` mostra os bytes. `J` (juntar parágrafos cortados) não é oferecido.
 
 **Não é lido**, e isso é dito na página de rosto e no relatório, junto com o que o livro diz de si mesmo (título, autor, editora):
 
