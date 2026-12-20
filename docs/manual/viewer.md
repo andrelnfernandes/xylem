@@ -268,17 +268,18 @@ A Mobipocket book (`.mobi`, `.azw`, `.prc`: the old format of the Kindle) opens 
 
 ## Norton Guides
 
-A Norton Guide or an Expert Help guide (`.ng`), the hypertext help of DOS and Clipper, opens as a document. A file needs both the `.ng` name and the guide's signature; anything else opens as before.
+A Norton Guide or an Expert Help guide (`.ng`), the hypertext help of DOS and Clipper, opens one screen at a time, as its reader did. A file needs both the `.ng` name and the guide's signature; anything else opens as before.
 
-- **At the top:** the guide's title and credits, and what made it.
-- **The menus:** each with its items, and where each item leads.
-- **The entries:** all of them, in the order of the file, each under a number: `§12`. A list entry shows its lines; a text entry shows its text with the guide's layout, then its see-also links. Every link says where it goes (`→ §12`, `See also: Two() §3`), so a search for `§12` takes you there. A link that points nowhere says `(broken link)`.
+- **The first screen:** the guide's title and credits, what made it, and its menus, each item a link.
+- **An entry:** one on the screen at a time, under the way that leads to it (`Language › Classes › TBrowse`). A list entry shows its lines, each a link; a text entry shows its text with the guide's layout, then its see-also links. A link that points nowhere says `(broken link)`.
 
-**Following links.** **Tab** and **Shift+Tab** choose the next or the previous link (from the screen, when the chosen one has scrolled off it); **Enter** goes to the entry it leads to, with that entry's first link chosen; **Backspace** goes back to where you were, through up to 1,000 links. With the mouse on, a click on a link follows it, and a click on `Backspace` in the footer goes back. In a guide Enter never closes the viewer: Esc does. Because the whole guide is one document, a search (`/`) still looks through all of it.
+**Going through it.** The first link of a screen is chosen. **Tab** and **Shift+Tab** choose the next or the previous one; **Enter** goes to the entry it leads to. **]** and **[** go to the entry after and the one before (those the entry names, else its neighbors in the file). **Backspace** goes back to where you were, through up to 1,000 screens; with nothing to go back to, it goes up, to the list the entry is under and then to the first screen. With the mouse on, a click on a link follows it, and a click on `Backspace` in the footer goes back. In a guide Enter never closes the viewer: Esc does. The footer says where you are: `Entry 25 of 59`.
 
-Bold, underline and reverse come out in the theme's styles; a guide's DOS colors are not sent to the terminal. The guide's characters are code page 437, with the glyphs DOS drew for the bytes 1 to 31 (`☺ ♥ ► ▲`); nothing in a guide reaches the terminal as a control character.
+**Searching.** A search (`/`) looks through the whole guide: with nothing more on the screen, it goes on through the other screens, in order, and shows the first that has it. From the start or the end, it begins at the first or the last screen. Backspace comes back to where the search began.
 
-A guide is a web of offsets that could lie: each one is checked against the file, each count against its own record, and the spaces a line expands to have a limit. What is wrong with a guide is listed at the top, under "Problems in this guide", and the rest still shows. A guide is read whole, up to 64 MiB; `H` shows the bytes.
+**How it looks.** Bold, underline and reverse are those of the terminal. A guide's DOS colors are not sent to the terminal: each becomes the color of the theme that stands for its hue (green, cyan, red, magenta, yellow), bold when it is a bright one; text on a colored background is reverse in that color. The lines of a menu and of a list look as the guide wrote them, and the chosen one is highlighted. The guide's characters are code page 437, with the glyphs DOS drew for the bytes 1 to 31 (`☺ ♥ ► ▲`); nothing in a guide reaches the terminal as a control character.
+
+A guide is a web of offsets that could lie: each one is checked against the file, each count against its own record, and the spaces a line expands to have a limit. What is wrong with a guide is listed on its first screen, under "Problems in this guide", and the rest still shows. A guide is read whole, up to 64 MiB; `H` shows the bytes.
 
 The format is known thanks to Dave Pearson, who worked it out in the 1990s and has kept Norton Guides readable ever since: <https://www.davep.org/norton-guides/>. Xylem's reader is its own code, written from his description of the format; it includes no code from his readers.
 

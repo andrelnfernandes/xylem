@@ -896,6 +896,12 @@ pub struct Viewer {
     /// where the view was before each link followed, to go back to.
     jump: Option<usize>,
     jumps_back: Vec<(usize, Option<usize>)>,
+    /// A guide, once read, and the screen of it that is shown (see
+    /// [`ng::Guide::screens`]); and the screen, the row and the link chosen
+    /// before each link followed.
+    guide_read: Option<Box<ng::Guide>>,
+    guide_screen: usize,
+    guide_back: Vec<(usize, usize, Option<usize>)>,
     /// The file is an executable, a library or an object (see `binaries`).
     exe: bool,
     /// The file is a certificate or a key (see `certs`); in DER, it has no
@@ -1747,6 +1753,9 @@ impl Viewer {
         self.reader = new.reader;
         self.jump = None;
         self.jumps_back.clear();
+        self.guide_read = new.guide_read;
+        self.guide_screen = new.guide_screen;
+        self.guide_back.clear();
         self.exe = new.exe;
         self.cert = new.cert;
         self.cert_der = new.cert_der;
@@ -6245,17 +6254,12 @@ impl Viewer {
     /// A Norton Guide as a document: from the bytes read when they are all
     /// of it, else (with V) from the file, up to `ng::MAX_SIZE`.
     fn render_guide(&mut self) -> bool {
+        if self.guide_read.is_some() {
+            self.md = self.guide_doc(self.guide_screen);
+            return self.md.is_some();
+        }
         let autoview = !self.load.asked;
-        let (time, budget, width) = (
-            self.load.limits.time,
-            self.load.limits.output.saturating_mul(16).max(16 << 20),
-            self.content_width(),
-        );
-        let name = self
-            .path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let time = self.load.limits.time;
         let read = if !self.cut {
             Ok(None)
         } else if self.on_disk && !autoview && self.compression.is_none() {
@@ -6274,14 +6278,21 @@ impl Viewer {
                 return false;
             }
         };
-        let result = crate::panic_guard::catch(|| {
-            ng::parse(&data, time).map(|g| ng::render(&g, &name, time, budget, width))
-        });
+        let result = crate::panic_guard::catch(|| ng::parse(&data, time));
         if !self.cut {
             self.data = data;
         }
         match result {
-            Some(Ok(doc)) => self.md = Some(doc),
+            Some(Ok(guide)) => {
+                self.guide_read = Some(Box::new(guide));
+                self.guide_screen = 0;
+                self.guide_back.clear();
+                self.md = self.guide_doc(0);
+                self.jump = self
+                    .md
+                    .as_ref()
+                    .and_then(|d| (!d.jumps().is_empty()).then_some(0));
+            }
             Some(Err(why)) => {
                 self.note.get_or_insert(why);
             }
@@ -6291,6 +6302,140 @@ impl Viewer {
             }
         }
         self.md.is_some()
+    }
+
+    /// Screen `screen` of the guide read, as a document.
+    fn guide_doc(&self, screen: usize) -> Option<markdown::Doc> {
+        let guide = self.guide_read.as_deref()?;
+        let (time, budget, width) = (
+            self.load.limits.time,
+            self.load.limits.output.saturating_mul(16).max(16 << 20),
+            self.content_width(),
+        );
+        let name = self
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        crate::panic_guard::catch(|| ng::render(guide, &name, screen, time, budget, width))
+    }
+
+    /// Shows screen `screen` of the guide, from its top, its first link
+    /// chosen.
+    fn guide_show(&mut self, screen: usize) -> bool {
+        let Some(doc) = self.guide_doc(screen) else {
+            return false;
+        };
+        self.jump = (!doc.jumps().is_empty()).then_some(0);
+        self.md = Some(doc);
+        self.guide_screen = screen;
+        self.top = 0;
+        self.left = 0;
+        self.hit = None;
+        true
+    }
+
+    /// Goes to screen `screen` of the guide; Backspace comes back.
+    fn guide_go(&mut self, screen: usize) {
+        let from = (self.guide_screen, self.top, self.jump);
+        if self.guide_show(screen) {
+            if self.guide_back.len() >= MAX_JUMPS_BACK {
+                self.guide_back.remove(0);
+            }
+            self.guide_back.push(from);
+        }
+    }
+
+    /// `]` and `[` in a guide: the entry after or before this one.
+    fn guide_step(&mut self, forward: bool) {
+        let to = self
+            .guide_read
+            .as_deref()
+            .and_then(|g| g.beside(self.guide_screen, forward));
+        match to {
+            Some(to) => self.guide_go(to),
+            None if forward => self.note = Some("This is the last entry".into()),
+            None => self.note = Some("This is the first screen".into()),
+        }
+    }
+
+    /// Backspace in a guide: where the view was before the last link
+    /// followed; with nothing to go back to, the list the entry is under.
+    fn guide_back(&mut self) {
+        if let Some((screen, top, jump)) = self.guide_back.pop() {
+            if self.guide_show(screen) {
+                self.top = top;
+                self.jump = jump;
+            }
+            return;
+        }
+        let up = self
+            .guide_read
+            .as_deref()
+            .and_then(|g| g.above(self.guide_screen));
+        match up {
+            Some(up) => {
+                self.guide_show(up);
+            }
+            None => self.note = Some("Nothing to go back to".into()),
+        }
+    }
+
+    /// Where the guide is, for the footer: which entry of how many.
+    pub fn guide_position(&self) -> Option<String> {
+        let g = self.guide_read.as_deref().filter(|_| self.md.is_some())?;
+        let entries = g.screens() - 1;
+        Some(match self.guide_screen {
+            0 => format!("Menus  ({entries} entries)"),
+            n => format!("Entry {n} of {entries}"),
+        })
+    }
+
+    /// A search that found nothing more on this screen of a guide goes on
+    /// through the others, in order, and shows the first that has it.
+    fn find_in_guide(&mut self, pattern: &Pattern, forward: bool) -> Option<Hit> {
+        let deadline = std::time::Instant::now() + self.load.limits.time;
+        let screens = self.guide_read.as_deref()?.screens();
+        let mut at = self.guide_screen;
+        loop {
+            at = if forward {
+                at.checked_add(1).filter(|n| *n < screens)?
+            } else {
+                at.checked_sub(1)?
+            };
+            if std::time::Instant::now() > deadline {
+                self.note = Some("The search stopped at the time limit".into());
+                return None;
+            }
+            let has = self
+                .guide_read
+                .as_deref()?
+                .has(at, &|line| pattern.find_in_line(line, 0).is_some());
+            if !has {
+                continue;
+            }
+            let Some(doc) = self.guide_doc(at) else {
+                continue;
+            };
+            let from = if forward {
+                (0, 0)
+            } else {
+                (usize::MAX, usize::MAX)
+            };
+            if let Some(hit) = Self::find_in_doc(&doc, pattern, forward, from.0, from.1) {
+                let before = (self.guide_screen, self.top, self.jump);
+                self.md = Some(doc);
+                self.guide_screen = at;
+                self.top = 0;
+                self.left = 0;
+                self.jump = None;
+                if self.guide_back.len() >= MAX_JUMPS_BACK {
+                    self.guide_back.remove(0);
+                }
+                self.guide_back.push(before);
+                return Some(hit);
+            }
+        }
     }
 
     /// How much of a book is read: less in Autoview.
@@ -7418,6 +7563,9 @@ impl Viewer {
             reader_options: reader::ReaderOptions::default(),
             jump: None,
             jumps_back: Vec::new(),
+            guide_read: None,
+            guide_screen: 0,
+            guide_back: Vec::new(),
             exe: false,
             cert: false,
             strings: None,
@@ -8586,6 +8734,14 @@ impl Viewer {
                 self.jump_back();
                 Action::None
             }
+            KeyCode::Char(c @ (']' | '['))
+                if self.guide_read.is_some()
+                    && self.follows_links()
+                    && key.modifiers.is_empty() =>
+            {
+                self.guide_step(c == ']');
+                Action::None
+            }
             KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q' | 'Q' | 'v' | 'V') => Action::Close,
             KeyCode::Home if alt => Action::First,
             KeyCode::End if alt => Action::Last,
@@ -8911,6 +9067,13 @@ impl Viewer {
             return;
         };
         let Some(md) = &self.md else { return };
+        // In a guide the link leads to another screen.
+        if self.guide_read.is_some() {
+            if let Some(n) = md.jumps().get(i).and_then(|j| ng::entry_of(&j.to)) {
+                self.guide_go(n);
+            }
+            return;
+        }
         // The line of an image of a book: Enter opens the image.
         if self.epub
             && self.load.asked
@@ -8967,6 +9130,9 @@ impl Viewer {
 
     /// Backspace: to where the view was before the last link followed.
     fn jump_back(&mut self) {
+        if self.guide_read.is_some() {
+            return self.guide_back();
+        }
         match self.jumps_back.pop() {
             Some((top, jump)) => {
                 self.top = top;
@@ -9151,6 +9317,41 @@ impl Viewer {
             };
             return self.find_tree(pattern, forward, at);
         }
+        // From the edge of a guide: from its first or its last screen.
+        if self.guide_read.is_some()
+            && self.mode == ViewMode::Rendered
+            && matches!(from, SearchFrom::Edge)
+        {
+            let edge = match forward {
+                true => 0,
+                false => self.guide_read.as_ref().map_or(0, |g| g.screens() - 1),
+            };
+            let before = (
+                self.guide_screen,
+                self.top,
+                self.jump,
+                self.guide_back.len(),
+            );
+            if edge != self.guide_screen {
+                self.guide_show(edge);
+            }
+            let pos = if forward {
+                (0, 0)
+            } else {
+                (usize::MAX, usize::MAX)
+            };
+            let found = self.find_from(pattern, forward, pos);
+            // Backspace comes back to where the search started, not to the
+            // edge it went through.
+            self.guide_back.truncate(before.3);
+            if found && self.guide_screen != before.0 {
+                self.guide_back.push((before.0, before.1, before.2));
+            } else if !found && self.guide_show(before.0) {
+                self.top = before.1;
+                self.jump = before.2;
+            }
+            return found;
+        }
         let pos = match (from, forward) {
             (SearchFrom::Edge, true) => (0, 0),
             (SearchFrom::Edge, false) => (usize::MAX, usize::MAX),
@@ -9231,7 +9432,9 @@ impl Viewer {
             }
             ViewMode::Strings => self.find_strings(pattern, forward, line),
             ViewMode::Table | ViewMode::Tree | ViewMode::Image => None,
-            ViewMode::Rendered => self.find_rendered(pattern, forward, line, col),
+            ViewMode::Rendered => self
+                .find_rendered(pattern, forward, line, col)
+                .or_else(|| self.find_in_guide(pattern, forward)),
         };
         match hit {
             Some(h) => {
@@ -9315,7 +9518,17 @@ impl Viewer {
         line: usize,
         col: usize,
     ) -> Option<Hit> {
-        let md = self.md.as_ref()?;
+        Self::find_in_doc(self.md.as_ref()?, pattern, forward, line, col)
+    }
+
+    /// Searches the logical lines of `md`; `line` and `col` are in them.
+    fn find_in_doc(
+        md: &markdown::Doc,
+        pattern: &Pattern,
+        forward: bool,
+        line: usize,
+        col: usize,
+    ) -> Option<Hit> {
         let n = md.line_count();
         if n == 0 {
             return None;
@@ -13065,7 +13278,14 @@ new mode 100755
             .map(|i| doc.line(i).to_string())
             .collect();
         assert!(lines.iter().any(|l| l == "Small guide"), "{lines:?}");
-        assert!(lines.iter().any(|l| l.contains("§2 One()")), "{lines:?}");
+        assert_eq!(v.guide_position().as_deref(), Some("Menus  (3 entries)"));
+        // One entry at a time: Enter follows the link of the menu.
+        v.page = 20;
+        press(&mut v, KeyCode::Enter);
+        let doc = v.md.as_ref().unwrap();
+        assert_eq!(doc.line(0), "Main › Functions");
+        assert_eq!(v.guide_position().as_deref(), Some("Entry 1 of 3"));
+        assert!(!v.rendered_cut());
         // No text source: H goes to the bytes, hex, dump and the runs of
         // text, and back.
         press(&mut v, KeyCode::Char('h'));
@@ -13413,28 +13633,62 @@ new mode 100755
         let path = tmp.path().join("small.ng");
         std::fs::write(&path, ng::test_guides::small()).unwrap();
         let mut v = Viewer::open(path, LOAD).unwrap();
-        v.page = 5;
+        v.page = 20;
         assert!(v.follows_links());
-        // Enter with no link chosen chooses the next one, scrolling to it,
-        // and never closes the viewer.
+        let title = |v: &Viewer| v.md.as_ref().unwrap().line(0).to_string();
+        // The first link is chosen from the start; Enter follows it to the
+        // screen of its entry, and never closes the viewer.
+        assert_eq!((v.guide_screen, v.jump), (0, Some(0)));
         assert_eq!(press(&mut v, KeyCode::Enter), Action::None);
-        assert_eq!(v.jump, Some(0));
-        assert!(v.top > 0, "the menu is below the first rows");
-        assert_eq!(&*v.md.as_ref().unwrap().jumps()[0].to, "e1");
-        let menu_top = v.top;
-        assert_eq!(press(&mut v, KeyCode::Enter), Action::None);
-        let md = v.md.as_ref().unwrap();
-        let e1 = md.row_of(md.place("e1").unwrap(), 0);
-        assert_eq!(v.top, e1.min(md.row_count() - 5));
-        assert_eq!(v.jump, Some(1), "the entry's first link");
-        // Shift+Tab, Tab, then Backspace: back to the menu, its link chosen.
-        press(&mut v, KeyCode::BackTab);
+        assert_eq!((v.guide_screen, v.top, v.jump), (1, 0, Some(0)));
+        assert_eq!(title(&v), "Main › Functions");
+        // Tab and Shift+Tab stay on the screen; Enter follows the second.
         press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::BackTab);
         assert_eq!(v.jump, Some(1));
-        press(&mut v, KeyCode::Backspace);
-        assert_eq!((v.top, v.jump), (menu_top, Some(0)));
+        press(&mut v, KeyCode::Enter);
+        assert_eq!(title(&v), "Main › Functions › Two()");
+        // [ and ]: the entry before and the one after, to the last.
+        press(&mut v, KeyCode::Char('['));
+        assert_eq!(title(&v), "Main › Functions › One()");
+        press(&mut v, KeyCode::Char(']'));
+        press(&mut v, KeyCode::Char(']'));
+        assert_eq!(v.guide_screen, 3);
+        assert_eq!(v.note.as_deref(), Some("This is the last entry"));
+        // Backspace: each screen left, with the link that was chosen.
+        let mut back = Vec::new();
+        for _ in 0..4 {
+            press(&mut v, KeyCode::Backspace);
+            back.push((v.guide_screen, v.jump));
+        }
+        assert_eq!(back, [(2, Some(0)), (3, None), (1, Some(1)), (0, Some(0))]);
         press(&mut v, KeyCode::Backspace);
         assert_eq!(v.note.as_deref(), Some("Nothing to go back to"));
+        // With nothing to go back to, Backspace goes up: the list an entry
+        // is under, then the menus.
+        v.guide_show(3);
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.guide_screen, 1);
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.guide_screen, 0);
+        // A search goes on through the other screens, and back again.
+        let pattern = |t: &str| Pattern::new(&crate::search::SearchSpec::new(t)).unwrap();
+        assert!(v.search(&pattern("arrow"), true, SearchFrom::Page));
+        assert_eq!(v.guide_screen, 3);
+        assert!(v.hit.is_some());
+        assert!(!v.search_next(&pattern("arrow"), true));
+        assert_eq!(v.guide_screen, 3, "nothing after it: it stays");
+        assert!(v.search_next(&pattern("one"), false));
+        assert_eq!(v.guide_screen, 2);
+        // From the edge: from the first screen, wherever the view is.
+        assert!(v.search(&pattern("Two"), true, SearchFrom::Edge));
+        assert_eq!(v.guide_screen, 1);
+        v.guide_show(3);
+        assert!(!v.search(&pattern("nowhere"), true, SearchFrom::Edge));
+        assert_eq!(v.guide_screen, 3, "nothing found: where it was");
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.guide_screen, 2, "the screen the last search left");
         // Esc still closes; in hex, Enter does too.
         press(&mut v, KeyCode::Char('h'));
         assert!(!v.follows_links());
