@@ -11,7 +11,7 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | rola verticalmente |
 | ← → | rola horizontalmente |
-| `H` | hexadecimal, a partir de qualquer outra visão; `H` de novo segue para o dump, e mais uma vez volta à visão em que o arquivo abriu. A linha de menu lista as outras visões do arquivo, cada uma com a sua tecla (numa árvore: `Hex Dump Text`); uma visão a que nenhuma tecla leva direto de onde você está aparece em minúsculas |
+| `H` | hexadecimal, a partir de qualquer outra visão; `H` de novo segue para o dump, depois, num arquivo que não é texto, para as sequências de texto dele (veja abaixo), e mais uma vez volta à visão em que o arquivo abriu. A linha de menu lista as outras visões do arquivo, cada uma com a sua tecla (numa árvore: `Hex Dump Text`); uma visão a que nenhuma tecla leva direto de onde você está aparece em minúsculas |
 | `O` | próxima codificação (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | ativa ou desativa as cores de sintaxe |
 | `W` | ativa ou desativa a quebra de linha automática |
@@ -298,7 +298,7 @@ Em qualquer outro terminal, no tmux e no terminal de dentro do Xylem, a figura �
 - **`+` e `-`** ampliam e reduzem a figura, uma vez e meia a cada toque; o `-` para no tamanho que a mostra inteira. **`1`** a mostra no tamanho real, um pixel da imagem para cada pixel da tela (em meios blocos, para cada metade de uma célula), que é como se lê o texto de um diagrama grande. **`0`** volta a ajustá-la inteira. O rodapé diz o tamanho em porcentagem.
 - **As setas** percorrem uma figura que não cabe, um quarto do que aparece de cada vez, e PgUp e PgDn quase uma tela inteira. Elas param nas bordas.
 - **Uma imagem grande ampliada:** o visualizador guarda uma cópia menor de uma imagem maior que a tela. Na primeira vez em que ela é ampliada a cópia aparece na hora, a imagem inteira é lida enquanto isso e depois toma o lugar dela, nítida. Ela fica na memória enquanto o visualizador está aberto.
-- **`H`** mostra os bytes, `H` de novo o dump, e mais uma vez a figura. `D` vai ao dump e volta. Uma figura não tem texto, então `T` só volta a ela a partir dos bytes.
+- **`H`** mostra os bytes, `H` de novo o dump, depois as sequências de texto do arquivo, e mais uma vez a figura. `D` vai ao dump e volta. Uma figura não tem texto, então `T` só volta a ela a partir dos bytes.
 - **Enquanto é lida:** a imagem é decodificada em segundo plano e os seus bytes aparecem nesse meio-tempo (no Autoview, um quadro vazio). Todas as teclas funcionam, e Esc fecha o visualizador na hora.
 - **GIF e WebP animados:** só o primeiro quadro, e o cabeçalho diz isso (`frame 1 of 12`).
 - **Uma foto tirada com a câmera virada** aparece na posição certa, pelo que a câmera gravou nela.
@@ -592,6 +592,26 @@ O Xylem descobre a codificação sozinho, nesta ordem: primeiro descomprime o ar
 **O** mostra o arquivo na próxima codificação: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE e de volta ao UTF-8. O rodapé diz qual, e o cabeçalho mostra o nome quando não é UTF-8. Se você escolher UTF-16 num arquivo que abriu em hexadecimal, ele passa para texto. Sua escolha continua depois de editar o arquivo e voltar.
 
 Para usar sempre uma só codificação nos textos antigos, em vez do palpite, defina `legacy_charset` como `cp850`, `cp1252` ou `cp437` (**K** na página 2 da [configuração](configuration.md)). O padrão é `auto`.
+
+## O texto dentro de um arquivo binário
+
+Num arquivo que não é texto (um executável, uma figura, um banco de dados, um documento do Office, um arquivo de tipo desconhecido), `H` depois do dump mostra só as sequências de texto que há entre os bytes, como o comando `strings` faz, e a moldura diz `STRINGS`. É onde se lê uma versão, um caminho, um endereço, uma mensagem ou um nome guardados dentro de um programa, sem executá-lo.
+
+```
+000003ab   /lib64/ld-linux-x86-64.so.2
+000020c1   __gmon_start__
+0004a310 w Could not open the file
+```
+
+Cada linha é uma sequência de 4 caracteres ou mais e o deslocamento, em hexadecimal, onde ela começa no arquivo. Uma sequência é texto de um byte por caractere ou UTF-8, então o texto acentuado aparece; um `w` marca uma sequência guardada em UTF-16, dois bytes por caractere, como os programas do Windows guardam as deles. Uma sequência de mais de 100 caracteres continua na linha seguinte, com o seu deslocamento.
+
+- **`F`, `B`, `/`** buscam nas sequências, e `Space` vai à próxima encontrada.
+- **`g`** pede um deslocamento e vai à sequência que o contém, ou à primeira depois dele.
+- **`H`** volta à visão em que o arquivo abriu; de lá, `H` mostra o hex no deslocamento da sequência que estava no topo, para ver os bytes em volta. `D` vai ao dump.
+
+Um arquivo de texto não tem esse passo no `H`: as sequências seriam o próprio texto.
+
+Nada do arquivo é interpretado: os bytes são só olhados. Caracteres de controle e os que mudam a direção do texto terminam uma sequência e nunca são mostrados. No máximo os primeiros 64 MiB do arquivo são olhados, dentro do tempo que o visualizador tem para um arquivo, e até 500.000 sequências são guardadas; quando para antes do fim, a nota diz quanto foi olhado.
 
 ## Arquivos grandes
 

@@ -10,7 +10,7 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | scrollen |
 | ← → | seitlich scrollen |
-| `H` | Hex, aus jeder anderen Ansicht; erneutes `H` geht weiter zum Dump und noch einmal zurück zu der Ansicht, in der sich die Datei geöffnet hat. Die Menüzeile nennt die anderen Ansichten der Datei, jede mit ihrer Taste (in einem Baum: `Hex Dump Text`); eine Ansicht, zu der von hier aus keine Taste direkt führt, steht in Kleinbuchstaben |
+| `H` | Hex, aus jeder anderen Ansicht; erneutes `H` geht weiter zum Dump, dann, in einer Datei, die kein Text ist, zu ihren Textfolgen (siehe unten), und noch einmal zurück zu der Ansicht, in der sich die Datei geöffnet hat. Die Menüzeile nennt die anderen Ansichten der Datei, jede mit ihrer Taste (in einem Baum: `Hex Dump Text`); eine Ansicht, zu der von hier aus keine Taste direkt führt, steht in Kleinbuchstaben |
 | `O` | nächste Kodierung (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | Syntaxfarben ein oder aus |
 | `W` | Zeilenumbruch ein oder aus |
@@ -300,7 +300,7 @@ In jedem anderen Terminal, in tmux und im Terminal innerhalb von Xylem wird das 
 - **`+` und `-`** vergrößern und verkleinern das Bild, mit jedem Druck um die Hälfte; `-` hält bei der Größe an, die es ganz zeigt. **`1`** zeigt es in Originalgröße, ein Pixel des Bildes je Pixel des Bildschirms (in Halbblöcken je halbe Zelle); so liest man den Text eines großen Diagramms. **`0`** passt es wieder ganz ein. Die Fußzeile nennt die Größe in Prozent.
 - **Die Pfeiltasten** bewegen sich über ein Bild, das nicht hineinpasst, jeweils um ein Viertel dessen, was zu sehen ist, Bild↑ und Bild↓ um fast einen ganzen Bildschirm. An den Rändern halten sie an.
 - **Ein großes Bild vergrößert:** Der Betrachter behält von einem Bild, das größer als der Bildschirm ist, eine kleinere Kopie. Beim ersten Vergrößern erscheint die Kopie sofort, währenddessen wird das ganze Bild gelesen und nimmt dann scharf ihren Platz ein. Es bleibt im Speicher, solange der Betrachter offen ist.
-- **`H`** zeigt die Bytes, `H` noch einmal den Dump und ein weiteres Mal das Bild. `D` geht zum Dump und zurück. Ein Bild hat keinen Text, daher führt `T` nur von den Bytes zu ihm zurück.
+- **`H`** zeigt die Bytes, `H` noch einmal den Dump, dann die Textfolgen in der Datei und ein weiteres Mal das Bild. `D` geht zum Dump und zurück. Ein Bild hat keinen Text, daher führt `T` nur von den Bytes zu ihm zurück.
 - **Während es gelesen wird:** Das Bild wird im Hintergrund dekodiert, und so lange sind seine Bytes zu sehen (in Autoview ein leerer Rahmen). Alle Tasten funktionieren, und Esc schließt den Betrachter sofort.
 - **Animierte GIF und WebP:** nur das erste Einzelbild, und die Kopfzeile sagt es (`frame 1 of 12`).
 - **Ein Foto, das mit gedrehter Kamera aufgenommen wurde,** erscheint richtig herum, nach dem, was die Kamera hineingeschrieben hat.
@@ -594,6 +594,26 @@ Xylem erkennt die Kodierung selbst, in dieser Reihenfolge: zuerst wird die Datei
 **O** zeigt die Datei in der nächsten Kodierung: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE und wieder UTF-8. Die Fußzeile sagt, welche, und die Kopfzeile zeigt den Namen, wenn es nicht UTF-8 ist. Wählen Sie UTF-16 bei einer Datei, die in Hex geöffnet wurde, wechselt sie zu Text. Ihre Wahl bleibt, wenn Sie die Datei bearbeiten und zurückkehren.
 
 Um für alte Textdateien immer eine feste Kodierung statt der Vermutung zu nutzen, setzen Sie `legacy_charset` auf `cp850`, `cp1252` oder `cp437` (**K** auf Seite 2 der [Konfiguration](configuration.md)). Standard ist `auto`.
+
+## Der Text in einer Binärdatei
+
+In einer Datei, die kein Text ist (ein Programm, ein Bild, eine Datenbank, ein Office-Dokument, eine Datei unbekannter Art), zeigt `H` nach dem Dump nur die Textfolgen, die sich zwischen ihren Bytes finden, wie der Befehl `strings`, und der Rahmen sagt `STRINGS`. Dort lassen sich eine Version, ein Pfad, eine Adresse, eine Meldung oder ein Name lesen, die in einem Programm stecken, ohne es auszuführen.
+
+```
+000003ab   /lib64/ld-linux-x86-64.so.2
+000020c1   __gmon_start__
+0004a310 w Could not open the file
+```
+
+Jede Zeile ist eine Folge von 4 oder mehr Zeichen und der Offset, hexadezimal, an dem sie in der Datei beginnt. Eine Folge ist Text mit einem Byte pro Zeichen oder UTF-8, Text mit Akzenten erscheint also; ein `w` kennzeichnet eine Folge in UTF-16, zwei Bytes pro Zeichen, wie Windows-Programme ihre Texte ablegen. Eine Folge mit mehr als 100 Zeichen geht in der nächsten Zeile weiter, mit eigenem Offset.
+
+- **`F`, `B`, `/`** durchsuchen die Folgen, und `Space` geht zur nächsten gefundenen.
+- **`g`** fragt nach einem Offset und geht zu der Folge, die ihn enthält, oder zur ersten danach.
+- **`H`** geht zurück zu der Ansicht, in der sich die Datei geöffnet hat; von dort zeigt `H` Hex am Offset der Folge, die oben stand, um die Bytes um sie herum zu sehen. `D` geht zum Dump.
+
+Eine Textdatei hat diesen Schritt in `H` nicht: ihre Folgen wären der Text selbst.
+
+Nichts in der Datei wird interpretiert: die Bytes werden nur betrachtet. Steuerzeichen und Zeichen, die die Schreibrichtung ändern, beenden eine Folge und werden nie gezeigt. Höchstens die ersten 64 MiB der Datei werden betrachtet, innerhalb der Zeit, die der Betrachter für eine Datei hat, und bis zu 500.000 Folgen werden behalten; wenn es vor dem Ende aufhört, sagt der Hinweis, wie viel betrachtet wurde.
 
 ## Große Dateien
 

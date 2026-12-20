@@ -11,7 +11,7 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | scroll |
 | ← → | scroll sideways |
-| `H` | hex, from any other view; `H` again goes on to the dump, and once more back to the view the file opened in. The menu line names the other views of the file, each with its key (in a tree: `Hex Dump Text`); a view that no key reaches straight from where you are is in lower case |
+| `H` | hex, from any other view; `H` again goes on to the dump, then, in a file that is not text, to its [runs of text](#the-text-inside-a-binary-file), and once more back to the view the file opened in. The menu line names the other views of the file, each with its key (in a tree: `Hex Dump Text`); a view that no key reaches straight from where you are is in lower case |
 | `O` | next encoding (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | syntax colors on or off |
 | `W` | soft wrap on or off |
@@ -298,7 +298,7 @@ In any other terminal, in tmux and in the terminal inside Xylem, the picture is 
 - **`+` and `-`** make the picture larger and smaller, half as large again at each press; `-` stops at the size that shows it whole. **`1`** shows it at its actual size, a pixel of the image for each one of the screen (in half blocks, for each half of a cell), which is how the text of a large diagram is read. **`0`** fits it whole again. The footer says the size in percent.
 - **The arrows** move over a picture that does not fit, a quarter of what shows at a time, and PgUp and PgDn almost a whole screen. They stop at the edges.
 - **A large image enlarged:** the viewer keeps a smaller copy of an image larger than the screen. The first time it is enlarged the copy shows at once and the whole image is read meanwhile, then takes its place, sharp. It stays in memory while the viewer is open.
-- **`H`** shows the bytes, `H` again the dump, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
+- **`H`** shows the bytes, `H` again the dump, then the runs of text inside the file, and once more the picture. `D` goes to the dump and back. A picture has no text, so `T` only goes back to it from the bytes.
 - **While it is read:** the image is decoded in the background and its bytes show meanwhile (in Autoview, an empty frame). Every key works then, and Esc closes the viewer at once.
 - **Animated GIF and WebP:** only the first frame, and the header says so (`frame 1 of 12`).
 - **A photo taken with the camera turned** is shown the right way up, by what the camera wrote in it.
@@ -592,6 +592,26 @@ Xylem finds the encoding by itself, in this order: a decompressed file first, th
 **O** shows the file in the next encoding: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE, and back to UTF-8. The footer says which one, and the header shows its name when it is not UTF-8. If you pick UTF-16 on a file that opened in hex, it switches to text. Your choice stays after you edit the file and come back.
 
 To always use one encoding for old text files instead of the guess, set `legacy_charset` to `cp850`, `cp1252` or `cp437` (**K** on page 2 of the [configuration](configuration.md)). The default is `auto`.
+
+## The text inside a binary file
+
+In a file that is not text (an executable, a picture, a database, an Office document, a file of unknown kind), `H` after the dump shows only the runs of text found among its bytes, as the `strings` command does, and the frame says `STRINGS`. It is where a version, a path, an address, a message or a name kept inside a program can be read without running it.
+
+```
+000003ab   /lib64/ld-linux-x86-64.so.2
+000020c1   __gmon_start__
+0004a310 w Could not open the file
+```
+
+Each row is a run of 4 characters or more and the offset, in hexadecimal, where it starts in the file. A run is text of one byte a character or UTF-8, so accented text shows; a `w` marks a run kept as UTF-16, two bytes a character, as the programs of Windows keep theirs. A run longer than 100 characters goes on in the next row, with its own offset.
+
+- **`F`, `B`, `/`** search the runs, and `Space` goes to the next one found.
+- **`g`** asks for an offset and goes to the run that holds it, or the first after it.
+- **`H`** goes back to the view the file opened in; from there `H` shows hex at the offset of the run that was at the top, to see the bytes around it. `D` goes to the dump.
+
+A file of text has no such step in `H`: its runs would be the text itself.
+
+Nothing in the file is interpreted: the bytes are only looked at. Control characters and those that change the direction of the text end a run and are never shown. At most the first 64 MiB of the file are looked at, within the time the viewer has for a file, and up to 500,000 runs are kept; when it stops before the end, the note says how much was looked at.
 
 ## Big files
 

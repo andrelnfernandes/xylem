@@ -318,7 +318,7 @@ impl App {
                 lines.push(key("Charset", "O", KeyCode::Char('o')));
                 lines.push(key("Colors", "C", KeyCode::Char('c')));
             }
-            viewer::ViewMode::Hex | viewer::ViewMode::Image => {
+            viewer::ViewMode::Hex | viewer::ViewMode::Strings | viewer::ViewMode::Image => {
                 lines.push(MenuLine::Separator);
                 views(&mut lines);
             }

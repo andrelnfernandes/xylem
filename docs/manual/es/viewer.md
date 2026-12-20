@@ -10,7 +10,7 @@ Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | desplazar |
 | ← → | desplazar lateralmente |
-| `H` | hexadecimal, desde cualquier otra vista; `H` de nuevo sigue al volcado, y una vez más vuelve a la vista en que se abrió el archivo. La línea de menú nombra las otras vistas del archivo, cada una con su tecla (en un árbol: `Hex Dump Text`); una vista a la que ninguna tecla lleva directamente desde donde estás aparece en minúsculas |
+| `H` | hexadecimal, desde cualquier otra vista; `H` de nuevo sigue al volcado, luego, en un archivo que no es texto, a sus secuencias de texto (véase más abajo), y una vez más vuelve a la vista en que se abrió el archivo. La línea de menú nombra las otras vistas del archivo, cada una con su tecla (en un árbol: `Hex Dump Text`); una vista a la que ninguna tecla lleva directamente desde donde estás aparece en minúsculas |
 | `O` | siguiente codificación (UTF-8, CP850, 1252, CP437, 1251, KOI8-R, UTF-16) |
 | `C` | activar o desactivar colores de sintaxis |
 | `W` | activar o desactivar el ajuste de línea |
@@ -301,7 +301,7 @@ En cualquier otro terminal, en tmux y en el terminal de dentro de Xylem, la imag
 - **`+` y `-`** amplían y reducen la imagen, una vez y media en cada pulsación; `-` se detiene en el tamaño que la muestra entera. **`1`** la muestra en su tamaño real, un píxel de la imagen por cada píxel de la pantalla (con medios bloques, por cada mitad de una celda), que es como se lee el texto de un diagrama grande. **`0`** vuelve a ajustarla entera. El pie dice el tamaño en porcentaje.
 - **Las flechas** recorren una imagen que no cabe, un cuarto de lo que se ve cada vez, y RePág y AvPág casi una pantalla entera. Se detienen en los bordes.
 - **Una imagen grande ampliada:** el visor guarda una copia más pequeña de una imagen más grande que la pantalla. La primera vez que se amplía, la copia aparece al instante, la imagen entera se lee mientras tanto y después ocupa su lugar, nítida. Permanece en memoria mientras el visor está abierto.
-- **`H`** muestra los bytes, `H` otra vez el volcado, y una vez más la imagen. `D` va al volcado y vuelve. Una imagen no tiene texto, así que `T` solo vuelve a ella desde los bytes.
+- **`H`** muestra los bytes, `H` otra vez el volcado, luego las secuencias de texto del archivo, y una vez más la imagen. `D` va al volcado y vuelve. Una imagen no tiene texto, así que `T` solo vuelve a ella desde los bytes.
 - **Mientras se lee:** la imagen se decodifica en segundo plano y entretanto se ven sus bytes (en Autoview, un marco vacío). Todas las teclas funcionan, y Esc cierra el visor al instante.
 - **GIF y WebP animados:** solo el primer fotograma, y la cabecera lo dice (`frame 1 of 12`).
 - **Una foto tomada con la cámara girada** se muestra al derecho, por lo que la cámara escribió en ella.
@@ -595,6 +595,26 @@ Xylem descubre la codificación solo, en este orden: primero descomprime el arch
 **O** muestra el archivo en la siguiente codificación: UTF-8, CP850, Windows-1252, CP437, Windows-1251, KOI8-R, UTF-16 LE, UTF-16 BE y de nuevo UTF-8. El pie dice cuál, y la cabecera muestra su nombre cuando no es UTF-8. Si eliges UTF-16 en un archivo que se abrió en hexadecimal, pasa a texto. Tu elección se mantiene después de editar el archivo y volver.
 
 Para usar siempre una sola codificación en los textos antiguos, en lugar de la suposición, pon `legacy_charset` en `cp850`, `cp1252` o `cp437` (**K** en la página 2 de la [configuración](configuration.md)). El valor por defecto es `auto`.
+
+## El texto dentro de un archivo binario
+
+En un archivo que no es texto (un ejecutable, una imagen, una base de datos, un documento de Office, un archivo de tipo desconocido), `H` después del volcado muestra solo las secuencias de texto que hay entre sus bytes, como hace el comando `strings`, y el marco dice `STRINGS`. Es donde se puede leer una versión, una ruta, una dirección, un mensaje o un nombre guardados dentro de un programa sin ejecutarlo.
+
+```
+000003ab   /lib64/ld-linux-x86-64.so.2
+000020c1   __gmon_start__
+0004a310 w Could not open the file
+```
+
+Cada fila es una secuencia de 4 caracteres o más y el desplazamiento, en hexadecimal, donde empieza en el archivo. Una secuencia es texto de un byte por carácter o UTF-8, así que el texto acentuado aparece; una `w` marca una secuencia guardada en UTF-16, dos bytes por carácter, como guardan las suyas los programas de Windows. Una secuencia de más de 100 caracteres sigue en la fila siguiente, con su propio desplazamiento.
+
+- **`F`, `B`, `/`** buscan en las secuencias, y `Space` va a la siguiente encontrada.
+- **`g`** pide un desplazamiento y va a la secuencia que lo contiene, o a la primera después.
+- **`H`** vuelve a la vista en que se abrió el archivo; desde allí `H` muestra el hexadecimal en el desplazamiento de la secuencia que estaba arriba, para ver los bytes a su alrededor. `D` va al volcado.
+
+Un archivo de texto no tiene ese paso en `H`: sus secuencias serían el propio texto.
+
+Nada del archivo se interpreta: los bytes solo se miran. Los caracteres de control y los que cambian la dirección del texto terminan una secuencia y nunca se muestran. Se miran como mucho los primeros 64 MiB del archivo, dentro del tiempo que el visor tiene para un archivo, y se guardan hasta 500.000 secuencias; cuando se detiene antes del final, la nota dice cuánto se miró.
 
 ## Archivos grandes
 

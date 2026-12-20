@@ -28,6 +28,7 @@ pub mod reader;
 pub mod records;
 pub mod report_worker;
 pub mod sql_filter;
+pub mod strings;
 pub mod table;
 pub mod table_window;
 pub mod table_worker;
@@ -44,7 +45,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -89,6 +90,9 @@ pub enum ViewMode {
     Text,
     Hex,
     Dump,
+    /// Only the runs of text of the file, each with its offset (see
+    /// `strings`).
+    Strings,
     Table,
     /// A Markdown file as a document (see `markdown`).
     Rendered,
@@ -898,6 +902,8 @@ pub struct Viewer {
     /// text of its own.
     cert: bool,
     cert_der: bool,
+    /// The runs of text of the file, found the first time the mode is asked.
+    strings: Option<strings::Found>,
     /// The file is a torrent (see `torrent`): it has no text of its own.
     torrent: bool,
     /// The file is an image (see `image`): its format, what its header says
@@ -1540,7 +1546,11 @@ impl Viewer {
                     .window_mut()
                     .is_some_and(|w| w.want_hex(start..end))
             }
-            ViewMode::Table | ViewMode::Rendered | ViewMode::Tree | ViewMode::Image => false,
+            ViewMode::Strings
+            | ViewMode::Table
+            | ViewMode::Rendered
+            | ViewMode::Tree
+            | ViewMode::Image => false,
         };
         if changed {
             self.take_bidi();
@@ -1740,6 +1750,7 @@ impl Viewer {
         self.exe = new.exe;
         self.cert = new.cert;
         self.cert_der = new.cert_der;
+        self.strings = None;
         self.torrent = new.torrent;
         self.linux_pkg = new.linux_pkg;
         self.pkg = new.pkg;
@@ -2094,7 +2105,9 @@ impl Viewer {
                 regex: None,
                 cut: self.truncated(),
             }),
-            ViewMode::Hex | ViewMode::Dump => Err("Batch works on text and tables (H)".into()),
+            ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
+                Err("Batch works on text and tables (H)".into())
+            }
         }
     }
 
@@ -7151,6 +7164,11 @@ impl Viewer {
             self.top = self.md.as_ref().map_or(0, |d| d.row_of_source(line - 1));
             self.left = 0;
             self.note = Some(format!("Line {line} of {max_line}"));
+        } else if self.mode == ViewMode::Strings {
+            // The run that holds the offset, or the first after it.
+            let offset = target_1_indexed.min(self.hex_len());
+            self.top = self.strings.as_ref().map_or(0, |s| s.row_at(offset as u64));
+            self.note = Some(format!("Offset {offset:X}"));
         } else {
             let width = row_bytes(self.mode);
             let max_offset = self.hex_len();
@@ -7402,6 +7420,7 @@ impl Viewer {
             jumps_back: Vec::new(),
             exe: false,
             cert: false,
+            strings: None,
             torrent: false,
             image: None,
             image_info: None,
@@ -7691,11 +7710,49 @@ impl Viewer {
     }
 
     fn byte_row(&self, row: usize) -> String {
-        if self.mode == ViewMode::Dump {
-            self.dump_line(row)
-        } else {
-            self.hex_line(row)
+        match self.mode {
+            ViewMode::Dump => self.dump_line(row),
+            ViewMode::Strings => self.strings.as_ref().map_or(String::new(), |s| s.line(row)),
+            _ => self.hex_line(row),
         }
+    }
+
+    /// Finds the runs of text of the file, once: in what was read, or, for a
+    /// file read in a window, in its first [`strings::MAX_SCAN`] bytes on
+    /// the disk. Within the time the viewer has for a file.
+    fn ensure_strings(&mut self) {
+        if self.strings.is_some() {
+            return;
+        }
+        let until = Instant::now() + self.load.limits.time;
+        let from_disk = (self.lines.window().is_some() && self.on_disk)
+            .then(|| open_regular(&self.path).ok())
+            .flatten()
+            .and_then(|file| {
+                use std::io::Read;
+                let size = file.metadata().ok()?.len();
+                let mut head = Vec::new();
+                file.take(strings::MAX_SCAN as u64)
+                    .read_to_end(&mut head)
+                    .ok()?;
+                let more = size > head.len() as u64;
+                Some(strings::extract(&head, 0, more, until))
+            });
+        let found = from_disk.unwrap_or_else(|| {
+            let head = &self.data[..self.data.len().min(strings::MAX_SCAN)];
+            let more = self.cut || self.data.len() > head.len();
+            strings::extract(head, 0, more, until)
+        });
+        self.note = Some(match (found.rows.len(), found.cut) {
+            (0, false) => "No run of 4 characters or more in this file".into(),
+            (n, false) => format!("{} runs of text", crate::info::group(n as u64)),
+            (n, true) => format!(
+                "{} runs of text in the first {} of the file: the rest was not looked at",
+                crate::info::group(n as u64),
+                crate::usage::size(found.scanned)
+            ),
+        });
+        self.strings = Some(found);
     }
 
     pub fn line_count(&self) -> usize {
@@ -7703,6 +7760,7 @@ impl Viewer {
             ViewMode::Text => self.text_rows(),
             ViewMode::Hex => self.hex_len().div_ceil(HEX_WIDTH),
             ViewMode::Dump => self.hex_len().div_ceil(DUMP_WIDTH),
+            ViewMode::Strings => self.strings.as_ref().map_or(0, |s| s.rows.len()),
             ViewMode::Table => self
                 .table
                 .as_ref()
@@ -7898,7 +7956,7 @@ impl Viewer {
                 }
                 out
             }
-            ViewMode::Hex | ViewMode::Dump => {
+            ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
                 let range = self.top..(self.top + height).min(self.line_count());
                 range
                     .map(|row| {
@@ -8010,7 +8068,7 @@ impl Viewer {
                 }
                 out
             }
-            ViewMode::Hex | ViewMode::Dump => {
+            ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
                 let range = self.top..(self.top + height).min(self.line_count());
                 range
                     .map(|row| {
@@ -8645,7 +8703,10 @@ impl Viewer {
                         self.top = 0;
                         self.left = 0;
                     }
-                } else if matches!(self.mode, ViewMode::Hex | ViewMode::Dump) {
+                } else if matches!(
+                    self.mode,
+                    ViewMode::Hex | ViewMode::Dump | ViewMode::Strings
+                ) {
                     // A file with no formatted view: from its bytes to its text.
                     self.mode = ViewMode::Text;
                     self.top = 0;
@@ -8666,7 +8727,7 @@ impl Viewer {
                     Action::FilterLines
                 }
                 ViewMode::Table => Action::FilterSql,
-                ViewMode::Hex | ViewMode::Dump => {
+                ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
                     self.note = Some("The line filter works in text mode (H)".into());
                     Action::None
                 }
@@ -8945,15 +9006,27 @@ impl Viewer {
         self.left = 0;
     }
 
-    /// H: straight to hex from any other view; from hex on to the dump, and
-    /// from the dump back to the view the file opened in.
+    /// A file that is not text has runs of text to look for; in one that is
+    /// text they would be the text itself.
+    fn has_strings(&self) -> bool {
+        self.no_source() || looks_binary(&self.data)
+    }
+
+    /// H: straight to hex from any other view; from hex on to the dump; from
+    /// the dump, in a file that is not text, to its runs of text; and then
+    /// back to the view the file opened in.
     fn toggle_mode(&mut self) {
         let from = self.mode;
         self.mode = match self.mode {
             ViewMode::Hex => ViewMode::Dump,
+            ViewMode::Dump if self.has_strings() => ViewMode::Strings,
             ViewMode::Dump => self.home_mode(),
+            ViewMode::Strings => self.home_mode(),
             _ => ViewMode::Hex,
         };
+        if self.mode == ViewMode::Strings {
+            self.ensure_strings();
+        }
         self.keep_offset(from);
         self.sub_top = 0;
         self.left = 0;
@@ -8974,7 +9047,10 @@ impl Viewer {
         } else {
             None
         };
-        let bytes = matches!(self.mode, ViewMode::Hex | ViewMode::Dump);
+        let bytes = matches!(
+            self.mode,
+            ViewMode::Hex | ViewMode::Dump | ViewMode::Strings
+        );
         let mut views = Vec::new();
         if let Some((mode, word, name)) = formatted
             && mode != self.mode
@@ -8989,6 +9065,12 @@ impl Viewer {
         }
         if self.mode != ViewMode::Dump {
             views.push(OtherView::new("Dump", "Dump", Some('d')));
+        }
+        if bytes && self.mode != ViewMode::Strings && self.has_strings() {
+            // After the dump, on the way of H. Named only among the views
+            // of the bytes: the line of a picture or of a comic has no room.
+            let direct = self.mode == ViewMode::Dump;
+            views.push(OtherView::new("Strings", "Strings", direct.then_some('h')));
         }
         if self.mode != ViewMode::Text
             && !((self.md.is_some() || self.picture.is_some()) && self.no_source())
@@ -9034,11 +9116,21 @@ impl Viewer {
     /// From hex to dump and back, the byte at the top of the screen stays
     /// there; any other change of mode starts at the top of the file.
     fn keep_offset(&mut self, from: ViewMode) {
-        let bytes = |m| matches!(m, ViewMode::Hex | ViewMode::Dump);
-        self.top = if bytes(from) && bytes(self.mode) {
-            self.top * row_bytes(from) / row_bytes(self.mode)
-        } else {
-            0
+        let bytes = |m| matches!(m, ViewMode::Hex | ViewMode::Dump | ViewMode::Strings);
+        if !(bytes(from) && bytes(self.mode)) {
+            self.top = 0;
+            return;
+        }
+        // Among the runs of text, the row at the top says the offset.
+        let offset = match (from, &self.strings) {
+            (ViewMode::Strings, Some(s)) => s.rows.get(self.top).map_or(0, |r| r.offset as usize),
+            (ViewMode::Strings, None) => 0,
+            _ => self.top * row_bytes(from),
+        };
+        self.top = match (self.mode, &self.strings) {
+            (ViewMode::Strings, Some(s)) => s.row_at(offset as u64),
+            (ViewMode::Strings, None) => 0,
+            _ => offset / row_bytes(self.mode),
         };
     }
 
@@ -9137,6 +9229,7 @@ impl Viewer {
                     end: e,
                 })
             }
+            ViewMode::Strings => self.find_strings(pattern, forward, line),
             ViewMode::Table | ViewMode::Tree | ViewMode::Image => None,
             ViewMode::Rendered => self.find_rendered(pattern, forward, line, col),
         };
@@ -9146,6 +9239,33 @@ impl Viewer {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Searches the runs of text, row by row, from `line`: past the row of
+    /// the match on screen, so that a search again goes on.
+    fn find_strings(&self, pattern: &Pattern, forward: bool, line: usize) -> Option<Hit> {
+        let rows = &self.strings.as_ref()?.rows;
+        let on_hit = self
+            .hit
+            .filter(|h| h.mode == ViewMode::Strings && h.line == line)
+            .is_some();
+        let hit = |i: usize| {
+            pattern
+                .find_in_line(&rows[i].text, 0)
+                .map(|(start, end)| Hit {
+                    mode: ViewMode::Strings,
+                    line: i,
+                    start,
+                    end,
+                })
+        };
+        if forward {
+            let from = if on_hit { line + 1 } else { line };
+            (from.min(rows.len())..rows.len()).find_map(hit)
+        } else {
+            let before = if on_hit { line } else { line.saturating_add(1) };
+            (0..before.min(rows.len())).rev().find_map(hit)
         }
     }
 
@@ -10304,7 +10424,7 @@ mod tests {
         press(&mut v, KeyCode::Char('h'));
         press(&mut v, KeyCode::Char('t'));
         assert_eq!(v.mode, Text);
-        // A file with no text goes between its two views of the bytes.
+        // A file with no text goes round its three views of the bytes.
         let path = tmp.path().join("a.bin");
         std::fs::write(&path, [0u8, 159, 146, 150, 0, 1, 2, 255].repeat(64)).unwrap();
         let mut v = Viewer::open(path, LOAD).unwrap();
@@ -10312,6 +10432,8 @@ mod tests {
         assert_eq!(v.mode, Hex);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, Dump);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, Hex);
     }
@@ -12944,11 +13066,14 @@ new mode 100755
             .collect();
         assert!(lines.iter().any(|l| l == "Small guide"), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains("§2 One()")), "{lines:?}");
-        // No text source: H goes to the bytes, hex then dump, and back.
+        // No text source: H goes to the bytes, hex, dump and the runs of
+        // text, and back.
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Dump);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // In Autoview too, being small.
@@ -13340,6 +13465,8 @@ new mode 100755
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Dump);
         press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
+        press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // In Autoview too, being small.
         let v = Viewer::open(path, LoadOptions::autoview()).unwrap();
@@ -13448,6 +13575,8 @@ new mode 100755
         assert_eq!(v.mode, ViewMode::Hex);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Dump);
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Rendered);
         // A few bytes that only start like one stay in hex.
@@ -13859,7 +13988,10 @@ new mode 100755
             assert_eq!(v.visible_lines(5)[1], row1);
         }
 
-        // H leaves Dump to Hex; D toggles back to Hex for binary data.
+        // H leaves Dump to the runs of text and then to Hex; D toggles back
+        // to Hex for binary data.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
         press(&mut v, KeyCode::Char('h'));
         assert_eq!(v.mode, ViewMode::Hex);
         press(&mut v, KeyCode::Char('d'));
@@ -13918,6 +14050,67 @@ new mode 100755
     }
 
     #[test]
+    fn h_after_the_dump_shows_the_runs_of_text_of_a_binary_file() {
+        let mut data = vec![0u8; 0x40];
+        data.extend_from_slice(b"/lib64/ld-linux.so.2\0\0\x01version 1.2\0\xffab\0");
+        data.resize(0x200, 0);
+        data.extend_from_slice(b"Usage: tool [FILE]\0");
+        // Bytes after it, so that hex can have that row at the top.
+        data.resize(0x400, 0);
+        let mut v = viewer(&data);
+        v.page = 10;
+        assert_eq!(v.mode, ViewMode::Hex);
+        press(&mut v, KeyCode::Char('h'));
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!(v.mode, ViewMode::Strings);
+        assert_eq!(v.note.as_deref(), Some("3 runs of text"));
+        assert_eq!(
+            v.visible_lines(10),
+            [
+                "00000040   /lib64/ld-linux.so.2",
+                "00000057   version 1.2",
+                "00000200   Usage: tool [FILE]"
+            ]
+        );
+        // A search looks at the runs, and again goes on to the next.
+        assert!(v.search(&pat("usage"), true, SearchFrom::Edge));
+        assert_eq!(
+            v.hit.map(|h| (h.mode, h.line)),
+            Some((ViewMode::Strings, 2))
+        );
+        assert!(v.search(&pat("l"), true, SearchFrom::Edge));
+        assert_eq!(v.hit.map(|h| h.line), Some(0));
+        assert!(v.search_next(&pat("l"), true));
+        assert_eq!(v.hit.map(|h| h.line), Some(2));
+        assert!(!v.search(&pat("absent"), true, SearchFrom::Edge));
+        // An offset goes to the run that holds it, or the first after it.
+        v.goto_line(0x5a);
+        assert_eq!((v.top, v.note.as_deref()), (1, Some("Offset 5A")));
+        v.goto_line(0x100);
+        assert_eq!(v.top, 2);
+        // H goes back to hex, at the byte the run on top starts at.
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x200 / HEX_WIDTH));
+        // A file with no run says so, and a file of text has no such step.
+        let mut none = viewer(&[0u8, 1, 2, 255, 0, 3].repeat(40));
+        press(&mut none, KeyCode::Char('h'));
+        press(&mut none, KeyCode::Char('h'));
+        assert_eq!(none.mode, ViewMode::Strings);
+        assert_eq!(
+            none.note.as_deref(),
+            Some("No run of 4 characters or more in this file")
+        );
+        let mut text = viewer(b"just text\n");
+        let modes: Vec<ViewMode> = (0..3)
+            .map(|_| {
+                press(&mut text, KeyCode::Char('h'));
+                text.mode
+            })
+            .collect();
+        assert_eq!(modes, [ViewMode::Hex, ViewMode::Dump, ViewMode::Text]);
+    }
+
+    #[test]
     fn hex_and_dump_keep_the_offset_at_the_top() {
         let data: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
         let mut v = viewer(&data);
@@ -13925,8 +14118,15 @@ new mode 100755
         v.top = 0x830 / HEX_WIDTH;
         press(&mut v, KeyCode::Char('d'));
         assert_eq!((v.mode, v.top), (ViewMode::Dump, 0x800 / DUMP_WIDTH));
+        // The runs of text: the bytes 0x20 to 0x7e of each 256, so the first
+        // at or after 0x800 starts at 0x820, and hex comes back there.
         press(&mut v, KeyCode::Char('h'));
-        assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x800 / HEX_WIDTH));
+        assert_eq!((v.mode, v.top), (ViewMode::Strings, 8));
+        let row = v.visible_lines(1);
+        assert!(row[0].starts_with("00000820   "), "{row:?}");
+        press(&mut v, KeyCode::Char('h'));
+        assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x820 / HEX_WIDTH));
+        v.top = 0x800 / HEX_WIDTH;
         press(&mut v, KeyCode::Char('d'));
         press(&mut v, KeyCode::Char('d'));
         assert_eq!((v.mode, v.top), (ViewMode::Hex, 0x800 / HEX_WIDTH));
@@ -13982,13 +14182,21 @@ new mode 100755
                 .join(" ")
         };
         assert_eq!(offered(&v), "Hex Dump");
-        // H goes round: the bytes, the dump, the picture.
+        // H goes round: the bytes, the dump, the runs of text, the picture.
         let mut modes = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..4 {
             press(&mut v, KeyCode::Char('h'));
             modes.push(v.mode);
         }
-        assert_eq!(modes, [ViewMode::Hex, ViewMode::Dump, ViewMode::Image]);
+        assert_eq!(
+            modes,
+            [
+                ViewMode::Hex,
+                ViewMode::Dump,
+                ViewMode::Strings,
+                ViewMode::Image
+            ]
+        );
         // A picture has no text.
         press(&mut v, KeyCode::Char('t'));
         assert_eq!(v.mode, ViewMode::Image);
@@ -13998,7 +14206,8 @@ new mode 100755
         );
         // From the bytes, T goes back to it, and the menu says so.
         press(&mut v, KeyCode::Char('h'));
-        assert_eq!(offered(&v), "picTure Dump");
+        // The runs of text are named among the views of the bytes.
+        assert_eq!(offered(&v), "picTure Dump Strings");
         press(&mut v, KeyCode::Char('t'));
         assert_eq!(v.mode, ViewMode::Image);
         // D and back.
@@ -16669,10 +16878,10 @@ new mode 100755
             wait_comic(&mut v);
             modes.push(v.mode);
         }
-        use ViewMode::{Dump, Hex, Image};
+        use ViewMode::{Dump, Hex, Image, Strings};
         assert_eq!(
             modes,
-            [Hex, Dump, Image, Dump, Image, Hex, Image, Dump, Image]
+            [Hex, Dump, Strings, Dump, Image, Hex, Image, Dump, Image]
         );
         assert!(v.picture().is_some());
         // From the text of the PDF, the bytes and back to the text.
