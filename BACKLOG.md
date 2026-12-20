@@ -80,16 +80,22 @@ as a link is what `cp -a` and `rsync -l` do).
 
 ## Features
 
-- **MOBI ebooks** (asked on 2026-11-21, after EPUB and FB2 in 0.9.0,
-  [docs/plans/viewer-ebooks.md](docs/plans/viewer-ebooks.md)): a reader for
-  `.mobi` (and `.azw`, `.prc`, the old Mobipocket and Kindle format) by the
-  same road as the EPUB, so the book, the report, the notes, `R` and the
-  time read come for free. The format is a PalmDB with PalmDOC (LZ77) or
-  HUFF/CDIC compression and HTML inside; it is known only from reverse
-  engineering, so the reader must treat every offset and length as hostile,
-  as the Norton Guides one does. Books with DRM (most bought ones) are only
-  said to be, never read. AZW3/KF8 (a newer EPUB-like part inside) to
-  decide when planning.
+- **MOBI ebooks** (asked on 2026-11-21;
+  [docs/plans/viewer-mobi.md](docs/plans/viewer-mobi.md);
+  [the manual](docs/manual/viewer.md#mobipocket)): the first stage is done.
+  `.mobi`, `.azw` and `.prc` open as a book by the same road as the EPUB and
+  the FB2 (the title page, the report, the contents, the notes, the images,
+  `R` and the time read), plain or with PalmDOC compression, in Windows-1252
+  or UTF-8.
+  Checked on 2026-12-19 with thirteen books of the author's, made by calibre
+  (0.9 to 3.48) and one by another program, with a Kindle Format 8 copy
+  too: every one opens whole, every image is its record, and every line
+  of the contents leads to its line of the text. Still open:
+  - HUFF/CDIC compression, and books that are only Kindle Format 8
+    (`.azw3`): both are said, with the metadata, and their text is not read;
+  - the NCX index (INDX records) for the chapters and the contents of a book
+    with no contents page; the cover when the text does not show it.
+  A book with DRM is only said to be, by decision.
 - **Remote machines, phases 3 and 4** (phases 1 and 2 are in 0.4.0, phase 3 in 0.7.0;
   [docs/plans/ssh-write.md](docs/plans/ssh-write.md)):
   3. writing on the remote machine: done (rename, mkdir, copy, move, delete,

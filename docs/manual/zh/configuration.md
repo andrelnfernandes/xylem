@@ -48,7 +48,7 @@ Xylem 首次启动时，在启动画面消失后会询问：*Look for a new vers
 
 ### 阅读时间
 
-查看器能读取 EPUB 和 FB2 [电子书](viewer.md#电子书)。第 5 页设置正文的排版方式，以及 Xylem 是否保存您的阅读时间。
+查看器能读取 EPUB、FB2 和 Mobipocket [电子书](viewer.md#电子书)。第 5 页设置正文的排版方式，以及 Xylem 是否保存您的阅读时间。
 
 **Keep the time spent reading**（**E**，文件中为 `reading_stats = true`）默认关闭。开启后，Xylem 会为查看器中用 `R` 记住的每本书保存：
 

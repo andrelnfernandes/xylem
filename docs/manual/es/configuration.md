@@ -83,7 +83,7 @@ pregunta, ni comprobación, ni opción.
 
 ### Tiempo de lectura
 
-El visor lee [libros electrónicos](viewer.md#libros-electrónicos) EPUB y FB2. La página 5
+El visor lee [libros electrónicos](viewer.md#libros-electrónicos) EPUB, FB2 y Mobipocket. La página 5
 define cómo se dispone el texto, y si Xylem guarda el tiempo que pasas leyendo.
 
 **Guardar el tiempo dedicado a leer** (**E**, `reading_stats = true` en el

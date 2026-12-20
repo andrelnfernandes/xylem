@@ -218,8 +218,12 @@ fn answer(
 /// Reads the book and registers its fonts.
 fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
     let data = read_file(source)?;
-    let pages = crate::viewer::epub::pages_source(Cursor::new(data), LIMITS)
-        .map_err(|_| Refusal::Invalid)?;
+    let pages = if crate::viewer::epub::mobi::starts_as_mobi(&data) {
+        crate::viewer::epub::mobi::pages_source(&data, LIMITS)
+    } else {
+        crate::viewer::epub::pages_source(Cursor::new(data), LIMITS)
+    }
+    .map_err(|_| Refusal::Invalid)?;
     let mut fonts = Fonts::new();
     let book = Book::new(pages, &mut fonts);
     let chapters = book.chapters.len().min(MAX_CHAPTERS);
@@ -545,6 +549,53 @@ mod tests {
         assert!(t.text.contains("of the chapter One"), "{}", t.text);
         assert_eq!(t.text.chars().count(), t.boxes.len());
         assert_eq!(replies[5], Reply::Failed(Refusal::NoPage));
+    }
+
+    #[test]
+    fn a_mobipocket_book_is_laid_out_as_an_epub_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.mobi");
+        std::fs::write(&path, crate::viewer::epub::mobi::test_books::book2()).unwrap();
+        let replies = talk(
+            &path,
+            &[
+                Request::Open,
+                Request::Typeset(page()),
+                Request::Render { page: 1 },
+                Request::Text { page: 1 },
+            ],
+        );
+        let Reply::Opened(opened) = &replies[0] else {
+            panic!("{:?}", replies[0])
+        };
+        assert_eq!(opened.chapters, 4);
+        let entries: Vec<(&str, Option<u32>)> = opened
+            .toc
+            .iter()
+            .map(|e| (e.title.as_str(), e.chapter))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("The First", Some(1)),
+                ("The Second", Some(2)),
+                ("Notes", Some(3))
+            ]
+        );
+        let Reply::Typeset(LaidOut { starts, toc }) = &replies[1] else {
+            panic!("{:?}", replies[1])
+        };
+        // A page for each chapter, and each entry on the page of its own.
+        assert_eq!(starts.len(), 4, "{starts:?}");
+        assert_eq!(toc, &[Some(1), Some(2), Some(3)]);
+        let Reply::Picture(p) = &replies[2] else {
+            panic!("{:?}", replies[2])
+        };
+        assert!(p.rgba.chunks(4).any(|px| px[0] < 128), "no ink");
+        let Reply::Text(t) = &replies[3] else {
+            panic!("{:?}", replies[3])
+        };
+        assert!(t.text.contains("Once upon a time & long ago"), "{}", t.text);
     }
 
     #[test]

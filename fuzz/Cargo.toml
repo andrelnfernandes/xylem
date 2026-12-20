@@ -124,3 +124,10 @@ path = "fuzz_targets/torrent.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mobipocket"
+path = "fuzz_targets/mobipocket.rs"
+test = false
+doc = false
+bench = false

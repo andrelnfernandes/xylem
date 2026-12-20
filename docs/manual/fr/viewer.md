@@ -143,7 +143,7 @@ Avant le texte, un bloc dit ce que le document contient en plus, car beaucoup de
 
 ## Livres numériques
 
-EPUB (`.epub`, versions 2 et 3) et FictionBook (`.fb2`, et `.fb2.zip` contenant un seul livre) s'ouvrent comme un livre à lire. Dans Kitty et Ghostty, les images d'un livre s'affichent sur la page : une petite (une formule) dans sa ligne, une plus grande comme une figure entre les paragraphes. Ailleurs, une image est une ligne du texte, comme `[image: cover.jpg]`. `A` ouvre seule l'image de la page (voir [les images d'un livre](#les-images-dun-livre)).
+EPUB (`.epub`, versions 2 et 3), FictionBook (`.fb2`, et `.fb2.zip` contenant un seul livre) et Mobipocket (`.mobi`, `.azw`, `.prc` ; voir [Mobipocket](#mobipocket)) s'ouvrent comme un livre à lire. Dans Kitty et Ghostty, les images d'un livre s'affichent sur la page : une petite (une formule) dans sa ligne, une plus grande comme une figure entre les paragraphes. Ailleurs, une image est une ligne du texte, comme `[image: cover.jpg]`. `A` ouvre seule l'image de la page (voir [les images d'un livre](#les-images-dun-livre)).
 
 **Le livre.** Il s'ouvre sur une page de titre : le titre, l'auteur, qui l'a publié et quand, combien de chapitres et de mots il compte, et ce dont le rapport avertit, s'il y a lieu. Le texte est une colonne au milieu de la fenêtre (70 cellules par défaut), avec les paragraphes en retrait comme dans un livre imprimé et le titre de chaque chapitre centré sous un ornement. Une séparation entre scènes (`* * *`) est dessinée comme telle. Le pied de page indique le chapitre où vous êtes, où vous en êtes dans le livre, et le temps restant dans le chapitre et dans le livre.
 
@@ -164,11 +164,11 @@ EPUB (`.epub`, versions 2 et 3) et FictionBook (`.fb2`, et `.fb2.zip` contenant 
 | `H` | les octets, et retour |
 | Esc | fermer |
 
-Les notes d'un livre (un `aside` EPUB de type footnote, le corps `notes` d'un FB2) ne sont pas dans le texte : chaque appel est un exposant (`¹`), et Enter montre les notes appelées sur la page. Dans le rapport, elles sont là où le livre les place.
+Les notes d'un livre (un `aside` EPUB de type footnote, le corps `notes` d'un FB2) ne sont pas dans le texte : chaque appel est un exposant (`¹`), et Enter montre les notes appelées sur la page. Un livre Mobipocket ne garde pas ses notes à part : un appel y mène à un paragraphe du texte, et Enter montre ce paragraphe. Dans le rapport, elles sont là où le livre les place.
 
 ### Un livre en pages
 
-Dans Kitty et Ghostty, `V` sur un EPUB l'ouvre en pages, composées comme un livre imprimé : dans ses propres polices et avec ses propres feuilles de style, les lignes justifiées comme le livre le demande, ses figures, tableaux et listes à leur place. `T` passe au texte décrit plus haut et revient, au même endroit. Un FictionBook, un livre dans un fichier compressé ou dans une archive, et l'Autoview restent en texte.
+Dans Kitty et Ghostty, `V` sur un EPUB ou un livre Mobipocket l'ouvre en pages, composées comme un livre imprimé : dans ses propres polices et avec ses propres feuilles de style (un livre Mobipocket n'a ni les unes ni les autres : il est composé dans celles de Xylem, avec l'alignement, les retraits et les tailles que son texte demande), les lignes justifiées comme le livre le demande, ses figures, tableaux et listes à leur place. `T` passe au texte décrit plus haut et revient, au même endroit. Un FictionBook, un livre dans un fichier compressé ou dans une archive, et l'Autoview restent en texte.
 
 | Touche | Ce qu'elle fait |
 |---|---|
@@ -208,14 +208,14 @@ Dans Kitty et Ghostty, `V` sur un EPUB l'ouvre en pages, composées comme un liv
 
 ### Les images d'un livre
 
-**Sur la page.** Dans Kitty et Ghostty (où `V` dessine les [images](#images) avec les graphismes du terminal), le livre montre ses images là où il les a, dans un EPUB comme dans un FictionBook :
+**Sur la page.** Dans Kitty et Ghostty (où `V` dessine les [images](#images) avec les graphismes du terminal), le livre montre ses images là où il les a, dans un EPUB, dans un FictionBook et dans un livre Mobipocket de la même façon :
 
 - **une petite image** (jusqu'à 48 pixels de haut, comme les formules d'un livre technique) va dans sa ligne, de la hauteur de la ligne, entre les mots qui l'entourent. Une image d'encre sombre sur fond clair, sans couleur, est dessinée dans la couleur du texte, de sorte qu'une formule se lit comme les mots dans n'importe quel thème ;
 - **une image plus grande** est une figure, un bloc à part entre les paragraphes, proportionnée au texte et jamais plus large que la colonne ni plus haute que l'écran. Quand la page défile, les lignes de la figure qui sont à l'écran s'affichent. Une figure dans un titre, dans un lien ou en gras sort en un bloc à part après lui ; une figure dans une cellule de tableau (dans un EPUB) sort avant le tableau. Dans le texte d'un élément de liste, ou dans une cellule d'un tableau FictionBook, elle reste une ligne.
 
 La taille de chaque image vient de ses propres premiers octets (64 Kio au plus), jamais de ce que dit le livre : une image dont la taille ne peut être lue reste une ligne. Le terminal garde au plus 64 de ces images (32 Mio) à la fois, et celles décodées en mémoire occupent au plus 64 Mio ; celles qui n'ont pas été vues depuis le plus longtemps partent les premières. Dans l'Autoview, dans tmux, dans les autres terminaux, et avec **Pictures inside the lines** désactivé (**H** à la page 5 de F12, `reader_pictures = false` dans le fichier), le livre est du texte et chaque image une ligne, comme avant ; `A` ouvre chacune dans tous les cas.
 
-**Seule.** `A` ouvre la première image dont la ligne est sur la page. Elle prend la place du texte et s'affiche comme toute [image](#images) : entière, dessinée par le terminal dans Kitty et Ghostty et en demi-blocs ailleurs. L'en-tête nomme la partie du livre qu'elle est (`book.epub: OEBPS/images/fig1.png` ; dans un FictionBook, l'id du fichier incorporé, comme `book.fb2: cover.jpg`), et le pied de page indique son format, sa taille et quelle image du livre elle est : `PNG 800 x 600, RGBA  ·  3 of 12`.
+**Seule.** `A` ouvre la première image dont la ligne est sur la page. Elle prend la place du texte et s'affiche comme toute [image](#images) : entière, dessinée par le terminal dans Kitty et Ghostty et en demi-blocs ailleurs. L'en-tête nomme la partie du livre qu'elle est (`book.epub: OEBPS/images/fig1.png` ; dans un FictionBook, l'id du fichier incorporé, comme `book.fb2: cover.jpg` ; dans un livre Mobipocket, le numéro de son enregistrement, comme `book.mobi: 214`), et le pied de page indique son format, sa taille et quelle image du livre elle est : `PNG 800 x 600, RGBA  ·  3 of 12`.
 
 | Touche | Action |
 |---|---|
@@ -227,7 +227,7 @@ Dans le rapport (`I`), Tab s'arrête aussi à la ligne de chaque image, et Enter
 
 - **Rien n'est récupéré.** Une image dont l'adresse est sur internet n'est jamais demandée : la note indique `This picture is on the internet: not fetched`, et le rapport les compte (`Images: 12 (2 from outside, not fetched)`). Une adresse n'est jamais prise que comme le nom d'une partie du livre lui-même.
 - **Ce qui identifie une image,** ce sont ses premiers octets, jamais son nom ni ce que le livre en dit. Une partie qui n'est pas une image PNG, JPEG, GIF, WebP ou BMP n'est pas affichée (`Not a picture Xylem reads`) : un dessin SVG, ou une image qu'un livre avec DRM garde chiffrée.
-- **Limites :** une partie est lue entière ou pas du tout, dans la limite d'une partie de livre (64 Mio), et décodée dans les limites de `V` pour les images (64 millions de pixels). Une seule image est en mémoire à la fois. Un FictionBook garde ses images sous forme de texte dans son unique fichier (base64) : le fichier est relu pour chaque image, et une image au-delà de la partie du livre qui est lue n'est pas affichée.
+- **Limites :** une partie est lue entière ou pas du tout, dans la limite d'une partie de livre (64 Mio), et décodée dans les limites de `V` pour les images (64 millions de pixels). Une seule image est en mémoire à la fois. Un FictionBook garde ses images sous forme de texte dans son unique fichier (base64) : le fichier est relu pour chaque image, et une image au-delà de la partie du livre qui est lue n'est pas affichée. Un livre Mobipocket garde chaque image comme un enregistrement de son fichier, qui est lui aussi relu pour chacune.
 - **Pendant la lecture,** le livre reste à l'écran ; Esc reste alors dans le livre.
 - Une image écrite dans la page elle-même (`data:`) reste une ligne. Un livre de plus de 10 000 images n'ouvre que les 10 000 premières.
 - Les octets (`H`, `D`) sont ceux du livre, ils ne sont donc pas proposés sur une image : d'abord Esc.
@@ -241,15 +241,34 @@ Dans le rapport (`I`), Tab s'arrête aussi à la ligne de chaque image, et Enter
 - les scripts : éléments `<script>`, `onload` et les autres attributs d'événement, liens `javascript:`, et les parties qu'un EPUB déclare scriptées. Ils ne sont jamais exécutés ; une liseuse qui exécute les scripts le ferait ;
 - ce qu'une liseuse irait chercher à l'extérieur à l'ouverture du livre : images, feuilles de style, polices et cadres avec une adresse sur internet, listés. Les récupérer apprend à qui se trouve là-bas que le livre a été ouvert, et d'où. Rien n'est récupéré ici ;
 - formulaires, cadres et objets incorporés, comptés, et le nombre de liens vers l'extérieur ;
-- DRM : un EPUB dont les chapitres sont chiffrés dit par quoi (Adobe ADEPT, Readium LCP, Apple FairPlay) et ne peut pas être lu. Les polices obscurcies, courantes dans les livres vendus sans DRM, sont seulement comptées ;
+- DRM : un EPUB dont les chapitres sont chiffrés dit par quoi (Adobe ADEPT, Readium LCP, Apple FairPlay) et ne peut pas être lu. Un livre Mobipocket avec DRM le dit, et montre ce qu'il dit de lui-même et rien de son texte. Les polices obscurcies, courantes dans les livres vendus sans DRM, sont seulement comptées ;
 - dans un EPUB, les parties que le paquet liste mais que le fichier n'a pas, celles qu'il a mais ne liste pas, et les adresses qui sortent du paquet ;
-- dans un FB2, les fichiers incorporés (leur nombre, leurs types et leur taille), décodés seulement quand `A` en ouvre un comme image, et un encodage déclaré que Xylem ne connaît pas.
+- dans un FB2, les fichiers incorporés (leur nombre, leurs types et leur taille), décodés seulement quand `A` en ouvre un comme image, et un encodage déclaré que Xylem ne connaît pas ;
+- dans un livre Mobipocket, les images qu'il contient (leur nombre, leurs types et leur taille), la façon dont son texte est compressé, et une page de codes que Xylem ne connaît pas (le texte est alors lu en UTF-8).
 
 Viennent ensuite la table des matières, sous forme de liens (Tab et Enter les suivent), et le texte entier, avec les notes là où le livre les place.
 
 **Réglages** (page 5 de la [configuration](configuration.md)) : la largeur de la colonne (ou la fenêtre entière), paragraphes en retrait et accolés ou séparés par une ligne vide, texte justifié, la vitesse de lecture avec laquelle le temps restant est calculé, et les images sur la page. Avec Nerd Fonts activé (**M** à la page 2), les ornements sont des feuilles, la barre de progression est dessinée avec les glyphes de la police, et le pied de page et la table des matières reçoivent des icônes.
 
-**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. MOBI et AZW3 (Kindle) ne sont pas lus ici : `O` dans la fenêtre de fichiers les ouvre dans un autre programme. Les bandes dessinées et les PDF ont leurs propres sections : [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf).
+**Ce qui est lu.** Un FB2 est lu dans l'encodage qu'il déclare (UTF-8, UTF-16, Windows-1251, KOI8-R et les autres de `O`), et `T` montre son XML. Un EPUB est un ZIP : chaque partie n'est décompressée que jusqu'à une limite (64 Mio chacune, 256 Mio en tout ; 4 Mio dans l'Autoview, qui indique `V shows it as a book` quand un livre est plus gros), un FB2 est lu jusqu'à 64 Mio, et le rapport dit quand seul le début du livre a été lu. Aucune DTD n'est jamais lue ni récupérée, un XML avec ses propres entités est refusé, le texte n'est jamais traité comme du Markdown, et les adresses d'un livre ne sont prises que comme noms de ses propres parties, jamais comme chemins sur le disque. Les bandes dessinées et les PDF ont leurs propres sections : [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf).
+
+### Mobipocket
+
+Un livre Mobipocket (`.mobi`, `.azw`, `.prc` : l'ancien format du Kindle) s'ouvre comme les autres livres, avec la page de titre, le rapport, la table des matières, `R` et le temps de lecture. Ce qui le fait reconnaître, c'est son nom et ses premiers octets (une base de données Palm de type `BOOKMOBI`) ; un `.prc` qui est un programme Palm reste des octets.
+
+- **Les chapitres** sont ce que le livre met entre ses sauts de page ; un saut de page que rien ne suit ne fait pas un chapitre. Un chapitre porte le nom du titre par lequel il commence ; sinon, celui de la ligne de la table des matières qui mène à son début ; sinon, celui de sa première ligne, quand elle est courte et mise en valeur (en gras, centrée ou en grands caractères), comme les livres faits avec un traitement de texte ont leurs titres ; sinon, `Chapter 7`.
+- **La table des matières** est celle du livre lui-même, quand il dit où elle se trouve : chaque ligne qui est un lien devient une entrée, et une liste dans une liste est un niveau plus profond. Une page de moins de trois liens n'est pas prise pour une table des matières. Un livre sans cette page reçoit la liste de ses chapitres.
+- **Les liens** de ce format nomment un octet du texte, pas un endroit portant un nom. Chacun mène à la ligne où se trouve cet octet : le titre, quand il en désigne un, sinon le paragraphe qui commence là.
+- **Le texte** est lu en Windows-1252 ou en UTF-8, selon ce que dit le livre, brut ou avec la compression PalmDOC, jusqu'à 64 MiB (4 MiB dans l'Autoview). C'est du HTML d'un type ancien, lu comme le ferait un navigateur : rien n'a besoin d'être fermé, et rien n'y est exécuté ni récupéré.
+- **`T`** passe des pages au texte et revient là où le livre est en pages ; ailleurs il n'a rien à montrer, puisque le fichier n'est pas du texte ; `H` montre ses octets. `J` (joindre les paragraphes coupés) n'est pas proposé.
+
+**N'est pas lu**, et c'est dit sur la page de titre et dans le rapport, avec ce que le livre dit de lui-même (titre, auteur, éditeur) :
+
+- un livre avec DRM, ce qui est le cas de la plupart de ceux qui sont achetés ;
+- un texte compressé avec HUFF/CDIC, qu'utilisent certains livres faits pour la vente ;
+- un livre qui n'est qu'en Kindle Format 8 (`.azw3`). Un fichier qui contient une ancienne copie et une copie en Kindle Format 8 est lu depuis l'ancienne copie, et le rapport le dit.
+
+**Le fichier est hostile**, comme tout autre. Le format n'est connu que par ce que des gens ont trouvé en démontant des livres, si bien que chaque position et chaque taille que donne le fichier est vérifiée par rapport au fichier avant d'être utilisée : un enregistrement qui commencerait hors du fichier, ou avant la liste des enregistrements, n'est pas lu ; ce qui est décompressé ne dépasse jamais la limite du texte, quoi que prétende le livre ; une copie dans le texte compressé ne remonte jamais avant son propre enregistrement ; et la limite de temps de la visionneuse arrête un livre qui prend trop de temps. Une image est un enregistrement situé après le texte et aucun autre, affiché seulement si ses premiers octets sont ceux d'une image.
 
 ## Norton Guides
 

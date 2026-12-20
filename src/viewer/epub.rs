@@ -21,6 +21,7 @@ pub use super::package::Limits;
 use super::package::{Ev, MAX_DEPTH, Package, Xml, attr, resolve};
 
 pub mod fb2;
+pub mod mobi;
 
 /// Most events of the document.
 const MAX_EVENTS: usize = 4_000_000;
@@ -2564,6 +2565,15 @@ impl Writer {
             frame,
             wrote,
         });
+    }
+
+    /// A place here, in the middle of the text, for a link that leads to no
+    /// heading: the line being written, or the next one.
+    fn mark(&mut self) -> Box<str> {
+        self.next_place += 1;
+        let place: Box<str> = format!("m{}", self.next_place).into();
+        self.d.place(&place);
+        place
     }
 
     /// The place of a heading with an id: the chapter's, if it comes first.

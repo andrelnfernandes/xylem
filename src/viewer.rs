@@ -287,8 +287,10 @@ impl Start {
         // With V, a big file is not read: only its start, for the window.
         // Not an EPUB: a book is read from its file, part by part, and a
         // window over the bytes of a ZIP shows nothing of it.
-        let windowed =
-            load.in_background && size > text_window::window_over() && !epub::is_epub(path);
+        let windowed = load.in_background
+            && size > text_window::window_over()
+            && !epub::is_epub(path)
+            && !epub::mobi::named_mobi(path);
         let first = if windowed {
             text_window::head()
         } else if peek {
@@ -416,8 +418,19 @@ enum BookSource {
     Bytes(Arc<Vec<u8>>),
 }
 
+/// The bytes of an image a book carries in itself: the record of a
+/// Mobipocket book, or the file embedded in a FictionBook.
+fn embedded_picture(data: &[u8], limits: epub::Limits, part: &str) -> Result<Vec<u8>, String> {
+    if epub::mobi::starts_as_mobi(data) {
+        epub::mobi::picture_bytes(data, limits, part)
+    } else {
+        epub::fb2::picture_bytes(data, limits, part)
+    }
+}
+
 /// The bytes of one image of a book: the part of an EPUB, or the file
-/// embedded in a FictionBook (`embedded`), and nothing else of the book.
+/// embedded in a FictionBook or the record of a Mobipocket book
+/// (`embedded`), and nothing else of the book.
 fn book_picture_bytes(
     book: &BookSource,
     limits: epub::Limits,
@@ -426,9 +439,10 @@ fn book_picture_bytes(
 ) -> Result<Vec<u8>, String> {
     let read = || match book {
         // A FictionBook is one XML, read again whole.
-        BookSource::File(path) if embedded => read_bounded(path, limits.total)
-            .and_then(|data| epub::fb2::picture_bytes(&data, limits, part)),
-        BookSource::Bytes(data) if embedded => epub::fb2::picture_bytes(data, limits, part),
+        BookSource::File(path) if embedded => {
+            read_bounded(path, limits.total).and_then(|data| embedded_picture(&data, limits, part))
+        }
+        BookSource::Bytes(data) if embedded => embedded_picture(data, limits, part),
         BookSource::File(path) => open_regular(path)
             .map_err(|e| format!("Cannot read the book: {e}"))
             .and_then(|file| epub::picture_bytes(std::io::BufReader::new(file), limits, part)),
@@ -869,6 +883,8 @@ pub struct Viewer {
     epub: bool,
     /// The ebook is a FictionBook (`.fb2`, `.fb2.zip`).
     fb2: bool,
+    /// The ebook is a Mobipocket book (`.mobi`, `.azw`, `.prc`).
+    mobi: bool,
     pub reader: Option<reader::Reader>,
     /// The reader's settings (F12), set by the App.
     pub reader_options: reader::ReaderOptions,
@@ -1717,6 +1733,7 @@ impl Viewer {
         self.guide = new.guide;
         self.epub = new.epub;
         self.fb2 = new.fb2;
+        self.mobi = new.mobi;
         self.reader = new.reader;
         self.jump = None;
         self.jumps_back.clear();
@@ -2221,7 +2238,8 @@ impl Viewer {
         v.office = (!failed).then(|| office::kind(shown_name)).flatten();
         v.guide = !failed && ng::is_guide(shown_name, &v.data);
         v.fb2 = !failed && epub::fb2::is_fb2(shown_name);
-        v.epub = !failed && (epub::is_epub(shown_name) || v.fb2);
+        v.mobi = !failed && epub::mobi::is_mobi(shown_name, &v.data);
+        v.epub = !failed && (epub::is_epub(shown_name) || v.fb2 || v.mobi);
         v.exe = !failed && !v.guide && !v.epub && found.binary && binaries::is_binary(&v.data);
         v.linux_pkg = (!failed && !v.exe)
             .then(|| linux_pkg::detect(&v.data))
@@ -6319,7 +6337,26 @@ impl Viewer {
             *id.borrow_mut() = Some(book);
             summary
         };
-        let result = if self.fb2 {
+        let result = if self.mobi {
+            let whole = !self.cut;
+            let from_disk = self.on_disk && !autoview && self.compression.is_none();
+            if !whole && !from_disk {
+                if self.note.is_none() {
+                    self.note = Some("Too big to read here: V shows it as a book".into());
+                }
+                return false;
+            }
+            crate::panic_guard::catch(|| {
+                let read;
+                let bytes: &[u8] = if whole {
+                    data
+                } else {
+                    read = read_bounded(&path, limits.total)?;
+                    &read
+                };
+                epub::mobi::render_with(bytes, limits, width, screen, &lookup)
+            })
+        } else if self.fb2 {
             let whole = !self.cut;
             let from_disk = self.on_disk && !autoview && self.compression.is_none();
             if !whole && !from_disk {
@@ -6907,7 +6944,7 @@ impl Viewer {
             KeyCode::Char(' ') if plain => self.scroll_down(self.page.max(1)),
             KeyCode::Tab => self.open_contents(),
             KeyCode::Enter => self.open_notes(),
-            KeyCode::Char('j' | 'J') if plain && !self.fb2 => self.toggle_join(),
+            KeyCode::Char('j' | 'J') if plain && !self.fb2 && !self.mobi => self.toggle_join(),
             KeyCode::Backspace => self.jump_back(),
             KeyCode::Char('z' | 'Z') if plain => {
                 if let Some(r) = &mut self.reader {
@@ -7358,6 +7395,7 @@ impl Viewer {
             guide: false,
             epub: false,
             fb2: false,
+            mobi: false,
             reader: None,
             reader_options: reader::ReaderOptions::default(),
             jump: None,
@@ -14165,6 +14203,66 @@ new mode 100755
                 assert_eq!(note, *why, "{img}");
             }
         }
+    }
+
+    #[test]
+    fn a_mobipocket_book_opens_as_a_book_with_its_chapters_and_its_image() {
+        use super::image::Format;
+        let tmp = crate::testing::tempdir();
+        let book = epub::mobi::test_books::book2();
+        let path = tmp.path().join("book.mobi");
+        std::fs::write(&path, &book).unwrap();
+        for from_file in [true, false] {
+            let mut v = if from_file {
+                Viewer::open(path.clone(), LOAD).unwrap()
+            } else {
+                Viewer::from_file(
+                    "in.zip/book.mobi".into(),
+                    book.len() as u64,
+                    book.clone(),
+                    LOAD,
+                )
+            };
+            v.page = 12;
+            v.width = 100;
+            assert!(v.reading(), "{:?}", v.note);
+            assert_eq!(v.reader.as_ref().unwrap().chapters.len(), 4);
+            press(&mut v, KeyCode::Char(']'));
+            press(&mut v, KeyCode::Char(']'));
+            assert_eq!(
+                v.chapter_position().as_deref(),
+                Some("chapter 2 of 4: The First")
+            );
+            press(&mut v, KeyCode::Char('a'));
+            wait_image(&mut v);
+            assert_eq!(v.mode, ViewMode::Image, "{:?}", v.note);
+            assert_eq!(v.book_picture().map(|b| (b.0, b.1)), Some((1, 1)));
+            assert_eq!(v.image_info().unwrap().format, Format::Png);
+            press(&mut v, KeyCode::Esc);
+            assert!(v.reading());
+            // It has no text of its own to show: H goes to the bytes.
+            assert!(v.no_source());
+        }
+        // Where the terminal draws, it opens in pages, as an EPUB does.
+        BOOK_PAGES.set(true);
+        let mut v = Viewer::open(path.clone(), LOAD).unwrap();
+        BOOK_PAGES.set(false);
+        v.page = 20;
+        v.width = 80;
+        wait_comic(&mut v);
+        assert!(
+            v.is_book_pages() && v.mode == ViewMode::Image,
+            "{:?}",
+            v.note
+        );
+        assert_eq!(v.comic.as_ref().map(comic::Comic::len), Some(4));
+        press(&mut v, KeyCode::Char('t'));
+        assert_eq!(v.mode, ViewMode::Rendered);
+        // A Palm database that is not a book is not read as one.
+        let mut other = book.clone();
+        other[60..68].copy_from_slice(b"applDATA");
+        let v = Viewer::from_file("x.prc".into(), other.len() as u64, other, LOAD);
+        assert!(!v.epub);
     }
 
     #[test]
