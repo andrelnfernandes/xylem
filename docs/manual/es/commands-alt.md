@@ -19,6 +19,7 @@ En el orden del menú. "Árbol" y "Archivos" indican dónde funciona la tecla.
 | Alt+C | Copy | | sí | Copia los archivos marcados recreando la ruta de cada uno bajo el destino. F7 en el prompt define dónde inicia la ruta. [Copiar y mover](copy-move.md) |
 | Alt+D | Duplicates | sí | sí | Localiza archivos y carpetas con el mismo contenido en la rama. No elimina nada sin confirmación. [Duplicados](duplicates.md) |
 | Alt+F | File display | sí | sí | Cambia el modo de visualización de la ventana de archivos: nombres en columnas, tamaños, detalles, propietario, tipo o nombres largos. [La ventana de archivos](files.md) |
+| Alt+G | Graft | sí | | Mueve el directorio, con todo su contenido, a otra carpeta del mismo disco, tras una pregunta. [Graft](tree.md#graft) |
 | Alt+H | Help | sí | sí | Abre la ayuda contextual, igual que F1. |
 | Alt+I | Info | sí | sí | Muestra tipo, tamaño, permisos, propietario y fechas del archivo o directorio. [Información](info.md) |
 | Alt+K | Kbyte | sí | | Muestra el tamaño, número de archivos o porcentaje junto a cada directorio del árbol. [Información](info.md) |

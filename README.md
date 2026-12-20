@@ -392,7 +392,7 @@ reader on each system and how to check a download.
   [Windows](docs/manual/windows.md)), but it is not a priority. macOS: it
   builds, CI checks it, and it has been tested on a Mac; it installs with
   Cargo, with no ready-made binary yet.
-- Postponed by choice: macros, chown and Graft.
+- Postponed by choice: macros and chown.
 
 The full list of what is left, including the developers' notes, is in
 [BACKLOG.md](BACKLOG.md), and the order of the work is in

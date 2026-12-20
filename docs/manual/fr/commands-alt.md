@@ -20,6 +20,7 @@ fonctionne.
 | Alt+C | Copy | | oui | Copie les fichiers marqués en recréant le chemin de chacun sous la destination. F7 à l'invite définit le point de départ du chemin. [Copier et Déplacer](copy-move.md) |
 | Alt+D | Duplicates | oui | oui | Cherche les fichiers et dossiers au contenu identique dans la branche. Ne supprime rien sans confirmation. [Doublons](duplicates.md) |
 | Alt+F | File display | oui | oui | Modifie l'affichage de la fenêtre de fichiers : noms en colonnes, tailles, détails, propriétaire, type, noms longs. [La fenêtre de fichiers](files.md) |
+| Alt+G | Graft | oui | | Déplace le répertoire, avec tout son contenu, dans un autre dossier du même disque, après une question. [Graft](tree.md#graft) |
 | Alt+H | Help | oui | oui | Ouvre l'aide, comme F1. |
 | Alt+I | Info | oui | oui | Affiche type, taille, permissions, propriétaire et dates du fichier ou répertoire. [Informations](info.md) |
 | Alt+K | Kbyte | oui | | Affiche la taille, le nombre de fichiers ou le pourcentage à côté de chaque répertoire de l'arborescence. [Informations](info.md) |

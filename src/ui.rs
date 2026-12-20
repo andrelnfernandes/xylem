@@ -2721,6 +2721,7 @@ const ALT_TREE_WORDS: &[&str] = &[
     "Compare",
     "Duplicates",
     "File display",
+    "Graft",
     "Help",
     "Info",
     "Kbyte",

@@ -106,7 +106,7 @@ diferentes", al final.
 
 ### Lo que Xylem todavía no tiene
 
-- **Árbol:** Global (G, y Ctrl+G para los marcados), Graft (Alt+G), Mirror (Alt+M), liberación parcial (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
+- **Árbol:** Global (G, y Ctrl+G para los marcados), Graft a otro disco (Alt+G mueve dentro de uno), Mirror (Alt+M), liberación parcial (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
   (Ctrl+V), F5/F6 (ocultar niveles de subdirectorios), marcar por atributo
   (Alt+T/U), Treespec en modo de edición (F5, comodines) y carpetas especiales
   (F6), búsqueda directa en modo activo (sin prompt), cambio de unidad (`<`

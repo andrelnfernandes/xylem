@@ -525,6 +525,7 @@ impl App {
                 | Command::TerminalFull
                 | Command::TerminalTagged
                 | Command::Prune
+                | Command::Graft
                 | Command::NewDate { .. }
                 | Command::CreateArchive { .. }
         );
@@ -544,6 +545,9 @@ impl App {
                 "Not yet on a remote machine: Log the address with the folder (user@host:folder)"
                     .into(),
             );
+        }
+        if cmd == Command::Graft && self.remote.is_some() {
+            return Some("Not yet on a remote machine: Graft moves a branch on this one".into());
         }
         if remote_writes && self.remote.is_some() {
             return Some(match cmd {
@@ -622,6 +626,16 @@ impl App {
                     // Log the whole branch first, to know everything that will be
                     // deleted: in one request on an rclone mount.
                     self.log_for_view(id, LogJob::new(id, false), AfterLog::Prune(id));
+                }
+            }
+            Command::Graft => {
+                let id = self.current();
+                if id == ROOT {
+                    self.message = Some("Cannot graft the root directory".into());
+                } else {
+                    let name = self.tree.node(id).name.to_string_lossy().into_owned();
+                    let label = format!("GRAFT directory {name} to: ");
+                    self.open_prompt(PromptKind::Graft(id), label, "");
                 }
             }
             Command::Sort => {

@@ -60,6 +60,7 @@ a la lista del propio directorio.
 | `R` | renombrar el directorio |
 | `D` o Del | eliminar el directorio, si está vacío ([eliminar](delete.md)) |
 | Alt+L | Log aquí: convertir este directorio en la raíz del árbol |
+| Alt+G | [Graft](#graft): mover el directorio, con todo su contenido, a otra carpeta |
 | Alt+P | Prune: eliminar el directorio con todo su contenido |
 | `O` o Ctrl+Z | Oops: restaurar lo enviado a la papelera |
 | `N` | cambiar la fecha del directorio ([fechas](attributes.md)) |
@@ -72,5 +73,18 @@ a la lista del propio directorio.
 | Alt+X | la [terminal integrada](terminal.md) |
 | F8 | [pantalla dividida](split.md) |
 | F11 / Alt+B | [marcadores](bookmarks.md); Ctrl+B guarda uno |
+
+## Graft
+
+Alt+G mueve el directorio bajo el cursor, con todo su contenido, a otro lugar: la rama se corta de donde está y se injerta donde usted diga. Pide el destino, que F2 elige en un árbol y ↑ recupera de los lugares ya usados, y lo lee como `mv` lee uno:
+
+- una carpeta que existe recibe la rama dentro de ella, con el mismo nombre: `core` injertado en `~/projects/harbour` pasa a ser `~/projects/harbour/core`;
+- un nombre que nada tiene todavía, en una carpeta que existe, es el nuevo nombre de la rama: `~/projects/harbour/base` mueve `core` allí y lo renombra `base`.
+
+Una ruta relativa parte de al lado del directorio, así que `..` es un nivel más arriba. Antes de mover nada, Xylem muestra la ruta que tendrá la rama y espera `Y`. Después el cursor queda sobre la rama en su nuevo lugar, cuando ese lugar está en el árbol.
+
+Graft es un solo renombrado, así que tarda lo mismo para diez archivos que para un millón, y o se mueve toda la rama o no se mueve nada. Por la misma razón solo funciona dentro de un disco: un destino en otro se rechaza, y no se copia nada. Para llevar una rama a otro disco, marque sus archivos (Ctrl+F7 marca la rama) y muévalos con sus rutas (Alt+M).
+
+También se rechaza cuando el destino está dentro de la propia rama (también a través de un enlace), cuando el nombre ya está en uso allí (nunca se reemplaza nada), en la raíz del árbol, en una máquina remota y dentro de un archivador. Las marcas de los archivos de la rama se pierden, como al renombrar.
 
 Véase también: [la ventana de archivos](files.md), [las teclas activas](keys.md).

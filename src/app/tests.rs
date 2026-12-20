@@ -2268,6 +2268,135 @@ fn prune_refuses_root_and_can_use_the_name() {
     assert!(!tmp.path().join("sub").exists());
 }
 
+/// Alt+G on the directory at `at` (relative to the root), with `to` typed.
+fn graft(app: &mut App, root: &Path, at: &str, to: &str) {
+    assert!(app.goto(&root.join(at)), "{at} is in the tree");
+    alt(app, 'g');
+    answer_prompt(app, to);
+}
+
+#[test]
+fn alt_g_grafts_the_branch_to_another_folder_and_the_cursor_follows() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other")).unwrap();
+    app.apply(Command::Relog);
+
+    // A relative path starts beside the directory: `..` is the root.
+    graft(&mut app, &root, "sub/deep", "..");
+    let asked = app.confirm.as_ref().expect("asks first").question.clone();
+    assert!(asked.starts_with("Graft deep to "), "{asked}");
+    assert!(
+        asked.contains(&*root.join("deep").to_string_lossy()),
+        "{asked}"
+    );
+    // Nothing moved before the answer; `n` leaves it alone.
+    press(&mut app, KeyCode::Char('n'));
+    assert!(root.join("sub/deep/a.rs").exists());
+
+    graft(&mut app, &root, "sub/deep", "..");
+    press(&mut app, KeyCode::Char('y'));
+    assert!(root.join("deep/a.rs").exists());
+    assert!(!root.join("sub/deep").exists());
+    assert_eq!(app.current_path(), root.join("deep"));
+    assert_eq!(names(&app), ["a.rs"]);
+    let said = app.message.clone().unwrap_or_default();
+    assert!(said.starts_with("Grafted to "), "{said}");
+    // The old place is gone from the tree.
+    assert!(app.tree.find(&root.join("sub/deep")).is_none());
+
+    // A folder that exists takes the branch inside it, under its name.
+    graft(&mut app, &root, "deep", "other");
+    press(&mut app, KeyCode::Char('y'));
+    assert!(root.join("other/deep/a.rs").exists());
+    assert_eq!(app.current_path(), root.join("other/deep"));
+
+    // A name nothing has yet is the new name of the branch.
+    graft(&mut app, &root, "sub", "other/moved");
+    press(&mut app, KeyCode::Char('y'));
+    assert!(root.join("other/moved/c.rs").exists());
+    assert!(!root.join("sub").exists());
+    assert_eq!(app.current_path(), root.join("other/moved"));
+}
+
+#[test]
+fn alt_g_refuses_what_is_not_a_move_of_the_branch() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other/sub")).unwrap();
+    app.apply(Command::Relog);
+
+    alt(&mut app, 'g');
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Cannot graft the root directory")
+    );
+
+    let mut refused = |at: &str, to: &str, why: &str| {
+        graft(&mut app, &root, at, to);
+        assert!(app.confirm.is_none(), "{to}: asked");
+        let said = app.message.clone().unwrap_or_default();
+        assert!(said.contains(why), "{to}: {said}");
+    };
+    // Into itself, by its own name and by a folder inside it.
+    refused("sub", "sub", "into itself");
+    refused("sub", "sub/deep", "into itself");
+    // Where it is already.
+    refused("sub", ".", "is already in");
+    // A name in use, a folder that is not there, a name that is none.
+    refused("sub", "other", "already exists");
+    refused("sub", "a.rs", "already exists");
+    refused("sub", "nowhere/sub", "is not a folder");
+    refused("sub", "a.rs/sub", "is not a folder");
+    // Nothing typed: nothing asked, nothing said of it.
+    graft(&mut app, &root, "sub", "");
+    assert!(app.confirm.is_none());
+    assert!(root.join("sub/deep/a.rs").exists());
+    assert!(!root.join("other/sub/c.rs").exists());
+}
+
+/// A link to the branch is a place inside the branch: the rename would
+/// leave it out of reach, under a link that points nowhere.
+#[cfg(unix)]
+#[test]
+fn alt_g_sees_through_a_link_to_the_branch() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    std::os::unix::fs::symlink(root.join("sub"), root.join("link")).unwrap();
+    app.apply(Command::Relog);
+    graft(&mut app, &root, "sub", "link");
+    assert!(app.confirm.is_none());
+    let said = app.message.clone().unwrap_or_default();
+    assert!(said.contains("into itself"), "{said}");
+    graft(&mut app, &root, "sub", "link/deep/there");
+    assert!(app.confirm.is_none());
+    assert!(root.join("sub/c.rs").exists());
+}
+
+/// Another disk is refused before anything is asked, and nothing is
+/// written there. `/dev/shm` is memory on Linux; where it is the disk of
+/// the test folder, or is not there, there is nothing to check.
+#[cfg(target_os = "linux")]
+#[test]
+fn alt_g_refuses_another_disk() {
+    use std::os::unix::fs::MetadataExt;
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    let shm = Path::new("/dev/shm");
+    let (Ok(there), Ok(here)) = (shm.metadata(), root.metadata()) else {
+        return;
+    };
+    if !there.is_dir() || there.dev() == here.dev() {
+        return;
+    }
+    graft(&mut app, &root, "sub", "/dev/shm");
+    assert!(app.confirm.is_none());
+    let said = app.message.clone().unwrap_or_default();
+    assert!(said.contains("is on another disk"), "{said}");
+    assert!(root.join("sub/c.rs").exists());
+}
+
 #[test]
 fn hidden_files_option() {
     let (tmp, mut app) = sample();

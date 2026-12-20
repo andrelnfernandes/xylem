@@ -63,6 +63,7 @@ führt zurück zur Liste des Verzeichnisses selbst.
 | `R` | Verzeichnis umbenennen |
 | `D` oder Del | Verzeichnis löschen, falls leer ([Löschen](delete.md)) |
 | Alt+L | Log hier: dieses Verzeichnis zur Wurzel des Baums machen |
+| Alt+G | [Graft](#graft): Verzeichnis samt gesamtem Inhalt in einen anderen Ordner verschieben |
 | Alt+P | Prune: Verzeichnis samt gesamtem Inhalt löschen |
 | `O` oder Ctrl+Z | Oops: zuletzt in den Papierkorb verschobenes Element wiederherstellen |
 | `N` | Datum des Verzeichnisses ändern ([Datum](attributes.md)) |
@@ -75,5 +76,18 @@ führt zurück zur Liste des Verzeichnisses selbst.
 | Alt+X | das [integrierte Terminal](terminal.md) |
 | F8 | [geteilter Bildschirm](split.md) |
 | F11 / Alt+B | [Lesezeichen](bookmarks.md); Ctrl+B speichert eines |
+
+## Graft
+
+Alt+G verschiebt das Verzeichnis unter dem Cursor samt Inhalt an einen anderen Ort: Der Zweig wird dort abgeschnitten, wo er ist, und dort aufgepfropft, wo Sie es sagen. Xylem fragt nach dem Ziel, das F2 in einem Baum auswählt und ↑ aus den schon benutzten Orten zurückholt, und liest es so, wie `mv` ein Ziel liest:
+
+- ein Ordner, den es gibt, nimmt den Zweig in sich auf, unter demselben Namen: `core`, nach `~/projects/harbour` verschoben, wird zu `~/projects/harbour/core`;
+- ein Name, den noch nichts trägt, in einem Ordner, den es gibt, ist der neue Name des Zweigs: `~/projects/harbour/base` verschiebt `core` dorthin und benennt es in `base` um.
+
+Ein relativer Pfad beginnt neben dem Verzeichnis, `..` ist also eine Ebene höher. Bevor etwas verschoben wird, zeigt Xylem den Pfad, den der Zweig haben wird, und wartet auf `Y`. Danach steht der Cursor auf dem Zweig an seinem neuen Ort, wenn dieser Ort im Baum liegt.
+
+Graft ist ein einziges Umbenennen, es dauert also für zehn Dateien so lange wie für eine Million, und entweder zieht der ganze Zweig um oder nichts davon. Aus demselben Grund funktioniert es nur innerhalb eines Laufwerks: Ein Ziel auf einem anderen wird abgelehnt, und nichts wird kopiert. Um einen Zweig auf ein anderes Laufwerk zu bringen, markieren Sie seine Dateien (Ctrl+F7 markiert den Zweig) und verschieben Sie sie mit ihren Pfaden (Alt+M).
+
+Abgelehnt wird es auch, wenn das Ziel im Zweig selbst liegt (auch über einen Link), wenn der Name dort schon vergeben ist (nichts wird jemals ersetzt), bei der Wurzel des Baums, auf einem entfernten Rechner und in einem Archiv. Die Markierungen der Dateien im Zweig gehen verloren, wie beim Umbenennen.
 
 Siehe auch: [das Dateifenster](files.md), [die aktiven Tasten](keys.md).

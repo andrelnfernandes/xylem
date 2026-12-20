@@ -63,6 +63,7 @@ Dans Branch et Showall, `\` va au répertoire du fichier sélectionné. `B` à n
 | `R` | renommer le répertoire |
 | `D` ou Del | supprimer le répertoire, s'il est vide ([supprimer](delete.md)) |
 | Alt+L | Log ici : faire de ce répertoire la racine de l'arborescence |
+| Alt+G | [Graft](#graft) : déplacer le répertoire, avec tout son contenu, dans un autre dossier |
 | Alt+P | Prune : supprimer le répertoire avec tout son contenu |
 | `O` ou Ctrl+Z | Oops : restaurer ce qui a été envoyé à la corbeille |
 | `N` | modifier la date du répertoire ([dates](attributes.md)) |
@@ -75,5 +76,18 @@ Dans Branch et Showall, `\` va au répertoire du fichier sélectionné. `B` à n
 | Alt+X | le [terminal intégré](terminal.md) |
 | F8 | [écran partagé](split.md) |
 | F11 / Alt+B | [signets](bookmarks.md) ; Ctrl+B en enregistre un |
+
+## Graft
+
+Alt+G déplace le répertoire sous le curseur, avec tout son contenu, à un autre endroit : la branche est coupée là où elle est et greffée là où vous le dites. Xylem demande la destination, que F2 choisit dans une arborescence et que ↑ reprend parmi les lieux déjà utilisés, et la lit comme `mv` en lit une :
+
+- un dossier qui existe reçoit la branche en lui, sous le même nom : `core` greffé sur `~/projects/harbour` devient `~/projects/harbour/core` ;
+- un nom que rien ne porte encore, dans un dossier qui existe, est le nouveau nom de la branche : `~/projects/harbour/base` y déplace `core` et le renomme `base`.
+
+Un chemin relatif part d'à côté du répertoire, donc `..` est un niveau plus haut. Avant de rien déplacer, Xylem montre le chemin qu'aura la branche et attend `Y`. Ensuite le curseur est sur la branche à son nouvel endroit, quand cet endroit est dans l'arborescence.
+
+Graft est un seul renommage, il prend donc le même temps pour dix fichiers que pour un million, et soit toute la branche se déplace, soit rien. Pour la même raison il ne fonctionne qu'au sein d'un disque : une destination sur un autre est refusée, et rien n'est copié. Pour porter une branche sur un autre disque, marquez ses fichiers (Ctrl+F7 marque la branche) et déplacez-les avec leurs chemins (Alt+M).
+
+Il est aussi refusé quand la destination est dans la branche elle-même (par un lien aussi), quand le nom y est déjà pris (rien n'est jamais remplacé), sur la racine de l'arborescence, sur une machine distante et dans une archive. Les marques des fichiers de la branche sont perdues, comme lors d'un renommage.
 
 Voir aussi : [la fenêtre de fichiers](files.md), [les touches en vigueur](keys.md).

@@ -60,6 +60,7 @@ directory's own list.
 | `R` | rename the directory |
 | `D` or Del | delete the directory, if empty ([delete](delete.md)) |
 | Alt+L | Log here: make this directory the root of the tree |
+| Alt+G | [Graft](#graft): move the directory, with everything in it, to another folder |
 | Alt+P | Prune: delete the directory with everything in it |
 | `O` or Ctrl+Z | Oops: restore what went to the trash |
 | `N` | change the directory's date ([dates](attributes.md)) |
@@ -72,5 +73,18 @@ directory's own list.
 | Alt+X | the [built-in terminal](terminal.md) |
 | F8 | [split screen](split.md) |
 | F11 / Alt+B | [bookmarks](bookmarks.md); Ctrl+B saves one |
+
+## Graft
+
+Alt+G moves the directory under the cursor, with everything in it, to another place: the branch is cut from where it is and grafted where you say. It asks for the destination, which F2 picks in a tree and ↑ brings back from the places already used, and reads it as `mv` reads one:
+
+- a folder that exists takes the branch inside it, under the same name: `core` grafted to `~/projects/harbour` becomes `~/projects/harbour/core`;
+- a name that nothing has yet, in a folder that exists, is the new name of the branch: `~/projects/harbour/base` moves `core` there and renames it `base`.
+
+A relative path starts beside the directory, so `..` is one level up. Before anything moves, Xylem shows the path the branch will have and waits for `Y`. Afterwards the cursor is on the branch in its new place, when that place is in the tree.
+
+Graft is one rename, so it takes the same time for ten files as for a million, and either all of the branch moves or none of it. For the same reason it works only within one disk: a destination on another is refused, and nothing is copied. To take a branch to another disk, tag its files (Ctrl+F7 tags the branch) and move them with their paths (Alt+M).
+
+It is also refused when the destination is inside the branch itself (through a link too), when the name is already in use there (nothing is ever replaced), on the root of the tree, on a remote machine and inside an archive. The tags of the files in the branch are lost, as in a rename.
 
 See also: [the file window](files.md), [the keys in effect](keys.md).

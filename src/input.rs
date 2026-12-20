@@ -63,6 +63,9 @@ pub enum Command {
     Sort,
     /// Alt+P: deletes the current directory with everything inside.
     Prune,
+    /// Alt+G: moves the current directory, with everything inside, to
+    /// another place on the same disk.
+    Graft,
     /// F12 / Alt+F10: settings screen.
     Settings,
     /// Ctrl+S: searches for text in the tagged files and untags those without it.

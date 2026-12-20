@@ -112,7 +112,7 @@ les exceptions sont dans « Touches différentes », à la fin.
 
 ### Ce que Xylem n'a pas encore
 
-- **Arborescence :** Global (G, et Ctrl+G pour les marqués), Graft (Alt+G), Mirror (Alt+M), libération partielle (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
+- **Arborescence :** Global (G, et Ctrl+G pour les marqués), Graft vers un autre disque (Alt+G déplace au sein d'un seul), Mirror (Alt+M), libération partielle (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
   (Ctrl+V), F5/F6 (masquer des niveaux de sous-répertoires), marquer par
   attribut (Alt+T/U), Treespec en mode édition (F5, jokers) et dossiers spéciaux
   (F6), recherche directe en mode actif (sans invite), changement de lecteur

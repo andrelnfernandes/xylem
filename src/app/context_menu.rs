@@ -221,6 +221,7 @@ impl App {
                                 permanent: false,
                             },
                         ),
+                        ("Graft", Command::Graft),
                         ("Prune", Command::Prune),
                         ("Attributes", Command::Attributes { tagged: false }),
                     ],

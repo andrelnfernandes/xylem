@@ -60,6 +60,7 @@ para a lista do próprio diretório.
 | `R` | renomeia o diretório |
 | `D` ou Del | exclui o diretório, se estiver vazio ([excluir](delete.md)) |
 | Alt+L | Log aqui: faz deste diretório a raiz da árvore |
+| Alt+G | [Graft](#graft): move o diretório, com tudo o que há nele, para outra pasta |
 | Alt+P | Prune: exclui o diretório com tudo o que há nele |
 | `O` ou Ctrl+Z | Oops: restaura o que foi enviado para a lixeira |
 | `N` | altera a data do diretório ([datas](attributes.md)) |
@@ -72,5 +73,18 @@ para a lista do próprio diretório.
 | Alt+X | o [terminal integrado](terminal.md) |
 | F8 | [tela dividida](split.md) |
 | F11 / Alt+B | [favoritos](bookmarks.md); Ctrl+B salva um |
+
+## Graft
+
+Alt+G move o diretório sob o cursor, com tudo o que há nele, para outro lugar: o ramo é cortado de onde está e enxertado onde você disser. Ele pede o destino, que F2 escolhe numa árvore e ↑ traz de volta dos lugares já usados, e o lê como o `mv` lê um:
+
+- uma pasta que existe recebe o ramo dentro dela, com o mesmo nome: `core` enxertado em `~/projects/harbour` vira `~/projects/harbour/core`;
+- um nome que nada tem ainda, numa pasta que existe, é o novo nome do ramo: `~/projects/harbour/base` move `core` para lá e o renomeia para `base`.
+
+Um caminho relativo parte de ao lado do diretório, então `..` é um nível acima. Antes de mover qualquer coisa, o Xylem mostra o caminho que o ramo terá e espera o `Y`. Depois o cursor fica no ramo em seu novo lugar, quando esse lugar está na árvore.
+
+O Graft é um único renomear, então leva o mesmo tempo para dez arquivos e para um milhão, e ou o ramo inteiro se move ou nada dele. Pela mesma razão só funciona dentro de um disco: um destino em outro é recusado, e nada é copiado. Para levar um ramo a outro disco, marque os arquivos dele (Ctrl+F7 marca o ramo) e mova-os com os caminhos (Alt+M).
+
+Também é recusado quando o destino está dentro do próprio ramo (por um link também), quando o nome já está em uso lá (nada é substituído, nunca), na raiz da árvore, numa máquina remota e dentro de um arquivo compactado. As marcas dos arquivos do ramo se perdem, como ao renomear.
 
 Veja também: [a janela de arquivos](files.md), [as teclas em vigor](keys.md).
