@@ -197,6 +197,59 @@ os tem, e um link dele continua mostrando o endereço real. O link mantém a
 aparência do texto do guia e só o escolhido aparece em destaque. Um link
 quebrado em duas linhas da tela só é clicável na primeira.
 
+**Feito na etapa 1c** (pedido do autor em 2026-12-19: "eu só queria ele mais
+bonito"; estudou-se desenhar o guia em páginas, como o EPUB e o MOBI, e não
+compensa: o texto do guia é de largura fixa, com tabelas e molduras em CP437, e
+em página daria o que o terminal já mostra). O que mudou:
+
+- **Uma entrada por vez.** O guia deixa de ser um documento só. O viewer guarda
+  o guia lido (`guide_read`) e mostra uma tela de cada vez (`ng::render` com o
+  número da tela): a tela 0 é a frente (título, créditos, problemas e os menus,
+  cada item um link); as outras são as entradas, na ordem do arquivo. Somem os
+  `§12`, o `→ §12` de cada link e a linha `previous · up · next`.
+- **O título da tela é o caminho até a entrada** (`Language › Classes ›
+  TBrowse`): o nome é o primeiro prompt de menu, linha de lista ou "see also"
+  que leva a ela (de uma linha de lista, só a primeira coluna, porque as outras
+  a descrevem), precedido dos nomes das listas acima, até quatro. Sem nome:
+  `Entry 12`.
+- **Navegação:** Tab, Shift+Tab e Enter como antes, agora dentro da tela; o
+  primeiro link já vem escolhido. `]` e `[` vão à entrada seguinte e à anterior
+  (as que a entrada nomeia, senão as vizinhas no arquivo). Backspace volta pela
+  história (tela, linha e link escolhido, até 1.000); sem história, sobe: a
+  lista acima da entrada, depois a frente.
+- **A busca continua valendo para o guia inteiro.** Sem mais nada na tela, ela
+  segue pelas outras, em ordem, dentro do prazo de leitura do viewer:
+  `Guide::has` testa o texto de cada tela com o mesmo padrão, e só a que tem é
+  montada. Do começo ou do fim (`SearchFrom::Edge`), parte da primeira ou da
+  última tela; se nada é achado, a tela fica onde estava. Backspace volta ao
+  ponto de onde a busca partiu.
+- **Cores e estilos** (decisão 6, que estava só no papel: tudo virava
+  sublinhado). O `Doc` ganhou `Paint` (sublinhado, reverso, uma cor do tema, e
+  link "quieto", desenhado como o texto em volta), só em documentos de
+  `from_events_linked`, levado por um evento que o Markdown de arquivo nunca
+  produz. `^U` é sublinhado e `^R` é reverso de verdade. O `^A` vira a cor do
+  tema que corresponde ao matiz (verde, ciano, vermelho, magenta, amarelo;
+  preto, azul e cinza escuro viram a cor apagada, porque não apareceriam no
+  fundo), com negrito nas cores claras; texto sobre fundo que não é azul nem
+  preto vira reverso na cor do fundo. Nenhum número de cor do arquivo chega ao
+  terminal. As linhas de menu e de lista são links quietos: só o escolhido
+  aparece em destaque, como a barra do leitor do DOS.
+- **Dois defeitos corrigidos.** O rodapé dizia `Line 1 of 6` (contava as linhas
+  dos bytes lidos como texto): agora diz `Entry 25 of 59`, ou `Menus (59
+  entries)` na frente. O cabeçalho dizia `(rendered only the start)` para um
+  guia cujo arquivo acaba antes do último registro, embora quase tudo fosse
+  lido: o aviso fica para quando um limite do leitor corta (registros, prazo,
+  eventos); o arquivo cortado continua dito em "Problems in this guide".
+- **Conferido** com 38 guias reais do autor (Clipper 5.0 e 5.2, FiveWin,
+  Blinker, Class(y), Nanforum, SuperLib, Harbour e outros; de 12 KiB a 1,3 MiB,
+  até 1.139 entradas): todas as telas são montadas inteiras, todo link leva a
+  uma tela que existe, nenhum link quebrado; 13 entradas em 11.900 ficam sem
+  nome. O guia mais lento leva 0,36 s para montar todas as suas telas no build
+  de depuração.
+
+Fica de fora: o "see also" numa barra fixa no rodapé, e a tecla para a frente
+(hoje é Backspace até lá).
+
 Guias reais para conferir: a coleção pública de Dave Pearson
 (<https://github.com/davep/norton-guides>, com guias de domínio público, de
 licença permissiva ou publicados com permissão), lida da cópia local do autor,

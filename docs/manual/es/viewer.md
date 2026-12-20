@@ -272,17 +272,18 @@ Un libro Mobipocket (`.mobi`, `.azw`, `.prc`: el formato antiguo del Kindle) se 
 
 ## Norton Guides
 
-Una Norton Guide o una guía de Expert Help (`.ng`), la ayuda en hipertexto de DOS y Clipper, se abre como un documento. Un archivo necesita tanto el nombre `.ng` como la firma de la guía; cualquier otro se abre como antes.
+Una Norton Guide o una guía de Expert Help (`.ng`), la ayuda en hipertexto de DOS y Clipper, se abre pantalla a pantalla, como lo hacía su lector. Un archivo necesita tanto el nombre `.ng` como la firma de la guía; cualquier otro se abre como antes.
 
-- **Arriba:** el título y los créditos de la guía, y lo que la creó.
-- **Los menús:** cada uno con sus elementos, y adónde lleva cada elemento.
-- **Las entradas:** todas, en el orden del archivo, cada una bajo un número: `§12`. Una entrada de lista muestra sus líneas; una entrada de texto muestra su texto con la disposición de la guía, y después sus enlaces de véase también. Cada enlace dice adónde va (`→ §12`, `See also: Two() §3`), así que una búsqueda de `§12` te lleva allí. Un enlace que no apunta a ninguna parte dice `(broken link)`.
+- **La primera pantalla:** el título y los créditos de la guía, lo que la creó, y sus menús, cada elemento un enlace.
+- **Una entrada:** una sola en la pantalla, bajo el camino que lleva a ella (`Language › Classes › TBrowse`). Una entrada de lista muestra sus líneas, cada una un enlace; una entrada de texto muestra su texto con la disposición de la guía, y después sus enlaces de véase también. Un enlace que no apunta a ninguna parte dice `(broken link)`.
 
-**Seguir enlaces.** **Tab** y **Shift+Tab** eligen el enlace siguiente o el anterior (desde la pantalla, cuando el elegido se ha salido de ella); **Enter** va a la entrada a la que lleva, con el primer enlace de esa entrada elegido; **Backspace** vuelve adonde estabas, a través de hasta 1.000 enlaces. Con el ratón activado, un clic en un enlace lo sigue, y un clic en `Backspace` en el pie vuelve atrás. En una guía Enter nunca cierra el visor: lo hace Esc. Como toda la guía es un solo documento, una búsqueda (`/`) sigue recorriéndola entera.
+**Recorrerla.** El primer enlace de una pantalla está elegido. **Tab** y **Shift+Tab** eligen el siguiente o el anterior; **Enter** va a la entrada a la que lleva. **]** y **[** van a la entrada siguiente y a la anterior (las que la entrada nombra, y si no sus vecinas en el archivo). **Backspace** vuelve adonde estabas, a través de hasta 1.000 pantallas; si no hay adónde volver, sube, a la lista bajo la que está la entrada y después a la primera pantalla. Con el ratón activado, un clic en un enlace lo sigue, y un clic en `Backspace` en el pie vuelve atrás. En una guía Enter nunca cierra el visor: lo hace Esc. El pie dice dónde estás: `Entry 25 of 59`.
 
-La negrita, el subrayado y el vídeo inverso salen con los estilos del tema; los colores DOS de una guía no se envían a la terminal. Los caracteres de la guía son de la página de códigos 437, con los glifos que DOS dibujaba para los bytes 1 a 31 (`☺ ♥ ► ▲`); nada de una guía llega a la terminal como carácter de control.
+**Buscar.** Una búsqueda (`/`) recorre toda la guía: cuando no queda nada más en la pantalla, sigue por las otras pantallas, en orden, y muestra la primera que lo tiene. Desde el principio o desde el final, empieza en la primera o en la última pantalla. Backspace vuelve adonde empezó la búsqueda.
 
-Una guía es una red de desplazamientos que podrían mentir: cada uno se comprueba contra el archivo, cada recuento contra su propio registro, y los espacios en que se expande una línea tienen un límite. Lo que está mal en una guía se lista arriba, bajo "Problems in this guide", y el resto se sigue mostrando. Una guía se lee entera, hasta 64 MiB; `H` muestra los bytes.
+**Cómo se ve.** La negrita, el subrayado y el vídeo inverso son los de la terminal. Los colores DOS de una guía no se envían a la terminal: cada uno pasa a ser el color del tema que corresponde a su tono (verde, cian, rojo, magenta, amarillo), en negrita cuando es uno claro; el texto sobre un fondo de color va en inverso en ese color. Las líneas de un menú y de una lista se ven como la guía las escribió, y la elegida va resaltada. Los caracteres de la guía son de la página de códigos 437, con los glifos que DOS dibujaba para los bytes 1 a 31 (`☺ ♥ ► ▲`); nada de una guía llega a la terminal como carácter de control.
+
+Una guía es una red de desplazamientos que podrían mentir: cada uno se comprueba contra el archivo, cada recuento contra su propio registro, y los espacios en que se expande una línea tienen un límite. Lo que está mal en una guía se lista en su primera pantalla, bajo "Problems in this guide", y el resto se sigue mostrando. Una guía se lee entera, hasta 64 MiB; `H` muestra los bytes.
 
 El formato se conoce gracias a Dave Pearson, que lo descifró en los años 90 y ha mantenido legibles las Norton Guides desde entonces: <https://www.davep.org/norton-guides/>. El lector de Xylem es código propio, escrito a partir de su descripción del formato; no incluye código de sus lectores.
 

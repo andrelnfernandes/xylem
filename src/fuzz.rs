@@ -544,7 +544,14 @@ pub fn mobipocket(data: &[u8]) {
 pub fn norton_guide(data: &[u8]) {
     let _ = ng::is_guide(Path::new("g.ng"), data);
     if let Ok(guide) = ng::parse(data, TIME) {
-        let _ = ng::render(&guide, "g.ng", TIME, 16 << 20, 80);
+        // The first screen, the first entries and the last one.
+        let last = guide.screens() - 1;
+        for screen in (0..guide.screens().min(8)).chain([last]) {
+            let _ = ng::render(&guide, "g.ng", screen, TIME, 16 << 20, 80);
+            let _ = guide.beside(screen, true);
+            let _ = guide.above(screen);
+            let _ = guide.has(screen, &|line| line.contains("x"));
+        }
     }
 }
 
