@@ -29,6 +29,8 @@ pub const MAX_INPUT: usize = 8 << 20;
 const MAX_DEPTH: usize = 32;
 /// Columns of a table, as in the table mode.
 const MAX_COLUMNS: usize = 256;
+/// Places kept for one line (see `DocEvents::place`).
+const MAX_LINE_PLACES: usize = 64;
 /// Text gets at least this many cells, however deep its prefix.
 const MIN_TEXT: usize = 8;
 /// A column shrinks to no less than this.
@@ -469,7 +471,7 @@ struct Builder {
     open_jumps: Vec<(Box<str>, u32)>,
     /// Jumps and a place name of the line in progress, until it has a number.
     line_jumps: Vec<(Box<str>, u32, u32)>,
-    line_place: Option<Box<str>>,
+    line_places: Vec<Box<str>>,
     used: usize,
     /// The last prefix, to share it between the items that have the same one.
     last_prefix: Rc<str>,
@@ -589,7 +591,7 @@ impl Builder {
             linked: false,
             open_jumps: Vec::new(),
             line_jumps: Vec::new(),
-            line_place: None,
+            line_places: Vec::new(),
             used: 0,
             last_prefix: Rc::from(""),
         }
@@ -675,7 +677,7 @@ impl Builder {
                 to,
             });
         }
-        if let Some(name) = self.line_place.take() {
+        for name in self.line_places.drain(..) {
             self.used += LINE_COST + name.len();
             self.doc.places.entry(name).or_insert(id);
         }
@@ -889,7 +891,7 @@ impl Builder {
             Tag::Heading { level, id, .. } => {
                 self.begin_block();
                 if self.linked {
-                    self.line_place = id.map(|i| Box::from(i.as_ref()));
+                    self.line_places.extend(id.map(|i| Box::from(i.as_ref())));
                 }
                 self.heading = Some(level);
                 self.bold += 1;
@@ -1089,6 +1091,13 @@ impl Builder {
             Event::Text(t) if self.raw.is_some() => self.raw_text(&t, offset),
             Event::Text(t) => self.inline(&t, Kind::Plain, offset),
             Event::Code(t) => self.inline(&t, Kind::Code, offset),
+            // In a document with places, a place in the middle of the text
+            // (see `DocEvents::place`): the line being written, or the next.
+            Event::FootnoteReference(name) if self.linked => {
+                if self.line_places.len() < MAX_LINE_PLACES {
+                    self.line_places.push(Box::from(name.as_ref()));
+                }
+            }
             Event::Html(t) if self.raw.is_some() => self.raw_text(&t, offset),
             Event::Html(t) | Event::InlineHtml(t) => self.inline(&t, Kind::Html, offset),
             Event::InlineMath(letters) if self.linked => self.paint = Paint::read(&letters),

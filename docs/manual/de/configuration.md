@@ -87,7 +87,7 @@ Prüfung und keine Option.
 
 ### Lesezeit
 
-Der Betrachter liest [E-Books](viewer.md#e-books) im Format EPUB und FB2.
+Der Betrachter liest [E-Books](viewer.md#e-books) im Format EPUB, FB2 und Mobipocket.
 Seite 5 legt fest, wie der Text angeordnet wird und ob Xylem die Zeit
 speichert, die Sie mit Lesen verbringen.
 

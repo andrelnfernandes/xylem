@@ -92,8 +92,8 @@ Em mais detalhe:
   proteções, documentos do Office com macros), a Linha do tempo mostra os
   arquivos por data, e a Tabela abre a lista no visualizador de tabelas.
 - **Olhar dentro:** um visualizador de texto, hex e dump com busca, filtro de linhas
-  com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB e
-  FB2 para ler como livro, quadrinhos (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos
+  com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB,
+  FB2 e Mobipocket para ler como livro, quadrinhos (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos
   quadro a quadro ou com duas páginas lado a lado, PDFs com o sumário, a pesquisa
   em todo o texto, a rotação e as margens cortadas, Norton Guides, pacotes Linux (`.deb`, `.rpm`,
   Arch), um modo tabela com filtro SQL

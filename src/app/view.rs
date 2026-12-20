@@ -640,7 +640,7 @@ impl App {
                         let total = v.total_lines().max(1);
                         format!("GOTO line (1-{total}): ")
                     }
-                    ViewMode::Hex | ViewMode::Dump => {
+                    ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
                         let max = v.size.saturating_sub(1);
                         format!("GOTO offset (0-{max:X}): ")
                     }

@@ -88,7 +88,7 @@ n'a ni question, ni vérification, ni option.
 
 ### Temps de lecture
 
-La visionneuse lit les [livres numériques](viewer.md#livres-numériques) EPUB et FB2. La
+La visionneuse lit les [livres numériques](viewer.md#livres-numériques) EPUB, FB2 et Mobipocket. La
 page 5 règle la mise en page du texte, et si Xylem conserve le temps que vous
 passez à lire.
 

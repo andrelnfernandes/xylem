@@ -84,7 +84,7 @@ option.
 
 ### Reading time
 
-The viewer reads EPUB and FB2 [ebooks](viewer.md#ebooks). Page 5 sets how
+The viewer reads EPUB, FB2 and Mobipocket [ebooks](viewer.md#ebooks). Page 5 sets how
 the text is laid out, and whether Xylem keeps the time you spend reading.
 
 **Keep the time spent reading** (**E**, `reading_stats = true` in the file)

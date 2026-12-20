@@ -87,7 +87,7 @@ verificação, nem a opção.
 
 ### Tempo de leitura
 
-O visualizador lê [ebooks](viewer.md#ebooks) EPUB e FB2. A página 5 define
+O visualizador lê [ebooks](viewer.md#ebooks) EPUB, FB2 e Mobipocket. A página 5 define
 como o texto é disposto, e se o Xylem guarda o tempo que você passa lendo.
 
 **Guardar o tempo gasto lendo** (**E**, `reading_stats = true` no arquivo)

@@ -26,6 +26,7 @@ Each target is one line in `fuzz_targets/` that calls a function of
 | `linux_package` | `.deb`, `.rpm`, Arch (first byte, whose high bit says the bytes are only the start): the head, the report, the list of files, the Scan | |
 | `nesting` | JSON, JSON with comments, TOML, YAML, Markdown, a notebook, an FB2 (first byte), each in a thread with a stack of 2 MiB | a stack that overflows |
 | `torrent` | a `.torrent` file: walked token by token, then made the document shown | |
+| `mobipocket` | a Mobipocket book (`.mobi`, `.azw`, `.prc`), with and without a screen that draws pictures (first byte): read as a book, then its first records asked for as images | |
 
 A reader gets 5 s (`TIME` in `src/fuzz.rs`) and the targets run with
 `-timeout=20`: an input that takes 20 s is one whose reader did not stop when

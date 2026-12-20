@@ -296,7 +296,7 @@ fn start(path: &Path, memory: u64, stop: &AtomicBool) -> Result<(Process, Opened
 pub fn failure_text(failure: &Failure) -> String {
     use crate::viewer::pdf::protocol::Refusal;
     match failure {
-        Failure::Refused(Refusal::Invalid) => "Not an EPUB that can be drawn as pages".into(),
+        Failure::Refused(Refusal::Invalid) => "Not a book that can be drawn as pages".into(),
         Failure::Refused(Refusal::TooBig) => "The book is too big to be drawn as pages".into(),
         Failure::Refused(Refusal::Unreadable) => "The book could not be read".into(),
         Failure::Refused(_) => "The book could not be drawn as pages".into(),
@@ -428,7 +428,7 @@ mod tests {
         };
         assert_eq!(
             failure_text(&failure),
-            "Not an EPUB that can be drawn as pages"
+            "Not a book that can be drawn as pages"
         );
     }
 

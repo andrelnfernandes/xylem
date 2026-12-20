@@ -90,8 +90,8 @@ In more detail:
   protections, Office documents with macros), the Timeline shows the files by
   date, and the Table opens the list in the table viewer.
 - **Looking inside:** a text, hex and dump viewer with search, a line filter with
-  regular expressions and syntax colors, Markdown shown rendered, EPUB and FB2
-  ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read
+  regular expressions and syntax colors, Markdown shown rendered, EPUB, FB2
+  and Mobipocket ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read
   panel by panel or two pages side by side, PDFs with their contents, a search
   through all their text, turning and cut margins, Norton Guides, Linux packages (`.deb`, `.rpm`,
   Arch), a table mode with a SQL filter for
