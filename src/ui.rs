@@ -4675,6 +4675,9 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ""
             }
         ),
+        ViewMode::Rendered if v.guide_position().is_some() => {
+            v.guide_position().unwrap_or_default()
+        }
         ViewMode::Rendered => format!(
             "Line {} of {}",
             fmt_num(v.rendered_line() as u64 + 1),
@@ -4992,6 +4995,14 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("] [", "chapter"),
                 ("Tab", "link"),
                 ("Enter", "follow"),
+                ("Backspace", "back"),
+                ("Esc", "close"),
+            ]
+        } else if v.follows_links() && v.guide_position().is_some() {
+            vec![
+                ("Tab", "link"),
+                ("Enter", "follow"),
+                ("] [", "entry"),
                 ("Backspace", "back"),
                 ("Esc", "close"),
             ]

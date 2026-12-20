@@ -117,6 +117,20 @@ impl DocEvents {
         }
     }
 
+    /// Text painted with what Markdown has no word for (see
+    /// [`Paint`](super::markdown::Paint)), in a document whose links are
+    /// jumps.
+    pub fn painted(&mut self, s: &str, bold: bool, paint: super::markdown::Paint) {
+        let plain = paint == super::markdown::Paint::NONE;
+        if !plain {
+            self.push(Event::InlineMath(CowStr::from(paint.letters())));
+        }
+        self.styled(s, if bold { Look::Strong } else { Look::Plain });
+        if !plain {
+            self.push(Event::InlineMath(CowStr::from("")));
+        }
+    }
+
     /// A piece of code, inline.
     pub fn code(&mut self, s: &str) {
         self.push(Event::Code(CowStr::from(s.replace('\n', " "))));

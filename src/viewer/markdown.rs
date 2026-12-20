@@ -69,6 +69,7 @@ struct Look {
     bold: bool,
     italic: bool,
     strike: bool,
+    paint: Paint,
 }
 
 impl Look {
@@ -78,7 +79,82 @@ impl Look {
             bold: false,
             italic: false,
             strike: false,
+            paint: Paint::NONE,
         }
+    }
+}
+
+/// A color of the theme a text may ask for by what it means, not by its
+/// number: a guide of DOS names its sixteen, and each is one of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tint {
+    Dim,
+    Green,
+    Cyan,
+    Red,
+    Magenta,
+    Yellow,
+}
+
+/// What Markdown has no word for, in a document Xylem makes itself (see
+/// [`from_events_linked`]): underline, reverse, a color of the theme, and a
+/// link drawn as the text around it (`quiet`: a line of a menu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Paint {
+    pub underline: bool,
+    pub reverse: bool,
+    pub quiet: bool,
+    pub tint: Option<Tint>,
+}
+
+impl Paint {
+    pub const NONE: Paint = Paint {
+        underline: false,
+        reverse: false,
+        quiet: false,
+        tint: None,
+    };
+
+    /// As the letters an event carries (see [`Paint::read`]).
+    pub fn letters(self) -> String {
+        let mut out = String::new();
+        if self.underline {
+            out.push('u');
+        }
+        if self.reverse {
+            out.push('r');
+        }
+        if self.quiet {
+            out.push('q');
+        }
+        out.extend(self.tint.map(|t| match t {
+            Tint::Dim => 'd',
+            Tint::Green => 'g',
+            Tint::Cyan => 'c',
+            Tint::Red => 'e',
+            Tint::Magenta => 'm',
+            Tint::Yellow => 'y',
+        }));
+        out
+    }
+
+    fn read(letters: &str) -> Paint {
+        let mut p = Paint::NONE;
+        for c in letters.chars() {
+            match c {
+                'u' => p.underline = true,
+                'r' => p.reverse = true,
+                'q' => p.quiet = true,
+                'd' => p.tint = Some(Tint::Dim),
+                'g' => p.tint = Some(Tint::Green),
+                'c' => p.tint = Some(Tint::Cyan),
+                'e' => p.tint = Some(Tint::Red),
+                'm' => p.tint = Some(Tint::Magenta),
+                'y' => p.tint = Some(Tint::Yellow),
+                _ => {}
+            }
+        }
+        p
     }
 }
 
@@ -96,7 +172,23 @@ fn paint(look: Look) -> (Option<Color>, Modifier) {
     if look.strike {
         m |= Modifier::CROSSED_OUT;
     }
+    if look.paint.underline {
+        m |= Modifier::UNDERLINED;
+    }
+    if look.paint.reverse {
+        m |= Modifier::REVERSED;
+    }
+    let tint = look.paint.tint.map(|tint| match tint {
+        Tint::Dim => t.dim,
+        Tint::Green => t.executable,
+        Tint::Cyan => t.symlink,
+        Tint::Red => t.error,
+        Tint::Magenta => t.special,
+        Tint::Yellow => t.key,
+    });
     let color = match look.kind {
+        Kind::Plain | Kind::Link if tint.is_some() => tint,
+        Kind::Link if look.paint.quiet => None,
         Kind::Plain if look.italic => Some(t.symlink),
         Kind::Plain if look.strike => Some(t.dim),
         Kind::Plain => None,
@@ -370,6 +462,9 @@ struct Builder {
     images: Vec<String>,
     /// Links to `#place` become jumps (see [`from_events_linked`]).
     linked: bool,
+    /// What the text is painted with from here on (see [`Paint`]): only a
+    /// document Xylem makes says it.
+    paint: Paint,
     /// The jumps open: place and the character where the text starts.
     open_jumps: Vec<(Box<str>, u32)>,
     /// Jumps and a place name of the line in progress, until it has a number.
@@ -487,6 +582,7 @@ impl Builder {
             bold: 0,
             italic: 0,
             strike: 0,
+            paint: Paint::NONE,
             heading: None,
             links: Vec::new(),
             images: Vec::new(),
@@ -664,6 +760,7 @@ impl Builder {
             bold: self.bold > 0,
             italic: self.italic > 0,
             strike: self.strike > 0,
+            paint: self.paint,
         }
     }
 
@@ -994,6 +1091,7 @@ impl Builder {
             Event::Code(t) => self.inline(&t, Kind::Code, offset),
             Event::Html(t) if self.raw.is_some() => self.raw_text(&t, offset),
             Event::Html(t) | Event::InlineHtml(t) => self.inline(&t, Kind::Html, offset),
+            Event::InlineMath(letters) if self.linked => self.paint = Paint::read(&letters),
             Event::SoftBreak => self.inline(" ", Kind::Plain, offset),
             Event::HardBreak if self.in_cell => self.inline(" ", Kind::Plain, offset),
             Event::HardBreak => self.flush(None),

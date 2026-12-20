@@ -1073,13 +1073,20 @@ mod tests {
             .iter()
             .position(|l| l.contains("Functions"))
             .expect("the menu on screen");
-        let before = v.top;
+        assert_eq!(v.guide_position().as_deref(), Some("Menus  (3 entries)"));
         click(&mut app, find(&screen, "Functions", y));
         let v = app.viewer.as_ref().unwrap();
-        assert_ne!(v.top, before, "to the entry");
+        assert_eq!(
+            v.guide_position().as_deref(),
+            Some("Entry 1 of 3"),
+            "to the entry"
+        );
         let screen = draw(&mut app);
         click(&mut app, find(&screen, "Backspace", H as usize - 2));
-        assert_eq!(app.viewer.as_ref().unwrap().top, before);
+        assert_eq!(
+            app.viewer.as_ref().unwrap().guide_position().as_deref(),
+            Some("Menus  (3 entries)")
+        );
     }
 
     #[test]
