@@ -166,6 +166,10 @@ fn signature(path: &Path, h: &[u8]) -> Option<String> {
             _ => "ZIP archive".into(),
         });
     }
+    // A Palm database whose type and creator are those of a Mobipocket book.
+    if h.get(60..68) == Some(b"BOOKMOBI") {
+        return fixed("Mobipocket ebook");
+    }
     // An XML file: a FictionBook only with its name and its root.
     if ext(path) == "fb2" {
         let text = String::from_utf8_lossy(h);
@@ -355,7 +359,9 @@ pub fn category(name: &std::ffi::OsStr) -> Option<Category> {
         | "midi" | "mp4" | "mkv" | "avi" | "mov" | "webm" | "wmv" | "flv" | "m4v" | "mpg"
         | "mpeg" | "3gp" => Category::Media,
         "pdf" | "doc" | "docx" | "odt" | "rtf" | "txt" | "md" | "markdown" | "rst" | "tex"
-        | "epub" | "fb2" | "ppt" | "pptx" | "odp" | "log" => Category::Document,
+        | "epub" | "fb2" | "mobi" | "azw" | "azw3" | "ppt" | "pptx" | "odp" | "log" => {
+            Category::Document
+        }
         "rs" | "c" | "h" | "cc" | "cpp" | "hpp" | "cxx" | "py" | "rb" | "go" | "java" | "kt"
         | "kts" | "scala" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "sh" | "bash" | "zsh"
         | "fish" | "ps1" | "bat" | "cmd" | "lua" | "pl" | "php" | "swift" | "cs" | "fs" | "vb"
@@ -423,6 +429,11 @@ mod tests {
         assert_eq!(of("b.FB2.zip", b"PK\x03\x04rest"), "FB2 ebook (ZIP)");
         let fb2 = b"<?xml version=\"1.0\" encoding=\"windows-1251\"?>\n<FictionBook>";
         assert_eq!(of("b.fb2", fb2), "FB2 ebook");
+        let mut mobi = vec![0u8; 80];
+        mobi[60..68].copy_from_slice(b"BOOKMOBI");
+        assert_eq!(of("b.mobi", &mobi), "Mobipocket ebook");
+        assert_eq!(of("b.azw", &mobi), "Mobipocket ebook");
+        assert_ne!(of("b.mobi", &mobi[..66]), "Mobipocket ebook");
         assert_ne!(of("b.xml", fb2), "FB2 ebook");
         assert_ne!(of("b.fb2", b"just text"), "FB2 ebook");
         assert_eq!(of("x", b"\xfd7zXZ\0..."), "xz compressed data");

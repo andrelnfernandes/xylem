@@ -87,6 +87,13 @@ impl DocEvents {
         self.push(Event::End(tag));
     }
 
+    /// A place of the document here, by `name`: the line being written, or
+    /// the next one, is where a link to `#name` leads. It shows nothing.
+    /// Only a document made with places (`from_events_linked`) keeps it.
+    pub fn place(&mut self, name: &str) {
+        self.push(Event::FootnoteReference(CowStr::from(name.to_string())));
+    }
+
     /// Text of a paragraph: its line ends are line breaks.
     pub fn text(&mut self, s: &str) {
         for (i, line) in s.split('\n').enumerate() {

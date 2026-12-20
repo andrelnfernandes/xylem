@@ -515,6 +515,28 @@ pub fn torrent(data: &[u8]) {
     }
 }
 
+/// A Mobipocket book: the first byte says whether the screen draws
+/// pictures; the book is read, then the first records are asked for as its
+/// images.
+pub fn mobipocket(data: &[u8]) {
+    use crate::viewer::epub::mobi;
+    let Some((which, input)) = data.split_first() else {
+        return;
+    };
+    let nothing_read = |_: Option<&str>| crate::reading::Summary::default();
+    let screen = (which & 1 != 0).then_some(epub::PictureScreen {
+        cell: (10, 20),
+        rows: 40,
+    });
+    let _ = mobi::is_mobi(Path::new("b.mobi"), input);
+    if let Ok(book) = mobi::render_with(input, package_limits(), 80, screen, &nothing_read) {
+        let _ = book.reading.line_count();
+    }
+    for id in ["0", "1", "2", "3", "65535"] {
+        let _ = mobi::picture_bytes(input, package_limits(), id);
+    }
+}
+
 /// A Norton Guide: read whole, then made the document the viewer shows.
 pub fn norton_guide(data: &[u8]) {
     let _ = ng::is_guide(Path::new("g.ng"), data);
@@ -609,7 +631,7 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 15] = [
+const TARGETS: [Target; 16] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
@@ -625,6 +647,7 @@ const TARGETS: [Target; 15] = [
     ("linux_package", linux_package),
     ("nesting", nesting),
     ("torrent", torrent),
+    ("mobipocket", mobipocket),
 ];
 
 #[cfg(test)]
@@ -1086,6 +1109,23 @@ mod tests {
             "version2",
             b"d4:infod9:file treed1:ad0:d6:lengthi3eeee12:meta versioni2e4:name1:xee",
         );
+
+        // A Mobipocket book with contents, a link, a note and an image, for
+        // each kind of screen; and one not compressed, whose records end
+        // with what is not text.
+        {
+            use epub::mobi::test_books::{Spec, book2, mobi};
+            write("mobipocket", "book2", &with(0, &book2()));
+            write("mobipocket", "book2-screen", &with(1, &book2()));
+            let plain = mobi(&Spec {
+                html: b"<p>One<p>Two <a filepos=0000000003>back</a><mbp:pagebreak/><h2>Three</h2>",
+                packing: 1,
+                trailing: true,
+                codepage: 1252,
+                ..Spec::default()
+            });
+            write("mobipocket", "plain-trailing", &with(0, &plain));
+        }
 
         // A package of each kind, and of each compression of its parts.
         {
