@@ -83,8 +83,43 @@ Alt+G move o diretório sob o cursor, com tudo o que há nele, para outro lugar:
 
 Um caminho relativo parte de ao lado do diretório, então `..` é um nível acima. Antes de mover qualquer coisa, o Xylem mostra o caminho que o ramo terá e espera o `Y`. Depois o cursor fica no ramo em seu novo lugar, quando esse lugar está na árvore.
 
-O Graft é um único renomear, então leva o mesmo tempo para dez arquivos e para um milhão, e ou o ramo inteiro se move ou nada dele. Pela mesma razão só funciona dentro de um disco: um destino em outro é recusado, e nada é copiado. Para levar um ramo a outro disco, marque os arquivos dele (Ctrl+F7 marca o ramo) e mova-os com os caminhos (Alt+M).
+Dentro de um disco, o Graft é um único renomear: leva o mesmo tempo para dez arquivos e para um milhão, e ou o ramo inteiro se move ou nada dele.
 
-Também é recusado quando o destino está dentro do próprio ramo (por um link também), quando o nome já está em uso lá (nada é substituído, nunca), na raiz da árvore, numa máquina remota e dentro de um arquivo compactado. As marcas dos arquivos do ramo se perdem, como ao renomear.
+É recusado quando o destino está dentro do próprio ramo (por um link também), quando o nome já está em uso lá (nada é substituído, nunca, e duas pastas nunca são mescladas), na raiz da árvore, numa máquina remota e dentro de um arquivo compactado. As marcas dos arquivos do ramo se perdem, como ao renomear.
+
+### Para outro disco
+
+Um renomear não alcança outro disco, então ali o Graft copia o ramo e depois exclui o original. A pergunta diz isso antes de qualquer coisa começar:
+
+```
+Another disk: copy 1,204 files (3.1 GiB) to /mnt/data/core and delete the original?
+```
+
+Com `Y`, os passos são estes, e a linha de progresso diz qual está em andamento:
+
+1. O ramo é copiado para uma pasta oculta ao lado do destino (`.core.xy-<número>.tmp`), com as permissões e a data de cada arquivo; links são copiados como links. Esc interrompe.
+2. Com tudo copiado, cada arquivo é conferido e o original é lido de novo: se algo nele mudou nesse meio-tempo, o Graft para. Então a pasta oculta recebe o nome do ramo.
+3. Só então o original é excluído.
+
+Se a cópia falha ou é interrompida (passos 1 e 2), o que foi copiado é excluído e o ramo fica onde estava, inteiro: `Graft stopped, nothing was moved`, e o motivo. A partir do passo 3 a cópia está completa no destino; um erro ou um Esc ali deixa parte do original no lugar, e a mensagem diz onde.
+
+Antes de perguntar, o Graft recusa um ramo que não conseguiria copiar inteiro: um que tenha um pipe, um socket ou um dispositivo, que tenha outro disco montado dentro, que tenha uma pasta que não dá para ler, que seja maior que o espaço livre no destino, ou que esteja numa montagem de nuvem (rclone), onde é melhor mover os arquivos com Alt+M.
+
+Uma cópia não é um renomear no que ela preserva. O dono e o grupo dos arquivos passam a ser os seus, atributos estendidos e ACLs não são copiados, e arquivos que eram hard links uns dos outros viram arquivos separados. Se o Xylem for morto durante a cópia, a pasta oculta fica no destino, e o original está inteiro.
+
+### Graft ou Move
+
+O [Move](copy-move.md) pega arquivos, nunca um diretório: uma pasta vai para outro lugar ou inteira, pelo Graft, ou arquivo por arquivo, por um Move dos arquivos que há nela.
+
+| | Graft (Alt+G) | Move com caminhos (Alt+M) |
+|---|---|---|
+| O que se move | o próprio diretório, com tudo o que há nele | os arquivos marcados; as pastas deles são criadas de novo no destino |
+| Outro disco | copia o ramo inteiro, confere e depois exclui o original | copia cada arquivo e o exclui em seguida |
+| Interrompido no meio, para outro disco | nada se moveu: a cópia é desfeita | os arquivos feitos estão no destino, o resto onde estava |
+| Um nome em uso no destino | recusado: nada é mesclado | pergunta, arquivo por arquivo, o que fazer |
+| O que fica para trás | nada | as pastas, agora vazias |
+| Arquivos não lidos, pastas vazias | vão junto | ficam: só os arquivos marcados se movem |
+
+O Graft basta sempre que o ramo vai inteiro para um lugar onde nada tem o nome dele, no mesmo disco ou em outro. O Move é necessário para mesclar o ramo com uma pasta que já existe, ou para levar só alguns dos arquivos dele: marque-os (Ctrl+F7 marca o ramo, depois de `*` tê-lo lido inteiro), mova-os com os caminhos (Alt+M), e depois remova as pastas que ficaram vazias com o Prune (Alt+P), que também exclui qualquer arquivo que não tenha sido movido: olhe o ramo antes.
 
 Veja também: [a janela de arquivos](files.md), [as teclas em vigor](keys.md).

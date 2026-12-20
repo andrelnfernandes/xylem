@@ -46,7 +46,7 @@ Xylem 并不打算取代 ZTreeWin。它的起点是我想在 Linux 上拥有同�
 
 ### Xylem 尚未具备的功能
 
-- **目录树：** Global（G，已标记文件用 Ctrl+G）、Graft 到另一个磁盘（Alt+G 只在同一磁盘内移动）、Mirror (Alt+M)、部分释放（Ctrl+Backspace）、隐藏 (Alt+H)、清理空闲空间 Wash (Alt+W)、卷标 Volume (Ctrl+V)、F5/F6（隐藏子目录层级）、按属性标记（Alt+T/U）、编辑模式下的 Treespec（F5、通配符）与特殊文件夹（F6）、活动模式下的先行输入搜索（无提示符）、盘符切换（`<` 与 `>`）。带提示符的先行输入搜索（`|`）已经提供，带有模糊匹配，在文件窗口中也可用：[模糊查找](fuzzy.md)。
+- **目录树：** Global（G，已标记文件用 Ctrl+G）、Mirror (Alt+M)、部分释放（Ctrl+Backspace）、隐藏 (Alt+H)、清理空闲空间 Wash (Alt+W)、卷标 Volume (Ctrl+V)、F5/F6（隐藏子目录层级）、按属性标记（Alt+T/U）、编辑模式下的 Treespec（F5、通配符）与特殊文件夹（F6）、活动模式下的先行输入搜索（无提示符）、盘符切换（`<` 与 `>`）。带提示符的先行输入搜索（`|`）已经提供，带有模糊匹配，在文件窗口中也可用：[模糊查找](fuzzy.md)。
 - **文件：** 在新终端窗口中打开 (Alt+O)、当前文件的批处理 (Alt+B)、创建快捷方式 sHortcut (H)、打印 Print (P)、修改所有者/组 (chown)、Megaview（文件窗口中的 Ctrl+F7）、在两个窗口间合并已标记文件 (Ctrl+F6)、部分取消标记 Partial Untag (Ctrl+F8)、Showall 以外的 Tags-Only 模式（Ctrl+Enter 与 Ctrl+F4，目录树中的 Ctrl+B）。
 - **通用：** 宏 (F12)、应用程序菜单 (F9)、退出到临时 shell (Ctrl+Q)、保存与加载已载入目录列表（Zlist，Ctrl/Alt+Z）、按名称与属性着色（ZCOLORS.INI）、ZTreeWin 命令行选项、视频模式命令（Alt+F6–F9）。
 

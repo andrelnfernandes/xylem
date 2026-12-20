@@ -1340,9 +1340,10 @@ impl App {
     /// Graft (Alt+G): the path the directory `id` gets for the typed
     /// `text`, read as `mv` reads a destination: inside it when it is a
     /// folder, under that name when nothing has it yet. A relative path
-    /// starts beside the directory. Refuses what cannot be a rename: a
-    /// place inside the branch itself, a name in use, another disk.
-    pub(crate) fn graft_target(&self, id: NodeId, text: &str) -> Result<PathBuf, String> {
+    /// starts beside the directory. Refuses a place inside the branch itself
+    /// and a name in use. The answer says whether the place is on another
+    /// disk, where a rename does not reach and the branch is copied.
+    pub(crate) fn graft_target(&self, id: NodeId, text: &str) -> Result<(PathBuf, bool), String> {
         if self.typed_remote_dest(text)?.is_some() {
             return Err("Graft moves a branch on this machine: copy it to another one".into());
         }
@@ -1388,10 +1389,10 @@ impl App {
             meta.map(|m| platform::device(p, &m))
                 .map_err(|e| format!("Cannot read {}: {e}", p.display()))
         };
-        if disk(&src, src.symlink_metadata())? != disk(&into, into.metadata())? {
-            return Err(other_disk(parent));
-        }
-        Ok(dest)
+        let other = disk(&src, src.symlink_metadata())? != disk(&into, into.metadata())?;
+        #[cfg(test)]
+        let other = other || self.graft_other_disk;
+        Ok((dest, other))
     }
 
     /// Graft (Alt+G): moves the directory `id`, with everything in it, to
@@ -1404,10 +1405,15 @@ impl App {
         if dest.symlink_metadata().is_ok() {
             return Err(format!("{} already exists", dest.display()));
         }
-        std::fs::rename(&src, dest).map_err(|e| match e.kind() {
-            std::io::ErrorKind::CrossesDevices => other_disk(dest.parent().unwrap_or(dest)),
-            _ => format!("Cannot graft: {e}"),
-        })?;
+        match std::fs::rename(&src, dest) {
+            Ok(()) => {}
+            // Another mount of what looked like one disk: the copy, with
+            // its own question.
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+                return self.ask_graft_copy(id, dest.to_path_buf());
+            }
+            Err(e) => return Err(format!("Cannot graft: {e}")),
+        }
         let parent = self.tree.node(id).parent.unwrap_or(ROOT);
         self.tree.rescan(parent);
         self.refresh_rows(parent);
@@ -1754,13 +1760,4 @@ pub(crate) fn describe(sources: &[Source]) -> String {
             .into_owned(),
         many => format!("{} tagged files", many.len()),
     }
-}
-
-/// What Graft says of a destination on another disk: a rename cannot
-/// reach it, and Graft copies nothing.
-fn other_disk(parent: &Path) -> String {
-    format!(
-        "{} is on another disk: Graft moves a branch within one",
-        parent.display()
-    )
 }

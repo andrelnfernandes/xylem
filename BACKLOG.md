@@ -313,10 +313,11 @@ as a link is what `cp -a` and `rsync -l` do).
   as a tree. The `.deb` (its `data.tar.*`) and Arch packages are tar inside and
   reuse the TAR reader; `.rpm` needs a reader for its cpio payload. Read-only,
   the same rules as the other archives.
-- Postponed by choice: macros, chown. Graft (Alt+G) moves a branch within
-  one disk, in one rename (`docs/plans/graft.md`); to another disk it would
-  copy and delete, with progress and a way to stop: not done. macOS: to look
-  at again when there is a machine to test on. It builds (#123, checked in CI) and watches the
+- Postponed by choice: macros, chown. Graft (Alt+G) moves a branch in one
+  rename, and to another disk copies it whole, checks the copy and only then
+  deletes the original (`docs/plans/graft.md`). Left out: merging into a
+  folder that exists, a remote machine, and undoing it with Oops. macOS: to
+  look at again when there is a machine to test on. It builds (#123, checked in CI) and watches the
   directories with kqueue, which reports files created, deleted or renamed in a
   directory but not a change in the contents of a file already there: a file that
   grows keeps its old size on screen until the directory is read again. FSEvents

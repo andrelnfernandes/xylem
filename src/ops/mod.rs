@@ -244,6 +244,9 @@ struct Transfer {
 
 pub struct Operation {
     pub kind: OpKind,
+    /// What the progress line says it is doing, when not the kind's verb:
+    /// a step of something larger (a Graft to another disk).
+    pub verb: Option<&'static str>,
     items: Vec<Item>,
     next: usize,
     transfer: Option<Transfer>,
@@ -398,6 +401,7 @@ impl Operation {
     fn new(kind: OpKind, items: Vec<Item>) -> Self {
         Operation {
             kind,
+            verb: None,
             total_bytes: items.iter().map(|i| i.size).sum(),
             items,
             next: 0,

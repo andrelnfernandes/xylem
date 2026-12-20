@@ -2374,12 +2374,12 @@ fn alt_g_sees_through_a_link_to_the_branch() {
     assert!(root.join("sub/c.rs").exists());
 }
 
-/// Another disk is refused before anything is asked, and nothing is
-/// written there. `/dev/shm` is memory on Linux; where it is the disk of
-/// the test folder, or is not there, there is nothing to check.
+/// Another disk is said in the question, and `n` writes nothing there.
+/// `/dev/shm` is memory on Linux; where it is the disk of the test folder,
+/// or is not there, there is nothing to check.
 #[cfg(target_os = "linux")]
 #[test]
-fn alt_g_refuses_another_disk() {
+fn alt_g_to_another_disk_says_it_is_a_copy() {
     use std::os::unix::fs::MetadataExt;
     let (tmp, mut app) = sample();
     let root = tmp.path().to_path_buf();
@@ -2387,14 +2387,172 @@ fn alt_g_refuses_another_disk() {
     let (Ok(there), Ok(here)) = (shm.metadata(), root.metadata()) else {
         return;
     };
-    if !there.is_dir() || there.dev() == here.dev() {
+    if !there.is_dir() || there.dev() == here.dev() || shm.join("sub").exists() {
         return;
     }
     graft(&mut app, &root, "sub", "/dev/shm");
+    let asked = app.confirm.as_ref().expect("asks").question.clone();
+    assert!(asked.starts_with("Another disk: copy 2 files"), "{asked}");
+    assert!(asked.ends_with("and delete the original?"), "{asked}");
+    press(&mut app, KeyCode::Char('n'));
+    assert!(root.join("sub/c.rs").exists());
+    assert!(!shm.join("sub").exists());
+}
+
+/// What is in `dir`, hidden names too.
+fn all_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Answers `y` and lets the operations of the Graft run to their end.
+fn graft_through(app: &mut App) {
+    press(app, KeyCode::Char('y'));
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn alt_g_to_another_disk_copies_the_branch_and_then_deletes_it() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other")).unwrap();
+    create_dir_all(root.join("sub/empty/inside")).unwrap();
+    write(root.join("sub/.hidden"), "h").unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let file = std::fs::File::options()
+        .write(true)
+        .open(root.join("sub/deep/a.rs"))
+        .unwrap();
+    file.set_modified(old).unwrap();
+    drop(file);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("c.rs", root.join("sub/link")).unwrap();
+        std::fs::set_permissions(
+            root.join("sub/deep"),
+            std::fs::Permissions::from_mode(0o750),
+        )
+        .unwrap();
+    }
+    app.apply(Command::Relog);
+    app.graft_other_disk = true;
+
+    graft(&mut app, &root, "sub", "other");
+    let asked = app.confirm.as_ref().expect("asks").question.clone();
+    assert!(asked.starts_with("Another disk: copy "), "{asked}");
+    assert!(asked.contains("and delete the original?"), "{asked}");
+    graft_through(&mut app);
+
+    let said = app.message.clone().unwrap_or_default();
+    assert!(said.ends_with("(copied from another disk)"), "{said}");
+    let there = root.join("other/sub");
+    assert_eq!(std::fs::read_to_string(there.join("c.rs")).unwrap(), "c");
+    assert_eq!(
+        std::fs::read_to_string(there.join("deep/a.rs")).unwrap(),
+        "deep"
+    );
+    assert_eq!(std::fs::read_to_string(there.join(".hidden")).unwrap(), "h");
+    // A folder with no file in it goes along, and so does a date.
+    assert!(there.join("empty/inside").is_dir());
+    let date = there.join("deep/a.rs").metadata().unwrap().modified();
+    assert_eq!(date.unwrap(), old);
+    #[cfg(unix)]
+    {
+        let link = there.join("link").symlink_metadata().unwrap();
+        assert!(link.file_type().is_symlink());
+        let mode = there.join("deep").metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o750);
+    }
+    // Nothing of it where it was, and no temporary folder beside it.
+    assert!(!root.join("sub").exists());
+    assert_eq!(all_names(&root.join("other")), ["sub"]);
+    assert_eq!(app.current_path(), there);
+    assert!(app.tree.find(&root.join("sub")).is_none());
+}
+
+/// A file that cannot be read stops the copy: what was copied is deleted,
+/// and the branch is whole where it was.
+#[cfg(unix)]
+#[test]
+fn a_graft_to_another_disk_that_fails_moves_nothing() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other")).unwrap();
+    let closed = root.join("sub/deep/a.rs");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // As root every file opens: nothing to check.
+    if std::fs::File::open(&closed).is_ok() {
+        return;
+    }
+    app.apply(Command::Relog);
+    app.graft_other_disk = true;
+
+    graft(&mut app, &root, "sub", "other");
+    graft_through(&mut app);
+    let said = app.message.clone().unwrap_or_default();
+    assert!(
+        said.starts_with("Graft stopped, nothing was moved: "),
+        "{said}"
+    );
+    assert!(!said.contains("is left in"), "{said}");
+    assert!(root.join("sub/c.rs").exists());
+    assert!(closed.symlink_metadata().is_ok());
+    assert!(all_names(&root.join("other")).is_empty());
+    assert_eq!(app.current_path(), root.join("sub"));
+}
+
+/// Esc in the middle of the copy: what was copied is deleted, and the
+/// branch stays. The big file is a hole on disk: only what is copied before
+/// the Esc is ever written.
+#[cfg(unix)]
+#[test]
+fn esc_during_a_graft_to_another_disk_undoes_the_copy() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other")).unwrap();
+    let big = std::fs::File::create(root.join("sub/big")).unwrap();
+    big.set_len(2 << 30).unwrap();
+    drop(big);
+    app.apply(Command::Relog);
+    app.graft_other_disk = true;
+
+    graft(&mut app, &root, "sub", "other");
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.op.is_some(), "still copying");
+    press(&mut app, KeyCode::Esc);
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    let said = app.message.clone().unwrap_or_default();
+    assert_eq!(said, "Graft stopped, nothing was moved: cancelled");
+    assert!(root.join("sub/big").exists());
+    assert!(root.join("sub/deep/a.rs").exists());
+    assert!(all_names(&root.join("other")).is_empty());
+}
+
+/// A pipe cannot be copied: said before anything is asked.
+#[cfg(unix)]
+#[test]
+fn a_graft_to_another_disk_refuses_a_special_file() {
+    let (tmp, mut app) = sample();
+    let root = tmp.path().to_path_buf();
+    create_dir_all(root.join("other")).unwrap();
+    let mode = nix::sys::stat::Mode::from_bits_truncate(0o600);
+    nix::unistd::mkfifo(&root.join("sub/deep/pipe"), mode).unwrap();
+    app.apply(Command::Relog);
+    app.graft_other_disk = true;
+
+    graft(&mut app, &root, "sub", "other");
     assert!(app.confirm.is_none());
     let said = app.message.clone().unwrap_or_default();
-    assert!(said.contains("is on another disk"), "{said}");
-    assert!(root.join("sub/c.rs").exists());
+    assert!(said.contains("is a special file"), "{said}");
+    assert!(all_names(&root.join("other")).is_empty());
 }
 
 #[test]

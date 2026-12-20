@@ -434,6 +434,11 @@ pub(crate) enum ConfirmKind {
         id: NodeId,
         dest: PathBuf,
     },
+    /// Alt+G to another disk: copy the branch to `dest` and delete it here?
+    GraftCopy {
+        id: NodeId,
+        dest: PathBuf,
+    },
     /// Copy/Move to a folder that does not exist yet: create it first?
     CreateDest {
         kind: OpKind,
@@ -1027,10 +1032,14 @@ impl App {
             PromptKind::MakeDir(id) => self.make_dir(id, &text),
             // Nothing typed: no destination, nothing to do.
             PromptKind::Graft(_) if text.trim().is_empty() => Ok(()),
-            PromptKind::Graft(id) => self.graft_target(id, &text).map(|dest| {
+            PromptKind::Graft(id) => self.graft_target(id, &text).and_then(|(dest, other)| {
+                if other {
+                    return self.ask_graft_copy(id, dest);
+                }
                 let name = self.tree.node(id).name.to_string_lossy().into_owned();
                 let question = format!("Graft {name} to {}?", dest.display());
                 self.ask(ConfirmKind::Graft { id, dest }, question);
+                Ok(())
             }),
             PromptKind::Chmod(paths) => self.chmod(&paths, &text),
             PromptKind::BookmarkJump => {
@@ -1099,6 +1108,7 @@ impl App {
             ConfirmKind::DeleteFiles { .. }
             | ConfirmKind::DeleteDir { .. }
             | ConfirmKind::Graft { .. }
+            | ConfirmKind::GraftCopy { .. }
             | ConfirmKind::DeleteFolders { .. } => self.remote.is_none(),
             // A Move from here deletes the files here once copied.
             ConfirmKind::CreateDest {
@@ -1185,6 +1195,11 @@ impl App {
         match kind {
             ConfirmKind::Graft { id, dest } => {
                 if yes && let Err(e) = self.graft(id, &dest) {
+                    self.message = Some(e);
+                }
+            }
+            ConfirmKind::GraftCopy { id, dest } => {
+                if yes && let Err(e) = self.start_graft_copy(id, &dest) {
                     self.message = Some(e);
                 }
             }

@@ -55,6 +55,7 @@ mod duplicates_cmd;
 mod fuzzy_cmd;
 pub use fuzzy_cmd::Fuzzy;
 mod git_cmd;
+mod graft_cmd;
 mod hash_cmd;
 mod mouse;
 mod prompts;
@@ -312,6 +313,11 @@ pub struct App {
     pub settings: Option<Settings>,
     /// Directory being deleted by an ongoing Prune.
     pruning: Option<PathBuf>,
+    /// A Graft to another disk going on: a copy, then a delete.
+    grafting: Option<graft_cmd::Grafting>,
+    /// Tests only: Graft takes every destination as another disk.
+    #[cfg(test)]
+    pub(crate) graft_other_disk: bool,
     /// Files or directories trashed during the session, for Oops restoration.
     pub last_trashed: Vec<PathBuf>,
     pub keymap: Keymap,
@@ -463,6 +469,9 @@ impl App {
             config_error: None,
             settings: None,
             pruning: None,
+            grafting: None,
+            #[cfg(test)]
+            graft_other_disk: false,
             last_trashed: Vec::new(),
             keymap: Keymap::default(),
             editors: Editors::default(),
@@ -1067,6 +1076,10 @@ impl App {
     /// End (or cancellation) of an operation: re-reads the affected directories.
     pub(crate) fn finish_op(&mut self, prefix: &str) {
         let Some(op) = self.op.take() else { return };
+        // A step of a Graft to another disk: it says what comes next.
+        if let Some(grafting) = self.grafting.take() {
+            return self.graft_next(grafting, op, !prefix.is_empty());
+        }
         if op.to_trash && !op.trashed.is_empty() {
             self.last_trashed = op.trashed.clone();
         }
