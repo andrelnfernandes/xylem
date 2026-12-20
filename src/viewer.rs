@@ -9,6 +9,7 @@ pub mod doc_events;
 pub mod epub;
 pub mod image;
 pub mod image_worker;
+pub mod inspect;
 pub mod joins;
 pub mod jupyter;
 pub mod line_filter;
@@ -896,6 +897,8 @@ pub struct Viewer {
     /// where the view was before each link followed, to go back to.
     jump: Option<usize>,
     jumps_back: Vec<(usize, Option<usize>)>,
+    /// In hex, with the data inspector on (`I`): the byte the cursor is at.
+    inspect: Option<usize>,
     /// A guide, once read, and the screen of it that is shown (see
     /// [`ng::Guide::screens`]); and the screen, the row and the link chosen
     /// before each link followed.
@@ -7191,6 +7194,89 @@ impl Viewer {
         self.sub_top = old.sub_top;
     }
 
+    /// Whether the data inspector is on the screen.
+    pub fn inspecting(&self) -> bool {
+        self.inspect.is_some() && self.mode == ViewMode::Hex
+    }
+
+    /// `I` in hex: the data inspector, on and off. With it on, the arrows
+    /// move a cursor byte by byte and row by row, Page Up and Page Down by
+    /// the screen, Home and End to the ends of the file, and Esc turns it
+    /// off; any other key does what it does in hex.
+    fn inspect_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let len = self.hex_len();
+        if matches!(key.code, KeyCode::Char('i' | 'I')) {
+            self.inspect = match self.inspect {
+                Some(_) => None,
+                None if len == 0 => {
+                    self.note = Some("Nothing to inspect: the file is empty".into());
+                    None
+                }
+                None => Some((self.top * HEX_WIDTH).min(len - 1)),
+            };
+            return Some(Action::None);
+        }
+        let at = self.inspect?;
+        let page = self.page.max(1) * HEX_WIDTH;
+        let to = match key.code {
+            KeyCode::Esc => {
+                self.inspect = None;
+                return Some(Action::None);
+            }
+            KeyCode::Left => at.saturating_sub(1),
+            KeyCode::Right => at + 1,
+            KeyCode::Up if at >= HEX_WIDTH => at - HEX_WIDTH,
+            KeyCode::Up => at,
+            KeyCode::Down if at + HEX_WIDTH < len => at + HEX_WIDTH,
+            KeyCode::Down => at,
+            KeyCode::PageUp => at.saturating_sub(page),
+            KeyCode::PageDown => at.saturating_add(page),
+            KeyCode::Home => 0,
+            KeyCode::End => usize::MAX,
+            _ => return None,
+        };
+        let to = to.min(len.saturating_sub(1));
+        self.inspect = Some(to);
+        // The row of the cursor stays on the screen.
+        let (row, rows) = (to / HEX_WIDTH, self.page.max(1));
+        if row < self.top {
+            self.top = row;
+        } else if row >= self.top + rows {
+            self.top = row + 1 - rows;
+        }
+        Some(Action::None)
+    }
+
+    /// The cursor of the inspector, kept on the screen when the view moved
+    /// without it (the wheel, a search, a jump to an offset): the same
+    /// column of the nearest row shown.
+    fn inspect_follows(&mut self, height: usize) {
+        let (Some(at), true) = (self.inspect, self.mode == ViewMode::Hex) else {
+            return;
+        };
+        let len = self.hex_len();
+        if len == 0 {
+            self.inspect = None;
+            return;
+        }
+        let (row, col) = (at / HEX_WIDTH, at % HEX_WIDTH);
+        let last = (self.top + height.max(1)).saturating_sub(1);
+        let row = row.clamp(self.top, last.max(self.top));
+        self.inspect = Some((row * HEX_WIDTH + col).min(len - 1));
+    }
+
+    /// What the inspector shows: the offset of the cursor, its row on the
+    /// screen, and the bytes there (up to [`inspect::BYTES`]).
+    pub fn inspected(&self) -> Option<(usize, usize, Vec<u8>)> {
+        let at = self.inspect.filter(|_| self.mode == ViewMode::Hex)?;
+        let bytes = match self.lines.window() {
+            Some(w) => w.hex(at as u64),
+            None => self.data.get(at..).unwrap_or_default(),
+        };
+        let bytes = bytes[..bytes.len().min(inspect::BYTES)].to_vec();
+        Some((at, (at / HEX_WIDTH).saturating_sub(self.top), bytes))
+    }
+
     /// Autoview scrolling (Shift+arrows): only moves the content.
     pub fn scroll(&mut self, code: KeyCode) {
         let page = self.page.max(1);
@@ -7524,6 +7610,7 @@ impl Viewer {
             page: 1,
             width: 80,
             hit: None,
+            inspect: None,
             forward: true,
             note: None,
             table_task: None,
@@ -8217,14 +8304,20 @@ impl Viewer {
                 out
             }
             ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
+                self.inspect_follows(height);
+                let cursor = self.inspect.filter(|_| self.mode == ViewMode::Hex);
                 let range = self.top..(self.top + height).min(self.line_count());
                 range
                     .map(|row| {
                         let line = self.byte_row(row);
                         let marked = hit.is_some_and(|h| h.line == row);
+                        let segments = match cursor.filter(|at| at / HEX_WIDTH == row) {
+                            Some(at) => hex_cursor_segments(&line, at % HEX_WIDTH),
+                            None => vec![(line, None, marked, Modifier::empty())],
+                        };
                         StyledRow {
                             line_num: None,
-                            segments: vec![(line, None, marked, Modifier::empty())],
+                            segments,
                         }
                     })
                     .collect()
@@ -8642,6 +8735,14 @@ impl Viewer {
         }
         if self.mode == ViewMode::Tree
             && let Some(action) = self.tree_key(key)
+        {
+            return action;
+        }
+        if self.mode == ViewMode::Hex
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SHIFT)
+            && let Some(action) = self.inspect_key(key)
         {
             return action;
         }
@@ -10052,6 +10153,37 @@ fn text_lines(text: &str, budget: usize) -> TextLines {
 /// `00000010  48 65 6C 6C 6F 0A 00 00  00 00 00 00 00 00 00 00  |Hello...........|`
 fn hex_row(data: &[u8], offset: usize) -> String {
     hex_bytes(&data[offset..(offset + HEX_WIDTH).min(data.len())], offset)
+}
+
+/// A row of hex with byte `col` of it marked, in its two digits and in its
+/// character at the right: the cursor of the inspector. The row is ASCII
+/// (see [`hex_bytes`]): the offset in ten columns, three for each byte and
+/// one more after the eighth, then ` |` and the characters.
+fn hex_cursor_segments(line: &str, col: usize) -> Vec<Segment> {
+    let digits = 10 + col * 3 + usize::from(col >= HEX_WIDTH / 2);
+    let character = 10 + HEX_WIDTH * 3 + 3 + col;
+    let plain = Modifier::empty();
+    let piece = |from: usize, to: usize| line.get(from..to.min(line.len())).unwrap_or("");
+    if !line.is_ascii() || line.len() <= character {
+        return vec![(line.to_string(), None, false, plain)];
+    }
+    vec![
+        (piece(0, digits).to_string(), None, false, plain),
+        (piece(digits, digits + 2).to_string(), None, true, plain),
+        (piece(digits + 2, character).to_string(), None, false, plain),
+        (
+            piece(character, character + 1).to_string(),
+            None,
+            true,
+            plain,
+        ),
+        (
+            piece(character + 1, line.len()).to_string(),
+            None,
+            false,
+            plain,
+        ),
+    ]
 }
 
 /// The row of hex for `chunk`, the bytes at `offset` of the file.
@@ -13625,6 +13757,90 @@ new mode 100755
         // Any key but the arrows closes them, and does nothing else.
         assert_eq!(press(&mut v, KeyCode::Esc), Action::None);
         assert!(v.reader.as_ref().unwrap().notes_view.is_none());
+    }
+
+    #[test]
+    fn i_in_hex_inspects_the_bytes_at_a_cursor_the_arrows_move() {
+        let data: Vec<u8> = (0..=255u8).cycle().take(1000).collect();
+        let mut v = Viewer::from_bytes("b.bin".into(), 1000, data);
+        v.page = 10;
+        v.mode = ViewMode::Hex;
+        v.top = 3;
+        assert!(v.inspected().is_none());
+        press(&mut v, KeyCode::Char('i'));
+        // It starts at the first byte on the screen.
+        assert_eq!(v.inspected(), Some((48, 0, (48..56).collect())));
+        assert!(v.inspecting());
+        press(&mut v, KeyCode::Right);
+        press(&mut v, KeyCode::Down);
+        assert_eq!(v.inspected().map(|i| (i.0, i.1)), Some((65, 1)));
+        // The cursor is marked in the digits and in the character.
+        let rows = v.styled(10);
+        let marked: Vec<&str> = rows[1]
+            .segments
+            .iter()
+            .filter(|s| s.2)
+            .map(|s| s.0.as_str())
+            .collect();
+        assert_eq!(marked, ["41", "A"]);
+        assert!(rows[0].segments.iter().all(|s| !s.2));
+        // Up at the top scrolls; the ends of the file; the last bytes are
+        // fewer than a value takes.
+        press(&mut v, KeyCode::Home);
+        assert_eq!((v.top, v.inspected().map(|i| i.0)), (0, Some(0)));
+        press(&mut v, KeyCode::Left);
+        press(&mut v, KeyCode::Up);
+        assert_eq!(v.inspected().map(|i| i.0), Some(0));
+        press(&mut v, KeyCode::End);
+        let (at, row, bytes) = v.inspected().unwrap();
+        assert_eq!((at, bytes.len()), (999, 1));
+        assert_eq!(v.top + row, 999 / HEX_WIDTH);
+        press(&mut v, KeyCode::Right);
+        press(&mut v, KeyCode::Down);
+        assert_eq!(v.inspected().map(|i| i.0), Some(999));
+        press(&mut v, KeyCode::PageUp);
+        assert_eq!(v.inspected().map(|i| i.0), Some(999 - 10 * HEX_WIDTH));
+        // The view moved without it: the cursor comes along, in its column.
+        v.top = 0;
+        v.styled(10);
+        let col = (999 - 10 * HEX_WIDTH) % HEX_WIDTH;
+        assert_eq!(v.inspected().map(|i| i.0), Some(9 * HEX_WIDTH + col));
+        // Esc turns it off and does not close; then it closes.
+        assert_eq!(press(&mut v, KeyCode::Esc), Action::None);
+        assert!(!v.inspecting());
+        assert_eq!(press(&mut v, KeyCode::Esc), Action::Close);
+        // Only in hex; an empty file has nothing to inspect.
+        v.mode = ViewMode::Dump;
+        press(&mut v, KeyCode::Char('i'));
+        assert!(!v.inspecting());
+        let mut empty = Viewer::from_bytes("e.bin".into(), 0, Vec::new());
+        empty.mode = ViewMode::Hex;
+        press(&mut empty, KeyCode::Char('i'));
+        assert!(!empty.inspecting());
+        assert!(
+            empty
+                .note
+                .as_deref()
+                .unwrap()
+                .contains("Nothing to inspect")
+        );
+    }
+
+    #[test]
+    fn the_cursor_of_the_inspector_is_marked_in_any_column() {
+        let row = hex_row(&(0u8..16).map(|b| b + 0x41).collect::<Vec<_>>(), 0);
+        for col in 0..HEX_WIDTH {
+            let s = hex_cursor_segments(&row, col);
+            let whole: String = s.iter().map(|p| p.0.as_str()).collect();
+            assert_eq!(whole, row);
+            let marked: Vec<&str> = s.iter().filter(|p| p.2).map(|p| p.0.as_str()).collect();
+            let byte = 0x41 + col as u8;
+            assert_eq!(marked, [format!("{byte:02X}"), (byte as char).to_string()]);
+        }
+        // A row cut short keeps whole, with nothing marked out of it.
+        let short = hex_row(b"AB", 0);
+        let s = hex_cursor_segments(&short, 5);
+        assert_eq!(s.iter().map(|p| p.0.as_str()).collect::<String>(), short);
     }
 
     #[test]

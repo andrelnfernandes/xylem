@@ -4653,6 +4653,9 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     if let Some(view) = &mut v.structure_view {
         draw_structure(frame, view, body);
     }
+    if let Some((at, row, bytes)) = v.inspected() {
+        draw_inspector(frame, at, row, &bytes, body);
+    }
     if let (Some(view), Some(grid)) = (&mut v.record_view, &v.table) {
         draw_record(frame, view, grid, body);
     }
@@ -5001,6 +5004,13 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("k c", "copy"),
                 ("Space", "next hit"),
                 ("Esc", "close"),
+            ]
+        } else if v.inspecting() {
+            vec![
+                ("← → ↑ ↓", "byte"),
+                ("I", "inspector off"),
+                ("H", "dump"),
+                ("Esc", "inspector off"),
             ]
         } else if v.follows_links() && v.is_book() {
             vec![
@@ -5834,6 +5844,58 @@ fn draw_sheet_list(
 
 /// The widest a column of the structure gets: a Parquet type can be long.
 const STRUCTURE_CELL_CHARS: usize = 40;
+
+/// The data inspector of the hex mode (`I`), over the bytes: what those at
+/// the cursor are as numbers and as dates, in the two byte orders. It
+/// stands at the bottom, or at the top when the row of the cursor is there.
+fn draw_inspector(frame: &mut Frame, at: usize, row: usize, bytes: &[u8], area: Rect) {
+    const LABEL: usize = 14;
+    const VALUE: usize = 30;
+    let t = theme();
+    let rows = crate::viewer::inspect::rows(bytes);
+    let width = ((LABEL + VALUE * 2 + 4) as u16).min(area.width);
+    let height = rows.len() as u16 + 3;
+    if area.width < 50 || area.height < height + 4 {
+        return;
+    }
+    // The inside of the body, where the rows of bytes are.
+    let top = area.y + 1;
+    let below = area.y + area.height - 1 - height;
+    let y = if top + row as u16 >= below {
+        top
+    } else {
+        below
+    };
+    let rect = Rect {
+        x: area.x + area.width - 1 - width,
+        y,
+        width,
+        height,
+    };
+    let block = panel(format!(" Offset {at:08X}  ({}) ", fmt_num(at as u64)), true);
+    let inner = usize::from(block.inner(rect).width);
+    let value = (inner.saturating_sub(LABEL + 1)) / 2;
+    let mut lines = vec![Line::styled(
+        fit(
+            &format!(" {:<LABEL$}{:<value$}{}", "", "little-endian", "big-endian"),
+            inner,
+        ),
+        Style::new().fg(t.key).add_modifier(Modifier::BOLD),
+    )];
+    for (label, le, be) in rows {
+        lines.push(Line::raw(fit(
+            &format!(" {label:<LABEL$}{le:<value$}{be}"),
+            inner,
+        )));
+    }
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .style(Style::new().fg(t.text).bg(t.background)),
+        rect,
+    );
+}
 
 /// The structure of the table (`i`), over the grid: what the file says of the
 /// whole, then a row per column, numbered. Its texts were made safe when read.

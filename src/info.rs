@@ -49,7 +49,119 @@ pub fn path_info(path: &Path) -> String {
     row(&mut out, label, mode);
     system_rows(&mut out, &meta);
     extended_rows(&mut out, path);
+    if ft.is_file() {
+        text_rows(&mut out, path, meta.len());
+    }
     out
+}
+
+/// The biggest file whose text is counted: it is read whole, and decoded.
+pub const MAX_COUNTED: u64 = 32 << 20;
+
+/// What a text has: its lines, words and characters, and its longest line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TextCount {
+    pub lines: u64,
+    pub words: u64,
+    pub chars: u64,
+    /// The characters of the longest line, without its end, and its number
+    /// (from 1; the first of them).
+    pub longest: u64,
+    pub longest_at: u64,
+}
+
+/// Counts `text`. A line ends at a line feed, and the last one counts when
+/// it has anything; a word is what stands between white space; a character
+/// is a code point, the ends of the lines included (as `wc -m` counts).
+pub fn count_text(text: &str) -> TextCount {
+    let mut c = TextCount::default();
+    let (mut in_word, mut width, mut line, mut pending) = (false, 0u64, 1u64, false);
+    let end = |c: &mut TextCount, width: u64, line: u64| {
+        c.lines += 1;
+        if width > c.longest {
+            c.longest = width;
+            c.longest_at = line;
+        }
+    };
+    for ch in text.chars() {
+        c.chars += 1;
+        if ch == '\n' {
+            end(&mut c, width, line);
+            (width, line, pending) = (0, line + 1, false);
+        } else {
+            pending = true;
+            // The carriage return of a CRLF is the end of the line, not
+            // one of its characters.
+            width += u64::from(ch != '\r');
+        }
+        if ch.is_whitespace() {
+            in_word = false;
+        } else if !in_word {
+            in_word = true;
+            c.words += 1;
+        }
+    }
+    if pending {
+        end(&mut c, width, line);
+    }
+    c
+}
+
+/// The count of the text of the file, when it is text: read whole, up to
+/// [`MAX_COUNTED`], in the encoding the viewer would read it in. Not on a
+/// mount where each read goes through a network, which would hold the
+/// screen; and only for a regular file, so nothing waits on a pipe.
+fn text_rows(out: &mut String, path: &Path, size: u64) {
+    use std::io::Read;
+    if size == 0 {
+        return;
+    }
+    if mount_of(path).is_some_and(|m| m.reads_slowly()) {
+        return;
+    }
+    if size > MAX_COUNTED {
+        let _ = writeln!(out, "\nTEXT");
+        row(
+            out,
+            "Count",
+            format!("not counted: over {} MiB", MAX_COUNTED >> 20),
+        );
+        return;
+    }
+    let Ok(file) = fs::File::open(path) else {
+        return;
+    };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return;
+    }
+    let mut data = Vec::new();
+    if file.take(MAX_COUNTED + 1).read_to_end(&mut data).is_err() || data.len() as u64 > MAX_COUNTED
+    {
+        return;
+    }
+    let found = crate::charset::detect(&data, None);
+    if found.binary {
+        return;
+    }
+    let text = crate::charset::decode(&data, found.charset);
+    // The mark of the byte order is not text.
+    let c = count_text(text.strip_prefix('\u{FEFF}').unwrap_or(&text));
+    let _ = writeln!(out, "\nTEXT");
+    row(out, "Encoding", found.charset.name().into());
+    row(out, "Lines", group(c.lines));
+    row(out, "Words", group(c.words));
+    row(out, "Characters", group(c.chars));
+    if c.longest > 0 {
+        row(
+            out,
+            "Longest line",
+            format!(
+                "{} characters (line {})",
+                group(c.longest),
+                group(c.longest_at)
+            ),
+        );
+    }
 }
 
 /// The most extended attributes shown, and the most of a name and of a
@@ -515,6 +627,63 @@ mod tests {
             link.contains("symbolic link") && link.contains("Points to") && link.contains("broken")
         );
         assert!(path_info(&tmp.path().join("missing")).contains("Cannot read"));
+    }
+
+    #[test]
+    fn a_text_is_counted_as_wc_counts_it() {
+        let of = |t: &str| {
+            let c = count_text(t);
+            (c.lines, c.words, c.chars, c.longest, c.longest_at)
+        };
+        assert_eq!(of(""), (0, 0, 0, 0, 0));
+        assert_eq!(of("one two\nthree\n"), (2, 3, 14, 7, 1));
+        // A last line with no end counts; an empty one does not.
+        assert_eq!(of("a\nbb"), (2, 2, 4, 2, 2));
+        assert_eq!(of("a\n\n"), (2, 1, 3, 1, 1));
+        // CRLF: the return is a character of the file, not of the line.
+        assert_eq!(of("ab\r\ncde\r\n"), (2, 2, 9, 3, 2));
+        // Characters, not bytes; any white space parts the words; of two
+        // lines as long, the first is said.
+        assert_eq!(of("ação\u{a0}é\tfim\nação é\n"), (2, 5, 18, 10, 1));
+    }
+
+    #[test]
+    fn info_counts_the_text_of_a_file_and_no_other() {
+        let tmp = crate::testing::tempdir();
+        let f = tmp.path().join("a.txt");
+        fs::write(&f, "one two\nthree four five\n").unwrap();
+        let text = path_info(&f);
+        for said in [
+            "TEXT",
+            "Encoding      UTF-8",
+            "Lines         2",
+            "Words         5",
+            "Characters    24",
+            "Longest line  15 characters (line 2)",
+        ] {
+            assert!(text.contains(said), "{said:?} in {text}");
+        }
+        // UTF-16 with its mark, which is no character of the text.
+        let wide: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("olá\n".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        fs::write(&f, wide).unwrap();
+        let text = path_info(&f);
+        assert!(text.contains("Encoding      UTF-16LE"), "{text}");
+        assert!(text.contains("Characters    4"), "{text}");
+        // Not a binary file, an empty one or a directory.
+        fs::write(&f, b"\x7fELF\0\0\0\x01\x02 text\n").unwrap();
+        assert!(!path_info(&f).contains("TEXT"));
+        fs::write(&f, b"").unwrap();
+        assert!(!path_info(&f).contains("TEXT"));
+        assert!(!path_info(tmp.path()).contains("TEXT"));
+        // One over the limit is said not to be counted, and is not read.
+        let big = fs::File::create(&f).unwrap();
+        big.set_len(MAX_COUNTED + 1).unwrap();
+        let text = path_info(&f);
+        assert!(text.contains("not counted: over 32 MiB"), "{text}");
+        assert!(!text.contains("Lines"), "{text}");
     }
 
     #[cfg(unix)]
