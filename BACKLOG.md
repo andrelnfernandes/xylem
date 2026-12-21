@@ -224,9 +224,12 @@ as a link is what `cp -a` and `rsync -l` do).
 - **One file in the viewer from the shell** (`xy --view FILE`, asked in issue
   191 on 2026-12-17; [docs/plans/cli-view.md](docs/plans/cli-view.md);
   [the manual](docs/manual/cli.md#one-file-in-the-viewer)): done for one file
-  of this disk, with Q or Esc back to the shell. Still open: standard input
-  (the type of the file would have to be told by its contents or by an
-  option), several files, a file of another machine or inside an archive, a
+  of this disk and for the standard input (`COMMAND | xy --view -`, asked in
+  the same issue on 2026-12-20), with no frame around the text and with Q or
+  Esc back to the shell. Against the pager `most`, still missing: two windows
+  on the screen, blank lines squeezed, the tab width, and following an input that is still
+  coming. Not tried: the keys with the input in a pipe on macOS, FreeBSD and
+  Windows. Still open: several files, a file of another machine or inside an archive, a
   line or page to start at, the next and the previous file of a picture or a
   comic, and `xy FILE` with no option, which would open the whole program
   with the cursor on the file. Not tested: E with a real editor in a

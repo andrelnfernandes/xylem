@@ -269,6 +269,41 @@ fn view_shows_the_file_and_q_goes_back_to_the_shell() {
     assert!(xy.wait_exit(), "Q: exit code 0");
 }
 
+/// `COMMAND | xy --view -`, in a terminal: the keys come from the terminal
+/// while the text comes through the pipe.
+#[cfg(unix)]
+#[test]
+fn view_of_a_dash_pages_the_standard_input() {
+    let (home, _project) = sample();
+    let xy = env!("CARGO_BIN_EXE_xy");
+    // A manual page's bold (`N\bN`) among the lines.
+    let script = format!(
+        "{{ printf 'N\\bNA\\bAM\\bME\\bE\\n'; seq 1 300; }} | '{xy}' --view -; echo code=$?; sleep 1"
+    );
+    let mut sh = Xy::start_program(Path::new("/bin/sh"), home.path(), &["-c", &script], &[]);
+    sh.wait_for("(standard input)");
+    sh.wait_for("NAME");
+    assert!(!sh.contents().contains('│'), "a frame:\n{}", sh.contents());
+    sh.wait_for("Line 1 of 301");
+    sh.press(" ");
+    eventually("Space did not show the next screen", || {
+        !sh.contents().contains("Line 1 of 301")
+    });
+    assert!(sh.contents().contains("of 301"), "{}", sh.contents());
+    sh.press("q");
+    sh.wait_for("code=0");
+    let kept = home.path().join(".cache/xylem");
+    let left = std::fs::read_dir(&kept).map_or(0, |d| {
+        d.filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("run-"))
+        })
+        .count()
+    });
+    assert_eq!(left, 0, "the copy of the input stays in {}", kept.display());
+    assert!(sh.wait_exit(), "the shell ends");
+}
+
 #[test]
 fn view_esc_goes_back_to_the_shell() {
     let (home, project) = sample();
@@ -317,6 +352,10 @@ fn view_says_what_is_wrong_with_the_name_and_leaves_the_terminal_alone() {
         (vec!["--view", gone.to_str().unwrap()], "cannot view "),
         (vec!["--view", project.to_str().unwrap()], " is a directory"),
         (vec!["--view"], "--view needs a file name"),
+        (
+            vec!["--view", "-", "x"],
+            "--view takes a file and nothing else",
+        ),
         (
             vec!["--view", "a", project.to_str().unwrap()],
             "--view takes a file and nothing else",

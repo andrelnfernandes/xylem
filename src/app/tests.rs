@@ -9133,6 +9133,118 @@ fn view_only_shows_the_file_and_ends_when_the_viewer_closes() {
     assert_eq!(app.message, None, "closed by a key: nothing went wrong");
 }
 
+/// The screen, row by row.
+fn view_rows(app: &mut App) -> Vec<String> {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut term = Terminal::new(TestBackend::new(160, 10)).unwrap();
+    term.draw(|f| crate::ui::draw(f, app)).unwrap();
+    let buffer = term.backend().buffer();
+    (0..10)
+        .map(|y| (0..160).map(|x| buffer[(x, y)].symbol()).collect())
+        .collect()
+}
+
+#[test]
+fn view_only_draws_the_text_with_no_frame() {
+    let (tmp, mut app) = sample();
+    let file = tmp.path().join("b.txt");
+    // After V the frame is there, and the text starts after it.
+    app.viewer = Some(app.load_viewer(file.clone(), 6).unwrap());
+    let rows = view_rows(&mut app);
+    assert!(
+        rows[1].starts_with('┌') || rows[1].starts_with('╭'),
+        "{rows:?}"
+    );
+    app.viewer = None;
+    // With --view the text starts at the first column, and the header says
+    // what the frame said.
+    app.view_file(file);
+    let rows = view_rows(&mut app);
+    let text = std::fs::read_to_string(tmp.path().join("b.txt")).unwrap();
+    let first = text.lines().next().unwrap();
+    assert!(rows[1].starts_with(first), "{rows:?}");
+    assert!(rows[0].trim_end().ends_with("TEXT"), "{rows:?}");
+    assert!(!rows.concat().contains('│'), "{rows:?}");
+    // Hex too: its lines are copied as well.
+    type_text(&mut app, "h");
+    let rows = view_rows(&mut app);
+    assert!(rows[1].starts_with("00000000"), "{rows:?}");
+    assert!(rows[0].trim_end().ends_with("HEX"), "{rows:?}");
+}
+
+#[test]
+fn view_only_space_is_the_next_screen_until_something_is_searched() {
+    let (tmp, mut app) = sample();
+    let file = tmp.path().join("long.txt");
+    let text: String = (1..=200).map(|n| format!("line {n}\n")).collect();
+    fs::write(&file, text).unwrap();
+    app.view_file(file);
+    let _ = view_rows(&mut app);
+    type_text(&mut app, " ");
+    assert!(app.prompt.is_none(), "no search prompt");
+    let rows = view_rows(&mut app);
+    assert!(rows[1].starts_with("line 8"), "{rows:?}");
+}
+
+#[test]
+fn view_only_starts_at_a_line_or_at_a_text_and_marks_a_place() {
+    let (tmp, mut app) = sample();
+    let file = tmp.path().join("long.txt");
+    let text: String = (1..=200)
+        .map(|n| format!("line {n}{}\n", if n == 150 { " needle" } else { "" }))
+        .collect();
+    fs::write(&file, text).unwrap();
+    app.view_start = Some(ViewStart::Line(120));
+    app.view_file(file.clone());
+    let _ = view_rows(&mut app);
+    app.apply_view_start();
+    assert_eq!(app.view_start, None, "once");
+    assert!(view_rows(&mut app)[1].starts_with("line 120"));
+    // m keeps the place; ' goes there and back.
+    type_text(&mut app, "m");
+    press(&mut app, KeyCode::Home);
+    assert!(view_rows(&mut app)[1].starts_with("line 1 "));
+    type_text(&mut app, "'");
+    assert!(view_rows(&mut app)[1].starts_with("line 120"));
+    type_text(&mut app, "'");
+    assert!(view_rows(&mut app)[1].starts_with("line 1 "));
+    // A text: the first line that has it, and Space goes on from there.
+    app.viewer = None;
+    app.view_start = Some(ViewStart::Text("NEEDLE".into()));
+    app.view_file(file);
+    let _ = view_rows(&mut app);
+    app.apply_view_start();
+    let rows = view_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.starts_with("line 150 needle")),
+        "{rows:?}"
+    );
+    assert!(app.search.is_some());
+    // With no mark, ' says so and moves nothing.
+    type_text(&mut app, "'");
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.note.as_deref(), Some("No mark: m sets one"));
+}
+
+#[test]
+fn view_only_of_the_standard_input_names_it_and_refuses_its_path() {
+    let (tmp, mut app) = sample();
+    app.view_label = Some("(standard input)".into());
+    app.view_file(tmp.path().join("b.txt"));
+    let rows = view_rows(&mut app);
+    assert!(rows[0].starts_with("View: (standard input)"), "{rows:?}");
+    assert!(!rows[0].contains("b.txt"), "{rows:?}");
+    for action in [ViewerAction::Edit, ViewerAction::CopyPath] {
+        app.viewer_action(action);
+        let v = app.viewer.as_ref().unwrap();
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Not available for the standard input")
+        );
+        assert!(app.external.is_none());
+    }
+}
+
 #[test]
 fn view_only_q_closes_too() {
     let (tmp, mut app) = sample();

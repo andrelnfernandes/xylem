@@ -83,10 +83,13 @@ Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
 Usage: xy [--cwd-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
-       xy --view FILE
+       xy --view FILE [+LINE | +/TEXT]
+       COMMAND | xy --view - [+LINE | +/TEXT]
 
 Options:
-  --view FILE        show FILE in the viewer and nothing else; Q or Esc exits
+  --view FILE        show FILE in the viewer and nothing else; Q or Esc exits.
+                     FILE as - is the standard input (./- is a file named -)
+  +LINE, +/TEXT      with --view: start at that line, or at the first TEXT
   --cwd-file FILE    on Alt+Q (quit and change directory), write the current
                      directory to FILE, for a shell function to cd into it
   --default-config   print a commented configuration file
@@ -161,7 +164,9 @@ enum Invocation {
         cwd_file: Option<PathBuf>,
     },
     /// `--view FILE`: the viewer on one file, and nothing else.
-    View(PathBuf),
+    View(PathBuf, Option<app::ViewStart>),
+    /// `--view -`: the same, on what comes through the standard input.
+    ViewStdin(Option<app::ViewStart>),
     ClipboardDaemon,
     Help,
     Version,
@@ -177,6 +182,7 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
     let mut remote = None;
     let mut cwd_file: Option<PathBuf> = None;
     let mut view: Option<PathBuf> = None;
+    let mut start: Option<app::ViewStart> = None;
     let mut args = args;
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -186,7 +192,8 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
                 None => return Err("--cwd-file needs a file name".into()),
             },
             // What follows is the file, whatever it looks like: a name that
-            // starts with `-` is a name, never an option.
+            // starts with `-` is a name, never an option. `-` alone is the
+            // standard input, as in every pager.
             Some("--view") => match args.next() {
                 Some(_) if view.is_some() => return Err("--view shows one file".into()),
                 Some(file) => view = Some(PathBuf::from(file)),
@@ -197,6 +204,14 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             Some("--default-config") => return Ok(Invocation::DefaultConfig),
             Some("--man") => return Ok(Invocation::Man),
             Some(s) if s.starts_with('-') => return Err(format!("unknown option {s}")),
+            // `+120` and `+/text`, as in `most` and `less`. A directory of
+            // such a name is `./+120`.
+            Some(s) if app::ViewStart::parse(s).is_some() => {
+                if start.is_some() {
+                    return Err("only one +LINE or +/TEXT can be given".into());
+                }
+                start = app::ViewStart::parse(s);
+            }
             _ if root.is_some() || remote.is_some() => {
                 return Err("only one directory can be given".into());
             }
@@ -211,7 +226,9 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
         Some(_) if root.is_some() || remote.is_some() || cwd_file.is_some() => {
             Err("--view takes a file and nothing else".into())
         }
-        Some(file) => Ok(Invocation::View(file)),
+        Some(file) if file.as_os_str() == "-" => Ok(Invocation::ViewStdin(start)),
+        Some(file) => Ok(Invocation::View(file, start)),
+        None if start.is_some() => Err("+LINE and +/TEXT go with --view".into()),
         None => Ok(Invocation::Run {
             root,
             remote,
@@ -223,12 +240,26 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
 /// `xy --view FILE` (docs/plans/cli-view.md): the viewer on `file`, read as
 /// V reads it, and back to the shell when it closes. What is wrong with the
 /// name is said before the terminal changes.
-fn view(file: &std::path::Path) -> anyhow::Result<()> {
-    let path =
-        dunce::canonicalize(file).with_context(|| format!("cannot view {}", file.display()))?;
-    if path.is_dir() {
-        bail!("{} is a directory", file.display());
-    }
+fn view(file: Option<&std::path::Path>, start: Option<app::ViewStart>) -> anyhow::Result<()> {
+    let (path, label) = match file {
+        Some(file) => {
+            let path = dunce::canonicalize(file)
+                .with_context(|| format!("cannot view {}", file.display()))?;
+            if path.is_dir() {
+                bail!("{} is a directory", file.display());
+            }
+            (path, None)
+        }
+        None => {
+            let (path, cut) = stdin_to_file().inspect_err(|_| remove_run_dir())?;
+            let label = if cut {
+                format!("(standard input, cut at {} MiB)", STDIN_MAX >> 20)
+            } else {
+                "(standard input)".to_string()
+            };
+            (path, Some(label))
+        }
+    };
     // The App wants a directory; its list is never shown.
     let root = path
         .parent()
@@ -259,15 +290,15 @@ fn view(file: &std::path::Path) -> anyhow::Result<()> {
     }));
     // Before the file is read: an image is prepared for what the terminal draws.
     graphics::detect(app.options.pictures);
+    app.view_label = label;
+    app.view_start = start;
     app.view_file(path);
     let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
     graphics::forget();
     mouse.restore();
     keyboard.restore();
     ratatui::restore();
-    if let Some(base) = platform::cache_dir() {
-        let _ = std::fs::remove_dir_all(platform::run_dir_path(&base));
-    }
+    remove_run_dir();
     result?;
     // Nobody saw it on the screen: the viewer covered it.
     if let Some(error) = config_error {
@@ -279,6 +310,47 @@ fn view(file: &std::path::Path) -> anyhow::Result<()> {
         bail!("{why}");
     }
     Ok(())
+}
+
+/// How much of the standard input `xy --view -` keeps.
+const STDIN_MAX: u64 = 512 << 20;
+
+/// The folder of this run, with what was extracted or kept in it.
+fn remove_run_dir() {
+    if let Some(base) = platform::cache_dir() {
+        let _ = std::fs::remove_dir_all(platform::run_dir_path(&base));
+    }
+}
+
+/// `xy --view -`: the standard input, read to its end into a file of this
+/// run's folder (the user's own, removed on exit), so the viewer reads it as
+/// any file of this disk, through the same readers and limits. Whether it
+/// was cut at [`STDIN_MAX`]. It is read before the terminal changes: Ctrl+C
+/// still stops a command that never ends.
+fn stdin_to_file() -> anyhow::Result<(PathBuf, bool)> {
+    use std::io::{IsTerminal, Read};
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        bail!("--view - reads the standard input, which is the terminal: COMMAND | xy --view -");
+    }
+    let path = platform::run_dir()
+        .context("cannot keep the standard input")?
+        .join("stdin");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options
+        .open(&path)
+        .context("cannot keep the standard input")?;
+    let read = std::io::copy(&mut stdin.lock().take(STDIN_MAX + 1), &mut file)
+        .context("cannot read the standard input")?;
+    let cut = read > STDIN_MAX;
+    if cut {
+        file.set_len(STDIN_MAX)
+            .context("cannot keep the standard input")?;
+    }
+    Ok((path, cut))
 }
 
 /// The whole program: what `xy` runs.
@@ -342,7 +414,8 @@ pub fn main() -> anyhow::Result<()> {
             show_man_page(&help::man_page_in(&lang));
             return Ok(());
         }
-        Invocation::View(file) => return view(&file),
+        Invocation::View(file, start) => return view(Some(&file), start),
+        Invocation::ViewStdin(start) => return view(None, start),
         Invocation::Run {
             root,
             remote,
@@ -609,6 +682,29 @@ fn run_external(
     status
 }
 
+/// Ctrl+Z in `xy --view`: the terminal goes back to the shell and the
+/// program stops, with its whole group, as the terminal itself would stop
+/// it; it goes on from here when the shell continues it (`fg`).
+#[cfg(unix)]
+fn suspend(
+    terminal: &mut DefaultTerminal,
+    keyboard: &mut Keyboard,
+    mouse: &mut Mouse,
+) -> std::io::Result<()> {
+    use nix::sys::signal::{Signal, kill};
+    mouse.restore();
+    keyboard.restore();
+    graphics::forget();
+    terminal::disable_raw_mode()?;
+    execute!(stdout(), LeaveAlternateScreen, cursor::Show)?;
+    let _ = kill(nix::unistd::Pid::from_raw(0), Signal::SIGTSTP);
+    execute!(stdout(), EnterAlternateScreen)?;
+    terminal::enable_raw_mode()?;
+    keyboard.resume();
+    mouse.resume();
+    terminal.clear()
+}
+
 fn run(
     terminal: &mut DefaultTerminal,
     app: &mut App,
@@ -648,6 +744,7 @@ fn run(
         redraw |= app.terminal_tick();
         redraw |= app.editor_tick();
         redraw |= app.table_tick();
+        app.apply_view_start();
         if redraw {
             graphics::begin_frame();
             terminal.draw(|frame| ui::draw(frame, app))?;
@@ -698,6 +795,19 @@ fn run(
         }
         // Press, repeat and release: the App decides which to use.
         match event::read()? {
+            // A pager stops as any program of the shell does; `fg` brings it
+            // back. In the file manager Ctrl+Z is Oops.
+            #[cfg(unix)]
+            Event::Key(key)
+                if app.view_only
+                    && app.viewer.is_some()
+                    && app.prompt.is_none()
+                    && key.kind == event::KeyEventKind::Press
+                    && key.code == event::KeyCode::Char('z')
+                    && key.modifiers == event::KeyModifiers::CONTROL =>
+            {
+                suspend(terminal, keyboard, mouse)?;
+            }
             Event::Key(key) => app.handle_key(key),
             // The pointer moving with no button held: nothing to redraw
             // (Windows reports it; Unix does not ask for it).
@@ -811,7 +921,7 @@ mod cli_tests {
     fn view_takes_one_file() {
         assert_eq!(
             parse(&["--view", "a.txt"]),
-            Ok(Invocation::View(PathBuf::from("a.txt")))
+            Ok(Invocation::View(PathBuf::from("a.txt"), None))
         );
         assert_eq!(parse(&["--view"]), Err("--view needs a file name".into()));
         assert_eq!(
@@ -821,19 +931,67 @@ mod cli_tests {
     }
 
     #[test]
+    fn view_of_a_dash_is_the_standard_input() {
+        assert_eq!(parse(&["--view", "-"]), Ok(Invocation::ViewStdin(None)));
+        assert_eq!(
+            parse(&["--view", "./-"]),
+            Ok(Invocation::View(PathBuf::from("./-"), None))
+        );
+        assert_eq!(
+            parse(&["--view", "-", "some/dir"]),
+            Err("--view takes a file and nothing else".into())
+        );
+    }
+
+    #[test]
+    fn view_starts_at_a_line_or_at_a_text() {
+        use app::ViewStart::{Line, Text};
+        assert_eq!(
+            parse(&["--view", "a.txt", "+120"]),
+            Ok(Invocation::View(PathBuf::from("a.txt"), Some(Line(120))))
+        );
+        assert_eq!(
+            parse(&["+/two words", "--view", "-"]),
+            Ok(Invocation::ViewStdin(Some(Text("two words".into()))))
+        );
+        // Right after --view it is the name.
+        assert_eq!(
+            parse(&["--view", "+120"]),
+            Ok(Invocation::View(PathBuf::from("+120"), None))
+        );
+        assert_eq!(
+            parse(&["--view", "a", "+1", "+2"]),
+            Err("only one +LINE or +/TEXT can be given".into())
+        );
+        assert_eq!(
+            parse(&["+120"]),
+            Err("+LINE and +/TEXT go with --view".into())
+        );
+        // Not a line and not a text: a directory, as before.
+        assert_eq!(
+            parse(&["+x"]),
+            Ok(Invocation::Run {
+                root: Some(PathBuf::from("+x")),
+                remote: None,
+                cwd_file: None
+            })
+        );
+    }
+
+    #[test]
     fn what_follows_view_is_a_name_and_never_an_option() {
         assert_eq!(
             parse(&["--view", "--help"]),
-            Ok(Invocation::View(PathBuf::from("--help")))
+            Ok(Invocation::View(PathBuf::from("--help"), None))
         );
         assert_eq!(
             parse(&["--view", "-rf"]),
-            Ok(Invocation::View(PathBuf::from("-rf")))
+            Ok(Invocation::View(PathBuf::from("-rf"), None))
         );
         // Nor an address of another machine: a file of this disk.
         assert_eq!(
             parse(&["--view", "user@host:file"]),
-            Ok(Invocation::View(PathBuf::from("user@host:file")))
+            Ok(Invocation::View(PathBuf::from("user@host:file"), None))
         );
     }
 

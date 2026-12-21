@@ -822,6 +822,8 @@ pub struct Viewer {
     pub line_numbers: bool,
     /// First visible wrapped sub-row within `lines[top]` when `wrap` is active.
     pub sub_top: usize,
+    /// `m`: the place kept, for `'` to come back to.
+    mark: Option<usize>,
     /// How the file was read (kept by `reload`).
     pub load: LoadOptions,
     /// How `data` is decoded into `lines`.
@@ -1260,12 +1262,22 @@ impl Viewer {
             && !self.patch_file
             && (log::is_log_name(&target) || log::looks_like_log(&self.lines));
         self.ansi_removed = 0;
-        if self.patch_file {
+        // What a program wrote for a terminal (`ls --color`, a manual page):
+        // its sequences never reach the screen as they came.
+        let terminal = !special
+            && !self.patch_file
+            && !self.log_file
+            && !self.windowed()
+            && self.load.strip_ansi
+            && (self.data.contains(&8) || self.data.windows(2).any(|w| w == b"\x1b["));
+        if terminal {
+            self.colors = self.log_colors(false);
+        } else if self.patch_file {
             let index = (!self.windowed()).then(|| Arc::new(patch::index(&self.lines)));
             self.colors = patch::colors(index.clone());
             self.patch = index;
         } else if self.log_file {
-            self.colors = self.log_colors();
+            self.colors = self.log_colors(true);
         } else {
             self.colors = Highlighter::for_name(&target, &self.lines);
         }
@@ -1274,13 +1286,16 @@ impl Viewer {
     /// A log read whole loses its ANSI sequences (their text colors are kept)
     /// and gets the level of each line; in a window, each line is colored by
     /// its own level.
-    fn log_colors(&mut self) -> Option<Highlighter> {
+    ///
+    /// `levels` off: a text that is not a log, with ANSI sequences all the
+    /// same, which gets their colors and nothing else.
+    fn log_colors(&mut self, levels: bool) -> Option<Highlighter> {
         if self.windowed() {
             return log::colors(None, None);
         }
         let mut ansi = None;
         let decoded = charset::decode(&self.data, self.charset);
-        if self.load.strip_ansi && log::has_escapes(&decoded) {
+        if self.load.strip_ansi && log::has_terminal_codes(&decoded) {
             let stripped = log::strip_ansi(&decoded);
             let text = text_lines(&stripped.text, line_budget(self.load.limits.output));
             self.lines = text.lines.into();
@@ -1289,6 +1304,9 @@ impl Viewer {
             self.ansi_removed = stripped.removed;
             self.refilter();
             ansi = stripped.colors.map(Arc::new);
+        }
+        if !levels {
+            return log::terminal_colors(ansi);
         }
         let levels = Arc::new(log::levels(&self.lines));
         log::colors(Some(levels), ansi)
@@ -7619,6 +7637,7 @@ impl Viewer {
             wrap: false,
             line_numbers: false,
             sub_top: 0,
+            mark: None,
             load: LoadOptions {
                 strip_ansi,
                 ..LoadOptions::view(limit as u64)
@@ -9086,6 +9105,27 @@ impl Viewer {
                     forward: Some(false),
                 },
                 ' ' => Action::Continue { forward: None },
+                'm' if !matches!(self.mode, ViewMode::Table | ViewMode::Image) => {
+                    self.mark = Some(self.top);
+                    self.note = Some("Mark set: ' comes back here".into());
+                    Action::None
+                }
+                // To the mark, which becomes where you were: `'` again goes
+                // back, between the two places.
+                '\'' if !matches!(self.mode, ViewMode::Table | ViewMode::Image) => {
+                    match self.mark.replace(self.top) {
+                        Some(mark) => {
+                            self.top = mark;
+                            self.sub_top = 0;
+                            self.note = Some("At the mark: ' goes back".into());
+                        }
+                        None => {
+                            self.mark = None;
+                            self.note = Some("No mark: m sets one".into());
+                        }
+                    }
+                    Action::None
+                }
                 'n' => Action::Next,
                 'p' => Action::Prev,
                 'u' => Action::Untag,

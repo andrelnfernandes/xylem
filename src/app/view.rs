@@ -1,6 +1,27 @@
 use super::*;
 use crate::viewer::{LoadOptions, ViewMode, tabular_loader};
 
+/// Where `xy --view` starts: `+120` or `+/text` on the command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewStart {
+    Line(usize),
+    Text(String),
+}
+
+impl ViewStart {
+    /// `+` and a line number, or `+/` and a text; anything else is not one.
+    pub fn parse(arg: &str) -> Option<Self> {
+        let rest = arg.strip_prefix('+')?;
+        match rest.strip_prefix('/') {
+            Some(text) => (!text.is_empty()).then(|| ViewStart::Text(text.to_string())),
+            None => (!rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| rest.parse().ok())
+                .flatten()
+                .map(ViewStart::Line),
+        }
+    }
+}
+
 /// View of the tagged files (Ctrl+V): the files and which one is open.
 pub struct TaggedView {
     pub items: Vec<(FileRef, PathBuf)>,
@@ -269,6 +290,30 @@ impl App {
         }
     }
 
+    /// `+LINE` or `+/TEXT`, once: when the viewer is there, which on a slow
+    /// mount is some time after the program starts.
+    pub fn apply_view_start(&mut self) {
+        if self.view_start.is_none() || self.viewer.is_none() {
+            return;
+        }
+        match self.view_start.take() {
+            Some(ViewStart::Line(line)) => {
+                if let Some(v) = &mut self.viewer {
+                    v.goto_line(line);
+                }
+            }
+            Some(ViewStart::Text(text)) => {
+                let spec = SearchSpec {
+                    unicode: false,
+                    ..SearchSpec::new(&text)
+                };
+                self.search = Some(spec.clone());
+                self.viewer_search(spec, true, Some(SearchFrom::Edge));
+            }
+            None => {}
+        }
+    }
+
     /// With `xy --view`, there is nothing left to show: no viewer, no file
     /// being read for it, and no editor or other program with the terminal.
     /// One rule here, and not one in each place that closes the viewer, so
@@ -514,6 +559,16 @@ impl App {
             }
             return;
         }
+        // The file is Xylem's copy, gone when the program ends: nothing to
+        // edit, and a path that leads nowhere.
+        if self.view_label.is_some()
+            && matches!(action, ViewerAction::Edit | ViewerAction::CopyPath)
+        {
+            if let Some(v) = &mut self.viewer {
+                v.note = Some("Not available for the standard input".into());
+            }
+            return;
+        }
         let position = self
             .tagged_view
             .as_ref()
@@ -715,6 +770,13 @@ impl App {
                 let dir = forward.unwrap_or_else(|| self.viewer.as_ref().is_none_or(|v| v.forward));
                 match self.search.clone() {
                     Some(spec) => self.viewer_search(spec, dir, None),
+                    // A pager: with nothing searched yet, Space is the next
+                    // screen, as in `more`, `less` and `most`.
+                    None if self.view_only && forward.is_none() => {
+                        if let Some(v) = &mut self.viewer {
+                            v.scroll_down(v.page.max(1));
+                        }
+                    }
                     None => self.viewer_action(ViewerAction::Search {
                         forward: dir,
                         from: SearchFrom::Page,

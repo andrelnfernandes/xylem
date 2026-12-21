@@ -80,7 +80,7 @@ pub(crate) use prompts::*;
 
 pub use prompts::{Confirm, Prompt};
 pub use terminal::write_vim_theme;
-pub use view::TaggedView;
+pub use view::{TaggedView, ViewStart};
 
 /// Directory bookmarks manager state (F11).
 #[derive(Debug, Clone, Default)]
@@ -277,6 +277,11 @@ pub struct App {
     /// `xy --view FILE`: the viewer and nothing else of the program, and
     /// the program ends when the viewer closes (docs/plans/cli-view.md).
     pub view_only: bool,
+    /// `xy --view -`: what the header says in place of the path, which is
+    /// of a file of Xylem's own. E and the copy of the path are refused.
+    pub view_label: Option<String>,
+    /// `xy --view FILE +120`: where the viewer starts, once it is open.
+    pub view_start: Option<ViewStart>,
     /// Autoview on a slow mount: the file under the cursor, being read.
     pub autoview_read: Option<ViewRead>,
     /// Connections made so far (each gets a folder of its own).
@@ -452,6 +457,8 @@ impl App {
             opening: None,
             view_read: None,
             view_only: false,
+            view_label: None,
+            view_start: None,
             autoview_read: None,
             connections: 0,
             history_file: None,
