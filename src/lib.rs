@@ -83,13 +83,16 @@ Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
 Usage: xy [--cwd-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
-       xy --view FILE [+LINE | +/TEXT]
-       COMMAND | xy --view - [+LINE | +/TEXT]
+       xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
+       COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 
 Options:
   --view FILE        show FILE in the viewer and nothing else; Q or Esc exits.
                      FILE as - is the standard input (./- is a file named -)
+                     With several files, N and P go from one to the other
   +LINE, +/TEXT      with --view: start at that line, or at the first TEXT
+  -s                 with --view: several blank lines of a text show as one
+  -tN                with --view: a tab stop every N columns (1 to 16; 8)
   --cwd-file FILE    on Alt+Q (quit and change directory), write the current
                      directory to FILE, for a shell function to cd into it
   --default-config   print a commented configuration file
@@ -163,10 +166,10 @@ enum Invocation {
         remote: Option<remote::Address>,
         cwd_file: Option<PathBuf>,
     },
-    /// `--view FILE`: the viewer on one file, and nothing else.
-    View(PathBuf, Option<app::ViewStart>),
+    /// `--view FILE...`: the viewer on the files, and nothing else.
+    View(Vec<PathBuf>, ViewOptions),
     /// `--view -`: the same, on what comes through the standard input.
-    ViewStdin(Option<app::ViewStart>),
+    ViewStdin(ViewOptions),
     ClipboardDaemon,
     Help,
     Version,
@@ -177,12 +180,23 @@ enum Invocation {
 /// Reads the arguments. An option that prints and ends (`--help`...) wins
 /// over what came before it, as it always did. The error has no usage text:
 /// `main` adds it.
+/// What `xy --view` was asked besides the files.
+#[derive(Debug, Default, PartialEq)]
+struct ViewOptions {
+    /// `+LINE` or `+/TEXT`: where the first file starts.
+    start: Option<app::ViewStart>,
+    /// `-s`: a run of blank lines shows as one.
+    squeeze: bool,
+    /// `-tN`: the columns of a tab stop.
+    tab: Option<usize>,
+}
+
 fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocation, String> {
     let mut root = None;
     let mut remote = None;
     let mut cwd_file: Option<PathBuf> = None;
-    let mut view: Option<PathBuf> = None;
-    let mut start: Option<app::ViewStart> = None;
+    let mut view: Vec<PathBuf> = Vec::new();
+    let mut options = ViewOptions::default();
     let mut args = args;
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -195,10 +209,25 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             // starts with `-` is a name, never an option. `-` alone is the
             // standard input, as in every pager.
             Some("--view") => match args.next() {
-                Some(_) if view.is_some() => return Err("--view shows one file".into()),
-                Some(file) => view = Some(PathBuf::from(file)),
+                Some(file) => view.push(PathBuf::from(file)),
                 None => return Err("--view needs a file name".into()),
             },
+            Some("-s") => options.squeeze = true,
+            Some(s) if s.starts_with("-t") && s.len() > 2 => {
+                let stop = s[2..]
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=viewer::TAB_MAX).contains(n));
+                match stop {
+                    Some(n) => options.tab = Some(n),
+                    None => {
+                        return Err(format!(
+                            "-tN takes a number from 1 to {}: {s}",
+                            viewer::TAB_MAX
+                        ));
+                    }
+                }
+            }
             Some("-h" | "--help") => return Ok(Invocation::Help),
             Some("-V" | "--version") => return Ok(Invocation::Version),
             Some("--default-config") => return Ok(Invocation::DefaultConfig),
@@ -207,11 +236,14 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             // `+120` and `+/text`, as in `most` and `less`. A directory of
             // such a name is `./+120`.
             Some(s) if app::ViewStart::parse(s).is_some() => {
-                if start.is_some() {
+                if options.start.is_some() {
                     return Err("only one +LINE or +/TEXT can be given".into());
                 }
-                start = app::ViewStart::parse(s);
+                options.start = app::ViewStart::parse(s);
             }
+            // After `--view FILE`, one more file: `xy --view a b c`. One that
+            // starts with `-` takes a `--view` of its own.
+            _ if !view.is_empty() => view.push(PathBuf::from(arg)),
             _ if root.is_some() || remote.is_some() => {
                 return Err("only one directory can be given".into());
             }
@@ -221,15 +253,19 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             _ => root = Some(PathBuf::from(arg)),
         }
     }
-    match view {
+    let stdin = view.iter().any(|f| f.as_os_str() == "-");
+    match view.len() {
+        0 if options.start.is_some() => Err("+LINE and +/TEXT go with --view".into()),
+        0 if options != ViewOptions::default() => Err("-s and -tN go with --view".into()),
         // Alt+Q has nowhere to go, and there is no list to start at.
-        Some(_) if root.is_some() || remote.is_some() || cwd_file.is_some() => {
-            Err("--view takes a file and nothing else".into())
+        1.. if root.is_some() || remote.is_some() || cwd_file.is_some() => {
+            Err("--view takes files and nothing else".into())
         }
-        Some(file) if file.as_os_str() == "-" => Ok(Invocation::ViewStdin(start)),
-        Some(file) => Ok(Invocation::View(file, start)),
-        None if start.is_some() => Err("+LINE and +/TEXT go with --view".into()),
-        None => Ok(Invocation::Run {
+        1 if stdin => Ok(Invocation::ViewStdin(options)),
+        // One input to read to its end before anything shows.
+        2.. if stdin => Err("--view - goes with no other file".into()),
+        1.. => Ok(Invocation::View(view, options)),
+        0 => Ok(Invocation::Run {
             root,
             remote,
             cwd_file,
@@ -240,28 +276,34 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
 /// `xy --view FILE` (docs/plans/cli-view.md): the viewer on `file`, read as
 /// V reads it, and back to the shell when it closes. What is wrong with the
 /// name is said before the terminal changes.
-fn view(file: Option<&std::path::Path>, start: Option<app::ViewStart>) -> anyhow::Result<()> {
-    let (path, label) = match file {
-        Some(file) => {
-            let path = dunce::canonicalize(file)
-                .with_context(|| format!("cannot view {}", file.display()))?;
-            if path.is_dir() {
-                bail!("{} is a directory", file.display());
+fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
+    let (paths, label) = match files {
+        [_, ..] => {
+            // Every name, before the terminal changes.
+            let mut paths = Vec::with_capacity(files.len());
+            for file in files {
+                let path = dunce::canonicalize(file)
+                    .with_context(|| format!("cannot view {}", file.display()))?;
+                if path.is_dir() {
+                    bail!("{} is a directory", file.display());
+                }
+                paths.push(path);
             }
-            (path, None)
+            (paths, None)
         }
-        None => {
+        [] => {
             let (path, cut) = stdin_to_file().inspect_err(|_| remove_run_dir())?;
             let label = if cut {
                 format!("(standard input, cut at {} MiB)", STDIN_MAX >> 20)
             } else {
                 "(standard input)".to_string()
             };
-            (path, Some(label))
+            (vec![path], Some(label))
         }
     };
+    viewer::set_pager_text(options.tab, options.squeeze);
     // The App wants a directory; its list is never shown.
-    let root = path
+    let root = paths[0]
         .parent()
         .map_or_else(|| PathBuf::from("/"), PathBuf::from);
     let (config, config_error) = config::Config::load();
@@ -291,8 +333,8 @@ fn view(file: Option<&std::path::Path>, start: Option<app::ViewStart>) -> anyhow
     // Before the file is read: an image is prepared for what the terminal draws.
     graphics::detect(app.options.pictures);
     app.view_label = label;
-    app.view_start = start;
-    app.view_file(path);
+    app.view_start = options.start;
+    app.view_files(paths);
     let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
     graphics::forget();
     mouse.restore();
@@ -414,8 +456,8 @@ pub fn main() -> anyhow::Result<()> {
             show_man_page(&help::man_page_in(&lang));
             return Ok(());
         }
-        Invocation::View(file, start) => return view(Some(&file), start),
-        Invocation::ViewStdin(start) => return view(None, start),
+        Invocation::View(files, options) => return view(&files, options),
+        Invocation::ViewStdin(options) => return view(&[], options),
         Invocation::Run {
             root,
             remote,
@@ -918,46 +960,132 @@ mod cli_tests {
     }
 
     #[test]
-    fn view_takes_one_file() {
+    fn view_takes_one_file_or_several() {
         assert_eq!(
             parse(&["--view", "a.txt"]),
-            Ok(Invocation::View(PathBuf::from("a.txt"), None))
+            Ok(Invocation::View(
+                vec![PathBuf::from("a.txt")],
+                ViewOptions::default()
+            ))
         );
         assert_eq!(parse(&["--view"]), Err("--view needs a file name".into()));
+        let two = || vec![PathBuf::from("a.txt"), PathBuf::from("-b")];
+        // After the first, a name is a file; one that starts with `-` takes
+        // a `--view` of its own.
         assert_eq!(
-            parse(&["--view", "a.txt", "--view", "b.txt"]),
-            Err("--view shows one file".into())
+            parse(&["--view", "a.txt", "--view", "-b"]),
+            Ok(Invocation::View(two(), ViewOptions::default()))
+        );
+        assert_eq!(
+            parse(&["--view", "a.txt", "user@host:/srv", "some/dir"]),
+            Ok(Invocation::View(
+                vec![
+                    PathBuf::from("a.txt"),
+                    PathBuf::from("user@host:/srv"),
+                    PathBuf::from("some/dir")
+                ],
+                ViewOptions::default()
+            ))
+        );
+        assert_eq!(
+            parse(&["--view", "a.txt", "-b"]),
+            Err("unknown option -b".into())
+        );
+    }
+
+    #[test]
+    fn view_squeezes_blank_lines_and_sets_the_tab_stop() {
+        let asked = ViewOptions {
+            start: None,
+            squeeze: true,
+            tab: Some(4),
+        };
+        assert_eq!(
+            parse(&["-s", "-t4", "--view", "a.txt"]),
+            Ok(Invocation::View(vec![PathBuf::from("a.txt")], asked))
+        );
+        let asked = ViewOptions {
+            start: None,
+            squeeze: true,
+            tab: None,
+        };
+        assert_eq!(
+            parse(&["--view", "-", "-s"]),
+            Ok(Invocation::ViewStdin(asked))
+        );
+        // Right after --view they are the name.
+        assert_eq!(
+            parse(&["--view", "-s"]),
+            Ok(Invocation::View(
+                vec![PathBuf::from("-s")],
+                ViewOptions::default()
+            ))
+        );
+        for wrong in ["-t0", "-t17", "-tx", "-t-1"] {
+            assert_eq!(
+                parse(&[wrong, "--view", "a.txt"]),
+                Err(format!("-tN takes a number from 1 to 16: {wrong}"))
+            );
+        }
+        assert_eq!(
+            parse(&["-t", "--view", "a"]),
+            Err("unknown option -t".into())
+        );
+        assert_eq!(parse(&["-s"]), Err("-s and -tN go with --view".into()));
+        assert_eq!(
+            parse(&["-t4", "some/dir"]),
+            Err("-s and -tN go with --view".into())
         );
     }
 
     #[test]
     fn view_of_a_dash_is_the_standard_input() {
-        assert_eq!(parse(&["--view", "-"]), Ok(Invocation::ViewStdin(None)));
         assert_eq!(
-            parse(&["--view", "./-"]),
-            Ok(Invocation::View(PathBuf::from("./-"), None))
+            parse(&["--view", "-"]),
+            Ok(Invocation::ViewStdin(ViewOptions::default()))
         );
         assert_eq!(
-            parse(&["--view", "-", "some/dir"]),
-            Err("--view takes a file and nothing else".into())
+            parse(&["--view", "./-"]),
+            Ok(Invocation::View(
+                vec![PathBuf::from("./-")],
+                ViewOptions::default()
+            ))
+        );
+        assert_eq!(
+            parse(&["--view", "-", "a.txt"]),
+            Err("--view - goes with no other file".into())
+        );
+        assert_eq!(
+            parse(&["--view", "a.txt", "--view", "-"]),
+            Err("--view - goes with no other file".into())
         );
     }
 
     #[test]
     fn view_starts_at_a_line_or_at_a_text() {
         use app::ViewStart::{Line, Text};
+        let starting = |start| ViewOptions {
+            start: Some(start),
+            ..ViewOptions::default()
+        };
         assert_eq!(
             parse(&["--view", "a.txt", "+120"]),
-            Ok(Invocation::View(PathBuf::from("a.txt"), Some(Line(120))))
+            Ok(Invocation::View(
+                vec![PathBuf::from("a.txt")],
+                starting(Line(120))
+            ))
         );
         assert_eq!(
             parse(&["+/two words", "--view", "-"]),
-            Ok(Invocation::ViewStdin(Some(Text("two words".into()))))
+            Ok(Invocation::ViewStdin(starting(Text("two words".into()))))
         );
         // Right after --view it is the name.
         assert_eq!(
             parse(&["--view", "+120"]),
-            Ok(Invocation::View(PathBuf::from("+120"), None))
+            Ok(Invocation::View(
+                vec![PathBuf::from("+120")],
+                ViewOptions::default()
+            ))
         );
         assert_eq!(
             parse(&["--view", "a", "+1", "+2"]),
@@ -982,25 +1110,33 @@ mod cli_tests {
     fn what_follows_view_is_a_name_and_never_an_option() {
         assert_eq!(
             parse(&["--view", "--help"]),
-            Ok(Invocation::View(PathBuf::from("--help"), None))
+            Ok(Invocation::View(
+                vec![PathBuf::from("--help")],
+                ViewOptions::default()
+            ))
         );
         assert_eq!(
             parse(&["--view", "-rf"]),
-            Ok(Invocation::View(PathBuf::from("-rf"), None))
+            Ok(Invocation::View(
+                vec![PathBuf::from("-rf")],
+                ViewOptions::default()
+            ))
         );
         // Nor an address of another machine: a file of this disk.
         assert_eq!(
             parse(&["--view", "user@host:file"]),
-            Ok(Invocation::View(PathBuf::from("user@host:file"), None))
+            Ok(Invocation::View(
+                vec![PathBuf::from("user@host:file")],
+                ViewOptions::default()
+            ))
         );
     }
 
     #[test]
     fn view_goes_with_nothing_else() {
-        let alone = Err("--view takes a file and nothing else".to_string());
-        assert_eq!(parse(&["--view", "a.txt", "some/dir"]), alone);
+        let alone = Err("--view takes files and nothing else".to_string());
         assert_eq!(parse(&["some/dir", "--view", "a.txt"]), alone);
-        assert_eq!(parse(&["--view", "a.txt", "user@host:/srv"]), alone);
+        assert_eq!(parse(&["user@host:/srv", "--view", "a.txt"]), alone);
         assert_eq!(parse(&["--cwd-file", "out", "--view", "a.txt"]), alone);
     }
 }

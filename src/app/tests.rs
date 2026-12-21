@@ -9227,6 +9227,47 @@ fn view_only_starts_at_a_line_or_at_a_text_and_marks_a_place() {
 }
 
 #[test]
+fn view_only_of_several_files_goes_from_one_to_the_other() {
+    let (tmp, mut app) = sample();
+    let files: Vec<PathBuf> = ["one", "two", "three"]
+        .iter()
+        .map(|name| {
+            let file = tmp.path().join(format!("{name}.txt"));
+            let more = if *name == "three" { "needle\n" } else { "" };
+            fs::write(&file, format!("text of {name}\n{more}")).unwrap();
+            file
+        })
+        .collect();
+    app.view_files(files);
+    let rows = view_rows(&mut app);
+    assert!(rows[0].contains("one.txt") && rows[0].contains("[file 1 of 3]"));
+    assert!(rows[1].starts_with("text of one"));
+    // N and P, as among the tagged files; the edges say so.
+    type_text(&mut app, "p");
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.note.as_deref(), Some("First file"));
+    type_text(&mut app, "n");
+    let rows = view_rows(&mut app);
+    assert!(rows[0].contains("two.txt") && rows[0].contains("[file 2 of 3]"));
+    assert!(rows[1].starts_with("text of two"));
+    // U is of the tagged files: here there is no list, and nothing breaks.
+    type_text(&mut app, "u");
+    // A search that finds nothing here goes on in the files after.
+    type_text(&mut app, "p");
+    type_text(&mut app, "f");
+    type_text(&mut app, "needle");
+    press(&mut app, KeyCode::Enter);
+    let rows = view_rows(&mut app);
+    assert!(rows[0].contains("three.txt"), "{rows:?}");
+    type_text(&mut app, "n");
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.note.as_deref(), Some("Last file"));
+    // Q closes the viewer, and with it the program.
+    type_text(&mut app, "q");
+    assert!(app.view_only_over());
+}
+
+#[test]
 fn view_only_of_the_standard_input_names_it_and_refuses_its_path() {
     let (tmp, mut app) = sample();
     app.view_label = Some("(standard input)".into());

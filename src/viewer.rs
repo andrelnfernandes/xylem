@@ -79,6 +79,29 @@ fn row_bytes(mode: ViewMode) -> usize {
     }
 }
 const TAB_WIDTH: usize = 8;
+
+/// The columns of a tab stop in a text, for the whole process: `TAB_WIDTH`,
+/// or what `xy -tN --view` asked for.
+static TAB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
+/// `xy -s --view`: a run of blank lines of a text is one blank line.
+static SQUEEZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The widest tab stop `-tN` takes.
+pub const TAB_MAX: usize = 16;
+
+/// `-tN` and `-s` of `xy --view`, set once before any file is read.
+pub fn set_pager_text(tab: Option<usize>, squeeze: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if let Some(tab) = tab {
+        TAB.store(tab.clamp(1, TAB_MAX), Relaxed);
+    }
+    SQUEEZE.store(squeeze, Relaxed);
+}
+
+/// The columns of a tab stop in a text.
+pub(crate) fn tab_width() -> usize {
+    TAB.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
@@ -10138,13 +10161,14 @@ fn put_line<'a>(
     i: usize,
     line: &'a str,
     room: usize,
+    tab: usize,
 ) -> &'a str {
     let marks = bidi.len();
     let mut col = 0;
     let mut chars = line.chars();
     for c in chars.by_ref() {
         if c == '\t' {
-            let n = TAB_WIDTH - col % TAB_WIDTH;
+            let n = tab - col % tab;
             lines.push_spaces(n);
             col += n;
         } else {
@@ -10177,6 +10201,14 @@ pub fn raw_lines(data: &[u8], charset: Charset, most: usize) -> Vec<String> {
 /// size, a line of tabs 8 times, and a few hundred bytes of a .bz2 can
 /// decompress to 16 MiB of either.
 fn text_lines(text: &str, budget: usize) -> TextLines {
+    let squeeze = SQUEEZE.load(std::sync::atomic::Ordering::Relaxed);
+    text_lines_as(text, budget, tab_width(), squeeze)
+}
+
+/// `text_lines` with the tab stop and the squeezing given. With `squeeze`,
+/// a blank line after a blank line is left out, and the lines are counted
+/// without it.
+fn text_lines_as(text: &str, budget: usize, tab: usize, squeeze: bool) -> TextLines {
     // The final '\n' does not open a new line.
     let body = text.strip_suffix('\n').unwrap_or(text);
     // Room for all the budget allows, so that neither block grows (growing
@@ -10188,11 +10220,26 @@ fn text_lines(text: &str, budget: usize) -> TextLines {
     let mut used = 0;
     let mut cut = false;
     let mut parts = body.split('\n').peekable();
+    let mut blank_before = false;
     while let Some(line) = parts.next() {
         let line = line.strip_suffix('\r').unwrap_or(line);
+        if squeeze {
+            let blank = line.trim().is_empty();
+            if blank && blank_before {
+                continue;
+            }
+            blank_before = blank;
+        }
         let (i, marks) = (lines.len(), bidi.len());
         // One long line (of tabs or bidi marks) can be over the budget.
-        let rest = put_line(&mut lines, &mut bidi, i, line, budget.saturating_sub(used));
+        let rest = put_line(
+            &mut lines,
+            &mut bidi,
+            i,
+            line,
+            budget.saturating_sub(used),
+            tab,
+        );
         used += (bidi.len() - marks) * MARK_COST + LINE_COST + lines.open_len();
         lines.end_line();
         if used > budget {
@@ -11448,6 +11495,25 @@ mod tests {
         assert_eq!(marked(&rows[1]), ["·"]);
         v.toggle_wrap();
         assert_eq!(marked(&v.styled(2)[0]), ["·", "·"]);
+    }
+
+    #[test]
+    fn a_tab_stop_of_another_width_and_blank_lines_squeezed() {
+        let all = |t: &str, tab, squeeze| {
+            let text = text_lines_as(t, usize::MAX, tab, squeeze).lines;
+            (0..text.len())
+                .map(|i| text[i].to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(all("a\tb\n\tc", 8, false), ["a       b", "        c"]);
+        assert_eq!(all("a\tb\n\tc", 4, false), ["a   b", "    c"]);
+        assert_eq!(all("abc\td", 3, false), ["abc   d"]);
+        assert_eq!(all("a\tb", 1, false), ["a b"]);
+        // A run of blank lines is one, also when they have spaces or a CR;
+        // one blank line alone stays, as do those at the two ends.
+        let text = "\n\na\n\n \n\t\r\nb\n\nc\n\n\n";
+        assert_eq!(all(text, 8, true), ["", "a", "", "b", "", "c", ""]);
+        assert_eq!(all(text, 8, false).len(), 11);
     }
 
     #[test]

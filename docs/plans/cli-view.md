@@ -219,9 +219,9 @@ segue um link deixado ali. O limite de 512 MiB protege o disco de um comando sem
   linha; editor com E (de arquivo); negrito e sublinhado de manual em cores; UTF-8 e
   outras codificações; cores ANSI de 256 e 24 bits; números de linha; filtro de linhas;
   tabelas, PDF, livros, imagens, Markdown, JSON.
-- **Falta:** duas janelas na tela (Ctrl+X 2) e janelas travadas; vários arquivos (`:n`);
-  juntar linhas em branco (`-s`); largura do tab (`-t4`); prefixo numérico nas teclas;
-  apagar o arquivo (`:D`); teclas e cores configuráveis só para o pager; `MOST_SWITCHES`.
+- **Falta:** duas janelas na tela (Ctrl+X 2) e janelas travadas; prefixo numérico nas
+  teclas; apagar o arquivo (`:D`); teclas e cores configuráveis só para o pager;
+  `MOST_SWITCHES`. Vários arquivos, `-s` e `-t` entraram na etapa 3.
 - **Nenhum dos dois:** acompanhar a entrada que ainda chega.
 
 ### Não conferido
@@ -229,3 +229,34 @@ segue um link deixado ali. O limite de 512 MiB protege o disco de um comando sem
 - As teclas com a entrada num pipe no macOS, no FreeBSD e no Windows.
 - Uma entrada maior que 512 MiB; o disco cheio durante a leitura.
 - O Most de verdade, lado a lado, além de quatro casos: instalado pelo autor em 2026-12-21, `most +120`, `most +/texto` com a entrada num pipe, o backspace de uma página de manual e o `ESC [1m` deram o mesmo que aqui. As duas janelas, os vários arquivos, o `-s` e o `-t` não foram rodados nele.
+
+## Etapa 3: vários arquivos, `-s` e `-tN` (pedida pelo autor em 2026-12-21)
+
+- **Vários arquivos:** `xy --view a b c`. Depois do primeiro nome, um argumento sem `-`
+  na frente é mais um arquivo; um nome que começa com `-` leva um `--view` próprio. Os
+  arquivos entram na mesma estrutura do Ctrl+V (`TaggedView`, agora com `FileRef`
+  opcional, pois não são de lista nenhuma): N e P, o `[file 2 of 3]` no cabeçalho e a
+  busca que segue para os arquivos seguintes vêm de lá. Todos os nomes são conferidos
+  antes de o terminal mudar. `+LINE` e `+/TEXT` valem para o primeiro. `-` (a entrada
+  padrão) só sozinho: `--view - goes with no other file`.
+- **`-s`:** uma linha em branco depois de outra não entra nas linhas do texto
+  (`text_lines_as`). As linhas passam a ser contadas sem elas (números de linha, `+120`,
+  G). Escolhido em vez de um filtro de linhas porque o filtro do `&` tem um casador por
+  linha, sem memória da linha anterior, e está em oito lugares do viewer. Não vale para
+  arquivo acima de 16 MiB (lido por janela), nem para Markdown renderizado, tabela ou
+  livro. `H` continua mostrando os bytes como são.
+- **`-tN`:** de 1 a 16, 8 sem a opção. Vale para o texto lido inteiro e para o lido por
+  janela (os dois passam por `put_line`); não para o código dentro de um Markdown
+  renderizado, que segue em 8.
+- **Como chegam ao viewer:** dois valores do processo (`viewer::set_pager_text`),
+  gravados uma vez antes de qualquer arquivo ser lido. O gerenciador não os muda.
+- **Ameaça:** nenhuma entrada nova de dados; o `-tN` é limitado a 16, e o custo de uma
+  linha de tabs continua preso ao orçamento de `put_line`.
+- **Mudança para quem já usa:** `xy --view a.txt some/dir` era recusado como
+  `--view takes a file and nothing else`; agora `some/dir` é o segundo arquivo e o erro
+  é `some/dir is a directory`.
+- **Conferido no tmux:** `xy -s -t4 --view a.txt b.txt c.txt` (N, P, as bordas, Q com
+  código 0), `cat a.txt | xy -s --view -`, um segundo nome que não existe (erro antes da
+  tela, código 1), `xy -s` sozinho (código 1). O `most -s -t4 a.txt` deu as mesmas
+  linhas.
+- **Não conferido:** `most a b c` lado a lado; `-tN` num arquivo acima de 16 MiB.

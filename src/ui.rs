@@ -4591,7 +4591,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     }
     if let Some((i, n)) = tagged {
         title.push(Span::styled(
-            format!("  [tagged {i} of {n}]"),
+            if frameless {
+                format!("  [file {i} of {n}]")
+            } else {
+                format!("  [tagged {i} of {n}]")
+            },
             Style::new().fg(theme().key),
         ));
     }

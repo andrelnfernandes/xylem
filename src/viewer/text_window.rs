@@ -409,7 +409,7 @@ fn put_raw(
 ) {
     let text = charset::decode(raw, charset);
     let text = text.strip_suffix('\r').unwrap_or(&text);
-    let rest = put_line(lines, bidi, num, text, MAX_LINE);
+    let rest = put_line(lines, bidi, num, text, MAX_LINE, super::tab_width());
     if cut || !rest.is_empty() {
         lines.push('…');
     }

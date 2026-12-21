@@ -22,9 +22,10 @@ impl ViewStart {
     }
 }
 
-/// View of the tagged files (Ctrl+V): the files and which one is open.
+/// View of the tagged files (Ctrl+V): the files and which one is open. Also
+/// the files of `xy --view A B C`, which are of no list: no `FileRef`.
 pub struct TaggedView {
-    pub items: Vec<(FileRef, PathBuf)>,
+    pub items: Vec<(Option<FileRef>, PathBuf)>,
     pub index: usize,
 }
 
@@ -277,8 +278,22 @@ impl App {
     /// `xy --view FILE`: the viewer on `path`, a file of this disk, read as V
     /// reads it. A file that cannot be read leaves no viewer and the reason
     /// in `message`, which ends the program (`view_only_over`).
+    #[cfg(test)]
     pub fn view_file(&mut self, path: PathBuf) {
+        self.view_files(vec![path]);
+    }
+
+    /// `xy --view A B C`: the viewer on the first, and N and P through the
+    /// others, as Ctrl+V goes through the tagged files.
+    pub fn view_files(&mut self, mut paths: Vec<PathBuf>) {
         self.view_only = true;
+        if paths.len() > 1 {
+            let items = paths.iter().cloned().map(|p| (None, p)).collect();
+            self.tagged_view = Some(TaggedView { items, index: 0 });
+        }
+        let Some(path) = (!paths.is_empty()).then(|| paths.swap_remove(0)) else {
+            return;
+        };
         if self.views_in_background(&path) {
             self.view_in_background(path, None);
             return;
@@ -510,7 +525,11 @@ impl App {
 
     /// Ctrl+V: opens the first tagged file; N/P go through the others.
     pub(crate) fn view_tagged(&mut self) {
-        let items = self.tagged_items();
+        let items: Vec<_> = self
+            .tagged_items()
+            .into_iter()
+            .map(|(f, path)| (Some(f), path))
+            .collect();
         if items.is_empty() {
             self.message = Some("No tagged files".into());
             return;
@@ -534,7 +553,10 @@ impl App {
             self.view_in_background(path, Some(index));
             return true;
         }
-        let size = self.tree.node(f.dir).files.get(f.idx).map_or(0, |e| e.size);
+        let size = match f {
+            Some(f) => self.tree.node(f.dir).files.get(f.idx).map_or(0, |e| e.size),
+            None => std::fs::metadata(&path).map_or(0, |m| m.len()),
+        };
         match self.load_viewer(path, size) {
             Ok(mut v) => {
                 if let Some(old) = &self.viewer {
@@ -672,7 +694,12 @@ impl App {
                     self.show_tagged(target);
                 } else if let Some(v) = &mut self.viewer {
                     let edge = if target == 0 { "First" } else { "Last" };
-                    v.note = Some(format!("{edge} tagged file"));
+                    let what = if self.view_only {
+                        "file"
+                    } else {
+                        "tagged file"
+                    };
+                    v.note = Some(format!("{edge} {what}"));
                 }
             }
             ViewerAction::GotoLine => {
@@ -751,7 +778,7 @@ impl App {
                     .tagged_view
                     .as_ref()
                     .and_then(|tv| tv.items.get(tv.index))
-                    .map(|(f, _)| *f)
+                    .and_then(|(f, _)| *f)
                 else {
                     return;
                 };

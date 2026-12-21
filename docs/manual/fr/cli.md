@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file FICHIER] [LIEU]
-xy --view FICHIER [+LIGNE | +/TEXTE]
-COMMANDE | xy --view - [+LIGNE | +/TEXTE]
+xy [-s] [-tN] --view FICHIER... [+LIGNE | +/TEXTE]
+COMMANDE | xy [-s] [-tN] --view - [+LIGNE | +/TEXTE]
 ```
 
 ## Quoi ouvrir
@@ -25,6 +25,8 @@ Voir [machines distantes](remote.md).
 
 - **Q ou Esc** revient au shell. Le code de sortie est 0.
 - **Pas de cadre autour du texte.** Les lignes commencent à la première colonne de l'écran, si bien qu'une sélection faite avec la souris du terminal copie le texte seul, sans `│` sur les côtés. L'en-tête dit ce que dit le cadre après `V` (`TEXT`, `HEX`, `RENDERED`). Un tableau garde sa grille et une image son cadre.
+- **Plusieurs fichiers :** `xy --view a.txt b.txt c.txt` ouvre le premier, et l'en-tête dit `[file 1 of 3]`. **N** va au suivant et **P** au précédent, comme parmi les fichiers marqués après Ctrl+V. Une recherche qui ne trouve plus rien dans un fichier continue dans ceux qui le suivent (dans ceux qui le précèdent, en cherchant vers l'arrière). Tous les noms sont vérifiés avant que l'écran ne change, et `+120` ou `+/texte` vaut pour le premier fichier. Un nom qui commence par `-`, après le premier, prend son propre `--view` : `xy --view a.txt --view -b`.
+- **`-s`** affiche plusieurs lignes vides à la suite comme une seule, comme le font `most -s` et `less -s`. Les lignes sont alors comptées sans celles qui ont été retirées, dans les numéros de ligne et dans `+120`. **`-t4`** met un taquet de tabulation toutes les 4 colonnes (de 1 à 16 ; sans `-t`, 8). Les deux se placent avant `--view` ou après le premier nom, et valent pour le texte : un tableau, un document Markdown affiché rendu ou un livre ne changent pas. Les lignes vides d'un fichier de plus de 16 MiB ne sont pas réunies non plus, puisqu'il est lu à travers une fenêtre.
 - **Espace** est l'écran suivant tant que rien n'est cherché ; après une recherche elle va à l'occurrence suivante, comme après `V`.
 - **`+120`** commence à la ligne 120, et **`+/texte`** à la première ligne contenant ce texte, sans tenir compte de la casse ; Espace va alors à la suivante. Ils se placent avant `--view` ou après le nom : `xy --view notes.txt +/todo`. Juste après `--view`, ils sont le nom du fichier.
 - **Ctrl+Z** arrête le programme et rend le terminal au shell, comme avec n'importe quel pager ; `fg` le ramène là où il était. Pas sous Windows. Dans le gestionnaire de fichiers, Ctrl+Z est Oops.
@@ -36,7 +38,7 @@ Voir [machines distantes](remote.md).
 - **Un nom qui ne peut pas être affiché** est signalé avant que l'écran ne change, avec le code de sortie 1 : `cannot view FILE` et la raison, ou `FILE is a directory`. `--view` prend un fichier et ne va ni avec un répertoire ni avec `--cwd-file`.
 - **Un fichier dont la lecture échoue ensuite** (sur un montage lent, où il est lu en arrière-plan et où Esc annule) termine le programme avec la raison et le code de sortie 1.
 
-Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec `V`, avec les mêmes limites ([Sécurité](security.md)). Pas encore lus de cette façon : plusieurs fichiers, un fichier d'une autre machine ou à l'intérieur d'une archive.
+Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec `V`, avec les mêmes limites ([Sécurité](security.md)). Pas encore lu de cette façon : un fichier d'une autre machine ou à l'intérieur d'une archive.
 
 ### L'entrée standard
 
@@ -55,8 +57,10 @@ Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous
 
 | Option | Action |
 |---|---|
-| `--view FICHIER` | Affiche `FICHIER` dans la visionneuse et rien d'autre ; Q ou Esc quitte. `-` est l'entrée standard. Voir [Un fichier dans la visionneuse](#un-fichier-dans-la-visionneuse). |
+| `--view FICHIER...` | Affiche `FICHIER` dans la visionneuse et rien d'autre ; Q ou Esc quitte. Avec plusieurs, N et P vont de l'un à l'autre. `-` est l'entrée standard, seule. Voir [Un fichier dans la visionneuse](#un-fichier-dans-la-visionneuse). |
 | `+LIGNE`, `+/TEXTE` | Avec `--view` : commence à cette ligne, ou à la première ligne contenant `TEXTE`. |
+| `-s` | Avec `--view` : plusieurs lignes vides d'un texte s'affichent comme une seule. |
+| `-tN` | Avec `--view` : un taquet de tabulation toutes les `N` colonnes d'un texte, de 1 à 16. |
 | `--cwd-file FICHIER` | Avec Alt+Q, écrit le répertoire courant dans `FICHIER`. Une fonction shell le lit et change de répertoire. [Quitter et changer le répertoire du shell](quit.md) fournit cette fonction. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
 | `--man` | Affiche la page de manuel. Si la sortie est redirigée, imprime sa source roff. |

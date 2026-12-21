@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file DATEI] [ORT]
-xy --view DATEI [+ZEILE | +/TEXT]
-BEFEHL | xy --view - [+ZEILE | +/TEXT]
+xy [-s] [-tN] --view DATEI... [+ZEILE | +/TEXT]
+BEFEHL | xy [-s] [-tN] --view - [+ZEILE | +/TEXT]
 ```
 
 ## Was geöffnet wird
@@ -25,6 +25,8 @@ Siehe [entfernte Rechner](remote.md).
 
 - **Q oder Esc** kehrt zur Shell zurück. Der Exit-Code ist 0.
 - **Kein Rahmen um den Text.** Die Zeilen beginnen in der ersten Spalte des Bildschirms, sodass eine Auswahl mit der Maus des Terminals nur den Text kopiert, ohne `│` an den Seiten. Die Kopfzeile sagt, was nach `V` der Rahmen sagt (`TEXT`, `HEX`, `RENDERED`). Eine Tabelle behält ihr Gitter und ein Bild seinen Rahmen.
+- **Mehrere Dateien:** `xy --view a.txt b.txt c.txt` öffnet die erste, und die Kopfzeile sagt `[file 1 of 3]`. **N** geht zur nächsten und **P** zur vorherigen, wie zwischen den markierten Dateien nach Ctrl+V. Eine Suche, die in einer Datei nichts mehr findet, geht in den folgenden weiter (in den vorherigen, wenn rückwärts gesucht wird). Alle Namen werden geprüft, bevor sich der Bildschirm ändert, und `+120` oder `+/text` gilt für die erste Datei. Ein Name, der mit `-` beginnt, bekommt nach dem ersten ein eigenes `--view`: `xy --view a.txt --view -b`.
+- **`-s`** zeigt mehrere aufeinanderfolgende Leerzeilen als eine, wie `most -s` und `less -s` es tun. Die Zeilen werden dann ohne die ausgelassenen gezählt, in den Zeilennummern und in `+120`. **`-t4`** setzt alle 4 Spalten einen Tabstopp (1 bis 16; ohne `-t` 8). Beide stehen vor `--view` oder nach dem ersten Namen und gelten für Text: Eine Tabelle, ein gerendert gezeigtes Markdown-Dokument oder ein Buch ändern sich nicht. Auch die Leerzeilen einer Datei über 16 MiB werden nicht zusammengefasst, da sie durch ein Fenster gelesen wird.
 - **Leertaste** ist der nächste Bildschirm, bis etwas gesucht wird; nach einer Suche geht sie zum nächsten Treffer, wie nach `V`.
 - **`+120`** beginnt bei Zeile 120 und **`+/text`** bei der ersten Zeile mit diesem Text, ohne Beachtung der Groß- und Kleinschreibung; die Leertaste geht dann zum nächsten. Sie stehen vor `--view` oder nach dem Namen: `xy --view notizen.txt +/todo`. Direkt nach `--view` sind sie der Name der Datei.
 - **Ctrl+Z** hält das Programm an und gibt das Terminal an die Shell zurück, wie bei jedem Pager; `fg` holt es dorthin zurück, wo es war. Nicht unter Windows. Im Dateimanager ist Ctrl+Z Oops.
@@ -36,7 +38,7 @@ Siehe [entfernte Rechner](remote.md).
 - **Ein Name, der sich nicht anzeigen lässt**, wird gemeldet, bevor sich der Bildschirm ändert, mit Exit-Code 1: `cannot view FILE` und der Grund, oder `FILE is a directory`. `--view` nimmt eine Datei und verträgt sich weder mit einem Verzeichnis noch mit `--cwd-file`.
 - **Eine Datei, deren Lesen danach scheitert** (auf einem langsamen Mount, wo sie im Hintergrund gelesen wird und Esc abbricht), beendet das Programm mit dem Grund und Exit-Code 1.
 
-Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit `V`, mit denselben Grenzen ([Sicherheit](security.md)). Auf diesem Weg noch nicht gelesen: mehrere Dateien, eine Datei auf einem anderen Rechner oder in einem Archiv.
+Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit `V`, mit denselben Grenzen ([Sicherheit](security.md)). Auf diesem Weg noch nicht gelesen: eine Datei auf einem anderen Rechner oder in einem Archiv.
 
 ### Die Standardeingabe
 
@@ -55,8 +57,10 @@ Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Nur unter 
 
 | Option | Funktion |
 |---|---|
-| `--view DATEI` | Zeigt `DATEI` im Betrachter und sonst nichts; Q oder Esc beendet. `-` ist die Standardeingabe. Siehe [Eine Datei im Betrachter](#eine-datei-im-betrachter). |
+| `--view DATEI...` | Zeigt `DATEI` im Betrachter und sonst nichts; Q oder Esc beendet. Bei mehreren gehen N und P von einer zur anderen. `-` ist die Standardeingabe, allein. Siehe [Eine Datei im Betrachter](#eine-datei-im-betrachter). |
 | `+ZEILE`, `+/TEXT` | Mit `--view`: beginnt bei dieser Zeile oder bei der ersten Zeile mit `TEXT`. |
+| `-s` | Mit `--view`: mehrere Leerzeilen eines Textes erscheinen als eine. |
+| `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. |
 | `--cwd-file DATEI` | Schreibt bei Alt+Q das aktuelle Verzeichnis in `DATEI`. Eine Shell-Funktion liest es aus und wechselt das Verzeichnis. [Beenden und Verzeichnis der Shell wechseln](quit.md) enthält die Funktion. |
 | `--default-config` | Gibt eine kommentierte Konfigurationsdatei mit allen Optionen und Standardwerten aus. |
 | `--man` | Zeigt die Handbuchseite an. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. |

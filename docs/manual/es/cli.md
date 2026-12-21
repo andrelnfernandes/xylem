@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file ARCHIVO] [DÓNDE]
-xy --view ARCHIVO [+LÍNEA | +/TEXTO]
-COMANDO | xy --view - [+LÍNEA | +/TEXTO]
+xy [-s] [-tN] --view ARCHIVO... [+LÍNEA | +/TEXTO]
+COMANDO | xy [-s] [-tN] --view - [+LÍNEA | +/TEXTO]
 ```
 
 ## Qué abrir
@@ -25,6 +25,8 @@ Las mismas direcciones funcionan en el comando `L` (Log) dentro de Xylem. Consul
 
 - **Q o Esc** vuelve al shell. El código de salida es 0.
 - **Sin marco alrededor del texto.** Las líneas empiezan en la primera columna de la pantalla, así que una selección hecha con el ratón del terminal copia solo el texto, sin `│` a los lados. La cabecera dice lo que dice el marco después de `V` (`TEXT`, `HEX`, `RENDERED`). Una tabla conserva su cuadrícula y una imagen su marco.
+- **Varios archivos:** `xy --view a.txt b.txt c.txt` abre el primero, y la cabecera dice `[file 1 of 3]`. **N** va al siguiente y **P** al anterior, como entre los archivos marcados después de Ctrl+V. Una búsqueda que no encuentra nada más en un archivo sigue en los que vienen después (antes, buscando hacia atrás). Todos los nombres se comprueban antes de que cambie la pantalla, y `+120` o `+/texto` es para el primer archivo. Un nombre que empieza por `-`, después del primero, lleva su propio `--view`: `xy --view a.txt --view -b`.
+- **`-s`** muestra varias líneas en blanco seguidas como una sola, como hacen `most -s` y `less -s`. Las líneas se cuentan entonces sin las que se quitaron, en los números de línea y en `+120`. **`-t4`** pone una parada de tabulación cada 4 columnas (de 1 a 16; sin `-t`, 8). Las dos van antes de `--view` o después del primer nombre, y son para texto: una tabla, un documento Markdown mostrado renderizado o un libro no cambian. Tampoco se juntan las líneas en blanco de un archivo de más de 16 MiB, ya que se lee a través de una ventana.
 - **Espacio** es la pantalla siguiente hasta que se busca algo; después de una búsqueda va a la coincidencia siguiente, como después de `V`.
 - **`+120`** empieza en la línea 120, y **`+/texto`** en la primera línea con ese texto, sin distinguir mayúsculas de minúsculas; Espacio va entonces a la siguiente. Van antes de `--view` o después del nombre: `xy --view notas.txt +/todo`. Justo después de `--view` son el nombre del archivo.
 - **Ctrl+Z** detiene el programa y devuelve el terminal al shell, como en cualquier paginador; `fg` lo trae de vuelta donde estaba. No en Windows. En el gestor de archivos Ctrl+Z es Oops.
@@ -36,7 +38,7 @@ Las mismas direcciones funcionan en el comando `L` (Log) dentro de Xylem. Consul
 - **Un nombre que no se puede mostrar** se dice antes de que cambie la pantalla, con código de salida 1: `cannot view FILE` y el motivo, o `FILE is a directory`. `--view` toma un archivo y no admite ni un directorio ni `--cwd-file`.
 - **Un archivo cuya lectura falla después** (en un montaje lento, donde se lee en segundo plano y Esc cancela) termina el programa con el motivo y código de salida 1.
 
-El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`, con los mismos límites ([Seguridad](security.md)). Todavía no se lee así: varios archivos, un archivo de otra máquina o de dentro de un archivador.
+El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`, con los mismos límites ([Seguridad](security.md)). Todavía no se lee así: un archivo de otra máquina o de dentro de un archivador.
 
 ### La entrada estándar
 
@@ -55,8 +57,10 @@ Las teclas vienen del terminal mientras el texto viene de la tubería. Probado s
 
 | Opción | Qué hace |
 |---|---|
-| `--view ARCHIVO` | Muestra `ARCHIVO` en el visor y nada más; Q o Esc sale. `-` es la entrada estándar. Consulta [Un archivo en el visor](#un-archivo-en-el-visor). |
+| `--view ARCHIVO...` | Muestra `ARCHIVO` en el visor y nada más; Q o Esc sale. Con varios, N y P van de uno a otro. `-` es la entrada estándar, sola. Consulta [Un archivo en el visor](#un-archivo-en-el-visor). |
 | `+LÍNEA`, `+/TEXTO` | Con `--view`: empieza en esa línea, o en la primera línea con `TEXTO`. |
+| `-s` | Con `--view`: varias líneas en blanco de un texto se muestran como una. |
+| `-tN` | Con `--view`: una parada de tabulación cada `N` columnas de un texto, de 1 a 16. |
 | `--cwd-file ARCHIVO` | Al pulsar Alt+Q, escribe el directorio actual en `ARCHIVO`. Una función del shell lo lee y cambia de directorio. [Salir y cambiar el directorio de la shell](quit.md) incluye la función. |
 | `--default-config` | Muestra un archivo de configuración con cada opción, su valor predeterminado y un comentario explicativo. |
 | `--man` | Muestra la página de manual. Con la salida redirigida, imprime su código fuente roff. |

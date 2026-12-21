@@ -330,6 +330,34 @@ fn view_v_and_enter_stay_in_the_viewer() {
 }
 
 #[test]
+fn view_of_several_files_goes_through_them_with_blank_lines_squeezed() {
+    let (home, project) = sample();
+    let one = project.join("one.txt");
+    let two = project.join("two.txt");
+    std::fs::write(&one, "top\n\n\n\n\tend of one\n").unwrap();
+    std::fs::write(&two, "second file\n").unwrap();
+    let args = [
+        "-s",
+        "-t4",
+        "--view",
+        one.to_str().unwrap(),
+        two.to_str().unwrap(),
+    ];
+    let mut xy = Xy::start(home.path(), &args);
+    xy.wait_for("[file 1 of");
+    // Three blank lines are one, and the tab is four columns.
+    xy.wait_for("    end of one");
+    let screen = xy.contents();
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    assert_eq!(rows[1..4], ["top", "", "    end of one"], "{screen}");
+    xy.press("n");
+    xy.wait_for("[file 2 of");
+    xy.wait_for("second file");
+    xy.press("q");
+    assert!(xy.wait_exit());
+}
+
+#[test]
 fn view_refuses_a_key_that_leaves_the_viewer_and_stays() {
     let (home, project) = sample();
     let file = project.join("t.csv");
@@ -352,13 +380,14 @@ fn view_says_what_is_wrong_with_the_name_and_leaves_the_terminal_alone() {
         (vec!["--view", gone.to_str().unwrap()], "cannot view "),
         (vec!["--view", project.to_str().unwrap()], " is a directory"),
         (vec!["--view"], "--view needs a file name"),
+        (vec!["--view", "-", "x"], "--view - goes with no other file"),
         (
-            vec!["--view", "-", "x"],
-            "--view takes a file and nothing else",
+            vec![project.to_str().unwrap(), "--view", "a"],
+            "--view takes files and nothing else",
         ),
         (
-            vec!["--view", "a", project.to_str().unwrap()],
-            "--view takes a file and nothing else",
+            vec!["-t99", "--view", "a"],
+            "-tN takes a number from 1 to 16",
         ),
     ] {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_xy"))

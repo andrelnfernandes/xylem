@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file ARQUIVO] [ONDE]
-xy --view ARQUIVO [+LINHA | +/TEXTO]
-COMANDO | xy --view - [+LINHA | +/TEXTO]
+xy [-s] [-tN] --view ARQUIVO... [+LINHA | +/TEXTO]
+COMANDO | xy [-s] [-tN] --view - [+LINHA | +/TEXTO]
 ```
 
 ## O que abrir
@@ -25,6 +25,8 @@ Os mesmos endereços funcionam no comando `L` (Log) dentro do Xylem. Veja
 
 - **Q ou Esc** volta ao shell. O código de saída é 0.
 - **Sem moldura em volta do texto.** As linhas começam na primeira coluna da tela, e assim uma seleção feita com o mouse do terminal copia só o texto, sem `│` dos lados. O cabeçalho diz o que a moldura diz depois do `V` (`TEXT`, `HEX`, `RENDERED`). Uma tabela mantém a grade, e uma figura a moldura.
+- **Vários arquivos:** `xy --view a.txt b.txt c.txt` abre o primeiro, e o cabeçalho diz `[file 1 of 3]`. **N** vai ao próximo e **P** ao anterior, como entre os arquivos marcados depois de Ctrl+V. Uma busca que não acha mais nada num arquivo segue nos que vêm depois dele (antes dele, buscando para trás). Todos os nomes são conferidos antes de a tela mudar, e `+120` ou `+/texto` vale para o primeiro arquivo. Um nome que começa com `-`, depois do primeiro, leva um `--view` próprio: `xy --view a.txt --view -b`.
+- **`-s`** mostra várias linhas em branco seguidas como uma só, como fazem `most -s` e `less -s`. As linhas passam a ser contadas sem as que saíram, nos números de linha e no `+120`. **`-t4`** põe uma parada de tab a cada 4 colunas (de 1 a 16; sem `-t`, 8). As duas vão antes de `--view` ou depois do primeiro nome, e são para texto: uma tabela, um documento Markdown mostrado renderizado ou um livro não mudam. Um arquivo acima de 16 MiB também não tem as linhas em branco juntadas, pois é lido por uma janela.
 - **Espaço** é a próxima tela até que algo seja buscado; depois de uma busca vai à próxima ocorrência, como depois do `V`.
 - **`+120`** começa na linha 120, e **`+/texto`** na primeira linha com esse texto, sem diferenciar maiúsculas de minúsculas; o Espaço então vai à próxima. Vão antes de `--view` ou depois do nome: `xy --view notas.txt +/todo`. Logo depois de `--view` são o nome do arquivo.
 - **Ctrl+Z** para o programa e devolve o terminal ao shell, como em qualquer pager; `fg` o traz de volta onde estava. Não no Windows. No gerenciador de arquivos Ctrl+Z é o Oops.
@@ -36,7 +38,7 @@ Os mesmos endereços funcionam no comando `L` (Log) dentro do Xylem. Veja
 - **Um nome que não pode ser mostrado** é dito antes de a tela mudar, com código de saída 1: `cannot view FILE` e o motivo, ou `FILE is a directory`. `--view` recebe um arquivo e não combina com um diretório nem com `--cwd-file`.
 - **Um arquivo cuja leitura falha depois disso** (numa montagem lenta, onde ele é lido em segundo plano e Esc cancela) encerra o programa com o motivo e código de saída 1.
 
-O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com o `V`, com os mesmos limites ([Segurança](security.md)). Ainda não lidos assim: vários arquivos, um arquivo de outra máquina ou de dentro de um arquivo compactado.
+O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com o `V`, com os mesmos limites ([Segurança](security.md)). Ainda não lido assim: um arquivo de outra máquina ou de dentro de um arquivo compactado.
 
 ### A entrada padrão
 
@@ -55,8 +57,10 @@ As teclas vêm do terminal enquanto o texto vem do pipe. Testado só no Linux.
 
 | Opção | O que faz |
 |---|---|
-| `--view ARQUIVO` | Mostra `ARQUIVO` no visualizador e nada mais; Q ou Esc sai. `-` é a entrada padrão. Veja [Um arquivo no visualizador](#um-arquivo-no-visualizador). |
+| `--view ARQUIVO...` | Mostra `ARQUIVO` no visualizador e nada mais; Q ou Esc sai. Com vários, N e P vão de um ao outro. `-` é a entrada padrão, sozinha. Veja [Um arquivo no visualizador](#um-arquivo-no-visualizador). |
 | `+LINHA`, `+/TEXTO` | Com `--view`: começa nessa linha, ou na primeira linha com `TEXTO`. |
+| `-s` | Com `--view`: várias linhas em branco de um texto aparecem como uma. |
+| `-tN` | Com `--view`: uma parada de tab a cada `N` colunas de um texto, de 1 a 16. |
 | `--cwd-file ARQUIVO` | Ao pressionar Alt+Q, grava o diretório atual em `ARQUIVO`. Uma função do shell o lê e muda de diretório. [Sair e mudar o diretório do shell](quit.md) traz a função. |
 | `--default-config` | Exibe um arquivo de configuração com todas as opções, seus valores padrão e comentários. |
 | `--man` | Exibe a página de manual. Se a saída for redirecionada, grava seu código-fonte troff. |
