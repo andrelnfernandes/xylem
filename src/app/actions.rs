@@ -1337,6 +1337,99 @@ impl App {
         Ok(())
     }
 
+    /// Graft (Alt+G): the path the directory `id` gets for the typed
+    /// `text`, read as `mv` reads a destination: inside it when it is a
+    /// folder, under that name when nothing has it yet. A relative path
+    /// starts beside the directory. Refuses a place inside the branch itself
+    /// and a name in use. The answer says whether the place is on another
+    /// disk, where a rename does not reach and the branch is copied.
+    pub(crate) fn graft_target(&self, id: NodeId, text: &str) -> Result<(PathBuf, bool), String> {
+        if self.typed_remote_dest(text)?.is_some() {
+            return Err("Graft moves a branch on this machine: copy it to another one".into());
+        }
+        let src = self.tree.path(id);
+        let (Some(old_parent), Some(name)) = (src.parent(), src.file_name()) else {
+            return Err("Cannot graft the root directory".into());
+        };
+        let typed = ops::resolve_path(text, old_parent);
+        let dest = if typed.is_dir() {
+            typed.join(name)
+        } else {
+            typed
+        };
+        let (Some(parent), Some(new_name)) = (dest.parent(), dest.file_name()) else {
+            return Err(format!("{} is not a place for a folder", dest.display()));
+        };
+        ops::check_name(&new_name.to_string_lossy())?;
+        if dest == src {
+            return Err(format!(
+                "{} is already in {}",
+                name.to_string_lossy(),
+                parent.display()
+            ));
+        }
+        // Through the links of both paths: a link to the branch, or to a
+        // folder in it, is a place inside it too. The directory itself is
+        // not followed, so a link in the tree is moved as the link it is.
+        let real = |p: &Path| {
+            std::fs::canonicalize(p).map_err(|e| format!("Cannot read {}: {e}", p.display()))
+        };
+        let into = real(parent).map_err(|_| format!("{} is not a folder", parent.display()))?;
+        if !into.is_dir() {
+            return Err(format!("{} is not a folder", parent.display()));
+        }
+        let from = real(old_parent)?.join(name);
+        if into.starts_with(&from) {
+            return Err("Cannot graft a directory into itself".into());
+        }
+        if dest.symlink_metadata().is_ok() {
+            return Err(format!("{} already exists", dest.display()));
+        }
+        let disk = |p: &Path, meta: std::io::Result<std::fs::Metadata>| {
+            meta.map(|m| platform::device(p, &m))
+                .map_err(|e| format!("Cannot read {}: {e}", p.display()))
+        };
+        let other = disk(&src, src.symlink_metadata())? != disk(&into, into.metadata())?;
+        #[cfg(test)]
+        let other = other || self.graft_other_disk;
+        Ok((dest, other))
+    }
+
+    /// Graft (Alt+G): moves the directory `id`, with everything in it, to
+    /// `dest` (see [`App::graft_target`]), in one rename. The cursor follows
+    /// it when the new place is in this tree.
+    pub(crate) fn graft(&mut self, id: NodeId, dest: &Path) -> Result<(), String> {
+        let src = self.tree.path(id);
+        // Asked again: the answer to the question may have taken a while,
+        // and a rename replaces an empty folder without a word.
+        if dest.symlink_metadata().is_ok() {
+            return Err(format!("{} already exists", dest.display()));
+        }
+        match std::fs::rename(&src, dest) {
+            Ok(()) => {}
+            // Another mount of what looked like one disk: the copy, with
+            // its own question.
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+                return self.ask_graft_copy(id, dest.to_path_buf());
+            }
+            Err(e) => return Err(format!("Cannot graft: {e}")),
+        }
+        let parent = self.tree.node(id).parent.unwrap_or(ROOT);
+        self.tree.rescan(parent);
+        self.refresh_rows(parent);
+        self.refresh_files();
+        let mut changed = vec![dest.to_path_buf()];
+        changed.extend(src.parent().map(Path::to_path_buf));
+        changed.extend(dest.parent().map(Path::to_path_buf));
+        self.rescan_everywhere(&changed);
+        self.goto(dest);
+        if let Some(into) = dest.parent() {
+            self.remember_place(&into.to_string_lossy());
+        }
+        self.message = Some(format!("Grafted to {}", dest.display()));
+        Ok(())
+    }
+
     pub(crate) fn make_dir(&mut self, id: NodeId, name: &str) -> Result<(), String> {
         ops::check_name(name)?;
         let path = self.tree.path(id).join(name);

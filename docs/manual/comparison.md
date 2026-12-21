@@ -103,7 +103,7 @@ end.
 
 ### What Xylem does not have yet
 
-- **Tree:** Global (G, and Ctrl+G for the tagged files), Graft (Alt+G), Mirror (Alt+M),
+- **Tree:** Global (G, and Ctrl+G for the tagged files), Mirror (Alt+M),
   partial release (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
   (Ctrl+V), F5/F6 (hide subdirectory levels),
   tag by attribute (Alt+T/U),

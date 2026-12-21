@@ -2721,6 +2721,7 @@ const ALT_TREE_WORDS: &[&str] = &[
     "Compare",
     "Duplicates",
     "File display",
+    "Graft",
     "Help",
     "Info",
     "Kbyte",
@@ -3488,7 +3489,7 @@ fn op_lines(op: &Operation, lead: Vec<Span<'static>>, width: u16) -> Vec<Line<'s
                     if op.to_trash {
                         "Trashing"
                     } else {
-                        op.kind.verb()
+                        op.verb.unwrap_or(op.kind.verb())
                     },
                     (op.done_files + op.skipped + op.errors.len() + 1).min(op.total_files()),
                     op.total_files()

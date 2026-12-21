@@ -105,7 +105,7 @@ estão em "Teclas diferentes", no fim.
 
 ### O que o Xylem ainda não tem
 
-- **Árvore:** Global (G, e Ctrl+G para os marcados), Graft (Alt+G), Mirror (Alt+M), liberação parcial (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
+- **Árvore:** Global (G, e Ctrl+G para os marcados), Mirror (Alt+M), liberação parcial (Ctrl+Backspace), Hide (Alt+H), Wash (Alt+W), Volume
   (Ctrl+V), F5/F6 (ocultar níveis de subdiretórios), marcar por atributo
   (Alt+T/U), Treespec em modo de edição (F5, curingas) e pastas especiais (F6),
   busca ao digitar no modo ativo (sem prompt), troca de unidade (`<` e `>`).

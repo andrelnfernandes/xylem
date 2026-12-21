@@ -20,6 +20,7 @@ funktioniert.
 | Alt+C | Copy | | ja | Kopiert die markierten Dateien und baut den Pfad jeder Datei unter dem Ziel neu auf. F7 in der Eingabe legt fest, wo der Pfad beginnt. [Kopieren und Verschieben](copy-move.md) |
 | Alt+D | Duplicates | ja | ja | Findet Dateien und Ordner mit gleichem Inhalt im Zweig. Löscht nichts ohne Bestätigung. [Duplikate](duplicates.md) |
 | Alt+F | File display | ja | ja | Ändert den Anzeigemodus im Dateifenster: Namen in Spalten, Größen, Details, Besitzer, Typ, lange Namen. [Das Dateifenster](files.md) |
+| Alt+G | Graft | ja | | Verschiebt das Verzeichnis samt Inhalt in einen anderen Ordner, nach einer Rückfrage. Auf ein anderes Laufwerk kopiert es den Zweig und löscht dann das Original. [Graft](tree.md#graft) |
 | Alt+H | Help | ja | ja | Öffnet die Hilfe, wie F1. |
 | Alt+I | Info | ja | ja | Zeigt Typ, Größe, Berechtigungen, Besitzer und Datumsangaben der Datei oder des Verzeichnisses. [Informationen](info.md) |
 | Alt+K | Kbyte | ja | | Zeigt Größe, Dateianzahl oder prozentualen Anteil neben jedem Verzeichnis im Baum an. [Informationen](info.md) |

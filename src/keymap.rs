@@ -218,6 +218,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         Command::Prune,
         "delete directory with everything in it",
     ),
+    (
+        "graft",
+        Command::Graft,
+        "move directory with everything in it to another place",
+    ),
     ("log", Command::Log, "open another directory in the pane"),
     (
         "log_here",
@@ -543,6 +548,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("l", Tree, "log"),
     ("m", Tree, "make_dir"),
     ("alt+p", Tree, "prune"),
+    ("alt+g", Tree, "graft"),
     ("alt+l", Any, "log_here"),
     ("ctrl+f7", Tree, "tag_branch"),
     ("ctrl+f8", Tree, "untag_branch"),
@@ -1247,7 +1253,7 @@ mod tests {
         keys.any.insert("alt+g".into(), "git".into());
         let km = Keymap::from_config(&keys, &Options::default()).unwrap();
         let alt_g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::ALT);
-        assert_eq!(km.lookup(alt_g, Focus::Tree), None);
+        assert_eq!(km.lookup(alt_g, Focus::Files), None);
     }
 
     /// The keys of 0.7, as the manual and the 0.8 notes give them to bring

@@ -60,6 +60,7 @@ directory's own list.
 | `R` | rename the directory |
 | `D` or Del | delete the directory, if empty ([delete](delete.md)) |
 | Alt+L | Log here: make this directory the root of the tree |
+| Alt+G | [Graft](#graft): move the directory, with everything in it, to another folder |
 | Alt+P | Prune: delete the directory with everything in it |
 | `O` or Ctrl+Z | Oops: restore what went to the trash |
 | `N` | change the directory's date ([dates](attributes.md)) |
@@ -72,5 +73,53 @@ directory's own list.
 | Alt+X | the [built-in terminal](terminal.md) |
 | F8 | [split screen](split.md) |
 | F11 / Alt+B | [bookmarks](bookmarks.md); Ctrl+B saves one |
+
+## Graft
+
+Alt+G moves the directory under the cursor, with everything in it, to another place: the branch is cut from where it is and grafted where you say. It asks for the destination, which F2 picks in a tree and ↑ brings back from the places already used, and reads it as `mv` reads one:
+
+- a folder that exists takes the branch inside it, under the same name: `core` grafted to `~/projects/harbour` becomes `~/projects/harbour/core`;
+- a name that nothing has yet, in a folder that exists, is the new name of the branch: `~/projects/harbour/base` moves `core` there and renames it `base`.
+
+A relative path starts beside the directory, so `..` is one level up. Before anything moves, Xylem shows the path the branch will have and waits for `Y`. Afterwards the cursor is on the branch in its new place, when that place is in the tree.
+
+Within one disk, Graft is one rename: it takes the same time for ten files as for a million, and either all of the branch moves or none of it.
+
+It is refused when the destination is inside the branch itself (through a link too), when the name is already in use there (nothing is ever replaced, and two folders are never merged), on the root of the tree, on a remote machine and inside an archive. The tags of the files in the branch are lost, as in a rename.
+
+### To another disk
+
+A rename does not reach another disk, so there Graft copies the branch and then deletes the original. The question says so before anything starts:
+
+```
+Another disk: copy 1,204 files (3.1 GiB) to /mnt/data/core and delete the original?
+```
+
+With `Y`, the steps are these, and the line of progress names the one going on:
+
+1. The branch is copied to a hidden folder next to the destination (`.core.xy-<number>.tmp`), with the permissions and the date of each file; links are copied as links. Esc stops it.
+2. With all of it copied, each file is checked, and the original is read again: if anything in it changed meanwhile, the Graft stops. Then the hidden folder takes the name of the branch.
+3. Only then the original is deleted.
+
+If the copy fails or is stopped (steps 1 and 2), what was copied is deleted and the branch stays where it was, whole: `Graft stopped, nothing was moved`, and the reason. From step 3 on the copy is complete at the destination; an error or an Esc there leaves part of the original in place, and the message says where.
+
+Before asking, Graft refuses a branch it could not copy whole: one with a pipe, a socket or a device in it, with another disk mounted inside, with a folder that cannot be read, larger than the room free at the destination, or on a cloud mount (rclone), where the files are better moved with Alt+M.
+
+A copy is not a rename in what it keeps. The owner and the group of the files become yours, extended attributes and ACLs are not copied, and files that were hard links of one another become separate files. If Xylem is killed during the copy, the hidden folder stays at the destination, and the original is whole.
+
+### Graft or Move
+
+[Move](copy-move.md) takes files, never a directory: a folder goes to another place either whole, by Graft, or file by file, by a Move of the files in it.
+
+| | Graft (Alt+G) | Move with paths (Alt+M) |
+|---|---|---|
+| What moves | the directory itself, with everything in it | the tagged files; their folders are created again at the destination |
+| Another disk | copies the whole branch, checks it, then deletes the original | copies each file and deletes it at once |
+| Stopped halfway, on another disk | nothing moved: the copy is undone | the files done are at the destination, the rest where they were |
+| A name in use at the destination | refused: nothing is merged | asks, file by file, what to do |
+| What stays behind | nothing | the folders, now empty |
+| Files not logged, empty folders | go along | stay: only tagged files move |
+
+Graft is enough whenever the branch goes as one piece to a place where nothing has its name, on the same disk or on another. Move is needed to merge the branch into a folder that already exists, or to take only some of its files: tag them (Ctrl+F7 tags the branch, after `*` has logged all of it), move them with their paths (Alt+M), and then remove the folders left empty with Prune (Alt+P), which also deletes any file that did not move: look at the branch first.
 
 See also: [the file window](files.md), [the keys in effect](keys.md).

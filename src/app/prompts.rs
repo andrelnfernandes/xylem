@@ -36,6 +36,8 @@ pub(crate) enum PromptKind {
         case_mode: CaseMode,
     },
     MakeDir(NodeId),
+    /// Alt+G: where the branch of this directory goes.
+    Graft(NodeId),
     Chmod(Vec<PathBuf>),
     Log,
     /// J: the file to compare `left` with, `(window, path, size)`.
@@ -119,7 +121,7 @@ impl PromptKind {
             PromptKind::Where { .. } => "where",
             PromptKind::ExportDuplicates => "export",
             // One list of places: those logged and those copied or moved to.
-            PromptKind::Transfer { .. } | PromptKind::Log => PLACES,
+            PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => PLACES,
             PromptKind::Treespec { .. } => "treespec",
             PromptKind::CompareWith { .. } => "compare_with",
             PromptKind::NewDate(_) => "date",
@@ -190,7 +192,7 @@ impl PromptKind {
     /// text is a file and only its folder is picked.
     pub(crate) fn folder(&self) -> Option<bool> {
         match self {
-            PromptKind::Transfer { .. } | PromptKind::Log => Some(false),
+            PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => Some(false),
             PromptKind::BatchFile | PromptKind::CreateArchive(_) => Some(true),
             _ => None,
         }
@@ -427,6 +429,16 @@ pub(crate) enum ConfirmKind {
         to_trash: bool,
     },
     RestoreTrash(Vec<PathBuf>),
+    /// Alt+G: move the branch of `id` to `dest`, its new path?
+    Graft {
+        id: NodeId,
+        dest: PathBuf,
+    },
+    /// Alt+G to another disk: copy the branch to `dest` and delete it here?
+    GraftCopy {
+        id: NodeId,
+        dest: PathBuf,
+    },
     /// Copy/Move to a folder that does not exist yet: create it first?
     CreateDest {
         kind: OpKind,
@@ -713,7 +725,7 @@ impl App {
     /// A folder files were copied or moved to: the Log, Copy and Move prompts
     /// offer it (↑) among the places logged. Absolute: a relative path would
     /// change meaning next time, from another directory.
-    fn remember_place(&mut self, place: &str) {
+    pub(crate) fn remember_place(&mut self, place: &str) {
         self.remember_in(PLACES, place);
     }
 
@@ -1018,6 +1030,17 @@ impl App {
                 Ok(())
             }
             PromptKind::MakeDir(id) => self.make_dir(id, &text),
+            // Nothing typed: no destination, nothing to do.
+            PromptKind::Graft(_) if text.trim().is_empty() => Ok(()),
+            PromptKind::Graft(id) => self.graft_target(id, &text).and_then(|(dest, other)| {
+                if other {
+                    return self.ask_graft_copy(id, dest);
+                }
+                let name = self.tree.node(id).name.to_string_lossy().into_owned();
+                let question = format!("Graft {name} to {}?", dest.display());
+                self.ask(ConfirmKind::Graft { id, dest }, question);
+                Ok(())
+            }),
             PromptKind::Chmod(paths) => self.chmod(&paths, &text),
             PromptKind::BookmarkJump => {
                 let trimmed = text.trim();
@@ -1070,6 +1093,7 @@ impl App {
             PromptKind::Transfer { .. } => true,
             PromptKind::RenameFile(_)
             | PromptKind::RenameDir(_)
+            | PromptKind::Graft(_)
             | PromptKind::RenameTagged { .. }
             | PromptKind::Chmod(_)
             | PromptKind::NewDate(_)
@@ -1083,6 +1107,8 @@ impl App {
         match kind {
             ConfirmKind::DeleteFiles { .. }
             | ConfirmKind::DeleteDir { .. }
+            | ConfirmKind::Graft { .. }
+            | ConfirmKind::GraftCopy { .. }
             | ConfirmKind::DeleteFolders { .. } => self.remote.is_none(),
             // A Move from here deletes the files here once copied.
             ConfirmKind::CreateDest {
@@ -1116,7 +1142,7 @@ impl App {
     /// (`user@host:/home/user/x`, as the other window suggests), or an
     /// address (`user@host:/home/user/x`) of a machine a window is connected
     /// to. `None`: a path of this machine.
-    fn typed_remote_dest(&self, text: &str) -> Result<Option<PathBuf>, String> {
+    pub(crate) fn typed_remote_dest(&self, text: &str) -> Result<Option<PathBuf>, String> {
         let remotes = || self.panes.iter().filter_map(|p| p.remote.as_ref());
         // Not joined to the current directory: it is not one of its own.
         let typed = ops::resolve_path(text, Path::new(""));
@@ -1167,6 +1193,16 @@ impl App {
     pub(crate) fn confirmed(&mut self, kind: ConfirmKind, choice: char) {
         let yes = choice == 'y';
         match kind {
+            ConfirmKind::Graft { id, dest } => {
+                if yes && let Err(e) = self.graft(id, &dest) {
+                    self.message = Some(e);
+                }
+            }
+            ConfirmKind::GraftCopy { id, dest } => {
+                if yes && let Err(e) = self.start_graft_copy(id, &dest) {
+                    self.message = Some(e);
+                }
+            }
             ConfirmKind::CreateDest {
                 kind,
                 sources,

@@ -398,7 +398,7 @@ limita cada leitor em cada sistema e como conferir um download.
   [Windows](docs/manual/pt/windows.md)), mas não é prioridade. macOS: compila, o
   CI confere e já foi testado num Mac; instala-se pelo Cargo, ainda sem binário
   pronto.
-- Adiados por opção: macros, chown e Graft.
+- Adiados por opção: macros e chown.
 
 A lista completa do que falta, com as notas de desenvolvimento, está em
 [BACKLOG.md](BACKLOG.md) (em inglês), e a ordem do trabalho está

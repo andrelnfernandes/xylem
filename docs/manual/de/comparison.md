@@ -112,7 +112,7 @@ Tasten sind, wo immer möglich, die von ZTreeWin; die Ausnahmen stehen unter
 
 ### Was Xylem noch fehlt
 
-- **Baum:** Global (G, und Ctrl+G für die markierten), Graft (Alt+G), Mirror (Alt+M), teilweises Freigeben (Ctrl+Backspace), Ausblenden (Alt+H), Wash
+- **Baum:** Global (G, und Ctrl+G für die markierten), Mirror (Alt+M), teilweises Freigeben (Ctrl+Backspace), Ausblenden (Alt+H), Wash
   (Alt+W), Volume (Ctrl+V), F5/F6 (Unterverzeichnisebenen ausblenden), nach
   Attribut markieren (Alt+T/U), Treespec im Bearbeitungsmodus (F5,
   Platzhalter) und spezielle Ordner (F6), direkte Suche im aktiven Modus (ohne

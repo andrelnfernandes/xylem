@@ -22,6 +22,7 @@ impl App {
                 | ConfirmKind::DeleteDir { .. }
                 | ConfirmKind::RestoreTrash(_) => "delete",
                 ConfirmKind::CreateDest { .. } => "copy-move",
+                ConfirmKind::Graft { .. } | ConfirmKind::GraftCopy { .. } => "tree#graft",
                 ConfirmKind::Compare { .. } => "compare",
                 ConfirmKind::Sort(_) => "sort",
                 ConfirmKind::Kbyte(_) => "info",
@@ -124,6 +125,7 @@ impl App {
                 | PromptKind::BookmarkSet
                 | PromptKind::BookmarkName(_) => "bookmarks",
                 PromptKind::MakeDir(_) => "tree",
+                PromptKind::Graft(_) => "tree#graft",
                 PromptKind::Askpass { .. } => "remote",
             };
         }
