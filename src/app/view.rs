@@ -293,8 +293,13 @@ impl App {
     /// `+LINE` or `+/TEXT`, once: when the viewer is there, which on a slow
     /// mount is some time after the program starts.
     pub fn apply_view_start(&mut self) {
-        if self.view_start.is_none() || self.viewer.is_none() {
+        if self.view_start.is_none() {
             return;
+        }
+        // A PDF that opens on its text has no line yet while it is read.
+        match &self.viewer {
+            Some(v) if !v.settling() => {}
+            _ => return,
         }
         match self.view_start.take() {
             Some(ViewStart::Line(line)) => {

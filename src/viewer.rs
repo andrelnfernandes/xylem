@@ -4000,6 +4000,13 @@ impl Viewer {
         came
     }
 
+    /// What opens in steps has not settled: the pages of a PDF, a comic or a
+    /// book are being listed, or the text of a PDF is being read to be shown.
+    /// A line or a text to start at (`xy --view F +120`) waits for it.
+    pub fn settling(&self) -> bool {
+        self.pdf_reading_text.is_some() || self.comic.as_ref().is_some_and(|c| !c.listed())
+    }
+
     /// `T` in a PDF: the text of all its pages, read and then shown; again,
     /// the pages, at the one where `T` was.
     fn toggle_pdf_text(&mut self) {
@@ -7406,6 +7413,13 @@ impl Viewer {
             if let Some(id) = self.tree.as_ref().and_then(|t| t.node_at_line(line - 1)) {
                 self.tree_show(id);
             }
+            self.note = Some(format!("Line {line} of {max_line}"));
+        } else if self.mode == ViewMode::Rendered && self.pdf_text_back.is_some() {
+            // The text of a PDF has no source of lines: its own rows count.
+            let max_line = self.line_count().max(1);
+            let line = target_1_indexed.clamp(1, max_line);
+            self.top = line - 1;
+            self.left = 0;
             self.note = Some(format!("Line {line} of {max_line}"));
         } else if self.mode == ViewMode::Rendered {
             let max_line = self.lines.len().max(1);
