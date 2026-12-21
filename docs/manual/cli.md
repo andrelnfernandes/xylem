@@ -53,6 +53,16 @@ The file goes through the same readers and the same separate processes as with `
 
 The keys come from the terminal while the text comes from the pipe. Tried on Linux only.
 
+### The output in a pipe or in a file
+
+With the output anywhere but a terminal (`xy --view notes.txt | head`, `man ls | xy --view - > ls.txt`, a `PAGER` set to `xy --view -` under a script), there is no screen to show the viewer on, so the bytes go through as they are, as with `most`, `less` and `more`:
+
+- **The files, one after the other**, or the standard input, are copied to the output, and the exit code is 0. A reader that leaves early (`| head`) is no error.
+- **Nothing of the viewer applies:** `+120`, `-s` and `-t4` are ignored, a compressed file comes out compressed and a PDF as its bytes, and the standard input has no limit of size.
+- **Every name is checked first:** a wrong one is said with exit code 1 and nothing is written.
+
+With a terminal for the output and none for the keys (a job of cron with the output on a terminal), it says `--view needs a terminal for its keys` and ends with exit code 1.
+
 ## Options
 
 | Option | What it does |

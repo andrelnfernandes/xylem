@@ -53,6 +53,16 @@ El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`
 
 Las teclas vienen del terminal mientras el texto viene de la tubería. Probado solo en Linux.
 
+### La salida en una tubería o en un archivo
+
+Con la salida en cualquier sitio que no sea un terminal (`xy --view notas.txt | head`, `man ls | xy --view - > ls.txt`, un `PAGER` con `xy --view -` dentro de un script), no hay pantalla donde mostrar el visor, así que los bytes pasan tal como son, como con `most`, `less` y `more`:
+
+- **Los archivos, uno tras otro**, o la entrada estándar, se copian a la salida, y el código de salida es 0. Un lector que se va antes (`| head`) no es un error.
+- **Nada del visor se aplica:** `+120`, `-s` y `-t4` se ignoran, un archivo comprimido sale comprimido y un PDF como sus bytes, y la entrada estándar no tiene límite de tamaño.
+- **Todos los nombres se comprueban antes:** uno erróneo se dice con código de salida 1 y no se escribe nada.
+
+Con un terminal en la salida y ninguno para las teclas (una tarea de cron con la salida en un terminal), dice `--view needs a terminal for its keys` y termina con código de salida 1.
+
 ## Opciones
 
 | Opción | Qué hace |

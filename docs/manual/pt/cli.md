@@ -53,6 +53,16 @@ O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com 
 
 As teclas vêm do terminal enquanto o texto vem do pipe. Testado só no Linux.
 
+### A saída num pipe ou num arquivo
+
+Com a saída em qualquer lugar que não seja um terminal (`xy --view notas.txt | head`, `man ls | xy --view - > ls.txt`, um `PAGER` com `xy --view -` dentro de um script), não há tela onde mostrar o visualizador, e os bytes passam como são, como no `most`, no `less` e no `more`:
+
+- **Os arquivos, um depois do outro**, ou a entrada padrão, são copiados para a saída, e o código de saída é 0. Um leitor que sai antes (`| head`) não é erro.
+- **Nada do visualizador vale:** `+120`, `-s` e `-t4` são ignorados, um arquivo comprimido sai comprimido e um PDF como os seus bytes, e a entrada padrão não tem limite de tamanho.
+- **Todos os nomes são conferidos antes:** um nome errado é dito com código de saída 1 e nada é escrito.
+
+Com um terminal na saída e nenhum para as teclas (uma tarefa do cron com a saída num terminal), ele diz `--view needs a terminal for its keys` e termina com código de saída 1.
+
 ## Opções
 
 | Opção | O que faz |

@@ -53,6 +53,16 @@ Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec
 
 Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous Linux seulement.
 
+### La sortie dans un tube ou dans un fichier
+
+Avec la sortie ailleurs que dans un terminal (`xy --view notes.txt | head`, `man ls | xy --view - > ls.txt`, un `PAGER` réglé sur `xy --view -` dans un script), il n'y a pas d'écran où afficher la visionneuse, si bien que les octets passent tels quels, comme avec `most`, `less` et `more` :
+
+- **Les fichiers, l'un après l'autre**, ou l'entrée standard, sont copiés vers la sortie, et le code de sortie est 0. Un lecteur qui part avant la fin (`| head`) n'est pas une erreur.
+- **Rien de la visionneuse ne s'applique :** `+120`, `-s` et `-t4` sont ignorés, un fichier compressé sort compressé et un PDF sous forme de ses octets, et l'entrée standard n'a pas de limite de taille.
+- **Tous les noms sont vérifiés d'abord :** un nom erroné est signalé avec le code de sortie 1 et rien n'est écrit.
+
+Avec un terminal en sortie et aucun pour les touches (une tâche cron dont la sortie est un terminal), il dit `--view needs a terminal for its keys` et se termine avec le code de sortie 1.
+
 ## Options
 
 | Option | Action |

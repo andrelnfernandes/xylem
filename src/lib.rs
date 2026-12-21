@@ -277,6 +277,11 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
 /// V reads it, and back to the shell when it closes. What is wrong with the
 /// name is said before the terminal changes.
 fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
+    // In the middle of a pipe, or with the output in a file, there is no
+    // screen to show anything on: the bytes go through, as with any pager.
+    if !std::io::IsTerminal::is_terminal(&stdout()) {
+        return view_to_output(files);
+    }
     let (paths, label) = match files {
         [_, ..] => {
             // Every name, before the terminal changes.
@@ -319,8 +324,18 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
         app.history = state.history;
         app.bookmarks = state.bookmarks;
     }
-    // `init` also installs a panic hook that restores the terminal.
-    let mut terminal = ratatui::init();
+    // `try_init` also installs a panic hook that restores the terminal. It
+    // fails with no terminal to read the keys from (a job of cron).
+    let mut terminal = match ratatui::try_init() {
+        Ok(terminal) => terminal,
+        Err(e) => {
+            ratatui::restore();
+            if label.is_some() {
+                remove_run_dir();
+            }
+            return Err(e).context("--view needs a terminal for its keys");
+        }
+    };
     let mut keyboard = Keyboard::detect();
     let mut mouse = Mouse::new();
     let previous = std::panic::take_hook();
@@ -393,6 +408,47 @@ fn stdin_to_file() -> anyhow::Result<(PathBuf, bool)> {
             .context("cannot keep the standard input")?;
     }
     Ok((path, cut))
+}
+
+/// `xy --view` with its output in a pipe or in a file: the files, or the
+/// standard input, copied to the output as they are, as `most`, `less` and
+/// `more` do. Nothing of the viewer applies (`+LINE`, `-s`, `-tN`, what
+/// reads a table or a PDF). The names are all checked first, so that half an
+/// output is not written before a wrong name is said. A reader that leaves
+/// early (`| head`) is no error.
+fn view_to_output(files: &[PathBuf]) -> anyhow::Result<()> {
+    use std::io::ErrorKind::BrokenPipe;
+    let mut opened = Vec::with_capacity(files.len());
+    for file in files {
+        if file.is_dir() {
+            bail!("{} is a directory", file.display());
+        }
+        let handle =
+            std::fs::File::open(file).with_context(|| format!("cannot view {}", file.display()))?;
+        opened.push((file, handle));
+    }
+    let mut out = stdout().lock();
+    let done = |copied: std::io::Result<u64>, out: &mut std::io::StdoutLock| match copied
+        .and_then(|_| out.flush())
+    {
+        Err(e) if e.kind() != BrokenPipe => Err(e),
+        _ => Ok(()),
+    };
+    if opened.is_empty() {
+        let stdin = std::io::stdin();
+        if std::io::IsTerminal::is_terminal(&stdin) {
+            bail!(
+                "--view - reads the standard input, which is the terminal: COMMAND | xy --view -"
+            );
+        }
+        let copied = std::io::copy(&mut stdin.lock(), &mut out);
+        return done(copied, &mut out).context("cannot copy the standard input");
+    }
+    for (file, mut handle) in opened {
+        let copied = std::io::copy(&mut handle, &mut out);
+        done(copied, &mut out).with_context(|| format!("cannot copy {}", file.display()))?;
+    }
+    Ok(())
 }
 
 /// The whole program: what `xy` runs.

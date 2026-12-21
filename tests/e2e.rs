@@ -358,6 +358,52 @@ fn view_of_several_files_goes_through_them_with_blank_lines_squeezed() {
 }
 
 #[test]
+fn view_with_the_output_in_a_pipe_copies_the_bytes_as_a_pager_does() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let (home, project) = sample();
+    let one = project.join("one.bin");
+    let two = project.join("two.txt");
+    std::fs::write(&one, b"a\tb\n\n\n\x00\xff\x1b[31m").unwrap();
+    std::fs::write(&two, "second\n").unwrap();
+    let xy = |args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_xy"));
+        cmd.args(args)
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd
+    };
+    // The files, one after the other, as they are: no screen, and nothing
+    // of -s, -tN or +LINE.
+    let args = [
+        "-s",
+        "-t4",
+        "--view",
+        one.to_str().unwrap(),
+        two.to_str().unwrap(),
+        "+2",
+    ];
+    let output = xy(&args).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"a\tb\n\n\n\x00\xff\x1b[31msecond\n");
+    // The standard input, in the middle of a pipe.
+    let mut child = xy(&["--view", "-"]).stdin(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"x\ny\n").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"x\ny\n");
+    // A wrong name is said before anything is written.
+    let args = ["--view", two.to_str().unwrap(), "gone.txt"];
+    let output = xy(&args).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot view gone.txt"));
+}
+
+#[test]
 fn view_refuses_a_key_that_leaves_the_viewer_and_stays() {
     let (home, project) = sample();
     let file = project.join("t.csv");

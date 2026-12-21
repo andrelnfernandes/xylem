@@ -260,3 +260,25 @@ segue um link deixado ali. O limite de 512 MiB protege o disco de um comando sem
   tela, código 1), `xy -s` sozinho (código 1). O `most -s -t4 a.txt` deu as mesmas
   linhas.
 - **Não conferido:** `most a b c` lado a lado; `-tN` num arquivo acima de 16 MiB.
+
+## Etapa 4: a saída fora de um terminal (aprovada em 2026-12-21)
+
+Achado ao testar `cat a.txt | xy --view - | cat`: a tela ia para o pipe (1654 bytes de
+sequências de desenho num arquivo de 8 bytes) e, sem terminal nenhum, o `ratatui::init`
+caía com panic e código 101. O `most`, o `less` e o `more` copiam o texto.
+
+- **Saída que não é terminal:** `view_to_output` copia os arquivos, ou a entrada padrão,
+  para a saída como estão, e sai com 0. Nada do viewer vale ali (`+LINE`, `-s`, `-tN`,
+  descompressão, leitores), nem o limite de 512 MiB, pois nada é guardado. Todos os
+  nomes são abertos antes de o primeiro byte sair. `EPIPE` (`| head`) não é erro.
+- **Terminal na saída e nenhum para o teclado:** `ratatui::try_init` no lugar de `init`;
+  a mensagem é `--view needs a terminal for its keys`, código 1, e o arquivo da entrada
+  padrão é removido.
+- **Ameaça:** o arquivo sai como está, com as sequências de terminal que tiver; é o que
+  qualquer `cat` faz, e só acontece quando a saída não é um terminal.
+- **Conferido:** arquivo para arquivo, pipe dos dois lados, `| head` com 100 mil linhas
+  (código 0), o próprio binário comparado com `cmp`, nome errado, diretório, e `setsid`
+  sem terminal de controle (código 1, sem panic).
+- **Fora desta etapa:** o gerenciador (`xy` sem `--view`) com a saída redirecionada
+  continua como era.
+

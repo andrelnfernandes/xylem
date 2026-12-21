@@ -53,6 +53,16 @@ Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit 
 
 Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Nur unter Linux ausprobiert.
 
+### Die Ausgabe in einer Pipe oder in einer Datei
+
+Geht die Ausgabe woandershin als in ein Terminal (`xy --view notizen.txt | head`, `man ls | xy --view - > ls.txt`, ein `PAGER` mit `xy --view -` in einem Skript), gibt es keinen Bildschirm, auf dem der Betrachter erscheinen könnte, und die Bytes gehen so durch, wie sie sind, wie bei `most`, `less` und `more`:
+
+- **Die Dateien, eine nach der anderen**, oder die Standardeingabe werden in die Ausgabe kopiert, und der Exit-Code ist 0. Ein Leser, der früher geht (`| head`), ist kein Fehler.
+- **Nichts vom Betrachter gilt:** `+120`, `-s` und `-t4` werden ignoriert, eine komprimierte Datei kommt komprimiert heraus und ein PDF als seine Bytes, und die Standardeingabe hat keine Größengrenze.
+- **Alle Namen werden zuerst geprüft:** Ein falscher wird mit Exit-Code 1 gemeldet, und nichts wird geschrieben.
+
+Mit einem Terminal für die Ausgabe und keinem für die Tasten (ein Cron-Job, dessen Ausgabe ein Terminal ist) sagt es `--view needs a terminal for its keys` und endet mit Exit-Code 1.
+
 ## Optionen
 
 | Option | Funktion |
