@@ -2,6 +2,24 @@ use super::*;
 use crate::app::context_menu::MenuAction;
 use crate::pathform::PathForm;
 
+/// `new` is `old` with only the case of its name changed, and no entry of
+/// the folder has that name: on a disk that does not tell the two apart
+/// (macOS, Windows) the new name "exists" because it is the file itself, and
+/// renaming it takes nobody's name. On a disk that does tell them apart, an
+/// entry with exactly the new name is another file, and this is false.
+fn only_the_case_changes(old: &Path, new: &Path) -> bool {
+    let (Some(from), Some(to), Some(dir)) = (old.file_name(), new.file_name(), new.parent()) else {
+        return false;
+    };
+    if from == to || from.to_string_lossy().to_lowercase() != to.to_string_lossy().to_lowercase() {
+        return false;
+    }
+    match std::fs::read_dir(dir) {
+        Ok(entries) => !entries.flatten().any(|e| e.file_name() == to),
+        Err(_) => false,
+    }
+}
+
 impl App {
     /// F2: picks the prompt's folder in a tree, starting at the one typed
     /// (in the prompt of J, a file, in the folder typed).
@@ -1297,7 +1315,7 @@ impl App {
             return Ok(());
         }
         let side = Side::of(self.remote.as_ref());
-        if side.exists(&new) {
+        if side.exists(&new) && !(self.remote.is_none() && only_the_case_changes(path, &new)) {
             return Err(format!("{name} already exists"));
         }
         side.rename(path, &new, false)
@@ -1320,7 +1338,7 @@ impl App {
             return Ok(());
         }
         let side = Side::of(self.remote.as_ref());
-        if side.exists(&new) {
+        if side.exists(&new) && !(self.remote.is_none() && only_the_case_changes(&path, &new)) {
             return Err(format!("{name} already exists"));
         }
         side.rename(&path, &new, false)

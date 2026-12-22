@@ -3,6 +3,15 @@
 `R` benennt die Datei (im Baum das Verzeichnis) unter dem Cursor um: Geben Sie
 den neuen Namen ein. Ein bereits vergebener Name wird abgelehnt.
 
+**Tab** setzt an dieser Eingabe den bisher getippten Namen in die nächste
+Schreibweise: Kleinbuchstaben, GROSSBUCHSTABEN, Title Case, und wieder von
+vorn (`my file.txt`, `MY FILE.TXT`, `My File.Txt`). Der ganze Name ändert
+sich, die Erweiterung eingeschlossen, und eine Schreibweise, die den Namen
+unverändert ließe, wird übersprungen. Ein neuer Name, der sich vom alten nur
+in der Groß- und Kleinschreibung unterscheidet, wird auf einem Datenträger
+angenommen, der die beiden nicht unterscheidet (macOS, Windows): Dort ist er
+der eigene Name der Datei.
+
 ## Stapelumbenennung (Ctrl+R)
 
 Benennt alle markierten Dateien anhand einer Maske um, nummeriert in der

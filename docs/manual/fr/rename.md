@@ -3,6 +3,13 @@
 `R` renomme le fichier (dans l'arborescence, le répertoire) sous le curseur :
 tapez le nouveau nom. Un nom qui existe déjà est refusé.
 
+**Tab**, à cette invite, met le nom tapé jusque-là dans la casse suivante :
+minuscules, MAJUSCULES, Title Case, puis de nouveau (`my file.txt`,
+`MY FILE.TXT`, `My File.Txt`). Le nom entier change, extension comprise, et
+une casse qui laisserait le nom tel quel est sautée. Un nouveau nom qui ne
+diffère de l'ancien que par la casse est accepté sur un disque qui ne
+distingue pas les deux (macOS, Windows), où il est le nom du fichier lui-même.
+
 ## Renommage par lot (Ctrl+R)
 
 Renomme tous les fichiers marqués à l'aide d'un masque, numérotés dans l'ordre

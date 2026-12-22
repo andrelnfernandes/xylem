@@ -333,6 +333,19 @@ impl App {
                 prompt.label = format!("RENAME {count} tagged files (mask{case_suffix}): ");
                 return;
             }
+            // Tab in the rename of one file or directory: the name typed so
+            // far in the next case (issue 212).
+            if key.code == KeyCode::Tab
+                && key.modifiers.is_empty()
+                && matches!(
+                    prompt.kind,
+                    PromptKind::RenameFile(_) | PromptKind::RenameDir(_)
+                )
+            {
+                let name = crate::model::rename_mask::next_case(&prompt.input.text);
+                prompt.input = LineInput::new(&name).with_history(prompt.input.history());
+                return;
+            }
             if key.code == KeyCode::F(3)
                 && let PromptKind::ViewerSearch { forward, .. } = &mut prompt.kind
             {
