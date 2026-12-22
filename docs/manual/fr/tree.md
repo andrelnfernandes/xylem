@@ -16,7 +16,7 @@ curseur.
 | Space | descendre d'une ligne |
 | Shift+lettre, 0–9 | répertoire suivant commençant par ce caractère |
 | `\` ou `/` | [Treespec](treespec.md) : aller à un répertoire en tapant son chemin |
-| Enter ou Tab | aller à la fenêtre de fichiers (Tab change de fenêtre en [écran partagé](split.md)) |
+| Enter ou Tab | aller à la fenêtre de fichiers, en lisant d'abord le répertoire s'il ne l'est pas encore, comme le fait → (Tab change de fenêtre en [écran partagé](split.md)) |
 
 Dans l'arborescence, un `+` sur le connecteur (`├─+`) signale un répertoire
 replié contenant des sous-répertoires, et un `?` (`├─?`) un répertoire pas
@@ -25,7 +25,7 @@ encore lu, dont on ne sait pas s'il a des sous-répertoires.
 ## Lecture (Logging)
 
 Un répertoire n'est lu que lorsque vous le demandez. Amener le curseur sur un
-répertoire non lu affiche `Not logged` dans la fenêtre de fichiers, et → ou `+`
+répertoire non lu affiche `Not logged` dans la fenêtre de fichiers, et →, `+` ou Enter
 le lit. Au démarrage, et avec `L`, la racine est lue et dépliée ; ses
 sous-répertoires, non. Aller à un répertoire par son chemin
 ([Treespec](treespec.md)) le lit aussi.

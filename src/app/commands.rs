@@ -607,7 +607,18 @@ impl App {
                 }
             }
             Command::SwitchWindow => match self.focus {
-                Focus::Tree => self.focus = Focus::Files,
+                Focus::Tree => {
+                    // A directory not logged has no list to go to: Enter
+                    // logs it first, as Right and then Enter did (issue 211).
+                    let cur = self.current();
+                    if self.view == FileView::Dir
+                        && !self.tree.node(cur).scanned
+                        && !self.tree.is_reading(cur)
+                    {
+                        self.apply_tree(Command::Expand);
+                    }
+                    self.focus = Focus::Files;
+                }
                 Focus::Files => self.back_to_tree(),
             },
             // Tab switches window when the screen is split; otherwise it does the same

@@ -15,7 +15,7 @@ janela de arquivos logo abaixo lista os arquivos do diretório sob o cursor.
 | Space | desce uma linha |
 | Shift+letra, 0–9 | próximo diretório começando com essa letra ou dígito |
 | `\` ou `/` | [Treespec](treespec.md): vai a um diretório digitando seu caminho |
-| Enter ou Tab | vai para a janela de arquivos (Tab alterna janelas na [tela dividida](split.md)) |
+| Enter ou Tab | vai para a janela de arquivos, lendo antes o diretório se ele ainda não foi lido, como faz → (Tab alterna janelas na [tela dividida](split.md)) |
 
 Na árvore, um `+` no conector (`├─+`) indica um diretório recolhido que possui
 subdiretórios, e um `?` (`├─?`), um diretório ainda não lido, do qual não se
@@ -24,7 +24,7 @@ sabe se tem subdiretórios.
 ## Leitura de diretórios (Log)
 
 Um diretório só é lido quando você pede. Levar o cursor até um que não foi lido
-mostra `Not logged` na janela de arquivos, e → ou `+` o lê. Na abertura, e com
+mostra `Not logged` na janela de arquivos, e →, `+` ou Enter o lê. Na abertura, e com
 `L`, a raiz é lida e expandida; os subdiretórios dela, não. Ir a um diretório
 pelo caminho ([Treespec](treespec.md)) também o lê.
 
