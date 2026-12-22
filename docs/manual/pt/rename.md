@@ -3,6 +3,13 @@
 `R` renomeia o arquivo (na árvore, o diretório) sob o cursor: digite o novo
 nome. Um nome que já exista é recusado.
 
+**Tab** nesse prompt põe o nome digitado até ali na próxima caixa:
+minúsculas, MAIÚSCULAS, Title Case, e de novo (`my file.txt`, `MY FILE.TXT`,
+`My File.Txt`). O nome inteiro muda, extensão incluída, e uma caixa que
+deixaria o nome como está é pulada. Um nome novo que só difere do antigo na
+caixa é aceito num disco que não distingue as duas (macOS, Windows), onde ele
+é o nome do próprio arquivo.
+
 ## Renomeação em lote (Ctrl+R)
 
 Renomeia todos os arquivos marcados com uma máscara, numerados na ordem da

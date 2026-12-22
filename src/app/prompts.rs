@@ -296,6 +296,15 @@ impl Prompt {
         matches!(self.kind, PromptKind::RenameTagged { .. })
     }
 
+    /// The rename of one file or of one directory, where Tab changes the
+    /// case of the name.
+    pub fn is_rename_one(&self) -> bool {
+        matches!(
+            self.kind,
+            PromptKind::RenameFile(_) | PromptKind::RenameDir(_)
+        )
+    }
+
     #[cfg(test)]
     pub fn is_goto(&self) -> bool {
         matches!(self.kind, PromptKind::ViewerGoto)

@@ -46,6 +46,21 @@ impl CaseMode {
     }
 }
 
+/// The name in the next case of lowercase, UPPERCASE and Title Case, for
+/// Tab in the prompt of a rename. The case the name is in now is told by the
+/// name itself, so what was typed in between does not matter; a case that
+/// would give the same name is passed over (`A` is both upper and title).
+pub fn next_case(name: &str) -> String {
+    let cases = [CaseMode::Lower, CaseMode::Upper, CaseMode::Title];
+    // One not in any of them (`MyFile`) starts at lowercase.
+    let now = cases.iter().position(|c| c.apply(name) == name);
+    let first = now.map_or(0, |i| i + 1);
+    (0..cases.len())
+        .map(|step| cases[(first + step) % cases.len()].apply(name))
+        .find(|next| next != name)
+        .unwrap_or_else(|| name.to_string())
+}
+
 pub fn title_case(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut new_word = true;
@@ -524,6 +539,28 @@ mod tests {
             "ß",
         ]);
         prop::collection::vec(piece, 0..8).prop_map(|p| p.concat())
+    }
+
+    #[test]
+    fn the_next_case_goes_round_and_passes_over_what_changes_nothing() {
+        let round = |name: &str| {
+            let a = next_case(name);
+            let b = next_case(&a);
+            let c = next_case(&b);
+            [a, b, c]
+        };
+        assert_eq!(
+            round("my file.txt"),
+            ["MY FILE.TXT", "My File.Txt", "my file.txt"]
+        );
+        // In none of the three: lowercase first.
+        assert_eq!(round("MyFile"), ["myfile", "MYFILE", "Myfile"]);
+        // Upper and title are the same name: the one that differs.
+        assert_eq!(round("a"), ["A", "a", "A"]);
+        // Nothing to change.
+        assert_eq!(next_case("2026-12"), "2026-12");
+        assert_eq!(next_case(""), "");
+        assert_eq!(round("ação"), ["AÇÃO", "Ação", "ação"]);
     }
 
     #[test]

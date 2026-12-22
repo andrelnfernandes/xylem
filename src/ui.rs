@@ -3096,6 +3096,9 @@ fn prompt_lines(
         ]
     } else {
         let mut help = vec![("Enter", "accept"), ("Esc", "cancel"), ("Ctrl+U", "clear")];
+        if prompt.is_rename_one() {
+            help.push(("Tab", "case"));
+        }
         if prompt.input.has_history() {
             help.push(("↑", "history"));
         }

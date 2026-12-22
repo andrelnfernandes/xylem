@@ -965,6 +965,57 @@ fn rename_file_keeps_cursor_on_it() {
 }
 
 #[test]
+fn tab_in_the_rename_of_one_file_changes_the_case_of_the_name() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('r'));
+    let typed = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
+    let first = typed(&app);
+    assert_eq!(first, "a.rs");
+    // Lowercase already: UPPERCASE, Title Case, and round again.
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "A.RS");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "A.Rs");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "a.rs");
+    // What is typed in between is part of the name.
+    type_text(&mut app, "x");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "A.RSX");
+    press(&mut app, KeyCode::Enter);
+    assert!(tmp.path().join("A.RSX").exists());
+    // Only the case: the name is the file's own, and takes nobody's.
+    press(&mut app, KeyCode::Char('r'));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "A.Rsx");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.message, None);
+    assert!(tmp.path().join("A.Rsx").exists());
+    // On a disk that tells the cases apart, the name of another file is
+    // still refused.
+    #[cfg(target_os = "linux")]
+    {
+        fs::write(tmp.path().join("A.RSX"), "another").unwrap();
+        press(&mut app, KeyCode::Char('r'));
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(typed(&app), "A.RSX");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.message.take().as_deref(), Some("A.RSX already exists"));
+    }
+    // In the tree, the directory.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(typed(&app), "sub");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "SUB");
+    press(&mut app, KeyCode::Enter);
+    assert!(tmp.path().join("SUB").is_dir());
+}
+
+#[test]
 fn make_rename_and_delete_directory() {
     let (tmp, mut app) = sample();
     press(&mut app, KeyCode::Char('m'));

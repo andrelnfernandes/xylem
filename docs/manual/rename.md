@@ -3,6 +3,13 @@
 `R` renames the file (in the tree, the directory) under the cursor: type the
 new name. A name that already exists is refused.
 
+**Tab** at that prompt puts the name typed so far in the next case:
+lowercase, UPPERCASE, Title Case, and round again (`my file.txt`,
+`MY FILE.TXT`, `My File.Txt`). The whole name changes, extension included,
+and a case that would leave the name as it is is passed over. A new name
+that differs from the old one only in case is accepted on a disk that does
+not tell the two apart (macOS, Windows), where it is the file's own name.
+
 ## Batch rename (Ctrl+R)
 
 Renames all the tagged files with a mask, numbered in the order of the list:
