@@ -3,7 +3,24 @@
 ## Permissions (A)
 
 `A` modifie les permissions du fichier sous le curseur (Ctrl+A : des fichiers
-marqués), en octal : `644`, `755`.
+marqués), en octal (`644`, `755`) ou comme `chmod` les prend (`u+x`, `go-w`,
+`a=r`), avec plusieurs changements séparés par des virgules : `u=rwx,go=rx`.
+
+- **Qui :** `u` le propriétaire, `g` le groupe, `o` les autres, `a` les trois.
+- **Quoi :** `+` ajoute, `-` retire, `=` fixe exactement. `r`, `w` et `x` ; `X`
+  est `x` seulement pour un répertoire ou pour un fichier que quelqu'un peut
+  déjà exécuter ; `s` est le set-user-id ou le set-group-id, et `t` le sticky
+  bit. `g=u` donne au groupe ce qu'a le propriétaire.
+- **Personne de nommé** (`+x`) vaut pour les trois, moins ce que retient votre
+  umask, comme avec `chmod` : avec un umask de 022, `+w` ne laisse écrire que
+  le propriétaire.
+- **Chaque fichier part de ses propres permissions :** `u+x` sur les fichiers
+  marqués ajoute ce bit à chacun et laisse le reste de chacun tel quel.
+- **Un texte erroné est refusé en entier**, avant qu'aucun fichier ne change.
+  Les liens symboliques sont ignorés.
+
+Les réponses ont été vérifiées avec le `chmod` de GNU sous Linux. Comme là,
+`=` sur un répertoire garde ses bits set-id sauf s'ils sont nommés.
 
 Sous Windows, `A` modifie les attributs R, H, S et A : `RA`
 définit exactement ceux-ci, `+H -A` en active ou en désactive certains. La liste

@@ -16,7 +16,7 @@ fonctionne.
 | Touche | Commande | Arborescence | Fichiers | Action |
 |---|---|---|---|---|
 | `A` | Available | oui | | Liste les systèmes de fichiers montés avec espace total, utilisé et libre. [Informations](info.md) |
-| `A` | Attributes | | oui | Modifie les permissions du fichier, en octal. [Permissions et dates](attributes.md) |
+| `A` | Attributes | | oui | Modifie les permissions du fichier, en octal ou comme `chmod` les prend. [Permissions et dates](attributes.md) |
 | `B` | Branch | oui | oui | Liste les fichiers du répertoire et de tout ce qui est en dessous, en lisant la branche d'abord. Dans un Branch ou Showall, revient aux fichiers du seul répertoire. |
 | `C` | Compare | oui | | Avec l'écran partagé, compare le répertoire avec celui de l'autre fenêtre et marque les fichiers qui diffèrent selon le critère choisi. [Comparer](compare.md) |
 | `C` | Copy | | oui | Copie le fichier. L'invite demande la destination. [Copier et Déplacer](copy-move.md) |

@@ -131,7 +131,7 @@ other programs", below.
 | Filespec | name with its own name and extension rules, date, size, attribute, inverted filespec (Ctrl+I), labels | glob for names, date and size as in ZTreeWin (with K/M/G); no attributes, inversion or labels |
 | Viewer | Alpha, Dump, Hex, Junk and Wrap modes; character sets; hex editing; bookmarks; auto-scroll | text, hex, dump (D: 64 bytes a row in a one-byte codepage), tables with a SQL filter and rendered Markdown, with ZTreeWin's search (F, B, /, \\, Space, + and -), soft wrap (W), line numbers (#), goto line (g / :), line filter with regex (&); a file on disk of any size, read as the screen moves; no hex editing, by choice (see "What Xylem leaves to other programs") |
 | Ctrl+S | text, hex or Unicode; searches only the ZIP index | text or hex |
-| Attributes | Windows attributes (R, A, S, H) | Unix permissions in octal (`644`); no owner/group. On Windows, R, H, S and A, as in ZTreeWin |
+| Attributes | Windows attributes (R, A, S, H) | Unix permissions in octal (`644`) or as in `chmod` (`u+x`); no owner/group. On Windows, R, H, S and A, as in ZTreeWin |
 | Sort | Name, Ext, Date, Time, Length, Alpha, nuMber, Size, Value, Unsorted; Charset; same/diff in split screen | Name, Ext, Date, Size, ascending/descending, Path first; each window has its own order |
 | Compare | options Identical, Unique, Newer, Older, Size, Binary, Case; display filter | tags unique, newer, older, identical, different or unique+newer; no binary comparison |
 | Prune | deletes only the subdirectories or the current one too; only empty directories; recycle bin | always deletes the whole directory, permanently; configurable confirmation |

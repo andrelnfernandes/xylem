@@ -1012,6 +1012,27 @@ fn chmod_tagged_files() {
     ctrl(&mut app, 'a');
     answer_prompt(&mut app, "999");
     assert!(app.message.as_deref().unwrap().contains("octal"));
+
+    // As chmod takes them (issue 213): each file from what it has.
+    let mode = |f: &str| {
+        let meta = std::fs::metadata(tmp.path().join(f)).unwrap();
+        meta.permissions().mode() & 0o777
+    };
+    std::fs::set_permissions(
+        tmp.path().join("a.rs"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    ctrl(&mut app, 'a');
+    answer_prompt(&mut app, "u+x,o+r");
+    assert_eq!((mode("a.rs"), mode("b.txt")), (0o744, 0o704));
+    let said = app.message.take().unwrap();
+    assert!(said.contains("set to u+x,o+r on 2 files"), "{said}");
+    // A wrong one is refused whole, and nothing changes.
+    ctrl(&mut app, 'a');
+    answer_prompt(&mut app, "u+x,q");
+    assert!(app.message.take().unwrap().contains("as in chmod"));
+    assert_eq!((mode("a.rs"), mode("b.txt")), (0o744, 0o704));
 }
 
 #[test]
@@ -4927,6 +4948,18 @@ fn remote_window_sets_permissions_and_dates() {
     ctrl(&mut app, 'a');
     answer_prompt(&mut app, "999");
     assert!(app.message.as_deref().unwrap().contains("octal"));
+    // As chmod takes them, each file from what it has on that machine.
+    fs::set_permissions(p.join("a.rs"), fs::Permissions::from_mode(0o640)).unwrap();
+    ctrl(&mut app, 'a');
+    answer_prompt(&mut app, "u+x,o=r");
+    let mode = |f: &str| fs::metadata(p.join(f)).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode("a.rs"), mode("b.txt")), (0o744, 0o704));
+    // The umask there is not known: nobody named is refused, nothing changes.
+    ctrl(&mut app, 'a');
+    answer_prompt(&mut app, "+w");
+    let said = app.message.take().unwrap();
+    assert!(said.contains("Say whose permissions"), "{said}");
+    assert_eq!((mode("a.rs"), mode("b.txt")), (0o744, 0o704));
 
     // A new date, kept to the second as SFTP does.
     app.apply(Command::NewDate { tagged: true });

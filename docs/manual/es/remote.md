@@ -76,8 +76,10 @@ como tal. Prune deja fuera otros discos montados dentro de la rama, que se
 distinguen con la extensión `statvfs` de OpenSSH; en un servidor sin ella,
 Prune se rechaza.
 
-**Atributos** toma permisos en octal (`644`), como una máquina Unix, incluso
-desde Windows; **Nueva fecha** pone la fecha, al segundo. Ninguno pasa por un
+**Atributos** toma permisos en octal (`644`) o como los toma `chmod` (`u+x`),
+como una máquina Unix, incluso desde Windows. El umask de esa máquina no se
+conoce, así que allí un cambio tiene que nombrar a alguien (`a+x`, nunca
+`+x`); **Nueva fecha** pone la fecha, al segundo. Ninguno pasa por un
 enlace simbólico. [Duplicados](duplicates.md) también funciona allí.
 
 **Editar** (`E`) también funciona: consulta [Editar un archivo en la máquina

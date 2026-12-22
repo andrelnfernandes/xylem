@@ -84,8 +84,10 @@ entfernt. Prune lässt andere Datenträger aus, die im Zweig eingehängt sind;
 sie werden über die `statvfs`-Erweiterung von OpenSSH unterschieden, und auf
 einem Server ohne sie wird Prune abgelehnt.
 
-**Berechtigungen** nehmen oktale Werte (`644`) an, wie ein Unix-Rechner, auch
-von Windows aus; **Datum ändern** setzt das Datum auf die Sekunde genau. Keins
+**Berechtigungen** nehmen oktale Werte (`644`) an oder die Form von `chmod`
+(`u+x`), wie ein Unix-Rechner, auch von Windows aus. Die umask jenes Rechners
+ist nicht bekannt, deshalb muss eine Änderung dort jemanden nennen (`a+x`,
+nie `+x`); **Datum ändern** setzt das Datum auf die Sekunde genau. Keins
 von beiden wirkt über einen symbolischen Link. [Duplikate](duplicates.md)
 funktioniert dort ebenfalls.
 

@@ -79,8 +79,10 @@ un lien est supprimé en tant que tel. Prune laisse de côté les autres disques
 montés dans la branche, distingués grâce à l'extension `statvfs` d'OpenSSH ;
 sur un serveur qui ne l'a pas, Prune est refusé.
 
-**Attributs** prend des permissions en octal (`644`), comme une machine Unix,
-même depuis Windows ; **Nouvelle date** fixe la date, à la seconde. Aucun des
+**Attributs** prend des permissions en octal (`644`) ou comme `chmod` les
+prend (`u+x`), comme une machine Unix, même depuis Windows. Le umask de cette
+machine n'est pas connu, si bien que là un changement doit nommer quelqu'un
+(`a+x`, jamais `+x`) ; **Nouvelle date** fixe la date, à la seconde. Aucun des
 deux ne passe par un lien symbolique. [Doublons](duplicates.md) y fonctionne
 aussi.
 

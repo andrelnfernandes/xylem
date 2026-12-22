@@ -14,7 +14,7 @@ Na ordem dos menus. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Tecla | Comando | Árvore | Arquivos | O que faz |
 |---|---|---|---|---|
 | `A` | Available | sim | | Lista os sistemas de arquivos montados com espaço total, usado e livre. [Informações](info.md) |
-| `A` | Attributes | | sim | Altera as permissões do arquivo, em octal. [Permissões e datas](attributes.md) |
+| `A` | Attributes | | sim | Altera as permissões do arquivo, em octal ou como o `chmod` as recebe. [Permissões e datas](attributes.md) |
 | `B` | Branch | sim | sim | Lista os arquivos do diretório e de tudo abaixo dele, lendo o ramo primeiro. Em Branch ou Showall, volta aos arquivos apenas do diretório. |
 | `C` | Compare | sim | | Com a tela dividida, compara o diretório com o da outra janela e marca os arquivos que diferem pelo critério escolhido. [Comparar](compare.md) |
 | `C` | Copy | | sim | Copia o arquivo. O prompt pergunta o destino. [Copiar e Mover](copy-move.md) |

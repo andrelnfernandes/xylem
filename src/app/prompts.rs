@@ -1507,7 +1507,10 @@ impl App {
                 .and_then(|a| a.permissions)
                 .map(platform::octal_mode_text)
                 .unwrap_or_default();
-            let label = format!("PERMISSIONS for {} (octal): ", describe(&sources));
+            let label = format!(
+                "PERMISSIONS for {} (octal, or as chmod: u+x,go-w): ",
+                describe(&sources)
+            );
             let paths = sources.into_iter().map(|s| s.path).collect();
             return self.open_prompt(PromptKind::Chmod(paths), label, &mode);
         }

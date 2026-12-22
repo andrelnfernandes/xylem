@@ -76,8 +76,10 @@ um link simbólico: um link é apagado como ele mesmo. O Prune deixa de fora
 outros discos montados dentro do ramo, distinguidos pela extensão `statvfs` do
 OpenSSH; num servidor sem ela, o Prune é recusado.
 
-**Atributos** recebe permissões em octal (`644`), como uma máquina Unix, mesmo
-a partir do Windows; **Nova data** acerta a data, ao segundo. Nenhum dos dois
+**Atributos** recebe permissões em octal (`644`) ou como o `chmod` as recebe
+(`u+x`), como uma máquina Unix, mesmo a partir do Windows. O umask daquela
+máquina não é conhecido, então lá uma mudança tem de nomear alguém (`a+x`,
+nunca `+x`); **Nova data** acerta a data, ao segundo. Nenhum dos dois
 passa por um link simbólico. Os [Duplicados](duplicates.md) também funcionam
 lá.
 
