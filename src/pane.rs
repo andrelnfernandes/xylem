@@ -631,6 +631,16 @@ impl Pane {
         self.keeping_cursor(|pane| pane.sort = sort);
     }
 
+    /// The sort order of a window that has just opened (the one of the
+    /// configuration at startup, the one the window had before it connected
+    /// to another machine): nobody chose a file yet, so the cursor is on the
+    /// first of the new order, and not on the one that was first by name.
+    pub fn start_sort(&mut self, sort: Sort) {
+        self.sort = sort;
+        self.after_change();
+        self.file_state = ListState::default().with_selected(Some(0));
+    }
+
     /// Runs `change` and updates the screen with the cursor on the same file as
     /// before (if it still exists).
     fn keeping_cursor(&mut self, change: impl FnOnce(&mut Self)) {

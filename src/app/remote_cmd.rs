@@ -91,7 +91,7 @@ impl App {
                 }
                 new.display = display;
                 self.panes[pane] = new;
-                self.panes[pane].set_sort(sort);
+                self.panes[pane].start_sort(sort);
                 self.message = Some(format!("Connected to {destination}"));
             }
             Err(e) => self.message = Some(format!("Cannot connect to {destination}: {e}")),

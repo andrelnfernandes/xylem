@@ -534,7 +534,7 @@ pub fn main() -> anyhow::Result<()> {
     let (config, config_error) = config::Config::load();
     let mut app = App::new(root);
     app.session = session::Session::detect();
-    app.set_sort(config.options.initial_sort());
+    app.start_sort(config.options.initial_sort());
     app.display = config.options.file_display;
     // `load` already validated; with an error in the file, `config` is the defaults.
     let _ = app.apply_config(&config);

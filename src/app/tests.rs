@@ -1438,6 +1438,33 @@ fn log_moves_cursor_or_opens_new_root() {
 }
 
 #[test]
+fn the_sort_of_the_configuration_starts_on_the_first_file_of_its_order() {
+    // Issue 210: by extension, d.bin is the first; a.txt is the first by name.
+    let tmp = tempfile::tempdir().unwrap();
+    for name in ["a.txt", "b.txt", "c.c", "d.bin", "e.pdf"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let by_extension = |app: &App| Sort {
+        key: crate::model::sort::SortKey::Ext,
+        ..app.sort
+    };
+    let name = |app: &App| {
+        app.selected_file()
+            .map(|f| app.file(f).name.to_string_lossy().into_owned())
+    };
+    let mut app = App::new(dunce::canonicalize(tmp.path()).unwrap());
+    assert_eq!(name(&app).as_deref(), Some("a.txt"));
+    let sort = by_extension(&app);
+    app.start_sort(sort);
+    assert_eq!(name(&app).as_deref(), Some("d.bin"));
+    // Chosen by the user later, the order keeps the cursor on its file.
+    let mut app = App::new(dunce::canonicalize(tmp.path()).unwrap());
+    let sort = by_extension(&app);
+    app.set_sort(sort);
+    assert_eq!(name(&app).as_deref(), Some("a.txt"));
+}
+
+#[test]
 fn alt_l_makes_the_directory_under_the_cursor_the_root() {
     let (tmp, _) = sample();
     let root = dunce::canonicalize(tmp.path()).unwrap();
