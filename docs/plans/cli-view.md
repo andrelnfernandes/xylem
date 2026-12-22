@@ -164,3 +164,121 @@ Feitos os cinco passos: o `USAGE`, o manual nos seis idiomas
   `--view` continua a lê-la. Não medido num terminal real nem em release.
 - **Não testado:** E com o editor de verdade num terminal (o teste unitário confere só
   que o viewer espera e volta); a leitura em thread numa montagem lenta com `--view`.
+
+## Etapa 2: pager (aprovada em 2026-12-20)
+
+Origem: zoomosis, na mesma issue, em 2026-12-20: trocaria o Most pelo `xy --view` para a
+entrada padrão, e teme que as bordas verticais do viewer atrapalhem a cópia de texto.
+Decisões do autor: sem moldura sempre no `--view`; ser pelo menos equivalente ao Most.
+
+### O que foi feito
+
+- **Sem moldura:** `draw_viewer_body` recebe `frameless`; com `app.view_only`, os modos de
+  linhas (texto, hex, dump, strings, rendered, tree) são desenhados a partir da coluna 0,
+  sem `│`. O que a moldura dizia (`TEXT`, `HEX`) vai para o cabeçalho. Tabela e imagem
+  ficam com a moldura. Perde-se a moldura vermelha de quem roda como root.
+- **`--view -`:** a entrada padrão é lida até o fim, antes de o terminal mudar, para o
+  arquivo `stdin` da pasta desta execução (`platform::run_dir`, 0700, arquivo 0600 criado
+  com `create_new`, removida na saída e também quando a leitura falha), até 512 MiB
+  (`STDIN_MAX`); o resto é descartado e o cabeçalho diz. O viewer lê esse arquivo como
+  qualquer outro, pelos mesmos leitores, processos à parte e limites. O cabeçalho mostra
+  `(standard input)` (`App::view_label`), e E e `y` são recusados. Com a entrada num
+  terminal, erro e código 1. As teclas vêm de `/dev/tty` pelo crossterm.
+- **Space:** no `--view`, sem busca feita, é a próxima tela.
+- **O que um programa escreveu para um terminal:** um texto com `ESC [` ou com backspace,
+  que não é log nem patch, passa por `log::strip_ansi` (antes só os logs): cores de SGR
+  viram cores, o resto das sequências é descartado e contado. Vale também para V e para
+  o Autoview. `strip_ansi` passou a ler SGR 1/4/22/24 e a sobreposição por backspace das
+  páginas de manual; negrito e sublinhado são duas cores (`BOLD`, `UNDERLINE`), porque a
+  linha do viewer só carrega cor. É o que o Most faz.
+
+- **`+LINHA` e `+/TEXTO`** (`ViewStart`, lido em `parse_args`): antes do `--view` ou
+  depois do nome; logo depois do `--view` é o nome do arquivo. Aplicado uma vez no laço
+  (`App::apply_view_start`), quando o viewer existe, o que numa montagem lenta é depois
+  da abertura. O texto é uma busca comum do viewer, do começo, e Space continua nela.
+  `xy +120` sem `--view` passou a ser erro; a pasta com esse nome é `./+120`.
+- **Marcas:** `m` guarda o lugar e `'` vai a ele e guarda onde se estava (`Viewer::mark`).
+  Uma só marca; vale em V também. Fora de tabela e imagem.
+- **Ctrl+Z** (Unix, só no `--view`, sem prompt aberto): o terminal é devolvido e o grupo
+  do processo recebe SIGTSTP (`suspend` em `lib.rs`); na volta a tela é redesenhada.
+  O nix ganhou o recurso `signal`.
+
+### Modelo de ameaça
+
+A entrada padrão é hostil como qualquer arquivo. Nenhuma sequência dela chega ao
+terminal: o que não é cor é descartado (OSC 52, cursor, DCS). O backspace só desfaz um
+caractere da própria linha e nunca passa do começo dela. A cópia fica em pasta só do
+usuário, com nome fixo dentro de uma pasta criada para esta execução; `create_new` não
+segue um link deixado ali. O limite de 512 MiB protege o disco de um comando sem fim.
+
+### Contra o Most 5.2 (pelo manual dele)
+
+- **Igual ou melhor:** entrada padrão; gzip na hora (e xz, zstd, bz2); binário em hex
+  (e dump, strings, inspetor); busca para frente e para trás, com regex, sem diferença
+  de maiúsculas, e hex; ir a uma linha ou a uma porcentagem; rolar de lado; quebra de
+  linha; editor com E (de arquivo); negrito e sublinhado de manual em cores; UTF-8 e
+  outras codificações; cores ANSI de 256 e 24 bits; números de linha; filtro de linhas;
+  tabelas, PDF, livros, imagens, Markdown, JSON.
+- **Falta:** duas janelas na tela (Ctrl+X 2) e janelas travadas; prefixo numérico nas
+  teclas; apagar o arquivo (`:D`); teclas e cores configuráveis só para o pager;
+  `MOST_SWITCHES`. Vários arquivos, `-s` e `-t` entraram na etapa 3.
+- **Nenhum dos dois:** acompanhar a entrada que ainda chega.
+
+### Não conferido
+
+- As teclas com a entrada num pipe no macOS, no FreeBSD e no Windows.
+- Uma entrada maior que 512 MiB; o disco cheio durante a leitura.
+- O Most de verdade, lado a lado, além de quatro casos: instalado pelo autor em 2026-12-21, `most +120`, `most +/texto` com a entrada num pipe, o backspace de uma página de manual e o `ESC [1m` deram o mesmo que aqui. As duas janelas, os vários arquivos, o `-s` e o `-t` não foram rodados nele.
+
+## Etapa 3: vários arquivos, `-s` e `-tN` (pedida pelo autor em 2026-12-21)
+
+- **Vários arquivos:** `xy --view a b c`. Depois do primeiro nome, um argumento sem `-`
+  na frente é mais um arquivo; um nome que começa com `-` leva um `--view` próprio. Os
+  arquivos entram na mesma estrutura do Ctrl+V (`TaggedView`, agora com `FileRef`
+  opcional, pois não são de lista nenhuma): N e P, o `[file 2 of 3]` no cabeçalho e a
+  busca que segue para os arquivos seguintes vêm de lá. Todos os nomes são conferidos
+  antes de o terminal mudar. `+LINE` e `+/TEXT` valem para o primeiro. `-` (a entrada
+  padrão) só sozinho: `--view - goes with no other file`.
+- **`-s`:** uma linha em branco depois de outra não entra nas linhas do texto
+  (`text_lines_as`). As linhas passam a ser contadas sem elas (números de linha, `+120`,
+  G). Escolhido em vez de um filtro de linhas porque o filtro do `&` tem um casador por
+  linha, sem memória da linha anterior, e está em oito lugares do viewer. Não vale para
+  arquivo acima de 16 MiB (lido por janela), nem para Markdown renderizado, tabela ou
+  livro. `H` continua mostrando os bytes como são.
+- **`-tN`:** de 1 a 16, 8 sem a opção. Vale para o texto lido inteiro e para o lido por
+  janela (os dois passam por `put_line`); não para o código dentro de um Markdown
+  renderizado, que segue em 8.
+- **Como chegam ao viewer:** dois valores do processo (`viewer::set_pager_text`),
+  gravados uma vez antes de qualquer arquivo ser lido. O gerenciador não os muda.
+- **Ameaça:** nenhuma entrada nova de dados; o `-tN` é limitado a 16, e o custo de uma
+  linha de tabs continua preso ao orçamento de `put_line`.
+- **Mudança para quem já usa:** `xy --view a.txt some/dir` era recusado como
+  `--view takes a file and nothing else`; agora `some/dir` é o segundo arquivo e o erro
+  é `some/dir is a directory`.
+- **Conferido no tmux:** `xy -s -t4 --view a.txt b.txt c.txt` (N, P, as bordas, Q com
+  código 0), `cat a.txt | xy -s --view -`, um segundo nome que não existe (erro antes da
+  tela, código 1), `xy -s` sozinho (código 1). O `most -s -t4 a.txt` deu as mesmas
+  linhas.
+- **Não conferido:** `most a b c` lado a lado; `-tN` num arquivo acima de 16 MiB.
+
+## Etapa 4: a saída fora de um terminal (aprovada em 2026-12-21)
+
+Achado ao testar `cat a.txt | xy --view - | cat`: a tela ia para o pipe (1654 bytes de
+sequências de desenho num arquivo de 8 bytes) e, sem terminal nenhum, o `ratatui::init`
+caía com panic e código 101. O `most`, o `less` e o `more` copiam o texto.
+
+- **Saída que não é terminal:** `view_to_output` copia os arquivos, ou a entrada padrão,
+  para a saída como estão, e sai com 0. Nada do viewer vale ali (`+LINE`, `-s`, `-tN`,
+  descompressão, leitores), nem o limite de 512 MiB, pois nada é guardado. Todos os
+  nomes são abertos antes de o primeiro byte sair. `EPIPE` (`| head`) não é erro.
+- **Terminal na saída e nenhum para o teclado:** `ratatui::try_init` no lugar de `init`;
+  a mensagem é `--view needs a terminal for its keys`, código 1, e o arquivo da entrada
+  padrão é removido.
+- **Ameaça:** o arquivo sai como está, com as sequências de terminal que tiver; é o que
+  qualquer `cat` faz, e só acontece quando a saída não é um terminal.
+- **Conferido:** arquivo para arquivo, pipe dos dois lados, `| head` com 100 mil linhas
+  (código 0), o próprio binário comparado com `cmp`, nome errado, diretório, e `setsid`
+  sem terminal de controle (código 1, sem panic).
+- **Fora desta etapa:** o gerenciador (`xy` sem `--view`) com a saída redirecionada
+  continua como era.
+

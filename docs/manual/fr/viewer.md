@@ -1,7 +1,7 @@
 # La visionneuse
 
 `V` ouvre le fichier dans la visionneuse (Autoview, F7, l'affiche à côté de la
-liste). Depuis le shell, `xy --view FICHIER` ouvre la visionneuse sur un seul fichier et revient au shell quand elle se ferme (voir [La ligne de commande](cli.md#un-fichier-dans-la-visionneuse)). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
+liste). Depuis le shell, `xy --view FICHIER` ouvre la visionneuse sur un seul fichier, et `COMMANDE | xy --view -` sur ce qu'écrit une commande, sans cadre autour du texte ; les deux reviennent au shell quand la visionneuse se ferme (voir [La ligne de commande](cli.md#un-fichier-dans-la-visionneuse)). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
 Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [Tableaux](tables.md)).
 Une image PNG, JPEG, GIF, WebP ou BMP s'ouvre comme une image (voir [Images](#images)).
 Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf)).
@@ -24,6 +24,7 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | Ctrl+D | avec Git activé : ce qui a changé depuis le dernier commit, et retour ([Git](git.md)) |
 | `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown. Depuis l'hexadécimal ou le dump, retour au tableau, à l'arbre, au document ou à l'image ; dans un fichier sans aucun d'eux, au texte |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
+| `m` | marquer cet endroit ; `'` va à la marque et marque l'endroit où vous étiez, si bien que `'` de nouveau y revient : deux endroits d'un texte, à une touche l'un de l'autre. Pas dans un tableau ni dans une image |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
 | Esc ou `Q` | fermer |
 | `V` ou Enter | ferment aussi, étant les touches qui ouvrent la visionneuse depuis la liste ; avec `xy --view` elles ne font rien |
@@ -61,6 +62,18 @@ montre.
   rejoignent.
 
 **F3** inverse le sens de la recherche, si bien que F seul fait ce que fait B : vers l'avant depuis le début ou vers l'arrière depuis la fin.
+
+## Ce qu'un programme a écrit pour un terminal
+
+Un texte contenant les séquences qu'un programme écrit pour un terminal (`ls --color`, `git log --color`, une session enregistrée) ou pour une imprimante (une page de manuel) est affiché comme le terminal l'afficherait, et jamais tel qu'il est arrivé :
+
+- **Les couleurs** (`ESC [31m`) s'affichent comme des couleurs, et leurs séquences sont retirées du texte.
+- **Le gras et le souligné** s'affichent comme deux couleurs, puisqu'une ligne de la visionneuse porte une couleur et rien d'autre : le `ESC [1m` et le `ESC [4m` d'un terminal, et les lettres frappées deux fois avec un retour arrière d'une page de manuel (`N←N` est un `N` gras, `_←N` un `N` souligné). Le texte qui a sa propre couleur la garde.
+- **Toute autre séquence est écartée**, puisqu'elle pourrait déplacer le curseur ou écrire dans le presse-papiers (OSC 52), et l'en-tête les compte, comme dans `[ANSI: 3 removed]`.
+- **`H`** affiche toujours les octets tels qu'ils sont, et une recherche regarde le texte sans les séquences.
+- **Dans un fichier de plus de 16 MiB**, lu à travers une fenêtre, les séquences s'affichent comme `·`, comme dans tout texte.
+
+Le pied de page dit `Terminal`. Un [journal](#journaux) reçoit cela et les couleurs de ses niveaux ; un patch garde ses propres couleurs.
 
 ## Coloration syntaxique
 

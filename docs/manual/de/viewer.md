@@ -1,7 +1,7 @@
 # Der Betrachter
 
 `V` öffnet die Datei im Betrachter (Autoview, F7, zeigt sie neben der Liste
-an). Aus der Shell öffnet `xy --view DATEI` den Betrachter mit einer einzigen Datei und kehrt zur Shell zurück, wenn er geschlossen wird (siehe [Die Befehlszeile](cli.md#eine-datei-im-betrachter)). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
+an). Aus der Shell öffnet `xy --view DATEI` den Betrachter mit einer einzigen Datei und `BEFEHL | xy --view -` mit dem, was ein Befehl schreibt, ohne Rahmen um den Text; beide kehren zur Shell zurück, wenn der Betrachter geschlossen wird (siehe [Die Befehlszeile](cli.md#eine-datei-im-betrachter)). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
 Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (siehe [Tabellen](tables.md)).
 Ein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild öffnet sich als Bild (siehe [Bilder](#bilder)).
 Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF](#pdf)).
@@ -24,6 +24,7 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
 | `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum, zum Dokument oder zum Bild; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
+| `m` | diese Stelle markieren; `'` geht zur Marke und markiert, wo Sie waren, sodass `'` noch einmal zurückführt: zwei Stellen eines Textes, eine Taste voneinander entfernt. Nicht in einer Tabelle oder einem Bild |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
 | Esc oder `Q` | schließen |
 | `V` oder Enter | schließen ebenfalls, als die Tasten, die den Betrachter aus der Liste öffnen; mit `xy --view` tun sie nichts |
@@ -59,6 +60,18 @@ sie.
   Blöcke aneinanderstoßen.
 
 **F3** kehrt die Richtung der Suche um, sodass F allein auch tut, was B tut: vorwärts vom Anfang oder rückwärts vom Ende.
+
+## Was ein Programm für ein Terminal geschrieben hat
+
+Ein Text mit den Sequenzen, die ein Programm für ein Terminal schreibt (`ls --color`, `git log --color`, eine gespeicherte Sitzung) oder für einen Drucker (eine Handbuchseite), wird so gezeigt, wie das Terminal ihn zeigen würde, und nie so, wie er kam:
+
+- **Farben** (`ESC [31m`) werden als Farben gezeigt, und ihre Sequenzen werden aus dem Text genommen.
+- **Fettdruck und Unterstreichung** erscheinen als zwei Farben, da eine Zeile des Betrachters eine Farbe trägt und sonst nichts: das `ESC [1m` und das `ESC [4m` eines Terminals und die mit einem Rückschritt doppelt angeschlagenen Buchstaben einer Handbuchseite (`N←N` ist ein fettes `N`, `_←N` ein unterstrichenes). Text mit eigener Farbe behält sie.
+- **Jede andere Sequenz wird verworfen**, da sie den Cursor bewegen oder in die Zwischenablage schreiben könnte (OSC 52), und die Kopfzeile zählt sie, wie in `[ANSI: 3 removed]`.
+- **`H`** zeigt weiterhin die Bytes, wie sie sind, und eine Suche betrachtet den Text ohne die Sequenzen.
+- **In einer Datei über 16 MiB**, die durch ein Fenster gelesen wird, erscheinen die Sequenzen als `·`, wie in jedem Text.
+
+Die Fußzeile sagt `Terminal`. Ein [Log](#logs) bekommt dies und die Farben seiner Stufen; ein Patch behält seine eigenen Farben.
 
 ## Syntaxfarben
 

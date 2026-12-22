@@ -123,7 +123,7 @@ brotli = "8"
 # The extended attributes of a file in Info (docs/plans/swiss-knife.md); already
 # here through tar.
 xattr = "1.6"
-nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "user"] }
+nix = { version = "0.31.3", features = ["fs", "hostname", "net", "poll", "process", "resource", "signal", "user"] }
 
 # The PDF process shut in by the kernel (docs/plans/sandbox-pdf.md): Landlock
 # closes the file system and, on newer kernels, the network and signals;

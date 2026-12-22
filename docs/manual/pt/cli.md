@@ -2,7 +2,8 @@
 
 ```
 xy [--cwd-file ARQUIVO] [ONDE]
-xy --view ARQUIVO
+xy [-s] [-tN] --view ARQUIVO... [+LINHA | +/TEXTO]
+COMANDO | xy [-s] [-tN] --view - [+LINHA | +/TEXTO]
 ```
 
 ## O que abrir
@@ -23,6 +24,12 @@ Os mesmos endereços funcionam no comando `L` (Log) dentro do Xylem. Veja
 `xy --view ARQUIVO` mostra um arquivo deste disco no [visualizador](viewer.md), como o `V` faz, e nada mais do programa: um pager para tudo o que o visualizador lê (texto, tabelas, livros, imagens, PDF, relatórios).
 
 - **Q ou Esc** volta ao shell. O código de saída é 0.
+- **Sem moldura em volta do texto.** As linhas começam na primeira coluna da tela, e assim uma seleção feita com o mouse do terminal copia só o texto, sem `│` dos lados. O cabeçalho diz o que a moldura diz depois do `V` (`TEXT`, `HEX`, `RENDERED`). Uma tabela mantém a grade, e uma figura a moldura.
+- **Vários arquivos:** `xy --view a.txt b.txt c.txt` abre o primeiro, e o cabeçalho diz `[file 1 of 3]`. **N** vai ao próximo e **P** ao anterior, como entre os arquivos marcados depois de Ctrl+V. Uma busca que não acha mais nada num arquivo segue nos que vêm depois dele (antes dele, buscando para trás). Todos os nomes são conferidos antes de a tela mudar, e `+120` ou `+/texto` vale para o primeiro arquivo. Um nome que começa com `-`, depois do primeiro, leva um `--view` próprio: `xy --view a.txt --view -b`.
+- **`-s`** mostra várias linhas em branco seguidas como uma só, como fazem `most -s` e `less -s`. As linhas passam a ser contadas sem as que saíram, nos números de linha e no `+120`. **`-t4`** põe uma parada de tab a cada 4 colunas (de 1 a 16; sem `-t`, 8). As duas vão antes de `--view` ou depois do primeiro nome, e são para texto: uma tabela, um documento Markdown mostrado renderizado ou um livro não mudam. Um arquivo acima de 16 MiB também não tem as linhas em branco juntadas, pois é lido por uma janela.
+- **Espaço** é a próxima tela até que algo seja buscado; depois de uma busca vai à próxima ocorrência, como depois do `V`.
+- **`+120`** começa na linha 120, e **`+/texto`** na primeira linha com esse texto, sem diferenciar maiúsculas de minúsculas; o Espaço então vai à próxima. Vão antes de `--view` ou depois do nome: `xy --view notas.txt +/todo`. Logo depois de `--view` são o nome do arquivo.
+- **Ctrl+Z** para o programa e devolve o terminal ao shell, como em qualquer pager; `fg` o traz de volta onde estava. Não no Windows. No gerenciador de arquivos Ctrl+Z é o Oops.
 - **V e Enter não fazem nada.** No gerenciador de arquivos elas fecham o visualizador porque o abrem a partir da lista; aqui nenhuma tecla o abriu.
 - **As teclas do visualizador** funcionam como depois do `V`: andar e GOTO, a busca, hexadecimal e texto, quebra de linha e números de linha, a codificação, o filtro de linhas e o de uma tabela, as páginas de um livro, de um gibi ou de um PDF, as opções do leitor, o diff do Git, a ajuda (F1).
 - **E** abre o seu editor no arquivo e volta ao visualizador com o conteúdo novo.
@@ -31,13 +38,39 @@ Os mesmos endereços funcionam no comando `L` (Log) dentro do Xylem. Veja
 - **Um nome que não pode ser mostrado** é dito antes de a tela mudar, com código de saída 1: `cannot view FILE` e o motivo, ou `FILE is a directory`. `--view` recebe um arquivo e não combina com um diretório nem com `--cwd-file`.
 - **Um arquivo cuja leitura falha depois disso** (numa montagem lenta, onde ele é lido em segundo plano e Esc cancela) encerra o programa com o motivo e código de saída 1.
 
-O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com o `V`, com os mesmos limites ([Segurança](security.md)). Ainda não lidos assim: a entrada padrão, vários arquivos, um arquivo de outra máquina ou de dentro de um arquivo compactado.
+O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com o `V`, com os mesmos limites ([Segurança](security.md)). Ainda não lido assim: um arquivo de outra máquina ou de dentro de um arquivo compactado.
+
+### A entrada padrão
+
+`COMANDO | xy --view -` mostra o que um comando escreve, como fazem o `less` e o `most`: `git log | xy --view -`, `journalctl -b | xy --view -`. Um arquivo chamado `-` é `./-`.
+
+- **Ela é lida até o fim primeiro**, antes de a tela mudar, e assim Ctrl+C ainda para um comando que nunca termina. O que chega enquanto você lê não é acompanhado.
+- **O que ela é** se sabe pelos bytes, já que não há nome: texto, uma tabela, um PDF, uma figura, o relatório de um arquivo compactado.
+- **Até 512 MiB** são guardados, e o cabeçalho diz `(standard input, cut at 512 MiB)` quando havia mais. Ficam num arquivo do próprio Xylem, na pasta de cache dele, legível só por você e removido quando o programa termina.
+- **E e `y`** são recusados (`Not available for the standard input`): não há arquivo seu para editar, nem caminho para copiar.
+- **Uma página de manual:** `MANPAGER="xy --view -" man ls` a mostra com o negrito e o sublinhado, cada um numa cor (veja [O que um programa escreveu para um terminal](viewer.md#o-que-um-programa-escreveu-para-um-terminal)).
+- **Sem pipe** (`xy --view -` digitado sozinho) ele avisa e termina com código de saída 1.
+
+As teclas vêm do terminal enquanto o texto vem do pipe. Testado só no Linux.
+
+### A saída num pipe ou num arquivo
+
+Com a saída em qualquer lugar que não seja um terminal (`xy --view notas.txt | head`, `man ls | xy --view - > ls.txt`, um `PAGER` com `xy --view -` dentro de um script), não há tela onde mostrar o visualizador, e os bytes passam como são, como no `most`, no `less` e no `more`:
+
+- **Os arquivos, um depois do outro**, ou a entrada padrão, são copiados para a saída, e o código de saída é 0. Um leitor que sai antes (`| head`) não é erro.
+- **Nada do visualizador vale:** `+120`, `-s` e `-t4` são ignorados, um arquivo comprimido sai comprimido e um PDF como os seus bytes, e a entrada padrão não tem limite de tamanho.
+- **Todos os nomes são conferidos antes:** um nome errado é dito com código de saída 1 e nada é escrito.
+
+Com um terminal na saída e nenhum para as teclas (uma tarefa do cron com a saída num terminal), ele diz `--view needs a terminal for its keys` e termina com código de saída 1.
 
 ## Opções
 
 | Opção | O que faz |
 |---|---|
-| `--view ARQUIVO` | Mostra `ARQUIVO` no visualizador e nada mais; Q ou Esc sai. Veja [Um arquivo no visualizador](#um-arquivo-no-visualizador). |
+| `--view ARQUIVO...` | Mostra `ARQUIVO` no visualizador e nada mais; Q ou Esc sai. Com vários, N e P vão de um ao outro. `-` é a entrada padrão, sozinha. Veja [Um arquivo no visualizador](#um-arquivo-no-visualizador). |
+| `+LINHA`, `+/TEXTO` | Com `--view`: começa nessa linha, ou na primeira linha com `TEXTO`. |
+| `-s` | Com `--view`: várias linhas em branco de um texto aparecem como uma. |
+| `-tN` | Com `--view`: uma parada de tab a cada `N` colunas de um texto, de 1 a 16. |
 | `--cwd-file ARQUIVO` | Ao pressionar Alt+Q, grava o diretório atual em `ARQUIVO`. Uma função do shell o lê e muda de diretório. [Sair e mudar o diretório do shell](quit.md) traz a função. |
 | `--default-config` | Exibe um arquivo de configuração com todas as opções, seus valores padrão e comentários. |
 | `--man` | Exibe a página de manual. Se a saída for redirecionada, grava seu código-fonte troff. |

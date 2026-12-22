@@ -223,7 +223,7 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
                 (None, Some(info)) => format!(" Autoview: {name} — {} ", info.describe()),
                 (None, None) => format!(" Autoview: {name} "),
             };
-            draw_viewer_body(frame, v, title, view);
+            draw_viewer_body(frame, v, title, view, false);
         }
     } else if app.is_split() {
         // Two windows side by side; the statistics panel goes away to make room.
@@ -4406,6 +4406,8 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         .viewer
         .as_ref()
         .is_some_and(|v| v.behind.is_some() || (v.on_disk && app.can_diff(&v.path)));
+    let frameless = app.view_only;
+    let label = app.view_label.clone();
     let Some(v) = &mut app.viewer else { return };
     if v.focused() && app.prompt.is_none() {
         draw_focused_book(frame, v);
@@ -4421,7 +4423,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
 
     let mut title = vec![
         Span::styled("View: ", Style::new().fg(theme().key)),
-        Span::raw(v.path.to_string_lossy().into_owned()),
+        Span::raw(label.unwrap_or_else(|| v.path.to_string_lossy().into_owned())),
         Span::styled(
             format!("  {} bytes", fmt_num(v.size)),
             Style::new().fg(theme().dim),
@@ -4589,12 +4591,14 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
     }
     if let Some((i, n)) = tagged {
         title.push(Span::styled(
-            format!("  [tagged {i} of {n}]"),
+            if frameless {
+                format!("  [file {i} of {n}]")
+            } else {
+                format!("  [tagged {i} of {n}]")
+            },
             Style::new().fg(theme().key),
         ));
     }
-    frame.render_widget(Line::from(title), header);
-
     let mode = match v.mode {
         ViewMode::Text => " TEXT ".to_string(),
         ViewMode::Hex => " HEX ".to_string(),
@@ -4610,9 +4614,18 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             .as_ref()
             .map_or_else(|| " TABLE ".to_string(), table_frame_title),
     };
+    // With no frame to carry it, the header says what the screen is.
+    let bare = frameless && frameless_mode(v.mode);
+    if bare {
+        title.push(Span::styled(
+            format!("  {}", mode.trim()),
+            Style::new().fg(theme().dim),
+        ));
+    }
+    frame.render_widget(Line::from(title), header);
     match &app.batch_preview {
         Some(preview) => draw_batch_preview(frame, preview, body),
-        None => draw_viewer_body(frame, v, mode, body),
+        None => draw_viewer_body(frame, v, mode, body, bare),
     }
     if let (Some(list), Some(grid)) = (&mut v.sheet_list, &v.table) {
         let word = if sheet_word(&v.path) == "table" {
@@ -5690,7 +5703,7 @@ fn draw_focused_book(frame: &mut Frame, v: &mut Viewer) {
     let [body, line] =
         Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(frame.area());
     hit(body, Spot::Scroll);
-    draw_viewer_body(frame, v, String::new(), body);
+    draw_viewer_body(frame, v, String::new(), body, false);
     if v.reader.as_ref().is_some_and(|r| r.contents.is_some()) {
         let (names, current, marks) = v.contents_names();
         let mark = |i: usize| marks.get(i).copied().unwrap_or("");
@@ -6402,8 +6415,17 @@ fn draw_terminal_panel(
     }
 }
 
-fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect) {
-    let bare = v.focused();
+/// With `xy --view`, the modes drawn with no frame (docs/plans/cli-view.md):
+/// those of lines of text, which a selection of the terminal copies. A table
+/// keeps its grid and a picture its frame.
+fn frameless_mode(mode: ViewMode) -> bool {
+    !matches!(mode, ViewMode::Table | ViewMode::Image)
+}
+
+/// `frameless`: no frame around the lines, which start at the first column
+/// of the screen, so the terminal's own selection copies the text alone.
+fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect, frameless: bool) {
+    let bare = v.focused() || (frameless && frameless_mode(v.mode));
     let inner = if bare {
         area
     } else {

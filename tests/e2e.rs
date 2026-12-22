@@ -269,6 +269,41 @@ fn view_shows_the_file_and_q_goes_back_to_the_shell() {
     assert!(xy.wait_exit(), "Q: exit code 0");
 }
 
+/// `COMMAND | xy --view -`, in a terminal: the keys come from the terminal
+/// while the text comes through the pipe.
+#[cfg(unix)]
+#[test]
+fn view_of_a_dash_pages_the_standard_input() {
+    let (home, _project) = sample();
+    let xy = env!("CARGO_BIN_EXE_xy");
+    // A manual page's bold (`N\bN`) among the lines.
+    let script = format!(
+        "{{ printf 'N\\bNA\\bAM\\bME\\bE\\n'; seq 1 300; }} | '{xy}' --view -; echo code=$?; sleep 1"
+    );
+    let mut sh = Xy::start_program(Path::new("/bin/sh"), home.path(), &["-c", &script], &[]);
+    sh.wait_for("(standard input)");
+    sh.wait_for("NAME");
+    assert!(!sh.contents().contains('│'), "a frame:\n{}", sh.contents());
+    sh.wait_for("Line 1 of 301");
+    sh.press(" ");
+    eventually("Space did not show the next screen", || {
+        !sh.contents().contains("Line 1 of 301")
+    });
+    assert!(sh.contents().contains("of 301"), "{}", sh.contents());
+    sh.press("q");
+    sh.wait_for("code=0");
+    let kept = home.path().join(".cache/xylem");
+    let left = std::fs::read_dir(&kept).map_or(0, |d| {
+        d.filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("run-"))
+        })
+        .count()
+    });
+    assert_eq!(left, 0, "the copy of the input stays in {}", kept.display());
+    assert!(sh.wait_exit(), "the shell ends");
+}
+
 #[test]
 fn view_esc_goes_back_to_the_shell() {
     let (home, project) = sample();
@@ -295,6 +330,80 @@ fn view_v_and_enter_stay_in_the_viewer() {
 }
 
 #[test]
+fn view_of_several_files_goes_through_them_with_blank_lines_squeezed() {
+    let (home, project) = sample();
+    let one = project.join("one.txt");
+    let two = project.join("two.txt");
+    std::fs::write(&one, "top\n\n\n\n\tend of one\n").unwrap();
+    std::fs::write(&two, "second file\n").unwrap();
+    let args = [
+        "-s",
+        "-t4",
+        "--view",
+        one.to_str().unwrap(),
+        two.to_str().unwrap(),
+    ];
+    let mut xy = Xy::start(home.path(), &args);
+    xy.wait_for("[file 1 of");
+    // Three blank lines are one, and the tab is four columns.
+    xy.wait_for("    end of one");
+    let screen = xy.contents();
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    assert_eq!(rows[1..4], ["top", "", "    end of one"], "{screen}");
+    xy.press("n");
+    xy.wait_for("[file 2 of");
+    xy.wait_for("second file");
+    xy.press("q");
+    assert!(xy.wait_exit());
+}
+
+#[test]
+fn view_with_the_output_in_a_pipe_copies_the_bytes_as_a_pager_does() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let (home, project) = sample();
+    let one = project.join("one.bin");
+    let two = project.join("two.txt");
+    std::fs::write(&one, b"a\tb\n\n\n\x00\xff\x1b[31m").unwrap();
+    std::fs::write(&two, "second\n").unwrap();
+    let xy = |args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_xy"));
+        cmd.args(args)
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd
+    };
+    // The files, one after the other, as they are: no screen, and nothing
+    // of -s, -tN or +LINE.
+    let args = [
+        "-s",
+        "-t4",
+        "--view",
+        one.to_str().unwrap(),
+        two.to_str().unwrap(),
+        "+2",
+    ];
+    let output = xy(&args).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"a\tb\n\n\n\x00\xff\x1b[31msecond\n");
+    // The standard input, in the middle of a pipe.
+    let mut child = xy(&["--view", "-"]).stdin(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"x\ny\n").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"x\ny\n");
+    // A wrong name is said before anything is written.
+    let args = ["--view", two.to_str().unwrap(), "gone.txt"];
+    let output = xy(&args).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot view gone.txt"));
+}
+
+#[test]
 fn view_refuses_a_key_that_leaves_the_viewer_and_stays() {
     let (home, project) = sample();
     let file = project.join("t.csv");
@@ -317,9 +426,14 @@ fn view_says_what_is_wrong_with_the_name_and_leaves_the_terminal_alone() {
         (vec!["--view", gone.to_str().unwrap()], "cannot view "),
         (vec!["--view", project.to_str().unwrap()], " is a directory"),
         (vec!["--view"], "--view needs a file name"),
+        (vec!["--view", "-", "x"], "--view - goes with no other file"),
         (
-            vec!["--view", "a", project.to_str().unwrap()],
-            "--view takes a file and nothing else",
+            vec![project.to_str().unwrap(), "--view", "a"],
+            "--view takes files and nothing else",
+        ),
+        (
+            vec!["-t99", "--view", "a"],
+            "-tN takes a number from 1 to 16",
         ),
     ] {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_xy"))

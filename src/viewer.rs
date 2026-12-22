@@ -79,6 +79,29 @@ fn row_bytes(mode: ViewMode) -> usize {
     }
 }
 const TAB_WIDTH: usize = 8;
+
+/// The columns of a tab stop in a text, for the whole process: `TAB_WIDTH`,
+/// or what `xy -tN --view` asked for.
+static TAB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
+/// `xy -s --view`: a run of blank lines of a text is one blank line.
+static SQUEEZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The widest tab stop `-tN` takes.
+pub const TAB_MAX: usize = 16;
+
+/// `-tN` and `-s` of `xy --view`, set once before any file is read.
+pub fn set_pager_text(tab: Option<usize>, squeeze: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if let Some(tab) = tab {
+        TAB.store(tab.clamp(1, TAB_MAX), Relaxed);
+    }
+    SQUEEZE.store(squeeze, Relaxed);
+}
+
+/// The columns of a tab stop in a text.
+pub(crate) fn tab_width() -> usize {
+    TAB.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
@@ -822,6 +845,8 @@ pub struct Viewer {
     pub line_numbers: bool,
     /// First visible wrapped sub-row within `lines[top]` when `wrap` is active.
     pub sub_top: usize,
+    /// `m`: the place kept, for `'` to come back to.
+    mark: Option<usize>,
     /// How the file was read (kept by `reload`).
     pub load: LoadOptions,
     /// How `data` is decoded into `lines`.
@@ -1260,12 +1285,22 @@ impl Viewer {
             && !self.patch_file
             && (log::is_log_name(&target) || log::looks_like_log(&self.lines));
         self.ansi_removed = 0;
-        if self.patch_file {
+        // What a program wrote for a terminal (`ls --color`, a manual page):
+        // its sequences never reach the screen as they came.
+        let terminal = !special
+            && !self.patch_file
+            && !self.log_file
+            && !self.windowed()
+            && self.load.strip_ansi
+            && (self.data.contains(&8) || self.data.windows(2).any(|w| w == b"\x1b["));
+        if terminal {
+            self.colors = self.log_colors(false);
+        } else if self.patch_file {
             let index = (!self.windowed()).then(|| Arc::new(patch::index(&self.lines)));
             self.colors = patch::colors(index.clone());
             self.patch = index;
         } else if self.log_file {
-            self.colors = self.log_colors();
+            self.colors = self.log_colors(true);
         } else {
             self.colors = Highlighter::for_name(&target, &self.lines);
         }
@@ -1274,13 +1309,16 @@ impl Viewer {
     /// A log read whole loses its ANSI sequences (their text colors are kept)
     /// and gets the level of each line; in a window, each line is colored by
     /// its own level.
-    fn log_colors(&mut self) -> Option<Highlighter> {
+    ///
+    /// `levels` off: a text that is not a log, with ANSI sequences all the
+    /// same, which gets their colors and nothing else.
+    fn log_colors(&mut self, levels: bool) -> Option<Highlighter> {
         if self.windowed() {
             return log::colors(None, None);
         }
         let mut ansi = None;
         let decoded = charset::decode(&self.data, self.charset);
-        if self.load.strip_ansi && log::has_escapes(&decoded) {
+        if self.load.strip_ansi && log::has_terminal_codes(&decoded) {
             let stripped = log::strip_ansi(&decoded);
             let text = text_lines(&stripped.text, line_budget(self.load.limits.output));
             self.lines = text.lines.into();
@@ -1289,6 +1327,9 @@ impl Viewer {
             self.ansi_removed = stripped.removed;
             self.refilter();
             ansi = stripped.colors.map(Arc::new);
+        }
+        if !levels {
+            return log::terminal_colors(ansi);
         }
         let levels = Arc::new(log::levels(&self.lines));
         log::colors(Some(levels), ansi)
@@ -3980,6 +4021,13 @@ impl Viewer {
             self.step_pdf_text();
         }
         came
+    }
+
+    /// What opens in steps has not settled: the pages of a PDF, a comic or a
+    /// book are being listed, or the text of a PDF is being read to be shown.
+    /// A line or a text to start at (`xy --view F +120`) waits for it.
+    pub fn settling(&self) -> bool {
+        self.pdf_reading_text.is_some() || self.comic.as_ref().is_some_and(|c| !c.listed())
     }
 
     /// `T` in a PDF: the text of all its pages, read and then shown; again,
@@ -7389,6 +7437,13 @@ impl Viewer {
                 self.tree_show(id);
             }
             self.note = Some(format!("Line {line} of {max_line}"));
+        } else if self.mode == ViewMode::Rendered && self.pdf_text_back.is_some() {
+            // The text of a PDF has no source of lines: its own rows count.
+            let max_line = self.line_count().max(1);
+            let line = target_1_indexed.clamp(1, max_line);
+            self.top = line - 1;
+            self.left = 0;
+            self.note = Some(format!("Line {line} of {max_line}"));
         } else if self.mode == ViewMode::Rendered {
             let max_line = self.lines.len().max(1);
             let line = target_1_indexed.clamp(1, max_line);
@@ -7619,6 +7674,7 @@ impl Viewer {
             wrap: false,
             line_numbers: false,
             sub_top: 0,
+            mark: None,
             load: LoadOptions {
                 strip_ansi,
                 ..LoadOptions::view(limit as u64)
@@ -9086,6 +9142,27 @@ impl Viewer {
                     forward: Some(false),
                 },
                 ' ' => Action::Continue { forward: None },
+                'm' if !matches!(self.mode, ViewMode::Table | ViewMode::Image) => {
+                    self.mark = Some(self.top);
+                    self.note = Some("Mark set: ' comes back here".into());
+                    Action::None
+                }
+                // To the mark, which becomes where you were: `'` again goes
+                // back, between the two places.
+                '\'' if !matches!(self.mode, ViewMode::Table | ViewMode::Image) => {
+                    match self.mark.replace(self.top) {
+                        Some(mark) => {
+                            self.top = mark;
+                            self.sub_top = 0;
+                            self.note = Some("At the mark: ' goes back".into());
+                        }
+                        None => {
+                            self.mark = None;
+                            self.note = Some("No mark: m sets one".into());
+                        }
+                    }
+                    Action::None
+                }
                 'n' => Action::Next,
                 'p' => Action::Prev,
                 'u' => Action::Untag,
@@ -10084,13 +10161,14 @@ fn put_line<'a>(
     i: usize,
     line: &'a str,
     room: usize,
+    tab: usize,
 ) -> &'a str {
     let marks = bidi.len();
     let mut col = 0;
     let mut chars = line.chars();
     for c in chars.by_ref() {
         if c == '\t' {
-            let n = TAB_WIDTH - col % TAB_WIDTH;
+            let n = tab - col % tab;
             lines.push_spaces(n);
             col += n;
         } else {
@@ -10123,6 +10201,14 @@ pub fn raw_lines(data: &[u8], charset: Charset, most: usize) -> Vec<String> {
 /// size, a line of tabs 8 times, and a few hundred bytes of a .bz2 can
 /// decompress to 16 MiB of either.
 fn text_lines(text: &str, budget: usize) -> TextLines {
+    let squeeze = SQUEEZE.load(std::sync::atomic::Ordering::Relaxed);
+    text_lines_as(text, budget, tab_width(), squeeze)
+}
+
+/// `text_lines` with the tab stop and the squeezing given. With `squeeze`,
+/// a blank line after a blank line is left out, and the lines are counted
+/// without it.
+fn text_lines_as(text: &str, budget: usize, tab: usize, squeeze: bool) -> TextLines {
     // The final '\n' does not open a new line.
     let body = text.strip_suffix('\n').unwrap_or(text);
     // Room for all the budget allows, so that neither block grows (growing
@@ -10134,11 +10220,26 @@ fn text_lines(text: &str, budget: usize) -> TextLines {
     let mut used = 0;
     let mut cut = false;
     let mut parts = body.split('\n').peekable();
+    let mut blank_before = false;
     while let Some(line) = parts.next() {
         let line = line.strip_suffix('\r').unwrap_or(line);
+        if squeeze {
+            let blank = line.trim().is_empty();
+            if blank && blank_before {
+                continue;
+            }
+            blank_before = blank;
+        }
         let (i, marks) = (lines.len(), bidi.len());
         // One long line (of tabs or bidi marks) can be over the budget.
-        let rest = put_line(&mut lines, &mut bidi, i, line, budget.saturating_sub(used));
+        let rest = put_line(
+            &mut lines,
+            &mut bidi,
+            i,
+            line,
+            budget.saturating_sub(used),
+            tab,
+        );
         used += (bidi.len() - marks) * MARK_COST + LINE_COST + lines.open_len();
         lines.end_line();
         if used > budget {
@@ -11394,6 +11495,25 @@ mod tests {
         assert_eq!(marked(&rows[1]), ["·"]);
         v.toggle_wrap();
         assert_eq!(marked(&v.styled(2)[0]), ["·", "·"]);
+    }
+
+    #[test]
+    fn a_tab_stop_of_another_width_and_blank_lines_squeezed() {
+        let all = |t: &str, tab, squeeze| {
+            let text = text_lines_as(t, usize::MAX, tab, squeeze).lines;
+            (0..text.len())
+                .map(|i| text[i].to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(all("a\tb\n\tc", 8, false), ["a       b", "        c"]);
+        assert_eq!(all("a\tb\n\tc", 4, false), ["a   b", "    c"]);
+        assert_eq!(all("abc\td", 3, false), ["abc   d"]);
+        assert_eq!(all("a\tb", 1, false), ["a b"]);
+        // A run of blank lines is one, also when they have spaces or a CR;
+        // one blank line alone stays, as do those at the two ends.
+        let text = "\n\na\n\n \n\t\r\nb\n\nc\n\n\n";
+        assert_eq!(all(text, 8, true), ["", "a", "", "b", "", "c", ""]);
+        assert_eq!(all(text, 8, false).len(), 11);
     }
 
     #[test]

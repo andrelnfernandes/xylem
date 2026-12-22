@@ -181,6 +181,19 @@ pub fn has_escapes(text: &str) -> bool {
     ])
 }
 
+/// The text has what a terminal or a printer would not show as it is: an
+/// escape sequence, or a backspace (the bold and the underline of a manual
+/// page, each letter struck twice).
+pub fn has_terminal_codes(text: &str) -> bool {
+    has_escapes(text) || text.contains('\u{8}')
+}
+
+/// The color of bold text that has no color of its own, and of underlined
+/// text: the viewer's lines carry a color and nothing else, so the two are
+/// told apart by one, as the pager `most` does.
+const BOLD: (u8, u8, u8) = (114, 159, 207);
+const UNDERLINE: (u8, u8, u8) = (138, 226, 52);
+
 /// Takes the ANSI sequences out of `text`: the text color of SGR (`ESC [ ...
 /// m`) is kept; every other sequence (cursor, OSC 52 and its clipboard, OSC 8
 /// links, DCS, APC...) is dropped and counted. Tabs are expanded here, so the
@@ -203,6 +216,9 @@ pub fn strip_ansi(text: &str) -> Stripped {
         line: Vec::new(),
         lines: Vec::new(),
         fg: None,
+        bold: false,
+        underline: false,
+        over: None,
         col: 0,
         removed: 0,
         colored: false,
@@ -224,31 +240,106 @@ struct Performer {
     line: AnsiLine,
     lines: Vec<AnsiLine>,
     fg: Option<(u8, u8, u8)>,
+    /// SGR 1 and SGR 4, which show as a color where the text has none.
+    bold: bool,
+    underline: bool,
+    /// The character a backspace took back, for the next one to strike over.
+    over: Option<char>,
     col: usize,
     removed: usize,
     colored: bool,
 }
 
 impl Performer {
+    /// The color of what is written now: its own, or that of its weight.
+    fn color(&self) -> Option<(u8, u8, u8)> {
+        self.fg.or(if self.underline {
+            Some(UNDERLINE)
+        } else if self.bold {
+            Some(BOLD)
+        } else {
+            None
+        })
+    }
+
     fn put(&mut self, s: &str) {
+        self.put_in(self.color(), s);
+    }
+
+    fn put_in(&mut self, color: Option<(u8, u8, u8)>, s: &str) {
+        self.colored |= color.is_some();
         self.text.push_str(s);
         self.col += s.chars().count();
         match self.line.last_mut() {
-            Some((c, piece)) if *c == self.fg => piece.push_str(s),
-            _ => self.line.push((self.fg, s.to_string())),
+            Some((c, piece)) if *c == color => piece.push_str(s),
+            _ => self.line.push((color, s.to_string())),
         }
     }
 
+    /// A backspace: the last character of the line is taken back, and the
+    /// next one says what the two make. At the start of a line it is nothing.
+    fn back(&mut self) {
+        let Some((_, piece)) = self.line.last_mut() else {
+            return;
+        };
+        let Some(c) = piece.pop() else { return };
+        if piece.is_empty() {
+            self.line.pop();
+        }
+        self.text.pop();
+        self.col = self.col.saturating_sub(1);
+        self.over = Some(c);
+    }
+
     fn end_line(&mut self) {
+        self.over = None;
         self.lines.push(std::mem::take(&mut self.line));
         self.col = 0;
+    }
+
+    /// SGR 1, 4, 22, 24 and 0, among the colors `highlight::sgr` reads.
+    fn weights(&mut self, params: &vte::Params) {
+        let params: Vec<&[u16]> = params.iter().collect();
+        let mut i = 0;
+        while let Some(param) = params.get(i) {
+            i += 1;
+            match param {
+                [0] => (self.bold, self.underline) = (false, false),
+                [1] => self.bold = true,
+                [22] => self.bold = false,
+                [24] | [4, 0] => self.underline = false,
+                [4] | [4, _] => self.underline = true,
+                // A color by number (`38;5;n`) or by RGB (`38;2;r;g;b`):
+                // its arguments are not weights.
+                [38 | 48] => {
+                    i += match params.get(i) {
+                        Some([5]) => 2,
+                        Some([2]) => 4,
+                        _ => 0,
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }
 
 impl vte::Perform for Performer {
     fn print(&mut self, c: char) {
         let mut buf = [0u8; 4];
-        self.put(c.encode_utf8(&mut buf));
+        // Struck over what a backspace took back: the same letter twice is
+        // bold, a letter and `_` is that letter underlined; anything else is
+        // the second one alone, as a screen would show.
+        let (c, color) = match self.over.take() {
+            Some('_') => (c, Some(UNDERLINE)),
+            Some(under) if c == '_' => (under, Some(UNDERLINE)),
+            Some(under) if under == c => (c, Some(BOLD)),
+            _ => (c, None),
+        };
+        match color {
+            Some(color) => self.put_in(self.fg.or(Some(color)), c.encode_utf8(&mut buf)),
+            None => self.put(c.encode_utf8(&mut buf)),
+        }
     }
 
     fn execute(&mut self, byte: u8) {
@@ -257,6 +348,7 @@ impl vte::Perform for Performer {
                 self.text.push('\n');
                 self.end_line();
             }
+            8 => self.back(),
             b'\t' => {
                 let n = 8 - self.col % 8;
                 self.put(&" ".repeat(n));
@@ -277,7 +369,7 @@ impl vte::Perform for Performer {
                 .map(|sub| sub.iter().map(u16::to_string).collect::<Vec<_>>().join(":"))
                 .collect();
             self.fg = highlight::sgr(&text.join(";"), self.fg);
-            self.colored |= self.fg.is_some();
+            self.weights(params);
         } else {
             self.removed += 1;
         }
@@ -333,9 +425,50 @@ pub fn colors(
     Highlighter::per_line("Log", colors)
 }
 
+/// The colors of what a program wrote for a terminal and is not a log: the
+/// ANSI colors alone, with no level read into its lines.
+pub fn terminal_colors(ansi: Option<Arc<Vec<AnsiLine>>>) -> Option<Highlighter> {
+    let ansi = ansi?;
+    let text = crate::config::theme().text;
+    let colors: LineColors = Box::new(move |i, _: &str| {
+        ansi.get(i).map_or_else(Vec::new, |line| {
+            line.iter()
+                .map(|(c, s)| (c.map_or(text, highlight::tone), s.clone()))
+                .collect()
+        })
+    });
+    Highlighter::per_line("Terminal", colors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backspace_strikes_over_as_a_manual_page_does() {
+        // Bold: each letter twice. Underline: `_` and the letter.
+        let s = strip_ansi("N\x08NA\x08A _\x08f_\x08i plain\n\x08x a\x08b\n");
+        assert_eq!(s.text, "NA fi plain\nx b\n");
+        let colors = s.colors.unwrap();
+        assert_eq!(colors[0][0], (Some(BOLD), "NA".to_string()));
+        assert_eq!(colors[0][2], (Some(UNDERLINE), "fi".to_string()));
+        assert_eq!(colors[0][3], (None, " plain".to_string()));
+        assert!(colors[1].iter().all(|(c, _)| c.is_none()));
+        assert!(!has_terminal_codes(&s.text));
+    }
+
+    #[test]
+    fn bold_and_underline_of_sgr_show_as_colors() {
+        let s = strip_ansi("\x1b[1mNAME\x1b[0m \x1b[4mfile\x1b[24m \x1b[1;31mred\x1b[m\n");
+        assert_eq!(s.text, "NAME file red\n");
+        let line = &s.colors.unwrap()[0];
+        assert_eq!(line[0], (Some(BOLD), "NAME".to_string()));
+        assert_eq!(line[2], (Some(UNDERLINE), "file".to_string()));
+        assert!(line[4].0.is_some_and(|c| c != BOLD), "its own color wins");
+        // The arguments of a color by number are not weights.
+        let s = strip_ansi("\x1b[38;5;1mx\x1b[39my\n");
+        assert_eq!(s.colors.unwrap()[0][1], (None, "y".to_string()));
+    }
 
     #[test]
     fn logs_by_name() {

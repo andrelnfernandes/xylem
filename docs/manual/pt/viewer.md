@@ -1,7 +1,7 @@
 # O visualizador
 
 `V` abre o arquivo no visualizador (o Autoview, F7, o mostra ao lado da lista).
-Do shell, `xy --view ARQUIVO` abre o visualizador num só arquivo e volta ao shell quando ele fecha (veja [A linha de comando](cli.md#um-arquivo-no-visualizador)).
+Do shell, `xy --view ARQUIVO` abre o visualizador num só arquivo, e `COMANDO | xy --view -` no que um comando escreve, sem moldura em volta do texto; os dois voltam ao shell quando o visualizador fecha (veja [A linha de comando](cli.md#um-arquivo-no-visualizador)).
 Arquivos binários abrem em hexadecimal. Um arquivo grande no disco não é lido inteiro: o visualizador lê o que a tela mostra conforme ela anda (veja [Arquivos grandes](#arquivos-grandes)). O que não pode ser lido assim mostra só o começo, até o limite de tamanho.
 Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.md)).
 Uma imagem PNG, JPEG, GIF, WebP ou BMP abre como figura (veja [Imagens](#imagens)).
@@ -25,6 +25,7 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 | Ctrl+D | com Git ativo: mostra o que mudou desde o último commit, e volta ([Git](git.md)) |
 | `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown. Do hexadecimal ou do dump, volta à tabela, à árvore, ao documento ou à figura; num arquivo sem nenhum desses, vai ao texto |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
+| `m` | marca este lugar; `'` vai até a marca e marca onde você estava, e assim `'` de novo volta: dois lugares de um texto, a uma tecla um do outro. Não numa tabela nem numa figura |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
 | Esc ou `Q` | fecha |
 | `V` ou Enter | fecham também, por serem as teclas que abrem o visualizador a partir da lista; com `xy --view` não fazem nada |
@@ -58,6 +59,18 @@ do [filtro de linhas](filter.md#expressões-regulares); **F1** no prompt a mostr
   mais de 64 KiB pode não ser encontrada onde dois dos blocos lidos se juntam.
 
 **F3** inverte a direção da busca, e assim o F sozinho faz o que o B faz: para a frente desde o início ou para trás desde o fim.
+
+## O que um programa escreveu para um terminal
+
+Um texto com as sequências que um programa escreve para um terminal (`ls --color`, `git log --color`, uma sessão gravada) ou para uma impressora (uma página de manual) é mostrado como o terminal o mostraria, e nunca como veio:
+
+- **As cores** (`ESC [31m`) aparecem como cores, e as sequências delas saem do texto.
+- **Negrito e sublinhado** aparecem como duas cores, já que uma linha do visualizador leva uma cor e nada mais: o `ESC [1m` e o `ESC [4m` de um terminal, e as letras batidas duas vezes com um backspace de uma página de manual (`N←N` é um `N` em negrito, `_←N` um sublinhado). O texto que tem cor própria fica com ela.
+- **Qualquer outra sequência é descartada**, pois poderia mover o cursor ou escrever na área de transferência (OSC 52), e o cabeçalho as conta, como em `[ANSI: 3 removed]`.
+- **`H`** ainda mostra os bytes como são, e uma busca olha o texto sem as sequências.
+- **Num arquivo acima de 16 MiB**, lido por uma janela, as sequências aparecem como `·`, como em qualquer texto.
+
+O rodapé diz `Terminal`. Um [log](#logs) recebe isso e as cores dos níveis; um patch fica com as cores dele.
 
 ## Cores de sintaxe
 
