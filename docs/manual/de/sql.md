@@ -108,7 +108,7 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
 | `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 
-[`contains('text')`](#inside-the-files-contains) und [`words('a b')`](#whole-words-and-an-index-words) sehen in die Dateien wie in einer Bedingung und können überall in einer Abfrage stehen:
+[`contains('text')`](#im-dateiinhalt-contains) und [`words('a b')`](#ganze-wörter-und-ein-index-words) sehen in die Dateien wie in einer Bedingung und können überall in einer Abfrage stehen:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext

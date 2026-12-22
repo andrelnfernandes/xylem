@@ -108,7 +108,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
 | `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
 
-[`contains('text')`](#inside-the-files-contains) e [`words('a b')`](#whole-words-and-an-index-words) olham dentro dos arquivos como numa condição, e podem ir em qualquer lugar de uma consulta:
+[`contains('text')`](#dentro-dos-arquivos-contains) e [`words('a b')`](#palavras-inteiras-prefixos-e-índice-words) olham dentro dos arquivos como numa condição, e podem ir em qualquer lugar de uma consulta:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext

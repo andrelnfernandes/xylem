@@ -108,7 +108,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
 | `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
 
-[`contains('text')`](#inside-the-files-contains) 和 [`words('a b')`](#whole-words-and-an-index-words) 像在条件中一样查看文件内容，并且可以用在查询的任何位置：
+[`contains('text')`](#文件内容搜索contains) 和 [`words('a b')`](#完整单词与索引words) 像在条件中一样查看文件内容，并且可以用在查询的任何位置：
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
