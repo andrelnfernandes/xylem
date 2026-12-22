@@ -14,7 +14,7 @@ In the order of the menus. "Tree" and "Files" say where the key works.
 | Key | Command | Tree | Files | What it does |
 |---|---|---|---|---|
 | `A` | Available | yes | | Lists the mounted file systems with total, used and free space. [Information](info.md) |
-| `A` | Attributes | | yes | Changes the file's permissions, in octal. [Permissions and dates](attributes.md) |
+| `A` | Attributes | | yes | Changes the file's permissions, in octal or as `chmod` takes them. [Permissions and dates](attributes.md) |
 | `B` | Branch | yes | yes | Lists the files of the directory and of everything below it, logging the branch first. In a Branch or Showall, goes back to the files of the directory alone. |
 | `C` | Compare | yes | | With the screen split, compares the directory with the other window's and tags the files that differ in the way you choose. [Compare](compare.md) |
 | `C` | Copy | | yes | Copies the file. The prompt asks for the destination. [Copy and Move](copy-move.md) |

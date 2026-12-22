@@ -1499,18 +1499,38 @@ impl App {
         Ok(())
     }
 
-    /// Attributes on a remote machine: octal, as Unix takes them, whatever
-    /// this machine is. Symlinks are left out, as here.
+    /// Attributes on a remote machine: octal or symbolic, as `chmod` takes
+    /// them, whatever this machine is. A symbolic mode is worked out from
+    /// what each file has there; the umask of that machine is not known, so
+    /// a clause has to name somebody (`u+x`, never `+x`).
     fn chmod_remote(
         &mut self,
         remote: &crate::remote::Remote,
         paths: &[PathBuf],
         text: &str,
     ) -> Result<(), String> {
-        let mode = platform::parse_octal_mode(text)?;
+        // Refused whole before anything changes, as here.
+        platform::parse_chmod(text, 0, None)?;
+        let octal = platform::parse_octal_mode(text).ok();
         let mut errors = Vec::new();
         let mut changed = 0;
         for path in paths {
+            let mode = match octal {
+                Some(mode) => mode,
+                None => match remote.attrs(path).map(|a| a.permissions) {
+                    // A link has no permissions of its own.
+                    Ok(Some(now)) if now & 0o170000 == 0o120000 => continue,
+                    Ok(Some(now)) => platform::parse_chmod(text, now, None)?,
+                    Ok(None) => {
+                        errors.push(format!("{}: its permissions are not known", path.display()));
+                        continue;
+                    }
+                    Err(e) => {
+                        errors.push(format!("{}: {e}", path.display()));
+                        continue;
+                    }
+                },
+            };
             match remote.set_mode(path, mode) {
                 Ok(()) => changed += 1,
                 Err(e) => errors.push(format!("{}: {e}", path.display())),

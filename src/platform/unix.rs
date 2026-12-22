@@ -54,7 +54,29 @@ pub fn describe_mode(mode: u32) -> (&'static str, String) {
 }
 
 pub fn mode_prompt(what: &str) -> String {
-    format!("PERMISSIONS for {what} (octal): ")
+    format!("PERMISSIONS for {what} (octal, or as chmod: u+x,go-w): ")
+}
+
+/// The umask of this process, for a `chmod` clause that names nobody
+/// (`+x`). Linux says it in `/proc`; elsewhere the only way to read it is
+/// to set it, so it is set to a closed one for an instant and put back.
+fn umask() -> u32 {
+    #[cfg(target_os = "linux")]
+    if let Some(mask) = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            let line = status.lines().find_map(|l| l.strip_prefix("Umask:"))?;
+            u32::from_str_radix(line.trim(), 8).ok()
+        })
+    {
+        return mask;
+    }
+    use nix::sys::stat::{Mode, umask};
+    let old = umask(Mode::from_bits_truncate(0o077));
+    umask(old);
+    // `mode_t` is 16 bits on macOS and FreeBSD, and 32 on Linux.
+    #[allow(clippy::useless_conversion)]
+    u32::from(old.bits())
 }
 
 /// Starting text of the prompt: `644`.
@@ -62,9 +84,10 @@ pub fn mode_text(mode: u32) -> String {
     super::octal_mode_text(mode)
 }
 
-/// Octal permissions, e.g.: "644" or "0755".
-pub fn parse_mode(text: &str, _current: u32) -> Result<u32, String> {
-    super::parse_octal_mode(text)
+/// Permissions as `chmod` takes them: octal ("644", "0755") or symbolic
+/// ("u+x,go-w"), from the `st_mode` the file has now.
+pub fn parse_mode(text: &str, current: u32) -> Result<u32, String> {
+    super::parse_chmod(text, current, Some(umask()))
 }
 
 pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {

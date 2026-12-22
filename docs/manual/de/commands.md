@@ -16,7 +16,7 @@ funktioniert.
 | Taste | Befehl | Baum | Dateien | Funktion |
 |---|---|---|---|---|
 | `A` | Available | ja | | Listet die eingehängten Dateisysteme mit Gesamtspeicher, belegtem und freiem Platz auf. [Informationen](info.md) |
-| `A` | Attributes | | ja | Ändert die Dateiberechtigungen in Oktalform. [Berechtigungen und Datum](attributes.md) |
+| `A` | Attributes | | ja | Ändert die Dateiberechtigungen, in Oktalform oder so, wie `chmod` sie nimmt. [Berechtigungen und Datum](attributes.md) |
 | `B` | Branch | ja | ja | Listet die Dateien des Verzeichnisses und aller darunter liegenden Verzeichnisse auf, nachdem der Zweig eingelesen wurde. In Branch oder Showall kehrt die Taste zur reinen Verzeichnisliste zurück. |
 | `C` | Compare | ja | | Vergleicht bei geteiltem Bildschirm das Verzeichnis mit dem des anderen Fensters und markiert abweichende Dateien nach dem gewählten Kriterium. [Vergleichen](compare.md) |
 | `C` | Copy | | ja | Kopiert die Datei. Die Eingabezeile fragt nach dem Ziel. [Kopieren und Verschieben](copy-move.md) |

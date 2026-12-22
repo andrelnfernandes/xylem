@@ -193,6 +193,99 @@ pub fn parse_octal_mode(text: &str) -> Result<u32, String> {
     u32::from_str_radix(text, 8).map_err(|e| e.to_string())
 }
 
+/// Permissions as `chmod` takes them: octal (`644`), or symbolic clauses
+/// separated by commas (`u+x`, `go-w`, `a=r`, `g=u`, `+X`), worked out from
+/// `current`, the `st_mode` of the file (its type bits say whether it is a
+/// directory, for `X`). Gives the twelve permission bits.
+///
+/// A clause with nobody named (`+x`) is for everybody, less the bits of
+/// `umask`, as in `chmod`. With `umask` unknown (a file of another machine)
+/// such a clause is refused: guessing could open a file to everybody.
+pub fn parse_chmod(text: &str, current: u32, umask: Option<u32>) -> Result<u32, String> {
+    let text = text.trim();
+    if text.chars().all(|c| c.is_ascii_digit()) {
+        return parse_octal_mode(text);
+    }
+    const USER: u32 = 0o4700;
+    const GROUP: u32 = 0o2070;
+    const OTHER: u32 = 0o1007;
+    let wrong = || format!("Permissions are octal (644) or as in chmod (u+x,go-w): {text}");
+    let is_dir = current & 0o170000 == 0o040000;
+    let mut mode = current & 0o7777;
+    for clause in text.split(',') {
+        let ops = clause.find(['+', '-', '=']).ok_or_else(wrong)?;
+        let (who, mut rest) = clause.split_at(ops);
+        let mut affected = 0;
+        for c in who.chars() {
+            affected |= match c {
+                'u' => USER,
+                'g' => GROUP,
+                'o' => OTHER,
+                'a' => USER | GROUP | OTHER,
+                _ => return Err(wrong()),
+            };
+        }
+        // Nobody named: everybody, and the umask holds its bits back.
+        let held = if who.is_empty() {
+            affected = USER | GROUP | OTHER;
+            umask.ok_or_else(|| format!("Say whose permissions, as in u+x or a+x: {clause}"))?
+                & 0o777
+        } else {
+            0
+        };
+        while !rest.is_empty() {
+            let op = rest.as_bytes()[0];
+            rest = &rest[1..];
+            let end = rest.find(['+', '-', '=']).unwrap_or(rest.len());
+            let (perms, after) = rest.split_at(end);
+            rest = after;
+            // What is asked, as bits of the three of them at once.
+            let mut value = 0;
+            match perms {
+                // The bits somebody has now, given to those named.
+                "u" | "g" | "o" => {
+                    let shift = match perms {
+                        "u" => 6,
+                        "g" => 3,
+                        _ => 0,
+                    };
+                    let bits = (mode >> shift) & 0o7;
+                    value = bits << 6 | bits << 3 | bits;
+                }
+                _ => {
+                    for c in perms.chars() {
+                        value |= match c {
+                            'r' => 0o444,
+                            'w' => 0o222,
+                            'x' => 0o111,
+                            // Somebody can run it, as the mode is by now
+                            // (`a-x+X` gives nothing back, as in GNU chmod).
+                            'X' if is_dir || mode & 0o111 != 0 => 0o111,
+                            'X' => 0,
+                            's' => 0o6000,
+                            't' => 0o1000,
+                            _ => return Err(wrong()),
+                        };
+                    }
+                }
+            }
+            let value = value & affected & !held;
+            match op {
+                b'+' => mode |= value,
+                b'-' => mode &= !value,
+                _ => {
+                    // A directory keeps its set-id bits unless they are
+                    // named, as in GNU chmod: clearing them by accident
+                    // changes who owns what is created inside.
+                    let kept = if is_dir { 0o6000 & !value } else { 0 };
+                    mode = (mode & !(affected & !kept)) | value;
+                }
+            }
+        }
+    }
+    Ok(mode)
+}
+
 /// Starting text of a permissions prompt: `644`.
 pub fn octal_mode_text(mode: u32) -> String {
     format!("{:03o}", mode & 0o7777)
@@ -452,6 +545,138 @@ mod test_trash {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FILE: u32 = 0o100000;
+    const DIR: u32 = 0o040000;
+
+    #[test]
+    fn chmod_takes_octal_and_symbolic_modes() {
+        let on = |text: &str, now: u32| parse_chmod(text, now, Some(0o022)).unwrap();
+        assert_eq!(on("600", FILE | 0o644), 0o600);
+        assert_eq!(on("0755", FILE | 0o644), 0o755);
+        assert_eq!(on("u+x", FILE | 0o644), 0o744);
+        assert_eq!(on("go-r", FILE | 0o644), 0o600);
+        assert_eq!(on("a=r", FILE | 0o755), 0o444);
+        assert_eq!(on("u=rwx,go=rx", FILE | 0o600), 0o755);
+        assert_eq!(on("u+r-w", FILE | 0o200), 0o400);
+        // The bits of another: the group gets what the owner has.
+        assert_eq!(on("g=u", FILE | 0o750), 0o770);
+        assert_eq!(on("o=g", FILE | 0o750), 0o755);
+        // X: a directory, or a file somebody can run already.
+        assert_eq!(on("a+X", FILE | 0o644), 0o644);
+        assert_eq!(on("a+X", FILE | 0o744), 0o755);
+        assert_eq!(on("a+X", DIR | 0o644), 0o755);
+        // Set-id and sticky, each for whom it is.
+        assert_eq!(on("u+s", FILE | 0o755), 0o4755);
+        assert_eq!(on("g+s", DIR | 0o755), 0o2755);
+        assert_eq!(on("o+t", DIR | 0o777), 0o1777);
+        assert_eq!(on("u+t,o+s", FILE | 0o755), 0o755);
+        // A directory keeps its set-id bits under `=` unless they are named.
+        assert_eq!(on("g=rx", DIR | 0o2775), 0o2755);
+        assert_eq!(on("g=rx", FILE | 0o2775), 0o755);
+        // Nobody named: everybody, less what the umask holds back.
+        assert_eq!(on("+x", FILE | 0o644), 0o755);
+        assert_eq!(on("+w", FILE | 0o444), 0o644);
+        assert_eq!(on("=rw", FILE | 0o777), 0o644);
+        assert_eq!(on("-w", FILE | 0o666), 0o466);
+        assert_eq!(on("a+w", FILE | 0o444), 0o666);
+    }
+
+    #[test]
+    fn chmod_refuses_what_it_does_not_read() {
+        for wrong in [
+            "", "u", "u+q", "z+x", "rwx", "u+x,", ",u+x", "64", "888", "u+x 644", "u=7",
+        ] {
+            assert!(
+                parse_chmod(wrong, FILE | 0o644, Some(0o022)).is_err(),
+                "{wrong:?}"
+            );
+        }
+        // With the umask not known, a clause has to name somebody.
+        let said = parse_chmod("+x", FILE | 0o644, None).unwrap_err();
+        assert!(said.contains("Say whose permissions"), "{said}");
+        assert_eq!(parse_chmod("a+x", FILE | 0o644, None), Ok(0o755));
+        assert_eq!(parse_chmod("644", FILE | 0o755, None), Ok(0o644));
+    }
+
+    /// The same answers as the `chmod` of this machine, on a file and on a
+    /// directory, under two umasks.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn chmod_agrees_with_the_chmod_of_the_system() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let clauses = [
+            "u+x",
+            "go-rwx",
+            "a=r",
+            "+x",
+            "-w",
+            "=rw",
+            "+X",
+            "a+X",
+            "g=u",
+            "o=g",
+            "u=g",
+            "u+s",
+            "g+s",
+            "+t",
+            "o+t",
+            "u+t",
+            "a=",
+            "ug=rwx,o=",
+            "u+rwx-x",
+            "go=u",
+            "+s",
+            "=",
+            "o-t,g-s",
+            "a-x+X",
+            "u=rwxs,g=rxs,o=rxt",
+        ];
+        for umask in ["022", "077"] {
+            for start in [0o644u32, 0o755, 0o600, 0o000, 0o4755, 0o2775, 0o1777] {
+                for dir in [false, true] {
+                    for clause in clauses {
+                        let path = tmp.path().join("x");
+                        if dir {
+                            std::fs::create_dir(&path).unwrap();
+                        } else {
+                            std::fs::write(&path, "").unwrap();
+                        }
+                        let set = |mode| {
+                            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+                        };
+                        set(start).unwrap();
+                        let now = std::fs::metadata(&path).unwrap().permissions().mode();
+                        let mask = u32::from_str_radix(umask, 8).unwrap();
+                        let ours = parse_chmod(clause, now, Some(mask)).unwrap();
+                        let status = std::process::Command::new("sh")
+                            .arg("-c")
+                            .arg(format!("umask {umask}; chmod -- \"$1\" \"$2\" 2>/dev/null"))
+                            .arg("sh")
+                            .arg(clause)
+                            .arg(&path)
+                            .status()
+                            .unwrap();
+                        let theirs = std::fs::metadata(&path).unwrap().permissions().mode();
+                        set(0o700).unwrap();
+                        if dir {
+                            std::fs::remove_dir(&path).unwrap();
+                        } else {
+                            std::fs::remove_file(&path).unwrap();
+                        }
+                        // chmod exits 1 when the umask held something back.
+                        let _ = status;
+                        assert_eq!(
+                            ours,
+                            theirs & 0o7777,
+                            "{clause} on {start:o}, dir {dir}, umask {umask}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn network_shares_read_slowly_and_local_drives_do_not() {

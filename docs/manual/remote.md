@@ -71,8 +71,9 @@ through a symbolic link: a link is removed as itself. Prune leaves out other
 disks mounted inside the branch, told apart with the `statvfs` extension of
 OpenSSH; on a server without it, Prune is refused.
 
-**Attributes** take octal permissions (`644`), as a Unix machine does, even
-from Windows; **New date** sets the date, to the second. Neither goes through
+**Attributes** take permissions in octal (`644`) or as `chmod` takes them
+(`u+x`), as a Unix machine does, even from Windows. The umask of that machine
+is not known, so there a change has to name somebody (`a+x`, never `+x`); **New date** sets the date, to the second. Neither goes through
 a symbolic link. [Duplicates](duplicates.md) works there too.
 
 **Edit** (`E`) works too: see [Editing a file on the remote
