@@ -108,7 +108,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
 | `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
 
-[`contains('text')`](#inside-the-files-contains) et [`words('a b')`](#whole-words-and-an-index-words) regardent dans les fichiers comme dans une condition, et peuvent se placer n'importe où dans une requête :
+[`contains('text')`](#dans-les-fichiers--contains) et [`words('a b')`](#mots-entiers-et-un-index--words) regardent dans les fichiers comme dans une condition, et peuvent se placer n'importe où dans une requête :
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext

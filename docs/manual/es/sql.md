@@ -108,7 +108,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
 | `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
 
-[`contains('text')`](#inside-the-files-contains) y [`words('a b')`](#whole-words-and-an-index-words) miran dentro de los archivos como en una condición, y pueden ir en cualquier lugar de una consulta:
+[`contains('text')`](#dentro-de-los-archivos-contains) y [`words('a b')`](#palabras-enteras-y-un-índice-words) miran dentro de los archivos como en una condición, y pueden ir en cualquier lugar de una consulta:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
