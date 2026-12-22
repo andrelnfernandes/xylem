@@ -16,7 +16,7 @@ dem Cursor auf.
 | Space | eine Zeile nach unten |
 | Shift+Buchstabe, 0–9 | nächstes Verzeichnis mit diesem Anfangsbuchstaben |
 | `\` oder `/` | [Treespec](treespec.md): Verzeichnis durch Eingabe des Pfads anspringen |
-| Enter oder Tab | zum Dateifenster wechseln (Tab wechselt das Fenster bei [geteiltem Bildschirm](split.md)) |
+| Enter oder Tab | zum Dateifenster wechseln; ein noch nicht eingelesenes Verzeichnis wird zuerst eingelesen, wie mit → (Tab wechselt das Fenster bei [geteiltem Bildschirm](split.md)) |
 
 Im Baum kennzeichnet ein `+` an der Verbindungslinie (`├─+`) ein zugeklapptes
 Verzeichnis, das Unterverzeichnisse enthält, und ein `?` (`├─?`) ein noch nicht
@@ -25,7 +25,7 @@ eingelesenes, bei dem unbekannt ist, ob es Unterverzeichnisse hat.
 ## Einlesen (Logging)
 
 Ein Verzeichnis wird nur eingelesen, wenn Sie es verlangen. Steht der Cursor auf
-einem nicht eingelesenen, zeigt das Dateifenster `Not logged`, und → oder `+`
+einem nicht eingelesenen, zeigt das Dateifenster `Not logged`, und →, `+` oder Enter
 liest es ein. Beim Start und mit `L` wird das Stammverzeichnis eingelesen und
 aufgeklappt, seine Unterverzeichnisse nicht. Das Springen zu einem Verzeichnis
 über seinen Pfad ([Treespec](treespec.md)) liest es ebenfalls ein.

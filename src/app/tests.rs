@@ -592,6 +592,15 @@ fn a_folder_not_logged_says_so() {
     let text = screen(&mut app);
     assert!(!text.contains("Not logged"));
     assert!(text.contains("c.rs"));
+
+    // Enter logs it too, and goes to its files (issue 211).
+    press(&mut app, KeyCode::Char('-'));
+    assert!(screen(&mut app).contains("Not logged"));
+    press(&mut app, KeyCode::Enter);
+    let text = screen(&mut app);
+    assert!(!text.contains("Not logged"));
+    assert!(text.contains("c.rs"));
+    assert_eq!(app.focus, Focus::Files);
 }
 
 #[test]

@@ -15,7 +15,7 @@ file window below it lists the files of the directory under the cursor.
 | Space | down one line |
 | Shift+letter, 0–9 | next directory starting with it |
 | `\` or `/` | [Treespec](treespec.md): go to a directory by typing its path |
-| Enter or Tab | go to the file window (Tab switches windows in [split screen](split.md)) |
+| Enter or Tab | go to the file window, logging the directory first if it is not yet, as → does (Tab switches windows in [split screen](split.md)) |
 
 In the tree, a `+` on the connector (`├─+`) marks a collapsed directory that has
 subdirectories, and a `?` (`├─?`) one not logged yet, whose subdirectories are
@@ -24,7 +24,7 @@ not known.
 ## Logging
 
 A directory is read only when you ask for it. Moving the cursor to one that is
-not logged shows `Not logged` in the file window, and → or `+` logs it. At
+not logged shows `Not logged` in the file window, and →, `+` or Enter logs it. At
 start, and with `L`, the root is logged and expanded; its subdirectories are
 not. Going to a directory by its path ([Treespec](treespec.md)) logs it too.
 

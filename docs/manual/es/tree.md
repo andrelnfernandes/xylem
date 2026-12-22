@@ -15,7 +15,7 @@ La ventana de archivos debajo lista los archivos del directorio bajo el cursor.
 | Space | bajar una línea |
 | Shift+letra, 0–9 | siguiente directorio que empieza por ese carácter |
 | `\` o `/` | [Treespec](treespec.md): ir a un directorio escribiendo su ruta |
-| Enter o Tab | ir a la ventana de archivos (Tab cambia de ventana en [pantalla dividida](split.md)) |
+| Enter o Tab | ir a la ventana de archivos, registrando antes el directorio si aún no lo está, como hace → (Tab cambia de ventana en [pantalla dividida](split.md)) |
 
 En el árbol, un `+` en el conector (`├─+`) indica un directorio contraído que
 tiene subdirectorios, y un `?` (`├─?`), uno aún sin registrar, del que no se
@@ -24,7 +24,7 @@ sabe si tiene subdirectorios.
 ## Registro de directorios
 
 Un directorio solo se lee cuando lo pides. Llevar el cursor a uno sin registrar
-muestra `Not logged` en la ventana de archivos, y → o `+` lo registra. Al
+muestra `Not logged` en la ventana de archivos, y →, `+` o Enter lo registra. Al
 abrir, y con `L`, la raíz se registra y se expande; sus subdirectorios, no. Ir
 a un directorio por su ruta ([Treespec](treespec.md)) también lo registra.
 
