@@ -282,3 +282,21 @@ caía com panic e código 101. O `most`, o `less` e o `more` copiam o texto.
 - **Fora desta etapa:** o gerenciador (`xy` sem `--view`) com a saída redirecionada
   continua como era.
 
+
+## Etapa 5: as teclas por `poll(2)` no Unix (aprovada em 2026-12-22)
+
+Relato do zoomosis no issue 191: no macOS, `ls -l | xy --view -` travava antes da
+primeira tela e só saía com `pkill`. A causa e a correção são dele.
+
+- **Causa:** com a entrada padrão num pipe, o crossterm lê as teclas de `/dev/tty`. No
+  macOS o kqueue (por onde o mio espera) recusa `/dev/tty` com `EINVAL`, e
+  `supports_keyboard_enhancement()`, que ignora esse erro, nunca terminava. O terminal
+  já estava em modo cru, então Ctrl+C não chegava como sinal.
+- **Correção:** a feature `use-dev-tty` do crossterm no Unix, que espera com `poll(2)`.
+  Nenhuma crate nova: `filedescriptor` já estava no `Cargo.lock`.
+- **Alcance:** troca a leitura de teclas de todo o programa no Unix, não só do
+  `--view -`.
+- **Conferido no Linux:** a suíte inteira e, no tmux, pipe na entrada, Space, busca,
+  redimensionamento, Ctrl+Z com `fg`, e o gerenciador (V, Esc, sair), iguais ao binário
+  de antes.
+- **Não conferido:** macOS e FreeBSD (pedido ao zoomosis), o mouse e a colagem.
