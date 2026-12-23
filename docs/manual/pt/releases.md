@@ -4,6 +4,97 @@ A versão mais recente primeiro. Cada seção lista o que há de novo, o que mud
 para quem usava a versão anterior e as teclas que mudaram. As notas completas
 de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.12.0
+
+**Novidades.**
+
+- `W` aceita uma consulta inteira, executada pelo SQLite sobre a lista:
+  `SELECT ext, sum(size) FROM files GROUP BY ext`. O resultado abre como uma
+  tabela, em que `s` ordena pela coluna do cursor, Ctrl+T marca os arquivos
+  dele na árvore e Ctrl+S guarda a consulta com um título. Uma consulta tem a
+  pasta de cima (`top`), o tipo, o dono e o grupo de cada arquivo, olha dentro
+  dos arquivos com `contains()`, `words()`, `lines()` e `sha256()` (dentro de
+  um arquivo compactado e por SSH também, onde pergunta antes), e junta a
+  lista com uma tabela guardada num arquivo: `file('owners.csv')`. Alt+V, `Q`
+  lista 14 consultas prontas e até 20 suas.
+  [Uma consulta inteira](sql.md#uma-consulta-inteira-select)
+- Uma condição do `W`, do filtro de tabelas e do Batch aceita uma expressão
+  regular: `name REGEXP '^log-[0-9]{4}'`. A busca do visualizador também: F4
+  no prompt passa por texto, regex e hex.
+  [SQL](sql.md#uma-condição-sql-w), [Busca](viewer.md#busca)
+- `xy --view ARQUIVO` mostra um arquivo no visualizador e volta ao shell,
+  como um pager: sem moldura, de modo que o mouse do terminal seleciona o
+  texto; da entrada padrão (`cmd | xy --view -`); começando numa linha ou num
+  texto (`+120`, `+/error`); vários arquivos com `N` e `P`; `-s` e `-tN`; as
+  cores do `git log --color` e o negrito de uma página de `man`; Ctrl+Z. Com
+  a saída num pipe ou num arquivo, copia os bytes, como o `cat`.
+  [Um arquivo no visualizador](cli.md#um-arquivo-no-visualizador)
+- Na árvore, Alt+G enxerta um ramo em outra pasta: um rename no mesmo disco;
+  para outro disco, copia o ramo, confere cada arquivo e só então apaga o
+  original. [Graft](tree.md#graft)
+- Copy e Move dizem a velocidade e quanto falta (`12.0 MiB/s  1:25 left`).
+  [Quanto falta](copy-move.md#quanto-falta)
+- No Kitty e no Ghostty, um EPUB abre em páginas compostas como as de um
+  livro impresso: com as fontes e as folhas de estilo do próprio livro,
+  justificado, com as figuras, tabelas e listas, duas páginas lado a lado
+  numa tela larga. `T` vai para o texto e volta, e `Y` troca a fonte do texto
+  (`book_fonts`). [Um livro em páginas](viewer.md#um-livro-em-páginas)
+- Livros Mobipocket (`.mobi`, `.azw`, `.prc`) abrem como livro, no texto e em
+  páginas. [Mobipocket](viewer.md#mobipocket)
+- `H` num arquivo confere o arquivo com um hash colado ou encontrado num
+  arquivo de checksums ao lado (SHA-256, SHA-512, SHA-384, SHA-224, SHA-1);
+  sem nenhum dos dois, mostra o SHA-256 e o copia.
+  [Conferir um hash](files.md#conferir-um-hash)
+- Alt+Y copia o caminho em outras formas: o nome, a pasta, a partir da pasta
+  atual, entre aspas para um shell, como endereço `file://`.
+  [A área de transferência](files.md#a-área-de-transferência)
+- No hex, `I` liga um inspetor de dados: o que os bytes sob um cursor são
+  como inteiros, números de ponto flutuante e datas, nas duas ordens de
+  bytes. Num arquivo binário, `H` depois do dump mostra as sequências de
+  texto que há entre os bytes, com os offsets, como o `strings`.
+  [O inspetor de dados](viewer.md#o-inspetor-de-dados),
+  [O texto dentro de um arquivo binário](viewer.md#o-texto-dentro-de-um-arquivo-binário)
+- Info (Alt+I) conta as linhas, palavras e caracteres de um arquivo de texto
+  e lista os atributos estendidos de um arquivo, e um `.torrent` abre como um
+  relatório do que ele baixaria. [Informações](info.md),
+  [Torrents](viewer.md#torrents)
+- **Permissões** (`A`) aceita os modos simbólicos do `chmod` (`u+x,go-w`,
+  `a+rX`) além dos octais, numa máquina remota também.
+  [Permissões](attributes.md#permissões-a)
+- Tab no rename de um arquivo ou diretório muda a caixa do nome: minúsculas,
+  MAIÚSCULAS, Iniciais Maiúsculas. [Rename](rename.md)
+
+**Mais seguro.**
+
+- Figuras, certificados, executáveis e toda tabela (planilhas, SQLite,
+  Parquet) são lidos por um processo à parte, como os PDFs já eram; no Linux
+  ele se fecha com Landlock e seccomp antes de ler o arquivo. O Autoview
+  mostra SQLite, Parquet, `.ods` e `.xls` só onde esse processo está fechado.
+  [Segurança](security.md)
+- Um banco SQLite aberto no visualizador é só lido: sem `ATTACH`, sem escrita,
+  sem extensão. A release é compilada com verificação de overflow, e os
+  leitores passam por fuzzing duas vezes por semana.
+
+**Mudou.**
+
+- Numa montagem do rclone ou num compartilhamento SMB, F3, ir a um caminho,
+  `V`, o Autoview e o Prune não param mais as teclas enquanto a rede
+  responde. [O que muda lá](cloud.md#o-que-muda-lá)
+- Enter num diretório da árvore que ainda não foi lido lê o diretório e vai
+  para os arquivos dele; antes ia para uma janela que dizia `Not logged`.
+  [Navegação](tree.md#navegação)
+- Um Norton Guide abre uma entrada por vez, com as suas cores, em vez de um
+  documento longo. [Norton Guides](viewer.md#norton-guides)
+- Num arquivo binário, `H` precisa de um toque a mais para voltar à visão em
+  que o arquivo abriu, já que as sequências de texto vêm depois do dump.
+- A opção `pdf_sandbox` agora é `sandbox`, pois fecha todos esses processos;
+  o nome antigo ainda é lido. [Configuração](configuration.md)
+- Com `sort` definido na configuração, o Xylem começa com o cursor no
+  primeiro arquivo dessa ordem.
+
+Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, e que fez o
+leitor de PDF compilar no FreeBSD.
+
 ## 0.11.0
 
 **Novidades.**

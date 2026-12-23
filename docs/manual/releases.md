@@ -5,6 +5,94 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.12.0
+
+**New.**
+
+- `W` takes a whole query, run by SQLite over the list:
+  `SELECT ext, sum(size) FROM files GROUP BY ext`. The result opens as a
+  table, where `s` sorts by the column of the cursor, Ctrl+T tags its files
+  in the tree and Ctrl+S keeps the query under a title. A query has the top
+  folder (`top`), the type, the owner and the group of each file, looks
+  inside the files with `contains()`, `words()`, `lines()` and `sha256()`
+  (inside an archive and over SSH too, where it asks first), and joins the
+  list with a table kept in a file: `file('owners.csv')`. Alt+V, `Q` lists 14
+  ready-made queries and up to 20 of your own.
+  [A whole query](sql.md#a-whole-query-select)
+- A condition of `W`, of the table filter and of the Batch takes a regular
+  expression: `name REGEXP '^log-[0-9]{4}'`. So does the search of the
+  viewer, where F4 at the prompt goes through text, regex and hex.
+  [SQL](sql.md#a-sql-condition-w), [Searching](viewer.md#searching)
+- `xy --view FILE` shows a file in the viewer and goes back to the shell, as
+  a pager: with no frame, so the mouse of the terminal selects text; from the
+  standard input (`cmd | xy --view -`); starting at a line or at a text
+  (`+120`, `+/error`); several files with `N` and `P`; `-s` and `-tN`; the
+  colors of `git log --color` and the bold of a `man` page; Ctrl+Z. With the
+  output in a pipe or in a file it copies the bytes, as `cat` does.
+  [One file in the viewer](cli.md#one-file-in-the-viewer)
+- In the tree, Alt+G grafts a branch to another folder: one rename on the
+  same disk; to another disk it copies the branch, checks every file and
+  only then deletes the original. [Graft](tree.md#graft)
+- Copy and Move say how fast they go and how long is left
+  (`12.0 MiB/s  1:25 left`). [How long is left](copy-move.md#how-long-is-left)
+- In Kitty and Ghostty, an EPUB opens in pages set as a printed book is: in
+  the book's own fonts and style sheets, justified, with its figures, tables
+  and lists, two pages side by side on a wide screen. `T` goes to the text
+  and back, and `Y` changes the font of the text (`book_fonts`).
+  [A book in pages](viewer.md#a-book-in-pages)
+- Mobipocket books (`.mobi`, `.azw`, `.prc`) open as a book, in the text and
+  in pages. [Mobipocket](viewer.md#mobipocket)
+- `H` on a file checks it against a hash pasted or found in a checksum file
+  beside it (SHA-256, SHA-512, SHA-384, SHA-224, SHA-1); with neither, it
+  shows the SHA-256 and copies it. [Checking a hash](files.md#checking-a-hash)
+- Alt+Y copies the path in other forms: the name, the folder, from the
+  current folder, in quotes for a shell, as a `file://` address.
+  [The clipboard](files.md#the-clipboard)
+- In hex, `I` turns on a data inspector: what the bytes at a cursor are as
+  integers, floats and dates, in both byte orders. In a binary file, `H`
+  after the dump shows the runs of text among its bytes, with their offsets,
+  as `strings` does. [The data inspector](viewer.md#the-data-inspector),
+  [The text inside a binary file](viewer.md#the-text-inside-a-binary-file)
+- Info (Alt+I) counts the lines, words and characters of a text file and
+  lists the extended attributes of a file, and a `.torrent` opens as a report
+  of what it would download. [Information](info.md), [Torrents](viewer.md#torrents)
+- **Permissions** (`A`) takes the symbolic modes of `chmod` (`u+x,go-w`,
+  `a+rX`) besides the octal ones, on a remote machine too.
+  [Permissions](attributes.md#permissions-a)
+- Tab in the rename of one file or directory changes the case of the name:
+  lower, UPPER, Title. [Rename](rename.md)
+
+**Safer.**
+
+- Images, certificates, executables and every table (spreadsheets, SQLite,
+  Parquet) are read by a process apart, as PDFs already were; on Linux it
+  shuts itself in with Landlock and seccomp before it reads the file.
+  Autoview shows SQLite, Parquet, `.ods` and `.xls` only where that process
+  is shut in. [Security](security.md)
+- A SQLite database opened in the viewer is read only: no `ATTACH`, no
+  writing, no extension. The release is built with overflow checks, and the
+  readers are fuzzed twice a week.
+
+**Changed.**
+
+- On an rclone mount or an SMB share, F3, going to a path, `V`, Autoview and
+  Prune no longer stop the keys while the network answers.
+  [What is different there](cloud.md#what-is-different-there)
+- Enter on a directory of the tree that is not logged logs it and goes to
+  its files; it used to go to a window that said `Not logged`.
+  [Moving around](tree.md#moving-around)
+- A Norton Guide opens one entry at a time, in its colors, in place of one
+  long document. [Norton Guides](viewer.md#norton-guides)
+- In a binary file, `H` takes one press more to come back to the view the
+  file opened in, since the runs of text come after the dump.
+- The option `pdf_sandbox` is now `sandbox`, since it shuts in every such
+  process; the old name is still read. [Configuration](configuration.md)
+- With `sort` set in the configuration, Xylem starts with the cursor on the
+  first file of that order.
+
+Thanks to zoomosis, who asked for the pager and for four of these changes,
+and who made the PDF reader build on FreeBSD.
+
 ## 0.11.0
 
 **New.**

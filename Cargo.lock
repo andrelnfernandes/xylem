@@ -5295,7 +5295,7 @@ dependencies = [
 
 [[package]]
 name = "xylem-fm"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "aho-corasick",
  "anyhow",
