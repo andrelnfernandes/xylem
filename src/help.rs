@@ -1135,13 +1135,34 @@ pub fn man_page_in(lang: &str) -> String {
          xy \\- text\\-mode file manager inspired by XTree and ZTreeWin\n\
          .SH SYNOPSIS\n\
          .B xy\n\
-         [\\fB\\-\\-cwd\\-file\\fR \\fIFILE\\fR] [\\fIDIRECTORY\\fR]\n\
+         [\\fB\\-\\-cwd\\-file\\fR \\fIFILE\\fR] [\\fIDIRECTORY\\fR | \\fIuser@host:\\fR[\\fIPATH\\fR] | \
+         \\fIssh://\\fR[\\fIuser@\\fR]\\fIhost\\fR[\\fI:port\\fR][\\fI/PATH\\fR] | \
+         \\fIdocker://\\fR[\\fIuser@\\fR]\\fIcontainer\\fR[\\fI/PATH\\fR]]\n\
+         .PP\n\
+         .B xy\n\
+         [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view\\fR \\fIFILE\\fR... [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
+         .PP\n\
+         \\fICOMMAND\\fR |\n\
+         .B xy\n\
+         [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view \\-\\fR [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
          .SH OPTIONS\n\
+         .TP\n\\fB\\-\\-view\\fR \\fIFILE\\fR...\n\
+         Show \\fIFILE\\fR in the viewer and nothing else; Q or Esc exits. With several files, \
+         N and P go from one to the other. \\fIFILE\\fR as \\fB\\-\\fR is the standard input, alone \
+         (\\fB./\\-\\fR is a file named \\-). With the output in a pipe or in a file, the bytes \
+         are copied as they are (see THE COMMAND LINE).\n\
+         .TP\n\\fB+\\fR\\fILINE\\fR, \\fB+/\\fR\\fITEXT\\fR\n\
+         With \\fB\\-\\-view\\fR: start at that line, or at the first line with \\fITEXT\\fR.\n\
+         .TP\n\\fB\\-s\\fR\n\
+         With \\fB\\-\\-view\\fR: several blank lines of a text show as one.\n\
+         .TP\n\\fB\\-t\\fR\\fIN\\fR\n\
+         With \\fB\\-\\-view\\fR: a tab stop every \\fIN\\fR columns of a text, from 1 to 16 (8).\n\
          .TP\n\\fB\\-\\-cwd\\-file\\fR \\fIFILE\\fR\n\
          On Alt+Q (quit and change directory), write the current directory to \\fIFILE\\fR, \
          for a shell function to cd into it (see QUITTING AND CHANGING THE SHELL'S DIRECTORY).\n\
          .TP\n\\fB\\-\\-default\\-config\\fR\nPrint a commented configuration file.\n\
-         .TP\n\\fB\\-\\-man\\fR\nShow this manual page; with the output redirected, print its source, \
+         .TP\n\\fB\\-\\-man\\fR\nShow this manual page, in the language of the help \
+         (\\fBhelp_language\\fR); with the output redirected, print its source, \
          as in \\fBxy \\-\\-man > ~/.local/share/man/man1/xy.1\\fR.\n\
          .TP\n\\fB\\-h\\fR, \\fB\\-\\-help\\fR\nShow the options.\n\
          .TP\n\\fB\\-V\\fR, \\fB\\-\\-version\\fR\nShow the version.\n\

@@ -35,7 +35,7 @@ Siehe [entfernte Rechner](remote.md).
 - **E** öffnet Ihren Editor mit der Datei und kehrt mit dem neuen Inhalt zum Betrachter zurück.
 - **Eine Taste, die den Betrachter verlassen würde**, wird abgelehnt, und der Betrachter meldet `Not available with --view`: Heute ist das der Batch der Datensätze (Ctrl+B).
 - **Was auf `--view` folgt, ist der Name**, wie auch immer er aussieht: `xy --view -x` zeigt die Datei `-x`.
-- **Ein Name, der sich nicht anzeigen lässt**, wird gemeldet, bevor sich der Bildschirm ändert, mit Exit-Code 1: `cannot view FILE` und der Grund, oder `FILE is a directory`. `--view` nimmt eine Datei und verträgt sich weder mit einem Verzeichnis noch mit `--cwd-file`.
+- **Ein Name, der sich nicht anzeigen lässt**, wird gemeldet, bevor sich der Bildschirm ändert, mit Exit-Code 1: `cannot view FILE` und der Grund, oder `FILE is a directory`. `--view` verträgt sich weder mit einem Verzeichnis noch mit der Adresse einer anderen Maschine noch mit `--cwd-file`: `--view takes files and nothing else`.
 - **Eine Datei, deren Lesen danach scheitert** (auf einem langsamen Mount, wo sie im Hintergrund gelesen wird und Esc abbricht), beendet das Programm mit dem Grund und Exit-Code 1.
 
 Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit `V`, mit denselben Grenzen ([Sicherheit](security.md)). Auf diesem Weg noch nicht gelesen: eine Datei auf einem anderen Rechner oder in einem Archiv.
@@ -45,13 +45,13 @@ Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit 
 `BEFEHL | xy --view -` zeigt, was ein Befehl schreibt, wie `less` und `most` es tun: `git log | xy --view -`, `journalctl -b | xy --view -`. Eine Datei namens `-` ist `./-`.
 
 - **Sie wird zuerst bis zum Ende gelesen**, bevor sich der Bildschirm ändert, sodass Ctrl+C einen Befehl, der nie endet, noch anhält. Was während des Lesens hinzukommt, wird nicht verfolgt.
-- **Was sie ist**, sagen ihre Bytes, da es keinen Namen gibt: Text, eine Tabelle, ein PDF, ein Bild, der Bericht eines Archivs.
+- **Was sie ist**, sagen ihre Bytes, da es keinen Namen gibt: Text, ein PDF, ein Bild, der Bericht eines Archivs. Eine Tabelle nicht: siehe [Beispiele in einer Pipe](#beispiele-in-einer-pipe).
 - **Bis zu 512 MiB** werden behalten, und die Kopfzeile sagt `(standard input, cut at 512 MiB)`, wenn es mehr war. Sie liegen in einer Datei von Xylem selbst, in seinem Cache-Ordner, nur für Sie lesbar und entfernt, wenn das Programm endet.
 - **E und `y`** werden abgelehnt (`Not available for the standard input`): Es gibt keine Datei von Ihnen zu bearbeiten und keinen Pfad zu kopieren.
 - **Eine Handbuchseite:** `MANPAGER="xy --view -" man ls` zeigt sie mit Fettdruck und Unterstreichung, jedes in einer Farbe (siehe [Was ein Programm für ein Terminal geschrieben hat](viewer.md#was-ein-programm-für-ein-terminal-geschrieben-hat)).
 - **Ohne Pipe** (`xy --view -` allein eingegeben) sagt es das und endet mit Exit-Code 1.
 
-Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Nur unter Linux ausprobiert.
+Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Unter Linux ausprobiert; für macOS und die BSDs ist es so geschrieben, dass es genauso arbeitet, und noch nicht ausprobiert.
 
 ### Die Ausgabe in einer Pipe oder in einer Datei
 
@@ -63,6 +63,34 @@ Geht die Ausgabe woandershin als in ein Terminal (`xy --view notizen.txt | head`
 
 Mit einem Terminal für die Ausgabe und keinem für die Tasten (ein Cron-Job, dessen Ausgabe ein Terminal ist) sagt es `--view needs a terminal for its keys` und endet mit Exit-Code 1.
 
+### Beispiele in einer Pipe
+
+Am Ende einer Pipe, mit dem Bildschirm als Ausgabe, öffnet sich der Betrachter auf dem, was der Befehl geschrieben hat:
+
+```bash
+git log --stat | xy --view -            # der Verlauf, mit den Farben von git, wenn verlangt (--color)
+git diff | xy --view -                  # die Kopfzeile zählt die Dateien und die geänderten Zeilen
+journalctl -b | xy --view - +/error     # beginnt bei der ersten Zeile mit "error"; Leertaste ist die nächste
+ps aux | xy --view - +/ssh
+make 2>&1 | xy -s --view -              # mehrere Leerzeilen hintereinander erscheinen als eine
+```
+
+Als Pager eines anderen Programms:
+
+```bash
+PAGER="xy --view -" git log
+MANPAGER="xy --view -" man ls
+```
+
+Mitten in einer Pipe, oder mit der Ausgabe in einer Datei, kopiert es die Bytes, wie `cat`:
+
+```bash
+xy --view notizen.txt todo.txt | grep -n todo
+man ls | xy --view - > ls.txt
+```
+
+Eine Tabelle öffnet sich durch die Pipe nicht als Tabelle, da sie am Namen ihrer Datei erkannt wird: ein CSV erscheint als Text, und eine Tabellenkalkulation, eine SQLite-Datenbank oder eine Parquet-Datei als Hex. Geben Sie die Datei mit ihrem Namen an (`xy --view data.csv`).
+
 ## Optionen
 
 | Option | Funktion |
@@ -73,13 +101,19 @@ Mit einem Terminal für die Ausgabe und keinem für die Tasten (ein Cron-Job, de
 | `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. |
 | `--cwd-file DATEI` | Schreibt bei Alt+Q das aktuelle Verzeichnis in `DATEI`. Eine Shell-Funktion liest es aus und wechselt das Verzeichnis. [Beenden und Verzeichnis der Shell wechseln](quit.md) enthält die Funktion. |
 | `--default-config` | Gibt eine kommentierte Konfigurationsdatei mit allen Optionen und Standardwerten aus. |
-| `--man` | Zeigt die Handbuchseite an. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. |
+| `--man` | Zeigt die Handbuchseite an, in der Sprache der Hilfe. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. Siehe [Die Handbuchseite](#die-handbuchseite). |
 | `-h`, `--help` | Zeigt die Optionen und den Pfad der Konfigurationsdatei an. |
 | `-V`, `--version` | Zeigt die Version an. |
 
-## Die Handbuchseite installieren
+## Die Handbuchseite
 
-Die `.deb`- und `.rpm`-Pakete installieren sie automatisch. Aus einer Binärdatei
+`xy --man` zeigt die Handbuchseite, die dieses Handbuch auf einer Seite ist.
+
+- **Die Sprache** ist die der Hilfe: die Option `help_language` der [Konfigurationsdatei](configuration.md#die-konfigurationsdatei), `"auto"` (aus `LC_ALL`, `LC_MESSAGES` und `LANG`) oder ein Code wie `"en"` oder `"de"`. Was eine Sprache noch nicht hat, kommt auf Englisch.
+- **In einem Terminal** geht sie durch `man -l -`. Wo das scheitert, durch `groff -man -Tutf8` und das Programm aus `PAGER`, oder `less -R` ohne `PAGER`.
+- **Bei umgeleiteter Ausgabe**, oder ohne `man` und ohne `groff` (Windows), wird der Quelltext der Seite ausgegeben, in roff.
+
+Die `.deb`- und `.rpm`-Pakete installieren die Seite, sodass `man xy` sie zeigt. Aus einer Binärdatei
 oder über Cargo:
 
 ```bash
@@ -101,6 +135,8 @@ Dies überschreibt eine bestehende `config.toml`.
 | `XDG_CONFIG_HOME` | Die Konfiguration wird aus `$XDG_CONFIG_HOME/xylem/` statt `~/.config/xylem/` gelesen. |
 | `SHELL` | Die Shell des integrierten Terminals. |
 | `VISUAL`, `EDITOR` | Der Editor für `E`, falls in der Konfiguration keiner festgelegt ist. |
+| `PAGER` | Der Pager von `xy --man`, wo `man` die Seite nicht zeigen kann. |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | Die Sprache der Hilfe und von `xy --man`, mit `help_language = "auto"`. |
 | `XY_DOCKER` | Das Programm für `docker://`-Adressen. `XY_DOCKER=podman` verwendet Podman. |
 
 Innerhalb des integrierten Terminals setzt Xylem `XY_TERMINAL=1` sowie in bash,

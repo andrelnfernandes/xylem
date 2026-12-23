@@ -91,6 +91,10 @@ Em mais detalhe:
   olhar (caracteres escondidos nos nomes, arquivos setuid, executáveis sem
   proteções, documentos do Office com macros), a Linha do tempo mostra os
   arquivos por data, e a Tabela abre a lista no visualizador de tabelas.
+- **Um pager a partir do shell:** `xy --view ARQUIVO` mostra um arquivo no
+  visualizador e mais nada, e `COMANDO | xy --view -` o que um comando escreve,
+  como o `less` e o `most`, para texto, tabelas, livros, imagens e PDFs
+  ([a linha de comando](docs/manual/pt/cli.md#um-arquivo-no-visualizador)).
 - **Olhar dentro:** um visualizador de texto, hex e dump com busca, filtro de linhas
   com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB,
   FB2 e Mobipocket para ler como livro, quadrinhos (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos

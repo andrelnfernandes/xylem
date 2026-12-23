@@ -89,6 +89,10 @@ In more detail:
   a look (hidden characters in names, setuid files, executables without
   protections, Office documents with macros), the Timeline shows the files by
   date, and the Table opens the list in the table viewer.
+- **A pager from the shell:** `xy --view FILE` shows one file in the viewer
+  and nothing else, and `COMMAND | xy --view -` what a command writes, as
+  `less` and `most` do, for text, tables, books, pictures and PDFs
+  ([the command line](docs/manual/cli.md#one-file-in-the-viewer)).
 - **Looking inside:** a text, hex and dump viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB, FB2
   and Mobipocket ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read

@@ -35,7 +35,7 @@ Voir [machines distantes](remote.md).
 - **E** ouvre votre éditeur sur le fichier et revient à la visionneuse avec le nouveau contenu.
 - **Une touche qui quitterait la visionneuse** est refusée, et la visionneuse dit `Not available with --view` : aujourd'hui, c'est le Batch des enregistrements (Ctrl+B).
 - **Ce qui suit `--view` est le nom**, quelle que soit son allure : `xy --view -x` affiche le fichier `-x`.
-- **Un nom qui ne peut pas être affiché** est signalé avant que l'écran ne change, avec le code de sortie 1 : `cannot view FILE` et la raison, ou `FILE is a directory`. `--view` prend un fichier et ne va ni avec un répertoire ni avec `--cwd-file`.
+- **Un nom qui ne peut pas être affiché** est signalé avant que l'écran ne change, avec le code de sortie 1 : `cannot view FILE` et la raison, ou `FILE is a directory`. `--view` ne va ni avec un répertoire, ni avec l'adresse d'une autre machine, ni avec `--cwd-file` : `--view takes files and nothing else`.
 - **Un fichier dont la lecture échoue ensuite** (sur un montage lent, où il est lu en arrière-plan et où Esc annule) termine le programme avec la raison et le code de sortie 1.
 
 Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec `V`, avec les mêmes limites ([Sécurité](security.md)). Pas encore lu de cette façon : un fichier d'une autre machine ou à l'intérieur d'une archive.
@@ -45,13 +45,13 @@ Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec
 `COMMANDE | xy --view -` affiche ce qu'écrit une commande, comme le font `less` et `most` : `git log | xy --view -`, `journalctl -b | xy --view -`. Un fichier nommé `-` est `./-`.
 
 - **Elle est d'abord lue jusqu'au bout**, avant que l'écran ne change, si bien que Ctrl+C arrête encore une commande qui ne finit jamais. Ce qui arrive pendant la lecture n'est pas suivi.
-- **Ce qu'elle est** se déduit de ses octets, puisqu'il n'y a pas de nom : du texte, un tableau, un PDF, une image, le rapport d'une archive.
+- **Ce qu'elle est** se déduit de ses octets, puisqu'il n'y a pas de nom : du texte, un PDF, une image, le rapport d'une archive. Un tableau, non : voir [Exemples dans un tube](#exemples-dans-un-tube).
 - **Jusqu'à 512 MiB** sont gardés, et l'en-tête dit `(standard input, cut at 512 MiB)` quand il y en avait plus. Ils sont gardés dans un fichier propre à Xylem, dans son dossier de cache, lisible par vous seul et supprimé quand le programme se termine.
 - **E et `y`** sont refusées (`Not available for the standard input`) : il n'y a pas de fichier à vous à modifier, ni de chemin à copier.
 - **Une page de manuel :** `MANPAGER="xy --view -" man ls` l'affiche avec son gras et son souligné, chacun dans une couleur (voir [Ce qu'un programme a écrit pour un terminal](viewer.md#ce-quun-programme-a-écrit-pour-un-terminal)).
 - **Sans tube** (`xy --view -` tapé seul), il le dit et se termine avec le code de sortie 1.
 
-Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous Linux seulement.
+Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous Linux ; pour macOS et les BSD, c'est écrit pour fonctionner de la même façon, et pas encore essayé.
 
 ### La sortie dans un tube ou dans un fichier
 
@@ -63,6 +63,34 @@ Avec la sortie ailleurs que dans un terminal (`xy --view notes.txt | head`, `man
 
 Avec un terminal en sortie et aucun pour les touches (une tâche cron dont la sortie est un terminal), il dit `--view needs a terminal for its keys` et se termine avec le code de sortie 1.
 
+### Exemples dans un tube
+
+À la fin d'un tube, avec l'écran pour sortie, la visionneuse s'ouvre sur ce que la commande a écrit :
+
+```bash
+git log --stat | xy --view -            # l'historique, avec les couleurs de git si on les demande (--color)
+git diff | xy --view -                  # l'en-tête compte les fichiers et les lignes modifiées
+journalctl -b | xy --view - +/error     # commence à la première ligne avec "error" ; Espace va à la suivante
+ps aux | xy --view - +/ssh
+make 2>&1 | xy -s --view -              # plusieurs lignes vides de suite s'affichent comme une seule
+```
+
+Comme pager d'un autre programme :
+
+```bash
+PAGER="xy --view -" git log
+MANPAGER="xy --view -" man ls
+```
+
+Au milieu d'un tube, ou avec la sortie dans un fichier, elle copie les octets, comme `cat` :
+
+```bash
+xy --view notes.txt todo.txt | grep -n todo
+man ls | xy --view - > ls.txt
+```
+
+Un tableau ne s'ouvre pas comme tableau par le tube, puisqu'il est reconnu au nom de son fichier : un CSV s'affiche comme du texte, et une feuille de calcul, une base SQLite ou un fichier Parquet en hexadécimal. Donnez le fichier par son nom (`xy --view data.csv`).
+
 ## Options
 
 | Option | Action |
@@ -73,13 +101,19 @@ Avec un terminal en sortie et aucun pour les touches (une tâche cron dont la so
 | `-tN` | Avec `--view` : un taquet de tabulation toutes les `N` colonnes d'un texte, de 1 à 16. |
 | `--cwd-file FICHIER` | Avec Alt+Q, écrit le répertoire courant dans `FICHIER`. Une fonction shell le lit et change de répertoire. [Quitter et changer le répertoire du shell](quit.md) fournit cette fonction. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
-| `--man` | Affiche la page de manuel. Si la sortie est redirigée, imprime sa source roff. |
+| `--man` | Affiche la page de manuel, dans la langue de l'aide. Si la sortie est redirigée, imprime sa source roff. Voir [La page de manuel](#la-page-de-manuel). |
 | `-h`, `--help` | Affiche les options et l'emplacement du fichier de configuration. |
 | `-V`, `--version` | Affiche la version. |
 
-## Installer la page de manuel
+## La page de manuel
 
-Les paquets `.deb` et `.rpm` l'installent automatiquement. À partir d'un binaire ou de Cargo :
+`xy --man` affiche la page de manuel, qui est ce manuel en une seule page.
+
+- **La langue** est celle de l'aide : l'option `help_language` du [fichier de configuration](configuration.md#le-fichier-de-configuration), `"auto"` (d'après `LC_ALL`, `LC_MESSAGES` et `LANG`) ou un code comme `"en"` ou `"fr"`. Ce qu'une langue n'a pas encore vient en anglais.
+- **Dans un terminal**, elle passe par `man -l -`. Là où cela échoue, par `groff -man -Tutf8` et le programme de `PAGER`, ou `less -R` sans `PAGER`.
+- **Avec la sortie redirigée**, ou sans `man` ni `groff` (Windows), elle imprime la source de la page, en roff.
+
+Les paquets `.deb` et `.rpm` installent la page, de sorte que `man xy` l'affiche. À partir d'un binaire ou de Cargo :
 
 ```bash
 mkdir -p ~/.local/share/man/man1 && xy --man > ~/.local/share/man/man1/xy.1
@@ -100,6 +134,8 @@ Cela écrase un éventuel `config.toml` existant.
 | `XDG_CONFIG_HOME` | La configuration est lue depuis `$XDG_CONFIG_HOME/xylem/` au lieu de `~/.config/xylem/`. |
 | `SHELL` | Le shell du terminal intégré. |
 | `VISUAL`, `EDITOR` | L'éditeur pour `E`, lorsqu'aucun n'est défini dans la configuration. |
+| `PAGER` | Le pager de `xy --man` là où `man` ne peut pas afficher la page. |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | La langue de l'aide et de `xy --man`, avec `help_language = "auto"`. |
 | `XY_DOCKER` | Le programme utilisé pour les adresses `docker://`. `XY_DOCKER=podman` utilise Podman. |
 
 Dans le terminal intégré, Xylem définit `XY_TERMINAL=1` et, sous bash, zsh et
