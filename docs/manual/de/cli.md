@@ -45,7 +45,7 @@ Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit 
 `BEFEHL | xy --view -` zeigt, was ein Befehl schreibt, wie `less` und `most` es tun: `git log | xy --view -`, `journalctl -b | xy --view -`. Eine Datei namens `-` ist `./-`.
 
 - **Sie wird zuerst bis zum Ende gelesen**, bevor sich der Bildschirm ändert, sodass Ctrl+C einen Befehl, der nie endet, noch anhält. Was während des Lesens hinzukommt, wird nicht verfolgt.
-- **Was sie ist**, sagen ihre Bytes, da es keinen Namen gibt: Text, ein PDF, ein Bild, der Bericht eines Archivs. Eine Tabelle nicht: siehe [Beispiele in einer Pipe](#beispiele-in-einer-pipe).
+- **Was sie ist**, sagen ihre Bytes, da es keinen Namen gibt: Text, eine Tabelle, ein PDF, ein Bild, der Bericht eines Archivs. Welche Tabellen, steht in [Beispiele in einer Pipe](#beispiele-in-einer-pipe).
 - **Bis zu 512 MiB** werden behalten, und die Kopfzeile sagt `(standard input, cut at 512 MiB)`, wenn es mehr war. Sie liegen in einer Datei von Xylem selbst, in seinem Cache-Ordner, nur für Sie lesbar und entfernt, wenn das Programm endet.
 - **E und `y`** werden abgelehnt (`Not available for the standard input`): Es gibt keine Datei von Ihnen zu bearbeiten und keinen Pfad zu kopieren.
 - **Eine Handbuchseite:** `MANPAGER="xy --view -" man ls` zeigt sie mit Fettdruck und Unterstreichung, jedes in einer Farbe (siehe [Was ein Programm für ein Terminal geschrieben hat](viewer.md#was-ein-programm-für-ein-terminal-geschrieben-hat)).
@@ -89,7 +89,20 @@ xy --view notizen.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-Eine Tabelle öffnet sich durch die Pipe nicht als Tabelle, da sie am Namen ihrer Datei erkannt wird: ein CSV erscheint als Text, und eine Tabellenkalkulation, eine SQLite-Datenbank oder eine Parquet-Datei als Hex. Geben Sie die Datei mit ihrem Namen an (`xy --view data.csv`).
+Auch durch die Pipe öffnet sich eine Tabelle als Tabelle, erkannt an ihren Bytes:
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB und ODS** werden an ihrer Signatur erkannt, oder an der Arbeitsmappe, die im ZIP genannt ist.
+- **JSON Lines**, wenn jede Zeile ein Objekt zwischen `{` und `}` ist.
+- **CSV und TSV**, wenn jede Zeile gleich viele Kommas, Semikolons oder Tabulatoren hat und die erste Zeile Namen und keine Zahl enthält. So bleibt `du`, das eine Größe, einen Tabulator und einen Pfad schreibt, ein Text, ebenso ein Text mit einer Leerzeile, mit Terminalfarben oder mit einem Komma vor einem Leerzeichen.
+- **Nicht erkannt:** XLS und DBF, und ein CSV ohne Namenszeile. Geben Sie diese mit dem Namen der Datei an (`xy --view data.xls`).
+
+Angesehen werden nur die ersten 200 Zeilen, innerhalb der ersten 64 KiB.
 
 ## Optionen
 

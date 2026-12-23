@@ -45,6 +45,112 @@ pub fn is_tabular_candidate(path: &Path) -> bool {
     )
 }
 
+/// How much of each end of the standard input [`extension_of_bytes`] looks at.
+pub const SNIFF: usize = 64 << 10;
+/// The lines of a text it looks at, and the fewest that make a table.
+const SNIFF_LINES: usize = 200;
+const SNIFF_LINES_MIN: usize = 2;
+
+/// The extension of a table that came with no name (`xy --view -`), told by
+/// its first and last bytes, since every reader here goes by the extension.
+/// `None` for anything else, which is shown as before. The bytes are only
+/// compared: what reads them is the reader of that format, with its limits.
+///
+/// - SQLite and Parquet have a signature.
+/// - A ZIP is a spreadsheet when its directory names the workbook (XLSX,
+///   XLSB) or its first entry is the type of an ODS.
+/// - A text is JSON Lines when every line is an object, and CSV or TSV when
+///   every line has the same number of one separator and the first has
+///   names, not numbers. A text with a blank
+///   line, an escape of a terminal or a comma followed by a space is not:
+///   what a command writes for a person stays a text.
+///
+/// XLS (the same container as a DOC) and DBF (no signature) are not told.
+pub fn extension_of_bytes(head: &[u8], tail: &[u8]) -> Option<&'static str> {
+    if head.starts_with(b"SQLite format 3\0") {
+        return Some("sqlite");
+    }
+    if head.len() > 8 && head.starts_with(b"PAR1") && tail.ends_with(b"PAR1") {
+        return Some("parquet");
+    }
+    if head.starts_with(b"PK\x03\x04") {
+        const ODS: &[u8] = b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet";
+        let within = |name: &[u8]| tail.windows(name.len()).any(|w| w == name);
+        return if head.get(30..).is_some_and(|rest| rest.starts_with(ODS)) {
+            Some("ods")
+        } else if within(b"xl/workbook.xml") {
+            Some("xlsx")
+        } else if within(b"xl/workbook.bin") {
+            Some("xlsb")
+        } else {
+            None
+        };
+    }
+    text_table(head)
+}
+
+/// See [`extension_of_bytes`]: `head` as a text of lines that are records.
+fn text_table(head: &[u8]) -> Option<&'static str> {
+    // A sample that fills the window ends in the middle of a line.
+    let whole = match head.len() {
+        SNIFF.. => &head[..=head.iter().rposition(|b| *b == b'\n')?],
+        _ => head,
+    };
+    let text = std::str::from_utf8(whole).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
+    {
+        return None;
+    }
+    let lines: Vec<&str> = text.lines().take(SNIFF_LINES).collect();
+    if lines.len() < SNIFF_LINES_MIN || lines.iter().any(|line| line.trim().is_empty()) {
+        return None;
+    }
+    if lines
+        .iter()
+        .all(|line| line.starts_with('{') && line.trim_end().ends_with('}'))
+    {
+        return Some("jsonl");
+    }
+    [(b'\t', "tsv"), (b',', "csv"), (b';', "csv")]
+        .into_iter()
+        .find(|(separator, _)| separated(&lines, *separator))
+        .map(|(_, extension)| extension)
+}
+
+/// Whether every line has the same number of `separator`, one at least,
+/// outside quotes, and the first one (the names) no empty field and no
+/// number: `du` writes a size, a tab and a path, with no names. A quote
+/// left open at the end of a line, or a comma before a space, is not a
+/// table: the first is rare and the second is prose.
+fn separated(lines: &[&str], separator: u8) -> bool {
+    let fields = |line: &str| -> Option<usize> {
+        let bytes = line.as_bytes();
+        let (mut count, mut quoted) = (0, false);
+        for (i, byte) in bytes.iter().enumerate() {
+            if *byte == b'"' {
+                quoted = !quoted;
+            } else if *byte == separator && !quoted {
+                if separator != b'\t' && bytes.get(i + 1) == Some(&b' ') {
+                    return None;
+                }
+                count += 1;
+            }
+        }
+        (!quoted && count > 0).then_some(count)
+    };
+    let Some(first) = lines.first().and_then(|line| fields(line)) else {
+        return false;
+    };
+    let named = lines[0]
+        .split(char::from(separator))
+        .map(|name| name.trim().trim_matches('"'))
+        .all(|name| !name.is_empty() && name.parse::<f64>().is_err());
+    named && lines.iter().all(|line| fields(line) == Some(first))
+}
+
 /// The formats read by libraries in C: SQLite and Parquet's zstd codec.
 /// Everything else here is parsed in Rust.
 pub fn is_sqlite(path: &Path) -> bool {
@@ -425,6 +531,59 @@ mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn a_table_with_no_name_is_told_by_its_bytes() {
+        let of = |head: &[u8]| extension_of_bytes(head, head);
+        assert_eq!(of(b"SQLite format 3\0\x10\0"), Some("sqlite"));
+        assert_eq!(of(b"PAR1\x15\x04\x15\x90PAR1"), Some("parquet"));
+        assert_eq!(of(b"PAR1"), None);
+        assert_eq!(of(b"name,size\na,1\nb,2\n"), Some("csv"));
+        assert_eq!(
+            of(b"\xef\xbb\xbfnome;valor\r\n\"a;b\";1,5\r\n"),
+            Some("csv")
+        );
+        assert_eq!(of(b"size\tpath\n4\t./a\n8\t./b\n"), Some("tsv"));
+        assert_eq!(of(b"{\"a\":1}\n{\"a\":2}\n"), Some("jsonl"));
+        // A ZIP: by the workbook in its directory, or the type of an ODS.
+        let zip = |name: &[u8]| [b"PK\x03\x04".as_slice(), &[0; 26], name].concat();
+        assert_eq!(
+            of(&zip(b"[Content_Types].xml...xl/workbook.xml")),
+            Some("xlsx")
+        );
+        assert_eq!(of(&zip(b"xl/workbook.bin")), Some("xlsb"));
+        assert_eq!(
+            of(&zip(
+                b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet"
+            )),
+            Some("ods")
+        );
+        assert_eq!(of(&zip(b"mimetypeapplication/epub+zip")), None);
+        assert_eq!(of(&zip(b"word/document.xml")), None);
+    }
+
+    #[test]
+    fn what_a_command_writes_for_a_person_is_no_table() {
+        let of = |head: &[u8]| extension_of_bytes(head, head);
+        // One line, prose with commas, a blank line, colors, ragged lines.
+        assert_eq!(of(b"a,b\n"), None);
+        assert_eq!(of(b"First, this\nThen, that\n"), None);
+        assert_eq!(of(b"a,b\n\nc,d\n"), None);
+        assert_eq!(of(b"\x1b[31ma,b\x1b[m\nc,d\n"), None);
+        assert_eq!(of(b"a,b\nc,d,e\n"), None);
+        assert_eq!(of(b"int a;\nint b;\n"), None);
+        // No names in the first line: `du`, or rows of numbers.
+        assert_eq!(of(b"4\t./a\n8\t./b\n"), None);
+        assert_eq!(of(b"1,2\n3,4\n"), None);
+        assert_eq!(of(b"a,\"b\nc\",d\ne,f,g\n"), None);
+        assert_eq!(of(b"commit 0dbac11\nAuthor: someone\n"), None);
+        assert_eq!(of(b"\xff\xfe,a\n,b\n"), None);
+        assert_eq!(of(b""), None);
+        // A sample that fills the window is cut at its last whole line.
+        let mut long = b"a,b\n".repeat(SNIFF / 4);
+        long.extend_from_slice(b"c,d,e,f");
+        assert_eq!(extension_of_bytes(&long[..SNIFF], b""), Some("csv"));
+    }
 
     #[test]
     fn autoview_leaves_to_v_what_c_reads_and_the_sheets_built_whole() {

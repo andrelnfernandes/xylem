@@ -45,7 +45,7 @@ Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec
 `COMMANDE | xy --view -` affiche ce qu'écrit une commande, comme le font `less` et `most` : `git log | xy --view -`, `journalctl -b | xy --view -`. Un fichier nommé `-` est `./-`.
 
 - **Elle est d'abord lue jusqu'au bout**, avant que l'écran ne change, si bien que Ctrl+C arrête encore une commande qui ne finit jamais. Ce qui arrive pendant la lecture n'est pas suivi.
-- **Ce qu'elle est** se déduit de ses octets, puisqu'il n'y a pas de nom : du texte, un PDF, une image, le rapport d'une archive. Un tableau, non : voir [Exemples dans un tube](#exemples-dans-un-tube).
+- **Ce qu'elle est** se déduit de ses octets, puisqu'il n'y a pas de nom : du texte, un tableau, un PDF, une image, le rapport d'une archive. Quels tableaux : voir [Exemples dans un tube](#exemples-dans-un-tube).
 - **Jusqu'à 512 MiB** sont gardés, et l'en-tête dit `(standard input, cut at 512 MiB)` quand il y en avait plus. Ils sont gardés dans un fichier propre à Xylem, dans son dossier de cache, lisible par vous seul et supprimé quand le programme se termine.
 - **E et `y`** sont refusées (`Not available for the standard input`) : il n'y a pas de fichier à vous à modifier, ni de chemin à copier.
 - **Une page de manuel :** `MANPAGER="xy --view -" man ls` l'affiche avec son gras et son souligné, chacun dans une couleur (voir [Ce qu'un programme a écrit pour un terminal](viewer.md#ce-quun-programme-a-écrit-pour-un-terminal)).
@@ -89,7 +89,20 @@ xy --view notes.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-Un tableau ne s'ouvre pas comme tableau par le tube, puisqu'il est reconnu au nom de son fichier : un CSV s'affiche comme du texte, et une feuille de calcul, une base SQLite ou un fichier Parquet en hexadécimal. Donnez le fichier par son nom (`xy --view data.csv`).
+Un tableau s'ouvre aussi comme tableau par le tube, reconnu à ses octets :
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB et ODS** sont reconnus à leur signature, ou au classeur nommé dans le ZIP.
+- **JSON Lines** quand chaque ligne est un objet entre `{` et `}`.
+- **CSV et TSV** quand chaque ligne a le même nombre de virgules, de points-virgules ou de tabulations, et que la première ligne a des noms et aucun nombre. Ainsi `du`, qui écrit une taille, une tabulation et un chemin, reste un texte, de même qu'un texte avec une ligne vide, avec des couleurs de terminal ou avec une virgule suivie d'une espace.
+- **Non reconnus :** XLS et DBF, et un CSV sans ligne de noms. Donnez-les par le nom du fichier (`xy --view data.xls`).
+
+Seules les 200 premières lignes sont regardées, dans les 64 premiers Kio.
 
 ## Options
 

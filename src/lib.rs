@@ -407,7 +407,36 @@ fn stdin_to_file() -> anyhow::Result<(PathBuf, bool)> {
         file.set_len(STDIN_MAX)
             .context("cannot keep the standard input")?;
     }
+    drop(file);
+    // A table has no name to be told by: the kept file takes the extension
+    // its bytes say, and the viewer reads it as that table.
+    if let Some(extension) = table_extension(&path) {
+        let named = path.with_extension(extension);
+        if std::fs::rename(&path, &named).is_ok() {
+            return Ok((named, cut));
+        }
+    }
     Ok((path, cut))
+}
+
+/// The extension of the table kept in `path`, by its first and last bytes
+/// (`tabular_loader::extension_of_bytes`); `None` for anything else, and
+/// for a file that cannot be read again.
+fn table_extension(path: &std::path::Path) -> Option<&'static str> {
+    use std::io::{Read, Seek, SeekFrom};
+    use viewer::tabular_loader::{SNIFF, extension_of_bytes};
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut head = Vec::with_capacity(SNIFF);
+    Read::by_ref(&mut file)
+        .take(SNIFF as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    let mut tail = Vec::with_capacity(SNIFF);
+    file.seek(SeekFrom::Start(size.saturating_sub(SNIFF as u64)))
+        .ok()?;
+    file.take(SNIFF as u64).read_to_end(&mut tail).ok()?;
+    extension_of_bytes(&head, &tail)
 }
 
 /// `xy --view` with its output in a pipe or in a file: the files, or the

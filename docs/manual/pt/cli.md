@@ -45,7 +45,7 @@ O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com 
 `COMANDO | xy --view -` mostra o que um comando escreve, como fazem o `less` e o `most`: `git log | xy --view -`, `journalctl -b | xy --view -`. Um arquivo chamado `-` é `./-`.
 
 - **Ela é lida até o fim primeiro**, antes de a tela mudar, e assim Ctrl+C ainda para um comando que nunca termina. O que chega enquanto você lê não é acompanhado.
-- **O que ela é** se sabe pelos bytes, já que não há nome: texto, um PDF, uma figura, o relatório de um arquivo compactado. Uma tabela, não: veja [Exemplos num pipe](#exemplos-num-pipe).
+- **O que ela é** se sabe pelos bytes, já que não há nome: texto, uma tabela, um PDF, uma figura, o relatório de um arquivo compactado. Quais tabelas, em [Exemplos num pipe](#exemplos-num-pipe).
 - **Até 512 MiB** são guardados, e o cabeçalho diz `(standard input, cut at 512 MiB)` quando havia mais. Ficam num arquivo do próprio Xylem, na pasta de cache dele, legível só por você e removido quando o programa termina.
 - **E e `y`** são recusados (`Not available for the standard input`): não há arquivo seu para editar, nem caminho para copiar.
 - **Uma página de manual:** `MANPAGER="xy --view -" man ls` a mostra com o negrito e o sublinhado, cada um numa cor (veja [O que um programa escreveu para um terminal](viewer.md#o-que-um-programa-escreveu-para-um-terminal)).
@@ -89,7 +89,20 @@ xy --view notas.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-Uma tabela não abre como tabela pelo pipe, já que é reconhecida pelo nome do arquivo: um CSV aparece como texto, e uma planilha, um banco SQLite ou um arquivo Parquet em hexadecimal. Dê o arquivo pelo nome (`xy --view data.csv`).
+Uma tabela também abre como tabela pelo pipe, reconhecida pelos bytes:
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB e ODS** são reconhecidos pela assinatura, ou pela pasta de trabalho nomeada no ZIP.
+- **JSON Lines** quando cada linha é um objeto entre `{` e `}`.
+- **CSV e TSV** quando cada linha tem o mesmo número de vírgulas, de pontos e vírgulas ou de tabulações, e a primeira linha tem nomes e nenhum número. Assim o `du`, que escreve um tamanho, uma tabulação e um caminho, continua um texto, e também um texto com uma linha em branco, com cores de terminal ou com uma vírgula seguida de espaço.
+- **Não reconhecidos:** XLS e DBF, e um CSV sem linha de nomes. Dê esses pelo nome do arquivo (`xy --view data.xls`).
+
+Só as primeiras 200 linhas são olhadas, dentro dos primeiros 64 KiB.
 
 ## Opções
 

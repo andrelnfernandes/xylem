@@ -45,7 +45,7 @@ El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`
 `COMANDO | xy --view -` muestra lo que escribe un comando, como hacen `less` y `most`: `git log | xy --view -`, `journalctl -b | xy --view -`. Un archivo llamado `-` es `./-`.
 
 - **Se lee primero hasta el final**, antes de que cambie la pantalla, así que Ctrl+C todavía detiene un comando que nunca termina. Lo que llega mientras lees no se sigue.
-- **Qué es** lo dicen sus bytes, ya que no hay nombre: texto, un PDF, una imagen, el informe de un archivador. Una tabla no: ver [Ejemplos en una tubería](#ejemplos-en-una-tubería).
+- **Qué es** lo dicen sus bytes, ya que no hay nombre: texto, una tabla, un PDF, una imagen, el informe de un archivador. Qué tablas, en [Ejemplos en una tubería](#ejemplos-en-una-tubería).
 - **Hasta 512 MiB** se guardan, y la cabecera dice `(standard input, cut at 512 MiB)` cuando había más. Se guardan en un archivo del propio Xylem, en su carpeta de caché, legible solo por ti y eliminado cuando el programa termina.
 - **E e `y`** se rechazan (`Not available for the standard input`): no hay un archivo tuyo que editar, ni una ruta que copiar.
 - **Una página de manual:** `MANPAGER="xy --view -" man ls` la muestra con su negrita y su subrayado, cada uno en un color (consulta [Lo que un programa escribió para un terminal](viewer.md#lo-que-un-programa-escribió-para-un-terminal)).
@@ -89,7 +89,20 @@ xy --view notas.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-Una tabla no se abre como tabla por la tubería, ya que se reconoce por el nombre de su archivo: un CSV se muestra como texto, y una hoja de cálculo, una base SQLite o un archivo Parquet en hexadecimal. Dé el archivo por su nombre (`xy --view data.csv`).
+Una tabla también se abre como tabla por la tubería, reconocida por sus bytes:
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB y ODS** se reconocen por su firma, o por el libro nombrado en el ZIP.
+- **JSON Lines** cuando cada línea es un objeto entre `{` y `}`.
+- **CSV y TSV** cuando cada línea tiene el mismo número de comas, de puntos y coma o de tabuladores, y la primera línea tiene nombres y ningún número. Así `du`, que escribe un tamaño, un tabulador y una ruta, sigue siendo un texto, y también un texto con una línea en blanco, con colores de terminal o con una coma seguida de un espacio.
+- **No se reconocen:** XLS y DBF, y un CSV sin línea de nombres. Délos por el nombre del archivo (`xy --view data.xls`).
+
+Solo se miran las primeras 200 líneas, dentro de los primeros 64 KiB.
 
 ## Opciones
 

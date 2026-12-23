@@ -44,7 +44,7 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 `COMMAND | xy --view -` 显示命令写出的内容，与 `less` 和 `most` 一样：`git log | xy --view -`、`journalctl -b | xy --view -`。名为 `-` 的文件写作 `./-`。
 
 - **先读到末尾**，然后屏幕才切换，因此 Ctrl+C 仍能停止一个永不结束的命令。阅读期间新到的内容不会被跟随。
-- **它是什么**由字节判断，因为没有文件名：文本、PDF、图片、归档的报告。表格不行：见[管道中的例子](#管道中的例子)。
+- **它是什么**由字节判断，因为没有文件名：文本、表格、PDF、图片、归档的报告。哪些表格，见[管道中的例子](#管道中的例子)。
 - **最多保留 512 MiB**，超出时标题栏显示 `(standard input, cut at 512 MiB)`。内容保存在 Xylem 自己的一个文件中，位于它的缓存文件夹，只有您可以读取，程序结束时删除。
 - **E 和 `y`** 被拒绝（`Not available for the standard input`）：没有属于您的文件可编辑，也没有路径可复制。
 - **手册页：** `MANPAGER="xy --view -" man ls` 显示手册页，粗体和下划线各用一种颜色（参见[程序为终端写出的内容](viewer.md#程序为终端写出的内容)）。
@@ -88,7 +88,20 @@ xy --view notes.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-表格经过管道不会以表格打开，因为表格是靠文件名识别的：CSV 显示为文本，电子表格、SQLite 数据库或 Parquet 文件显示为十六进制。请用文件名打开（`xy --view data.csv`）。
+表格经过管道也以表格打开，由字节识别：
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite、Parquet、XLSX、XLSB 和 ODS** 由文件签名识别，或由 ZIP 中列出的工作簿识别。
+- **JSON Lines：** 每一行都是 `{` 和 `}` 之间的对象。
+- **CSV 和 TSV：** 每一行的逗号、分号或制表符数量相同，且第一行是名称而没有数字。因此 `du`（输出大小、制表符和路径）仍是文本，带空行、带终端颜色或逗号后跟空格的文本也是。
+- **不识别：** XLS 和 DBF，以及没有名称行的 CSV。请用文件名打开（`xy --view data.xls`）。
+
+只查看前 64 KiB 之内的前 200 行。
 
 ## 选项
 

@@ -45,7 +45,7 @@ The file goes through the same readers and the same separate processes as with `
 `COMMAND | xy --view -` shows what a command writes, as `less` and `most` do: `git log | xy --view -`, `journalctl -b | xy --view -`. A file named `-` is `./-`.
 
 - **It is read to its end first**, before the screen changes, so Ctrl+C still stops a command that never ends. What comes in while you read is not followed.
-- **What it is** is told by its bytes, since there is no name: text, a PDF, a picture, an archive's report. A table is not: see [Examples in a pipe](#examples-in-a-pipe).
+- **What it is** is told by its bytes, since there is no name: text, a table, a PDF, a picture, an archive's report. For which tables, see [Examples in a pipe](#examples-in-a-pipe).
 - **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends.
 - **E and `y`** are refused (`Not available for the standard input`): there is no file of yours to edit, and no path to copy.
 - **A manual page:** `MANPAGER="xy --view -" man ls` shows it with its bold and its underline, each in a color (see [What a program wrote for a terminal](viewer.md#what-a-program-wrote-for-a-terminal)).
@@ -89,7 +89,20 @@ xy --view notes.txt todo.txt | grep -n todo
 man ls | xy --view - > ls.txt
 ```
 
-A table does not open as a table through the pipe, since it is known by the name of its file: a CSV shows as text, and a spreadsheet, a SQLite database or a Parquet file as hex. Give the file by its name (`xy --view data.csv`).
+A table opens as a table through the pipe too, told by its bytes:
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB and ODS** are told by their signature, or by the workbook named in the ZIP.
+- **JSON Lines** when every line is an object between `{` and `}`.
+- **CSV and TSV** when every line has the same number of commas, of semicolons or of tabs, and the first line has names and no number. So `du`, which writes a size, a tab and a path, stays a text, and so does a text with a blank line, with colors of a terminal, or with a comma followed by a space.
+- **Not told:** XLS and DBF, and a CSV with no line of names. Give those by the name of the file (`xy --view data.xls`).
+
+Only the first 200 lines are looked at, within the first 64 KiB.
 
 ## Options
 
