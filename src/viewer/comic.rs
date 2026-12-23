@@ -97,6 +97,11 @@ type BookOpened =
 pub struct BookFonts {
     pub chosen: Vec<(usize, String)>,
     pub missing: Vec<String>,
+    /// How many fonts of this machine were taken for letters neither the
+    /// book's fonts nor Xylem's have, and whether some letters still have
+    /// none.
+    pub system: usize,
+    pub lacking: bool,
 }
 
 /// What a PDF says of itself, for the report, or why it could not be read.
@@ -1324,6 +1329,8 @@ fn reader(
                     let fonts = BookFonts {
                         chosen: opened.chosen().to_vec(),
                         missing,
+                        system: opened.fallbacks().len(),
+                        lacking: opened.lacking(),
                     };
                     if told.send(Ok((opened.opened().clone(), fonts))).is_err() {
                         return;

@@ -648,6 +648,10 @@ const READING_IMAGE: &str = "Reading the image…";
 const READING_COMIC: &str = "Reading the comic…";
 const READING_PDF: &str = "Reading the PDF…";
 const READING_BOOK: &str = "Laying out the book in pages…";
+/// The note of a book in pages with letters that neither its fonts, nor
+/// Xylem's, nor any found on this machine have.
+const LETTERS_WITHOUT_FONT: &str =
+    "Some letters of this book have no font on this system: T shows the text";
 /// The passwords asked of a PDF before its bytes are shown.
 const PDF_TRIES: u8 = 3;
 
@@ -3483,6 +3487,12 @@ impl Viewer {
         if !fonts.missing.is_empty() {
             note.push_str(&format!("; not found: {}", fonts.missing.join(", ")));
         }
+        if fonts.system > 0 {
+            note.push_str(&format!(
+                "; {} of this system for other scripts",
+                fonts.system
+            ));
+        }
         self.note = Some(note);
     }
 
@@ -4634,6 +4644,14 @@ impl Viewer {
                             self.go_to_page(index, false);
                         } else if let Some(c) = &mut self.comic {
                             c.current = index;
+                        }
+                        let lacking = self
+                            .comic
+                            .as_ref()
+                            .and_then(|c| c.book_fonts())
+                            .is_some_and(|f| f.lacking);
+                        if lacking && self.mode == ViewMode::Image {
+                            self.note = Some(LETTERS_WITHOUT_FONT.into());
                         }
                     } else {
                         self.go_to_page(0, false);

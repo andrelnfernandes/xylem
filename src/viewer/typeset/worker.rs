@@ -56,6 +56,37 @@ struct Read_ {
     firsts: std::collections::HashMap<String, u32>,
     /// Images decoded at the size they show at, by address and size.
     pictures: Pictures,
+    /// The letters of the book outside ASCII, the most used first; counted
+    /// when first asked for.
+    letters: Option<Vec<char>>,
+}
+
+/// The most different letters of a book looked for in its fonts.
+const MAX_LETTERS: usize = 100_000;
+
+/// The letters of the chapters outside ASCII, the most used first: what a
+/// font may be missing. Left out: white space, controls, and the characters
+/// that only say how others join or which way they run, which no font needs
+/// a glyph for.
+fn letters(chapters: &[(String, String)]) -> Vec<char> {
+    let mut counts: std::collections::HashMap<char, u32> = std::collections::HashMap::new();
+    for (_, xhtml) in chapters {
+        for c in xhtml.chars() {
+            let unseen = matches!(c,
+                '\u{AD}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFD}');
+            if c.is_ascii() || c.is_whitespace() || c.is_control() || unseen {
+                continue;
+            }
+            if counts.len() < MAX_LETTERS || counts.contains_key(&c) {
+                *counts.entry(c).or_default() += 1;
+            }
+        }
+    }
+    let mut letters: Vec<(char, u32)> = counts.into_iter().collect();
+    letters.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    letters.into_iter().map(|(c, _)| c).collect()
 }
 
 /// The images of the book decoded at the size of a page, kept within
@@ -194,6 +225,17 @@ fn answer(
             Some(r) => Reply::Faced(r.fonts.register_chosen(&data, usize::from(family))),
             None => Reply::Failed(Refusal::BadRequest),
         },
+        Request::Missing => match read {
+            Some(r) => {
+                let letters = r.letters.get_or_insert_with(|| letters(&r.book.chapters));
+                Reply::Missing(r.fonts.missing(letters, super::protocol::MAX_MISSING))
+            }
+            None => Reply::Failed(Refusal::BadRequest),
+        },
+        Request::Fallback { data } => match read {
+            Some(r) => Reply::Faced(r.fonts.register_fallback(&data)),
+            None => Reply::Failed(Refusal::BadRequest),
+        },
         Request::Render { page } => match read {
             Some(r) => match r.pages.get(page as usize) {
                 Some(&(c, p)) => {
@@ -254,6 +296,7 @@ fn open(source: Source, shut: Shut) -> Result<(Read_, Opened), Refusal> {
             ids: std::collections::HashMap::new(),
             firsts: std::collections::HashMap::new(),
             pictures: Pictures::default(),
+            letters: None,
         },
         opened,
     ))
@@ -466,6 +509,45 @@ fn read_file(source: Source) -> Result<Vec<u8>, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_letters_of_a_book_are_counted_the_most_used_first() {
+        let chapters = vec![
+            (
+                "a.xhtml".to_string(),
+                "<p>कलम कल</p>\u{200F}\u{FEFF}".to_string(),
+            ),
+            ("b.xhtml".to_string(), "<p>ल é\u{A0}\u{AD}</p>".to_string()),
+        ];
+        // ASCII, white space and what only says how letters join are out;
+        // ties go by the letter.
+        assert_eq!(letters(&chapters), ['ल', 'क', 'é', 'म']);
+        assert!(letters(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_book_with_every_letter_misses_none_and_a_fallback_that_is_no_font_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, crate::viewer::epub::test_books::long_book()).unwrap();
+        let fallback = Request::Fallback {
+            data: b"not a font".to_vec(),
+        };
+        // Before the book is open there is nothing to ask of it.
+        let replies = talk(&path, &[Request::Missing, fallback.clone()]);
+        assert_eq!(
+            replies,
+            [
+                Reply::Failed(Refusal::BadRequest),
+                Reply::Failed(Refusal::BadRequest)
+            ]
+        );
+        let replies = talk(&path, &[Request::Open, Request::Missing, fallback]);
+        assert_eq!(
+            replies[1..],
+            [Reply::Missing(Vec::new()), Reply::Faced(false)]
+        );
+    }
 
     /// Talks to `serve` as the viewer would, through bytes.
     fn talk(book: &std::path::Path, requests: &[Request]) -> Vec<Reply> {
