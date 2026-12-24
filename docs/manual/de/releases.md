@@ -31,6 +31,8 @@ vollständigen Versionshinweise finden sich unter
   und `-tN`; die Farben von `git log --color` und der Fettdruck einer
   `man`-Seite; Ctrl+Z. Geht die Ausgabe in eine Pipe oder in eine Datei,
   kopiert es die Bytes, wie `cat`.
+  Eine Tabelle, die durch die Pipe kommt (CSV, TSV, JSON Lines, SQLite,
+  Parquet, XLSX, ODS), öffnet sich als Tabelle.
   [Eine Datei im Betrachter](cli.md#eine-datei-im-betrachter)
 - Im Baum pfropft Alt+G einen Zweig in einen anderen Ordner: auf demselben
   Datenträger ein Rename; auf einen anderen Datenträger wird der Zweig
@@ -43,7 +45,10 @@ vollständigen Versionshinweise finden sich unter
   gedrucktes Buch: in den Schriften und Stylesheets des Buches, im Blocksatz,
   mit seinen Abbildungen, Tabellen und Listen, auf einem breiten Bildschirm
   zwei Seiten nebeneinander. `T` wechselt zum Text und zurück, und `Y`
-  wechselt die Schrift des Textes (`book_fonts`).
+  wechselt die Schrift des Textes (`book_fonts`). Buchstaben, die weder
+  die Schriften des Buches noch Noto Serif haben (Devanagari, Arabisch,
+  Chinesisch, Japanisch...), bekommen eine Schrift des Systems, gesucht mit
+  `fc-match`.
   [Ein Buch in Seiten](viewer.md#ein-buch-in-seiten)
 - Mobipocket-Bücher (`.mobi`, `.azw`, `.prc`) öffnen sich als Buch, im Text
   und in Seiten. [Mobipocket](viewer.md#mobipocket)
@@ -101,9 +106,14 @@ vollständigen Versionshinweise finden sich unter
   [Konfiguration](configuration.md)
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
+- Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt
+  bei 100.000, und darüber sagt es der Betrachter.
+- Ein Start entfernt aus dem Cache die temporären Ordner von Läufen, die
+  endeten, ohne ihren zu entfernen (nicht unter Windows).
 
-Dank an zoomosis, der den Pager und vier dieser Änderungen angeregt und den
-PDF-Leser unter FreeBSD zum Bauen gebracht hat.
+Dank an zoomosis, der den Pager und vier dieser Änderungen angeregt, dessen
+Hänger unter macOS gefunden und behoben und den PDF-Leser unter FreeBSD zum
+Bauen gebracht hat.
 
 ## 0.11.0
 

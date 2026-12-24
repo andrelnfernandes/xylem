@@ -31,6 +31,8 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   fichiers avec `N` et `P` ; `-s` et `-tN` ; les couleurs de
   `git log --color` et le gras d'une page de `man` ; Ctrl+Z. Avec la sortie
   dans un tube ou dans un fichier, il copie les octets, comme `cat`.
+  Un tableau qui arrive par le tube (CSV, TSV, JSON Lines, SQLite, Parquet,
+  XLSX, ODS) s'ouvre comme tableau.
   [Un fichier dans la visionneuse](cli.md#un-fichier-dans-la-visionneuse)
 - Dans l'arborescence, Alt+G greffe une branche dans un autre dossier : un
   rename sur le même disque ; vers un autre disque, il copie la branche,
@@ -43,7 +45,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   d'un livre imprimé : dans les polices et les feuilles de style du livre,
   justifié, avec ses figures, ses tableaux et ses listes, deux pages côte à
   côte sur un écran large. `T` va au texte et en revient, et `Y` change la
-  police du texte (`book_fonts`).
+  police du texte (`book_fonts`). Les lettres que ni les polices du livre ni Noto
+  Serif n'ont (devanagari, arabe, chinois, japonais...) prennent une police
+  du système, trouvée avec `fc-match`.
   [Un livre en pages](viewer.md#un-livre-en-pages)
 - Les livres Mobipocket (`.mobi`, `.azw`, `.prc`) s'ouvrent comme un livre,
   dans le texte et en pages. [Mobipocket](viewer.md#mobipocket)
@@ -100,9 +104,14 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   [Configuration](configuration.md)
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
+- Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de
+  100 000, et au-delà la visionneuse le dit.
+- Un démarrage supprime du cache les dossiers temporaires des exécutions qui
+  se sont terminées sans supprimer le leur (pas sous Windows).
 
-Merci à zoomosis, qui a demandé le pager et quatre de ces changements, et
-qui a fait compiler le lecteur de PDF sous FreeBSD.
+Merci à zoomosis, qui a demandé le pager et quatre de ces changements, a
+trouvé et corrigé son blocage sous macOS, et a fait compiler le lecteur de
+PDF sous FreeBSD.
 
 ## 0.11.0
 

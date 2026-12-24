@@ -28,6 +28,8 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   texto (`+120`, `+/error`); vários arquivos com `N` e `P`; `-s` e `-tN`; as
   cores do `git log --color` e o negrito de uma página de `man`; Ctrl+Z. Com
   a saída num pipe ou num arquivo, copia os bytes, como o `cat`.
+  Uma tabela que chega pelo pipe (CSV, TSV, JSON Lines, SQLite, Parquet,
+  XLSX, ODS) abre como tabela.
   [Um arquivo no visualizador](cli.md#um-arquivo-no-visualizador)
 - Na árvore, Alt+G enxerta um ramo em outra pasta: um rename no mesmo disco;
   para outro disco, copia o ramo, confere cada arquivo e só então apaga o
@@ -38,7 +40,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   livro impresso: com as fontes e as folhas de estilo do próprio livro,
   justificado, com as figuras, tabelas e listas, duas páginas lado a lado
   numa tela larga. `T` vai para o texto e volta, e `Y` troca a fonte do texto
-  (`book_fonts`). [Um livro em páginas](viewer.md#um-livro-em-páginas)
+  (`book_fonts`). As letras que nem as fontes do livro nem a Noto Serif têm
+  (devanágari, árabe, chinês, japonês...) recebem uma fonte do sistema,
+  achada pelo `fc-match`. [Um livro em páginas](viewer.md#um-livro-em-páginas)
 - Livros Mobipocket (`.mobi`, `.azw`, `.prc`) abrem como livro, no texto e em
   páginas. [Mobipocket](viewer.md#mobipocket)
 - `H` num arquivo confere o arquivo com um hash colado ou encontrado num
@@ -91,9 +95,14 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   o nome antigo ainda é lido. [Configuração](configuration.md)
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
+- Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,
+  e acima dele o visualizador avisa.
+- Ao iniciar, o Xylem remove do cache as pastas temporárias de execuções que
+  terminaram sem remover a sua (não no Windows).
 
-Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, e que fez o
-leitor de PDF compilar no FreeBSD.
+Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, achou e
+corrigiu o travamento dele no macOS, e fez o leitor de PDF compilar no
+FreeBSD.
 
 ## 0.11.0
 

@@ -28,7 +28,9 @@ of each version are on
   standard input (`cmd | xy --view -`); starting at a line or at a text
   (`+120`, `+/error`); several files with `N` and `P`; `-s` and `-tN`; the
   colors of `git log --color` and the bold of a `man` page; Ctrl+Z. With the
-  output in a pipe or in a file it copies the bytes, as `cat` does.
+  output in a pipe or in a file it copies the bytes, as `cat` does. A table
+  that comes through the pipe (CSV, TSV, JSON Lines, SQLite, Parquet, XLSX,
+  ODS) opens as a table.
   [One file in the viewer](cli.md#one-file-in-the-viewer)
 - In the tree, Alt+G grafts a branch to another folder: one rename on the
   same disk; to another disk it copies the branch, checks every file and
@@ -38,7 +40,9 @@ of each version are on
 - In Kitty and Ghostty, an EPUB opens in pages set as a printed book is: in
   the book's own fonts and style sheets, justified, with its figures, tables
   and lists, two pages side by side on a wide screen. `T` goes to the text
-  and back, and `Y` changes the font of the text (`book_fonts`).
+  and back, and `Y` changes the font of the text (`book_fonts`). Letters
+  that neither the book's fonts nor Noto Serif have (Devanagari, Arabic,
+  Chinese, Japanese...) take a font of the system, found with `fc-match`.
   [A book in pages](viewer.md#a-book-in-pages)
 - Mobipocket books (`.mobi`, `.azw`, `.prc`) open as a book, in the text and
   in pages. [Mobipocket](viewer.md#mobipocket)
@@ -89,9 +93,13 @@ of each version are on
   process; the old name is still read. [Configuration](configuration.md)
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
+- An EPUB with more than 10,000 files inside opens; the limit is now
+  100,000, and past it the viewer says so.
+- A start removes from the cache the temporary folders of runs that ended
+  without removing theirs (not on Windows).
 
 Thanks to zoomosis, who asked for the pager and for four of these changes,
-and who made the PDF reader build on FreeBSD.
+found and fixed its hang on macOS, and made the PDF reader build on FreeBSD.
 
 ## 0.11.0
 

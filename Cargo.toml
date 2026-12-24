@@ -10,7 +10,7 @@ repository = "https://github.com/andrelnfernandes/xylem"
 homepage = "https://andrelnfernandes.github.io/xylem/"
 description = "Terminal file manager: one tree for your whole disk, tags across folders, SQLite and spreadsheets in the viewer, duplicates, SSH and cloud"
 readme = "README.md"
-keywords = ["file-manager", "xtree", "ztree", "tui", "terminal"]
+keywords = ["file-manager", "tui", "xtree", "pager", "viewer"]
 categories = ["command-line-utilities", "filesystem"]
 # What goes to crates.io: the code, the demo files (which its tests read), the
 # fonts of the books drawn as pages, the Windows icon (build.rs), the license

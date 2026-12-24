@@ -30,6 +30,8 @@ completas de cada versión se encuentran en
   `-s` y `-tN`; los colores de `git log --color` y la negrita de una página
   de `man`; Ctrl+Z. Con la salida en una tubería o en un archivo, copia los
   bytes, como hace `cat`.
+  Una tabla que llega por la tubería (CSV, TSV, JSON Lines, SQLite, Parquet,
+  XLSX, ODS) se abre como tabla.
   [Un archivo en el visor](cli.md#un-archivo-en-el-visor)
 - En el árbol, Alt+G injerta una rama en otra carpeta: un rename en el mismo
   disco; a otro disco, copia la rama, comprueba cada archivo y solo entonces
@@ -40,7 +42,9 @@ completas de cada versión se encuentran en
   libro impreso: con las fuentes y las hojas de estilo del propio libro,
   justificado, con sus figuras, tablas y listas, dos páginas lado a lado en
   una pantalla ancha. `T` va al texto y vuelve, e `Y` cambia la fuente del
-  texto (`book_fonts`). [Un libro en páginas](viewer.md#un-libro-en-páginas)
+  texto (`book_fonts`). Las letras que ni las fuentes del libro ni Noto Serif
+  tienen (devanagari, árabe, chino, japonés...) toman una fuente del sistema,
+  buscada con `fc-match`. [Un libro en páginas](viewer.md#un-libro-en-páginas)
 - Los libros Mobipocket (`.mobi`, `.azw`, `.prc`) se abren como libro, en el
   texto y en páginas. [Mobipocket](viewer.md#mobipocket)
 - `H` en un archivo lo comprueba con un hash pegado o encontrado en un
@@ -95,9 +99,14 @@ completas de cada versión se encuentran en
   [Configuración](configuration.md)
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
+- Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
+  100.000, y pasado ese límite el visor lo dice.
+- Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
+  que terminaron sin eliminar la suya (no en Windows).
 
-Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios, y que
-hizo que el lector de PDF compilara en FreeBSD.
+Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios,
+encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
+compilara en FreeBSD.
 
 ## 0.11.0
 
