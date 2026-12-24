@@ -46,7 +46,7 @@ Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec
 
 - **Elle est d'abord lue jusqu'au bout**, avant que l'écran ne change, si bien que Ctrl+C arrête encore une commande qui ne finit jamais. Ce qui arrive pendant la lecture n'est pas suivi.
 - **Ce qu'elle est** se déduit de ses octets, puisqu'il n'y a pas de nom : du texte, un tableau, un PDF, une image, le rapport d'une archive. Quels tableaux : voir [Exemples dans un tube](#exemples-dans-un-tube).
-- **Jusqu'à 512 MiB** sont gardés, et l'en-tête dit `(standard input, cut at 512 MiB)` quand il y en avait plus. Ils sont gardés dans un fichier propre à Xylem, dans son dossier de cache, lisible par vous seul et supprimé quand le programme se termine.
+- **Jusqu'à 512 MiB** sont gardés, et l'en-tête dit `(standard input, cut at 512 MiB)` quand il y en avait plus. Ils sont gardés dans un fichier propre à Xylem, dans son dossier de cache, lisible par vous seul et supprimé quand le programme se termine. Si le programme est tué avant, le fichier reste jusqu'au prochain démarrage de Xylem, qui supprime ce qu'a laissé une exécution qui n'existe plus (pas sous Windows).
 - **E et `y`** sont refusées (`Not available for the standard input`) : il n'y a pas de fichier à vous à modifier, ni de chemin à copier.
 - **Une page de manuel :** `MANPAGER="xy --view -" man ls` l'affiche avec son gras et son souligné, chacun dans une couleur (voir [Ce qu'un programme a écrit pour un terminal](viewer.md#ce-quun-programme-a-écrit-pour-un-terminal)).
 - **Sans tube** (`xy --view -` tapé seul), il le dit et se termine avec le code de sortie 1.

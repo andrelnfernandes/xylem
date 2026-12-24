@@ -46,7 +46,7 @@ O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com 
 
 - **Ela é lida até o fim primeiro**, antes de a tela mudar, e assim Ctrl+C ainda para um comando que nunca termina. O que chega enquanto você lê não é acompanhado.
 - **O que ela é** se sabe pelos bytes, já que não há nome: texto, uma tabela, um PDF, uma figura, o relatório de um arquivo compactado. Quais tabelas, em [Exemplos num pipe](#exemplos-num-pipe).
-- **Até 512 MiB** são guardados, e o cabeçalho diz `(standard input, cut at 512 MiB)` quando havia mais. Ficam num arquivo do próprio Xylem, na pasta de cache dele, legível só por você e removido quando o programa termina.
+- **Até 512 MiB** são guardados, e o cabeçalho diz `(standard input, cut at 512 MiB)` quando havia mais. Ficam num arquivo do próprio Xylem, na pasta de cache dele, legível só por você e removido quando o programa termina. Se o programa for morto antes disso, o arquivo fica até o Xylem iniciar de novo, que remove o que uma execução que não existe mais deixou (não no Windows).
 - **E e `y`** são recusados (`Not available for the standard input`): não há arquivo seu para editar, nem caminho para copiar.
 - **Uma página de manual:** `MANPAGER="xy --view -" man ls` a mostra com o negrito e o sublinhado, cada um numa cor (veja [O que um programa escreveu para um terminal](viewer.md#o-que-um-programa-escreveu-para-um-terminal)).
 - **Sem pipe** (`xy --view -` digitado sozinho) ele avisa e termina com código de saída 1.

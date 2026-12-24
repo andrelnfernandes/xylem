@@ -282,6 +282,7 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
     if !std::io::IsTerminal::is_terminal(&stdout()) {
         return view_to_output(files);
     }
+    remove_stale_run_dirs();
     let (paths, label) = match files {
         [_, ..] => {
             // Every name, before the terminal changes.
@@ -371,6 +372,14 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
 
 /// How much of the standard input `xy --view -` keeps.
 const STDIN_MAX: u64 = 512 << 20;
+
+/// The folders that earlier runs left behind, when they ended without
+/// removing theirs: gone at the start of this one.
+fn remove_stale_run_dirs() {
+    if let Some(base) = platform::cache_dir() {
+        platform::remove_stale_run_dirs(&base);
+    }
+}
 
 /// The folder of this run, with what was extracted or kept in it.
 fn remove_run_dir() {
@@ -560,6 +569,7 @@ pub fn main() -> anyhow::Result<()> {
     }
 
     let migrated = platform::migrate_from_xt();
+    remove_stale_run_dirs();
     let (config, config_error) = config::Config::load();
     let mut app = App::new(root);
     app.session = session::Session::detect();

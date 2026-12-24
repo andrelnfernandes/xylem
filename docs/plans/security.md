@@ -175,3 +175,26 @@ padrão: uma lista de pastas, resolvidas antes de comparar e por nomes inteiros,
 um link não levar a confiança junto e `~/work` não valer para `~/work-downloads`. É
 por pasta, e não uma chave geral, porque uma chave ficaria ligada por causa de um
 projeto e valeria para o próximo `.zip`.
+
+## Depois: as pastas de execuções que não terminaram (aprovado em 2026-12-23, branch `stale-run-dirs`)
+
+Cada execução guarda o que extrai ou recebe (arquivos de ZIP e TAR, o script do terminal
+embutido, a entrada padrão do `--view -`, até 512 MiB) em `run-<pid>` dentro do cache, e
+remove a pasta ao sair. Morta por sinal ou com o terminal fechado, a pasta ficava: o
+autor tinha 149 delas, uma com uma entrada padrão guardada.
+
+- **Desenho:** ao iniciar (o gerenciador e o `--view` com tela), `run-<dígitos>` cujo
+  processo não existe mais é apagada. `kill(pid, 0)`: `ESRCH` é "não existe"; sucesso
+  ou `EPERM` é "existe"; qualquer outra resposta deixa a pasta.
+- **O que nunca é apagado:** a pasta da própria execução, a de um número de processo
+  vivo (mesmo que hoje seja de outro programa), nomes que não sejam `run-` e dígitos,
+  arquivos, e links (não seguidos: `file_type` do `read_dir`).
+- **Limite:** 256 pastas por início; o resto fica para o próximo.
+- **Windows:** nada é apagado, porque não há ali a verificação do processo.
+- **Corrida:** uma execução que está começando já tem o seu número de processo antes de
+  criar a pasta, então outra não a apaga.
+- **Conferido no Linux:** teste unitário (processo terminado, `run-1`, a própria pasta,
+  nomes parecidos, arquivo, link para fora) e, com o binário num cache separado
+  (`XDG_CACHE_HOME`), o `--view` e o gerenciador apagam a órfã e deixam `run-1` e
+  `index`. Com a saída num pipe nada é apagado: não há viewer.
+- **Não conferido:** macOS e BSDs.

@@ -182,6 +182,68 @@ pub fn run_dir_path(base: &std::path::Path) -> PathBuf {
     base.join(format!("run-{}", std::process::id()))
 }
 
+/// The most folders of other runs one start removes: a start is not held
+/// by a cache with thousands of them, and the next start goes on.
+const MAX_STALE_RUNS: usize = 256;
+
+/// Removes from `base` the `run-<pid>` folders of runs that ended without
+/// removing theirs (killed, or the terminal closed): those whose process no
+/// longer exists. How many were removed.
+///
+/// A folder is left alone when its process is alive, even if the number now
+/// belongs to another program, when it is this run's, when its name is not
+/// `run-` and digits, and when it is a link (which is not followed). Where
+/// nothing here says whether a process is alive (Windows), none is removed.
+pub fn remove_stale_run_dirs(base: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        if removed == MAX_STALE_RUNS {
+            break;
+        }
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("run-"))
+            .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        // `file_type` does not follow a link.
+        let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if !is_dir || pid == std::process::id() || process_exists(pid) != Some(false) {
+            continue;
+        }
+        if std::fs::remove_dir_all(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Whether a process of this number exists, of whatever program and user;
+/// `None` where this cannot be told.
+#[cfg(unix)]
+fn process_exists(pid: u32) -> Option<bool> {
+    use nix::errno::Errno;
+    // 0 and the negative numbers name groups of processes, not one.
+    let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
+    // The null signal: only the check that it could be sent.
+    match nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None) {
+        Ok(()) | Err(Errno::EPERM) => Some(true),
+        Err(Errno::ESRCH) => Some(false),
+        Err(_) => None,
+    }
+}
+
+#[cfg(not(unix))]
+fn process_exists(_pid: u32) -> Option<bool> {
+    None
+}
+
 /// Octal permissions as typed, e.g. "644" or "0755": what a Unix machine
 /// takes, here or remote.
 pub fn parse_octal_mode(text: &str) -> Result<u32, String> {
@@ -545,6 +607,46 @@ mod test_trash {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folders_of_runs_that_are_gone_are_removed_and_no_other() {
+        let base = tempfile::tempdir().unwrap();
+        let at = |name: &str| base.path().join(name);
+        // A process that ended: its number is free, at least for a while.
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let gone = child.id();
+        child.wait().unwrap();
+        let stale = at(&format!("run-{gone}"));
+        std::fs::create_dir_all(stale.join("deep")).unwrap();
+        std::fs::write(stale.join("deep/stdin"), b"kept by mistake").unwrap();
+        // This run's, a live process's (init), other names, a file, a link.
+        let own = at(&format!("run-{}", std::process::id()));
+        let kept = [
+            own,
+            at("run-1"),
+            at("run-"),
+            at("run-12x"),
+            at("run-0"),
+            at("index"),
+        ];
+        for dir in &kept {
+            std::fs::create_dir(dir).unwrap();
+        }
+        std::fs::write(at("run-4000000001"), b"a file").unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("mine"), b"not of the cache").unwrap();
+        std::os::unix::fs::symlink(outside.path(), at(&format!("run-{}", gone + 1))).ok();
+
+        assert_eq!(remove_stale_run_dirs(base.path()), 1);
+        assert!(!stale.exists());
+        assert!(kept.iter().all(|dir| dir.is_dir()), "{kept:?}");
+        assert!(at("run-4000000001").is_file());
+        assert!(outside.path().join("mine").is_file());
+        // Nothing left to remove, and no folder at all is no error.
+        assert_eq!(remove_stale_run_dirs(base.path()), 0);
+        assert_eq!(remove_stale_run_dirs(&at("missing")), 0);
+    }
 
     const FILE: u32 = 0o100000;
     const DIR: u32 = 0o040000;

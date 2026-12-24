@@ -46,7 +46,7 @@ The file goes through the same readers and the same separate processes as with `
 
 - **It is read to its end first**, before the screen changes, so Ctrl+C still stops a command that never ends. What comes in while you read is not followed.
 - **What it is** is told by its bytes, since there is no name: text, a table, a PDF, a picture, an archive's report. For which tables, see [Examples in a pipe](#examples-in-a-pipe).
-- **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends.
+- **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends. If the program is killed before that, the file stays until Xylem starts again, which removes what a run that is gone left behind (not on Windows).
 - **E and `y`** are refused (`Not available for the standard input`): there is no file of yours to edit, and no path to copy.
 - **A manual page:** `MANPAGER="xy --view -" man ls` shows it with its bold and its underline, each in a color (see [What a program wrote for a terminal](viewer.md#what-a-program-wrote-for-a-terminal)).
 - **With no pipe** (`xy --view -` typed alone) it says so and ends with exit code 1.
