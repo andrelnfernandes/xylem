@@ -51,7 +51,7 @@ O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com 
 - **Uma página de manual:** `MANPAGER="xy --view -" man ls` a mostra com o negrito e o sublinhado, cada um numa cor (veja [O que um programa escreveu para um terminal](viewer.md#o-que-um-programa-escreveu-para-um-terminal)).
 - **Sem pipe** (`xy --view -` digitado sozinho) ele avisa e termina com código de saída 1.
 
-As teclas vêm do terminal enquanto o texto vem do pipe. Testado no Linux; para o macOS e os BSDs está escrito para funcionar do mesmo jeito, e ainda não foi testado.
+As teclas vêm do terminal enquanto o texto vem do pipe. Testado no Linux, no macOS e no FreeBSD.
 
 ### A saída num pipe ou num arquivo
 

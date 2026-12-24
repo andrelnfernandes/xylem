@@ -51,7 +51,7 @@ Le fichier passe par les mêmes lecteurs et les mêmes processus à part qu'avec
 - **Une page de manuel :** `MANPAGER="xy --view -" man ls` l'affiche avec son gras et son souligné, chacun dans une couleur (voir [Ce qu'un programme a écrit pour un terminal](viewer.md#ce-quun-programme-a-écrit-pour-un-terminal)).
 - **Sans tube** (`xy --view -` tapé seul), il le dit et se termine avec le code de sortie 1.
 
-Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous Linux ; pour macOS et les BSD, c'est écrit pour fonctionner de la même façon, et pas encore essayé.
+Les touches viennent du terminal tandis que le texte vient du tube. Essayé sous Linux, macOS et FreeBSD.
 
 ### La sortie dans un tube ou dans un fichier
 

@@ -51,7 +51,7 @@ El archivo pasa por los mismos lectores y los mismos procesos aparte que con `V`
 - **Una página de manual:** `MANPAGER="xy --view -" man ls` la muestra con su negrita y su subrayado, cada uno en un color (consulta [Lo que un programa escribió para un terminal](viewer.md#lo-que-un-programa-escribió-para-un-terminal)).
 - **Sin tubería** (`xy --view -` escrito solo) lo dice y termina con código de salida 1.
 
-Las teclas vienen del terminal mientras el texto viene de la tubería. Probado en Linux; para macOS y los BSD está escrito para funcionar igual, y aún no se ha probado.
+Las teclas vienen del terminal mientras el texto viene de la tubería. Probado en Linux, macOS y FreeBSD.
 
 ### La salida en una tubería o en un archivo
 

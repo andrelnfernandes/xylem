@@ -51,7 +51,7 @@ Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit 
 - **Eine Handbuchseite:** `MANPAGER="xy --view -" man ls` zeigt sie mit Fettdruck und Unterstreichung, jedes in einer Farbe (siehe [Was ein Programm für ein Terminal geschrieben hat](viewer.md#was-ein-programm-für-ein-terminal-geschrieben-hat)).
 - **Ohne Pipe** (`xy --view -` allein eingegeben) sagt es das und endet mit Exit-Code 1.
 
-Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Unter Linux ausprobiert; für macOS und die BSDs ist es so geschrieben, dass es genauso arbeitet, und noch nicht ausprobiert.
+Die Tasten kommen vom Terminal, während der Text aus der Pipe kommt. Unter Linux, macOS und FreeBSD ausprobiert.
 
 ### Die Ausgabe in einer Pipe oder in einer Datei
 

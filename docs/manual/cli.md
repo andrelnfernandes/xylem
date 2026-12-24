@@ -51,7 +51,7 @@ The file goes through the same readers and the same separate processes as with `
 - **A manual page:** `MANPAGER="xy --view -" man ls` shows it with its bold and its underline, each in a color (see [What a program wrote for a terminal](viewer.md#what-a-program-wrote-for-a-terminal)).
 - **With no pipe** (`xy --view -` typed alone) it says so and ends with exit code 1.
 
-The keys come from the terminal while the text comes from the pipe. Tried on Linux; on macOS and the BSDs it is written to work the same way and has not been tried yet.
+The keys come from the terminal while the text comes from the pipe. Tried on Linux, macOS and FreeBSD.
 
 ### The output in a pipe or in a file
 
