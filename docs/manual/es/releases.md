@@ -32,6 +32,7 @@ completas de cada versión se encuentran en
   bytes, como hace `cat`.
   Una tabla que llega por la tubería (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) se abre como tabla.
+  `-F` escribe un texto que cabe en la pantalla y termina, como `less -F`.
   [Un archivo en el visor](cli.md#un-archivo-en-el-visor)
 - En el árbol, Alt+G injerta una rama en otra carpeta: un rename en el mismo
   disco; a otro disco, copia la rama, comprueba cada archivo y solo entonces
@@ -94,6 +95,11 @@ completas de cada versión se encuentran en
 - En un archivo binario, `H` necesita una pulsación más para volver a la
   vista en la que se abrió el archivo, ya que las secuencias de texto vienen
   después del volcado.
+- `E` sobre un archivo binario abre un editor hexadecimal solo después de
+  que lo actives: `edit_binary` ahora viene en `false`, porque un editor
+  hexadecimal escribe sobre los bytes sin vuelta atrás. La tecla `I` en la
+  página 1 de F12 lo recupera, y una configuración ya guardada conserva lo
+  que tenía. [Editar](execute.md)
 - La opción `pdf_sandbox` ahora es `sandbox`, puesto que encierra todos esos
   procesos; el nombre antiguo se sigue leyendo.
   [Configuración](configuration.md)

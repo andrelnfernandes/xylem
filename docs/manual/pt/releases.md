@@ -30,6 +30,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   a saída num pipe ou num arquivo, copia os bytes, como o `cat`.
   Uma tabela que chega pelo pipe (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) abre como tabela.
+  `-F` escreve um texto que cabe na tela e termina, como o `less -F`.
   [Um arquivo no visualizador](cli.md#um-arquivo-no-visualizador)
 - Na árvore, Alt+G enxerta um ramo em outra pasta: um rename no mesmo disco;
   para outro disco, copia o ramo, confere cada arquivo e só então apaga o
@@ -91,6 +92,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   documento longo. [Norton Guides](viewer.md#norton-guides)
 - Num arquivo binário, `H` precisa de um toque a mais para voltar à visão em
   que o arquivo abriu, já que as sequências de texto vêm depois do dump.
+- `E` num arquivo binário só abre um editor hexadecimal depois que você
+  liga: `edit_binary` agora vem `false`, porque um editor hexadecimal escreve
+  por cima dos bytes sem volta. A tecla `I` na página 1 do F12 traz de volta,
+  e uma configuração já gravada continua como estava. [Edit](execute.md)
 - A opção `pdf_sandbox` agora é `sandbox`, pois fecha todos esses processos;
   o nome antigo ainda é lido. [Configuração](configuration.md)
 - Com `sort` definido na configuração, o Xylem começa com o cursor no

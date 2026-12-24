@@ -30,7 +30,8 @@ of each version are on
   colors of `git log --color` and the bold of a `man` page; Ctrl+Z. With the
   output in a pipe or in a file it copies the bytes, as `cat` does. A table
   that comes through the pipe (CSV, TSV, JSON Lines, SQLite, Parquet, XLSX,
-  ODS) opens as a table.
+  ODS) opens as a table. `-F` writes a text that fits the screen and ends, as
+  `less -F` does.
   [One file in the viewer](cli.md#one-file-in-the-viewer)
 - In the tree, Alt+G grafts a branch to another folder: one rename on the
   same disk; to another disk it copies the branch, checks every file and
@@ -89,6 +90,10 @@ of each version are on
   long document. [Norton Guides](viewer.md#norton-guides)
 - In a binary file, `H` takes one press more to come back to the view the
   file opened in, since the runs of text come after the dump.
+- `E` on a binary file opens a hex editor only after you turn it on:
+  `edit_binary` now comes `false`, since a hex editor writes over the bytes
+  with no way back. Key `I` on page 1 of F12 brings it back, and a
+  configuration already saved keeps what it had. [Edit](execute.md)
 - The option `pdf_sandbox` is now `sandbox`, since it shuts in every such
   process; the old name is still read. [Configuration](configuration.md)
 - With `sort` set in the configuration, Xylem starts with the cursor on the

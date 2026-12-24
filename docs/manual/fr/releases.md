@@ -33,6 +33,7 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   dans un tube ou dans un fichier, il copie les octets, comme `cat`.
   Un tableau qui arrive par le tube (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) s'ouvre comme tableau.
+  `-F` écrit un texte qui tient à l'écran et se termine, comme `less -F`.
   [Un fichier dans la visionneuse](cli.md#un-fichier-dans-la-visionneuse)
 - Dans l'arborescence, Alt+G greffe une branche dans un autre dossier : un
   rename sur le même disque ; vers un autre disque, il copie la branche,
@@ -99,6 +100,11 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Dans un fichier binaire, `H` demande un appui de plus pour revenir à la vue
   dans laquelle le fichier s'est ouvert, puisque les suites de texte viennent
   après le dump.
+- `E` sur un fichier binaire n'ouvre un éditeur hexadécimal qu'après que
+  vous l'avez activé : `edit_binary` vaut maintenant `false` au départ, car
+  un éditeur hexadécimal écrit sur les octets sans retour. La touche `I` à la
+  page 1 de F12 le rétablit, et une configuration déjà enregistrée garde ce
+  qu'elle avait. [Éditer](execute.md)
 - L'option `pdf_sandbox` est maintenant `sandbox`, puisqu'elle enferme tous
   ces processus ; l'ancien nom est encore lu.
   [Configuration](configuration.md)

@@ -33,6 +33,8 @@ vollständigen Versionshinweise finden sich unter
   kopiert es die Bytes, wie `cat`.
   Eine Tabelle, die durch die Pipe kommt (CSV, TSV, JSON Lines, SQLite,
   Parquet, XLSX, ODS), öffnet sich als Tabelle.
+  `-F` schreibt einen Text, der auf den Bildschirm passt, und endet, wie
+  `less -F`.
   [Eine Datei im Betrachter](cli.md#eine-datei-im-betrachter)
 - Im Baum pfropft Alt+G einen Zweig in einen anderen Ordner: auf demselben
   Datenträger ein Rename; auf einen anderen Datenträger wird der Zweig
@@ -101,6 +103,11 @@ vollständigen Versionshinweise finden sich unter
 - In einer Binärdatei braucht `H` einen Druck mehr, um zu der Ansicht
   zurückzukehren, in der die Datei geöffnet wurde, da die Textfolgen nach dem
   Dump kommen.
+- `E` auf einer Binärdatei öffnet einen Hex-Editor erst, nachdem Sie ihn
+  eingeschaltet haben: `edit_binary` ist jetzt von Haus aus `false`, da ein
+  Hex-Editor die Bytes ohne Weg zurück überschreibt. Taste `I` auf Seite 1
+  von F12 bringt es zurück, und eine schon gespeicherte Konfiguration behält,
+  was sie hatte. [Bearbeiten](execute.md)
 - Die Option `pdf_sandbox` heißt jetzt `sandbox`, da sie alle diese Prozesse
   einsperrt; der alte Name wird weiterhin gelesen.
   [Konfiguration](configuration.md)
