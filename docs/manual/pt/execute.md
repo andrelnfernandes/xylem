@@ -36,6 +36,12 @@ binários em um editor hexadecimal/binário:
    - **Linux**: `hexedit`, `heh`, `bvi`, `dhex`
    - **Windows**: `heh` (`winget install ndd7xv.heh`), `hexedit`, `bvi`
 
+**Cuidado: isto edita os bytes do arquivo.** Um editor hexadecimal não tem um desfazer que o Xylem conheça, nem conferência do que o arquivo é, nem cópia guardada: um byte digitado por cima de outro num programa, numa imagem, num banco de dados ou num arquivo compactado pode deixá-lo ilegível, e o Oops não o traz de volta. Como o editor abre dentro da moldura do Xylem, nas cores dele, é fácil tomá-lo pelo visualizador em hexadecimal (`H`), que só mostra os bytes. Os dois se distinguem pela moldura, que diz que é um programa externo, e pelas teclas embaixo, que são as do editor.
+
+- Para olhar os bytes, use o visualizador: `V` e depois `H`, com o inspetor de dados (`I`). Nada é escrito.
+- Antes de editar, copie o arquivo (`C`).
+- É por isso que vem desligado. Se você ligou para um arquivo, desligue de novo: tecla **I** na página 1 do **F12**.
+
 Editores hexadecimais de terminal rodam da mesma forma que o editor de texto:
 **dentro da moldura do Xylem** por padrão (`editor_in_frame = true`) e com o
 **tema de cores do Xylem** (`editor_theme = true`). Para um editor hexadecimal
@@ -46,9 +52,7 @@ abrir a moldura de terminal.
 
 A moldura avisa que é um programa externo e como sair dos mais comuns. Ele recebe todas as teclas, e **Esc** pode não fechá-lo: no `hexedit`, **Ctrl+X** salva e sai, e **Ctrl+C** sai sem salvar. Depois de **Esc**, o `hexedit` espera outra tecla e pode dizer `Unknown command`: aperte **Espaço** e repita.
 
-Se preferir que o `E` não abra arquivos binários (e apenas avise no rodapé
-sugerindo `O` para abrir no programa do sistema), mude **Edit binary files with
-E** para `no` (`edit_binary = false` na página 1 do **F12**).
+Desde a 0.12.0 isto vem desligado: o `E` num arquivo binário avisa e não abre nada até você ligar **Edit binary files with E** (`edit_binary = true`, tecla **I** na página 1 do **F12**).
 
 Para dar um editor próprio a determinados tipos de arquivo, liste-os na tabela
 `[editors]` do `config.toml`:
@@ -68,9 +72,7 @@ que corresponder vence, na ordem do arquivo. `binary` serve para os arquivos
 binários que nenhum padrão capturou quando `binary_editor` está vazio; os demais
 arquivos abrem no editor de texto habitual.
 
-O Xylem não tem um editor hexadecimal próprio. Ele executa o que você tiver
-instalado dentro da sua moldura, com o seu tema de cores, e `edit_binary` na
-página 1 do **F12** desativa a edição de arquivos binários.
+O Xylem não tem um editor hexadecimal próprio. Ele executa o que você tiver instalado dentro da sua moldura, com o seu tema de cores, depois de `edit_binary` ligado na página 1 do **F12**.
 
 ## eXecute (X)
 

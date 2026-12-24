@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file FILE] [WHERE]
-xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
-COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
+xy [-F] [-s] [-tN] --view FILE... [+LINE | +/TEXT]
+COMMAND | xy [-F] [-s] [-tN] --view - [+LINE | +/TEXT]
 ```
 
 ## What to open
@@ -23,10 +23,19 @@ The same addresses work in `L` (Log) inside Xylem. See
 
 `xy --view FILE` shows one file of this disk in [the viewer](viewer.md), as `V` does, and nothing else of the program: a pager for whatever the viewer reads (text, tables, books, pictures, PDF, reports).
 
+**What it is not.** It is not a pager written to take the place of `less`. It is the viewer Xylem already had, reached from the shell, and what it adds to a pager is what a pager does not read: a table with its filter, a PDF, a book, a picture, an archive, the bytes in hex. For plain text `less` is still the better tool in three things, measured on a text of 188 MB:
+
+- **It shows while it reads.** Xylem reads the standard input to its end before the first screen, so a command that writes little by little shows nothing until it ends. `less` shows the first line at once.
+- **It follows.** The `F` of `less` and `tail -f` go on showing what comes in. Xylem follows a file of the disk that grows, and not a pipe.
+- **It takes less memory:** about 3 MiB against 16 to 18 MiB.
+
+To watch a log as it is written, or as the pager of every command on a small machine, keep `less`. See also [What Xylem leaves to other programs](comparison.md#what-xylem-leaves-to-other-programs).
+
 - **Q or Esc** goes back to the shell. The exit code is 0.
 - **No frame around the text.** The lines start at the first column of the screen, so a selection made with the terminal's mouse copies the text alone, with no `│` at its sides. The header says what the frame says after `V` (`TEXT`, `HEX`, `RENDERED`). A table keeps its grid and a picture its frame.
 - **Several files:** `xy --view a.txt b.txt c.txt` opens the first, and the header says `[file 1 of 3]`. **N** goes to the next and **P** to the one before, as among the tagged files after Ctrl+V. A search that finds nothing more in a file goes on in the ones after it (before it, searching backward). Every name is checked before the screen changes, and `+120` or `+/text` is for the first file. A name that starts with `-`, after the first, takes a `--view` of its own: `xy --view a.txt --view -b`.
 - **`-s`** shows several blank lines in a row as one, as `most -s` and `less -s` do. The lines are then counted without the ones left out, in the line numbers and in `+120`. **`-t4`** puts a tab stop every 4 columns (1 to 16; with no `-t`, 8). Both go before `--view` or after the first name, and are for text: a table, a Markdown document shown rendered or a book are not changed. Nor is a file over 16 MiB squeezed, since it is read through a window.
+- **`-F`** writes a text that fits the screen to the terminal and ends, with no viewer and no key to press, as `less -F` does: what Git wants of its pager, for a `git log -1` of one line. With no `-F` the viewer always opens. It is for one file or the standard input, and for plain text in UTF-8 of up to 1 MiB: a table, a PDF, a picture, a text in another encoding, several files and a text longer than the screen (a row is left for the prompt, and a line wider than the screen counts the rows it takes) open the viewer as always. What is written went through what the viewer's lines go through: only the colors reach the terminal, bold and underline as the two colors of the viewer, any other escape sequence is taken out, and a control character shows as `·`. It goes before `--view` or after the first name, as `-s`.
 - **Space** is the next screen until something is searched; after a search it goes to the next match, as after `V`.
 - **`+120`** starts at line 120, and **`+/text`** at the first line with that text, with the case ignored; Space then goes to the next one. They go before `--view` or after the name: `xy --view notes.txt +/todo`. Right after `--view` they are the name of the file.
 - **Ctrl+Z** stops the program and gives the terminal back to the shell, as with any pager; `fg` brings it back where it was. Not on Windows. In the file manager Ctrl+Z is Oops.
@@ -44,7 +53,7 @@ The file goes through the same readers and the same separate processes as with `
 
 `COMMAND | xy --view -` shows what a command writes, as `less` and `most` do: `git log | xy --view -`, `journalctl -b | xy --view -`. A file named `-` is `./-`.
 
-- **It is read to its end first**, before the screen changes, so Ctrl+C still stops a command that never ends. What comes in while you read is not followed.
+- **It is read to its end first**, before the screen changes, so Ctrl+C still stops a command that never ends. What comes in while you read is not followed, so it does not do what `tail -f` or the `F` of `less` do: with a command that goes on writing (`journalctl -f`), nothing shows until it ends.
 - **What it is** is told by its bytes, since there is no name: text, a table, a PDF, a picture, an archive's report. For which tables, see [Examples in a pipe](#examples-in-a-pipe).
 - **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends. If the program is killed before that, the file stays until Xylem starts again, which removes what a run that is gone left behind (not on Windows).
 - **E and `y`** are refused (`Not available for the standard input`): there is no file of yours to edit, and no path to copy.
@@ -78,7 +87,8 @@ make 2>&1 | xy -s --view -              # several blank lines in a row show as o
 As the pager of another program:
 
 ```bash
-PAGER="xy --view -" git log
+PAGER="xy -F --view -" git log          # -F: a short output is written and xy ends
+git config --global core.pager "xy -F --view -"
 MANPAGER="xy --view -" man ls
 ```
 
@@ -110,6 +120,7 @@ Only the first 200 lines are looked at, within the first 64 KiB.
 |---|---|
 | `--view FILE...` | Shows `FILE` in the viewer and nothing else; Q or Esc exits. With several, N and P go from one to the other. `-` is the standard input, alone. See [One file in the viewer](#one-file-in-the-viewer). |
 | `+LINE`, `+/TEXT` | With `--view`: starts at that line, or at the first line with `TEXT`. |
+| `-F` | With `--view`: a text that fits the screen is written to the terminal and `xy` ends, with no viewer. |
 | `-s` | With `--view`: several blank lines of a text show as one. |
 | `-tN` | With `--view`: a tab stop every `N` columns of a text, from 1 to 16. |
 | `--cwd-file FILE` | On Alt+Q, writes the current directory to `FILE`. A shell function reads it and changes directory. [Quitting](quit.md) has the function. |

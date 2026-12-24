@@ -124,6 +124,9 @@ Não concorre com as frentes acima, e cada item é pequeno:
 - **Cockpit de programação** ([cockpit.md](cockpit.md)): rascunho. Primeiro busca no
   projeto, lista de locais e editor na linha certa. Fica para um release depois da 0.6.0;
   a ordem em relação às frentes acima ainda será decidida.
+- **Seguir o pipe no `xy --view -`** ([cli-view.md](cli-view.md), "Em estudo"): mostrar
+  enquanto lê e acompanhar o que chega, como o `tail -f` e o `F` do `less`. Em estudo
+  desde 2026-12-24, sem data.
 - **Sobras de segurança que dependem do Windows:** eXecute (item 2, que também libera
   registros em `.bat`/`.cmd`) e senha do ssh (item 3). Windows não é prioridade.
 - **O que os leitores de tabela ainda não limitam (item 4):** `.ods` montado inteiro e

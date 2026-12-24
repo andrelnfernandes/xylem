@@ -213,7 +213,7 @@ faz melhor, e o Xylem o traz para dentro.
   um arquivo. Em vez disso, E num arquivo binário abre o `hexedit`, `heh`,
   `bvi` ou `dhex` (o que estiver instalado, ou o que você escolher) dentro da
   moldura e das cores do Xylem, ou um gráfico como o ImHex ou o GHex. Veja
-  [Edit](execute.md).
+  [Edit](execute.md). É uma ferramenta para poucos e escreve por cima dos bytes sem volta: por isso vem desligado até você ligar no F12, e lá está como distingui-lo do visualizador.
 - **Editar texto:** o seu editor (`$VISUAL`, `$EDITOR` ou o definido no F12),
   e um editor diferente por tipo de arquivo, se você quiser (`[editors]`).
 - **SSH:** o `ssh` do sistema, então suas chaves, o agente, o `~/.ssh/config`
@@ -222,6 +222,7 @@ faz melhor, e o Xylem o traz para dentro.
   Xylem reconhece a montagem e se adapta. Veja
   [armazenamento em nuvem](cloud.md).
 - **Git:** o próprio programa `git`.
+- **Paginar texto puro:** o `less`, pelo que ele faz melhor: mostra a saída de um comando enquanto o comando ainda escreve, acompanha como o `tail -f` e gasta menos memória. O `xy --view` pode parecer a exceção desta lista, e a diferença para o editor hexadecimal é o custo: um editor de bytes teria de ser escrito e mantido, enquanto o visualizador já estava pronto e o `--view` só o alcança a partir do shell, para o que um pager não lê (tabelas, PDF, livros, figuras, arquivos compactados). Veja [Um arquivo no visualizador](cli.md#um-arquivo-no-visualizador).
 - **Abrir arquivos** (O): o programa do ambiente gráfico para cada tipo
   (`xdg-open`).
 - **Imprimir** (P no ZTreeWin): `lp %t` com o eXecute.

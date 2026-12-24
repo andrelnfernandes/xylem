@@ -200,9 +200,13 @@ pequena função de shell de
 
 ### Como pager (`xy --view`)
 
-`xy --view` é o visualizador sozinho, sem o gerenciador em volta: um pager como
-o `less` e o `most`, para tudo o que o visualizador lê. Ele lê um arquivo ou a
-entrada padrão, e Q ou Esc volta ao shell.
+`xy --view` é o visualizador sozinho, sem o gerenciador em volta, usado como
+pager para tudo o que o visualizador lê: texto, e também o que o `less` e o
+`most` não leem, como uma tabela, um PDF, um livro ou uma figura. Ele lê um
+arquivo ou a entrada padrão, e Q ou Esc volta ao shell.
+
+Ele não toma o lugar do `less` para texto puro: lê o pipe até o fim antes da
+primeira tela, e não acompanha um pipe como o `tail -f`.
 
 ```bash
 xy --view server.log +/error            # começa na primeira linha com "error"
@@ -210,7 +214,7 @@ xy --view relatorio.pdf dados.xlsx      # N e P vão de um arquivo ao outro
 git log --stat | xy --view -            # a entrada padrão
 journalctl -b | xy --view -
 curl -s https://example.org/data.csv | xy --view -    # uma tabela abre como tabela
-PAGER="xy --view -" git diff            # como pager de outro programa
+PAGER="xy -F --view -" git diff         # como pager; -F: uma saída curta é escrita e o xy termina
 MANPAGER="xy --view -" man ls
 xy --view notas.txt | grep -n todo      # num pipe ele copia os bytes, como o cat
 ```

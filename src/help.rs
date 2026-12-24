@@ -1140,11 +1140,11 @@ pub fn man_page_in(lang: &str) -> String {
          \\fIdocker://\\fR[\\fIuser@\\fR]\\fIcontainer\\fR[\\fI/PATH\\fR]]\n\
          .PP\n\
          .B xy\n\
-         [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view\\fR \\fIFILE\\fR... [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
+         [\\fB\\-F\\fR] [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view\\fR \\fIFILE\\fR... [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
          .PP\n\
          \\fICOMMAND\\fR |\n\
          .B xy\n\
-         [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view \\-\\fR [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
+         [\\fB\\-F\\fR] [\\fB\\-s\\fR] [\\fB\\-t\\fR\\fIN\\fR] \\fB\\-\\-view \\-\\fR [\\fB+\\fR\\fILINE\\fR | \\fB+/\\fR\\fITEXT\\fR]\n\
          .SH OPTIONS\n\
          .TP\n\\fB\\-\\-view\\fR \\fIFILE\\fR...\n\
          Show \\fIFILE\\fR in the viewer and nothing else; Q or Esc exits. With several files, \
@@ -1153,6 +1153,8 @@ pub fn man_page_in(lang: &str) -> String {
          are copied as they are (see THE COMMAND LINE).\n\
          .TP\n\\fB+\\fR\\fILINE\\fR, \\fB+/\\fR\\fITEXT\\fR\n\
          With \\fB\\-\\-view\\fR: start at that line, or at the first line with \\fITEXT\\fR.\n\
+         .TP\n\\fB\\-F\\fR\n\
+         With \\fB\\-\\-view\\fR: a text that fits the screen is written to the terminal and \\fBxy\\fR ends, with no viewer.\n\
          .TP\n\\fB\\-s\\fR\n\
          With \\fB\\-\\-view\\fR: several blank lines of a text show as one.\n\
          .TP\n\\fB\\-t\\fR\\fIN\\fR\n\

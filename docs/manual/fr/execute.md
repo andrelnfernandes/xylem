@@ -38,6 +38,12 @@ fichiers binaires dans un éditeur hexadécimal/binaire :
    - **Linux** : `hexedit`, `heh`, `bvi`, `dhex`
    - **Windows** : `heh` (`winget install ndd7xv.heh`), `hexedit`, `bvi`
 
+**Attention : ceci modifie les octets du fichier.** Un éditeur hexadécimal n'a pas d'annulation que Xylem connaisse, pas de vérification de ce qu'est le fichier et pas de copie gardée : un octet tapé par-dessus un autre dans un programme, une image, une base de données ou une archive peut le rendre illisible, et Oops ne le ramène pas. Comme l'éditeur s'ouvre dans le cadre de Xylem, dans ses couleurs, on le prend facilement pour la visionneuse en hexadécimal (`H`), qui ne fait que montrer les octets. On les distingue par le cadre, qui dit que c'est un programme externe, et par les touches du bas, qui sont celles de l'éditeur.
+
+- Pour regarder les octets, utilisez la visionneuse : `V` puis `H`, avec l'inspecteur de données (`I`). Rien n'est écrit.
+- Avant de modifier, copiez le fichier (`C`).
+- C'est pourquoi il est désactivé au départ. Si vous l'avez activé pour un fichier, désactivez-le de nouveau : touche **I** à la page 1 de **F12**.
+
 Les éditeurs hexadécimaux de terminal s'exécutent de la même façon que l'éditeur
 de texte : **à l'intérieur du cadre de Xylem** par défaut
 (`editor_in_frame = true`) et avec **le thème de couleurs de Xylem**
@@ -49,10 +55,7 @@ le cadre de terminal.
 
 Le cadre indique qu'il s'agit d'un programme externe et comment quitter les plus courants. Il reçoit toutes les touches, et **Esc** peut ne pas le fermer : dans `hexedit`, **Ctrl+X** enregistre et quitte, et **Ctrl+C** quitte sans enregistrer. Après **Esc**, `hexedit` attend une autre touche et peut afficher `Unknown command` : appuyez sur **Espace** et recommencez.
 
-Si vous préférez que `E` n'ouvre pas du tout les fichiers binaires (et se
-contente de suggérer `O` dans le pied de page pour les ouvrir avec le programme
-du système), réglez **Edit binary files with E** sur `no`
-(`edit_binary = false` à la page 1 de **F12**).
+Depuis la 0.12.0, ceci est désactivé : `E` sur un fichier binaire le dit et n'ouvre rien tant que vous n'activez pas **Edit binary files with E** (`edit_binary = true`, touche **I** à la page 1 de **F12**).
 
 Pour attribuer un éditeur particulier à certains types de fichiers, listez-les
 dans la table `[editors]` de `config.toml` :
@@ -72,9 +75,7 @@ correspond l'emporte, dans l'ordre du fichier. `binary` s'applique aux fichiers
 binaires qu'aucun motif n'a retenus lorsque `binary_editor` est vide ; les
 autres fichiers s'ouvrent dans l'éditeur de texte habituel.
 
-Xylem n'a pas d'éditeur hexadécimal propre. Il exécute celui que vous avez
-installé à l'intérieur de son cadre, avec son thème de couleurs, et
-`edit_binary` en page 1 de **F12** désactive l'édition des fichiers binaires.
+Xylem n'a pas d'éditeur hexadécimal propre. Il exécute celui que vous avez installé à l'intérieur de son cadre, avec son thème de couleurs, une fois `edit_binary` activé en page 1 de **F12**.
 
 ## eXécuter (X)
 

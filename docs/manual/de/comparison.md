@@ -224,7 +224,7 @@ kann es besser, und Xylem bindet es ein.
   Weg, eine Datei zu beschädigen. Stattdessen öffnet E auf einer Binärdatei
   `hexedit`, `heh`, `bvi` oder `dhex` (den installierten oder den von Ihnen
   gewählten) im Rahmen und in den Farben von Xylem, oder einen grafischen wie
-  ImHex oder GHex. Siehe [Bearbeiten](execute.md).
+  ImHex oder GHex. Siehe [Bearbeiten](execute.md). Er ist ein Werkzeug für wenige und überschreibt die Bytes ohne Weg zurück: deshalb ist er ausgeschaltet, bis Sie ihn in F12 einschalten, und dort steht auch, wie man ihn vom Betrachter unterscheidet.
 - **Text bearbeiten:** Ihr Editor (`$VISUAL`, `$EDITOR` oder der in F12
   eingestellte), und auf Wunsch ein eigener Editor je Dateityp (`[editors]`).
 - **SSH:** das `ssh` des Systems, sodass Ihre Schlüssel, der Agent,
@@ -232,6 +232,7 @@ kann es besser, und Xylem bindet es ein.
 - **Cloud-Speicher:** Google Drive, S3 und andere über `rclone mount`; Xylem
   erkennt die Einbindung und passt sich an. Siehe [Cloud-Speicher](cloud.md).
 - **Git:** das Programm `git` selbst.
+- **Reinen Text blättern:** `less`, für das, was es besser kann: es zeigt die Ausgabe eines Befehls, während der Befehl noch schreibt, folgt ihr wie `tail -f` und braucht weniger Speicher. `xy --view` mag wie die Ausnahme in dieser Liste aussehen, und der Unterschied zum Hex-Editor sind die Kosten: ein Editor für Bytes müsste geschrieben und gepflegt werden, während der Betrachter schon da war und `--view` ihn nur von der Shell aus erreicht, für das, was ein Pager nicht liest (Tabellen, PDF, Bücher, Bilder, Archive). Siehe [Eine Datei im Betrachter](cli.md#eine-datei-im-betrachter).
 - **Dateien öffnen** (O): das Programm der Arbeitsumgebung für jeden Typ
   (`xdg-open`).
 - **Drucken** (P in ZTreeWin): `lp %t` mit eXecute.
