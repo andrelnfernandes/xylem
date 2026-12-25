@@ -16,6 +16,7 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 | `C` | ativa ou desativa as cores de sintaxe |
 | `W` | ativa ou desativa a quebra de linha automática |
 | `#` ou `L` | ativa ou desativa os números de linha (no modo texto) |
+| `2` `4` `8` | num texto, uma parada de tab a cada tantas colunas; `0` volta à que o Xylem tinha ao começar (8, ou o `-tN` de [`xy --view`](cli.md)). Fica valendo para os próximos textos, até o Xylem terminar |
 | `g` ou `:` | pula para uma linha (um deslocamento de byte em hexadecimal, uma linha da grade no modo tabela) |
 | `I` | em hexadecimal, o [inspetor de dados](#o-inspetor-de-dados): os bytes sob um cursor como números e datas |
 | `&` | mostra só as linhas que combinam, texto simples ou regex ([filtrar linhas](filter.md)); no modo tabela, o filtro SQL |

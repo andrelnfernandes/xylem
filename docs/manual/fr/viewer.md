@@ -15,6 +15,7 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | `C` | activer ou désactiver la coloration syntaxique |
 | `W` | activer ou désactiver le retour à la ligne automatique |
 | `#` ou `L` | activer ou désactiver les numéros de ligne (en mode texte) |
+| `2` `4` `8` | dans un texte, un taquet de tabulation toutes les tant de colonnes ; `0` revient à celui avec lequel Xylem a démarré (8, ou le `-tN` de [`xy --view`](cli.md)). Il reste pour les textes suivants, jusqu'à la fin de Xylem |
 | `g` ou `:` | aller à une ligne (un décalage d'octet en hexadécimal, une ligne de la grille en mode tableau) |
 | `I` | en hexadécimal, l'[inspecteur de données](#linspecteur-de-données) : les octets sous un curseur en nombres et en dates |
 | `&` | n'affiche que les lignes qui correspondent, texte simple ou regex ([filtrer les lignes](filter.md)) ; en mode tableau, le filtre SQL |

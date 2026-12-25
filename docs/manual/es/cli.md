@@ -122,7 +122,7 @@ Solo se miran las primeras 200 líneas, dentro de los primeros 64 KiB.
 | `+LÍNEA`, `+/TEXTO` | Con `--view`: empieza en esa línea, o en la primera línea con `TEXTO`. |
 | `-F` | Con `--view`: un texto que cabe en la pantalla se escribe en el terminal y `xy` termina, sin visor. |
 | `-s` | Con `--view`: varias líneas en blanco de un texto se muestran como una. |
-| `-tN` | Con `--view`: una parada de tabulación cada `N` columnas de un texto, de 1 a 16. |
+| `-tN` | Con `--view`: una parada de tabulación cada `N` columnas de un texto, de 1 a 16. En el visor, `2`, `4` y `8` la cambian y `0` la devuelve. |
 | `--cwd-file ARCHIVO` | Al pulsar Alt+Q, escribe el directorio actual en `ARCHIVO`. Una función del shell lo lee y cambia de directorio. [Salir y cambiar el directorio de la shell](quit.md) incluye la función. |
 | `--default-config` | Muestra un archivo de configuración con cada opción, su valor predeterminado y un comentario explicativo. |
 | `--man` | Muestra la página de manual, en el idioma de la ayuda. Con la salida redirigida, imprime su código fuente roff. Ver [La página de manual](#la-página-de-manual). |

@@ -122,7 +122,7 @@ Angesehen werden nur die ersten 200 Zeilen, innerhalb der ersten 64 KiB.
 | `+ZEILE`, `+/TEXT` | Mit `--view`: beginnt bei dieser Zeile oder bei der ersten Zeile mit `TEXT`. |
 | `-F` | Mit `--view`: ein Text, der auf den Bildschirm passt, wird ins Terminal geschrieben, und `xy` endet, ohne Betrachter. |
 | `-s` | Mit `--view`: mehrere Leerzeilen eines Textes erscheinen als eine. |
-| `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. |
+| `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. Im Betrachter ändern ihn `2`, `4` und `8`, und `0` stellt ihn wieder her. |
 | `--cwd-file DATEI` | Schreibt bei Alt+Q das aktuelle Verzeichnis in `DATEI`. Eine Shell-Funktion liest es aus und wechselt das Verzeichnis. [Beenden und Verzeichnis der Shell wechseln](quit.md) enthält die Funktion. |
 | `--default-config` | Gibt eine kommentierte Konfigurationsdatei mit allen Optionen und Standardwerten aus. |
 | `--man` | Zeigt die Handbuchseite an, in der Sprache der Hilfe. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. Siehe [Die Handbuchseite](#die-handbuchseite). |

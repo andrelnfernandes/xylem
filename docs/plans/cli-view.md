@@ -363,6 +363,31 @@ fixar).
   arquivos (viewer), `-F` sem `--view` (erro).
 - **Não conferido:** Windows (as cores vão pelo crossterm, não testado), macOS, BSDs.
 
+## Etapa 8: `2`, `4`, `8` e `0` escolhem a tabulação no texto (aprovada em 2026-12-25, branch `view-tab-keys`)
+
+Pedido do zoomosis na issue 191: o Tab alternando entre 2, 4 e 8. O Tab já abre o
+sumário (livro, PDF, Markdown), anda pelos links e lista os arquivos de um patch; os
+números estavam livres no texto e, nos quadrinhos, já dizem "quantos" (`2` `4` `6` `8`
+cortam a página, `0` a devolve inteira).
+
+- **Teclas:** `2`, `4` e `8` no modo texto, sem Ctrl nem Alt; `0` volta à tabulação com
+  que o programa começou (8, ou a do `-tN`). Uma nota diz `Tab stop: N`. Os outros
+  números não fazem nada; os outros valores continuam só no `-tN`.
+- **Onde vale:** no texto do próprio arquivo, inteiro na memória ou lido por janela.
+  Não em hexa, dump, tabela, nem no Markdown formatado (tabulação fixa em 8) ou num
+  documento cujo texto é o Xylem que monta.
+- **Como:** as linhas guardam as tabulações já trocadas por espaços, então a troca as
+  monta de novo a partir dos bytes, pelo mesmo caminho da troca de codificação (`O`),
+  e volta à linha que estava no topo. Nada do arquivo é lido além do que já era.
+- **Vale para o processo:** a largura é uma só (a janela de um arquivo grande monta as
+  linhas noutra thread), então fica para os textos abertos depois, até o programa
+  terminar. Não é gravada na configuração.
+- **Fecha uma porta:** número antes de uma tecla, como prefixo de repetição do `less` e
+  do `most`, não cabe mais no modo texto.
+- **Testado:** unidade (as três larguras, o `0`, os números sem efeito, hexa); num
+  terminal: arquivo pequeno, `-t3` com `0`, arquivo de 700 mil linhas (32 MB) perto do
+  fim, entrada por pipe.
+
 ## Em estudo: seguir o pipe, como `tail -f` e o `F` do `less` (2026-12-24)
 
 Hoje a entrada padrão é lida inteira para um arquivo antes de o viewer abrir. Daí dois

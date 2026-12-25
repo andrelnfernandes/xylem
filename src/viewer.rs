@@ -81,8 +81,20 @@ fn row_bytes(mode: ViewMode) -> usize {
 const TAB_WIDTH: usize = 8;
 
 /// The columns of a tab stop in a text, for the whole process: `TAB_WIDTH`,
-/// or what `xy -tN --view` asked for.
+/// what `xy -tN --view` asked for, or what `2`, `4` and `8` chose in a text.
+/// The lines of a big text are laid out by another thread, so it is one for
+/// all of them.
+#[cfg(not(test))]
 static TAB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
+// In the tests each thread has its own: one test choosing a tab stop would
+// change the lines another is laying out at the same time.
+#[cfg(test)]
+thread_local! {
+    static TAB: std::sync::atomic::AtomicUsize =
+        const { std::sync::atomic::AtomicUsize::new(TAB_WIDTH) };
+}
+/// The tab stop the program started with, which `0` in a text goes back to.
+static TAB_START: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
 /// `xy -s --view`: a run of blank lines of a text is one blank line.
 static SQUEEZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -93,14 +105,28 @@ pub const TAB_MAX: usize = 16;
 pub fn set_pager_text(tab: Option<usize>, squeeze: bool) {
     use std::sync::atomic::Ordering::Relaxed;
     if let Some(tab) = tab {
-        TAB.store(tab.clamp(1, TAB_MAX), Relaxed);
+        let tab = tab.clamp(1, TAB_MAX);
+        set_tab_width(tab);
+        TAB_START.store(tab, Relaxed);
     }
     SQUEEZE.store(squeeze, Relaxed);
 }
 
 /// The columns of a tab stop in a text.
 pub(crate) fn tab_width() -> usize {
-    TAB.load(std::sync::atomic::Ordering::Relaxed)
+    use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(not(test))]
+    return TAB.load(Relaxed);
+    #[cfg(test)]
+    TAB.with(|tab| tab.load(Relaxed))
+}
+
+fn set_tab_width(tab: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(not(test))]
+    TAB.store(tab, Relaxed);
+    #[cfg(test)]
+    TAB.with(|t| t.store(tab, Relaxed));
 }
 pub(crate) const PAN_STEP: usize = 8;
 /// Links followed in a guide that Backspace can go back through.
@@ -7795,6 +7821,35 @@ impl Viewer {
         }
     }
 
+    /// Whether what is on the screen is the text of the file with its tabs
+    /// as spaces: not hex, a table, a document shown as text of its own
+    /// making, or the pages of Markdown, whose tab stop is fixed.
+    fn has_tab_stops(&self) -> bool {
+        self.mode == ViewMode::Text && !self.binary && !self.no_source()
+    }
+
+    /// `2`, `4` and `8` in a text: a tab stop every that many columns, and
+    /// `0` (`None`) the one the program started with. The lines are laid out
+    /// again from the bytes, at the line that was at the top. It stays for
+    /// the texts opened after this one, until the program ends.
+    fn set_tab_stop(&mut self, tab: Option<usize>) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let tab = tab.unwrap_or_else(|| TAB_START.load(Relaxed));
+        if tab != tab_width() {
+            let line = self.top_line();
+            let (manual, on) = (self.charset_manual, self.colors_on);
+            set_tab_width(tab);
+            self.set_charset(self.charset);
+            self.charset_manual = manual;
+            self.colors_on = on && self.colors.is_some();
+            // A window knows only its first lines again: there when it is counted.
+            if self.windowed() {
+                self.wish = Some(line);
+            }
+        }
+        self.note = Some(format!("Tab stop: {tab}"));
+    }
+
     /// O: the next codepage, decoded again from the bytes.
     pub fn cycle_charset(&mut self) {
         if self.mode == ViewMode::Dump {
@@ -8988,6 +9043,12 @@ impl Viewer {
             }
             KeyCode::Char('w' | 'W') => {
                 self.toggle_wrap();
+                Action::None
+            }
+            // The digits that cut the page of a comic set the tab stop of a
+            // text, and 0 is "as it was" in both.
+            KeyCode::Char(n @ ('2' | '4' | '8' | '0')) if !ctrl && !alt && self.has_tab_stops() => {
+                self.set_tab_stop((n != '0').then_some(n as usize - '0' as usize));
                 Action::None
             }
             KeyCode::Char('#' | 'l' | 'L') => {
@@ -11532,6 +11593,50 @@ mod tests {
         let text = "\n\na\n\n \n\t\r\nb\n\nc\n\n\n";
         assert_eq!(all(text, 8, true), ["", "a", "", "b", "", "c", ""]);
         assert_eq!(all(text, 8, false).len(), 11);
+    }
+
+    #[test]
+    fn digits_set_the_tab_stop_of_a_text_and_zero_takes_it_back() {
+        let mut v = viewer(b"a\tb\n\tc\n");
+        let shown = |v: &Viewer| v.visible_lines(2);
+        assert_eq!(shown(&v), ["a       b", "        c"]);
+        for (key, lines) in [
+            ('4', ["a   b", "    c"]),
+            ('2', ["a b", "  c"]),
+            ('8', ["a       b", "        c"]),
+        ] {
+            press(&mut v, KeyCode::Char(key));
+            assert_eq!(shown(&v), lines);
+            assert_eq!(v.note.as_deref(), Some(format!("Tab stop: {key}").as_str()));
+        }
+        // 0 is the tab stop the program started with.
+        press(&mut v, KeyCode::Char('4'));
+        press(&mut v, KeyCode::Char('0'));
+        assert_eq!(shown(&v), ["a       b", "        c"]);
+        assert_eq!(v.note.as_deref(), Some("Tab stop: 8"));
+        // The other digits are no tab stop, and neither is one with Ctrl or Alt.
+        for key in ['1', '3', '5', '6', '7', '9'] {
+            v.note = None;
+            press(&mut v, KeyCode::Char(key));
+            assert_eq!((shown(&v)[0].as_str(), &v.note), ("a       b", &None));
+        }
+        v.handle_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::ALT));
+        assert_eq!(shown(&v)[0], "a       b");
+        // The line at the top stays.
+        let mut v = viewer(b"\tone\n\ttwo\n\tthree\n");
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Char('4'));
+        assert_eq!(v.visible_lines(1), ["    two"]);
+        // In hex the bytes have no tab stop to set.
+        v.toggle_mode();
+        assert_eq!(v.mode, ViewMode::Hex);
+        v.note = None;
+        press(&mut v, KeyCode::Char('2'));
+        assert_eq!(v.note, None);
+        // (Hex starts at the first byte, so the text is at its top again.)
+        v.mode = ViewMode::Text;
+        assert_eq!(v.visible_lines(1), ["    one"]);
+        set_tab_width(TAB_WIDTH);
     }
 
     #[test]
