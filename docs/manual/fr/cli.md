@@ -122,7 +122,7 @@ Seules les 200 premières lignes sont regardées, dans les 64 premiers Kio.
 | `+LIGNE`, `+/TEXTE` | Avec `--view` : commence à cette ligne, ou à la première ligne contenant `TEXTE`. |
 | `-F` | Avec `--view` : un texte qui tient à l'écran est écrit dans le terminal et `xy` se termine, sans visionneuse. |
 | `-s` | Avec `--view` : plusieurs lignes vides d'un texte s'affichent comme une seule. |
-| `-tN` | Avec `--view` : un taquet de tabulation toutes les `N` colonnes d'un texte, de 1 à 16. |
+| `-tN` | Avec `--view` : un taquet de tabulation toutes les `N` colonnes d'un texte, de 1 à 16. Dans la visionneuse, `2`, `4` et `8` le changent et `0` le rétablit. |
 | `--cwd-file FICHIER` | Avec Alt+Q, écrit le répertoire courant dans `FICHIER`. Une fonction shell le lit et change de répertoire. [Quitter et changer le répertoire du shell](quit.md) fournit cette fonction. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
 | `--man` | Affiche la page de manuel, dans la langue de l'aide. Si la sortie est redirigée, imprime sa source roff. Voir [La page de manuel](#la-page-de-manuel). |

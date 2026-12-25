@@ -15,6 +15,7 @@ Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y
 | `C` | activar o desactivar colores de sintaxis |
 | `W` | activar o desactivar el ajuste de línea |
 | `#` o `L` | activar o desactivar números de línea (en modo texto) |
+| `2` `4` `8` | en un texto, una parada de tabulación cada tantas columnas; `0` vuelve a la que tenía Xylem al empezar (8, o el `-tN` de [`xy --view`](cli.md)). Se mantiene para los textos siguientes, hasta que Xylem termina |
 | `g` o `:` | saltar a una línea (un desplazamiento de byte en hexadecimal, una fila en modo tabla) |
 | `I` | en hexadecimal, el [inspector de datos](#el-inspector-de-datos): los bytes bajo un cursor como números y fechas |
 | `&` | muestra solo las líneas que coinciden, texto simple o regex ([filtrar líneas](filter.md)); en modo tabla, el filtro SQL |

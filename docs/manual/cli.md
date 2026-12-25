@@ -122,7 +122,7 @@ Only the first 200 lines are looked at, within the first 64 KiB.
 | `+LINE`, `+/TEXT` | With `--view`: starts at that line, or at the first line with `TEXT`. |
 | `-F` | With `--view`: a text that fits the screen is written to the terminal and `xy` ends, with no viewer. |
 | `-s` | With `--view`: several blank lines of a text show as one. |
-| `-tN` | With `--view`: a tab stop every `N` columns of a text, from 1 to 16. |
+| `-tN` | With `--view`: a tab stop every `N` columns of a text, from 1 to 16. In the viewer, `2`, `4` and `8` change it and `0` takes it back. |
 | `--cwd-file FILE` | On Alt+Q, writes the current directory to `FILE`. A shell function reads it and changes directory. [Quitting](quit.md) has the function. |
 | `--default-config` | Prints a configuration file with every option, its default and a comment. |
 | `--man` | Shows the manual page, in the language of the help. With the output redirected, prints its source. See [The manual page](#the-manual-page). |
