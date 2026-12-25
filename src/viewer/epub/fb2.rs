@@ -42,7 +42,7 @@ pub fn is_fb2(path: &std::path::Path) -> bool {
 fn raw_book(bytes: &[u8], limits: Limits) -> Result<(Cow<'_, [u8]>, bool), String> {
     if bytes.starts_with(b"PK\x03\x04") {
         let mut pkg = Package::open(std::io::Cursor::new(bytes), limits)
-            .map_err(|_| "Not a ZIP this viewer can read: showing the bytes".to_string())?;
+            .map_err(|why| why.says("Not a ZIP this viewer can read: showing the bytes", "ZIP"))?;
         let files: Vec<&String> = pkg.names.iter().filter(|n| !n.ends_with('/')).collect();
         let [name] = files.as_slice() else {
             return Err("Not one FictionBook alone in the ZIP: showing it as a ZIP".into());
