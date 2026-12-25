@@ -300,3 +300,36 @@ primeira tela e só saía com `pkill`. A causa e a correção são dele.
   redimensionamento, Ctrl+Z com `fg`, e o gerenciador (V, Esc, sair), iguais ao binário
   de antes.
 - **Não conferido:** macOS e FreeBSD (pedido ao zoomosis), o mouse e a colagem.
+
+
+## Etapa 6: a tabela pela entrada padrão (aprovada em 2026-12-23, branch `view-stdin-table`)
+
+Pedido do autor, depois de o teste dos exemplos do manual mostrar que `cat t.csv | xy
+--view -` saía como texto e SQLite, Parquet e XLSX em hex: todo leitor de tabela decide
+pela extensão, e o arquivo guardado se chamava `stdin`.
+
+- **Desenho:** depois de guardada a entrada, os primeiros e os últimos 64 KiB do arquivo
+  são comparados (`tabular_loader::extension_of_bytes`) e o arquivo é renomeado para
+  `stdin.<extensão>`. Nenhum leitor mudou: o viewer abre o arquivo como abriria um de
+  mesmo nome no disco, pelos mesmos processos e limites.
+- **Binários:** SQLite (`SQLite format 3\0`), Parquet (`PAR1` nas duas pontas), e ZIP
+  com `xl/workbook.xml` (XLSX) ou `xl/workbook.bin` (XLSB) no diretório, ou com a
+  primeira entrada `mimetype` de um ODS.
+- **Texto:** até 200 linhas dentro dos primeiros 64 KiB. JSON Lines se toda linha vai
+  de `{` a `}`. CSV ou TSV se toda linha tem o mesmo número (um ao menos) de tabulações,
+  vírgulas ou pontos e vírgulas fora de aspas, e a primeira linha só tem nomes: nenhum
+  campo vazio, nenhum número.
+- **O que fica texto, de propósito:** uma linha só, linha em branco, caractere de
+  controle (cores de terminal), vírgula seguida de espaço (prosa), aspas abertas no fim
+  da linha, e primeira linha com número. A primeira versão não tinha a regra do número
+  e transformava a saída do `du` (tamanho, tabulação, caminho) em tabela, com a primeira
+  linha como nomes.
+- **Fora:** XLS (mesmo contêiner de um DOC) e DBF (sem assinatura).
+- **Ameaça:** a detecção só compara bytes e conta separadores; quem interpreta é o
+  leitor do formato, que já trata o arquivo como hostil. Um ZIP que só cita o nome da
+  pasta de trabalho vai ao leitor de planilhas, como iria um arquivo chamado `.xlsx`.
+- **Conferido no tmux (Linux):** CSV, JSON Lines, SQLite, Parquet e XLSX abrem como
+  tabela; `git log`, `ps aux`, `ls -l`, `du -a` e um TOML continuam texto; com a saída
+  num pipe os bytes passam como antes; a pasta da execução é removida ao sair.
+- **Não conferido:** ODS e XLSB pelo pipe (sem amostra no repositório; só o teste
+  unitário da detecção), macOS, BSDs e Windows.

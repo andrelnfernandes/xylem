@@ -282,6 +282,7 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
     if !std::io::IsTerminal::is_terminal(&stdout()) {
         return view_to_output(files);
     }
+    remove_stale_run_dirs();
     let (paths, label) = match files {
         [_, ..] => {
             // Every name, before the terminal changes.
@@ -372,6 +373,14 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
 /// How much of the standard input `xy --view -` keeps.
 const STDIN_MAX: u64 = 512 << 20;
 
+/// The folders that earlier runs left behind, when they ended without
+/// removing theirs: gone at the start of this one.
+fn remove_stale_run_dirs() {
+    if let Some(base) = platform::cache_dir() {
+        platform::remove_stale_run_dirs(&base);
+    }
+}
+
 /// The folder of this run, with what was extracted or kept in it.
 fn remove_run_dir() {
     if let Some(base) = platform::cache_dir() {
@@ -407,7 +416,36 @@ fn stdin_to_file() -> anyhow::Result<(PathBuf, bool)> {
         file.set_len(STDIN_MAX)
             .context("cannot keep the standard input")?;
     }
+    drop(file);
+    // A table has no name to be told by: the kept file takes the extension
+    // its bytes say, and the viewer reads it as that table.
+    if let Some(extension) = table_extension(&path) {
+        let named = path.with_extension(extension);
+        if std::fs::rename(&path, &named).is_ok() {
+            return Ok((named, cut));
+        }
+    }
     Ok((path, cut))
+}
+
+/// The extension of the table kept in `path`, by its first and last bytes
+/// (`tabular_loader::extension_of_bytes`); `None` for anything else, and
+/// for a file that cannot be read again.
+fn table_extension(path: &std::path::Path) -> Option<&'static str> {
+    use std::io::{Read, Seek, SeekFrom};
+    use viewer::tabular_loader::{SNIFF, extension_of_bytes};
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut head = Vec::with_capacity(SNIFF);
+    Read::by_ref(&mut file)
+        .take(SNIFF as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    let mut tail = Vec::with_capacity(SNIFF);
+    file.seek(SeekFrom::Start(size.saturating_sub(SNIFF as u64)))
+        .ok()?;
+    file.take(SNIFF as u64).read_to_end(&mut tail).ok()?;
+    extension_of_bytes(&head, &tail)
 }
 
 /// `xy --view` with its output in a pipe or in a file: the files, or the
@@ -531,6 +569,7 @@ pub fn main() -> anyhow::Result<()> {
     }
 
     let migrated = platform::migrate_from_xt();
+    remove_stale_run_dirs();
     let (config, config_error) = config::Config::load();
     let mut app = App::new(root);
     app.session = session::Session::detect();

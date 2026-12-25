@@ -34,7 +34,7 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 - **E** 用您的编辑器打开该文件，返回查看器时显示新内容。
 - **会离开查看器的按键**被拒绝，查看器提示 `Not available with --view`：目前是记录的 Batch（Ctrl+B）。
 - **`--view` 后面的就是文件名**，无论它看起来像什么：`xy --view -x` 显示文件 `-x`。
-- **无法显示的文件名**会在屏幕切换之前报告，退出码为 1：`cannot view FILE` 及原因，或 `FILE is a directory`。`--view` 只接受一个文件，不能与目录或 `--cwd-file` 同用。
+- **无法显示的文件名**会在屏幕切换之前报告，退出码为 1：`cannot view FILE` 及原因，或 `FILE is a directory`。`--view` 不能与目录、其他机器的地址或 `--cwd-file` 同用：`--view takes files and nothing else`。
 - **之后读取失败的文件**（在慢速挂载上，文件在后台读取，Esc 可取消）会使程序结束，给出原因，退出码为 1。
 
 文件经过与 `V` 相同的读取器和相同的独立进程，限制也相同（[安全](security.md)）。目前还不能这样读取：其他主机上的文件或归档内的文件。
@@ -44,13 +44,13 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 `COMMAND | xy --view -` 显示命令写出的内容，与 `less` 和 `most` 一样：`git log | xy --view -`、`journalctl -b | xy --view -`。名为 `-` 的文件写作 `./-`。
 
 - **先读到末尾**，然后屏幕才切换，因此 Ctrl+C 仍能停止一个永不结束的命令。阅读期间新到的内容不会被跟随。
-- **它是什么**由字节判断，因为没有文件名：文本、表格、PDF、图片、归档的报告。
-- **最多保留 512 MiB**，超出时标题栏显示 `(standard input, cut at 512 MiB)`。内容保存在 Xylem 自己的一个文件中，位于它的缓存文件夹，只有您可以读取，程序结束时删除。
+- **它是什么**由字节判断，因为没有文件名：文本、表格、PDF、图片、归档的报告。哪些表格，见[管道中的例子](#管道中的例子)。
+- **最多保留 512 MiB**，超出时标题栏显示 `(standard input, cut at 512 MiB)`。内容保存在 Xylem 自己的一个文件中，位于它的缓存文件夹，只有您可以读取，程序结束时删除。如果程序在此之前被杀死，文件会留到 Xylem 下次启动：启动时会删除已不存在的运行留下的内容（Windows 除外）。
 - **E 和 `y`** 被拒绝（`Not available for the standard input`）：没有属于您的文件可编辑，也没有路径可复制。
 - **手册页：** `MANPAGER="xy --view -" man ls` 显示手册页，粗体和下划线各用一种颜色（参见[程序为终端写出的内容](viewer.md#程序为终端写出的内容)）。
 - **没有管道时**（单独输入 `xy --view -`）程序会说明这一点，并以退出码 1 结束。
 
-按键来自终端，文本来自管道。只在 Linux 上试过。
+按键来自终端，文本来自管道。在 Linux、macOS 和 FreeBSD 上试过。
 
 ### 输出到管道或文件
 
@@ -62,6 +62,47 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 
 输出是终端而按键没有终端时（输出在终端上的 cron 任务），程序提示 `--view needs a terminal for its keys`，并以退出码 1 结束。
 
+### 管道中的例子
+
+在管道的末尾，输出是屏幕时，查看器打开命令写出的内容：
+
+```bash
+git log --stat | xy --view -            # 历史记录，需要时带 git 的颜色（--color）
+git diff | xy --view -                  # 标题栏统计文件数和改动的行数
+journalctl -b | xy --view - +/error     # 从第一个含 "error" 的行开始；空格跳到下一个
+ps aux | xy --view - +/ssh
+make 2>&1 | xy -s --view -              # 连续的多个空行显示为一行
+```
+
+作为其他程序的分页器：
+
+```bash
+PAGER="xy --view -" git log
+MANPAGER="xy --view -" man ls
+```
+
+在管道的中间，或输出到文件时，它像 `cat` 一样原样复制字节：
+
+```bash
+xy --view notes.txt todo.txt | grep -n todo
+man ls | xy --view - > ls.txt
+```
+
+表格经过管道也以表格打开，由字节识别：
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite、Parquet、XLSX、XLSB 和 ODS** 由文件签名识别，或由 ZIP 中列出的工作簿识别。
+- **JSON Lines：** 每一行都是 `{` 和 `}` 之间的对象。
+- **CSV 和 TSV：** 每一行的逗号、分号或制表符数量相同，且第一行是名称而没有数字。因此 `du`（输出大小、制表符和路径）仍是文本，带空行、带终端颜色或逗号后跟空格的文本也是。
+- **不识别：** XLS 和 DBF，以及没有名称行的 CSV。请用文件名打开（`xy --view data.xls`）。
+
+只查看前 64 KiB 之内的前 200 行。
+
 ## 选项
 
 | 选项 | 功能说明 |
@@ -72,13 +113,19 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 | `-tN` | 与 `--view` 同用：文本中每 `N` 列一个制表位，1 到 16。 |
 | `--cwd-file FILE` | 按 Alt+Q 时将当前目录写入 `FILE`。shell 函数读取该文件并切换当前工作目录。[退出](quit.md)提供了该函数。 |
 | `--default-config` | 输出包含全部配置选项、默认值及注释说明的配置文件内容。 |
-| `--man` | 显示 man 手册页。重定向输出时输出手册页源码。 |
+| `--man` | 以帮助的语言显示 man 手册页。重定向输出时输出手册页源码。见 [man 手册页](#man-手册页)。 |
 | `-h`, `--help` | 显示选项及配置文件路径。 |
 | `-V`, `--version` | 显示版本信息。 |
 
-## 安装 man 手册页
+## man 手册页
 
-`.deb` 和 `.rpm` 安装包会自动安装它。若通过二进制文件或 Cargo 安装：
+`xy --man` 显示 man 手册页，也就是合成一页的本手册。
+
+- **语言**与帮助相同：[配置文件](configuration.md#配置文件)中的选项 `help_language`，`"auto"`（取自 `LC_ALL`、`LC_MESSAGES` 和 `LANG`）或 `"en"`、`"zh"` 这样的代码。某种语言还没有的内容以英文显示。
+- **在终端中**通过 `man -l -` 显示。失败时通过 `groff -man -Tutf8` 和 `PAGER` 指定的程序，没有 `PAGER` 时用 `less -R`。
+- **输出被重定向时**，或既没有 `man` 也没有 `groff` 时（Windows），输出手册页的 roff 源码。
+
+`.deb` 和 `.rpm` 安装包会安装手册页，因此 `man xy` 可以显示它。若通过二进制文件或 Cargo 安装：
 
 ```bash
 mkdir -p ~/.local/share/man/man1 && xy --man > ~/.local/share/man/man1/xy.1
@@ -99,6 +146,8 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 | `XDG_CONFIG_HOME` | 从 `$XDG_CONFIG_HOME/xylem/` 读取配置，而非 `~/.config/xylem/`。 |
 | `SHELL` | 内置终端使用的 shell。 |
 | `VISUAL`, `EDITOR` | 未在配置中指定编辑器时，`E` 命令调用的编辑器。 |
+| `PAGER` | `man` 无法显示手册页时，`xy --man` 使用的分页器。 |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | `help_language = "auto"` 时，帮助和 `xy --man` 的语言。 |
 | `XY_DOCKER` | 用于 `docker://` 地址的程序。设置 `XY_DOCKER=podman` 可使用 Podman。 |
 
 在内置终端内部，Xylem 会设置 `XY_TERMINAL=1`，并在 bash、zsh 和 fish 中将已标记的文件存入 `XY_TAGGED`。参见[内置终端](terminal.md)。

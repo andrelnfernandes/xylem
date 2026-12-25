@@ -89,6 +89,10 @@ In more detail:
   a look (hidden characters in names, setuid files, executables without
   protections, Office documents with macros), the Timeline shows the files by
   date, and the Table opens the list in the table viewer.
+- **A pager from the shell:** `xy --view FILE` shows one file in the viewer
+  and nothing else, and `COMMAND | xy --view -` what a command writes, as
+  `less` and `most` do, for text, tables, books, pictures and PDFs
+  ([the command line](docs/manual/cli.md#one-file-in-the-viewer)).
 - **Looking inside:** a text, hex and dump viewer with search, a line filter with
   regular expressions and syntax colors, Markdown shown rendered, EPUB, FB2
   and Mobipocket ebooks to read as a book, comics (CBZ, CB7, CBT, and CBR through 7-Zip) read
@@ -181,13 +185,37 @@ presentations:
 ## Usage
 
 ```bash
-xy [directory]
+xy [directory]                 # the file manager
+xy --view FILE...              # one file, or several, in the viewer: a pager
+COMMAND | xy --view -          # what a command writes, from the standard input
 ```
 
 With no argument, it opens the current directory. `xy --help` shows the
 options. To have the shell end up in the directory you were in when you quit
 with Alt+Q, add the small shell function from
 [Quitting and changing the shell's directory](docs/manual/quit.md).
+
+### As a pager (`xy --view`)
+
+`xy --view` is the viewer alone, with no file manager around it: a pager like
+`less` and `most`, for whatever the viewer reads. It reads a file or the
+standard input, and Q or Esc goes back to the shell.
+
+```bash
+xy --view server.log +/error            # starts at the first line with "error"
+xy --view report.pdf data.xlsx          # N and P go from one file to the other
+git log --stat | xy --view -            # the standard input
+journalctl -b | xy --view -
+curl -s https://example.org/data.csv | xy --view -    # a table opens as a table
+PAGER="xy --view -" git diff            # as the pager of another program
+MANPAGER="xy --view -" man ls
+xy --view notes.txt | grep -n todo      # in a pipe it copies the bytes, as cat does
+```
+
+The text has no frame, so the mouse of the terminal selects it. The colors of
+`git log --color` and the bold of a manual page show as such, and no other
+escape sequence reaches the terminal.
+[The command line](docs/manual/cli.md#one-file-in-the-viewer) has the rest.
 
 **Coming from 0.7?** Some Alt keys changed in 0.8 (Alt+U is now Usage, Alt+D
 Duplicates); the [release notes](docs/manual/releases.md) have the table and

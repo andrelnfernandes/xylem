@@ -35,7 +35,7 @@ The same addresses work in `L` (Log) inside Xylem. See
 - **E** opens your editor on the file and comes back to the viewer with the new contents.
 - **A key that would leave the viewer** is refused, and the viewer says `Not available with --view`: today that is the Batch of the records (Ctrl+B).
 - **What follows `--view` is the name**, whatever it looks like: `xy --view -x` shows the file `-x`.
-- **A name that cannot be shown** is said before the screen changes, with exit code 1: `cannot view FILE` and the reason, or `FILE is a directory`. `--view` takes one file and goes with no directory and no `--cwd-file`.
+- **A name that cannot be shown** is said before the screen changes, with exit code 1: `cannot view FILE` and the reason, or `FILE is a directory`. `--view` goes with no directory, no address of another machine and no `--cwd-file`: `--view takes files and nothing else`.
 - **A file that fails to read after that** (on a slow mount, where it is read in the background and Esc cancels) ends the program with the reason and exit code 1.
 
 The file goes through the same readers and the same separate processes as with `V`, with the same limits ([Security](security.md)). Not read this way yet: a file of another machine or inside an archive.
@@ -45,13 +45,13 @@ The file goes through the same readers and the same separate processes as with `
 `COMMAND | xy --view -` shows what a command writes, as `less` and `most` do: `git log | xy --view -`, `journalctl -b | xy --view -`. A file named `-` is `./-`.
 
 - **It is read to its end first**, before the screen changes, so Ctrl+C still stops a command that never ends. What comes in while you read is not followed.
-- **What it is** is told by its bytes, since there is no name: text, a table, a PDF, a picture, an archive's report.
-- **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends.
+- **What it is** is told by its bytes, since there is no name: text, a table, a PDF, a picture, an archive's report. For which tables, see [Examples in a pipe](#examples-in-a-pipe).
+- **Up to 512 MiB** are kept, and the header says `(standard input, cut at 512 MiB)` when there was more. They are kept in a file of Xylem's own, in its cache folder, readable only by you and removed when the program ends. If the program is killed before that, the file stays until Xylem starts again, which removes what a run that is gone left behind (not on Windows).
 - **E and `y`** are refused (`Not available for the standard input`): there is no file of yours to edit, and no path to copy.
 - **A manual page:** `MANPAGER="xy --view -" man ls` shows it with its bold and its underline, each in a color (see [What a program wrote for a terminal](viewer.md#what-a-program-wrote-for-a-terminal)).
 - **With no pipe** (`xy --view -` typed alone) it says so and ends with exit code 1.
 
-The keys come from the terminal while the text comes from the pipe. Tried on Linux only.
+The keys come from the terminal while the text comes from the pipe. Tried on Linux, macOS and FreeBSD.
 
 ### The output in a pipe or in a file
 
@@ -63,6 +63,47 @@ With the output anywhere but a terminal (`xy --view notes.txt | head`, `man ls |
 
 With a terminal for the output and none for the keys (a job of cron with the output on a terminal), it says `--view needs a terminal for its keys` and ends with exit code 1.
 
+### Examples in a pipe
+
+At the end of a pipe, with the screen for the output, the viewer opens on what the command wrote:
+
+```bash
+git log --stat | xy --view -            # the history, with git's colors when asked (--color)
+git diff | xy --view -                  # the header counts the files and the lines changed
+journalctl -b | xy --view - +/error     # starts at the first line with "error"; Space is the next
+ps aux | xy --view - +/ssh
+make 2>&1 | xy -s --view -              # several blank lines in a row show as one
+```
+
+As the pager of another program:
+
+```bash
+PAGER="xy --view -" git log
+MANPAGER="xy --view -" man ls
+```
+
+In the middle of a pipe, or with the output in a file, it copies the bytes, as `cat` does:
+
+```bash
+xy --view notes.txt todo.txt | grep -n todo
+man ls | xy --view - > ls.txt
+```
+
+A table opens as a table through the pipe too, told by its bytes:
+
+```bash
+curl -s https://example.org/data.csv | xy --view -
+sqlite3 -csv -header app.db 'select * from users' | xy --view -
+cat report.xlsx | xy --view -
+```
+
+- **SQLite, Parquet, XLSX, XLSB and ODS** are told by their signature, or by the workbook named in the ZIP.
+- **JSON Lines** when every line is an object between `{` and `}`.
+- **CSV and TSV** when every line has the same number of commas, of semicolons or of tabs, and the first line has names and no number. So `du`, which writes a size, a tab and a path, stays a text, and so does a text with a blank line, with colors of a terminal, or with a comma followed by a space.
+- **Not told:** XLS and DBF, and a CSV with no line of names. Give those by the name of the file (`xy --view data.xls`).
+
+Only the first 200 lines are looked at, within the first 64 KiB.
+
 ## Options
 
 | Option | What it does |
@@ -73,13 +114,19 @@ With a terminal for the output and none for the keys (a job of cron with the out
 | `-tN` | With `--view`: a tab stop every `N` columns of a text, from 1 to 16. |
 | `--cwd-file FILE` | On Alt+Q, writes the current directory to `FILE`. A shell function reads it and changes directory. [Quitting](quit.md) has the function. |
 | `--default-config` | Prints a configuration file with every option, its default and a comment. |
-| `--man` | Shows the manual page. With the output redirected, prints its source. |
+| `--man` | Shows the manual page, in the language of the help. With the output redirected, prints its source. See [The manual page](#the-manual-page). |
 | `-h`, `--help` | Shows the options and the path of the configuration file. |
 | `-V`, `--version` | Shows the version. |
 
-## Installing the manual page
+## The manual page
 
-The `.deb` and `.rpm` packages install it. From a binary or from Cargo:
+`xy --man` shows the manual page, which is this manual in one page.
+
+- **The language** is the one of the help: the option `help_language` of the [configuration file](configuration.md#the-configuration-file), `"auto"` (from `LC_ALL`, `LC_MESSAGES` and `LANG`) or a code such as `"en"` or `"pt"`. What a language does not have yet comes in English.
+- **In a terminal** it goes through `man -l -`. Where that fails, through `groff -man -Tutf8` and the program of `PAGER`, or `less -R` with no `PAGER`.
+- **With the output redirected**, or with neither `man` nor `groff` (Windows), it prints the source of the page, in roff.
+
+The `.deb` and `.rpm` packages install the page, so `man xy` shows it. From a binary or from Cargo:
 
 ```bash
 mkdir -p ~/.local/share/man/man1 && xy --man > ~/.local/share/man/man1/xy.1
@@ -100,6 +147,8 @@ This overwrites an existing `config.toml`.
 | `XDG_CONFIG_HOME` | The configuration is read from `$XDG_CONFIG_HOME/xylem/` instead of `~/.config/xylem/`. |
 | `SHELL` | The shell of the built-in terminal. |
 | `VISUAL`, `EDITOR` | The editor for `E`, when none is set in the configuration. |
+| `PAGER` | The pager of `xy --man` where `man` cannot show the page. |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | The language of the help and of `xy --man`, with `help_language = "auto"`. |
 | `XY_DOCKER` | The program used for `docker://` addresses. `XY_DOCKER=podman` uses Podman. |
 
 Inside the built-in terminal Xylem sets `XY_TERMINAL=1` and, in bash, zsh
