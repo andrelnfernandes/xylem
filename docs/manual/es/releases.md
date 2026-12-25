@@ -33,6 +33,8 @@ completas de cada versión se encuentran en
   Una tabla que llega por la tubería (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) se abre como tabla.
   `-F` escribe un texto que cabe en la pantalla y termina, como `less -F`.
+  En un texto, `2`, `4` y `8` fijan la parada de tabulación y `0` la devuelve,
+  también con V.
   [Un archivo en el visor](cli.md#un-archivo-en-el-visor)
 - En el árbol, Alt+G injerta una rama en otra carpeta: un rename en el mismo
   disco; a otro disco, copia la rama, comprueba cada archivo y solo entonces

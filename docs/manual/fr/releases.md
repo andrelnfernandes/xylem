@@ -34,6 +34,8 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   Un tableau qui arrive par le tube (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) s'ouvre comme tableau.
   `-F` écrit un texte qui tient à l'écran et se termine, comme `less -F`.
+  Dans un texte, `2`, `4` et `8` fixent le taquet de tabulation et `0` le
+  rétablit, avec V aussi.
   [Un fichier dans la visionneuse](cli.md#un-fichier-dans-la-visionneuse)
 - Dans l'arborescence, Alt+G greffe une branche dans un autre dossier : un
   rename sur le même disque ; vers un autre disque, il copie la branche,

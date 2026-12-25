@@ -31,7 +31,8 @@ of each version are on
   output in a pipe or in a file it copies the bytes, as `cat` does. A table
   that comes through the pipe (CSV, TSV, JSON Lines, SQLite, Parquet, XLSX,
   ODS) opens as a table. `-F` writes a text that fits the screen and ends, as
-  `less -F` does.
+  `less -F` does. In a text, `2`, `4` and `8` set the tab stop and `0` takes
+  it back, with V as well.
   [One file in the viewer](cli.md#one-file-in-the-viewer)
 - In the tree, Alt+G grafts a branch to another folder: one rename on the
   same disk; to another disk it copies the branch, checks every file and
