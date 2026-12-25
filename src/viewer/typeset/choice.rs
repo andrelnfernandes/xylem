@@ -157,14 +157,30 @@ fn fc_match(pattern: &str) -> Option<(String, PathBuf)> {
 /// The bytes of a font file, for the book's process: a file, of at most
 /// [`MAX_FACE`] bytes. Nothing in it is looked at here.
 pub fn read(path: &Path) -> Option<Vec<u8>> {
+    read_within(path, MAX_FACE)
+}
+
+/// The bytes of a font file of at most `most` bytes.
+pub fn read_within(path: &Path, most: usize) -> Option<Vec<u8>> {
     let file = std::fs::File::open(path).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_FACE as u64 {
+    if !meta.is_file() || meta.len() > most as u64 {
         return None;
     }
     let mut data = Vec::with_capacity(meta.len() as usize);
-    file.take(MAX_FACE as u64 + 1).read_to_end(&mut data).ok()?;
-    (data.len() <= MAX_FACE).then_some(data)
+    file.take(most as u64 + 1).read_to_end(&mut data).ok()?;
+    (data.len() <= most).then_some(data)
+}
+
+/// The font file of this machine that fontconfig gives for `letter`: a
+/// serif one where there is one, to go with the text. The pattern is made
+/// here from the number of the letter alone, so nothing a book says reaches
+/// the command. `None` where there is no `fc-match`; fontconfig answers with
+/// some font even when none has the letter, and the book's process is the
+/// one to find that out.
+pub fn covering(letter: char) -> Option<PathBuf> {
+    let pattern = format!("serif:charset={:x}", u32::from(letter));
+    fc_match(&pattern).map(|(_, file)| file)
 }
 
 #[cfg(test)]
