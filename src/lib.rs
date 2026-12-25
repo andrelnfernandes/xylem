@@ -83,14 +83,16 @@ Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
 Usage: xy [--cwd-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
-       xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
-       COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
+       xy [-F] [-s] [-tN] --view FILE... [+LINE | +/TEXT]
+       COMMAND | xy [-F] [-s] [-tN] --view - [+LINE | +/TEXT]
 
 Options:
   --view FILE        show FILE in the viewer and nothing else; Q or Esc exits.
                      FILE as - is the standard input (./- is a file named -)
                      With several files, N and P go from one to the other
   +LINE, +/TEXT      with --view: start at that line, or at the first TEXT
+  -F                 with --view: a text that fits the screen is written to
+                     the terminal and xy ends, with no viewer
   -s                 with --view: several blank lines of a text show as one
   -tN                with --view: a tab stop every N columns (1 to 16; 8)
   --cwd-file FILE    on Alt+Q (quit and change directory), write the current
@@ -189,6 +191,8 @@ struct ViewOptions {
     squeeze: bool,
     /// `-tN`: the columns of a tab stop.
     tab: Option<usize>,
+    /// `-F`: a text that fits the screen is written and the program ends.
+    fits: bool,
 }
 
 fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocation, String> {
@@ -213,6 +217,7 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
                 None => return Err("--view needs a file name".into()),
             },
             Some("-s") => options.squeeze = true,
+            Some("-F") => options.fits = true,
             Some(s) if s.starts_with("-t") && s.len() > 2 => {
                 let stop = s[2..]
                     .parse()
@@ -256,7 +261,7 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
     let stdin = view.iter().any(|f| f.as_os_str() == "-");
     match view.len() {
         0 if options.start.is_some() => Err("+LINE and +/TEXT go with --view".into()),
-        0 if options != ViewOptions::default() => Err("-s and -tN go with --view".into()),
+        0 if options != ViewOptions::default() => Err("-s, -tN and -F go with --view".into()),
         // Alt+Q has nowhere to go, and there is no list to start at.
         1.. if root.is_some() || remote.is_some() || cwd_file.is_some() => {
             Err("--view takes files and nothing else".into())
@@ -308,6 +313,17 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
         }
     };
     viewer::set_pager_text(options.tab, options.squeeze);
+    // `-F`: a text that fits the screen needs no viewer.
+    if options.fits
+        && let [path] = paths.as_slice()
+        && let Some(lines) = text_that_fits(path, options.squeeze)
+    {
+        let written = write_lines(&lines);
+        if label.is_some() {
+            remove_run_dir();
+        }
+        return written.context("cannot write to the terminal");
+    }
     // The App wants a directory; its list is never shown.
     let root = paths[0]
         .parent()
@@ -368,6 +384,57 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
         bail!("{why}");
     }
     Ok(())
+}
+
+/// `xy -F --view FILE`: the lines of `path` when it is a text that fits the
+/// screen (`viewer::log::lines_that_fit`), with one row left for the prompt
+/// of the shell. `None` for a table, for what is not plainly a text, for
+/// what does not fit, and where the size of the screen is not known: all of
+/// that opens in the viewer.
+fn text_that_fits(path: &std::path::Path, squeeze: bool) -> Option<Vec<viewer::log::AnsiLine>> {
+    use std::io::Read;
+    if viewer::tabular_loader::is_tabular_candidate(path) {
+        return None;
+    }
+    let (cols, rows) = terminal::size().ok()?;
+    // One byte more than can fit, to tell a longer file.
+    let most = viewer::log::FIT_MAX as u64 + 1;
+    let mut data = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(most)
+        .read_to_end(&mut data)
+        .ok()?;
+    viewer::log::lines_that_fit(
+        &data,
+        squeeze,
+        usize::from(cols),
+        usize::from(rows).saturating_sub(1),
+    )
+}
+
+/// Writes to the terminal the lines `text_that_fits` gave, each piece in its
+/// color. The lines carry no sequence of their own: the only ones written
+/// here are the colors, through crossterm.
+fn write_lines(lines: &[viewer::log::AnsiLine]) -> std::io::Result<()> {
+    use ratatui::crossterm::queue;
+    use ratatui::crossterm::style::{Color, Print, ResetColor, SetForegroundColor};
+    let mut out = stdout().lock();
+    for line in lines {
+        for (color, piece) in line {
+            match *color {
+                Some((r, g, b)) => queue!(
+                    out,
+                    SetForegroundColor(Color::Rgb { r, g, b }),
+                    Print(piece),
+                    ResetColor
+                )?,
+                None => queue!(out, Print(piece))?,
+            }
+        }
+        queue!(out, Print("\n"))?;
+    }
+    out.flush()
 }
 
 /// How much of the standard input `xy --view -` keeps.
@@ -1046,6 +1113,14 @@ mod cli_tests {
         assert_eq!(parse(&["--version"]), Ok(Invocation::Version));
         assert_eq!(parse(&["--default-config"]), Ok(Invocation::DefaultConfig));
         assert_eq!(parse(&["--man"]), Ok(Invocation::Man));
+        // -F goes with --view, before it or after the name.
+        for args in [["-F", "--view", "a.txt"], ["--view", "a.txt", "-F"]] {
+            let Ok(Invocation::View(_, options)) = parse(&args) else {
+                panic!("{args:?}");
+            };
+            assert!(options.fits && !options.squeeze);
+        }
+        assert_eq!(parse(&["-F"]), Err("-s, -tN and -F go with --view".into()));
         assert_eq!(
             parse(&["--clipboard-daemon"]),
             Ok(Invocation::ClipboardDaemon)
@@ -1094,6 +1169,7 @@ mod cli_tests {
             start: None,
             squeeze: true,
             tab: Some(4),
+            fits: false,
         };
         assert_eq!(
             parse(&["-s", "-t4", "--view", "a.txt"]),
@@ -1103,6 +1179,7 @@ mod cli_tests {
             start: None,
             squeeze: true,
             tab: None,
+            fits: false,
         };
         assert_eq!(
             parse(&["--view", "-", "-s"]),
@@ -1126,10 +1203,10 @@ mod cli_tests {
             parse(&["-t", "--view", "a"]),
             Err("unknown option -t".into())
         );
-        assert_eq!(parse(&["-s"]), Err("-s and -tN go with --view".into()));
+        assert_eq!(parse(&["-s"]), Err("-s, -tN and -F go with --view".into()));
         assert_eq!(
             parse(&["-t4", "some/dir"]),
-            Err("-s and -tN go with --view".into())
+            Err("-s, -tN and -F go with --view".into())
         );
     }
 

@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file DATEI] [ORT]
-xy [-s] [-tN] --view DATEI... [+ZEILE | +/TEXT]
-BEFEHL | xy [-s] [-tN] --view - [+ZEILE | +/TEXT]
+xy [-F] [-s] [-tN] --view DATEI... [+ZEILE | +/TEXT]
+BEFEHL | xy [-F] [-s] [-tN] --view - [+ZEILE | +/TEXT]
 ```
 
 ## Was geöffnet wird
@@ -23,10 +23,19 @@ Siehe [entfernte Rechner](remote.md).
 
 `xy --view DATEI` zeigt eine Datei dieses Datenträgers im [Betrachter](viewer.md), wie `V` es tut, und sonst nichts vom Programm: ein Pager für alles, was der Betrachter liest (Text, Tabellen, Bücher, Bilder, PDF, Berichte).
 
+**Was es nicht ist.** Es ist kein Pager, der geschrieben wurde, um `less` zu ersetzen. Es ist der Betrachter, den Xylem schon hatte, von der Shell aus erreicht, und was er einem Pager hinzufügt, ist das, was ein Pager nicht liest: eine Tabelle mit ihrem Filter, ein PDF, ein Buch, ein Bild, ein Archiv, die Bytes in Hex. Für reinen Text ist `less` in drei Dingen weiterhin das bessere Werkzeug, gemessen an einem Text von 188 MB:
+
+- **Es zeigt, während es liest.** Xylem liest die Standardeingabe bis zum Ende, bevor der erste Bildschirm erscheint; ein Befehl, der nach und nach schreibt, zeigt also nichts, bis er endet. `less` zeigt die erste Zeile sofort.
+- **Es folgt.** Das `F` von `less` und `tail -f` zeigen weiter, was hinzukommt. Xylem folgt einer wachsenden Datei auf dem Datenträger, nicht einer Pipe.
+- **Es braucht weniger Speicher:** etwa 3 MiB gegenüber 16 bis 18 MiB.
+
+Um ein Protokoll zu beobachten, während es geschrieben wird, oder als Pager jedes Befehls auf einer kleinen Maschine, bleiben Sie bei `less`. Siehe auch [Was Xylem anderen Programmen überlässt](comparison.md#was-xylem-anderen-programmen-überlässt).
+
 - **Q oder Esc** kehrt zur Shell zurück. Der Exit-Code ist 0.
 - **Kein Rahmen um den Text.** Die Zeilen beginnen in der ersten Spalte des Bildschirms, sodass eine Auswahl mit der Maus des Terminals nur den Text kopiert, ohne `│` an den Seiten. Die Kopfzeile sagt, was nach `V` der Rahmen sagt (`TEXT`, `HEX`, `RENDERED`). Eine Tabelle behält ihr Gitter und ein Bild seinen Rahmen.
 - **Mehrere Dateien:** `xy --view a.txt b.txt c.txt` öffnet die erste, und die Kopfzeile sagt `[file 1 of 3]`. **N** geht zur nächsten und **P** zur vorherigen, wie zwischen den markierten Dateien nach Ctrl+V. Eine Suche, die in einer Datei nichts mehr findet, geht in den folgenden weiter (in den vorherigen, wenn rückwärts gesucht wird). Alle Namen werden geprüft, bevor sich der Bildschirm ändert, und `+120` oder `+/text` gilt für die erste Datei. Ein Name, der mit `-` beginnt, bekommt nach dem ersten ein eigenes `--view`: `xy --view a.txt --view -b`.
 - **`-s`** zeigt mehrere aufeinanderfolgende Leerzeilen als eine, wie `most -s` und `less -s` es tun. Die Zeilen werden dann ohne die ausgelassenen gezählt, in den Zeilennummern und in `+120`. **`-t4`** setzt alle 4 Spalten einen Tabstopp (1 bis 16; ohne `-t` 8). Beide stehen vor `--view` oder nach dem ersten Namen und gelten für Text: Eine Tabelle, ein gerendert gezeigtes Markdown-Dokument oder ein Buch ändern sich nicht. Auch die Leerzeilen einer Datei über 16 MiB werden nicht zusammengefasst, da sie durch ein Fenster gelesen wird.
+- **`-F`** schreibt einen Text, der auf den Bildschirm passt, ins Terminal und endet, ohne Betrachter und ohne Tastendruck, wie `less -F`: das, was Git von seinem Pager will, bei einem `git log -1` von einer Zeile. Ohne `-F` öffnet sich der Betrachter immer. Es gilt für eine Datei oder die Standardeingabe und für reinen Text in UTF-8 bis 1 MiB: eine Tabelle, ein PDF, ein Bild, ein Text in einer anderen Kodierung, mehrere Dateien und ein Text, der länger ist als der Bildschirm (eine Zeile bleibt für die Eingabeaufforderung, und eine Zeile, die breiter ist als der Bildschirm, zählt so viele Zeilen, wie sie einnimmt), öffnen den Betrachter wie immer. Was geschrieben wird, ging durch dasselbe wie die Zeilen des Betrachters: nur die Farben erreichen das Terminal, Fett und Unterstrichen als die zwei Farben des Betrachters, jede andere Escape-Sequenz wird entfernt, und ein Steuerzeichen erscheint als `·`. Es steht vor `--view` oder nach dem ersten Namen, wie `-s`.
 - **Leertaste** ist der nächste Bildschirm, bis etwas gesucht wird; nach einer Suche geht sie zum nächsten Treffer, wie nach `V`.
 - **`+120`** beginnt bei Zeile 120 und **`+/text`** bei der ersten Zeile mit diesem Text, ohne Beachtung der Groß- und Kleinschreibung; die Leertaste geht dann zum nächsten. Sie stehen vor `--view` oder nach dem Namen: `xy --view notizen.txt +/todo`. Direkt nach `--view` sind sie der Name der Datei.
 - **Ctrl+Z** hält das Programm an und gibt das Terminal an die Shell zurück, wie bei jedem Pager; `fg` holt es dorthin zurück, wo es war. Nicht unter Windows. Im Dateimanager ist Ctrl+Z Oops.
@@ -44,7 +53,7 @@ Die Datei durchläuft dieselben Leser und dieselben getrennten Prozesse wie mit 
 
 `BEFEHL | xy --view -` zeigt, was ein Befehl schreibt, wie `less` und `most` es tun: `git log | xy --view -`, `journalctl -b | xy --view -`. Eine Datei namens `-` ist `./-`.
 
-- **Sie wird zuerst bis zum Ende gelesen**, bevor sich der Bildschirm ändert, sodass Ctrl+C einen Befehl, der nie endet, noch anhält. Was während des Lesens hinzukommt, wird nicht verfolgt.
+- **Sie wird zuerst bis zum Ende gelesen**, bevor sich der Bildschirm ändert, sodass Ctrl+C einen Befehl, der nie endet, noch anhält. Was während des Lesens hinzukommt, wird nicht verfolgt. Es tut also nicht, was `tail -f` oder das `F` von `less` tun: bei einem Befehl, der weiterschreibt (`journalctl -f`), erscheint nichts, bis er endet.
 - **Was sie ist**, sagen ihre Bytes, da es keinen Namen gibt: Text, eine Tabelle, ein PDF, ein Bild, der Bericht eines Archivs. Welche Tabellen, steht in [Beispiele in einer Pipe](#beispiele-in-einer-pipe).
 - **Bis zu 512 MiB** werden behalten, und die Kopfzeile sagt `(standard input, cut at 512 MiB)`, wenn es mehr war. Sie liegen in einer Datei von Xylem selbst, in seinem Cache-Ordner, nur für Sie lesbar und entfernt, wenn das Programm endet. Wird das Programm vorher abgebrochen, bleibt die Datei, bis Xylem wieder startet: dann entfernt es, was ein Lauf, den es nicht mehr gibt, hinterlassen hat (nicht unter Windows).
 - **E und `y`** werden abgelehnt (`Not available for the standard input`): Es gibt keine Datei von Ihnen zu bearbeiten und keinen Pfad zu kopieren.
@@ -78,7 +87,8 @@ make 2>&1 | xy -s --view -              # mehrere Leerzeilen hintereinander ersc
 Als Pager eines anderen Programms:
 
 ```bash
-PAGER="xy --view -" git log
+PAGER="xy -F --view -" git log          # -F: eine kurze Ausgabe wird geschrieben, und xy endet
+git config --global core.pager "xy -F --view -"
 MANPAGER="xy --view -" man ls
 ```
 
@@ -110,6 +120,7 @@ Angesehen werden nur die ersten 200 Zeilen, innerhalb der ersten 64 KiB.
 |---|---|
 | `--view DATEI...` | Zeigt `DATEI` im Betrachter und sonst nichts; Q oder Esc beendet. Bei mehreren gehen N und P von einer zur anderen. `-` ist die Standardeingabe, allein. Siehe [Eine Datei im Betrachter](#eine-datei-im-betrachter). |
 | `+ZEILE`, `+/TEXT` | Mit `--view`: beginnt bei dieser Zeile oder bei der ersten Zeile mit `TEXT`. |
+| `-F` | Mit `--view`: ein Text, der auf den Bildschirm passt, wird ins Terminal geschrieben, und `xy` endet, ohne Betrachter. |
 | `-s` | Mit `--view`: mehrere Leerzeilen eines Textes erscheinen als eine. |
 | `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. |
 | `--cwd-file DATEI` | Schreibt bei Alt+Q das aktuelle Verzeichnis in `DATEI`. Eine Shell-Funktion liest es aus und wechselt das Verzeichnis. [Beenden und Verzeichnis der Shell wechseln](quit.md) enthält die Funktion. |

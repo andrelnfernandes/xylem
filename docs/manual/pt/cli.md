@@ -2,8 +2,8 @@
 
 ```
 xy [--cwd-file ARQUIVO] [ONDE]
-xy [-s] [-tN] --view ARQUIVO... [+LINHA | +/TEXTO]
-COMANDO | xy [-s] [-tN] --view - [+LINHA | +/TEXTO]
+xy [-F] [-s] [-tN] --view ARQUIVO... [+LINHA | +/TEXTO]
+COMANDO | xy [-F] [-s] [-tN] --view - [+LINHA | +/TEXTO]
 ```
 
 ## O que abrir
@@ -23,10 +23,19 @@ Os mesmos endereços funcionam no comando `L` (Log) dentro do Xylem. Veja
 
 `xy --view ARQUIVO` mostra um arquivo deste disco no [visualizador](viewer.md), como o `V` faz, e nada mais do programa: um pager para tudo o que o visualizador lê (texto, tabelas, livros, imagens, PDF, relatórios).
 
+**O que ele não é.** Não é um pager escrito para tomar o lugar do `less`. É o visualizador que o Xylem já tinha, alcançado a partir do shell, e o que ele acrescenta a um pager é o que um pager não lê: uma tabela com o filtro dela, um PDF, um livro, uma figura, um arquivo compactado, os bytes em hexadecimal. Para texto puro o `less` continua sendo a melhor ferramenta em três coisas, medidas num texto de 188 MB:
+
+- **Ele mostra enquanto lê.** O Xylem lê a entrada padrão até o fim antes da primeira tela, então um comando que escreve aos poucos não mostra nada até terminar. O `less` mostra a primeira linha na hora.
+- **Ele acompanha.** O `F` do `less` e o `tail -f` continuam mostrando o que chega. O Xylem acompanha um arquivo do disco que cresce, e não um pipe.
+- **Ele gasta menos memória:** cerca de 3 MiB contra 16 a 18 MiB.
+
+Para acompanhar um log enquanto ele é escrito, ou como pager de todo comando numa máquina pequena, fique com o `less`. Veja também [O que o Xylem deixa para outros programas](comparison.md#o-que-o-xylem-deixa-para-outros-programas).
+
 - **Q ou Esc** volta ao shell. O código de saída é 0.
 - **Sem moldura em volta do texto.** As linhas começam na primeira coluna da tela, e assim uma seleção feita com o mouse do terminal copia só o texto, sem `│` dos lados. O cabeçalho diz o que a moldura diz depois do `V` (`TEXT`, `HEX`, `RENDERED`). Uma tabela mantém a grade, e uma figura a moldura.
 - **Vários arquivos:** `xy --view a.txt b.txt c.txt` abre o primeiro, e o cabeçalho diz `[file 1 of 3]`. **N** vai ao próximo e **P** ao anterior, como entre os arquivos marcados depois de Ctrl+V. Uma busca que não acha mais nada num arquivo segue nos que vêm depois dele (antes dele, buscando para trás). Todos os nomes são conferidos antes de a tela mudar, e `+120` ou `+/texto` vale para o primeiro arquivo. Um nome que começa com `-`, depois do primeiro, leva um `--view` próprio: `xy --view a.txt --view -b`.
 - **`-s`** mostra várias linhas em branco seguidas como uma só, como fazem `most -s` e `less -s`. As linhas passam a ser contadas sem as que saíram, nos números de linha e no `+120`. **`-t4`** põe uma parada de tab a cada 4 colunas (de 1 a 16; sem `-t`, 8). As duas vão antes de `--view` ou depois do primeiro nome, e são para texto: uma tabela, um documento Markdown mostrado renderizado ou um livro não mudam. Um arquivo acima de 16 MiB também não tem as linhas em branco juntadas, pois é lido por uma janela.
+- **`-F`** escreve no terminal um texto que cabe na tela e termina, sem visualizador e sem tecla para apertar, como o `less -F`: o que o Git quer do pager dele, para um `git log -1` de uma linha. Sem `-F` o visualizador sempre abre. Vale para um arquivo ou a entrada padrão, e para texto puro em UTF-8 de até 1 MiB: uma tabela, um PDF, uma figura, um texto em outra codificação, vários arquivos e um texto maior que a tela (uma linha fica para o prompt, e uma linha mais larga que a tela conta as linhas que ocupa) abrem o visualizador como sempre. O que é escrito passou pelo mesmo que as linhas do visualizador: só as cores chegam ao terminal, o negrito e o sublinhado como as duas cores do visualizador, qualquer outra sequência de escape é retirada, e um caractere de controle aparece como `·`. Vai antes de `--view` ou depois do primeiro nome, como o `-s`.
 - **Espaço** é a próxima tela até que algo seja buscado; depois de uma busca vai à próxima ocorrência, como depois do `V`.
 - **`+120`** começa na linha 120, e **`+/texto`** na primeira linha com esse texto, sem diferenciar maiúsculas de minúsculas; o Espaço então vai à próxima. Vão antes de `--view` ou depois do nome: `xy --view notas.txt +/todo`. Logo depois de `--view` são o nome do arquivo.
 - **Ctrl+Z** para o programa e devolve o terminal ao shell, como em qualquer pager; `fg` o traz de volta onde estava. Não no Windows. No gerenciador de arquivos Ctrl+Z é o Oops.
@@ -44,7 +53,7 @@ O arquivo passa pelos mesmos leitores e pelos mesmos processos à parte que com 
 
 `COMANDO | xy --view -` mostra o que um comando escreve, como fazem o `less` e o `most`: `git log | xy --view -`, `journalctl -b | xy --view -`. Um arquivo chamado `-` é `./-`.
 
-- **Ela é lida até o fim primeiro**, antes de a tela mudar, e assim Ctrl+C ainda para um comando que nunca termina. O que chega enquanto você lê não é acompanhado.
+- **Ela é lida até o fim primeiro**, antes de a tela mudar, e assim Ctrl+C ainda para um comando que nunca termina. O que chega enquanto você lê não é acompanhado. Então ele não faz o que o `tail -f` ou o `F` do `less` fazem: com um comando que continua escrevendo (`journalctl -f`), nada aparece até ele terminar.
 - **O que ela é** se sabe pelos bytes, já que não há nome: texto, uma tabela, um PDF, uma figura, o relatório de um arquivo compactado. Quais tabelas, em [Exemplos num pipe](#exemplos-num-pipe).
 - **Até 512 MiB** são guardados, e o cabeçalho diz `(standard input, cut at 512 MiB)` quando havia mais. Ficam num arquivo do próprio Xylem, na pasta de cache dele, legível só por você e removido quando o programa termina. Se o programa for morto antes disso, o arquivo fica até o Xylem iniciar de novo, que remove o que uma execução que não existe mais deixou (não no Windows).
 - **E e `y`** são recusados (`Not available for the standard input`): não há arquivo seu para editar, nem caminho para copiar.
@@ -78,7 +87,8 @@ make 2>&1 | xy -s --view -              # várias linhas em branco seguidas apar
 Como pager de outro programa:
 
 ```bash
-PAGER="xy --view -" git log
+PAGER="xy -F --view -" git log          # -F: uma saída curta é escrita e o xy termina
+git config --global core.pager "xy -F --view -"
 MANPAGER="xy --view -" man ls
 ```
 
@@ -110,6 +120,7 @@ Só as primeiras 200 linhas são olhadas, dentro dos primeiros 64 KiB.
 |---|---|
 | `--view ARQUIVO...` | Mostra `ARQUIVO` no visualizador e nada mais; Q ou Esc sai. Com vários, N e P vão de um ao outro. `-` é a entrada padrão, sozinha. Veja [Um arquivo no visualizador](#um-arquivo-no-visualizador). |
 | `+LINHA`, `+/TEXTO` | Com `--view`: começa nessa linha, ou na primeira linha com `TEXTO`. |
+| `-F` | Com `--view`: um texto que cabe na tela é escrito no terminal e o `xy` termina, sem visualizador. |
 | `-s` | Com `--view`: várias linhas em branco de um texto aparecem como uma. |
 | `-tN` | Com `--view`: uma parada de tab a cada `N` colunas de um texto, de 1 a 16. |
 | `--cwd-file ARQUIVO` | Ao pressionar Alt+Q, grava o diretório atual em `ARQUIVO`. Uma função do shell o lê e muda de diretório. [Sair e mudar o diretório do shell](quit.md) traz a função. |

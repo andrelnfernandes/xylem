@@ -333,3 +333,48 @@ pela extensão, e o arquivo guardado se chamava `stdin`.
   num pipe os bytes passam como antes; a pasta da execução é removida ao sair.
 - **Não conferido:** ODS e XLSB pelo pipe (sem amostra no repositório; só o teste
   unitário da detecção), macOS, BSDs e Windows.
+
+
+## Etapa 7: `-F`, sair quando o texto cabe na tela (aprovada em 2026-12-24, branch `view-quit-if-fits`)
+
+Da comparação com `less`, `more` e `most` (medida em 2026-12-24): com
+`PAGER="xy --view -"`, um `git log -1` de uma linha tomava a tela e pedia uma tecla; o
+Git chama o `less` com `-F`. O autor decidiu que é escolha do usuário: um parâmetro,
+com o padrão como estava, e sem variável de ambiente (`PAGER` e `core.pager` aceitam
+argumentos; uma variável única no estilo da `LESS` fica para quando houver mais o que
+fixar).
+
+- **Regra:** com `-F`, um arquivo só (ou a entrada padrão), texto em UTF-8 sem NUL, até
+  1 MiB, que não seja tabela pela extensão, e cujas linhas caibam em `linhas - 1` da
+  tela, contando as linhas que uma linha larga ocupa: escreve e termina com código 0.
+  Qualquer outra coisa abre o viewer como sempre.
+- **Ameaça:** o que é escrito passa por `log::strip_ansi`, como as linhas do viewer: só
+  as cores do texto saem, escritas pelo crossterm; negrito e sublinhado viram as duas
+  cores do viewer; qualquer outra sequência é retirada; controles e controles bidi
+  viram `·`. Copiar os bytes crus abriria pelo `-F` o que o viewer fecha (título da
+  janela, OSC 52).
+- **Sem piscar:** a decisão é tomada antes de `ratatui::try_init`; a entrada padrão já
+  estava lida.
+- **Diferença para o viewer:** um Markdown sai como fonte, não renderizado; outra
+  codificação que não UTF-8 abre o viewer.
+- **Conferido no tmux (Linux):** `git log -1` com e sem cores (imprime, código 0), texto
+  com OSC 0 e OSC 52 (título do painel inalterado), 13 linhas numa tela de 14
+  (imprime) e 14 (viewer), `-s`, entrada vazia, CSV pelo pipe (tabela), binário e dois
+  arquivos (viewer), `-F` sem `--view` (erro).
+- **Não conferido:** Windows (as cores vão pelo crossterm, não testado), macOS, BSDs.
+
+## Em estudo: seguir o pipe, como `tail -f` e o `F` do `less` (2026-12-24)
+
+Hoje a entrada padrão é lida inteira para um arquivo antes de o viewer abrir. Daí dois
+limites medidos contra o `less`: um comando que escreve aos poucos (`journalctl -f`, um
+`make` longo) só aparece quando termina, e o que chega depois não entra. O `most` tem o
+mesmo limite. O autor pediu para registrar como em estudo, sem data.
+
+- **Caminho provável:** abrir o viewer na primeira leitura e continuar copiando o pipe
+  para o arquivo guardado numa thread; o viewer já acompanha um arquivo em disco que
+  cresce (`follow_tick`), e passaria a acompanhar esse.
+- **A decidir:** Ctrl+C enquanto o comando ainda escreve (hoje interrompe o comando,
+  porque a tela ainda não mudou); o teto de 512 MiB com uma entrada que não acaba; o
+  tipo (tabela, PDF) só é conhecido com os primeiros bytes, e uma tabela não pode ser
+  lida pela metade; `+/TEXTO` num texto que ainda não chegou; e o `-F`, que precisa do
+  fim da entrada para saber se cabe.

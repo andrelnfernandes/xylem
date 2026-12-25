@@ -235,6 +235,76 @@ pub fn strip_ansi(text: &str) -> Stripped {
     }
 }
 
+/// The most of a text [`lines_that_fit`] looks at: no screen holds more.
+pub const FIT_MAX: usize = 1 << 20;
+
+/// `xy -F --view`: the lines of `data` as the viewer would show them, when
+/// it is a text that fits `rows` rows of `cols` columns; `None` when it does
+/// not, or is not plainly a text (not UTF-8, or with a NUL), which is for the
+/// viewer to open.
+///
+/// What comes back is what reaches the terminal, so it goes through what the
+/// viewer's lines go through: the escape sequences taken out and only the
+/// text colors kept ([`strip_ansi`]), the tabs expanded, and every control
+/// character and bidi control as `·`. With `squeeze`, a blank line after a
+/// blank line is left out. A line wider than the screen counts the rows it
+/// wraps into.
+pub fn lines_that_fit(
+    data: &[u8],
+    squeeze: bool,
+    cols: usize,
+    rows: usize,
+) -> Option<Vec<AnsiLine>> {
+    if data.len() > FIT_MAX || data.contains(&0) || cols == 0 {
+        return None;
+    }
+    let text = std::str::from_utf8(data).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+    let stripped = strip_ansi(text);
+    let lines = stripped.colors.unwrap_or_else(|| {
+        let body = stripped.text.strip_suffix('\n').unwrap_or(&stripped.text);
+        body.split('\n')
+            .map(|line| vec![(None, line.to_string())])
+            .collect()
+    });
+    let mut fit = Vec::new();
+    let (mut used, mut blank_before) = (0, false);
+    for line in lines {
+        let line: AnsiLine = line
+            .into_iter()
+            .map(|(color, piece)| {
+                let shown = piece
+                    .trim_end_matches('\r')
+                    .chars()
+                    .map(|c| match c.is_control() || crate::bidi::is_bidi(c) {
+                        true => '·',
+                        false => c,
+                    })
+                    .collect();
+                (color, shown)
+            })
+            .collect();
+        let blank = line.iter().all(|(_, piece)| piece.trim().is_empty());
+        if squeeze && blank && blank_before {
+            continue;
+        }
+        blank_before = blank;
+        let width: usize = line
+            .iter()
+            .map(|(_, piece)| ratatui::text::Span::raw(piece.as_str()).width())
+            .sum();
+        used += width.div_ceil(cols).max(1);
+        if used > rows {
+            return None;
+        }
+        fit.push(line);
+    }
+    Some(fit)
+}
+
 struct Performer {
     text: String,
     line: AnsiLine,
@@ -534,6 +604,48 @@ mod tests {
             .map(String::from)
             .to_vec();
         assert_eq!(levels(lines.as_slice()), [4, 4, 2, 2]);
+    }
+
+    #[test]
+    fn a_text_that_fits_the_screen_comes_as_its_lines_and_no_other_does() {
+        let plain = |line: &str| vec![(None, line.to_string())];
+        let fit = |data: &[u8]| lines_that_fit(data, false, 20, 3);
+        assert_eq!(fit(b"one\ntwo\n"), Some(vec![plain("one"), plain("two")]));
+        assert_eq!(fit(b"one\r\ntwo"), Some(vec![plain("one"), plain("two")]));
+        assert_eq!(fit(b""), Some(vec![]));
+        // Three rows hold three lines, not four, and a wide line wraps.
+        assert!(fit(b"1\n2\n3\n").is_some());
+        assert_eq!(fit(b"1\n2\n3\n4\n"), None);
+        assert!(fit(&[b'x'; 60]).is_some());
+        assert_eq!(fit(&[b'x'; 61]), None);
+        // Not plainly a text: for the viewer.
+        assert_eq!(fit(b"\xff\xfe"), None);
+        assert_eq!(fit(b"a\0b"), None);
+        assert_eq!(lines_that_fit(&vec![b'\n'; FIT_MAX + 1], true, 20, 3), None);
+        // Blank lines in a row are one with -s.
+        assert_eq!(fit(b"a\n\n\n\n\nb\n"), None);
+        assert_eq!(
+            lines_that_fit(b"a\n\n \n\n\nb\n", true, 20, 3),
+            Some(vec![plain("a"), plain(""), plain("b")])
+        );
+    }
+
+    #[test]
+    fn what_fits_reaches_the_terminal_with_its_colors_and_nothing_else() {
+        // A color is kept as a color; the title of the window (OSC 0), the
+        // clipboard (OSC 52) and a cursor move are gone; a control and a
+        // bidi control show as a dot.
+        let data = "\u{1b}[31mred\u{1b}[m \u{1b}]0;title\u{7}\u{1b}]52;c;aGk=\u{7}\u{1b}[2Jx\u{7}\u{202e}y\n";
+        let lines = lines_that_fit(data.as_bytes(), false, 80, 24).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0][0], (Some((204, 0, 0)), "red".to_string()));
+        let text: String = lines[0].iter().map(|(_, piece)| piece.as_str()).collect();
+        assert!(text.starts_with("red "), "{text:?}");
+        assert!(text.ends_with("x··y"), "{text:?}");
+        assert!(!text.contains(['\u{1b}', '\u{7}', '\u{202e}']), "{text:?}");
+        // A tab is spaces, so its width is counted.
+        let tabbed = lines_that_fit(b"a\tb\n", false, 80, 24).unwrap();
+        assert!(!tabbed[0][0].1.contains('\t'), "{tabbed:?}");
     }
 
     #[test]

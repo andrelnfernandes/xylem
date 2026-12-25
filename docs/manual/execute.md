@@ -24,8 +24,10 @@ A text editor only mangles an image or a program, so `E` never opens **binary
 files** (those with a null byte near the start, which the viewer shows in hex)
 in the text editor.
 
-Instead, when **Edit binary files with E** is enabled (`edit_binary = true`, key
-**I** on page 1 of **F12**), `E` opens binary files in a hex/binary editor:
+`E` on a binary file says so and opens nothing, unless **Edit binary files with
+E** is turned on (`edit_binary = true`, key **I** on page 1 of **F12**). It is
+off until you turn it on, since 0.12.0. With it on, `E` opens binary files in a
+hex/binary editor:
 
 1. A matching pattern in `[editors]` (if any), or
 2. The **Binary editor** set on page 1 of **F12** (`binary_editor`, key **J**) or
@@ -33,6 +35,21 @@ Instead, when **Edit binary files with E** is enabled (`edit_binary = true`, key
 3. If left empty, the first terminal hex editor found on `PATH`:
    - **Linux**: `hexedit`, `heh`, `bvi`, `dhex`
    - **Windows**: `heh` (`winget install ndd7xv.heh`), `hexedit`, `bvi`
+
+**Take care: this edits the bytes of the file.** A hex editor has no undo
+that Xylem knows of, no check of what the file is and no copy kept: one byte
+typed over another in a program, an image, a database or an archive can leave
+it unreadable, and Oops does not bring it back. Because the editor opens
+inside Xylem's frame, in Xylem's colors, it is easy to take it for the viewer
+in hex (`H`), which only shows the bytes. They are told apart by the frame,
+which says it is an external program, and by the keys at the bottom, which are
+the editor's.
+
+- To look at the bytes, use the viewer: `V` and then `H`, with the data
+  inspector (`I`). Nothing is written.
+- Before editing, copy the file (`C`).
+- That is why it comes turned off. If you turned it on for one file, turn it
+  off again: key **I** on page 1 of **F12**, or `edit_binary = false`.
 
 Terminal hex editors run the same way as the text editor: **inside Xylem's
 frame** by default (`editor_in_frame = true`) and with **Xylem's color theme**
@@ -42,10 +59,6 @@ window, add `&` at the end of the command (for example, `imhex %f &` or
 `ghex %f &`): Xylem launches it directly without opening the terminal frame.
 
 The frame says it is an external program and how to leave the usual ones. It has all the keys, and **Esc** may not close it: in `hexedit`, **Ctrl+X** saves and quits, and **Ctrl+C** quits without saving. After **Esc**, `hexedit` waits for another key and may say `Unknown command`: press **Space** and repeat.
-
-If you prefer `E` not to open binary files at all (and only suggest `O` to open
-them in the system's program), set **Edit binary files with E** to `no`
-(`edit_binary = false` on page 1 of **F12**).
 
 To give specific file types an editor of their own, list them in the `[editors]`
 table of `config.toml`:
@@ -65,8 +78,8 @@ file goes at the end). The first key that matches wins, in the file's order.
 empty; the other files open in the usual text editor.
 
 Xylem has no hex editor of its own. It runs the one you have installed inside
-its frame, with its color theme, and `edit_binary` on page 1 of **F12** turns
-the editing of binary files off.
+its frame, with its color theme, once `edit_binary` on page 1 of **F12** is
+turned on.
 
 ## eXecute (X)
 

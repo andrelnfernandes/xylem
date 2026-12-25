@@ -37,6 +37,12 @@ einem Hex-/Binäreditor:
    - **Linux**: `hexedit`, `heh`, `bvi`, `dhex`
    - **Windows**: `heh` (`winget install ndd7xv.heh`), `hexedit`, `bvi`
 
+**Vorsicht: dies bearbeitet die Bytes der Datei.** Ein Hex-Editor hat kein Rückgängig, das Xylem kennt, keine Prüfung, was die Datei ist, und keine aufbewahrte Kopie: ein Byte, das in einem Programm, einem Bild, einer Datenbank oder einem Archiv über ein anderes getippt wird, kann die Datei unlesbar machen, und Oops bringt sie nicht zurück. Weil der Editor im Rahmen von Xylem und in dessen Farben aufgeht, hält man ihn leicht für den Betrachter in Hex (`H`), der die Bytes nur zeigt. Man unterscheidet sie am Rahmen, der sagt, dass es ein externes Programm ist, und an den Tasten unten, die die des Editors sind.
+
+- Um die Bytes anzusehen, nehmen Sie den Betrachter: `V` und dann `H`, mit dem Dateninspektor (`I`). Nichts wird geschrieben.
+- Kopieren Sie die Datei, bevor Sie sie bearbeiten (`C`).
+- Deshalb ist es von Haus aus ausgeschaltet. Wenn Sie es für eine Datei eingeschaltet haben, schalten Sie es wieder aus: Taste **I** auf Seite 1 von **F12**.
+
 Terminal-Hex-Editoren laufen genauso wie der Texteditor: standardmäßig
 **innerhalb des Xylem-Rahmens** (`editor_in_frame = true`) und mit dem
 **Farbthema von Xylem** (`editor_theme = true`). Für einen grafischen
@@ -47,10 +53,7 @@ direkt, ohne den Terminal-Rahmen zu öffnen.
 
 Der Rahmen sagt, dass es ein externes Programm ist und wie man die üblichen verlässt. Es erhält alle Tasten, und **Esc** schließt es vielleicht nicht: In `hexedit` speichert und beendet **Ctrl+X**, und **Ctrl+C** beendet ohne Speichern. Nach **Esc** wartet `hexedit` auf eine weitere Taste und meldet vielleicht `Unknown command`: **Leertaste** drücken und wiederholen.
 
-Wenn Sie möchten, dass `E` überhaupt keine Binärdateien öffnet (und in der
-Fußzeile lediglich `O` zum Öffnen im Systemprogramm vorschlägt), stellen Sie
-**Edit binary files with E** auf `no` (`edit_binary = false` auf Seite 1 von
-**F12**).
+Seit 0.12.0 ist dies ausgeschaltet: `E` auf einer Binärdatei sagt es und öffnet nichts, bis Sie **Edit binary files with E** einschalten (`edit_binary = true`, Taste **I** auf Seite 1 von **F12**).
 
 Um bestimmten Dateitypen einen eigenen Editor zuzuweisen, tragen Sie diese in
 der Tabelle `[editors]` der `config.toml` ein:
@@ -70,10 +73,7 @@ passende Schlüssel in der Reihenfolge der Datei gewinnt. `binary` gilt für
 Binärdateien, auf die kein Muster zutraf, wenn `binary_editor` leer ist; alle
 übrigen Dateien werden im gewohnten Texteditor geöffnet.
 
-Xylem hat keinen eigenen Hex-Editor. Es führt das bei Ihnen installierte
-Programm innerhalb seines Rahmens und mit seinem Farbthema aus, und
-`edit_binary` auf Seite 1 von **F12** schaltet die Bearbeitung von Binärdateien
-aus.
+Xylem hat keinen eigenen Hex-Editor. Es führt das bei Ihnen installierte Programm innerhalb seines Rahmens und mit seinem Farbthema aus, sobald `edit_binary` auf Seite 1 von **F12** eingeschaltet ist.
 
 ## Ausführen – eXecute (X)
 

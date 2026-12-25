@@ -197,9 +197,13 @@ with Alt+Q, add the small shell function from
 
 ### As a pager (`xy --view`)
 
-`xy --view` is the viewer alone, with no file manager around it: a pager like
-`less` and `most`, for whatever the viewer reads. It reads a file or the
+`xy --view` is the viewer alone, with no file manager around it, used as a
+pager for whatever the viewer reads: text, and also what `less` and `most` do
+not read, as a table, a PDF, a book or a picture. It reads a file or the
 standard input, and Q or Esc goes back to the shell.
+
+It does not take the place of `less` for plain text: it reads a pipe to its
+end before the first screen, and does not follow one as `tail -f` does.
 
 ```bash
 xy --view server.log +/error            # starts at the first line with "error"
@@ -207,7 +211,7 @@ xy --view report.pdf data.xlsx          # N and P go from one file to the other
 git log --stat | xy --view -            # the standard input
 journalctl -b | xy --view -
 curl -s https://example.org/data.csv | xy --view -    # a table opens as a table
-PAGER="xy --view -" git diff            # as the pager of another program
+PAGER="xy -F --view -" git diff         # as a pager; -F: a short output is written and xy ends
 MANPAGER="xy --view -" man ls
 xy --view notes.txt | grep -n todo      # in a pipe it copies the bytes, as cat does
 ```

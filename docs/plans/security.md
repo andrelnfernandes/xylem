@@ -198,3 +198,19 @@ autor tinha 149 delas, uma com uma entrada padrão guardada.
   (`XDG_CACHE_HOME`), o `--view` e o gerenciador apagam a órfã e deixam `run-1` e
   `index`. Com a saída num pipe nada é apagado: não há viewer.
 - **Não conferido:** macOS e BSDs.
+
+## Depois: o editor hexa desligado de fábrica (aprovado em 2026-12-24, branch `view-quit-if-fits`)
+
+Observação do autor: o `E` num binário abria o `hexedit` dentro da moldura e nas cores
+do Xylem, tão natural que ele mesmo o confundia com o viewer em hexa. Um editor de bytes
+escreve sem volta e serve a poucos.
+
+- **Mudança:** `edit_binary` passa a vir `false`. O `E` num binário diz `Binary file: E
+  edits bytes only when turned on in F12 (V then H shows them, O opens it in its own
+  program)`. Quem precisa liga na página 1 do F12 (tecla I) ou no `config.toml`.
+- **O que não muda:** um padrão de `[editors]` que case com o arquivo continua valendo,
+  porque foi escrito pelo usuário para aquele tipo.
+- **Quem já tem `edit_binary = true` no arquivo** continua com ele ligado; quem nunca
+  gravou a opção passa a tê-la desligada. Vai em "Changed" nas notas da 0.12.0.
+- **Manual:** `execute.md` ganhou o alerta ("Take care: this edits the bytes of the
+  file") e como distinguir o editor do viewer.
