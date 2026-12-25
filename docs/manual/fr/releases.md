@@ -5,6 +5,120 @@ les changements pour les utilisateurs de la version précédente et les touches
 modifiées. Les notes complètes de chaque version sont disponibles sur
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.12.0
+
+**Nouveautés.**
+
+- `W` accepte une requête entière, exécutée par SQLite sur la liste :
+  `SELECT ext, sum(size) FROM files GROUP BY ext`. Le résultat s'ouvre comme
+  une table, où `s` trie selon la colonne du curseur, Ctrl+T marque ses
+  fichiers dans l'arborescence et Ctrl+S garde la requête sous un titre. Une
+  requête a le dossier de premier niveau (`top`), le type, le propriétaire et
+  le groupe de chaque fichier, regarde dans les fichiers avec `contains()`,
+  `words()`, `lines()` et `sha256()` (dans une archive et par SSH aussi, où
+  elle demande d'abord), et joint la liste à une table gardée dans un
+  fichier : `file('owners.csv')`. Alt+V, `Q` liste 14 requêtes toutes faites
+  et jusqu'à 20 des vôtres.
+  [Une requête entière](sql.md#une-requête-entière--select)
+- Une condition de `W`, du filtre de tables et du Batch accepte une
+  expression régulière : `name REGEXP '^log-[0-9]{4}'`. La recherche de la
+  visionneuse aussi, où F4 à l'invite passe par texte, regex et hex.
+  [SQL](sql.md#une-condition-sql-w), [Rechercher](viewer.md#rechercher)
+- `xy --view FICHIER` montre un fichier dans la visionneuse et revient au
+  shell, comme un pager : sans cadre, si bien que la souris du terminal
+  sélectionne le texte ; depuis l'entrée standard (`cmd | xy --view -`) ; en
+  commençant à une ligne ou à un texte (`+120`, `+/error`) ; plusieurs
+  fichiers avec `N` et `P` ; `-s` et `-tN` ; les couleurs de
+  `git log --color` et le gras d'une page de `man` ; Ctrl+Z. Avec la sortie
+  dans un tube ou dans un fichier, il copie les octets, comme `cat`.
+  Un tableau qui arrive par le tube (CSV, TSV, JSON Lines, SQLite, Parquet,
+  XLSX, ODS) s'ouvre comme tableau.
+  `-F` écrit un texte qui tient à l'écran et se termine, comme `less -F`.
+  [Un fichier dans la visionneuse](cli.md#un-fichier-dans-la-visionneuse)
+- Dans l'arborescence, Alt+G greffe une branche dans un autre dossier : un
+  rename sur le même disque ; vers un autre disque, il copie la branche,
+  vérifie chaque fichier et alors seulement supprime l'original.
+  [Graft](tree.md#graft)
+- Copy et Move disent leur vitesse et le temps qu'il reste
+  (`12.0 MiB/s  1:25 left`).
+  [Combien de temps il reste](copy-move.md#combien-de-temps-il-reste)
+- Dans Kitty et Ghostty, un EPUB s'ouvre en pages composées comme celles
+  d'un livre imprimé : dans les polices et les feuilles de style du livre,
+  justifié, avec ses figures, ses tableaux et ses listes, deux pages côte à
+  côte sur un écran large. `T` va au texte et en revient, et `Y` change la
+  police du texte (`book_fonts`). Les lettres que ni les polices du livre ni Noto
+  Serif n'ont (devanagari, arabe, chinois, japonais...) prennent une police
+  du système, trouvée avec `fc-match`.
+  [Un livre en pages](viewer.md#un-livre-en-pages)
+- Les livres Mobipocket (`.mobi`, `.azw`, `.prc`) s'ouvrent comme un livre,
+  dans le texte et en pages. [Mobipocket](viewer.md#mobipocket)
+- `H` sur un fichier le vérifie contre une empreinte collée ou trouvée dans
+  un fichier de sommes de contrôle à côté de lui (SHA-256, SHA-512, SHA-384,
+  SHA-224, SHA-1) ; sans l'une ni l'autre, il montre le SHA-256 et le copie.
+  [Vérifier une empreinte](files.md#vérifier-une-empreinte)
+- Alt+Y copie le chemin sous d'autres formes : le nom, le dossier, depuis le
+  dossier courant, entre guillemets pour un shell, comme adresse `file://`.
+  [Le presse-papiers](files.md#le-presse-papiers)
+- En hex, `I` active un inspecteur de données : ce que sont les octets sous
+  un curseur comme entiers, nombres à virgule flottante et dates, dans les
+  deux ordres d'octets. Dans un fichier binaire, `H` après le dump montre les
+  suites de texte trouvées parmi ses octets, avec leurs décalages, comme
+  `strings`. [L'inspecteur de données](viewer.md#linspecteur-de-données),
+  [Le texte dans un fichier binaire](viewer.md#le-texte-dans-un-fichier-binaire)
+- Info (Alt+I) compte les lignes, les mots et les caractères d'un fichier
+  texte et liste les attributs étendus d'un fichier, et un `.torrent` s'ouvre
+  comme un rapport de ce qu'il téléchargerait. [Informations](info.md),
+  [Torrents](viewer.md#torrents)
+- **Permissions** (`A`) accepte les modes symboliques de `chmod` (`u+x,go-w`,
+  `a+rX`) en plus des modes octaux, sur une machine distante aussi.
+  [Permissions](attributes.md#permissions-a)
+- Tab dans le rename d'un fichier ou d'un répertoire change la casse du nom :
+  minuscules, MAJUSCULES, Initiales En Majuscule. [Rename](rename.md)
+
+**Plus sûr.**
+
+- Les images, les certificats, les exécutables et toutes les tables (feuilles
+  de calcul, SQLite, Parquet) sont lus par un processus à part, comme les PDF
+  l'étaient déjà ; sous Linux il s'enferme avec Landlock et seccomp avant de
+  lire le fichier. Autoview ne montre SQLite, Parquet, `.ods` et `.xls` que
+  là où ce processus est enfermé. [Sécurité](security.md)
+- Une base SQLite ouverte dans la visionneuse est seulement lue : pas
+  d'`ATTACH`, pas d'écriture, pas d'extension. La version est compilée avec
+  les vérifications de dépassement, et les lecteurs passent au fuzzing deux
+  fois par semaine.
+
+**Changements.**
+
+- Sur un montage rclone ou un partage SMB, F3, aller à un chemin, `V`,
+  Autoview et Prune n'arrêtent plus les touches pendant que le réseau répond.
+  [Ce qui change](cloud.md#ce-qui-change)
+- Enter sur un répertoire de l'arborescence qui n'est pas encore lu le lit
+  et va à ses fichiers ; il allait auparavant à une fenêtre qui disait
+  `Not logged`. [Se déplacer](tree.md#se-déplacer)
+- Un Norton Guide s'ouvre une entrée à la fois, dans ses couleurs, au lieu
+  d'un long document. [Norton Guides](viewer.md#norton-guides)
+- Dans un fichier binaire, `H` demande un appui de plus pour revenir à la vue
+  dans laquelle le fichier s'est ouvert, puisque les suites de texte viennent
+  après le dump.
+- `E` sur un fichier binaire n'ouvre un éditeur hexadécimal qu'après que
+  vous l'avez activé : `edit_binary` vaut maintenant `false` au départ, car
+  un éditeur hexadécimal écrit sur les octets sans retour. La touche `I` à la
+  page 1 de F12 le rétablit, et une configuration déjà enregistrée garde ce
+  qu'elle avait. [Éditer](execute.md)
+- L'option `pdf_sandbox` est maintenant `sandbox`, puisqu'elle enferme tous
+  ces processus ; l'ancien nom est encore lu.
+  [Configuration](configuration.md)
+- Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
+  le premier fichier de cet ordre.
+- Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de
+  100 000, et au-delà la visionneuse le dit.
+- Un démarrage supprime du cache les dossiers temporaires des exécutions qui
+  se sont terminées sans supprimer le leur (pas sous Windows).
+
+Merci à zoomosis, qui a demandé le pager et quatre de ces changements, a
+trouvé et corrigé son blocage sous macOS, et a fait compiler le lecteur de
+PDF sous FreeBSD.
+
 ## 0.11.0
 
 **Nouveautés.**

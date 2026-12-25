@@ -66,7 +66,7 @@ the background, with HTTPS only and five seconds at most; without a network,
 or without `curl`, nothing is said and it tries again the next day. The
 request carries no more than `xylem/` and the version you run; the website
 sees your IP address, as with any visit. Nothing is downloaded or installed:
-when there is a newer version, the top line says `0.11.0 is out` next to the
+when there is a newer version, the top line says `0.12.0 is out` next to the
 clock, and a message gives the address of the releases. Update as you
 installed: the package manager for a `.deb` or `.rpm`, a new archive
 otherwise.
