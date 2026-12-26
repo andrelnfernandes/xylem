@@ -13,7 +13,7 @@ VM mostrou a diferença:
 - Ctrl e Alt segurados não trocavam o menu. O crossterm descarta Ctrl, Alt e Shift
   sozinhos no Windows (`VK_SHIFT | VK_CONTROL | VK_MENU => None`), além das solturas,
   e `supports_keyboard_enhancement()` sempre devolve `false` lá. Correção:
-  `platform::ctrl_alt_down` (`GetAsyncKeyState`), consultada a cada 50 ms enquanto a
+  `platform::ctrl_alt_down` (`GetAsyncKeyState`), consultada a cada 16 ms (eram 50 ms; o autor notava o atraso) enquanto a
   janela tem o foco (`wait_event` em `src/lib.rs`). Esse tipo de falha só aparece
   quando alguém usa o programa no Windows.
 
@@ -318,6 +318,17 @@ permanente passa a perguntar em vez de agir na hora
 Detalhe visual ainda aberto: com a raiz da árvore num caminho de mais de 260
 caracteres, ela aparece com o prefixo `\\?\` (o `dunce` não o tira quando o
 caminho é longo demais para a forma comum).
+
+## Ctrl e Alt: o atraso que ainda se nota (2026-12-26)
+
+Com a consulta a cada 16 ms ficou melhor, mas o autor ainda nota o atraso,
+mais ao soltar a tecla. A causa é o crossterm: no Windows ele descarta Ctrl,
+Alt e as solturas, e `supports_keyboard_enhancement()` devolve sempre
+`false`, então `REPORT_EVENT_TYPES` não é atendido lá. Decisão do autor:
+manter assim. Se usuários de Windows reclamarem, ele abre um pedido no
+crossterm para entregar esses eventos quando o programa pede
+`REPORT_EVENT_TYPES`; com isso, o caminho do kitty serviria também no Windows
+e a consulta sairia.
 
 ## Para o autor testar (o que a automação pelo QEMU não cobre bem)
 

@@ -1117,7 +1117,8 @@ enum Waited {
 ///
 /// On Windows the menu that shows while Ctrl or Alt is held cannot come from
 /// the keys (crossterm drops Ctrl and Alt alone, and their release): the
-/// keyboard is asked every 50 ms instead, while the window has the focus.
+/// keyboard is asked every 16 ms (a frame at 60 Hz: 50 ms could be felt)
+/// instead, while the window has the focus.
 /// Not in a prompt, the terminal or the framed editor, the places where the
 /// kitty protocol's full mode is off elsewhere.
 fn wait_event(app: &mut App, wait: Duration, focused: bool) -> std::io::Result<Waited> {
@@ -1144,7 +1145,7 @@ fn wait_event(app: &mut App, wait: Duration, focused: bool) -> std::io::Result<W
             if left.is_zero() {
                 return Ok(Waited::Timeout);
             }
-            if event::poll(left.min(Duration::from_millis(50)))? {
+            if event::poll(left.min(Duration::from_millis(16)))? {
                 return Ok(Waited::Event);
             }
         }
