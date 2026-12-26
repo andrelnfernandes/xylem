@@ -34,7 +34,8 @@ vollständigen Versionshinweise finden sich unter
   Eine Tabelle, die durch die Pipe kommt (CSV, TSV, JSON Lines, SQLite,
   Parquet, XLSX, ODS), öffnet sich als Tabelle.
   `-F` schreibt einen Text, der auf den Bildschirm passt, und endet, wie
-  `less -F`.
+  `less -F`. In einem Text setzen `2`, `4` und `8` den Tabstopp und `0` stellt
+  ihn wieder her, auch mit V.
   [Eine Datei im Betrachter](cli.md#eine-datei-im-betrachter)
 - Im Baum pfropft Alt+G einen Zweig in einen anderen Ordner: auf demselben
   Datenträger ein Rename; auf einen anderen Datenträger wird der Zweig

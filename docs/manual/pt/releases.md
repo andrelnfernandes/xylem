@@ -31,6 +31,8 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   Uma tabela que chega pelo pipe (CSV, TSV, JSON Lines, SQLite, Parquet,
   XLSX, ODS) abre como tabela.
   `-F` escreve um texto que cabe na tela e termina, como o `less -F`.
+  Num texto, `2`, `4` e `8` escolhem a parada de tab e `0` a devolve, também
+  com o V.
   [Um arquivo no visualizador](cli.md#um-arquivo-no-visualizador)
 - Na árvore, Alt+G enxerta um ramo em outra pasta: um rename no mesmo disco;
   para outro disco, copia o ramo, confere cada arquivo e só então apaga o

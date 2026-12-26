@@ -81,7 +81,7 @@ programa; [viewer-comics.md](viewer-comics.md)), o leitor de PDF em Rust
 ([viewer-pdf.md](viewer-pdf.md)) num processo preso pelo kernel no Linux
 ([sandbox-pdf.md](sandbox-pdf.md)), e o `c` que copia o valor de um nó da árvore.
 
-A **0.12.0** (2026-12-24) traz a consulta inteira no `W` (SQLite sobre a lista;
+A **0.12.0** (2026-12-25) traz a consulta inteira no `W` (SQLite sobre a lista;
 [query.md](query.md)) e as expressões regulares nas condições e na busca do viewer, o
 `xy --view` como pager ([cli-view.md](cli-view.md)), o Graft ([graft.md](graft.md)), a
 velocidade e o tempo restante do Copy e do Move ([copy-eta.md](copy-eta.md)), os livros
