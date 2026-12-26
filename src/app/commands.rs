@@ -522,6 +522,9 @@ impl App {
     /// Why `cmd` cannot run here (inside an archive, on a remote machine),
     /// or `None`. The menus leave out what this refuses.
     pub(crate) fn refusal(&self, cmd: Command) -> Option<String> {
+        if cmd == Command::Choose {
+            return self.choose_refusal();
+        }
         let writes = matches!(
             cmd,
             Command::Move { .. }
@@ -576,6 +579,9 @@ impl App {
 
     pub fn apply(&mut self, cmd: Command) {
         let in_files = self.focus == Focus::Files;
+        if cmd != Command::Choose {
+            self.chosen = None;
+        }
         if let Some(why) = self.refusal(cmd) {
             self.message = Some(why);
             return;
@@ -672,7 +678,13 @@ impl App {
             Command::LogHere => self.log_here(),
             Command::IndexBranch => self.ask_index(),
             Command::Back if in_files => self.back_to_tree(),
+            // Choosing for another program: Esc in the tree, with nothing
+            // to close, gives up as Q does.
+            Command::Back if self.chooser.is_some() && self.outer.is_none() => {
+                self.apply(Command::Quit)
+            }
             Command::Back => self.close_archive(),
+            Command::Choose => self.choose(),
             Command::OpenArchive => self.open_archive(),
             Command::SearchTagged => {
                 if self.sources_or_warn(true).is_some() {

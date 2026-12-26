@@ -94,6 +94,9 @@ pub enum Command {
     ViewQueries,
     /// Alt+Q: quits, leaving the shell in the current directory.
     QuitChangeDir,
+    /// `xy --chooser-file`: quits giving the tagged files (or the one under
+    /// the cursor, or the folder) to the program that called.
+    Choose,
     /// Alt+F: display mode of the file window.
     FileDisplay,
     /// Ctrl+F7 / Ctrl+F8 / Ctrl+F9 in the tree: tags, untags or inverts

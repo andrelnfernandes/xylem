@@ -985,6 +985,12 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     // Root and SSH first: they are about the session, not the path, and the
     // clock gives way to them.
     let mut spans = session_spans(&app.session);
+    // Picking for another program (xy --chooser-file): said before all else,
+    // since Enter does not do what it usually does.
+    if app.chooser.is_some() {
+        spans.push(session_badge("CHOOSING", theme().key));
+        spans.push(Span::raw(" "));
+    }
     let lead: usize = spans.iter().map(|s| s.content.chars().count()).sum();
     let mut width: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
     if lead > 0 && (area.width as usize) < lead + width + 1 {
@@ -2793,6 +2799,23 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
                 "FILE"
             };
             let mut keys = vec![key(&help_key, "help", &[help_bind])];
+            // xy --chooser-file: Enter chooses where it is bound to, the
+            // footer drops the keys of the menu that refuses it (an archive,
+            // a remote machine).
+            if let Some(chooser) = &app.chooser {
+                let chooses = app.keymap.lookup_text("enter", focus) == Some(Command::Choose);
+                let what = match (chooser.dir, chooser.one) {
+                    (true, _) => "choose this folder",
+                    (false, true) => "choose this file",
+                    (false, false) => "choose (tagged or this)",
+                };
+                if chooses {
+                    keys.push(key("Enter", what, &["enter"]));
+                }
+                if tree && app.archive.is_none() {
+                    keys.push(key("Esc", "cancel", &[]));
+                }
+            }
             if tree {
                 keys.push(key("*", "log branch", &["*"]));
             } else {
@@ -2805,9 +2828,9 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
             keys.push(key("\\", "treespec", &["\\"]));
             keys.push(key("|", "fuzzy", &["|"]));
             keys.push(key("F3", "relog", &["f3"]));
-            if tree {
+            if tree && app.chooser.as_ref().is_none_or(|c| !c.dir) {
                 keys.push(key("Enter", "files", &["enter"]));
-            } else {
+            } else if !tree {
                 keys.push(key("F5", "archive", &["f5"]));
                 keys.push(key("F7", "autoview", &["f7"]));
             }
@@ -7462,6 +7485,36 @@ mod tests {
     }
 
     /// The footer's rows on a screen `width` columns wide and 20 high.
+    #[test]
+    fn the_chooser_says_so_in_the_header_and_its_keys_in_the_footer() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.txt"), "a").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.chooser = Some(crate::chooser::Chooser {
+            file: std::path::PathBuf::from("unused"),
+            nul: false,
+            one: false,
+            dir: false,
+        });
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        assert!(header_row(&mut app, 100).0.starts_with(" CHOOSING  Path: "));
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Esc cancel"), "{tree}");
+        assert!(tree.contains("Enter files"), "{tree}");
+        assert!(!tree.contains("choose"), "{tree}");
+        app.focus = Focus::Files;
+        let files = footer_rows(&mut app, 160).join("\n");
+        assert!(files.contains("Enter choose (tagged or this)"), "{files}");
+
+        // A folder: Enter chooses it in the tree, and no longer goes to the files.
+        app.chooser.as_mut().unwrap().dir = true;
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        app.focus = Focus::Tree;
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Enter choose this folder"), "{tree}");
+        assert!(!tree.contains("Enter files"), "{tree}");
+    }
+
     fn footer_rows(app: &mut App, width: u16) -> Vec<String> {
         use ratatui::{Terminal, backend::TestBackend};
         let mut term = Terminal::new(TestBackend::new(width, 20)).unwrap();

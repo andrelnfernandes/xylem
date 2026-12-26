@@ -144,6 +144,22 @@ impl Xy {
         }
     }
 
+    /// Waits for `xy` to exit and returns its exit code.
+    fn wait_exit_code(&mut self) -> u32 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.exit_code();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "xy did not exit:\n{}",
+                self.contents()
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+    }
+
     fn quit(&mut self) {
         self.press("q");
         self.wait_for("Quit Xylem?");
@@ -718,6 +734,65 @@ fn alt_q_leaves_the_directory_for_the_shell() {
     assert!(xy.wait_exit());
     let dir = std::fs::read_to_string(&cwd_file).unwrap();
     assert_eq!(Path::new(&dir), project.join("sub"));
+}
+
+/// `xy --chooser-file` (docs/plans/chooser-file.md) on `project`.
+fn start_chooser(home: &Path, project: &Path, out: &Path) -> Xy {
+    let args = [
+        "--chooser-file",
+        out.to_str().unwrap(),
+        project.to_str().unwrap(),
+    ];
+    let xy = Xy::start(home, &args);
+    xy.wait_for("CHOOSING");
+    xy.wait_for("b.txt");
+    xy
+}
+
+#[test]
+fn the_chooser_writes_the_tagged_files_and_quits_with_0() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    // What the portal or a script made before: emptied, not added to.
+    std::fs::write(&out, "/an/old/choice\n").unwrap();
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("\r"); // file window
+    xy.wait_for("Enter choose");
+    xy.press("t");
+    xy.press("t"); // a.rs and b.txt tagged
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!(
+        "{}\n{}\n",
+        project.join("a.rs").display(),
+        project.join("b.txt").display()
+    );
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn the_chooser_left_with_q_writes_nothing_and_quits_with_1() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    std::fs::write(&out, "before").unwrap();
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("q");
+    xy.wait_for("Quit Xylem?");
+    xy.press("y");
+    assert_eq!(xy.wait_exit_code(), 1);
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "before");
+}
+
+#[test]
+fn the_chooser_that_cannot_write_says_why_and_quits_with_2() {
+    let (home, project) = sample();
+    let out = home.path().join("missing").join("out");
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("\r");
+    xy.wait_for("Enter choose");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 2);
+    xy.wait_for("cannot write");
 }
 
 #[test]

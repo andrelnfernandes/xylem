@@ -9519,3 +9519,161 @@ fn every_action_of_the_viewer_has_its_class_in_view_only() {
         assert_eq!(action.in_view_only(), class, "{action:?}");
     }
 }
+
+/// `xy --chooser-file` (docs/plans/chooser-file.md): `sample()` with the
+/// chooser on, its key map built as `main` builds it, and no "Quit Xylem?".
+fn chooser_sample(nul: bool, one: bool, dir: bool) -> (tempfile::TempDir, App) {
+    let (tmp, mut app) = sample();
+    chooser_on(&mut app, nul, one, dir);
+    (tmp, app)
+}
+
+fn chooser_on(app: &mut App, nul: bool, one: bool, dir: bool) {
+    app.chooser = Some(crate::chooser::Chooser {
+        file: PathBuf::from("unused"),
+        nul,
+        one,
+        dir,
+    });
+    app.apply_config(&Config::default()).unwrap();
+    app.options.confirm_quit = false;
+}
+
+#[test]
+fn enter_in_the_chooser_chooses_the_file_under_the_cursor() {
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.focus,
+        Focus::Files,
+        "Enter in the tree still goes to the files"
+    );
+    assert!(!app.should_quit);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.should_quit && app.viewer.is_none());
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("a.rs")]));
+}
+
+#[test]
+fn the_chooser_gives_the_tagged_files_or_with_one_the_cursor() {
+    for one in [false, true] {
+        let (tmp, mut app) = chooser_sample(false, one, false);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.should_quit);
+        let expected = if one {
+            vec![tmp.path().join("b.txt")]
+        } else {
+            vec![tmp.path().join("a.rs"), tmp.path().join("b.txt")]
+        };
+        assert_eq!(app.chosen, Some(expected), "one: {one}");
+    }
+}
+
+#[test]
+fn the_chooser_of_a_folder_chooses_in_the_tree() {
+    let (tmp, mut app) = chooser_sample(false, false, true);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.focus, Focus::Tree);
+    assert!(app.should_quit);
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("sub")]));
+}
+
+#[test]
+fn esc_in_the_tree_and_q_leave_the_chooser_with_nothing() {
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.should_quit && app.chosen.is_none());
+
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.should_quit, "in the files, Esc goes back to the tree");
+    assert_eq!(app.focus, Focus::Tree);
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.should_quit && app.chosen.is_none());
+}
+
+#[test]
+fn any_other_command_forgets_a_choice_not_carried_out() {
+    // As after a quit declined at its question: a later Q hands over nothing.
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    app.chosen = Some(vec![tmp.path().join("a.rs")]);
+    press(&mut app, KeyCode::Down);
+    assert!(app.chosen.is_none());
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.should_quit && app.chosen.is_none());
+}
+
+#[test]
+fn without_the_chooser_enter_does_what_it_did() {
+    let (_tmp, mut app) = sample();
+    app.apply_config(&Config::default()).unwrap();
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.focus, Focus::Files);
+    app.apply(Command::Choose);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Choose is for xy --chooser-file")
+    );
+}
+
+#[test]
+fn the_chooser_refuses_files_inside_an_archive() {
+    let (_tmp, mut app) = archive_setup();
+    chooser_on(&mut app, false, false, false);
+    alt_f5(&mut app);
+    assert!(app.archive.is_some());
+    app.focus = Focus::Files;
+    press(&mut app, KeyCode::Enter);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert!(
+        app.message
+            .as_deref()
+            .unwrap()
+            .contains("inside an archive"),
+        "{:?}",
+        app.message
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_chooser_refuses_files_of_a_remote_machine() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    chooser_on(&mut app, false, false, false);
+    app.focus = Focus::Files;
+    press(&mut app, KeyCode::Enter);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert!(
+        app.message.as_deref().unwrap().contains("another machine"),
+        "{:?}",
+        app.message
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_line_break_in_a_name_needs_chooser_nul() {
+    for nul in [false, true] {
+        let (tmp, mut app) = chooser_sample(nul, false, false);
+        write(tmp.path().join("x\ny"), "").unwrap();
+        app.apply(Command::Relog);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::End);
+        assert_eq!(names(&app).last().unwrap(), "x\ny");
+        press(&mut app, KeyCode::Enter);
+        if nul {
+            assert_eq!(app.chosen, Some(vec![tmp.path().join("x\ny")]));
+        } else {
+            assert!(!app.should_quit && app.chosen.is_none());
+            assert!(app.message.as_deref().unwrap().contains("--chooser-nul"));
+        }
+    }
+}

@@ -45,6 +45,7 @@ use crate::viewer::{self, Action as ViewerAction, SearchFrom, Viewer};
 mod actions;
 mod batch_cmd;
 pub use batch_cmd::{BatchGuide, BatchPreview, TemplateReading};
+mod choose_cmd;
 mod commands;
 mod compare_cmd;
 pub use compare_cmd::{CompareState, CompareView};
@@ -342,6 +343,12 @@ pub struct App {
     pub update_state: Option<PathBuf>,
     /// Alt+Q: the directory for the shell to go to on exit.
     pub quit_dir: Option<PathBuf>,
+    /// `xy --chooser-file`: Xylem picks files for another program.
+    pub chooser: Option<crate::chooser::Chooser>,
+    /// What Enter chose, written by `main` on the way out. Any command but
+    /// Choose empties it, so that a quit declined at its question and a Q
+    /// later never hand over that old choice.
+    pub chosen: Option<Vec<PathBuf>>,
     /// Ctrl/Alt currently pressed (only on terminals that report it).
     pub held: Option<MenuMode>,
     /// Menu chosen with F4 (or F9); the next letter receives that modifier.
@@ -489,6 +496,8 @@ impl App {
             update_fetch: crate::update::fetch_with_curl,
             update_state: None,
             quit_dir: None,
+            chooser: None,
+            chosen: None,
             held: None,
             sticky: MenuMode::Normal,
             git_status,
@@ -522,7 +531,10 @@ impl App {
     /// Applies the configuration: options, keys, formats and theme. Used at
     /// startup and when the config screen saves.
     pub fn apply_config(&mut self, config: &Config) -> Result<(), String> {
-        let keymap = Keymap::from_config(&config.keys, &config.options)?;
+        let mut keymap = Keymap::from_config(&config.keys, &config.options)?;
+        if let Some(chooser) = &self.chooser {
+            keymap.bind_choose(chooser.dir);
+        }
         let theme = Theme::from_config(config)?;
         let editors = Editors::from_config(&config.editors)?;
         self.keymap = keymap;
