@@ -7004,32 +7004,53 @@ impl Viewer {
         }
     }
 
-    /// `g` with a percentage, in a book: that far into it, by words.
+    /// `g` with a percentage: that far into the file (by words in a book,
+    /// by lines in text/rendered/tree, or by byte offset in hex/dump/strings).
     pub fn goto_percent(&mut self, percent: f64) {
-        let (Some(r), Some(md)) = (&self.reader, &self.md) else {
-            return;
-        };
-        let total = r.total_words();
-        let want = (percent.clamp(0.0, 100.0) / 100.0 * total as f64) as usize;
-        let starts = self.chapter_rows();
-        let rows = md.row_count();
-        let mut before = 0;
-        for (i, c) in r.chapters.iter().enumerate() {
-            let Some(&start) = starts.get(i) else { break };
-            if before + c.words >= want || i + 1 == r.chapters.len() {
-                let end = starts.get(i + 1).copied().unwrap_or(rows);
-                let within = if c.words == 0 {
-                    0.0
-                } else {
-                    (want - before.min(want)) as f64 / c.words as f64
-                };
-                self.push_back();
-                self.top = (start + (within.min(1.0) * (end - start) as f64) as usize)
-                    .min(self.last_top());
-                self.note = Some(format!("{percent}% of the book"));
-                return;
+        let p = percent.clamp(0.0, 100.0) / 100.0;
+        if let (Some(r), Some(md)) = (&self.reader, &self.md) {
+            let total = r.total_words();
+            let want = (p * total as f64) as usize;
+            let starts = self.chapter_rows();
+            let rows = md.row_count();
+            let mut before = 0;
+            for (i, c) in r.chapters.iter().enumerate() {
+                let Some(&start) = starts.get(i) else { break };
+                if before + c.words >= want || i + 1 == r.chapters.len() {
+                    let end = starts.get(i + 1).copied().unwrap_or(rows);
+                    let within = if c.words == 0 {
+                        0.0
+                    } else {
+                        (want - before.min(want)) as f64 / c.words as f64
+                    };
+                    self.push_back();
+                    self.top = (start + (within.min(1.0) * (end - start) as f64) as usize)
+                        .min(self.last_top());
+                    self.note = Some(format!("{percent}% of the book"));
+                    return;
+                }
+                before += c.words;
             }
-            before += c.words;
+            return;
+        }
+        if self.mode == ViewMode::Rendered && self.pdf_text_back.is_some() {
+            let max_line = self.line_count().max(1);
+            let line = ((p * max_line as f64) as usize).clamp(1, max_line);
+            self.goto_line(line);
+        } else if matches!(
+            self.mode,
+            ViewMode::Text | ViewMode::Tree | ViewMode::Rendered
+        ) {
+            let max_line = self.lines.len().max(1);
+            let line = ((p * max_line as f64) as usize).clamp(1, max_line);
+            self.goto_line(line);
+        } else if matches!(
+            self.mode,
+            ViewMode::Hex | ViewMode::Dump | ViewMode::Strings
+        ) {
+            let len = self.hex_len();
+            let offset = ((p * len as f64) as usize).min(len.saturating_sub(1));
+            self.goto_line(offset);
         }
     }
 
@@ -12366,6 +12387,63 @@ mod tests {
         // Out of bounds clamp
         v.goto_line(999);
         assert_eq!(v.top, 99);
+    }
+
+    #[test]
+    fn test_goto_percent_text_and_bytes() {
+        let text = (1..=100).map(|i| format!("line {i}\n")).collect::<String>();
+        let mut v = viewer(text.as_bytes());
+        v.page = 10;
+
+        v.goto_percent(50.0);
+        assert_eq!(v.top, 49);
+        assert_eq!(v.note.as_deref(), Some("Line 50 of 100"));
+
+        v.goto_percent(0.0);
+        assert_eq!(v.top, 0);
+        assert_eq!(v.note.as_deref(), Some("Line 1 of 100"));
+
+        v.goto_percent(100.0);
+        assert_eq!(v.top, 99);
+        assert_eq!(v.note.as_deref(), Some("Line 100 of 100"));
+
+        // Hex mode: 256 bytes = 16 rows of 16 bytes
+        let data: Vec<u8> = (0..=255).collect();
+        let mut hv = viewer(&data);
+        hv.page = 4;
+        assert_eq!(hv.mode, ViewMode::Hex);
+
+        hv.goto_percent(50.0);
+        assert_eq!(hv.top, 0x80 / HEX_WIDTH);
+        assert_eq!(hv.note.as_deref(), Some("Offset 80"));
+
+        hv.goto_percent(0.0);
+        assert_eq!(hv.top, 0);
+        assert_eq!(hv.note.as_deref(), Some("Offset 0"));
+
+        hv.goto_percent(100.0);
+        assert_eq!(hv.top, 0xFF / HEX_WIDTH);
+        assert_eq!(hv.note.as_deref(), Some("Offset FF"));
+
+        // Dump mode: 256 bytes = 4 rows of 64 bytes
+        press(&mut hv, KeyCode::Char('d'));
+        assert_eq!(hv.mode, ViewMode::Dump);
+        hv.goto_percent(50.0);
+        assert_eq!(hv.top, 0x80 / DUMP_WIDTH);
+        assert_eq!(hv.note.as_deref(), Some("Offset 80"));
+
+        // Empty file in Text and Hex mode
+        let mut empty = viewer(&[]);
+        assert_eq!(empty.mode, ViewMode::Text);
+        empty.goto_percent(50.0);
+        assert_eq!(empty.top, 0);
+        assert_eq!(empty.note.as_deref(), Some("Line 1 of 1"));
+
+        press(&mut empty, KeyCode::Char('h'));
+        assert_eq!(empty.mode, ViewMode::Hex);
+        empty.goto_percent(50.0);
+        assert_eq!(empty.top, 0);
+        assert_eq!(empty.note.as_deref(), Some("Offset 0"));
     }
 
     const PT: &str = "ação, coração e informação";
