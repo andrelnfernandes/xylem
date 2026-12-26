@@ -133,6 +133,15 @@ completas de cada versión se encuentran en
   una ruta que no pediste: parte del directorio actual, F2 pone la ruta actual
   en la línea y ↑ las anteriores. Backspace con la línea vacía o justo después
   de una `/` sube una carpeta. [Treespec](treespec.md)
+- El Filespec (`F`) también se abre vacío, así que escribir `*.txt` ya no da
+  `**.txt`; F2 trae el actual. [Filespec](filespec.md)
+- En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
+  no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
+  y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no
+  encontraba el archivo cuando el Explorador oculta las extensiones, como
+  hace por defecto).
+- Un nombre con emoji o con letras chinas, japonesas o coreanas empujaba el
+  tamaño, la fecha y los atributos de su línea una columna a la derecha.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora

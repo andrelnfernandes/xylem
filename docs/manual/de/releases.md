@@ -141,6 +141,16 @@ vollständigen Versionshinweise finden sich unter
   Verzeichnis, F2 setzt den aktuellen Pfad in die Zeile und ↑ die früheren.
   Backspace bei leerer Zeile oder direkt nach einem `/` geht einen Ordner nach
   oben. [Treespec](treespec.md)
+- Auch der Filespec (`F`) öffnet leer, sodass `*.txt` nicht mehr `**.txt`
+  ergibt; F2 holt den aktuellen. [Filespec](filespec.md)
+- Unter Windows zeigten das eingebaute Terminal (Alt+X) und ein Editor im
+  Rahmen von Xylem nichts an: ConPTY fragt vor dem Schreiben nach der
+  Cursorposition und bekommt jetzt eine Antwort. Oops stellt unter Windows
+  aus dem Papierkorb wieder her (die Datei wurde nicht gefunden, wenn der
+  Explorer Erweiterungen ausblendet, wie standardmäßig).
+- Ein Name mit Emoji oder mit chinesischen, japanischen oder koreanischen
+  Zeichen schob Größe, Datum und Attribute seiner Zeile eine Spalte nach
+  rechts.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt

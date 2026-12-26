@@ -862,7 +862,8 @@ impl App {
                         if let Some(dir) = dest.parent() {
                             self.rescan_everywhere(&[dir]);
                         }
-                        let mut m = format!("Archived {count} files into {}", dest.display());
+                        let files = if count == 1 { "file" } else { "files" };
+                        let mut m = format!("Archived {count} {files} into {}", dest.display());
                         if let Some(e) = errors.first() {
                             m.push_str(&format!(". {} errors, first: {e}", errors.len()));
                         }

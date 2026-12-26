@@ -2280,6 +2280,9 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         keys.push(("Shift+PgUp/PgDn", "scroll back"));
         let about = if remote {
             "a shell on the remote machine; the tree follows its cd if the shell reports it (OSC 7); exit ends the session"
+        } else if cfg!(windows) {
+            // cmd reports no directory and has no arrays (windows.md).
+            "entering it takes the shell to the tree's directory; exit closes the shell"
         } else {
             "the tree follows the shell's cd; $XY_TAGGED has the tagged files; exit closes the shell"
         };
@@ -3129,6 +3132,7 @@ fn prompt_lines(
             help.push(("F2", "tree"));
         }
         if prompt.is_treespec() {
+            help.push(("F2", "this folder"));
             help.push(("Ctrl+←→", "folder up/back"));
         }
         if prompt.picks_bookmark() {
@@ -3158,7 +3162,8 @@ fn prompt_lines(
             help.push(("F3", "invert"));
             help.push(("F4", "text/regex"));
         }
-        if prompt.label.starts_with("FILESPEC") {
+        if prompt.is_filespec() {
+            help.push(("F2", "current"));
             help.push(("e.g.", "*.rs -*.bak >TODAY-7 >s1M"));
         }
         help
@@ -7100,24 +7105,55 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 
 /// Cuts or pads with spaces to fit `width` columns.
 fn fit(s: &str, width: usize) -> String {
-    let len = s.chars().count();
+    use unicode_width::UnicodeWidthStr;
+    // Columns on the screen, not characters: an emoji or a CJK letter takes
+    // two, and counting it as one pushed the rest of the line out.
+    let len = s.width();
     if len <= width {
-        format!("{s:<width$}")
-    } else {
-        let mut out: String = s.chars().take(width.saturating_sub(1)).collect();
-        out.push('…');
-        out
+        return format!("{s}{}", " ".repeat(width - len));
     }
+    let mut out = String::new();
+    let mut used = 0;
+    for c in s.chars() {
+        let w = char_width(c);
+        if used + w > width.saturating_sub(1) {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    used += 1;
+    // A wide letter that did not fit leaves a column: a space keeps the width.
+    out.push_str(&" ".repeat(width.saturating_sub(used)));
+    out
 }
 
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".
 fn fit_tail(s: &str, width: usize) -> String {
-    let len = s.chars().count();
-    if len <= width {
+    use unicode_width::UnicodeWidthStr;
+    if s.width() <= width {
         return s.to_string();
     }
-    let tail: String = s.chars().skip(len + 1 - width.max(1)).collect();
+    let room = width.saturating_sub(1);
+    let mut tail = Vec::new();
+    let mut used = 0;
+    for c in s.chars().rev() {
+        let w = char_width(c);
+        if used + w > room {
+            break;
+        }
+        tail.push(c);
+        used += w;
+    }
+    let tail: String = tail.into_iter().rev().collect();
     format!("…{tail}")
+}
+
+/// Columns a character takes: none for a control character, as ratatui
+/// draws it.
+fn char_width(c: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
 /// Number with the configured thousands separator.
@@ -7220,6 +7256,19 @@ mod tests {
     fn fits_tails() {
         assert_eq!(fit_tail("/a/b", 10), "/a/b");
         assert_eq!(fit_tail("/home/andre/xt", 6), "…re/xt");
+        assert_eq!(fit_tail("/fotos/日本語", 6), "…本語");
+    }
+
+    #[test]
+    fn wide_letters_take_two_columns() {
+        use unicode_width::UnicodeWidthStr;
+        // The rest of the line stays where it is (size, date, attributes).
+        assert_eq!(fit("emoji 🎉.txt", 14), "emoji 🎉.txt  ");
+        assert_eq!(fit("emoji 🎉.txt", 14).width(), 14);
+        assert_eq!(fit("日本語.txt", 6), "日本… ");
+        // A wide letter that does not fit leaves a space in its place.
+        assert_eq!(fit("a日本語", 5), "a日… ");
+        assert_eq!(fit("a日本語", 5).width(), 5);
     }
 
     #[test]

@@ -174,3 +174,81 @@ algo como "testado no Windows 11, no Windows Terminal e no console clássico":
 - Windows 10, Windows em ARM e PCs reais: a VM é um Windows 11 x86-64.
 - O uso diário. Uma rodada acha o óbvio, não o que aparece depois de semanas. Por isso
   o texto diz "testado", não "suporte completo".
+
+## Rodada de 2026-12-26 (Windows Terminal, salvo onde diz conhost)
+
+`xy.exe` deste branch, compilado aqui; arquivos de teste em `C:\T` (nomes com
+acento, emoji, `&`, `^` e `%`, UTF-16 com BOM, CRLF, CSV, PNG, PDF, zip, 7z e
+tar.xz).
+
+### Passaram
+
+- 1: Ctrl e Alt segurados (Windows Terminal e conhost).
+- 2: é, ã e ç pelas teclas mortas do ABNT2, no Filespec.
+- 3: maximizar a janela ajusta o layout.
+- 7: `A` com `AR` (fica `-r--a`) e `+H -A` (fica `--h--`).
+- 9: copiar para uma pasta com acento, pelo F2 do prompt; copiar um link
+  simbólico (continua link); apagar um arquivo somente leitura.
+- 10: link simbólico de arquivo, de pasta e junção aparecem como link (`@`,
+  `l`).
+- 11: lixeira e Oops (depois da correção abaixo).
+- 12: `System Volume Information` aparece com `?` e não trava.
+- 13: um arquivo criado pelo PowerShell aparece sem F3.
+- 14: eXecute com nome acentuado; `%PATH%` no nome é expandido pelo `cmd`,
+  como o `windows.md` avisa.
+- 15: `O` abre pelo programa associado (o Windows pergunta qual, para `.csv`).
+- 17: terminal embutido (depois da correção abaixo), com acentos e emoji.
+- 18: Alt+Q no PowerShell, com a função do `quit.md`, para uma pasta com
+  acento.
+- 19: `--chooser-file`: saída 0, caminho com `\` e acento.
+- 20: UTF-16LE com acentos e japonês; PNG desenhado; PDF só com imagem avisa
+  e mostra as páginas com `T`.
+- 21: zip aberto com Alt+F5 e um arquivo extraído dele.
+- 23: `config.toml` em `%APPDATA%\xylem` e `history.toml` em
+  `%LOCALAPPDATA%\xylem`.
+- 25: menu do Explorer (rodada anterior).
+
+### Defeitos achados e corrigidos
+
+- **Terminal embutido e editor no quadro vazios.** O `portable-pty` abre o
+  ConPTY com `PSEUDOCONSOLE_INHERIT_CURSOR`, e o ConPTY pergunta onde está o
+  cursor (`ESC [ 6 n`) antes de escrever qualquer coisa. O `vt100` não
+  responde, e o `cmd` esperava para sempre. Agora a leitura conta as
+  perguntas (`CursorQueries`) e `take_dirty` responde `ESC [ linha ; coluna R`.
+- **Oops não achava o arquivo na Lixeira.** Com o Explorer ocultando as
+  extensões (o padrão), a crate `trash` 5.2.9 dava `crlf` para `crlf.txt`. A
+  5.4.2 lê `PKEY_FileName`. A atualização traz `jiff` (datas).
+- **Nome com emoji ou letras CJK desalinhava a linha.** `fit` e `fit_tail`
+  contavam caracteres, não colunas; agora usam `unicode-width`. Também no
+  Linux.
+- **"1 files"** nas mensagens de Attributes, Permissions, da compactação e do
+  índice.
+- **Rodapé do terminal no Windows** prometia o `cd` seguido pela árvore e o
+  `$XY_TAGGED`, que não existem lá.
+- **Filespec abria com `*`**: digitar `*.txt` dava `**.txt`. Agora abre vazio,
+  F2 traz o atual, Enter sozinho é `*`.
+- **Treespec**: o rodapé não mostrava o F2.
+
+### Incômodos para decidir
+
+- **Rename** abre com o nome e o cursor no fim, depois da extensão. O Explorer
+  seleciona só o nome. Proposta: cursor antes da extensão.
+- **New date** abre com a data do arquivo, e a digitação se soma a ela. Abrir
+  vazio (F2 traz a data atual) ou a primeira tecla substituir o texto?
+- **Attributes** abre com os atributos atuais e soma (`A` + `R` = `AR`). Aqui
+  somar faz sentido, mas é diferente dos outros prompts.
+- **Delete → Trash** pergunta duas vezes: a primeira pergunta oferece Trash e
+  a segunda confirma "MOVE … to trash?".
+- **Tab não completa caminhos** nos prompts de destino (Copy, Move, Log): uma
+  pasta com acento precisa ser digitada inteira ou escolhida com F2.
+- **F2 no prompt de destino descarta o que foi digitado** e abre a árvore na
+  raiz, não no caminho digitado.
+- **F5 (criar compactado)** sugere `arquivo.zip.tar.gz` para um zip.
+- **V numa junção** diz "Access is denied (os error 5)", o erro cru do sistema.
+- **Barra de disco no conhost**: caractere sem glifo (item 6).
+
+### Não testado ainda
+
+4 (mouse), 5 (ícones; falta a fonte), 6 (temas, só o atual), 8 (esconder os
+ocultos), 16 (Ctrl+B), 22 (Git; falta instalar o Git for Windows), 24 (ajuda
+em português), a lista inteira no conhost e os prompts que faltam da tabela.

@@ -256,6 +256,13 @@ impl App {
             }
             return;
         }
+        if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::is_filespec) {
+            let current = self.filespec.text().to_string();
+            if let Some(prompt) = &mut self.prompt {
+                prompt.input.set_text(current);
+            }
+            return;
+        }
         if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::picks_folder) {
             self.open_picker();
             return;
@@ -795,9 +802,10 @@ impl App {
                 let label = format!("EXECUTE in {}: ", fit_name(&self.current_path()));
                 self.open_prompt(PromptKind::Execute, label, "");
             }
+            // Empty, so typing is not added to the current one (`**.txt`):
+            // Enter alone is `*`, F2 brings the current one, ↑ the earlier.
             Command::Filespec => {
-                let text = self.filespec.text().to_string();
-                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), &text);
+                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), "");
             }
             Command::Where { tagged } => {
                 // The first time, examples to copy and change.

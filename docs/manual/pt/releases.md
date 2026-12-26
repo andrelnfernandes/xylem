@@ -127,6 +127,15 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   um caminho que você não pediu: parte do diretório atual, F2 põe o caminho
   atual na linha e ↑ os anteriores. Backspace com a linha vazia ou logo depois
   de uma `/` sobe uma pasta. [Treespec](treespec.md)
+- O Filespec (`F`) também abre vazio, então digitar `*.txt` não dá mais
+  `**.txt`; F2 traz o atual. [Filespec](filespec.md)
+- No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
+  mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
+  agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não
+  achava o arquivo quando o Explorer oculta as extensões, como faz por
+  padrão).
+- Um nome com emoji ou com letras chinesas, japonesas ou coreanas empurrava
+  o tamanho, a data e os atributos da sua linha uma coluna para a direita.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,

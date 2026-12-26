@@ -80,19 +80,32 @@ fn filespec_prompt_filters_files() {
     let (_tmp, mut app) = sample();
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
+    // Empty: what is typed is not added to the current `*`.
     press(&mut app, KeyCode::Char('f'));
-    press(&mut app, KeyCode::Backspace);
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
     type_text(&mut app, "*.rs");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.filespec.text(), "*.rs");
     assert_eq!(names(&app), ["a.rs"]);
 
+    // F2 brings the current one, to change it.
+    press(&mut app, KeyCode::Char('f'));
+    press(&mut app, KeyCode::F(2));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "*.rs");
+    press(&mut app, KeyCode::Esc);
+
     // Invalid pattern: keeps the previous one and shows the error.
     press(&mut app, KeyCode::Char('f'));
-    type_text(&mut app, " [");
+    type_text(&mut app, "*.rs [");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.filespec.text(), "*.rs");
     assert!(app.message.is_some());
+
+    // Enter alone: every file again.
+    press(&mut app, KeyCode::Char('f'));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.filespec.text(), "*");
+    assert_eq!(names(&app), ["a.rs", "b.txt"]);
 }
 
 #[test]
@@ -6508,7 +6521,7 @@ fn index_ignore_configured_leaves_matching_files_out() {
     }
     let said = app.message.take().unwrap();
     assert!(
-        said.contains("1 files indexed, 0 already up to date"),
+        said.contains("1 file indexed, 0 already up to date"),
         "{said}"
     );
 }

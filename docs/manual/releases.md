@@ -124,6 +124,14 @@ of each version are on
   path you did not ask for: it goes from the current directory, F2 puts the
   current path in the line and ↑ the earlier ones. Backspace on an empty line
   or right after a `/` goes up a folder. [Treespec](treespec.md)
+- The Filespec (`F`) opens empty too, so typing `*.txt` no longer gives
+  `**.txt`; F2 brings the current one. [Filespec](filespec.md)
+- On Windows, the built-in terminal (Alt+X) and an editor in Xylem's frame
+  showed nothing: ConPTY asks where the cursor is before it writes, and now
+  gets an answer. Oops on Windows restores from the Recycle Bin (it did not
+  find the file when Explorer hides extensions, as it does by default).
+- A name with an emoji or with Chinese, Japanese or Korean letters pushed
+  the size, date and attributes of its line one column to the right.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now

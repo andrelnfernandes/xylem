@@ -667,7 +667,7 @@ impl App {
             Err(e) => format!("Cannot index {}: {e}", job.root.display()),
             Ok(r) => {
                 let mut m = format!(
-                    "{} {}: {} files indexed, {} already up to date",
+                    "{} {}: {} {} indexed, {} already up to date",
                     if r.stopped {
                         "Stopped indexing"
                     } else {
@@ -675,6 +675,7 @@ impl App {
                     },
                     job.root.display(),
                     g(r.indexed),
+                    if r.indexed == 1 { "file" } else { "files" },
                     g(r.kept)
                 );
                 if r.removed > 0 {
@@ -1573,7 +1574,8 @@ impl App {
         dirs.dedup();
         self.rescan_everywhere(&dirs);
         let what = platform::describe_mode(0).0;
-        let mut msg = format!("{what} set to {} on {changed} files", text.trim());
+        let files = if changed == 1 { "file" } else { "files" };
+        let mut msg = format!("{what} set to {} on {changed} {files}", text.trim());
         if let Some(e) = errors.first() {
             msg.push_str(&format!(". {} errors, first: {e}", errors.len()));
         }
@@ -1621,7 +1623,8 @@ impl App {
         let mut dirs: Vec<&Path> = paths.iter().filter_map(|p| p.parent()).collect();
         dirs.dedup();
         self.rescan_everywhere(&dirs);
-        let mut msg = format!("Permissions set to {} on {changed} files", text.trim());
+        let files = if changed == 1 { "file" } else { "files" };
+        let mut msg = format!("Permissions set to {} on {changed} {files}", text.trim());
         if let Some(e) = errors.first() {
             msg.push_str(&format!(". {} errors, first: {e}", errors.len()));
         }

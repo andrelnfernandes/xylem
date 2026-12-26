@@ -57,6 +57,9 @@ lzma-rust2 = { version = "0.23", default-features = false, features = ["std", "x
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"] }
 portable-pty = "0.9.0"
 ratatui = "0.30.2"
+# Columns a name takes on the screen (an emoji or a CJK letter takes two);
+# ratatui already brings it, in this version.
+unicode-width = "0.2.2"
 regex = "1.13"
 # Ctrl+S: all the terms, in every encoding, in one reading (regex has it already).
 aho-corasick = "1.1"

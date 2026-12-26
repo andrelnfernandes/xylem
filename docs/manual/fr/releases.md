@@ -139,6 +139,16 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   courant, F2 met le chemin courant dans la ligne et ↑ les précédents.
   Backspace sur une ligne vide ou juste après un `/` remonte d'un dossier.
   [Treespec](treespec.md)
+- Le Filespec (`F`) s'ouvre vide aussi, donc taper `*.txt` ne donne plus
+  `**.txt` ; F2 ramène le filespec courant. [Filespec](filespec.md)
+- Sous Windows, le terminal intégré (Alt+X) et un éditeur dans le cadre de
+  Xylem n'affichaient rien : ConPTY demande où est le curseur avant d'écrire,
+  et reçoit maintenant une réponse. Oops sous Windows restaure depuis la
+  Corbeille (il ne trouvait pas le fichier quand l'Explorateur masque les
+  extensions, comme par défaut).
+- Un nom avec un emoji ou des lettres chinoises, japonaises ou coréennes
+  poussait la taille, la date et les attributs de sa ligne d'une colonne
+  vers la droite.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de

@@ -266,6 +266,11 @@ impl Prompt {
         matches!(self.kind, PromptKind::Log | PromptKind::Transfer { .. })
     }
 
+    /// The Filespec: F2 brings the current one into the line.
+    pub fn is_filespec(&self) -> bool {
+        matches!(self.kind, PromptKind::Filespec)
+    }
+
     /// A password: shown masked.
     pub fn is_secret(&self) -> bool {
         matches!(
