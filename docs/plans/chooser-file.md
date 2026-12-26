@@ -209,8 +209,13 @@ com os três valores no fim de `main`, depois da limpeza que já existe (`run_di
    separa a pasta e o nome (de um link, a pasta do link, não a do destino; um nome que
    não existe abre como sempre, com o erro de sempre), e `App::start_at_file` põe o
    cursor nele na janela de arquivos, depois da ordenação e das opções da configuração.
-   Um arquivo que a lista não mostra (oculto) deixa o cursor na árvore. Sem
-   `--chooser-file`, um arquivo como lugar continua sendo `is not a directory`.
+   Um arquivo que a lista não mostra (oculto) deixa o cursor na árvore.
+
+   **Estendido em 2026-12-26 (pedido do autor):** o mesmo vale fora do seletor,
+   `xy ARQUIVO`, para o "Abrir com" de outros gerenciadores. O `xylem.desktop` passou a
+   ter `Exec=xy %f` e `MimeType=inode/directory;`, o que põe o Xylem no "Abrir com" de
+   pastas. No Windows, uma chave `Directory\shell` no registro faria o mesmo no
+   Explorer; não entrou.
 4. O script do portal, testado à mão com um programa GTK (Firefox ou `zenity
    --file-selection`, que usa o portal com `GTK_USE_PORTAL=1`).
 5. Manual, howto, release notes; traduções por último.

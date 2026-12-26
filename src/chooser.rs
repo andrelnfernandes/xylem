@@ -25,8 +25,9 @@ pub struct Chooser {
     pub dir: bool,
 }
 
-/// The place to open named a file (the desktop portal often suggests one):
-/// its folder and its name, for the cursor to start on it. `None` for a
+/// The place to open named a file (a file manager's "Open with", or the
+/// desktop portal's suggestion to the chooser): its folder and its name,
+/// for the cursor to start on it. `None` for a
 /// folder, or a name that is not there, which open as they always did. The
 /// folder is that of the name given, not of what a link points to: the
 /// cursor goes on the link, as it was named.

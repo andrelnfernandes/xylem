@@ -790,12 +790,21 @@ fn the_chooser_given_a_file_starts_on_it() {
 }
 
 #[test]
-fn without_the_chooser_a_file_is_still_not_a_place() {
+fn a_file_as_the_place_opens_its_folder_on_it() {
+    // As a file manager's "Open with" calls it: `xy %f`.
     let (home, project) = sample();
     let file = project.join("b.txt");
-    let (code, output) = run_to_end(home.path(), &[file.to_str().unwrap()]);
+    let mut xy = Xy::start(home.path(), &[file.to_str().unwrap()]);
+    xy.wait_for("b.txt");
+    xy.press("v"); // views the file under the cursor: b.txt, not a.rs
+    xy.wait_for("hello");
+    xy.press("q");
+    xy.quit();
+    // A name that is not there is still an error, with the screen untouched.
+    let missing = project.join("missing");
+    let (code, output) = run_to_end(home.path(), &[missing.to_str().unwrap()]);
     assert_eq!(code, Some(1));
-    assert!(output.contains("is not a directory"), "{output}");
+    assert!(output.contains("cannot open"), "{output}");
 }
 
 #[test]

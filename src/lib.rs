@@ -82,7 +82,7 @@ use app::App;
 const USAGE: &str = "\
 Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
-Usage: xy [--cwd-file FILE] [--chooser-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
+Usage: xy [--cwd-file FILE] [--chooser-file FILE] [DIRECTORY | FILE | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
        xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
        COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
@@ -564,9 +564,10 @@ pub fn main() -> anyhow::Result<()> {
         Some(path) => path,
         None => std::env::current_dir().context("cannot read current directory")?,
     };
-    // Choosing, the place may be a file: its folder opens with the cursor
-    // on it (docs/plans/chooser-file.md). Otherwise a file is an error.
-    let (root, start_file) = match chooser.as_ref().and_then(|_| chooser::start_at(&root)) {
+    // The place may be a file (a file manager's "Open with", the desktop
+    // portal's suggestion): its folder opens with the cursor on it
+    // (docs/plans/chooser-file.md).
+    let (root, start_file) = match chooser::start_at(&root) {
         Some((dir, name)) => (dir, Some(name)),
         None => (root, None),
     };

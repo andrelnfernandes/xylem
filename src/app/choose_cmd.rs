@@ -22,7 +22,7 @@ impl App {
         None
     }
 
-    /// `xy --chooser-file FILE path/to/a/file`: the file window, with the
+    /// `xy path/to/a/file`, choosing or not: the file window, with the
     /// cursor on that file of the root. One the list leaves out (hidden, or
     /// not there any more) leaves the cursor in the tree, as with a folder.
     pub(crate) fn start_at_file(&mut self, name: &std::ffi::OsStr) {

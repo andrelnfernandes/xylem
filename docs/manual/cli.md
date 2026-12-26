@@ -12,12 +12,19 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 |---|---|
 | nothing | the current directory |
 | `DIRECTORY` | that directory, as the root of the tree |
+| `FILE` | its directory, as the root, with the cursor on the file in the file window |
 | `user@host:` or `user@host:PATH` | a machine over SSH, at the home directory or at `PATH` |
 | `ssh://[user@]host[:port][/PATH]` | the same, with a port |
 | `docker://[user@]container[/PATH]` | a running container, through `docker exec` |
 
 The same addresses work in `L` (Log) inside Xylem. See
 [remote machines](remote.md).
+
+A file is what a file manager's "Open with" passes: the menu entry
+(`xylem.desktop`) runs `xy %f` and offers Xylem for folders, so Thunar,
+Nautilus, Dolphin and the others list it in "Open with" for a folder,
+and for a file once you pick Xylem as another application. A hidden file,
+which the list does not show, leaves the cursor in the tree.
 
 ## One file in the viewer
 
