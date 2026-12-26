@@ -75,7 +75,8 @@ Sous kitty, Ghostty, WezTerm, foot et Alacritty récent, maintenir Ctrl ou Alt
 affiche le menu correspondant, et relâcher la touche ramène DIR ou FILE. Ces
 terminaux transmettent l'appui d'un modificateur isolé (protocole clavier
 kitty). GNOME Terminal, Ptyxis, Terminator et Tilix ne le font pas ; les menus
-n'y changent donc qu'avec F4.
+n'y changent donc qu'avec F4. Sous Windows, cela fonctionne dans Windows Terminal et dans la
+console classique : Xylem demande à Windows quelles touches sont enfoncées.
 
 ## Ctrl+M
 

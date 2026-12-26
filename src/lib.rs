@@ -985,6 +985,8 @@ fn run(
     let mut watcher = watch::Watcher::new().ok();
     let mut redraw = true;
     let mut last_fs_check = Instant::now();
+    // The window has the focus: it was just opened from it.
+    let mut focused = true;
     while !app.should_quit {
         // `xy --view`: the viewer closed, by whatever way.
         if app.view_only_over() {
@@ -1051,7 +1053,11 @@ fn run(
         } else {
             500
         };
-        if !event::poll(Duration::from_millis(wait))? {
+        let waited = wait_event(app, Duration::from_millis(wait), focused)?;
+        if waited == Waited::Held {
+            continue;
+        }
+        if waited == Waited::Timeout {
             redraw = !in_pty;
             if last_fs_check.elapsed() >= Duration::from_millis(500) {
                 last_fs_check = Instant::now();
@@ -1085,11 +1091,71 @@ fn run(
                 continue;
             }
             Event::Mouse(m) => app.handle_mouse(m, Instant::now()),
+            Event::FocusGained => focused = true,
+            // A Ctrl or Alt held into another window is not released here.
+            Event::FocusLost => {
+                focused = false;
+                app.held = None;
+            }
             _ => {}
         }
         start_external(terminal, app, keyboard, mouse);
     }
     Ok(())
+}
+
+/// How a wait for an event ended.
+#[derive(PartialEq)]
+enum Waited {
+    Event,
+    /// Ctrl or Alt was pressed or released (Windows): the footer changes.
+    Held,
+    Timeout,
+}
+
+/// Waits up to `wait` for an event.
+///
+/// On Windows the menu that shows while Ctrl or Alt is held cannot come from
+/// the keys (crossterm drops Ctrl and Alt alone, and their release): the
+/// keyboard is asked every 50 ms instead, while the window has the focus.
+/// Not in a prompt, the terminal or the framed editor, the places where the
+/// kitty protocol's full mode is off elsewhere.
+fn wait_event(app: &mut App, wait: Duration, focused: bool) -> std::io::Result<Waited> {
+    #[cfg(windows)]
+    {
+        let asks =
+            focused && app.prompt.is_none() && !app.terminal_focus && app.editor_pty.is_none();
+        let start = Instant::now();
+        loop {
+            let held = if asks {
+                let (ctrl, alt) = platform::ctrl_alt_down();
+                App::held_menu(ctrl, alt)
+            } else {
+                None
+            };
+            if held != app.held {
+                app.held = held;
+                return Ok(Waited::Held);
+            }
+            if !asks {
+                break;
+            }
+            let left = wait.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return Ok(Waited::Timeout);
+            }
+            if event::poll(left.min(Duration::from_millis(50)))? {
+                return Ok(Waited::Event);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (&app, focused);
+    Ok(if event::poll(wait)? {
+        Waited::Event
+    } else {
+        Waited::Timeout
+    })
 }
 
 /// Runs the program a key asked for (or a remote edit, once its file is

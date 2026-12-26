@@ -87,6 +87,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Três temas: `tropical` (muitas cores quentes sobre um verde-azulado
   escuro), `forest` (tons de verde) e `ocean` (tons de azul do azul-noite ao
   azul-celeste, nenhum deles o do XTree). [Configuração](configuration.md)
+- No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
+  Terminal e no console clássico, como no kitty e no Ghostty.
+  [Os menus](menus.md)
 
 **Mais seguro.**
 
@@ -120,6 +123,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - O atalho do menu (`xylem.desktop`) se declara para pastas, e assim um
   desktop pode oferecer o Xylem para abrir uma pasta, ou torná-lo o padrão;
   `xdg-mime default` volta a outro.
+- O Treespec (`\` ou `/`) abre vazio, para o que você digita não se somar a
+  um caminho que você não pediu: parte do diretório atual, F2 põe o caminho
+  atual na linha e ↑ os anteriores. Backspace com a linha vazia ou logo depois
+  de uma `/` sobe uma pasta. [Treespec](treespec.md)
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,
@@ -127,7 +134,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Ao iniciar, o Xylem remove do cache as pastas temporárias de execuções que
   terminaram sem remover a sua (não no Windows).
 
-Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, achou e
+Obrigado ao zoomosis, que pediu o pager e cinco dessas mudanças, achou e
 corrigiu o travamento dele no macOS, e fez o leitor de PDF compilar no
 FreeBSD.
 

@@ -584,6 +584,16 @@ fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain([0]).collect()
 }
 
+/// Whether Ctrl and Alt are down now (left or right), from the keyboard's
+/// own state. The console reports them pressed and released, but crossterm
+/// drops both, so the menu that shows while one is held asks here.
+pub fn ctrl_alt_down() -> (bool, bool) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU};
+    // The high bit (a negative value) is "down now".
+    let down = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
+    (down(VK_CONTROL), down(VK_MENU))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

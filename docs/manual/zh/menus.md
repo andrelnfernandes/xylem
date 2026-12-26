@@ -50,7 +50,7 @@ Alt 不再重复 Ctrl 的功能。它的作用取决于当前窗口：
 
 F9 是 Xylem 之前使用的按键，在它获得自己的命令之前，仍具有相同的作用。
 
-在 kitty、Ghostty、WezTerm、foot 和新版 Alacritty 中，按住 Ctrl 或 Alt 会直接显示对应菜单，松开按键则恢复 DIR 或 FILE 菜单。这些终端能够单独报告修饰键的按下（kitty 键盘协议）。GNOME Terminal、Ptyxis、Terminator 和 Tilix 不支持此功能，因此在这些终端中菜单仅通过 F4 切换。
+在 kitty、Ghostty、WezTerm、foot 和新版 Alacritty 中，按住 Ctrl 或 Alt 会直接显示对应菜单，松开按键则恢复 DIR 或 FILE 菜单。这些终端能够单独报告修饰键的按下（kitty 键盘协议）。GNOME Terminal、Ptyxis、Terminator 和 Tilix 不支持此功能，因此在这些终端中菜单仅通过 F4 切换。在 Windows 上，Windows Terminal 和经典控制台同样支持：Xylem 会向 Windows 查询哪些键处于按下状态。
 
 ## Ctrl+M
 

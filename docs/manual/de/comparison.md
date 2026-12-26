@@ -148,7 +148,7 @@ Xylem anderen Programmen überlässt" weiter unten.
 | Verlauf | Verlaufsfenster mit Lesezeichen | ↑ in der Eingabezeile öffnet eine Liste (Tippen filtert, Del vergisst), ein Verlauf pro Eingabetyp, bleibt zwischen Sitzungen erhalten |
 | Konfiguration | 7 Seiten, Farbeditor für einzelne Elemente (F4), Alt-Export | 4 Seiten mit den unter Linux sinnvollen Optionen; F4 wählt aus 12 fertigen Themen; Einzelfarben in `config.toml` |
 | Geteilter Bildschirm | optionale Statistikfelder je Seite | kein Statistikfeld |
-| Menüs | Ctrl-/Alt-Menü beim Gedrückthalten der Taste | ebenso in Terminals mit Kitty-Protokoll; F4 in jedem Terminal |
+| Menüs | Ctrl-/Alt-Menü beim Gedrückthalten der Taste | ebenso in Terminals mit Kitty-Protokoll und unter Windows; F4 in jedem Terminal |
 
 Konfigurationsoptionen aus ZTreeWin, die nicht übernommen wurden, da sie
 Windows-spezifisch sind: RSH-Attribute, Junctions, OEM/ANSI, EBCDIC,

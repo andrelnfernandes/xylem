@@ -84,6 +84,9 @@ of each version are on
 - Three themes: `tropical` (many warm colors on a deep teal), `forest`
   (shades of green) and `ocean` (shades of blue from midnight to azure, none
   of them XTree's). [Configuration](configuration.md)
+- On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
+  Terminal and in the classic console, as in kitty and Ghostty.
+  [The menus](menus.md)
 
 **Safer.**
 
@@ -117,6 +120,10 @@ of each version are on
 - The menu entry (`xylem.desktop`) declares folders, so a desktop may offer
   Xylem to open a folder, or make it the default; `xdg-mime default` sets
   another one back.
+- The Treespec (`\` or `/`) opens empty, so what you type is not added to a
+  path you did not ask for: it goes from the current directory, F2 puts the
+  current path in the line and ↑ the earlier ones. Backspace on an empty line
+  or right after a `/` goes up a folder. [Treespec](treespec.md)
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now
@@ -124,7 +131,7 @@ of each version are on
 - A start removes from the cache the temporary folders of runs that ended
   without removing theirs (not on Windows).
 
-Thanks to zoomosis, who asked for the pager and for four of these changes,
+Thanks to zoomosis, who asked for the pager and for five of these changes,
 found and fixed its hang on macOS, and made the PDF reader build on FreeBSD.
 
 ## 0.11.0

@@ -206,13 +206,58 @@ impl App {
             }
             return;
         }
-        let mut text = self.current_path().to_string_lossy().into_owned();
-        if !text.ends_with(std::path::is_separator) {
-            text.push(std::path::MAIN_SEPARATOR);
-        }
+        // Empty: what is typed goes from here, with nothing to delete first.
+        // F2 puts this path in the line, ↑ the earlier ones.
         let origin = self.current();
         self.treespec_back.clear();
-        self.open_prompt(PromptKind::Treespec { origin }, "TREESPEC: ".into(), &text);
+        self.open_prompt(PromptKind::Treespec { origin }, "TREESPEC: ".into(), "");
+    }
+
+    /// The directory the Treespec was opened in, ending in a separator.
+    fn treespec_base(&self, origin: NodeId) -> String {
+        let mut base = self.tree.path(origin).to_string_lossy().into_owned();
+        if !base.ends_with(std::path::is_separator) {
+            base.push(std::path::MAIN_SEPARATOR);
+        }
+        base
+    }
+
+    /// A path of its own: from the root, a drive (`C:`) or home (`~`). Anything
+    /// else in the Treespec goes from the directory it was opened in.
+    fn treespec_whole(text: &str) -> bool {
+        let path = Path::new(text);
+        text.starts_with('~')
+            || path.has_root()
+            || matches!(
+                path.components().next(),
+                Some(std::path::Component::Prefix(_))
+            )
+    }
+
+    /// The whole path the Treespec's text stands for.
+    fn treespec_abs(base: &str, text: &str) -> String {
+        if Self::treespec_whole(text) {
+            text.to_string()
+        } else {
+            format!("{base}{text}")
+        }
+    }
+
+    /// A whole path as the line shows it: still relative to `base` if what
+    /// was typed was, as long as it stays under `base`.
+    fn treespec_shown(base: &str, relative: bool, abs: String) -> String {
+        match abs.strip_prefix(base) {
+            Some(rest) if relative => rest.to_string(),
+            _ => abs,
+        }
+    }
+
+    /// The origin of the Treespec open, if one is.
+    fn treespec_origin(&self) -> Option<NodeId> {
+        match self.prompt.as_ref()?.kind {
+            PromptKind::Treespec { origin } => Some(origin),
+            _ => None,
+        }
     }
 
     /// Ctrl+← in the Treespec: the path one folder up, ending in a separator
@@ -235,15 +280,35 @@ impl App {
         let text = prompt.input.text.clone();
         let before = text.clone();
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let base = self.treespec_base(origin);
+        let relative = !Self::treespec_whole(&text);
+        let abs = Self::treespec_abs(&base, &text);
+        let Some(prompt) = &mut self.prompt else {
+            return;
+        };
         // Ctrl+← takes a folder off the path, Ctrl+→ brings it back; any
         // other change starts a new path, with nothing to bring back.
+        // Backspace on an empty line or right after a separator goes up a
+        // folder too: inside a name it still takes off a letter.
+        let up_key = (key.code == KeyCode::Left && ctrl)
+            || (key.code == KeyCode::Backspace
+                && !ctrl
+                && (text.is_empty() || text.ends_with(std::path::is_separator)));
         match key.code {
-            KeyCode::Left if ctrl => {
-                if let Some(up) = Self::treespec_up(&text) {
+            _ if up_key => {
+                if let Some(up) = Self::treespec_up(&abs) {
+                    let up = Self::treespec_shown(&base, relative, up);
                     self.treespec_back.push(text);
                     prompt.input.set_text(up.clone());
                     self.treespec_follow(&up);
                 }
+                return;
+            }
+            // The directory it was opened in, as a whole path.
+            KeyCode::F(2) => {
+                self.treespec_back.clear();
+                prompt.input.set_text(base.clone());
+                self.treespec_follow(&base);
                 return;
             }
             KeyCode::Right if ctrl => {
@@ -256,19 +321,24 @@ impl App {
             _ => {}
         }
         let new_text = match key.code {
+            // First: a path from the root.
+            KeyCode::Char('/' | '\\') if text.is_empty() => {
+                Some(std::path::MAIN_SEPARATOR.to_string())
+            }
             KeyCode::Char('/' | '\\') => {
-                let mut t = self.treespec_complete(&text).unwrap_or(text.clone());
+                let mut t = self.treespec_complete(&abs).unwrap_or(abs.clone());
                 if !t.ends_with(std::path::is_separator) {
                     t.push(std::path::MAIN_SEPARATOR);
                 }
-                Some(t)
+                Some(Self::treespec_shown(&base, relative, t))
             }
             KeyCode::Tab | KeyCode::BackTab => {
                 let forward = key.code == KeyCode::Tab;
-                match self.treespec_complete(&text) {
-                    Some(t) if t != text => Some(t),
-                    _ => self.treespec_sibling(&text, forward),
+                match self.treespec_complete(&abs) {
+                    Some(t) if t != abs => Some(t),
+                    _ => self.treespec_sibling(&abs, forward),
                 }
+                .map(|t| Self::treespec_shown(&base, relative, t))
             }
             _ => None,
         };
@@ -283,7 +353,15 @@ impl App {
             None => match prompt.input.handle_key(key) {
                 LineEvent::Submit => {
                     let prompt = self.prompt.take().unwrap();
-                    self.submit(prompt.kind, prompt.input.text);
+                    let text = prompt.input.text;
+                    // Nothing typed: stays where it was.
+                    if text.trim().is_empty() {
+                        self.show_node(origin);
+                        return;
+                    }
+                    // The history keeps the whole path: a relative one would
+                    // mean another place next time.
+                    self.submit(prompt.kind, Self::treespec_abs(&base, &text));
                     return;
                 }
                 LineEvent::Cancel => {
@@ -303,7 +381,11 @@ impl App {
     /// Puts the tree cursor on what the Treespec says so far, without waiting
     /// for a slow directory: [`App::apply_reads`] calls it again when it arrives.
     pub(crate) fn treespec_follow(&mut self, text: &str) {
-        if let Some(id) = self.treespec_target(text, false) {
+        let text = match self.treespec_origin() {
+            Some(origin) => Self::treespec_abs(&self.treespec_base(origin), text),
+            None => text.to_string(),
+        };
+        if let Some(id) = self.treespec_target(&text, false) {
             self.show_node(id);
         }
     }

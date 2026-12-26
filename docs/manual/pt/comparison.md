@@ -139,7 +139,7 @@ deixa para outros programas", mais abaixo.
 | Histórico | janela de histórico com favoritos | ↑ no prompt abre uma lista (digitar filtra, Del esquece), um histórico por tipo, salvo entre sessões |
 | Configuração | 7 páginas, editor de cores por elemento (F4), Alt-Export | 4 páginas com as opções que fazem sentido no Linux; F4 escolhe entre 12 temas prontos; cores individuais em `config.toml` |
 | Tela dividida | painéis opcionais de estatísticas por lado | sem painel de estatísticas |
-| Menus | menu Ctrl/Alt ao segurar a tecla | igual em terminais com o protocolo do kitty; F4 em qualquer terminal |
+| Menus | menu Ctrl/Alt ao segurar a tecla | igual em terminais com o protocolo do kitty e no Windows; F4 em qualquer terminal |
 
 Opções de configuração do ZTreeWin que não foram trazidas por serem específicas
 do Windows: atributos RSH, junções (*junctions*), OEM/ANSI, EBCDIC, tamanho da

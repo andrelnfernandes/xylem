@@ -140,7 +140,7 @@ other programs", below.
 | History | history window with bookmarks | ↑ at the prompt opens a list (filter by typing, Del forgets), one history per type, saved between runs |
 | Configuration | 7 pages, per-element color editor (F4), Alt-Export | 4 pages with the options that make sense on Linux; F4 chooses among 12 ready-made themes; individual colors in `config.toml` |
 | Split screen | optional statistics panels per side | no statistics panel |
-| Menus | Ctrl/Alt menu when holding the key | same in terminals with the kitty protocol; F4 in any terminal |
+| Menus | Ctrl/Alt menu when holding the key | same in terminals with the kitty protocol and on Windows; F4 in any terminal |
 
 ZTreeWin configuration options that were not brought over because they are
 Windows-specific: RSH attributes, junctions, OEM/ANSI, EBCDIC, window

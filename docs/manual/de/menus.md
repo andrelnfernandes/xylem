@@ -77,7 +77,8 @@ Unter kitty, Ghostty, WezTerm, foot und aktuellem Alacritty zeigt das Halten von
 Ctrl oder Alt das Menü an, und das Loslassen bringt DIR oder FILE zurück. Diese
 Terminals melden das isolierte Drücken einer Modifikatortaste
 (Kitty-Tastaturprotokoll). GNOME Terminal, Ptyxis, Terminator und Tilix tun dies
-nicht; dort wechseln die Menüs daher nur mit F4.
+nicht; dort wechseln die Menüs daher nur mit F4. Unter Windows funktioniert es im Windows Terminal und in der
+klassischen Konsole: Xylem fragt Windows, welche Tasten gedrückt sind.
 
 ## Ctrl+M
 

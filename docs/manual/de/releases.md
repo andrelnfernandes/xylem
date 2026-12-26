@@ -96,6 +96,9 @@ vollständigen Versionshinweise finden sich unter
 - Drei Themes: `tropical` (viele warme Farben auf dunklem Petrol), `forest`
   (Grüntöne) und `ocean` (Blautöne von Nachtblau bis Azur, keiner davon das
   Blau von XTree). [Konfiguration](configuration.md)
+- Unter Windows zeigt das Halten von Ctrl oder Alt das CTRL- bzw. ALT-Menü,
+  im Windows Terminal und in der klassischen Konsole, wie in kitty und
+  Ghostty. [Die Menüs](menus.md)
 
 **Sicherer.**
 
@@ -133,6 +136,11 @@ vollständigen Versionshinweise finden sich unter
 - Der Menüeintrag (`xylem.desktop`) meldet sich für Ordner an, daher kann
   ein Desktop Xylem zum Öffnen eines Ordners anbieten oder zum Standard
   machen; `xdg-mime default` stellt ein anderes Programm zurück.
+- Treespec (`\` oder `/`) öffnet leer, damit Ihre Eingabe nicht an einen Pfad
+  angehängt wird, den Sie nicht verlangt haben: Sie gilt ab dem aktuellen
+  Verzeichnis, F2 setzt den aktuellen Pfad in die Zeile und ↑ die früheren.
+  Backspace bei leerer Zeile oder direkt nach einem `/` geht einen Ordner nach
+  oben. [Treespec](treespec.md)
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt
@@ -140,7 +148,7 @@ vollständigen Versionshinweise finden sich unter
 - Ein Start entfernt aus dem Cache die temporären Ordner von Läufen, die
   endeten, ohne ihren zu entfernen (nicht unter Windows).
 
-Dank an zoomosis, der den Pager und vier dieser Änderungen angeregt, dessen
+Dank an zoomosis, der den Pager und fünf dieser Änderungen angeregt, dessen
 Hänger unter macOS gefunden und behoben und den PDF-Leser unter FreeBSD zum
 Bauen gebracht hat.
 

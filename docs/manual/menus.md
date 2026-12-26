@@ -71,7 +71,8 @@ In kitty, Ghostty, WezTerm, foot and recent Alacritty, holding Ctrl or Alt
 shows the menu, and releasing the key brings back DIR or FILE. These
 terminals report a modifier pressed on its own (the kitty keyboard protocol).
 GNOME Terminal, Ptyxis, Terminator and Tilix do not, so in them the menus
-change only with F4.
+change only with F4. On Windows it works in Windows Terminal and in the
+classic console: Xylem asks Windows which keys are down.
 
 ## Ctrl+M
 

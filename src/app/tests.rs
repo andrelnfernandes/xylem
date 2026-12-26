@@ -3366,23 +3366,21 @@ fn current_name(app: &App) -> String {
 
 #[test]
 fn treespec_navigates_while_typing() {
-    let (_tmp, mut app, root) = treespec_setup();
+    let (_tmp, mut app, _root) = treespec_setup();
     press(&mut app, KeyCode::Char('\\'));
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/"))
+        "",
+        "empty: nothing to delete before typing"
     );
     type_text(&mut app, "do");
     assert_eq!(current_name(&app), "Docs", "cursor follows the typing");
     type_text(&mut app, "/");
-    assert_eq!(
-        app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs/"))
-    );
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, sep("Docs/".into()));
     type_text(&mut app, "r\\s");
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs/rust/s"))
+        sep("Docs/rust/s".into())
     );
     assert_eq!(current_name(&app), "src");
     press(&mut app, KeyCode::Enter);
@@ -3402,14 +3400,14 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
     assert_eq!(current_name(&app), "src");
 
     ctrl_key(&mut app, KeyCode::Left);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/rust/")));
+    assert_eq!(text(&app), sep("Docs/rust/".into()));
     assert_eq!(current_name(&app), "rust", "the tree follows");
     ctrl_key(&mut app, KeyCode::Left);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/")));
+    assert_eq!(text(&app), sep("Docs/".into()));
     assert_eq!(current_name(&app), "Docs");
 
     ctrl_key(&mut app, KeyCode::Right);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/rust/")));
+    assert_eq!(text(&app), sep("Docs/rust/".into()));
     ctrl_key(&mut app, KeyCode::Right);
     assert_eq!(text(&app), typed, "back to what was typed");
     assert_eq!(current_name(&app), "src");
@@ -3422,7 +3420,18 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
     type_text(&mut app, "no");
     assert_eq!(current_name(&app), "notes");
     ctrl_key(&mut app, KeyCode::Right);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/no")));
+    assert_eq!(text(&app), sep("Docs/no".into()));
+
+    // Above where it was opened, the whole path.
+    ctrl_key(&mut app, KeyCode::Char('u'));
+    assert_eq!(text(&app), "");
+    ctrl_key(&mut app, KeyCode::Left);
+    let parent = std::path::Path::new(&root).parent().unwrap();
+    let mut parent = parent.to_string_lossy().into_owned();
+    if !parent.ends_with(std::path::MAIN_SEPARATOR) {
+        parent.push(std::path::MAIN_SEPARATOR);
+    }
+    assert_eq!(text(&app), parent);
 
     // At the root of the file system there is nothing to take off.
     ctrl_key(&mut app, KeyCode::Char('u'));
@@ -3438,14 +3447,11 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
 
 #[test]
 fn treespec_tab_cycles_and_esc_returns() {
-    let (_tmp, mut app, root) = treespec_setup();
+    let (_tmp, mut app, _root) = treespec_setup();
     press(&mut app, KeyCode::Char('\\'));
     type_text(&mut app, "do");
     press(&mut app, KeyCode::Tab);
-    assert_eq!(
-        app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs"))
-    );
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "Docs");
     press(&mut app, KeyCode::Tab);
     assert_eq!(current_name(&app), "downloads");
     press(&mut app, KeyCode::BackTab);
@@ -3896,6 +3902,9 @@ fn statistics_count_the_disk_as_the_panel_does() {
 fn slash_also_opens_treespec() {
     let (_tmp, mut app, root) = treespec_setup();
     press(&mut app, KeyCode::Char('/'));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    // F2: the directory it was opened in, as a whole path.
+    press(&mut app, KeyCode::F(2));
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
         sep(format!("{root}/"))
@@ -9705,4 +9714,64 @@ fn f1_in_the_chooser_opens_its_section() {
     // A prompt in front still has its own page.
     press(&mut app, KeyCode::Char('f'));
     assert_eq!(app.help_topic(), "filespec");
+}
+
+#[test]
+fn ctrl_or_alt_alone_picks_its_menu_and_altgr_none() {
+    assert_eq!(App::held_menu(true, false), Some(MenuMode::Ctrl));
+    assert_eq!(App::held_menu(false, true), Some(MenuMode::Alt));
+    // AltGr arrives as Ctrl+Alt.
+    assert_eq!(App::held_menu(true, true), None);
+    assert_eq!(App::held_menu(false, false), None);
+}
+
+#[test]
+fn treespec_keeps_the_whole_path_and_enter_alone_stays() {
+    let (_tmp, mut app, root) = treespec_setup();
+    // Enter with nothing typed: where it was, nothing kept.
+    press(&mut app, KeyCode::Char('\\'));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.prompt.is_none());
+    assert_eq!(app.current(), ROOT);
+    assert!(app.history.get("treespec").is_none_or(Vec::is_empty));
+    // What is typed goes from here, and the history has the whole path.
+    press(&mut app, KeyCode::Char('\\'));
+    type_text(&mut app, "Docs/no");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(current_name(&app), "notes");
+    assert_eq!(
+        app.history["treespec"].last().unwrap(),
+        &sep(format!("{root}/Docs/no"))
+    );
+}
+
+#[test]
+fn treespec_backspace_after_a_separator_goes_up_a_folder() {
+    let (_tmp, mut app, root) = treespec_setup();
+    let text = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
+    press(&mut app, KeyCode::Char('\\'));
+    type_text(&mut app, "Docs/rust/");
+    assert_eq!(current_name(&app), "rust");
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), sep("Docs/".into()));
+    assert_eq!(current_name(&app), "Docs");
+    // Inside a name, a letter.
+    type_text(&mut app, "no");
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), sep("Docs/n".into()));
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), "");
+    assert_eq!(app.current(), ROOT);
+    // Empty: above where it was opened, as a whole path.
+    press(&mut app, KeyCode::Backspace);
+    let mut parent = std::path::Path::new(&root)
+        .parent()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    if !parent.ends_with(std::path::MAIN_SEPARATOR) {
+        parent.push(std::path::MAIN_SEPARATOR);
+    }
+    assert_eq!(text(&app), parent);
 }

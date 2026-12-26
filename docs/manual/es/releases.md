@@ -90,6 +90,9 @@ completas de cada versión se encuentran en
 - Tres temas: `tropical` (muchos colores cálidos sobre un verde azulado
   oscuro), `forest` (tonos de verde) y `ocean` (tonos de azul del azul noche
   al azur, ninguno el de XTree). [Configuración](configuration.md)
+- En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
+  Windows Terminal y en la consola clásica, como en kitty y Ghostty.
+  [Los menús](menus.md)
 
 **Más seguro.**
 
@@ -126,6 +129,10 @@ completas de cada versión se encuentran en
 - La entrada del menú (`xylem.desktop`) se declara para carpetas, así que
   un escritorio puede ofrecer Xylem para abrir una carpeta, o hacerlo el
   predeterminado; `xdg-mime default` vuelve a poner otro.
+- El Treespec (`\` o `/`) se abre vacío, para que lo que escribes no se sume a
+  una ruta que no pediste: parte del directorio actual, F2 pone la ruta actual
+  en la línea y ↑ las anteriores. Backspace con la línea vacía o justo después
+  de una `/` sube una carpeta. [Treespec](treespec.md)
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
@@ -133,7 +140,7 @@ completas de cada versión se encuentran en
 - Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
   que terminaron sin eliminar la suya (no en Windows).
 
-Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios,
+Gracias a zoomosis, que pidió el paginador y cinco de estos cambios,
 encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
 compilara en FreeBSD.
 

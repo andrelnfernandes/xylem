@@ -2,19 +2,26 @@
 
 ## Treespec (`\` ou `/`)
 
-Ouvre une invite contenant le chemin courant. À mesure que vous tapez, le
-curseur de l'arborescence se déplace vers le premier répertoire commençant par
-ce que vous avez saisi (insensible à la casse) :
+Ouvre une invite vide. Ce que vous tapez part du répertoire courant, sauf s'il
+s'agit d'un chemin complet (commençant par `/`, `\`, un lecteur comme `C:` ou
+`~`). À mesure que vous tapez, le curseur de l'arborescence se déplace vers le
+premier répertoire commençant par ce que vous avez saisi (insensible à la
+casse) :
 
 - `/` ou `\` complète le nom et descend d'un niveau ;
 - Tab et Shift+Tab complètent et passent au répertoire suivant ou précédent au
   même niveau ;
-- Backspace remonte d'un niveau ;
+- Backspace sur une ligne vide ou juste après un `/` remonte d'un dossier (sur
+  une ligne vide, au-dessus du répertoire courant, en chemin complet) ; au
+  milieu d'un nom, il efface une lettre ;
+- F2 met le répertoire courant dans la ligne, en chemin complet ;
 - Ctrl+← retire le dernier dossier du chemin (`~/projects/xylem/docs/` devient
   `~/projects/xylem/`, avec le curseur sur `xylem`), et Ctrl+→ rend, un à un,
   les dossiers retirés ; taper autre chose commence un nouveau chemin ;
-- Enter valide et Esc revient là où vous étiez ;
-- ↑ ouvre les chemins précédents dans une [liste](execute.md#historique) (conservés entre les sessions).
+- Enter valide (sans rien taper, on reste où l'on était) et Esc revient là où
+  vous étiez ;
+- ↑ ouvre les chemins précédents dans une [liste](execute.md#historique) (conservés entre les
+  sessions, en chemins complets).
 
 Un chemin extérieur à l'arborescence devient un Log une fois validé. Dans Branch
 et Showall, `\` va directement au répertoire du fichier sélectionné, en le

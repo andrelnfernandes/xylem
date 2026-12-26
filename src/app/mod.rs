@@ -773,6 +773,19 @@ impl App {
                 .is_some_and(crate::search_box::SearchBox::wants_tick)
     }
 
+    /// The menu that shows while a key is held, from which of Ctrl and Alt
+    /// are down (where the terminal cannot say, as on Windows). Both down is
+    /// AltGr on many keyboards, sent as Ctrl+Alt: no menu, so typing with it
+    /// does not flash one.
+    #[cfg_attr(all(not(windows), not(test)), expect(dead_code))]
+    pub fn held_menu(ctrl: bool, alt: bool) -> Option<MenuMode> {
+        match (ctrl, alt) {
+            (true, false) => Some(MenuMode::Ctrl),
+            (false, true) => Some(MenuMode::Alt),
+            _ => None,
+        }
+    }
+
     /// Menu to show in the footer.
     pub fn menu_mode(&self) -> MenuMode {
         self.held.unwrap_or(self.sticky)

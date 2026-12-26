@@ -24,6 +24,7 @@
 - `xy FILE` 打开该文件所在的文件夹，光标停在该文件上；菜单项在文件管理器中文件夹的“打开方式”里提供 Xylem。[打开目标](cli.md#打开目标)
 - 在 Windows 上，zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**。[资源管理器的右键菜单](windows.md#资源管理器的右键菜单)
 - 三个主题：`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）和 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。[配置](configuration.md)
+- 在 Windows 上，按住 Ctrl 或 Alt 会显示 CTRL 或 ALT 菜单，Windows Terminal 和经典控制台均支持，与 kitty 和 Ghostty 相同。[菜单](menus.md)
 
 **更安全。**
 
@@ -39,11 +40,12 @@
 - 在二进制文件上按 `E`，只有在您启用之后才会打开十六进制编辑器：`edit_binary` 现在默认为 `false`，因为十六进制编辑器会不可恢复地覆盖字节。**F12** 第 1 页的 `I` 键可重新启用，已保存的配置保持原样。[编辑](execute.md)
 - 选项 `pdf_sandbox` 现在叫 `sandbox`，因为它关住所有这类进程；旧名称仍然有效。[配置](configuration.md)
 - 菜单项（`xylem.desktop`）声明可打开文件夹，因此桌面环境可能提供用 Xylem 打开文件夹，或把它设为默认程序；用 `xdg-mime default` 可改回其他程序。
+- Treespec（`\` 或 `/`）打开时为空，输入的内容不会接在您没有要求的路径后面：它从当前目录开始计算，F2 把当前路径放入提示行，↑ 列出之前用过的路径。在空行上或紧跟在 `/` 之后按 Backspace 会向上一层。[Treespec](treespec.md)
 - 在配置中设置了 `sort` 时，Xylem 启动后光标位于该排序下的第一个文件。
 - 内含超过 10,000 个文件的 EPUB 可以打开；上限现在是 100,000，超过时查看器会说明。
 - 启动时会从缓存中删除那些结束时没有清理的运行所留下的临时文件夹（Windows 除外）。
 
-感谢 zoomosis：他提出了分页器和其中四项改动的建议，找到并修复了分页器在 macOS 上的卡死，并让 PDF 阅读器能在 FreeBSD 上编译。
+感谢 zoomosis：他提出了分页器和其中五项改动的建议，找到并修复了分页器在 macOS 上的卡死，并让 PDF 阅读器能在 FreeBSD 上编译。
 
 ## 0.11.0
 
