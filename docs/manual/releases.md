@@ -147,6 +147,8 @@ of each version are on
   Explorer does not say so. [Delete](delete.md)
 - A folder opened on a path of 260 characters or more showed `\\?\` before
   it, and F1 over the Search Box (`P`) left the box on top of the help.
+- The Search Box (`P`) finds words inside the files: a condition typed there,
+  such as `ext = 'exe'`, now gets a line that points to W.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now

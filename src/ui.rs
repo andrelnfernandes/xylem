@@ -3381,6 +3381,24 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
         Constraint::Length(1),
     ])
     .areas(inner);
+    // `ext = 'exe'` typed here is looked for as words inside the files: a
+    // line above the results says where a condition goes.
+    let results_area = if crate::search_box::looks_like_condition(&sb.input.text)
+        && results_area.height > 1
+    {
+        let [hint_area, rest] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(results_area);
+        frame.render_widget(
+            Paragraph::new(Line::styled(
+                "  This box finds words inside the files. A condition such as ext = 'exe' goes in W (Esc, then W). ",
+                Style::new().fg(t.message).add_modifier(Modifier::BOLD),
+            )),
+            hint_area,
+        );
+        rest
+    } else {
+        results_area
+    };
 
     sb.page = usize::from(results_area.height);
     let spot = Spot::Item {
@@ -3395,7 +3413,7 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
     let mut lines = Vec::new();
     if sb.results.is_empty() {
         let msg = if sb.input.text.trim().is_empty() {
-            "  Type words to search files in the branch... "
+            "  Type words to find inside the files of the branch (a condition such as ext = 'exe' goes in W)... "
         } else if sb.unindexed_count > 0 && !sb.reading_unindexed {
             "  No indexed results. Press Alt+R or Enter to read unindexed files. "
         } else {
@@ -7392,6 +7410,34 @@ mod tests {
         );
         press(&mut app, KeyCode::Esc);
         assert!(screen(&mut app).contains("Search Box"), "and it comes back");
+    }
+
+    #[test]
+    fn a_condition_in_the_search_box_says_it_goes_in_w() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let screen = |app: &mut App| {
+            let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+            term.draw(|f| draw(f, app)).unwrap();
+            let buf = term.backend().buffer().clone();
+            buf.content().iter().map(|c| c.symbol()).collect::<String>()
+        };
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('p'));
+        assert!(screen(&mut app).contains("Type words to find inside the files"));
+        for c in "ext = 'exe'".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert!(screen(&mut app).contains("goes in W (Esc, then W)"));
+        for _ in 0.."ext = 'exe'".len() {
+            press(&mut app, KeyCode::Backspace);
+        }
+        for c in "invoice".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert!(!screen(&mut app).contains("goes in W (Esc, then W)"));
     }
 
     #[test]

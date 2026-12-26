@@ -222,6 +222,10 @@ Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er
 markierten Dateien. Es findet Dateien anhand der enthaltenen Wörter, ohne
 SQL-Bedingung.
 
+Eine dort getippte Bedingung wie `ext = 'exe'` sucht diese Wörter in den
+Dateien; das Suchfeld sagt das und verweist auf **W**, wo eine Bedingung
+hingehört.
+
 Während Sie Wörter eingeben, erscheinen passende Dateien sofort beim Tippen:
 - Wörter stimmen als ganze Wörter überein, und das letzte Wort sucht während des Tippens nach Präfixen (`rechnung mar` sucht nach `rechnung mar*`).
 - Besitzt ein Zweig einen Index (**Alt+N**), erscheinen die Ergebnisse indizierter Dateien ohne Verzögerung.

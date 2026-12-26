@@ -220,6 +220,9 @@ Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft plan
 
 **P** opens a search box over the screen, and **Ctrl+P** opens it on the tagged files. It finds files by the words in them, without a SQL condition.
 
+Typing a condition there, such as `ext = 'exe'`, looks for those words inside
+the files; the box says so and points to **W**, where a condition goes.
+
 As you type words, files matching them appear as you type:
 - Words match whole words, and the last word uses prefix search while typing (`fatura mar` looks for `fatura mar*`).
 - When a branch has an index (**Alt+N**), results from indexed files appear instantly.

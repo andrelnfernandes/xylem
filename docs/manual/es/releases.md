@@ -159,6 +159,9 @@ completas de cada versión se encuentran en
 - Una carpeta abierta en una ruta de 260 caracteres o más mostraba `\\?\`
   delante, y F1 sobre la caja de búsqueda (`P`) dejaba la caja encima de la
   ayuda.
+- La caja de búsqueda (`P`) busca palabras dentro de los archivos: una
+  condición escrita en ella, como `ext = 'exe'`, recibe ahora una línea que
+  indica W.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora

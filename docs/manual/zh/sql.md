@@ -220,6 +220,8 @@ SELECT name FROM files WHERE name NOT IN (SELECT name FROM file('book.xlsx', 2))
 
 **P** 在屏幕上方打开一个搜索框，**Ctrl+P** 在已标记的文件上打开搜索框。它根据文件包含的词语查找文件，无需编写 SQL 条件。
 
+如果在其中输入条件（例如 `ext = 'exe'`），会在文件内容中查找这些词语；搜索框会提示这一点，并指向用于输入条件的 **W**。
+
 键入单词时，符合条件的文件随按键实时呈现：
 - 单词按整词匹配，键入的最后一个词采用前缀匹配（如 `fatura mar` 检索 `fatura mar*`）。
 - 分支已有索引（**Alt+N**）时，索引文件结果瞬时呈现。

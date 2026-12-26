@@ -154,6 +154,8 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Uma pasta aberta num caminho de 260 caracteres ou mais aparecia com `\\?\`
   na frente, e o F1 sobre a caixa de busca (`P`) deixava a caixa por cima da
   ajuda.
+- A caixa de busca (`P`) procura palavras dentro dos arquivos: uma condição
+  digitada nela, como `ext = 'exe'`, agora recebe uma linha que indica o W.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,

@@ -220,6 +220,9 @@ Poser des questions à un disque en SQL est une idée ancienne. Au début des an
 
 **P** ouvre une boîte de recherche au-dessus de l'écran, et **Ctrl+P** l'ouvre sur les fichiers marqués. Elle trouve les fichiers selon les mots qu'ils contiennent, sans condition SQL.
 
+Y taper une condition, comme `ext = 'exe'`, cherche ces mots dans les
+fichiers ; la boîte le signale et renvoie à **W**, où va une condition.
+
 Au fil de la frappe, les fichiers correspondants s'affichent immédiatement :
 - Les mots correspondent à des mots entiers, et le dernier mot utilise la recherche par préfixe lors de la saisie (`facture mar` cherche `facture mar*`).
 - Lorsqu'une branche dispose d'un index (**Alt+N**), les résultats des fichiers indexés apparaissent instantanément.

@@ -80,6 +80,34 @@ pub fn format_query(text: &str) -> Option<String> {
     Some(format!("words('{joined}')"))
 }
 
+/// Whether what was typed looks like a SQL condition of `W` (`ext = 'exe'`,
+/// `name LIKE 'a%'`, `SELECT ...`) rather than words to find inside the
+/// files: the box then says where a condition goes.
+pub fn looks_like_condition(text: &str) -> bool {
+    const COLUMNS: [&str; 16] = [
+        "name", "ext", "path", "dir", "depth", "size", "disk", "modified", "age_days", "mode",
+        "kind", "tagged", "git", "type", "dup", "top",
+    ];
+    const OPERATORS: [&str; 6] = ["like", "ilike", "regexp", "in", "is", "between"];
+    let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+    let Some(first) = words.first() else {
+        return false;
+    };
+    if first == "select" || first == "with" {
+        return true;
+    }
+    // `ext='exe'`, `size>1000`: a column with a comparison stuck to it.
+    let column_start = COLUMNS
+        .iter()
+        .find(|c| first.starts_with(*c))
+        .is_some_and(|c| first[c.len()..].starts_with(['=', '<', '>', '!']));
+    let column = COLUMNS.contains(&first.as_str());
+    let compared = words.get(1).is_some_and(|w| {
+        w.starts_with(['=', '<', '>', '!']) || OPERATORS.contains(&w.as_str()) || w == "not"
+    });
+    column_start || (column && compared)
+}
+
 /// Sanitizes a line into a ~`max_len` character snippet:
 /// - Replaces bidi controls and control characters with spaces.
 /// - Collapses multiple spaces.
@@ -595,5 +623,31 @@ mod tests {
             "{} bytes read",
             counting.read
         );
+    }
+
+    #[test]
+    fn a_condition_typed_in_the_box_is_told_apart_from_words() {
+        for condition in [
+            "ext = 'exe'",
+            "ext='exe'",
+            "size > 1000000",
+            "name LIKE 'rel%'",
+            "ext IN ('md', 'txt')",
+            "tagged IS NOT NULL",
+            "git != '  '",
+            "SELECT ext, count(*) FROM files",
+        ] {
+            assert!(looks_like_condition(condition), "{condition}");
+        }
+        for words in [
+            "invoice 2026",
+            "name of the file",
+            "size matters",
+            "type",
+            "",
+            "in ext",
+        ] {
+            assert!(!looks_like_condition(words), "{words}");
+        }
     }
 }

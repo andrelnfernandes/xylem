@@ -167,6 +167,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Un dossier ouvert sur un chemin de 260 caractères ou plus affichait `\\?\`
   devant, et F1 sur la boîte de recherche (`P`) laissait la boîte par-dessus
   l'aide.
+- La boîte de recherche (`P`) cherche des mots dans les fichiers : une
+  condition tapée dedans, comme `ext = 'exe'`, reçoit maintenant une ligne qui
+  renvoie à W.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de

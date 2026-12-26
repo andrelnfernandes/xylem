@@ -220,6 +220,9 @@ Fazer perguntas a um disco em SQL é uma ideia antiga. No começo dos anos 2000 
 
 **P** abre uma caixa de busca sobre a tela, e **Ctrl+P** abre sobre os arquivos marcados. Ela localiza arquivos pelas palavras neles contidas, sem uma condição SQL.
 
+Digitar uma condição nela, como `ext = 'exe'`, procura essas palavras dentro
+dos arquivos; a caixa avisa e indica o **W**, onde vai uma condição.
+
 À medida que você digita palavras, os arquivos correspondentes aparecem na hora:
 - A correspondência é por palavras inteiras, e a última palavra usa busca por prefixo enquanto se digita (`fatura mar` procura `fatura mar*`).
 - Quando um ramo possui índice (**Alt+N**), os resultados dos arquivos indexados aparecem imediatamente.
