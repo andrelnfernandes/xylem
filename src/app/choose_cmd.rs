@@ -22,6 +22,21 @@ impl App {
         None
     }
 
+    /// `xy --chooser-file FILE path/to/a/file`: the file window, with the
+    /// cursor on that file of the root. One the list leaves out (hidden, or
+    /// not there any more) leaves the cursor in the tree, as with a folder.
+    pub(crate) fn start_at_file(&mut self, name: &std::ffi::OsStr) {
+        let dir = self.current();
+        if let Some(i) = self
+            .files
+            .iter()
+            .position(|&f| f.dir == dir && self.file(f).name == name)
+        {
+            self.file_state.select(Some(i));
+            self.focus = Focus::Files;
+        }
+    }
+
     /// Enter in the chooser: what is chosen, then the way out.
     pub(crate) fn choose(&mut self) {
         match self.chosen_paths() {

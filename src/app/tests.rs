@@ -9677,3 +9677,17 @@ fn a_line_break_in_a_name_needs_chooser_nul() {
         }
     }
 }
+
+#[test]
+fn the_chooser_can_start_on_a_file_of_the_root() {
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    app.start_at_file(std::ffi::OsStr::new("b.txt"));
+    assert_eq!(app.focus, Focus::Files);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("b.txt")]));
+
+    // A name the list does not have leaves the cursor in the tree.
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    app.start_at_file(std::ffi::OsStr::new("c.rs"));
+    assert_eq!(app.focus, Focus::Tree, "c.rs is in sub, not in the root");
+}

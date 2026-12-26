@@ -205,7 +205,12 @@ com os três valores no fim de `main`, depois da limpeza que já existe (`run_di
    seção do manual para a qual ele aponta; o `--help` já lista as opções. Qualquer
    comando que não seja Choose esquece a escolha, para que um "não" numa pergunta de
    saída e um Q depois não entreguem a escolha antiga.
-3. `WHERE` como arquivo no modo seletor.
+3. `WHERE` como arquivo no modo seletor. **Feita em 2026-12-26:** `chooser::start_at`
+   separa a pasta e o nome (de um link, a pasta do link, não a do destino; um nome que
+   não existe abre como sempre, com o erro de sempre), e `App::start_at_file` põe o
+   cursor nele na janela de arquivos, depois da ordenação e das opções da configuração.
+   Um arquivo que a lista não mostra (oculto) deixa o cursor na árvore. Sem
+   `--chooser-file`, um arquivo como lugar continua sendo `is not a directory`.
 4. O script do portal, testado à mão com um programa GTK (Firefox ou `zenity
    --file-selection`, que usa o portal com `GTK_USE_PORTAL=1`).
 5. Manual, howto, release notes; traduções por último.

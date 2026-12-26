@@ -7,6 +7,7 @@
 //! `--chooser-nul`, a name with a line break is refused before anything is
 //! written.
 
+use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,23 @@ pub struct Chooser {
     pub one: bool,
     /// `--chooser-dir`: a folder, not files.
     pub dir: bool,
+}
+
+/// The place to open named a file (the desktop portal often suggests one):
+/// its folder and its name, for the cursor to start on it. `None` for a
+/// folder, or a name that is not there, which open as they always did. The
+/// folder is that of the name given, not of what a link points to: the
+/// cursor goes on the link, as it was named.
+pub fn start_at(path: &Path) -> Option<(PathBuf, OsString)> {
+    if path.is_dir() || std::fs::symlink_metadata(path).is_err() {
+        return None;
+    }
+    let name = path.file_name()?.to_os_string();
+    let dir = match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    Some((dir, name))
 }
 
 /// Why `path` cannot be chosen, or `None` when it can. A relative path
@@ -103,6 +121,42 @@ mod tests {
             expected.push(0);
             assert_eq!(encode(&[path], true).unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn a_file_as_the_place_starts_in_its_folder() {
+        let tmp = crate::testing::tempdir();
+        let file = tmp.path().join("a.txt");
+        std::fs::write(&file, "a").unwrap();
+        assert_eq!(
+            start_at(&file),
+            Some((tmp.path().to_path_buf(), OsString::from("a.txt")))
+        );
+        assert_eq!(start_at(tmp.path()), None, "a folder opens as it did");
+        assert_eq!(start_at(&tmp.path().join("missing")), None);
+        assert_eq!(
+            start_at(Path::new("only-a-name")).map(|(d, _)| d),
+            None,
+            "not there"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_file_starts_on_the_link() {
+        let tmp = crate::testing::tempdir();
+        std::fs::create_dir(tmp.path().join("far")).unwrap();
+        std::fs::write(tmp.path().join("far/real"), "a").unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(tmp.path().join("far/real"), &link).unwrap();
+        assert_eq!(
+            start_at(&link),
+            Some((tmp.path().to_path_buf(), OsString::from("link")))
+        );
+        // A broken link is a name that is there, too.
+        let broken = tmp.path().join("broken");
+        std::os::unix::fs::symlink(tmp.path().join("none"), &broken).unwrap();
+        assert_eq!(start_at(&broken).map(|(_, n)| n), Some("broken".into()));
     }
 
     #[test]

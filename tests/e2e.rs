@@ -771,6 +771,34 @@ fn the_chooser_writes_the_tagged_files_and_quits_with_0() {
 }
 
 #[test]
+fn the_chooser_given_a_file_starts_on_it() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    let file = project.join("b.txt");
+    let args = [
+        "--chooser-file",
+        out.to_str().unwrap(),
+        file.to_str().unwrap(),
+    ];
+    let mut xy = Xy::start(home.path(), &args);
+    xy.wait_for("CHOOSING");
+    xy.wait_for("Enter choose");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!("{}\n", project.join("b.txt").display());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn without_the_chooser_a_file_is_still_not_a_place() {
+    let (home, project) = sample();
+    let file = project.join("b.txt");
+    let (code, output) = run_to_end(home.path(), &[file.to_str().unwrap()]);
+    assert_eq!(code, Some(1));
+    assert!(output.contains("is not a directory"), "{output}");
+}
+
+#[test]
 fn the_chooser_left_with_q_writes_nothing_and_quits_with_1() {
     let (home, project) = sample();
     let out = home.path().join("out");

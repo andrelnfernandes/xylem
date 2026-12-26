@@ -564,6 +564,12 @@ pub fn main() -> anyhow::Result<()> {
         Some(path) => path,
         None => std::env::current_dir().context("cannot read current directory")?,
     };
+    // Choosing, the place may be a file: its folder opens with the cursor
+    // on it (docs/plans/chooser-file.md). Otherwise a file is an error.
+    let (root, start_file) = match chooser.as_ref().and_then(|_| chooser::start_at(&root)) {
+        Some((dir, name)) => (dir, Some(name)),
+        None => (root, None),
+    };
     let root =
         dunce::canonicalize(&root).with_context(|| format!("cannot open {}", root.display()))?;
     if !root.is_dir() {
@@ -580,6 +586,10 @@ pub fn main() -> anyhow::Result<()> {
     app.display = config.options.file_display;
     // `load` already validated; with an error in the file, `config` is the defaults.
     let _ = app.apply_config(&config);
+    // After the sort and the options of the config, which make the list.
+    if let Some(name) = &start_file {
+        app.start_at_file(name);
+    }
     app.config_file = config::Config::path();
     app.config_error = config_error.clone();
     app.message = config_error.or_else(|| {
