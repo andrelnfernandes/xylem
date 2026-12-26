@@ -22,6 +22,7 @@
 - 重命名单个文件或目录时，Tab 切换名称的大小写：小写、大写、首字母大写。[重命名](rename.md)
 - `xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或者通过 xdg-desktop-portal-termfilechooser 和软件包为它安装的脚本 `xylem-wrapper.sh`，作为图形程序的“打开文件”对话框。Enter 写入已标记的文件，或光标下的文件，每行一个路径；`--chooser-nul`、`--chooser-one` 和 `--chooser-dir` 分别表示每个路径后接 NUL、只选一个文件、选一个文件夹。[为其他程序选择文件](cli.md#为其他程序选择文件)，[为编辑器、脚本或对话框挑选文件](howto-chooser.md)
 - `xy FILE` 打开该文件所在的文件夹，光标停在该文件上；菜单项在文件管理器中文件夹的“打开方式”里提供 Xylem。[打开目标](cli.md#打开目标)
+- 在 Windows 上，zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**。[资源管理器的右键菜单](windows.md#资源管理器的右键菜单)
 - 三个主题：`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）和 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。[配置](configuration.md)
 
 **更安全。**

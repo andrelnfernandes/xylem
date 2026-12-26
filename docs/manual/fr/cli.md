@@ -28,6 +28,10 @@ dossiers, si bien que Thunar, Nautilus, Dolphin et les autres le listent dans
 choisi Xylem comme autre application. Un fichier caché, que la liste n'affiche
 pas, laisse le curseur dans l'arborescence.
 
+Sous Windows, `explorer-menu.ps1`, dans le zip de la version, ajoute
+**Open with Xylem** au menu du clic droit de l'Explorateur, pour les dossiers,
+les lecteurs et les fichiers : voir [Windows](windows.md#le-menu-de-lexplorateur).
+
 ## Choisir des fichiers pour un autre programme
 
 `xy --chooser-file FICHIER` permet à un autre programme de vous demander des

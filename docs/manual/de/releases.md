@@ -90,6 +90,9 @@ vollständigen Versionshinweise finden sich unter
 - `xy DATEI` öffnet den Ordner der Datei mit dem Cursor auf ihr, und der
   Menüeintrag bietet Xylem im „Öffnen mit“ eines Dateimanagers für einen
   Ordner an. [Was geöffnet wird](cli.md#was-geöffnet-wird)
+- Unter Windows fügt `explorer-menu.ps1` aus dem Zip dem Rechtsklickmenü
+  des Explorers **Open with Xylem** hinzu, für Ordner, Laufwerke und Dateien.
+  [Das Explorer-Menü](windows.md#das-explorer-menü)
 - Drei Themes: `tropical` (viele warme Farben auf dunklem Petrol), `forest`
   (Grüntöne) und `ocean` (Blautöne von Nachtblau bis Azur, keiner davon das
   Blau von XTree). [Konfiguration](configuration.md)

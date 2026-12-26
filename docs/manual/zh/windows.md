@@ -13,3 +13,13 @@ Xylem 也可以在 Windows（Windows Terminal 或经典控制台）上编译运�
 - 内置终端（Alt+X）运行 `cmd`（`%COMSPEC%`）。进入终端时仍会将 shell 切换到目录树所在的目录，但目录树不会跟随 shell 的 `cd` 移动，也没有 `$XY_TAGGED` 变量。
 
 关于在 PowerShell 中使用 Alt+Q，请参阅 [退出](quit.md)。
+
+## 资源管理器的右键菜单
+
+版本 zip 中与 `xy.exe` 放在一起的 `explorer-menu.ps1` 会在资源管理器的右键菜单中添加 **Open with Xylem**。在文件夹、文件夹空白处和驱动器上，它把该文件夹作为目录树的根打开；在文件上，打开其所在文件夹并让光标停在该文件上。它只修改您自己的注册表部分（`HKCU\Software\Classes`），因此不需要管理员权限：
+
+```
+powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
+```
+
+在 Windows 11 上，该菜单项位于 **显示更多选项** 中。`-Uninstall` 将其移除，`-Path` 指定位于其他位置的 `xy.exe`；不指定时，脚本使用与它放在一起的那个，否则使用 `PATH` 中的那个。移动 `xy.exe` 之后请重新运行它。

@@ -84,6 +84,9 @@ completas de cada versión se encuentran en
 - `xy ARCHIVO` abre la carpeta del archivo con el cursor sobre él, y la
   entrada del menú ofrece Xylem en el "Abrir con" de una carpeta en un gestor
   de archivos. [Qué abrir](cli.md#qué-abrir)
+- En Windows, `explorer-menu.ps1`, en el zip, añade **Open with Xylem** al
+  menú del botón derecho del Explorador, para carpetas, unidades y archivos.
+  [El menú del Explorador](windows.md#el-menú-del-explorador)
 - Tres temas: `tropical` (muchos colores cálidos sobre un verde azulado
   oscuro), `forest` (tonos de verde) y `ocean` (tonos de azul del azul noche
   al azur, ninguno el de XTree). [Configuración](configuration.md)

@@ -142,6 +142,19 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_folder_with_a_dot_at_the_end_is_that_folder() {
+        // What the Explorer menu passes for a folder or a drive
+        // (packaging/windows/explorer-menu.ps1): `C:\Users\me\.`.
+        let tmp = crate::testing::tempdir();
+        let dotted = tmp.path().join(".");
+        assert_eq!(start_at(&dotted), None, "a folder, not a file");
+        assert_eq!(
+            dunce::canonicalize(&dotted).unwrap(),
+            dunce::canonicalize(tmp.path()).unwrap()
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_link_to_a_file_starts_on_the_link() {

@@ -88,6 +88,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - `xy FICHIER` ouvre le dossier du fichier avec le curseur dessus, et
   l'entrée du menu propose Xylem dans le « Ouvrir avec » d'un dossier dans un
   gestionnaire de fichiers. [Quoi ouvrir](cli.md#quoi-ouvrir)
+- Sous Windows, `explorer-menu.ps1`, dans le zip, ajoute **Open with Xylem**
+  au menu du clic droit de l'Explorateur, pour les dossiers, les lecteurs et
+  les fichiers. [Le menu de l'Explorateur](windows.md#le-menu-de-lexplorateur)
 - Trois thèmes : `tropical` (beaucoup de couleurs chaudes sur un bleu canard
   sombre), `forest` (nuances de vert) et `ocean` (nuances de bleu, du bleu
   nuit à l'azur, aucune celle de XTree). [Configuration](configuration.md)

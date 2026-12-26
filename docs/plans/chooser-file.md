@@ -216,6 +216,15 @@ com os três valores no fim de `main`, depois da limpeza que já existe (`run_di
    ter `Exec=xy %f` e `MimeType=inode/directory;`, o que põe o Xylem no "Abrir com" de
    pastas. No Windows, uma chave `Directory\shell` no registro faria o mesmo no
    Explorer; não entrou.
+
+   **No Explorer, em 2026-12-26 (pedido do autor):** `packaging/windows/explorer-menu.ps1`,
+   no zip da versão para Windows, grava em `HKCU\Software\Classes` o verbo
+   "Open with Xylem" para pastas (`Directory`, `Directory\Background`), unidades
+   (`Drive`) e arquivos (`*`); `-Uninstall` o remove. As pastas vão como `"%V\."`,
+   porque uma unidade é `C:\` e a barra antes da aspa viraria aspa nos argumentos do
+   xy; `C:\pasta\.` abre a mesma pasta, e um teste confere isso. O CI em Windows roda
+   o script, lê o registro e o remove; um clique no Explorer de verdade não foi
+   testado.
 4. O script do portal, testado à mão com um programa GTK (Firefox ou `zenity
    --file-selection`, que usa o portal com `GTK_USE_PORTAL=1`).
 

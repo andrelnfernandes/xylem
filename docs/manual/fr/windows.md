@@ -26,3 +26,21 @@ attendez-vous donc à quelques aspérités. Ce qui change :
   suit pas les `cd` du shell et `$XY_TAGGED` n'est pas disponible.
 
 Pour Alt+Q dans PowerShell, voir [quitter](quit.md).
+
+## Le menu de l'Explorateur
+
+`explorer-menu.ps1`, à côté de `xy.exe` dans le zip de la version, ajoute
+**Open with Xylem** au menu du clic droit de l'Explorateur. Sur un dossier, sur
+l'espace vide d'un dossier et sur un lecteur, il ouvre ce dossier comme racine
+de l'arborescence ; sur un fichier, son dossier avec le curseur sur le
+fichier. Il ne change que votre partie du registre (`HKCU\Software\Classes`)
+et n'a donc pas besoin d'administrateur :
+
+```
+powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
+```
+
+Sous Windows 11, l'entrée se trouve sous **Afficher plus d'options**.
+`-Uninstall` la retire, et `-Path` désigne un `xy.exe` placé ailleurs ; sans
+lui, le script prend celui qui est à côté de lui, sinon celui du `PATH`.
+Relancez-le après avoir déplacé `xy.exe`.

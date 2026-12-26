@@ -22,6 +22,8 @@ COMMAND | xy [-F] [-s] [-tN] --view - [+LINE | +/TEXT]
 
 文件管理器的“打开方式”传递的正是一个文件：菜单项（`xylem.desktop`）运行 `xy %f`，并声明 Xylem 用于文件夹，因此 Thunar、Nautilus、Dolphin 等会在文件夹的“打开方式”中列出它；对于文件，在您把 Xylem 选为其他应用程序之后也会列出。隐藏文件不在列表中显示，此时光标停留在目录树中。
 
+在 Windows 上，版本 zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**：参见 [Windows](windows.md#资源管理器的右键菜单)。
+
 ## 为其他程序选择文件
 
 `xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或图形程序的“打开文件”对话框。Xylem 照常打开，标题栏显示 `CHOOSING`，一切照常工作：Branch、Showall、Filespec、`W` 和模糊查找都可使用，因此文件可以来自多个文件夹。

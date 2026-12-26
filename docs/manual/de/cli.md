@@ -28,6 +28,10 @@ für einen Ordner aufführen, und für eine Datei, sobald Sie Xylem als andere
 Anwendung gewählt haben. Bei einer versteckten Datei, die die Liste nicht
 zeigt, bleibt der Cursor im Baum.
 
+Unter Windows fügt `explorer-menu.ps1` aus dem Zip der Version dem
+Rechtsklickmenü des Explorers **Open with Xylem** hinzu, für Ordner, Laufwerke
+und Dateien: siehe [Windows](windows.md#das-explorer-menü).
+
 ## Dateien für ein anderes Programm auswählen
 
 `xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien fragen:

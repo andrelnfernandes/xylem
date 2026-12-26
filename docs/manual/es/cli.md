@@ -27,6 +27,10 @@ que Thunar, Nautilus, Dolphin y los demás lo muestran en "Abrir con" para una
 carpeta, y para un archivo una vez que eliges Xylem como otra aplicación. Un
 archivo oculto, que la lista no muestra, deja el cursor en el árbol.
 
+En Windows, `explorer-menu.ps1`, en el zip de la versión, añade **Open with
+Xylem** al menú del botón derecho del Explorador, para carpetas, unidades y
+archivos: véase [Windows](windows.md#el-menú-del-explorador).
+
 ## Elegir archivos para otro programa
 
 `xy --chooser-file ARCHIVO` permite que otro programa te pida archivos: un

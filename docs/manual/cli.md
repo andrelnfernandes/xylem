@@ -27,6 +27,10 @@ Nautilus, Dolphin and the others list it in "Open with" for a folder,
 and for a file once you pick Xylem as another application. A hidden file,
 which the list does not show, leaves the cursor in the tree.
 
+On Windows, `explorer-menu.ps1`, in the zip of the release, adds **Open
+with Xylem** to the right-click menu of Explorer, for folders, drives and
+files: see [Windows](windows.md#the-explorer-menu).
+
 ## Choosing files for another program
 
 `xy --chooser-file FILE` lets another program ask you for files: an editor,

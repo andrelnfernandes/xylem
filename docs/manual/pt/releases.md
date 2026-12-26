@@ -81,6 +81,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - `xy ARQUIVO` abre a pasta do arquivo com o cursor nele, e o atalho do menu
   oferece o Xylem no "Abrir com" de uma pasta num gerenciador de arquivos.
   [O que abrir](cli.md#o-que-abrir)
+- No Windows, o `explorer-menu.ps1`, no zip, acrescenta **Open with Xylem**
+  ao menu do botão direito do Explorer, para pastas, unidades e arquivos.
+  [O menu do Explorer](windows.md#o-menu-do-explorer)
 - Três temas: `tropical` (muitas cores quentes sobre um verde-azulado
   escuro), `forest` (tons de verde) e `ocean` (tons de azul do azul-noite ao
   azul-celeste, nenhum deles o do XTree). [Configuração](configuration.md)

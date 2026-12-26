@@ -78,6 +78,9 @@ of each version are on
 - `xy FILE` opens the file's folder with the cursor on it, and the menu
   entry offers Xylem in a file manager's "Open with" for a folder.
   [What to open](cli.md#what-to-open)
+- On Windows, `explorer-menu.ps1`, in the zip, adds **Open with Xylem** to
+  the right-click menu of Explorer, for folders, drives and files.
+  [The Explorer menu](windows.md#the-explorer-menu)
 - Three themes: `tropical` (many warm colors on a deep teal), `forest`
   (shades of green) and `ocean` (shades of blue from midnight to azure, none
   of them XTree's). [Configuration](configuration.md)
