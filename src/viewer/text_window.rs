@@ -1320,6 +1320,33 @@ mod tests {
     }
 
     #[test]
+    fn a_line_asked_for_before_it_is_counted_is_reached_when_it_is() {
+        // As `xy --view FILE +3000` does, right after the file opens.
+        let (_tmp, mut v) = open("a.txt", &numbered(5_000));
+        v.goto_line(3_000);
+        if v.counting_lines() {
+            assert_eq!(
+                v.note.as_deref(),
+                Some("Counting the lines: to line 3000 when the count reaches it")
+            );
+        }
+        settle(&mut v);
+        assert_eq!(v.visible_lines(2), ["line 2999", "line 3000"]);
+        assert_eq!(v.note.as_deref(), Some("Line 3000 of 5000"));
+        // A line past the end is the last one, once all are counted.
+        let (_tmp, mut v) = open("b.txt", &numbered(5_000));
+        v.goto_line(9_000);
+        settle(&mut v);
+        assert_eq!(v.visible_lines(1), ["line 4999"]);
+        // A key that moves the text first is obeyed: the line is given up.
+        let (_tmp, mut v) = open("c.txt", &numbered(5_000));
+        v.goto_line(3_000);
+        press(&mut v, KeyCode::Down);
+        settle(&mut v);
+        assert_ne!(v.visible_lines(1), ["line 2999"]);
+    }
+
+    #[test]
     fn a_big_text_opens_with_its_first_lines_and_counts_the_rest() {
         let (_tmp, mut v) = open("a.txt", &numbered(5_000));
         assert!(v.windowed());

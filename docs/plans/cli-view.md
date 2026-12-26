@@ -388,6 +388,25 @@ cortam a página, `0` a devolve inteira).
   terminal: arquivo pequeno, `-t3` com `0`, arquivo de 700 mil linhas (32 MB) perto do
   fim, entrada por pipe.
 
+## Correção: `+LINE` num arquivo lido por janela (2026-12-25, branch `view-line-big`)
+
+`xy --view FILE +500000` num arquivo acima de 16 MiB parava na última linha contada
+quando o arquivo abria (a 24.336 num arquivo de 700 mil linhas) e ficava ali, com
+`Still counting the lines`. Achado ao testar a Etapa 8; nunca saiu numa versão.
+
+- **Causa:** o `goto_line` limitava a linha pedida às linhas já contadas e esquecia o
+  pedido. Para o `g` isso bastava (a pessoa pede de novo); o `+LINE` pede uma vez só,
+  logo ao abrir, quando quase nada foi contado.
+- **Correção:** a linha pedida além do que foi contado fica guardada (o mesmo `wish`
+  que a recarga depois do `E` já usava) e o `poll_text` vai a ela quando a contagem
+  chega lá; além do fim, à última. A nota diz `Counting the lines: to line N when the
+  count reaches it` e depois `Line N of M`. Vale para o `g` também.
+- **Uma tecla que rola o texto desiste da linha:** setas, PgUp, PgDn, Home, End e a
+  roda do mouse limpam o pedido, para a tela não pular depois.
+- **Com filtro de linhas (`&`)** fica como era: a nota `Still counting the lines`.
+- **Testado:** unidade (linha do meio, além do fim, tecla antes); num terminal, o
+  arquivo de 700 mil linhas com `+500000`, `+9000000`, `g`, e pelo pipe.
+
 ## Em estudo: seguir o pipe, como `tail -f` e o `F` do `less` (2026-12-24)
 
 Hoje a entrada padrão é lida inteira para um arquivo antes de o viewer abrir. Daí dois
