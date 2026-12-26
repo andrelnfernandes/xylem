@@ -162,6 +162,9 @@ vollständigen Versionshinweise finden sich unter
   gehen die Balken in Hälften, statt ein Kästchen zu zeigen. In einer
   Batch-Datei (`.bat`) wird ein `%` aus einem Dateinamen als `%%`
   geschrieben, damit `cmd` es nicht expandiert.
+- Unter Windows warnt die Papierkorb-Frage, wenn ein Pfad 260 oder mehr
+  Zeichen hat: Der Papierkorb behält ein solches Element, kann es aber nicht
+  zurücklegen, und der Explorer sagt es nicht. [Löschen](delete.md)
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt

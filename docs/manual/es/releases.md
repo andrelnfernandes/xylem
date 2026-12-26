@@ -152,6 +152,9 @@ completas de cada versión se encuentran en
   las barras van por mitades en lugar de mostrar una caja. En un archivo por
   lotes (`.bat`), un `%` que viene de un nombre se escribe `%%`, para que
   `cmd` no lo expanda.
+- En Windows, la pregunta de la papelera avisa cuando una ruta tiene 260
+  caracteres o más: la Papelera guarda el elemento pero no puede devolverlo,
+  y el Explorador no lo dice. [Borrar](delete.md)
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora

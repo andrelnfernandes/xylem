@@ -305,12 +305,19 @@ larga antes dele o deslocava).
   Num script `.bat`/`.cmd`, o `%` vindo de um nome agora é escrito `%%`
   (`shell::batch_script_line`).
 
-### Para decidir
+### Lixeira com caminho longo
 
-- **Lixeira com caminho longo.** A Lixeira do Windows não guarda o local
-  original de um caminho com mais de 260 caracteres: o item fica lá com o
-  local vazio, e nem o Oops nem o Explorer o devolvem. Opções: avisar na
-  pergunta e oferecer só Permanent, ou só avisar.
+A Lixeira do Windows não guarda o local original de um caminho com 260
+caracteres ou mais: o item fica lá com o local vazio, e nem o Oops nem o
+Explorer o devolvem. Decisão do autor: avisar, o que o Explorer não faz. A
+pergunta da lixeira diz "The path has 260 characters or more: the Recycle Bin
+keeps it but cannot put it back, nor can Oops", e o T da pergunta de exclusão
+permanente passa a perguntar em vez de agir na hora
+(`platform::trash_warning`). Conferido na VM.
+
+Detalhe visual ainda aberto: com a raiz da árvore num caminho de mais de 260
+caracteres, ela aparece com o prefixo `\\?\` (o `dunce` não o tira quando o
+caminho é longo demais para a forma comum).
 
 ## Para o autor testar (o que a automação pelo QEMU não cobre bem)
 

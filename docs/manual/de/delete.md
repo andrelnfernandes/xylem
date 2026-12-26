@@ -17,6 +17,11 @@ endgültig.
 Papierkorb, ohne zweite Frage, denn Oops holt es zurück. **P** in der Frage
 zum Papierkorb fragt weiterhin nach: Es lässt sich nicht rückgängig machen.
 
+Unter Windows speichert der Papierkorb für einen Pfad mit 260 oder mehr Zeichen
+keinen ursprünglichen Ort: Das Element bleibt dort, und weder Oops noch der
+Explorer können es zurücklegen. Der Explorer warnt nicht davor; die
+Papierkorb-Frage von Xylem schon, und dann fragt **T**, statt sofort zu handeln.
+
 ## Oops
 
 **Oops** (`O` im Baum oder Ctrl+Z in beiden Fenstern) stellt das zuletzt in den

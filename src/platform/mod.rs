@@ -399,6 +399,41 @@ pub fn trash_file(path: &std::path::Path) -> std::io::Result<()> {
     system_trash_file(path)
 }
 
+/// Whether the system trash would lose where `path` came from. The Windows
+/// Recycle Bin keeps no original place for a path of `MAX_PATH` (260)
+/// characters or more: the item stays there, and neither Oops nor Explorer
+/// can put it back. Explorer does not say so; Xylem does, before.
+pub fn trash_forgets_place(path: &std::path::Path) -> bool {
+    cfg!(windows) && too_long_for_recycle_bin(path)
+}
+
+/// 260 UTF-16 units or more, as Windows counts a path.
+fn too_long_for_recycle_bin(path: &std::path::Path) -> bool {
+    path.to_string_lossy().encode_utf16().count() >= 260
+}
+
+/// The warning a trash question carries when some of `paths` would lose
+/// their place in the trash (`trash_forgets_place`), or `None`.
+pub fn trash_warning<'a>(paths: impl IntoIterator<Item = &'a std::path::Path>) -> Option<String> {
+    let long = paths.into_iter().filter(|p| trash_forgets_place(p)).count();
+    trash_warning_for(long)
+}
+
+fn trash_warning_for(long: usize) -> Option<String> {
+    match long {
+        0 => None,
+        1 => Some(
+            " The path has 260 characters or more: the Recycle Bin keeps it but \
+             cannot put it back, nor can Oops."
+                .into(),
+        ),
+        n => Some(format!(
+            " {n} paths have 260 characters or more: the Recycle Bin keeps them but \
+             cannot put them back, nor can Oops."
+        )),
+    }
+}
+
 /// Returns the most recently deleted item from the trash, if any.
 pub fn latest_trash_item() -> Result<Option<TrashEntry>, String> {
     #[cfg(test)]
@@ -863,5 +898,23 @@ mod tests {
             Ok(1)
         );
         assert!(file.exists());
+    }
+}
+
+#[cfg(test)]
+mod recycle_bin_tests {
+    use super::*;
+
+    #[test]
+    fn a_path_of_260_characters_loses_its_place_in_the_recycle_bin() {
+        let short = std::path::PathBuf::from(format!("C:\\T\\{}", "a".repeat(200)));
+        let long = std::path::PathBuf::from(format!("C:\\T\\{}", "a".repeat(260)));
+        assert!(!too_long_for_recycle_bin(&short));
+        assert!(too_long_for_recycle_bin(&long));
+        // Only Windows has that Recycle Bin.
+        assert_eq!(trash_forgets_place(&long), cfg!(windows));
+        assert_eq!(trash_warning_for(0), None);
+        assert!(trash_warning_for(1).unwrap().contains("The path has 260"));
+        assert!(trash_warning_for(3).unwrap().contains("3 paths have 260"));
     }
 }

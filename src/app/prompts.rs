@@ -1388,7 +1388,14 @@ impl App {
                 mut to_trash,
             } => {
                 // Trash in the first question goes there at once: Oops brings
-                // it back, so a second question would only be in the way.
+                // it back, so a second question would only be in the way. Not
+                // a path the Recycle Bin cannot put back: that one is said.
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning(sources.iter().map(|s| s.path.as_path())).is_some()
+                {
+                    return self.ask_delete_files(sources, true);
+                }
                 let yes = yes || (choice == 't' && !to_trash);
                 if choice == 't' {
                     to_trash = true;
@@ -1404,6 +1411,12 @@ impl App {
                 }
             }
             ConfirmKind::DeleteFolders { dirs, mut to_trash } => {
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning(dirs.iter().map(PathBuf::as_path)).is_some()
+                {
+                    return self.ask_delete_folders(dirs, true);
+                }
                 let yes = yes || (choice == 't' && !to_trash);
                 if choice == 't' {
                     to_trash = true;
@@ -1421,6 +1434,12 @@ impl App {
                 }
             }
             ConfirmKind::DeleteDir { id, mut to_trash } => {
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning([self.tree.path(id).as_path()]).is_some()
+                {
+                    return self.ask_delete_dir_with(id, true);
+                }
                 let yes = yes || (choice == 't' && !to_trash);
                 if choice == 't' {
                     to_trash = true;
@@ -1554,7 +1573,11 @@ impl App {
                 "DELETE {label} on {}? There is no trash there: this cannot be undone.",
                 r.address.destination()
             ),
-            None if to_trash => format!("MOVE {label} to trash?"),
+            None if to_trash => format!(
+                "MOVE {label} to trash?{}",
+                platform::trash_warning(sources.iter().map(|s| s.path.as_path()))
+                    .unwrap_or_default()
+            ),
             None => format!("DELETE {label}? This cannot be undone."),
         };
         let options: &'static [&'static str] = match (&self.remote, to_trash) {
@@ -1591,7 +1614,10 @@ impl App {
         let to_trash = to_trash && self.remote.is_none();
         let q = match &self.remote {
             Some(r) => format!("DELETE directory {name} on {}?", r.address.destination()),
-            None if to_trash => format!("MOVE directory {name} to trash?"),
+            None if to_trash => format!(
+                "MOVE directory {name} to trash?{}",
+                platform::trash_warning([self.tree.path(id).as_path()]).unwrap_or_default()
+            ),
             None => format!("DELETE directory {name}?"),
         };
         let options: &'static [&'static str] = match (&self.remote, to_trash) {

@@ -146,6 +146,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   barras vão por metades em vez de mostrar uma caixa. Num arquivo de lote
   (`.bat`), um `%` vindo de um nome é escrito `%%`, para o `cmd` não o
   expandir.
+- No Windows, a pergunta da lixeira avisa quando um caminho tem 260
+  caracteres ou mais: a Lixeira guarda o item mas não consegue devolvê-lo, e
+  o Explorer não avisa. [Excluir](delete.md)
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,

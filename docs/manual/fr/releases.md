@@ -160,6 +160,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   bloc, les barres vont par moitiés au lieu d'afficher une case. Dans un
   fichier batch (`.bat`), un `%` venant d'un nom est écrit `%%`, pour que
   `cmd` ne l'expande pas.
+- Sous Windows, la question de la corbeille prévient quand un chemin a 260
+  caractères ou plus : la Corbeille garde l'élément mais ne peut pas le
+  remettre en place, et l'Explorateur ne le dit pas. [Supprimer](delete.md)
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de

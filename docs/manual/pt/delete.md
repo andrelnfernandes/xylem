@@ -16,6 +16,11 @@ a lixeira e **P** exclui permanentemente, qualquer que seja a configuração.
 uma segunda pergunta, já que o Oops traz de volta. **P** na pergunta da
 lixeira continua perguntando de novo: não dá para desfazer.
 
+No Windows, a Lixeira não guarda o local original de um caminho com 260
+caracteres ou mais: o item fica lá e nem o Oops nem o Explorer conseguem
+devolvê-lo. O Explorer não avisa; a pergunta da lixeira do Xylem avisa, e então
+o **T** pergunta em vez de agir na hora.
+
 ## Oops
 
 **Oops** (`O` na árvore, ou Ctrl+Z em ambas as janelas) restaura para o lugar
