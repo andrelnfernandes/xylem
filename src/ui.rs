@@ -95,11 +95,15 @@ fn draw_frame(frame: &mut Frame, app: &mut App) {
     {
         draw_history_list(frame, &prompt.input, list, row);
     }
-    if let Some(sb) = &mut app.search_box {
-        draw_search_box(frame, sb, frame.area());
-    }
-    if let Some(menu) = &app.context_menu {
-        draw_context_menu(frame, menu);
+    // F1 over the search box or a context menu: the help takes the screen,
+    // and they wait under it for Esc.
+    if app.help.is_none() {
+        if let Some(sb) = &mut app.search_box {
+            draw_search_box(frame, sb, frame.area());
+        }
+        if let Some(menu) = &app.context_menu {
+            draw_context_menu(frame, menu);
+        }
     }
     if app.splash.is_some() {
         draw_splash(frame, &theme());
@@ -7362,6 +7366,32 @@ mod tests {
         assert!(small.content().iter().all(|c| c.symbol() == " "));
         let low = screen(80, 12);
         assert!(low.content().iter().all(|c| c.symbol() == " "));
+    }
+
+    #[test]
+    fn the_help_is_drawn_over_the_search_box() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let screen = |app: &mut App| {
+            let mut term = Terminal::new(TestBackend::new(100, 30)).unwrap();
+            term.draw(|f| draw(f, app)).unwrap();
+            let buf = term.backend().buffer().clone();
+            buf.content().iter().map(|c| c.symbol()).collect::<String>()
+        };
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('p'));
+        assert!(app.search_box.is_some());
+        assert!(screen(&mut app).contains("Search Box"));
+        press(&mut app, KeyCode::F(1));
+        assert!(app.help.is_some());
+        assert!(
+            !screen(&mut app).contains("Search Box"),
+            "the help is on top"
+        );
+        press(&mut app, KeyCode::Esc);
+        assert!(screen(&mut app).contains("Search Box"), "and it comes back");
     }
 
     #[test]

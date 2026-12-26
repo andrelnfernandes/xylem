@@ -1005,37 +1005,43 @@ fn tab_in_the_rename_of_one_file_changes_the_case_of_the_name() {
     let typed = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
     let first = typed(&app);
     assert_eq!(first, "a.rs");
-    // Lowercase already: UPPERCASE, Title Case, and round again.
+    // The name changes case and the extension stays as it is: lowercase
+    // already, so UPPERCASE (Title Case is the same for "a"), and round.
     press(&mut app, KeyCode::Tab);
-    assert_eq!(typed(&app), "A.RS");
-    press(&mut app, KeyCode::Tab);
-    assert_eq!(typed(&app), "A.Rs");
+    assert_eq!(typed(&app), "A.rs");
     press(&mut app, KeyCode::Tab);
     assert_eq!(typed(&app), "a.rs");
-    // What is typed in between is part of the name.
+    // The cursor stays before the extension: what is typed goes in the name.
     type_text(&mut app, "x");
+    assert_eq!(typed(&app), "ax.rs");
     press(&mut app, KeyCode::Tab);
-    assert_eq!(typed(&app), "A.RSX");
+    assert_eq!(typed(&app), "AX.rs");
     press(&mut app, KeyCode::Enter);
-    assert!(tmp.path().join("A.RSX").exists());
+    assert!(tmp.path().join("AX.rs").exists());
+    // With the cursor after the dot, the extension changes, and the name stays.
+    press(&mut app, KeyCode::Char('r'));
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(typed(&app), "AX.RS");
+    press(&mut app, KeyCode::Esc);
     // Only the case: the name is the file's own, and takes nobody's.
     press(&mut app, KeyCode::Char('r'));
     press(&mut app, KeyCode::Tab);
-    assert_eq!(typed(&app), "A.Rsx");
+    assert_eq!(typed(&app), "Ax.rs");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.message, None);
-    assert!(tmp.path().join("A.Rsx").exists());
+    assert!(tmp.path().join("Ax.rs").exists());
     // On a disk that tells the cases apart, the name of another file is
     // still refused.
     #[cfg(target_os = "linux")]
     {
-        fs::write(tmp.path().join("A.RSX"), "another").unwrap();
+        fs::write(tmp.path().join("AX.rs"), "another").unwrap();
         press(&mut app, KeyCode::Char('r'));
         press(&mut app, KeyCode::Tab);
         press(&mut app, KeyCode::Tab);
-        assert_eq!(typed(&app), "A.RSX");
+        assert_eq!(typed(&app), "AX.rs");
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.message.take().as_deref(), Some("A.RSX already exists"));
+        assert_eq!(app.message.take().as_deref(), Some("AX.rs already exists"));
     }
     // In the tree, the directory.
     press(&mut app, KeyCode::Esc);

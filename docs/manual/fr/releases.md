@@ -75,7 +75,8 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   `a+rX`) en plus des modes octaux, sur une machine distante aussi.
   [Permissions](attributes.md#permissions-a)
 - Tab dans le rename d'un fichier ou d'un répertoire change la casse du nom :
-  minuscules, MAJUSCULES, Initiales En Majuscule. [Rename](rename.md)
+  minuscules, MAJUSCULES, Initiales En Majuscule, sur la partie où se
+  trouve le curseur : le nom ou, après le point, l'extension. [Rename](rename.md)
 - `xy --chooser-file FICHIER` permet à un autre programme de vous demander
   des fichiers : un éditeur, un script, ou la boîte de dialogue « ouvrir un
   fichier » des programmes graphiques, via xdg-desktop-portal-termfilechooser
@@ -163,6 +164,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Sous Windows, la question de la corbeille prévient quand un chemin a 260
   caractères ou plus : la Corbeille garde l'élément mais ne peut pas le
   remettre en place, et l'Explorateur ne le dit pas. [Supprimer](delete.md)
+- Un dossier ouvert sur un chemin de 260 caractères ou plus affichait `\\?\`
+  devant, et F1 sur la boîte de recherche (`P`) laissait la boîte par-dessus
+  l'aide.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de

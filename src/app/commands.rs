@@ -371,8 +371,16 @@ impl App {
                     PromptKind::RenameFile(_) | PromptKind::RenameDir(_)
                 )
             {
-                let name = crate::model::rename_mask::next_case(&prompt.input.text);
+                // A file: the part the cursor is in, the name or the
+                // extension, and the cursor stays. A directory changes whole.
+                let cursor = prompt.input.cursor;
+                let name = if matches!(prompt.kind, PromptKind::RenameFile(_)) {
+                    crate::model::rename_mask::next_case_of_file(&prompt.input.text, cursor)
+                } else {
+                    crate::model::rename_mask::next_case(&prompt.input.text)
+                };
                 prompt.input = LineInput::new(&name).with_history(prompt.input.history());
+                prompt.input.set_cursor(cursor);
                 return;
             }
             if key.code == KeyCode::F(3)

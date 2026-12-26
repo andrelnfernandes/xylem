@@ -7,8 +7,10 @@ el `.txt`; Fin va detrás de ella.
 
 **Tab** en ese prompt pone el nombre escrito hasta ahora en la siguiente
 forma: minúsculas, MAYÚSCULAS, Title Case, y vuelta a empezar (`my file.txt`,
-`MY FILE.TXT`, `My File.Txt`). Cambia el nombre entero, extensión incluida, y
-una forma que dejaría el nombre como está se salta. Un nombre nuevo que solo
+`MY FILE.txt`, `My File.txt`). Cambia la parte donde está el cursor: en el
+nombre, el nombre, y la extensión queda como está; después del punto, solo la
+extensión (`photo.jpg`, `photo.JPG`). La extensión es lo que sigue al último
+punto; una carpeta cambia entera. Una forma que dejaría el nombre como está se salta. Un nombre nuevo que solo
 se diferencia del antiguo en mayúsculas y minúsculas se acepta en un disco que
 no las distingue (macOS, Windows), donde es el propio nombre del archivo.
 

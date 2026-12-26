@@ -69,7 +69,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   `a+rX`) além dos octais, numa máquina remota também.
   [Permissões](attributes.md#permissões-a)
 - Tab no rename de um arquivo ou diretório muda a caixa do nome: minúsculas,
-  MAIÚSCULAS, Iniciais Maiúsculas. [Rename](rename.md)
+  MAIÚSCULAS, Iniciais Maiúsculas, na parte onde está o cursor: o nome, ou
+  depois do ponto a extensão.
+  [Rename](rename.md)
 - `xy --chooser-file ARQUIVO` deixa outro programa pedir arquivos a você: um
   editor, um script ou o diálogo "abrir arquivo" dos programas gráficos, pelo
   xdg-desktop-portal-termfilechooser e pelo script que os pacotes instalam
@@ -149,6 +151,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - No Windows, a pergunta da lixeira avisa quando um caminho tem 260
   caracteres ou mais: a Lixeira guarda o item mas não consegue devolvê-lo, e
   o Explorer não avisa. [Excluir](delete.md)
+- Uma pasta aberta num caminho de 260 caracteres ou mais aparecia com `\\?\`
+  na frente, e o F1 sobre a caixa de busca (`P`) deixava a caixa por cima da
+  ajuda.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,

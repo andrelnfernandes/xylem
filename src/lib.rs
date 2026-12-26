@@ -332,7 +332,7 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
             // Every name, before the terminal changes.
             let mut paths = Vec::with_capacity(files.len());
             for file in files {
-                let path = dunce::canonicalize(file)
+                let path = crate::platform::canonicalize(file)
                     .with_context(|| format!("cannot view {}", file.display()))?;
                 if path.is_dir() {
                     bail!("{} is a directory", file.display());
@@ -676,8 +676,8 @@ pub fn main() -> anyhow::Result<()> {
         Some((dir, name)) => (dir, Some(name)),
         None => (root, None),
     };
-    let root =
-        dunce::canonicalize(&root).with_context(|| format!("cannot open {}", root.display()))?;
+    let root = crate::platform::canonicalize(&root)
+        .with_context(|| format!("cannot open {}", root.display()))?;
     if !root.is_dir() {
         bail!("{} is not a directory", root.display());
     }

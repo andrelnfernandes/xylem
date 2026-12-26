@@ -1008,7 +1008,8 @@ impl App {
             return self.connect(address);
         }
         let path = ops::resolve_path(text, &self.current_path());
-        let path = dunce::canonicalize(&path).map_err(|e| format!("Cannot log {text}: {e}"))?;
+        let path =
+            crate::platform::canonicalize(&path).map_err(|e| format!("Cannot log {text}: {e}"))?;
         if !path.is_dir() {
             return Err(format!("{} is not a directory", path.display()));
         }
@@ -1038,7 +1039,7 @@ impl App {
             return;
         }
         let path = self.tree.path(id);
-        let path = match dunce::canonicalize(&path) {
+        let path = match crate::platform::canonicalize(&path) {
             Ok(path) if path.is_dir() => path,
             Ok(path) => {
                 self.message = Some(format!("{} is not a directory", path.display()));
@@ -1070,7 +1071,7 @@ impl App {
     /// Jumps directly to a directory path: if it is inside the current tree, moves
     /// the cursor there and expands as needed; otherwise opens it as a new root.
     pub(crate) fn jump_to_path(&mut self, path: &Path) -> Result<(), String> {
-        let path = dunce::canonicalize(path)
+        let path = crate::platform::canonicalize(path)
             .map_err(|e| format!("Cannot jump to {}: {e}", path.display()))?;
         if !path.is_dir() {
             return Err(format!("{} is not a directory", path.display()));

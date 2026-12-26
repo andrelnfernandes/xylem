@@ -193,7 +193,7 @@ impl App {
             && self.terminal_cwd.as_ref() != Some(&cwd)
         {
             self.terminal_cwd = Some(cwd.clone());
-            let cwd = dunce::canonicalize(&cwd).unwrap_or(cwd);
+            let cwd = crate::platform::canonicalize(&cwd).unwrap_or(cwd);
             self.message = None;
             if self.current_path() != cwd && !self.goto(&cwd) {
                 // Outside the tree's root (or hidden): the tree stays where

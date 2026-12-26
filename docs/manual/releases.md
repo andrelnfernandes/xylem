@@ -66,7 +66,8 @@ of each version are on
   `a+rX`) besides the octal ones, on a remote machine too.
   [Permissions](attributes.md#permissions-a)
 - Tab in the rename of one file or directory changes the case of the name:
-  lower, UPPER, Title. [Rename](rename.md)
+  lower, UPPER, Title, on the part the cursor is in: the name, or after the
+  dot the extension. [Rename](rename.md)
 - `xy --chooser-file FILE` lets another program ask you for files: an
   editor, a script, or the "open file" dialog of graphical programs, through
   xdg-desktop-portal-termfilechooser and the script the packages install
@@ -144,6 +145,8 @@ of each version are on
 - On Windows, the trash question warns when a path has 260 characters or
   more: the Recycle Bin keeps such an item but cannot put it back, and
   Explorer does not say so. [Delete](delete.md)
+- A folder opened on a path of 260 characters or more showed `\\?\` before
+  it, and F1 over the Search Box (`P`) left the box on top of the help.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now

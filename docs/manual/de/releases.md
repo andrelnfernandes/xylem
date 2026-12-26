@@ -76,8 +76,9 @@ vollständigen Versionshinweise finden sich unter
   `chmod` an (`u+x,go-w`, `a+rX`), auch auf einem entfernten Rechner.
   [Berechtigungen](attributes.md#berechtigungen-a)
 - Tab im Rename einer Datei oder eines Verzeichnisses ändert die
-  Groß-/Kleinschreibung des Namens: klein, GROSS, Große Anfangsbuchstaben.
-  [Rename](rename.md)
+  Groß-/Kleinschreibung des Namens: klein, GROSS, Große Anfangsbuchstaben;
+  im Teil, in dem der Cursor steht: im Namen oder nach dem Punkt in der
+  Erweiterung. [Rename](rename.md)
 - `xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien
   fragen: ein Editor, ein Skript oder der „Datei öffnen“-Dialog grafischer
   Programme, über xdg-desktop-portal-termfilechooser und das Skript, das die
@@ -165,6 +166,9 @@ vollständigen Versionshinweise finden sich unter
 - Unter Windows warnt die Papierkorb-Frage, wenn ein Pfad 260 oder mehr
   Zeichen hat: Der Papierkorb behält ein solches Element, kann es aber nicht
   zurücklegen, und der Explorer sagt es nicht. [Löschen](delete.md)
+- Ein Ordner, der über einen Pfad mit 260 oder mehr Zeichen geöffnet wurde,
+  zeigte `\\?\` davor, und F1 über der Suchbox (`P`) ließ die Box über der
+  Hilfe stehen.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt

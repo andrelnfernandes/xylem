@@ -71,7 +71,8 @@ completas de cada versión se encuentran en
   `a+rX`) además de los octales, también en una máquina remota.
   [Permisos](attributes.md#permisos-a)
 - Tab en el rename de un archivo o directorio cambia las mayúsculas del
-  nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula. [Rename](rename.md)
+  nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula, en la parte donde
+  está el cursor: el nombre o, después del punto, la extensión. [Rename](rename.md)
 - `xy --chooser-file ARCHIVO` deja que otro programa te pida archivos: un
   editor, un script o el diálogo "abrir archivo" de los programas gráficos, a
   través de xdg-desktop-portal-termfilechooser y del script que los paquetes
@@ -155,6 +156,9 @@ completas de cada versión se encuentran en
 - En Windows, la pregunta de la papelera avisa cuando una ruta tiene 260
   caracteres o más: la Papelera guarda el elemento pero no puede devolverlo,
   y el Explorador no lo dice. [Borrar](delete.md)
+- Una carpeta abierta en una ruta de 260 caracteres o más mostraba `\\?\`
+  delante, y F1 sobre la caja de búsqueda (`P`) dejaba la caja encima de la
+  ayuda.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora

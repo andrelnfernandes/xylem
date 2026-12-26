@@ -399,6 +399,63 @@ pub fn trash_file(path: &std::path::Path) -> std::io::Result<()> {
     system_trash_file(path)
 }
 
+/// `dunce::canonicalize`, also without the `\\?\` prefix on a path too long
+/// for the plain form (`plain_path`): what people read and type.
+pub fn canonicalize(path: impl AsRef<std::path::Path>) -> std::io::Result<std::path::PathBuf> {
+    dunce::canonicalize(path).map(plain_path)
+}
+
+/// `\\?\C:\a` → `C:\a` and `\\?\UNC\srv\share\a` → `\\srv\share\a`, on Windows.
+/// `dunce` keeps the verbatim form for a path of `MAX_PATH` or more; Rust's
+/// standard library adds it back by itself when it hands a long path to
+/// Windows, so the plain form still opens. Kept when the prefix is needed
+/// for another reason: a name ending in a dot or a space, or a device name
+/// (`CON`, `NUL`, `COM1`...), would mean another file without it.
+pub fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    if !cfg!(windows) {
+        return path;
+    }
+    match path.to_str().and_then(plain_text) {
+        Some(plain) => std::path::PathBuf::from(plain),
+        None => path,
+    }
+}
+
+/// `plain_path` on text: `None` when it is not a verbatim path that can go
+/// without its prefix.
+fn plain_text(text: &str) -> Option<String> {
+    let (plain, rest) = if let Some(rest) = text.strip_prefix("\\\\?\\UNC\\") {
+        (format!("\\\\{rest}"), rest)
+    } else {
+        let rest = text.strip_prefix("\\\\?\\")?;
+        let drive = rest.as_bytes();
+        if !(drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':')
+            || drive.get(2).is_some_and(|&b| b != b'\\')
+        {
+            return None;
+        }
+        (rest.to_string(), &rest[2..])
+    };
+    let ordinary = |name: &str| {
+        let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+        let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.len() == 4
+                && stem.as_bytes()[3].is_ascii_digit());
+        !name.is_empty()
+            && name != "."
+            && name != ".."
+            && !name.ends_with('.')
+            && !name.ends_with(' ')
+            && !name.contains('/')
+            && !device
+    };
+    rest.split('\\')
+        .filter(|n| !n.is_empty())
+        .all(ordinary)
+        .then_some(plain)
+}
+
 /// Whether the system trash would lose where `path` came from. The Windows
 /// Recycle Bin keeps no original place for a path of `MAX_PATH` (260)
 /// characters or more: the item stays there, and neither Oops nor Explorer
@@ -904,6 +961,32 @@ mod tests {
 #[cfg(test)]
 mod recycle_bin_tests {
     use super::*;
+
+    #[test]
+    fn a_long_verbatim_path_loses_its_prefix_when_nothing_needs_it() {
+        let long = "p".repeat(300);
+        assert_eq!(
+            plain_text(&format!("\\\\?\\C:\\T\\{long}")),
+            Some(format!("C:\\T\\{long}"))
+        );
+        assert_eq!(
+            plain_text("\\\\?\\UNC\\srv\\share\\a"),
+            Some("\\\\srv\\share\\a".into())
+        );
+        assert_eq!(plain_text("\\\\?\\C:\\"), Some("C:\\".into()));
+        // The prefix is needed: without it these are other files.
+        assert_eq!(plain_text("\\\\?\\C:\\T\\name."), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\name "), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\con.txt"), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\COM1"), None);
+        assert_eq!(plain_text("\\\\?\\Volume{1234}\\a"), None);
+        assert_eq!(plain_text("C:\\T"), None);
+        // `COMMON` and `console` are ordinary names.
+        assert_eq!(
+            plain_text("\\\\?\\C:\\COMMON\\console"),
+            Some("C:\\COMMON\\console".into())
+        );
+    }
 
     #[test]
     fn a_path_of_260_characters_loses_its_place_in_the_recycle_bin() {

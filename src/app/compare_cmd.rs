@@ -657,8 +657,8 @@ impl App {
         let both_on_disk = self.on_disk() && other.remote.is_none() && other.archive.is_none();
         if both_on_disk
             && let (Ok(a), Ok(b)) = (
-                dunce::canonicalize(&other_dir),
-                dunce::canonicalize(path.parent()?),
+                crate::platform::canonicalize(&other_dir),
+                crate::platform::canonicalize(path.parent()?),
             )
             && a == b
         {
@@ -744,7 +744,7 @@ impl App {
     /// said, and the prompt stays.
     pub(crate) fn compare_with(&mut self, left: (usize, PathBuf, u64), text: &str) {
         let path = ops::resolve_path(text, &self.disk_dir());
-        let found = dunce::canonicalize(&path).and_then(|p| Ok((fs::metadata(&p)?, p)));
+        let found = crate::platform::canonicalize(&path).and_then(|p| Ok((fs::metadata(&p)?, p)));
         let right = match found {
             Ok((meta, path)) if meta.is_file() => (path, meta.len()),
             Ok((_, path)) => {

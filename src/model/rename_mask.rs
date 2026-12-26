@@ -61,6 +61,24 @@ pub fn next_case(name: &str) -> String {
         .unwrap_or_else(|| name.to_string())
 }
 
+/// `next_case` for a file, on the part the cursor is in: with the cursor in
+/// the name (up to the dot), the name changes and the extension stays as it
+/// is (`my file.TXT` → `MY FILE.TXT`); with the cursor after the dot, only
+/// the extension (`photo.jpg` → `photo.JPG`). A name starting with a dot
+/// (`.bashrc`) has no extension. The cursor (in characters) stays where it
+/// was.
+pub fn next_case_of_file(name: &str, cursor: usize) -> String {
+    let Some(dot) = name.rfind('.').filter(|&d| d > 0) else {
+        return next_case(name);
+    };
+    let (stem, ext) = (&name[..dot], &name[dot + 1..]);
+    if cursor > stem.chars().count() {
+        format!("{stem}.{}", next_case(ext))
+    } else {
+        format!("{}.{ext}", next_case(stem))
+    }
+}
+
 pub fn title_case(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut new_word = true;
@@ -561,6 +579,23 @@ mod tests {
         assert_eq!(next_case("2026-12"), "2026-12");
         assert_eq!(next_case(""), "");
         assert_eq!(round("ação"), ["AÇÃO", "Ação", "ação"]);
+    }
+
+    #[test]
+    fn the_case_of_a_file_changes_the_part_the_cursor_is_in() {
+        // In the name, up to the dot: the name, and the extension stays.
+        assert_eq!(next_case_of_file("my file.txt", 0), "MY FILE.txt");
+        assert_eq!(next_case_of_file("MY FILE.txt", 7), "My File.txt");
+        assert_eq!(next_case_of_file("Report.PDF", 3), "report.PDF");
+        // After the dot: only the extension.
+        assert_eq!(next_case_of_file("photo.jpg", 6), "photo.JPG");
+        assert_eq!(next_case_of_file("photo.JPG", 9), "photo.Jpg");
+        // The extension is what follows the last dot.
+        assert_eq!(next_case_of_file("a.tar.gz", 0), "A.TAR.gz");
+        assert_eq!(next_case_of_file("a.tar.gz", 7), "a.tar.GZ");
+        // No extension: the whole name, wherever the cursor is.
+        assert_eq!(next_case_of_file(".bashrc", 3), ".BASHRC");
+        assert_eq!(next_case_of_file("Makefile", 8), "makefile");
     }
 
     #[test]
