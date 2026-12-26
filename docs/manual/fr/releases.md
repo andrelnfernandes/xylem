@@ -76,6 +76,21 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   [Permissions](attributes.md#permissions-a)
 - Tab dans le rename d'un fichier ou d'un répertoire change la casse du nom :
   minuscules, MAJUSCULES, Initiales En Majuscule. [Rename](rename.md)
+- `xy --chooser-file FICHIER` permet à un autre programme de vous demander
+  des fichiers : un éditeur, un script, ou la boîte de dialogue « ouvrir un
+  fichier » des programmes graphiques, via xdg-desktop-portal-termfilechooser
+  et le script que les paquets installent pour lui, `xylem-wrapper.sh`.
+  Enter écrit les fichiers marqués, ou celui sous le curseur, un chemin par
+  ligne ; `--chooser-nul`, `--chooser-one` et `--chooser-dir` donnent un NUL
+  après chaque chemin, un seul fichier, un dossier.
+  [Choisir des fichiers pour un autre programme](cli.md#choisir-des-fichiers-pour-un-autre-programme),
+  [Choisir des fichiers pour un éditeur, un script ou une boîte de dialogue](howto-chooser.md)
+- `xy FICHIER` ouvre le dossier du fichier avec le curseur dessus, et
+  l'entrée du menu propose Xylem dans le « Ouvrir avec » d'un dossier dans un
+  gestionnaire de fichiers. [Quoi ouvrir](cli.md#quoi-ouvrir)
+- Trois thèmes : `tropical` (beaucoup de couleurs chaudes sur un bleu canard
+  sombre), `forest` (nuances de vert) et `ocean` (nuances de bleu, du bleu
+  nuit à l'azur, aucune celle de XTree). [Configuration](configuration.md)
 
 **Plus sûr.**
 
@@ -110,6 +125,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - L'option `pdf_sandbox` est maintenant `sandbox`, puisqu'elle enferme tous
   ces processus ; l'ancien nom est encore lu.
   [Configuration](configuration.md)
+- L'entrée du menu (`xylem.desktop`) se déclare pour les dossiers : un
+  bureau peut donc proposer Xylem pour ouvrir un dossier, ou en faire le
+  programme par défaut ; `xdg-mime default` en remet un autre.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de

@@ -67,6 +67,20 @@ of each version are on
   [Permissions](attributes.md#permissions-a)
 - Tab in the rename of one file or directory changes the case of the name:
   lower, UPPER, Title. [Rename](rename.md)
+- `xy --chooser-file FILE` lets another program ask you for files: an
+  editor, a script, or the "open file" dialog of graphical programs, through
+  xdg-desktop-portal-termfilechooser and the script the packages install
+  for it, `xylem-wrapper.sh`. Enter writes the tagged files, or the one
+  under the cursor, one path per line; `--chooser-nul`, `--chooser-one` and
+  `--chooser-dir` give NUL after each path, one file, a folder.
+  [Choosing files for another program](cli.md#choosing-files-for-another-program),
+  [Pick files for an editor, a script or a dialog](howto-chooser.md)
+- `xy FILE` opens the file's folder with the cursor on it, and the menu
+  entry offers Xylem in a file manager's "Open with" for a folder.
+  [What to open](cli.md#what-to-open)
+- Three themes: `tropical` (many warm colors on a deep teal), `forest`
+  (shades of green) and `ocean` (shades of blue from midnight to azure, none
+  of them XTree's). [Configuration](configuration.md)
 
 **Safer.**
 
@@ -97,6 +111,9 @@ of each version are on
   configuration already saved keeps what it had. [Edit](execute.md)
 - The option `pdf_sandbox` is now `sandbox`, since it shuts in every such
   process; the old name is still read. [Configuration](configuration.md)
+- The menu entry (`xylem.desktop`) declares folders, so a desktop may offer
+  Xylem to open a folder, or make it the default; `xdg-mime default` sets
+  another one back.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now

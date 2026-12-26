@@ -78,6 +78,21 @@ vollständigen Versionshinweise finden sich unter
 - Tab im Rename einer Datei oder eines Verzeichnisses ändert die
   Groß-/Kleinschreibung des Namens: klein, GROSS, Große Anfangsbuchstaben.
   [Rename](rename.md)
+- `xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien
+  fragen: ein Editor, ein Skript oder der „Datei öffnen“-Dialog grafischer
+  Programme, über xdg-desktop-portal-termfilechooser und das Skript, das die
+  Pakete dafür installieren, `xylem-wrapper.sh`. Enter schreibt die
+  markierten Dateien oder die unter dem Cursor, einen Pfad pro Zeile;
+  `--chooser-nul`, `--chooser-one` und `--chooser-dir` geben NUL nach jedem
+  Pfad, eine einzige Datei, einen Ordner.
+  [Dateien für ein anderes Programm auswählen](cli.md#dateien-für-ein-anderes-programm-auswählen),
+  [Dateien für einen Editor, ein Skript oder einen Dialog auswählen](howto-chooser.md)
+- `xy DATEI` öffnet den Ordner der Datei mit dem Cursor auf ihr, und der
+  Menüeintrag bietet Xylem im „Öffnen mit“ eines Dateimanagers für einen
+  Ordner an. [Was geöffnet wird](cli.md#was-geöffnet-wird)
+- Drei Themes: `tropical` (viele warme Farben auf dunklem Petrol), `forest`
+  (Grüntöne) und `ocean` (Blautöne von Nachtblau bis Azur, keiner davon das
+  Blau von XTree). [Konfiguration](configuration.md)
 
 **Sicherer.**
 
@@ -112,6 +127,9 @@ vollständigen Versionshinweise finden sich unter
 - Die Option `pdf_sandbox` heißt jetzt `sandbox`, da sie alle diese Prozesse
   einsperrt; der alte Name wird weiterhin gelesen.
   [Konfiguration](configuration.md)
+- Der Menüeintrag (`xylem.desktop`) meldet sich für Ordner an, daher kann
+  ein Desktop Xylem zum Öffnen eines Ordners anbieten oder zum Standard
+  machen; `xdg-mime default` stellt ein anderes Programm zurück.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt

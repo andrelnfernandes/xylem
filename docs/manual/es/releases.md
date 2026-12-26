@@ -72,6 +72,21 @@ completas de cada versión se encuentran en
   [Permisos](attributes.md#permisos-a)
 - Tab en el rename de un archivo o directorio cambia las mayúsculas del
   nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula. [Rename](rename.md)
+- `xy --chooser-file ARCHIVO` deja que otro programa te pida archivos: un
+  editor, un script o el diálogo "abrir archivo" de los programas gráficos, a
+  través de xdg-desktop-portal-termfilechooser y del script que los paquetes
+  instalan para él, `xylem-wrapper.sh`. Enter escribe los archivos marcados,
+  o el que está bajo el cursor, una ruta por línea; `--chooser-nul`,
+  `--chooser-one` y `--chooser-dir` dan NUL tras cada ruta, un solo archivo,
+  una carpeta.
+  [Elegir archivos para otro programa](cli.md#elegir-archivos-para-otro-programa),
+  [Elegir archivos para un editor, un script o un diálogo](howto-chooser.md)
+- `xy ARCHIVO` abre la carpeta del archivo con el cursor sobre él, y la
+  entrada del menú ofrece Xylem en el "Abrir con" de una carpeta en un gestor
+  de archivos. [Qué abrir](cli.md#qué-abrir)
+- Tres temas: `tropical` (muchos colores cálidos sobre un verde azulado
+  oscuro), `forest` (tonos de verde) y `ocean` (tonos de azul del azul noche
+  al azur, ninguno el de XTree). [Configuración](configuration.md)
 
 **Más seguro.**
 
@@ -105,6 +120,9 @@ completas de cada versión se encuentran en
 - La opción `pdf_sandbox` ahora es `sandbox`, puesto que encierra todos esos
   procesos; el nombre antiguo se sigue leyendo.
   [Configuración](configuration.md)
+- La entrada del menú (`xylem.desktop`) se declara para carpetas, así que
+  un escritorio puede ofrecer Xylem para abrir una carpeta, o hacerlo el
+  predeterminado; `xdg-mime default` vuelve a poner otro.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
