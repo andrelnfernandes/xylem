@@ -12,6 +12,10 @@ Um diretório (relativo ao diretório sob o cursor da árvore, absoluto ou com
 árvore para [escolher a pasta](picker.md); **↑** abre os destinos
 anteriores em uma [lista](execute.md#histórico).
 
+**Tab** completa o nome de uma pasta a partir do que foi digitado (sem
+diferenciar maiúsculas), e cada Tab seguinte passa para a próxima pasta do
+mesmo nível (Shift+Tab, a anterior); o Log faz o mesmo.
+
 Sem a tela dividida, o prompt abre vazio, como no [Log](treespec.md), e a
 lista do **↑** tem os mesmos lugares: as pastas para onde se copiou ou moveu e
 as que foram logadas, com o último embaixo. Enter com o prompt vazio não faz nada.

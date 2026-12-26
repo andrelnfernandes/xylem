@@ -1,7 +1,9 @@
 # Renommer et renommage par lot
 
 `R` renomme le fichier (dans l'arborescence, le répertoire) sous le curseur :
-tapez le nouveau nom. Un nom qui existe déjà est refusé.
+tapez le nouveau nom. Un nom qui existe déjà est refusé. Le curseur
+commence avant l'extension, donc taper change le nom et garde le `.txt` ; Fin
+va après elle.
 
 **Tab**, à cette invite, met le nom tapé jusque-là dans la casse suivante :
 minuscules, MAJUSCULES, Title Case, puis de nouveau (`my file.txt`,

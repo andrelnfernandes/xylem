@@ -141,6 +141,13 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   [Treespec](treespec.md)
 - Le Filespec (`F`) s'ouvre vide aussi, donc taper `*.txt` ne donne plus
   `**.txt` ; F2 ramène le filespec courant. [Filespec](filespec.md)
+- Des invites qui gênaient : New date propose la date et l'heure de
+  l'horloge, que la saisie remplace et que Backspace efface ; Rename place le
+  curseur avant l'extension ; Trash dans la question de suppression envoie
+  aussitôt à la corbeille ; Tab complète le dossier dans Copy, Move et Log, et
+  F2 ouvre l'arborescence sur le dossier tapé ; créer une archive (F5)
+  s'ouvre vide, avec F2 pour le nom proposé ; V sur un lien vers un dossier
+  va dans ce dossier.
 - Sous Windows, le terminal intégré (Alt+X) et un éditeur dans le cadre de
   Xylem n'affichaient rien : ConPTY demande où est le curseur avant d'écrire,
   et reçoit maintenant une réponse. Oops sous Windows restaure depuis la

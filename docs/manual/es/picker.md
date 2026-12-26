@@ -11,3 +11,6 @@ de la otra ventana con la pantalla [dividida](split.md), **Enter** pone la
 carpeta en el prompt (Batch y la creación de archivos comprimidos conservan el
 nombre de archivo) y **Esc** vuelve sin cambiarla. Nada se ejecuta hasta que
 confirmas el prompt.
+
+Un nombre escrito a medias lo hace empezar en la carpeta que ese nombre
+inicia, o si no en la carpeta existente más cercana por encima.

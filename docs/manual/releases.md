@@ -126,6 +126,12 @@ of each version are on
   or right after a `/` goes up a folder. [Treespec](treespec.md)
 - The Filespec (`F`) opens empty too, so typing `*.txt` no longer gives
   `**.txt`; F2 brings the current one. [Filespec](filespec.md)
+- Prompts that got in the way: New date offers the clock's date and time,
+  which typing replaces and Backspace clears; Rename puts the cursor before
+  the extension; Trash in the delete question goes to the trash at once;
+  Tab completes the folder in Copy, Move and Log, and F2 starts the tree on
+  the folder typed; Create archive (F5) opens empty, with F2 for the name
+  offered; V on a link to a folder goes to the folder.
 - On Windows, the built-in terminal (Alt+X) and an editor in Xylem's frame
   showed nothing: ConPTY asks where the cursor is before it writes, and now
   gets an answer. Oops on Windows restores from the Recycle Bin (it did not

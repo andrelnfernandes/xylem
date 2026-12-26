@@ -9,3 +9,6 @@ are read as they are opened), **Tab** switches to the other window's tree with
 the screen [split](split.md), **Enter** puts the folder in the prompt (Batch
 and archive creation keep the file name) and **Esc** goes back without changing
 it. Nothing runs until you confirm the prompt.
+
+A name half typed starts it on the folder that name begins, or else on the
+nearest folder above that exists.

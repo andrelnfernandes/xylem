@@ -256,11 +256,33 @@ impl App {
             }
             return;
         }
+        // Tab in Copy, Move and Log completes the folder, and the next Tab
+        // goes to the next one at that level (Shift+Tab, the one before).
+        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
+            && self.remote.is_none()
+            && self.prompt.as_ref().is_some_and(Prompt::picks_bookmark)
+        {
+            let base = self.outer.as_deref().unwrap_or(self).current_path();
+            if let Some(prompt) = &mut self.prompt
+                && let Some(done) =
+                    complete_folder(&base, &prompt.input.text, key.code == KeyCode::Tab)
+            {
+                prompt.input.set_text(done);
+            }
+            return;
+        }
         if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::is_filespec) {
             let current = self.filespec.text().to_string();
             if let Some(prompt) = &mut self.prompt {
                 prompt.input.set_text(current);
             }
+            return;
+        }
+        if key.code == KeyCode::F(2)
+            && let Some(prompt) = &mut self.prompt
+            && let Some(name) = prompt.offered_name().map(str::to_string)
+        {
+            prompt.input.set_text(name);
             return;
         }
         if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::picks_folder) {
@@ -939,6 +961,17 @@ impl App {
                     };
                     let label = format!("RENAME {name}{hint} to: ");
                     self.open_prompt(PromptKind::RenameFile(self.file_path(f)), label, &name);
+                    // The cursor before the extension, as Explorer selects only
+                    // the name: typing changes the name and keeps `.txt`.
+                    let path = Path::new(&name);
+                    if path.extension().is_some()
+                        && let Some(stem) = path.file_stem()
+                        && let Some(prompt) = &mut self.prompt
+                    {
+                        prompt
+                            .input
+                            .set_cursor(stem.to_string_lossy().chars().count());
+                    }
                 }
             }
             Command::Rename { tagged: false } => {

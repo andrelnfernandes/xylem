@@ -13,6 +13,10 @@ confirmation, **T** les envoie à la corbeille et **P** les supprime
 définitivement, quel que soit le réglage. **Shift+Del** supprime toujours
 définitivement.
 
+**T** dans la question de suppression définitive envoie aussitôt à la
+corbeille, sans seconde question, puisque Oops le ramène. **P** dans la
+question de la corbeille redemande : ce n'est pas réversible.
+
 ## Oops
 
 **Oops** (`O` dans l'arborescence, ou Ctrl+Z dans les deux fenêtres) restaure à

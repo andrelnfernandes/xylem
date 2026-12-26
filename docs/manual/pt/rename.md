@@ -1,7 +1,9 @@
 # Renomear e renomeação em lote
 
 `R` renomeia o arquivo (na árvore, o diretório) sob o cursor: digite o novo
-nome. Um nome que já exista é recusado.
+nome. Um nome que já exista é recusado. O cursor
+começa antes da extensão, então digitar muda o nome e mantém o `.txt`; End
+vai para depois dela.
 
 **Tab** nesse prompt põe o nome digitado até ali na próxima caixa:
 minúsculas, MAIÚSCULAS, Title Case, e de novo (`my file.txt`, `MY FILE.TXT`,

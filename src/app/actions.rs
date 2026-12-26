@@ -30,7 +30,19 @@ impl App {
         let base = self.outer.as_deref().unwrap_or(self).current_path();
         let file = prompt.picks_file();
         let base = if file { self.disk_dir() } else { base };
-        let typed = ops::resolve_path(&prompt.input.text, &base);
+        let mut typed = ops::resolve_path(&prompt.input.text, &base);
+        // A name half typed (`Pasta`): the folder it starts, else the
+        // nearest folder above that exists, not the root of the tree.
+        if !file && !typed.exists() {
+            typed = complete_folder(&base, &prompt.input.text, true)
+                .map(|t| ops::resolve_path(&t, &base))
+                .unwrap_or_else(|| {
+                    typed
+                        .ancestors()
+                        .find(|a| a.is_dir())
+                        .map_or(base.clone(), Path::to_path_buf)
+                });
+        }
         let start = match prompt.kind.folder() {
             Some(true) => typed.parent().map_or(base, Path::to_path_buf),
             _ if file && !typed.is_dir() => typed.parent().map_or(base, Path::to_path_buf),

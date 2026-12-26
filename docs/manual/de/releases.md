@@ -143,6 +143,13 @@ vollständigen Versionshinweise finden sich unter
   oben. [Treespec](treespec.md)
 - Auch der Filespec (`F`) öffnet leer, sodass `*.txt` nicht mehr `**.txt`
   ergibt; F2 holt den aktuellen. [Filespec](filespec.md)
+- Eingabezeilen, die im Weg waren: New date bietet Datum und Uhrzeit der Uhr
+  an, die eine Eingabe ersetzt und Backspace löscht; Rename setzt den Cursor
+  vor die Erweiterung; Trash in der Löschfrage verschiebt sofort in den
+  Papierkorb; Tab vervollständigt den Ordner in Copy, Move und Log, und F2
+  öffnet den Baum beim getippten Ordner; Archiv erstellen (F5) öffnet leer,
+  mit F2 für den angebotenen Namen; V auf einem Link zu einem Ordner geht zum
+  Ordner.
 - Unter Windows zeigten das eingebaute Terminal (Alt+X) und ein Editor im
   Rahmen von Xylem nichts an: ConPTY fragt vor dem Schreiben nach der
   Cursorposition und bekommt jetzt eine Antwort. Oops stellt unter Windows

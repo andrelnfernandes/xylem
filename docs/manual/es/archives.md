@@ -26,7 +26,9 @@ más de 1.000.000 de entradas se rechaza.
 ## Crear un archivo comprimido (F5 / Ctrl+F5)
 
 Crea un `.zip`, `.tar`, `.tar.gz` o `.tgz` (según el nombre que escribas) con el
-archivo actual o los archivos marcados; F2 [elige la carpeta](picker.md). Las
+archivo actual o los archivos marcados; El prompt se abre vacío: F2 pone el nombre
+ofrecido (el archivo o la carpeta con `.tar.gz`), y con un nombre escrito F2
+[elige la carpeta](picker.md). Las
 rutas internas son relativas a la raíz de la lista, igual que con Alt+C: en un
 Branch se conservan las subcarpetas. Muestra el progreso y `Esc` cancela; el
 archivo se escribe en un archivo temporal y solo recibe su nombre al final. Los

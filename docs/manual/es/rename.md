@@ -1,7 +1,9 @@
 # Renombrar y renombrado por lotes
 
 `R` renombra el archivo (en el árbol, el directorio) bajo el cursor: escribe el
-nombre nuevo. Un nombre que ya exista se rechaza.
+nombre nuevo. Un nombre que ya exista se rechaza. El cursor
+empieza antes de la extensión, así que escribir cambia el nombre y conserva
+el `.txt`; Fin va detrás de ella.
 
 **Tab** en ese prompt pone el nombre escrito hasta ahora en la siguiente
 forma: minúsculas, MAYÚSCULAS, Title Case, y vuelta a empezar (`my file.txt`,

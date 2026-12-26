@@ -1475,10 +1475,11 @@ fn position(selected: Option<usize>, len: usize) -> Line<'static> {
 /// F2 in a prompt: the tree to pick a folder from, with the prompt's question
 /// in the footer. Picking a file (J), the files of the folder below it.
 fn draw_picker(frame: &mut Frame, app: &mut App, main: Rect, menu: Rect) {
+    // The prompt as it is, with what was typed: Esc goes back to it.
     let question = app
         .prompt
         .as_ref()
-        .map(|p| p.label.clone())
+        .map(|p| format!("{}{}", p.label, p.input.text))
         .unwrap_or_default();
     let Some(picker) = &mut app.picker else {
         return;
@@ -3045,12 +3046,20 @@ fn prompt_lines(
     lead: Vec<Span<'static>>,
 ) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let before = lead
-        .iter()
-        .map(|s| s.content.chars().count())
-        .sum::<usize>()
-        + prompt.label.chars().count();
-    let col = area.x + (before + prompt.input.cursor) as u16;
+    use unicode_width::UnicodeWidthStr;
+    // Columns, not characters: a wide letter before the cursor moves it two.
+    let before = lead.iter().map(|s| s.content.width()).sum::<usize>() + prompt.label.width();
+    let typed: String = if prompt.is_secret() {
+        "•".repeat(prompt.input.cursor)
+    } else {
+        prompt
+            .input
+            .text
+            .chars()
+            .take(prompt.input.cursor)
+            .collect()
+    };
+    let col = area.x + (before + typed.width()) as u16;
     frame.set_cursor_position((col.min(area.right().saturating_sub(1)), area.y));
     let start = area.x + before as u16;
     hit(
@@ -3128,7 +3137,9 @@ fn prompt_lines(
         if prompt.input.has_history() {
             help.push(("↑", "history"));
         }
-        if prompt.picks_folder() {
+        if prompt.offered_name().is_some() {
+            help.push(("F2", "offered name"));
+        } else if prompt.picks_folder() {
             help.push(("F2", "tree"));
         }
         if prompt.is_treespec() {
@@ -3170,11 +3181,17 @@ fn prompt_lines(
     };
     let mut first = lead;
     first.push(Span::styled(prompt.label.clone(), bold));
-    first.push(Span::raw(if prompt.is_secret() {
+    let text = if prompt.is_secret() {
         "•".repeat(prompt.input.text.chars().count())
     } else {
         prompt.input.text.clone()
-    }));
+    };
+    // A suggestion that typing replaces looks selected.
+    first.push(if prompt.input.is_offered() {
+        Span::styled(text, Style::new().add_modifier(Modifier::REVERSED))
+    } else {
+        Span::raw(text)
+    });
     vec![Line::from(first), menu_line("", &help)]
 }
 

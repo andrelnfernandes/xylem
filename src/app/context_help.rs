@@ -120,7 +120,7 @@ impl App {
                 PromptKind::ViewerBatchFile | PromptKind::ViewerBatchMask { .. } => {
                     "execute#batch-in-the-viewer"
                 }
-                PromptKind::CreateArchive(_) => "archives",
+                PromptKind::CreateArchive(..) => "archives",
                 PromptKind::BookmarkJump
                 | PromptKind::BookmarkSet
                 | PromptKind::BookmarkName(_) => "bookmarks",

@@ -352,6 +352,18 @@ impl App {
         };
         self.tagged_view = None;
         let path = self.file_path(f);
+        // A link to a folder (a junction on Windows) has nothing to show as a
+        // file: V goes to the folder, as following the link.
+        if self.remote.is_none()
+            && self.archive.is_none()
+            && self.file(f).kind == crate::model::tree::FileKind::Symlink
+            && fs::metadata(&path).is_ok_and(|m| m.is_dir())
+        {
+            if let Err(e) = self.log(&path.to_string_lossy()) {
+                self.message = Some(e);
+            }
+            return;
+        }
         if self.views_in_background(&path) {
             self.view_in_background(path, None);
             return;

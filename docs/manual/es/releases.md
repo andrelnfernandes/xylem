@@ -135,6 +135,12 @@ completas de cada versión se encuentran en
   de una `/` sube una carpeta. [Treespec](treespec.md)
 - El Filespec (`F`) también se abre vacío, así que escribir `*.txt` ya no da
   `**.txt`; F2 trae el actual. [Filespec](filespec.md)
+- Prompts que estorbaban: New date ofrece la fecha y hora del reloj, que lo
+  escrito reemplaza y Backspace borra; Rename pone el cursor antes de la
+  extensión; Trash en la pregunta de borrado envía a la papelera al instante;
+  Tab completa la carpeta en Copy, Move y Log, y F2 abre el árbol en la
+  carpeta escrita; crear archivo comprimido (F5) se abre vacío, con F2 para
+  el nombre ofrecido; V en un enlace a una carpeta va a la carpeta.
 - En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
   no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
   y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no

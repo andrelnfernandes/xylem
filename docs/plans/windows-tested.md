@@ -252,3 +252,25 @@ tar.xz).
 4 (mouse), 5 (ícones; falta a fonte), 6 (temas, só o atual), 8 (esconder os
 ocultos), 16 (Ctrl+B), 22 (Git; falta instalar o Git for Windows), 24 (ajuda
 em português), a lista inteira no conhost e os prompts que faltam da tabela.
+
+### Decisões do autor (2026-12-26)
+
+| Incômodo | Decisão |
+|---|---|
+| Rename | o cursor abre antes da extensão |
+| New date | abre com a data e hora **atuais** (do relógio, como o autor lembra do XTree e do ZTree), não a do arquivo; enquanto o texto não foi mexido, o primeiro Backspace apaga tudo e a primeira tecla digitada substitui tudo; setas, Home e End passam a editar a data oferecida (revisto pelo autor no mesmo dia; antes: abrir vazio) |
+| Delete → Trash | Trash na primeira pergunta já move para a lixeira, sem a segunda pergunta |
+| Tab nos destinos (Copy, Move, Log) | completa o nome da pasta como no Treespec; Tabs seguidos passam pelas próximas pastas do mesmo nível |
+| F2 no destino | a árvore abre na pasta digitada (ou na mais próxima que existir); Esc volta com o texto intacto |
+| F5, criar compactado | abre vazio; F2 traz o nome sugerido |
+| V num link para pasta ou junção | vai para a pasta de destino na árvore |
+| Attributes | fica como está: abre com os atuais e soma |
+
+Feito e conferido na VM em 2026-12-26 (Windows Terminal): New date com a
+hora do relógio destacada, e a primeira tecla substitui; Rename com o cursor
+antes de `.txt`; Tab completa `pa` → `Pasta com acentuação`; F2 com `Pas`
+abre a árvore nessa pasta, mostra o texto digitado, e Esc o mantém; F5 abre
+vazio e F2 traz `C:\T\utf16.txt.tar.gz`; Trash na primeira pergunta manda
+direto; V na junção vai a `C:\T\downloads`; Filespec vazio com "F2 current".
+O cursor do prompt agora é posto por colunas, não por caracteres (uma letra
+larga antes dele o deslocava).

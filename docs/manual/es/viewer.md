@@ -2,6 +2,7 @@
 
 `V` abre el archivo en el visor (Autoview, F7, lo muestra junto a la lista). Desde el shell, `xy --view ARCHIVO` abre el visor con un solo archivo, y `COMANDO | xy --view -` con lo que escribe un comando, sin marco alrededor del texto; los dos vuelven al shell cuando el visor se cierra (consulta [La línea de comandos](cli.md#un-archivo-en-el-visor)). Los
 archivos binarios se abren en hexadecimal. Un archivo grande en disco no se lee entero: el visor lee lo que muestra la pantalla a medida que avanza (consulta [Archivos grandes](#archivos-grandes)). Lo que no se puede leer así muestra solo el principio, hasta el límite de tamaño.
+En un enlace a una carpeta (una unión, en Windows), `V` va a esa carpeta.
 Las hojas de cálculo, CSV, DBF, SQLite y Parquet se abren como tabla (consulta [Tablas](tables.md)).
 Una imagen PNG, JPEG, GIF, WebP o BMP se abre como imagen (consulta [Imágenes](#imágenes)).
 Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y [PDF](#pdf)).

@@ -877,6 +877,7 @@ fn delete_to_trash_and_oops_restore() {
 #[test]
 fn delete_prompt_toggles_between_trash_and_permanent() {
     let (tmp, mut app) = sample();
+    // Trash in the first question goes there at once, with no second one.
     app.options.delete_to_trash = false;
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('d'));
@@ -888,12 +889,22 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
             .starts_with("DELETE a.rs?")
     );
     press(&mut app, KeyCode::Char('t'));
+    assert!(app.confirm.is_none(), "no second question");
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    assert!(!tmp.path().join("a.rs").exists());
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+
+    // Permanent, from the trash question, still asks: it cannot be undone.
+    app.options.delete_to_trash = true;
+    press(&mut app, KeyCode::Char('d'));
     assert!(
         app.confirm
             .as_ref()
             .unwrap()
             .question
-            .starts_with("MOVE a.rs to trash?")
+            .starts_with("MOVE b.txt to trash?")
     );
     press(&mut app, KeyCode::Char('p'));
     assert!(
@@ -901,10 +912,10 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
             .as_ref()
             .unwrap()
             .question
-            .starts_with("DELETE a.rs?")
+            .starts_with("DELETE b.txt?")
     );
     press(&mut app, KeyCode::Char('n'));
-    assert!(tmp.path().join("a.rs").exists());
+    assert!(tmp.path().join("b.txt").exists());
 }
 
 #[test]
@@ -3730,11 +3741,15 @@ fn n_sets_new_dates() {
     press(&mut app, KeyCode::Char('n'));
     let prompt = app.prompt.as_ref().unwrap();
     assert!(prompt.label.starts_with("NEW DATE for a.rs"));
-    assert_eq!(
-        prompt.input.text,
-        before.format("%d/%m/%Y %H:%M").to_string()
-    );
-    answer_prompt(&mut app, "01/02/2020 13:45");
+    // The clock's date and time, not the file's, offered: typing replaces it.
+    let now = chrono::Local::now();
+    let around =
+        [now, now - chrono::Duration::minutes(1)].map(|t| t.format("%d/%m/%Y %H:%M").to_string());
+    assert!(around.contains(&prompt.input.text), "{}", prompt.input.text);
+    assert!(prompt.input.is_offered());
+    let _ = before;
+    type_text(&mut app, "01/02/2020 13:45");
+    press(&mut app, KeyCode::Enter);
     let after = mtime("a.rs");
     assert_eq!((after.year(), after.month(), after.day()), (2020, 2, 1));
     assert_eq!((after.hour(), after.minute()), (13, 45));
@@ -3813,6 +3828,9 @@ fn f5_creates_archives_with_relative_paths() {
     app.apply(Command::Branch);
     ctrl(&mut app, 't');
     app.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL));
+    // Empty, and F2 offers the name of the folder.
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    press(&mut app, KeyCode::F(2));
     let prompt = app.prompt.as_ref().unwrap();
     let root_name = tmp
         .path()
@@ -5830,12 +5848,17 @@ fn deleting_folders_can_switch_between_trash_and_permanent() {
     press(&mut app, KeyCode::Char('p'));
     let question = &app.confirm.as_ref().expect("asks again").question;
     assert!(question.contains("DELETE"), "{question}");
-    press(&mut app, KeyCode::Char('t'));
-    let question = &app.confirm.as_ref().expect("asks again").question;
-    assert!(question.contains("to trash"), "{question}");
     press(&mut app, KeyCode::Char('n'));
     assert!(app.confirm.is_none());
     assert!(tmp.path().join("photos-copy").exists());
+    // Trash, from the permanent question, goes at once.
+    app.ask_delete_folders(vec![tmp.path().join("photos-copy")], false);
+    press(&mut app, KeyCode::Char('t'));
+    assert!(app.confirm.is_none(), "no second question");
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    assert!(!tmp.path().join("photos-copy").exists());
 }
 
 #[test]
@@ -9787,4 +9810,107 @@ fn treespec_backspace_after_a_separator_goes_up_a_folder() {
         parent.push(std::path::MAIN_SEPARATOR);
     }
     assert_eq!(text(&app), parent);
+}
+
+#[test]
+fn rename_puts_the_cursor_before_the_extension() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('r'));
+    let input = &app.prompt.as_ref().unwrap().input;
+    assert_eq!(input.text, "a.rs");
+    assert_eq!(input.cursor, 1, "before .rs");
+    type_text(&mut app, "bc");
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "abc.rs");
+}
+
+#[test]
+fn tab_completes_the_folder_of_copy_and_log() {
+    let (tmp, mut app) = sample();
+    create_dir_all(tmp.path().join("Pasta com acentuação")).unwrap();
+    create_dir_all(tmp.path().join("pasta2")).unwrap();
+    let text = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "pa");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "Pasta com acentuação", "case ignored");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "pasta2", "the next one at that level");
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(text(&app), "Pasta com acentuação");
+    // Inside a folder, from its separator.
+    type_text(&mut app, std::path::MAIN_SEPARATOR_STR);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(
+        text(&app),
+        sep("Pasta com acentuação/".into()),
+        "no folder inside: stays"
+    );
+    press(&mut app, KeyCode::Esc);
+    // Log too (from the tree), with a whole path; files are not offered.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('l'));
+    assert!(app.prompt.as_ref().unwrap().label.starts_with("LOG"));
+    let root = tmp.path().to_string_lossy().into_owned();
+    type_text(&mut app, &sep(format!("{root}/su")));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), sep(format!("{root}/sub")));
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "b.t");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "b.t", "a file is not a folder");
+}
+
+#[test]
+fn f2_in_a_destination_starts_on_the_folder_typed() {
+    let (tmp, mut app) = sample();
+    create_dir_all(tmp.path().join("Pasta com acentuação")).unwrap();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "Pas");
+    press(&mut app, KeyCode::F(2));
+    let picker = app.picker.as_ref().expect("the tree");
+    let pane = picker.pane();
+    assert_eq!(
+        pane.tree.path(pane.current()),
+        dunce::canonicalize(tmp.path().join("Pasta com acentuação")).unwrap()
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "Pas", "kept");
+}
+
+#[test]
+fn create_archive_opens_empty_and_f2_offers_the_name() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::F(5));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    press(&mut app, KeyCode::F(2));
+    let offered = app.prompt.as_ref().unwrap().input.text.clone();
+    assert_eq!(
+        Path::new(&offered),
+        dunce::canonicalize(tmp.path()).unwrap().join("a.rs.tar.gz")
+    );
+    // On a typed name, F2 is the tree again.
+    press(&mut app, KeyCode::F(2));
+    assert!(app.picker.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn view_on_a_link_to_a_folder_goes_to_the_folder() {
+    let (tmp, mut app) = sample();
+    std::os::unix::fs::symlink(tmp.path().join("sub"), tmp.path().join("to-sub")).unwrap();
+    app.apply(Command::Relog);
+    press(&mut app, KeyCode::Enter);
+    let i = app
+        .files
+        .iter()
+        .position(|&r| app.file(r).name == "to-sub")
+        .expect("the link is listed");
+    app.file_state.select(Some(i));
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.viewer.is_none());
+    assert_eq!(current_name(&app), "sub");
 }

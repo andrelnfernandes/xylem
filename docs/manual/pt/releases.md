@@ -129,6 +129,12 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   de uma `/` sobe uma pasta. [Treespec](treespec.md)
 - O Filespec (`F`) também abre vazio, então digitar `*.txt` não dá mais
   `**.txt`; F2 traz o atual. [Filespec](filespec.md)
+- Prompts que atrapalhavam: New date oferece a data e hora do relógio, que a
+  digitação substitui e o Backspace apaga; Rename põe o cursor antes da
+  extensão; Trash na pergunta de exclusão manda para a lixeira na hora; Tab
+  completa a pasta em Copy, Move e Log, e F2 abre a árvore na pasta
+  digitada; criar compactado (F5) abre vazio, com F2 para o nome oferecido;
+  V num link para pasta vai até a pasta.
 - No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
   mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
   agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não
