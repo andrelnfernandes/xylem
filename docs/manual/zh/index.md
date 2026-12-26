@@ -85,6 +85,7 @@ Xylem 将外部文件视为潜在恶意：绝不应因文件内容或文件名�
 - [通过 SSH 从另一台机器复制文件](howto-ssh-copy.md)
 - [在服务器上编辑配置文件](howto-ssh-edit.md)
 - [在 shell 命令中使用已标记的文件](howto-terminal-tagged.md)
+- [为编辑器、脚本或对话框挑选文件](howto-chooser.md)
 
 ## 参考
 

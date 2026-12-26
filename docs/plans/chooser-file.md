@@ -238,7 +238,14 @@ com os três valores no fim de `main`, depois da limpeza que já existe (`run_di
    script com o TERMCMD vazio, com o `xy` no pty do teste. O teste com o portal de
    verdade ficou para depois: ele não está instalado nesta máquina, e instalá-lo muda o
    portal de arquivos do desktop.
-5. Manual, howto, release notes; traduções por último.
+5. Manual, howto, release notes; traduções por último. **Feita em 2026-12-26:** a seção
+   "Choosing files for another program" no `cli.md` (teclas, opções, o que é gravado,
+   recusas, códigos de saída), o `FILE` em "What to open" e as opções na tabela; o howto
+   `howto-chooser.md` (shell, Neovim, o portal) no índice; o F1 no modo seletor abre
+   essa seção; a página man vem do manual. As cinco traduções seguem o inglês, com as
+   âncoras nos títulos de cada língua. As release notes ficam para o lançamento, como
+   nos outros PRs depois da 0.11.0. O Helix saiu do howto: o exemplo precisaria ser
+   testado num Helix de verdade.
 
 ## Testes
 

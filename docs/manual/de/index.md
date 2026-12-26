@@ -98,6 +98,7 @@ wurden nicht von Muttersprachlern geprüft. Korrekturen:
 - [Dateien von einem anderen Rechner per SSH kopieren](howto-ssh-copy.md)
 - [Eine Konfigurationsdatei auf einem Server bearbeiten](howto-ssh-edit.md)
 - [Die markierten Dateien in einem Shell-Befehl verwenden](howto-terminal-tagged.md)
+- [Dateien für einen Editor, ein Skript oder einen Dialog auswählen](howto-chooser.md)
 
 ## Referenz
 

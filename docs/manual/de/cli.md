@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file DATEI] [ORT]
+xy --chooser-file DATEI [--chooser-nul] [--chooser-one] [--chooser-dir] [ORT]
 xy [-s] [-tN] --view DATEI... [+ZEILE | +/TEXT]
 BEFEHL | xy [-s] [-tN] --view - [+ZEILE | +/TEXT]
 ```
@@ -12,12 +13,66 @@ BEFEHL | xy [-s] [-tN] --view - [+ZEILE | +/TEXT]
 |---|---|
 | nichts | das aktuelle Verzeichnis |
 | `VERZEICHNIS` | dieses Verzeichnis als Wurzel des Baums |
+| `DATEI` | ihr Verzeichnis als Wurzel, mit dem Cursor auf der Datei im Dateifenster |
 | `user@host:` oder `user@host:PFAD` | einen Rechner über SSH, im Home-Verzeichnis oder unter `PFAD` |
 | `ssh://[user@]host[:port][/PFAD]` | dasselbe mit Portangabe |
 | `docker://[user@]container[/PFAD]` | einen laufenden Container über `docker exec` |
 
 Dieselben Adressen funktionieren beim Befehl `L` (Log) innerhalb von Xylem.
 Siehe [entfernte Rechner](remote.md).
+
+Eine Datei ist das, was „Öffnen mit“ eines Dateimanagers übergibt: Der
+Menüeintrag (`xylem.desktop`) führt `xy %f` aus und bietet Xylem für Ordner
+an, sodass Thunar, Nautilus, Dolphin und die anderen es unter „Öffnen mit“
+für einen Ordner aufführen, und für eine Datei, sobald Sie Xylem als andere
+Anwendung gewählt haben. Bei einer versteckten Datei, die die Liste nicht
+zeigt, bleibt der Cursor im Baum.
+
+## Dateien für ein anderes Programm auswählen
+
+`xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien fragen:
+ein Editor, ein Skript oder der „Datei öffnen“-Dialog eines grafischen
+Programms. Xylem öffnet sich wie gewohnt, mit `CHOOSING` in der Kopfzeile, und
+alles funktioniert wie immer: Branch, Showall, Filespec, `W` und die unscharfe
+Suche, sodass die Dateien aus vielen Ordnern kommen können.
+
+| Taste | Funktion |
+|---|---|
+| Enter, im Dateifenster | schreibt die markierten Dateien der Liste in `DATEI`, oder die Datei unter dem Cursor, wenn keine markiert ist, und beendet |
+| Enter, im Baum | wechselt wie immer zu den Dateien (mit `--chooser-dir` wählt es den Ordner) |
+| Q, oder Esc im Baum | beendet, ohne etwas auszuwählen |
+| V | zeigt die Datei im Betrachter, da Enter das nicht mehr tut |
+
+| Option | Funktion |
+|---|---|
+| `--chooser-nul` | beendet jeden Pfad mit einem NUL-Byte statt mit einem Zeilenumbruch |
+| `--chooser-one` | nur eine Datei: Enter wählt die Datei unter dem Cursor, markiert oder nicht |
+| `--chooser-dir` | ein Ordner: Enter im Baum wählt den Ordner unter dem Cursor |
+
+- **Was geschrieben wird:** ein absoluter Pfad pro Zeile, jeder mit einem
+  Zeilenumbruch am Ende, die Bytes jedes Namens so, wie sie auf dem
+  Datenträger stehen. Ein Link bleibt ein Link. `DATEI` wird zuerst geleert,
+  sodass nichts von vorher zählt, und eine neue ist nur für Sie lesbar.
+- **Ein Name mit einem Zeilenumbruch** würde als zwei Pfade gelesen, daher wird
+  er mit dem Grund abgelehnt, und nichts wird geschrieben. Mit `--chooser-nul`
+  lässt er sich auswählen. Ein `\r` in einem Namen wird ebenso abgelehnt.
+- **Abgelehnt, mit dem Grund:** Dateien in einem Archiv und Dateien eines
+  entfernten Rechners, die das fragende Programm nicht öffnen könnte.
+- **Die Fragen von Q kommen weiterhin:** ein laufendes Senden an einen
+  entfernten Rechner, bearbeitete, noch nicht gesendete Kopien, ein Programm,
+  das im integrierten Terminal läuft. `confirm_quit` fragt nicht noch einmal:
+  Enter hat es schon gesagt.
+- **Alt+Q** schreibt weiterhin das Verzeichnis in die `--cwd-file` und beendet,
+  ohne etwas auszuwählen.
+
+| Exit-Code | Wann |
+|---|---|
+| 0 | die Pfade wurden geschrieben |
+| 1 | nichts wurde ausgewählt (Q, Esc, Alt+Q) |
+| 2 | `DATEI` ließ sich nicht schreiben; der Grund geht an die Standardfehlerausgabe |
+
+[Dateien für einen Editor, ein Skript oder einen Dialog auswählen](howto-chooser.md)
+hat Beispiele für Neovim, die Shell und den „Datei öffnen“-Dialog des Desktops.
 
 ## Eine Datei im Betrachter
 
@@ -72,6 +127,8 @@ Mit einem Terminal für die Ausgabe und keinem für die Tasten (ein Cron-Job, de
 | `-s` | Mit `--view`: mehrere Leerzeilen eines Textes erscheinen als eine. |
 | `-tN` | Mit `--view`: ein Tabstopp alle `N` Spalten eines Textes, von 1 bis 16. |
 | `--cwd-file DATEI` | Schreibt bei Alt+Q das aktuelle Verzeichnis in `DATEI`. Eine Shell-Funktion liest es aus und wechselt das Verzeichnis. [Beenden und Verzeichnis der Shell wechseln](quit.md) enthält die Funktion. |
+| `--chooser-file DATEI` | Enter schreibt die ausgewählten Dateien in `DATEI` und beendet, damit ein anderes Programm sie liest. Siehe [Dateien für ein anderes Programm auswählen](#dateien-für-ein-anderes-programm-auswählen). |
+| `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Mit `--chooser-file`: NUL nach jedem Pfad; nur eine Datei; ein Ordner. |
 | `--default-config` | Gibt eine kommentierte Konfigurationsdatei mit allen Optionen und Standardwerten aus. |
 | `--man` | Zeigt die Handbuchseite an. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. |
 | `-h`, `--help` | Zeigt die Optionen und den Pfad der Konfigurationsdatei an. |

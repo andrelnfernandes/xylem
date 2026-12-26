@@ -160,6 +160,10 @@ impl App {
         if self.remote.is_some() || self.connecting.is_some() {
             return "remote";
         }
+        // xy --chooser-file: Enter does not do what the window's page says.
+        if self.chooser.is_some() {
+            return "cli#choosing-files-for-another-program";
+        }
         match self.focus {
             Focus::Tree => "tree",
             Focus::Files => "files",

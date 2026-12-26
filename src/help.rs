@@ -245,6 +245,10 @@ pub const TOPICS: &[(&str, &str)] = &[
         "howto-terminal-tagged",
         include_str!("../docs/manual/howto-terminal-tagged.md"),
     ),
+    (
+        "howto-chooser",
+        include_str!("../docs/manual/howto-chooser.md"),
+    ),
     ("cli", include_str!("../docs/manual/cli.md")),
     ("terminals", include_str!("../docs/manual/terminals.md")),
     ("security", include_str!("../docs/manual/security.md")),

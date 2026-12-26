@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file FILE] [WHERE]
+xy --chooser-file FILE [--chooser-nul] [--chooser-one] [--chooser-dir] [WHERE]
 xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
 COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 ```
@@ -25,6 +26,51 @@ A file is what a file manager's "Open with" passes: the menu entry
 Nautilus, Dolphin and the others list it in "Open with" for a folder,
 and for a file once you pick Xylem as another application. A hidden file,
 which the list does not show, leaves the cursor in the tree.
+
+## Choosing files for another program
+
+`xy --chooser-file FILE` lets another program ask you for files: an editor,
+a script, or the "open file" dialog of a graphical program. Xylem opens as
+usual, with `CHOOSING` in the header, and everything works as always:
+Branch, Showall, Filespec, `W` and the fuzzy find, so the files can come
+from many folders.
+
+| Key | What it does |
+|---|---|
+| Enter, in the file window | writes the tagged files of the list to `FILE`, or the file under the cursor when none is tagged, and quits |
+| Enter, in the tree | goes to the files, as always (with `--chooser-dir`, chooses the folder) |
+| Q, or Esc in the tree | quits choosing nothing |
+| V | views the file, since Enter no longer does |
+
+| Option | What it does |
+|---|---|
+| `--chooser-nul` | ends each path with a NUL byte instead of a line break |
+| `--chooser-one` | one file only: Enter chooses the file under the cursor, tagged or not |
+| `--chooser-dir` | a folder: Enter in the tree chooses the folder under the cursor |
+
+- **What is written:** one absolute path per line, each ending in a line
+  break, the bytes of each name as they are on the disk. A link stays a
+  link. `FILE` is emptied first, so nothing left from before counts, and a
+  new one is readable only by you.
+- **A name with a line break** would read as two paths, so it is refused
+  with the reason, and nothing is written. With `--chooser-nul` it can be
+  chosen. A `\r` in a name is refused the same way.
+- **Refused, with the reason:** files inside an archive and files of a
+  remote machine, which the program that asked could not open.
+- **The questions of Q still come:** a send to a remote machine in
+  progress, edited copies not sent, a program running in the built-in
+  terminal. `confirm_quit` does not ask again: Enter already said it.
+- **Alt+Q** still writes the directory to the `--cwd-file`, and quits
+  choosing nothing.
+
+| Exit code | When |
+|---|---|
+| 0 | the paths were written |
+| 1 | nothing was chosen (Q, Esc, Alt+Q) |
+| 2 | `FILE` could not be written; the reason goes to the standard error |
+
+[Pick files for an editor, a script or a dialog](howto-chooser.md) has
+examples for Neovim, the shell and the desktop's "open file" dialog.
 
 ## One file in the viewer
 
@@ -79,6 +125,8 @@ With a terminal for the output and none for the keys (a job of cron with the out
 | `-s` | With `--view`: several blank lines of a text show as one. |
 | `-tN` | With `--view`: a tab stop every `N` columns of a text, from 1 to 16. |
 | `--cwd-file FILE` | On Alt+Q, writes the current directory to `FILE`. A shell function reads it and changes directory. [Quitting](quit.md) has the function. |
+| `--chooser-file FILE` | Enter writes the chosen files to `FILE` and quits, for another program to read. See [Choosing files for another program](#choosing-files-for-another-program). |
+| `--chooser-nul`, `--chooser-one`, `--chooser-dir` | With `--chooser-file`: NUL after each path; one file only; a folder. |
 | `--default-config` | Prints a configuration file with every option, its default and a comment. |
 | `--man` | Shows the manual page. With the output redirected, prints its source. |
 | `-h`, `--help` | Shows the options and the path of the configuration file. |

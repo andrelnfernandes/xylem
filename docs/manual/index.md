@@ -95,6 +95,7 @@ native speakers. Corrections: `https://github.com/andrelnfernandes/xylem/issues`
 - [Copy files from another machine over SSH](howto-ssh-copy.md)
 - [Edit a config file on a server](howto-ssh-edit.md)
 - [Use the tagged files in a shell command](howto-terminal-tagged.md)
+- [Pick files for an editor, a script or a dialog](howto-chooser.md)
 
 ## Reference
 

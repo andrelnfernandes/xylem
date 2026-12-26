@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file FILE] [WHERE]
+xy --chooser-file FILE [--chooser-nul] [--chooser-one] [--chooser-dir] [WHERE]
 xy [-s] [-tN] --view FILE... [+LINE | +/TEXT]
 COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 ```
@@ -12,11 +13,45 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 |---|---|
 | 留空 | 当前目录 |
 | `DIRECTORY` | 指定目录，作为目录树的根节点 |
+| `FILE` | 该文件所在的目录，作为根节点，光标位于文件窗口中的该文件上 |
 | `user@host:` 或 `user@host:PATH` | 通过 SSH 访问的远程主机，定位到用户主目录或 `PATH` |
 | `ssh://[user@]host[:port][/PATH]` | 同上，支持指定端口 |
 | `docker://[user@]container[/PATH]` | 正在运行的容器，通过 `docker exec` 访问 |
 
 在 Xylem 内部的 `L` (Log) 中支持相同的地址格式。参见[远程主机](remote.md)。
+
+文件管理器的“打开方式”传递的正是一个文件：菜单项（`xylem.desktop`）运行 `xy %f`，并声明 Xylem 用于文件夹，因此 Thunar、Nautilus、Dolphin 等会在文件夹的“打开方式”中列出它；对于文件，在您把 Xylem 选为其他应用程序之后也会列出。隐藏文件不在列表中显示，此时光标停留在目录树中。
+
+## 为其他程序选择文件
+
+`xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或图形程序的“打开文件”对话框。Xylem 照常打开，标题栏显示 `CHOOSING`，一切照常工作：Branch、Showall、Filespec、`W` 和模糊查找都可使用，因此文件可以来自多个文件夹。
+
+| 按键 | 功能 |
+|---|---|
+| Enter，在文件窗口中 | 把列表中已标记的文件写入 `FILE`，没有已标记的文件时写入光标下的文件，然后退出 |
+| Enter，在目录树中 | 照常进入文件列表（使用 `--chooser-dir` 时，选择该文件夹） |
+| Q，或在目录树中按 Esc | 不选择任何内容并退出 |
+| V | 查看文件，因为 Enter 不再用于查看 |
+
+| 选项 | 功能 |
+|---|---|
+| `--chooser-nul` | 每个路径以 NUL 字节结尾，而不是换行符 |
+| `--chooser-one` | 只选一个文件：Enter 选择光标下的文件，无论是否已标记 |
+| `--chooser-dir` | 选择文件夹：在目录树中按 Enter 选择光标下的文件夹 |
+
+- **写入的内容：** 每行一个绝对路径，每行以换行符结尾，每个名称的字节与磁盘上的完全相同。链接仍是链接。`FILE` 会先被清空，因此之前留下的内容不算数；新建的 `FILE` 只有您可以读取。
+- **含换行符的名称**会被读成两个路径，因此会被拒绝并给出原因，不写入任何内容。使用 `--chooser-nul` 时可以选择它。名称中含 `\r` 时同样被拒绝。
+- **被拒绝并给出原因的：** 归档内的文件和远程主机上的文件，因为发出请求的程序无法打开它们。
+- **Q 的询问仍会出现：** 正在向远程主机发送、已编辑的副本尚未发送、内置终端中有程序在运行。`confirm_quit` 不会再次询问：按 Enter 已经表明了意图。
+- **Alt+Q** 仍把目录写入 `--cwd-file`，并在不选择任何内容的情况下退出。
+
+| 退出码 | 情况 |
+|---|---|
+| 0 | 路径已写入 |
+| 1 | 没有选择任何内容（Q、Esc、Alt+Q） |
+| 2 | 无法写入 `FILE`；原因输出到标准错误 |
+
+[为编辑器、脚本或对话框挑选文件](howto-chooser.md)提供了 Neovim、shell 和桌面“打开文件”对话框的示例。
 
 ## 在查看器中打开单个文件
 
@@ -71,6 +106,8 @@ COMMAND | xy [-s] [-tN] --view - [+LINE | +/TEXT]
 | `-s` | 与 `--view` 同用：文本中连续的多个空行显示为一行。 |
 | `-tN` | 与 `--view` 同用：文本中每 `N` 列一个制表位，1 到 16。 |
 | `--cwd-file FILE` | 按 Alt+Q 时将当前目录写入 `FILE`。shell 函数读取该文件并切换当前工作目录。[退出](quit.md)提供了该函数。 |
+| `--chooser-file FILE` | 按 Enter 时把选择的文件写入 `FILE` 并退出，供其他程序读取。参见[为其他程序选择文件](#为其他程序选择文件)。 |
+| `--chooser-nul`, `--chooser-one`, `--chooser-dir` | 与 `--chooser-file` 同用：每个路径后加 NUL；只选一个文件；选择文件夹。 |
 | `--default-config` | 输出包含全部配置选项、默认值及注释说明的配置文件内容。 |
 | `--man` | 显示 man 手册页。重定向输出时输出手册页源码。 |
 | `-h`, `--help` | 显示选项及配置文件路径。 |

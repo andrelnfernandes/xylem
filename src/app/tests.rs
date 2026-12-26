@@ -9691,3 +9691,17 @@ fn the_chooser_can_start_on_a_file_of_the_root() {
     app.start_at_file(std::ffi::OsStr::new("c.rs"));
     assert_eq!(app.focus, Focus::Tree, "c.rs is in sub, not in the root");
 }
+
+#[test]
+fn f1_in_the_chooser_opens_its_section() {
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    let topic = app.help_topic();
+    assert_eq!(topic, "cli#choosing-files-for-another-program");
+    let (page, section) = topic.split_once('#').unwrap();
+    let text = crate::help::topic(page).unwrap();
+    assert!(text.contains("\n## Choosing files for another program\n"));
+    assert_eq!(section, "choosing-files-for-another-program");
+    // A prompt in front still has its own page.
+    press(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.help_topic(), "filespec");
+}

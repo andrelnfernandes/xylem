@@ -97,6 +97,7 @@ revisadas por falantes nativos. Correções:
 - [Copiar arquivos de outra máquina por SSH](howto-ssh-copy.md)
 - [Editar um arquivo de configuração num servidor](howto-ssh-edit.md)
 - [Usar os arquivos marcados num comando do shell](howto-terminal-tagged.md)
+- [Escolher arquivos para um editor, um script ou um diálogo](howto-chooser.md)
 
 ## Referência
 
