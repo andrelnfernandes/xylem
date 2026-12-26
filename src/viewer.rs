@@ -129,6 +129,8 @@ fn set_tab_width(tab: usize) {
     TAB.with(|t| t.store(tab, Relaxed));
 }
 pub(crate) const PAN_STEP: usize = 8;
+/// The start of the note while a line not counted yet is waited for.
+const GOING_TO_LINE: &str = "Counting the lines: to line";
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
 /// The most of a book read to know it by its bytes, when it does not say
@@ -1768,6 +1770,14 @@ impl Viewer {
             if line < known || !self.counting_lines() {
                 self.wish = None;
                 self.top = line.min(known.saturating_sub(1));
+                // A line asked for before it was counted (`goto_line`).
+                if self
+                    .note
+                    .as_deref()
+                    .is_some_and(|n| n.starts_with(GOING_TO_LINE))
+                {
+                    self.note = Some(format!("Line {} of {}", self.top + 1, known.max(1)));
+                }
                 new = true;
             }
         }
@@ -7371,6 +7381,7 @@ impl Viewer {
 
     /// Autoview scrolling (Shift+arrows): only moves the content.
     pub fn scroll(&mut self, code: KeyCode) {
+        self.wish = None;
         let page = self.page.max(1);
         match code {
             KeyCode::Up => self.scroll_up(1),
@@ -7394,6 +7405,7 @@ impl Viewer {
     }
 
     pub fn scroll_down(&mut self, count: usize) {
+        self.wish = None;
         self.fill_window();
         if self.mode == ViewMode::Text && self.wrap {
             let cw = self.content_width();
@@ -7420,6 +7432,7 @@ impl Viewer {
     }
 
     pub fn scroll_up(&mut self, count: usize) {
+        self.wish = None;
         if self.mode == ViewMode::Text && self.wrap {
             let cw = self.content_width();
             for _ in 0..count {
@@ -7467,7 +7480,16 @@ impl Viewer {
             self.sub_top = 0;
             self.left = 0;
             let shown = self.top_line() + 1;
-            self.note = Some(if target_1_indexed > max_line && self.counting_lines() {
+            // A line of a big text not counted yet: the screen waits at the
+            // last one known and goes there when the count reaches it
+            // (`poll_text`), unless a key moves the text first. Without
+            // this, `xy --view FILE +500000` stayed where the count was
+            // when the file opened.
+            let ahead = target_1_indexed > max_line && self.counting_lines();
+            self.wish = (ahead && self.filter.is_none()).then_some(target_1_indexed - 1);
+            self.note = Some(if self.wish.is_some() {
+                format!("{GOING_TO_LINE} {target_1_indexed} when the count reaches it")
+            } else if ahead {
                 format!("Still counting the lines: {max_line} so far")
             } else if shown == line {
                 format!("Line {line} of {max_line}")
