@@ -20,7 +20,7 @@
 
 如果开启图标后各列错位，多半是终端把“宽度不明确”（ambiguous width）的字符显示为双宽（这是中文、日文、韩文环境下的常见设置），而 Xylem 将每个图标计为一个字符宽。请将该选项改为单宽，或关闭图标。
 
-按类型为文件名着色（第 2 页的 **N**）会仅根据文件名（不读取内容）为归档文件、图片、音视频、文档、代码和数据分别使用主题中的一种颜色。关闭后列表保持经典外观。窗口边框（**O**）在 nord、gruvbox、slate、graphite、daylight 和 vivid 主题中为圆角，其他主题为直角；`plain` 或 `rounded` 可在所有主题中固定其样式。启动画面（**P**）在 Xylem 打开时以方块字母显示名称两秒；按任意键即可关闭（该键不会执行其他操作），其间会读取起始文件夹。从命令行连接远程主机或容器时不显示，终端小于 58×13 时也不显示。
+按类型为文件名着色（第 2 页的 **N**）会仅根据文件名（不读取内容）为归档文件、图片、音视频、文档、代码和数据分别使用主题中的一种颜色。关闭后列表保持经典外观。窗口边框（**O**）在 nord、gruvbox、slate、graphite、daylight、vivid、tropical、forest 和 ocean 主题中为圆角，其他主题为直角；`plain` 或 `rounded` 可在所有主题中固定其样式。启动画面（**P**）在 Xylem 打开时以方块字母显示名称两秒；按任意键即可关闭（该键不会执行其他操作），其间会读取起始文件夹。从命令行连接远程主机或容器时不显示，终端小于 58×13 时也不显示。
 
 按选项对应的字母（或 Enter）修改数值，按 PgUp/PgDn 或数字键 1–5 切换页面，按 **F4** 从列表中选择主题（支持实时预览），按 **F3** 保存并应用，按 **Esc** 取消（若有未保存的更改会询问确认）。
 
@@ -70,7 +70,7 @@ Xylem 首次启动时，在启动画面消失后会询问：*Look for a new vers
 mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 ```
 
-- `theme`：`classic`（蓝底白字与黄字）、`dark`、`light`、`mono`（使用终端自身的颜色）、`norton`、`solarized`、`gruvbox`、`nord`、`slate`（Windows Terminal 风格）、`graphite`（macOS 深色风格）、`daylight`（macOS 浅色风格）或 `vivid`（高对比度鲜艳色彩，适合演示与截图）。按 F4 可预览并选择所有主题。
+- `theme`：`classic`（蓝底白字与黄字）、`dark`、`light`、`mono`（使用终端自身的颜色）、`norton`、`solarized`、`gruvbox`、`nord`、`slate`（Windows Terminal 风格）、`graphite`（macOS 深色风格）、`daylight`（macOS 浅色风格）、`vivid`（高对比度鲜艳色彩，适合演示与截图）、`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）或 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。按 F4 可预览并选择所有主题。
 - `[options]`：配置界面中的各项开关与设置，以及几项只在文件中提供的选项：`scan_max_files`（10000），即[扫描](views.md#扫描)最多读取内容的文件数；以及 `sandbox`（`true`），在 Linux 上把读取 PDF、分页电子书和表格的进程关起来（[PDF](viewer.md#pdf)、[表格](tables.md#读取表格的进程)），只有在某个文件因 "tried something it may not do" 而停下时才设为 `false`（旧名称 `pdf_sandbox` 仍然可以读取）；以及 `book_fonts`（`[]`），分页阅读电子书时 `Y` 依次切换的字体（[分页阅读电子书](viewer.md#分页阅读电子书)）。
 - `[colors]`：在当前主题基础上单独覆盖个别颜色，可使用颜色名称（如 `"yellow"`）、十六进制 `"#rrggbb"` 或 0 到 255 的色表索引。
 - `[keys.any]`、`[keys.tree]`、`[keys.files]`：重新绑定两个窗口通用或单个窗口专用（优先级更高）的按键。例如 `"f3" = "view"`、`"ctrl+r" = "relog"`；设为 `"none"` 可禁用某个按键。帮助中的按键列表（按 **K**）会显示包含您自定义修改在内的当前生效按键。

@@ -21,7 +21,7 @@ O limite de tamanho do visualizador (**L** na página 2) custa memória e tempo:
 
 Se as colunas se desalinharem com os ícones ligados, o terminal provavelmente desenha os caracteres de "largura ambígua" como largos (ajuste comum com fontes chinesas, japonesas e coreanas), enquanto o Xylem conta cada ícone como uma célula. Ajuste essa opção para estreito ou desligue os ícones.
 
-Nomes coloridos por tipo (**N** na página 2) dão a compactados, imagens, áudio e vídeo, documentos, código e dados uma cor do tema cada, só pelo nome (nada é lido). Desligado, a lista fica com o visual clássico. As bordas das janelas (**O**) são arredondadas nos temas nord, gruvbox, slate, graphite, daylight e vivid, e retas nos outros; `plain` ou `rounded` as fixa em todos os temas. A tela de abertura (**P**) mostra o nome em letras de bloco por dois segundos quando o Xylem abre; qualquer tecla a fecha (essa tecla não faz mais nada), e a pasta inicial é lida enquanto isso. Não aparece ao conectar numa máquina remota ou container pela linha de comando, nem num terminal menor que 58 por 13.
+Nomes coloridos por tipo (**N** na página 2) dão a compactados, imagens, áudio e vídeo, documentos, código e dados uma cor do tema cada, só pelo nome (nada é lido). Desligado, a lista fica com o visual clássico. As bordas das janelas (**O**) são arredondadas nos temas nord, gruvbox, slate, graphite, daylight, vivid, tropical, forest e ocean, e retas nos outros; `plain` ou `rounded` as fixa em todos os temas. A tela de abertura (**P**) mostra o nome em letras de bloco por dois segundos quando o Xylem abre; qualquer tecla a fecha (essa tecla não faz mais nada), e a pasta inicial é lida enquanto isso. Não aparece ao conectar numa máquina remota ou container pela linha de comando, nem num terminal menor que 58 por 13.
 
 A letra da opção (ou Enter) altera o valor, PgUp/PgDn ou 1–5 trocam de página,
 **F4** escolhe o tema em uma lista (com pré-visualização instantânea), **F3**
@@ -134,8 +134,10 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 - `theme`: `classic` (branco e amarelo sobre azul), `dark`, `light`, `mono` (as cores do próprio
   terminal), `norton`, `solarized`, `gruvbox`, `nord`, `slate` (no estilo do
   Windows Terminal), `graphite` (macOS no modo escuro), `daylight` (macOS no
-  modo claro) ou `vivid` (cores fortes, para apresentações e capturas de tela).
-  F4 mostra todos eles, com pré-visualização.
+  modo claro), `vivid` (cores fortes, para apresentações e capturas de tela),
+  `tropical` (muitas cores quentes sobre um verde-azulado escuro), `forest`
+  (tons de verde) ou `ocean` (tons de azul, do azul-noite ao azul-celeste,
+  nenhum deles o do XTree). F4 mostra todos eles, com pré-visualização.
 - `[options]`: as opções da tela de configuração, e algumas que só existem no
   arquivo: `scan_max_files` (10000), o máximo de arquivos cujo conteúdo a
   [Varredura](views.md#varredura) lê, e `sandbox` (`true`), que prende no Linux os processos que leem PDFs, livros em páginas e tabelas ([PDF](viewer.md#pdf), [Tabelas](tables.md#o-processo-que-lê-as-tabelas)); `false` só para passar por um arquivo que para com "tried something it may not do" (o nome de antes, `pdf_sandbox`, ainda é lido); e `book_fonts` (`[]`), as fontes por que o `Y` passa num livro

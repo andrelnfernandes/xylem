@@ -25,7 +25,9 @@ pub const DEFAULT_CONFIG: &str = r##"# Xylem configuration: ~/.config/xylem/conf
 # Theme: "classic" (white and yellow on blue), "dark", "light", "mono"
 # (the terminal's own colors), "norton", "solarized", "gruvbox", "nord", "slate" (Windows
 # Terminal style), "graphite" (macOS dark), "daylight" (macOS light) or
-# "vivid" (strong colors, for presentations and screenshots).
+# "vivid" (strong colors, for presentations and screenshots), "tropical" (many
+# warm colors on deep teal), "forest" (shades of green) or "ocean" (shades of
+# blue, from midnight to azure).
 theme = "classic"
 
 [options]
@@ -1164,6 +1166,9 @@ pub const THEMES: &[NamedTheme] = &[
     ("graphite", Theme::graphite),
     ("daylight", Theme::daylight),
     ("vivid", Theme::vivid),
+    ("tropical", Theme::tropical),
+    ("forest", Theme::forest),
+    ("ocean", Theme::ocean),
 ];
 
 const fn rgb(hex: u32) -> Color {
@@ -1520,6 +1525,106 @@ impl Theme {
         }
     }
 
+    /// Many colors at once, warm ones on a deep teal: coral borders, a
+    /// sun-yellow key, a hibiscus selection, and each kind of file in its
+    /// own color.
+    pub fn tropical() -> Self {
+        Theme {
+            background: rgb(0x0f2a2e),
+            text: rgb(0xfff7e6),
+            border: rgb(0xff7a59),
+            active_border: rgb(0xffd23f),
+            key: rgb(0xffd23f),
+            dim: rgb(0x8fb8b0),
+            highlight: rgb(0xc2185b),
+            highlight_text: rgb(0xffffff),
+            inactive_highlight: rgb(0x1f4f52),
+            error: rgb(0xff5c5c),
+            message: rgb(0x3ddc97),
+            tagged: rgb(0xffb627),
+            executable: rgb(0x7bd389),
+            symlink: rgb(0x4cc9f0),
+            special: rgb(0xc77dff),
+            bar_low: rgb(0x3ddc97),
+            bar_mid: rgb(0xffd23f),
+            bar_high: rgb(0xff5c5c),
+            archive: rgb(0xff9f43),
+            image: rgb(0xff6fb5),
+            media: rgb(0xb388ff),
+            document: rgb(0xfff1d0),
+            code: rgb(0x4cc9f0),
+            data: rgb(0x2ec4b6),
+            rounded: true,
+            type_colors: true,
+        }
+    }
+
+    /// Shades of green, from the background of a dense forest to the lime
+    /// of new leaves; amber for the tags, so they stand out.
+    pub fn forest() -> Self {
+        Theme {
+            background: rgb(0x0e1f16),
+            text: rgb(0xe3f2e1),
+            border: rgb(0x2f5d43),
+            active_border: rgb(0x7bd88f),
+            key: rgb(0xc5e478),
+            dim: rgb(0x7fa88b),
+            highlight: rgb(0x24734a),
+            highlight_text: rgb(0xf4fff4),
+            inactive_highlight: rgb(0x1d3a2a),
+            error: rgb(0xff6b6b),
+            message: rgb(0xa8e6a3),
+            tagged: rgb(0xf2c14e),
+            executable: rgb(0x9be564),
+            symlink: rgb(0x5fd3b5),
+            special: rgb(0x7fd1c7),
+            bar_low: rgb(0x7bd88f),
+            bar_mid: rgb(0xf2c14e),
+            bar_high: rgb(0xff6b6b),
+            archive: rgb(0xe9c46a),
+            image: rgb(0xb5e48c),
+            media: rgb(0x76c893),
+            document: rgb(0xd8f3dc),
+            code: rgb(0x52b69a),
+            data: rgb(0x99d98c),
+            rounded: true,
+            type_colors: true,
+        }
+    }
+
+    /// Shades of blue going from midnight to azure and aqua: none of them
+    /// the blue of XTree, and gold for the tags.
+    pub fn ocean() -> Self {
+        Theme {
+            background: rgb(0x0b1426),
+            text: rgb(0xe6f1ff),
+            border: rgb(0x2c4a73),
+            active_border: rgb(0x4cc9f0),
+            key: rgb(0x90e0ef),
+            dim: rgb(0x6f8fbf),
+            highlight: rgb(0x2f5bd3),
+            highlight_text: rgb(0xffffff),
+            inactive_highlight: rgb(0x17294a),
+            error: rgb(0xff6b81),
+            message: rgb(0x48cae4),
+            tagged: rgb(0xffd166),
+            executable: rgb(0x64dfdf),
+            symlink: rgb(0x80ffdb),
+            special: rgb(0xb8c0ff),
+            bar_low: rgb(0x48cae4),
+            bar_mid: rgb(0xffd166),
+            bar_high: rgb(0xff6b81),
+            archive: rgb(0xf4a261),
+            image: rgb(0xa0c4ff),
+            media: rgb(0xbdb2ff),
+            document: rgb(0xdbe9ff),
+            code: rgb(0x00b4d8),
+            data: rgb(0x90e0ef),
+            rounded: true,
+            type_colors: true,
+        }
+    }
+
     pub fn by_name(name: &str) -> Option<Self> {
         THEMES.iter().find(|(n, _)| *n == name).map(|(_, f)| f())
     }
@@ -1812,6 +1917,52 @@ mod tests {
             Some(Theme::graphite()),
             "new themes are in THEMES"
         );
+    }
+
+    /// The relative luminance of WCAG 2, for the contrast test below.
+    fn luminance(c: Color) -> f64 {
+        let Color::Rgb(r, g, b) = c else {
+            panic!("not an RGB color: {c:?}");
+        };
+        let lin = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.039_28 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    fn contrast(a: Color, b: Color) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn the_newer_themes_keep_text_readable() {
+        // WCAG AA asks 4.5:1 for normal text.
+        for (name, theme) in [
+            ("tropical", Theme::tropical()),
+            ("forest", Theme::forest()),
+            ("ocean", Theme::ocean()),
+        ] {
+            assert_eq!(Theme::by_name(name), Some(theme), "{name} is in THEMES");
+            let pairs = [
+                ("text", theme.text, theme.background),
+                ("dim", theme.dim, theme.background),
+                ("key", theme.key, theme.background),
+                ("tagged", theme.tagged, theme.background),
+                ("error", theme.error, theme.background),
+                ("selection", theme.highlight_text, theme.highlight),
+                ("other window", theme.text, theme.inactive_highlight),
+            ];
+            for (what, fg, bg) in pairs {
+                let ratio = contrast(fg, bg);
+                assert!(ratio >= 4.5, "{name}: {what} has {ratio:.1}:1");
+            }
+        }
     }
 
     #[test]

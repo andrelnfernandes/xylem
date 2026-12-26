@@ -177,7 +177,8 @@ espaço que ocupam:
 `solarized`, `gruvbox` (abaixo), `nord` e três que combinam com os desktops de
 hoje: `slate` (no estilo do Windows Terminal), `graphite` e `daylight` (macOS
 nos modos escuro e claro), além do `vivid`, com cores fortes para
-apresentações:
+apresentações, e do `tropical`, do `forest` (tons de verde) e do `ocean` (tons
+de azul):
 
 ![O tema gruvbox](docs/screenshots/theme-gruvbox.png)
 
