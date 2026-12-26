@@ -2,6 +2,8 @@
 
 `R` benennt die Datei (im Baum das Verzeichnis) unter dem Cursor um: Geben Sie
 den neuen Namen ein. Ein bereits vergebener Name wird abgelehnt.
+Der Cursor steht vor der Erweiterung, sodass eine Eingabe den Namen ändert und
+`.txt` behält; Ende springt dahinter.
 
 **Tab** setzt an dieser Eingabe den bisher getippten Namen in die nächste
 Schreibweise: Kleinbuchstaben, GROSSBUCHSTABEN, Title Case, und wieder von

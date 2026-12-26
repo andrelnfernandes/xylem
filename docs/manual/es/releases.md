@@ -72,6 +72,27 @@ completas de cada versión se encuentran en
   [Permisos](attributes.md#permisos-a)
 - Tab en el rename de un archivo o directorio cambia las mayúsculas del
   nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula. [Rename](rename.md)
+- `xy --chooser-file ARCHIVO` deja que otro programa te pida archivos: un
+  editor, un script o el diálogo "abrir archivo" de los programas gráficos, a
+  través de xdg-desktop-portal-termfilechooser y del script que los paquetes
+  instalan para él, `xylem-wrapper.sh`. Enter escribe los archivos marcados,
+  o el que está bajo el cursor, una ruta por línea; `--chooser-nul`,
+  `--chooser-one` y `--chooser-dir` dan NUL tras cada ruta, un solo archivo,
+  una carpeta.
+  [Elegir archivos para otro programa](cli.md#elegir-archivos-para-otro-programa),
+  [Elegir archivos para un editor, un script o un diálogo](howto-chooser.md)
+- `xy ARCHIVO` abre la carpeta del archivo con el cursor sobre él, y la
+  entrada del menú ofrece Xylem en el "Abrir con" de una carpeta en un gestor
+  de archivos. [Qué abrir](cli.md#qué-abrir)
+- En Windows, `explorer-menu.ps1`, en el zip, añade **Open with Xylem** al
+  menú del botón derecho del Explorador, para carpetas, unidades y archivos.
+  [El menú del Explorador](windows.md#el-menú-del-explorador)
+- Tres temas: `tropical` (muchos colores cálidos sobre un verde azulado
+  oscuro), `forest` (tonos de verde) y `ocean` (tonos de azul del azul noche
+  al azur, ninguno el de XTree). [Configuración](configuration.md)
+- En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
+  Windows Terminal y en la consola clásica, como en kitty y Ghostty.
+  [Los menús](menus.md)
 
 **Más seguro.**
 
@@ -105,6 +126,28 @@ completas de cada versión se encuentran en
 - La opción `pdf_sandbox` ahora es `sandbox`, puesto que encierra todos esos
   procesos; el nombre antiguo se sigue leyendo.
   [Configuración](configuration.md)
+- La entrada del menú (`xylem.desktop`) se declara para carpetas, así que
+  un escritorio puede ofrecer Xylem para abrir una carpeta, o hacerlo el
+  predeterminado; `xdg-mime default` vuelve a poner otro.
+- El Treespec (`\` o `/`) se abre vacío, para que lo que escribes no se sume a
+  una ruta que no pediste: parte del directorio actual, F2 pone la ruta actual
+  en la línea y ↑ las anteriores. Backspace con la línea vacía o justo después
+  de una `/` sube una carpeta. [Treespec](treespec.md)
+- El Filespec (`F`) también se abre vacío, así que escribir `*.txt` ya no da
+  `**.txt`; F2 trae el actual. [Filespec](filespec.md)
+- Prompts que estorbaban: New date ofrece la fecha y hora del reloj, que lo
+  escrito reemplaza y Backspace borra; Rename pone el cursor antes de la
+  extensión; Trash en la pregunta de borrado envía a la papelera al instante;
+  Tab completa la carpeta en Copy, Move y Log, y F2 abre el árbol en la
+  carpeta escrita; crear archivo comprimido (F5) se abre vacío, con F2 para
+  el nombre ofrecido; V en un enlace a una carpeta va a la carpeta.
+- En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
+  no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
+  y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no
+  encontraba el archivo cuando el Explorador oculta las extensiones, como
+  hace por defecto).
+- Un nombre con emoji o con letras chinas, japonesas o coreanas empujaba el
+  tamaño, la fecha y los atributos de su línea una columna a la derecha.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
@@ -112,7 +155,7 @@ completas de cada versión se encuentran en
 - Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
   que terminaron sin eliminar la suya (no en Windows).
 
-Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios,
+Gracias a zoomosis, que pidió el paginador y cinco de estos cambios,
 encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
 compilara en FreeBSD.
 

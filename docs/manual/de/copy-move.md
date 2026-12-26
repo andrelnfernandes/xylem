@@ -12,6 +12,10 @@ mit `~`) oder, bei einer einzelnen Datei, ein neuer Name. Bei
 vorgeschlagen. **F2** öffnet einen Baum zur [Ordnerauswahl](picker.md); **↑**
 öffnet die früheren Ziele als [Liste](execute.md#verlauf).
 
+**Tab** vervollständigt den Namen eines Ordners aus der Eingabe (ohne
+Beachtung der Groß-/Kleinschreibung), und jedes weitere Tab geht zum nächsten
+Ordner derselben Ebene (Shift+Tab zum vorherigen); Log macht es genauso.
+
 Ohne geteilten Bildschirm öffnet sich die Eingabe leer, wie bei [Log](treespec.md),
 und die Liste von **↑** enthält dieselben Orte: die Ordner, in die kopiert oder
 verschoben wurde, und die mit Log geöffneten, der letzte ganz unten. Enter bei leerer Eingabe tut

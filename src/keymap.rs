@@ -438,6 +438,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         "quit leaving the shell in the current directory (see README)",
     ),
     (
+        "choose",
+        Command::Choose,
+        "with --chooser-file: choose the files (or the folder) and quit",
+    ),
+    (
         "bookmarks",
         Command::Bookmarks,
         "directory bookmarks list / manager",
@@ -796,6 +801,18 @@ impl Keymap {
             keymap.drop_git();
         }
         Ok(keymap)
+    }
+
+    /// `xy --chooser-file`: Enter chooses, in the file window, or in the
+    /// tree with `--chooser-dir` (docs/plans/chooser-file.md). Over what the
+    /// config file put on Enter: that is what the mode is for.
+    pub fn bind_choose(&mut self, dir: bool) {
+        let enter = KeySpec::parse("enter").expect("valid key");
+        let scope = if dir { Tree } else { Files };
+        self.maps
+            .entry(scope)
+            .or_default()
+            .insert(enter, Some(Command::Choose));
     }
 
     /// Git is off: no key opens its menu (and the help does not list it).
@@ -1316,6 +1333,13 @@ mod tests {
                     | Command::ViewTable
                     | Command::ViewQueries
             ) {
+                continue;
+            }
+            // Choose takes Enter only with --chooser-file (`bind_choose`).
+            if *cmd == Command::Choose {
+                let mut km = Keymap::from_config(&Keys::default(), &options).unwrap();
+                km.bind_choose(false);
+                assert_eq!(km.lookup_text("enter", Focus::Files), Some(Command::Choose));
                 continue;
             }
             let bound = km

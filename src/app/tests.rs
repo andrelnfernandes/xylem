@@ -80,19 +80,32 @@ fn filespec_prompt_filters_files() {
     let (_tmp, mut app) = sample();
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
+    // Empty: what is typed is not added to the current `*`.
     press(&mut app, KeyCode::Char('f'));
-    press(&mut app, KeyCode::Backspace);
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
     type_text(&mut app, "*.rs");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.filespec.text(), "*.rs");
     assert_eq!(names(&app), ["a.rs"]);
 
+    // F2 brings the current one, to change it.
+    press(&mut app, KeyCode::Char('f'));
+    press(&mut app, KeyCode::F(2));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "*.rs");
+    press(&mut app, KeyCode::Esc);
+
     // Invalid pattern: keeps the previous one and shows the error.
     press(&mut app, KeyCode::Char('f'));
-    type_text(&mut app, " [");
+    type_text(&mut app, "*.rs [");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.filespec.text(), "*.rs");
     assert!(app.message.is_some());
+
+    // Enter alone: every file again.
+    press(&mut app, KeyCode::Char('f'));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.filespec.text(), "*");
+    assert_eq!(names(&app), ["a.rs", "b.txt"]);
 }
 
 #[test]
@@ -864,6 +877,7 @@ fn delete_to_trash_and_oops_restore() {
 #[test]
 fn delete_prompt_toggles_between_trash_and_permanent() {
     let (tmp, mut app) = sample();
+    // Trash in the first question goes there at once, with no second one.
     app.options.delete_to_trash = false;
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('d'));
@@ -875,12 +889,22 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
             .starts_with("DELETE a.rs?")
     );
     press(&mut app, KeyCode::Char('t'));
+    assert!(app.confirm.is_none(), "no second question");
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    assert!(!tmp.path().join("a.rs").exists());
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+
+    // Permanent, from the trash question, still asks: it cannot be undone.
+    app.options.delete_to_trash = true;
+    press(&mut app, KeyCode::Char('d'));
     assert!(
         app.confirm
             .as_ref()
             .unwrap()
             .question
-            .starts_with("MOVE a.rs to trash?")
+            .starts_with("MOVE b.txt to trash?")
     );
     press(&mut app, KeyCode::Char('p'));
     assert!(
@@ -888,10 +912,10 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
             .as_ref()
             .unwrap()
             .question
-            .starts_with("DELETE a.rs?")
+            .starts_with("DELETE b.txt?")
     );
     press(&mut app, KeyCode::Char('n'));
-    assert!(tmp.path().join("a.rs").exists());
+    assert!(tmp.path().join("b.txt").exists());
 }
 
 #[test]
@@ -3366,23 +3390,21 @@ fn current_name(app: &App) -> String {
 
 #[test]
 fn treespec_navigates_while_typing() {
-    let (_tmp, mut app, root) = treespec_setup();
+    let (_tmp, mut app, _root) = treespec_setup();
     press(&mut app, KeyCode::Char('\\'));
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/"))
+        "",
+        "empty: nothing to delete before typing"
     );
     type_text(&mut app, "do");
     assert_eq!(current_name(&app), "Docs", "cursor follows the typing");
     type_text(&mut app, "/");
-    assert_eq!(
-        app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs/"))
-    );
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, sep("Docs/".into()));
     type_text(&mut app, "r\\s");
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs/rust/s"))
+        sep("Docs/rust/s".into())
     );
     assert_eq!(current_name(&app), "src");
     press(&mut app, KeyCode::Enter);
@@ -3402,14 +3424,14 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
     assert_eq!(current_name(&app), "src");
 
     ctrl_key(&mut app, KeyCode::Left);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/rust/")));
+    assert_eq!(text(&app), sep("Docs/rust/".into()));
     assert_eq!(current_name(&app), "rust", "the tree follows");
     ctrl_key(&mut app, KeyCode::Left);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/")));
+    assert_eq!(text(&app), sep("Docs/".into()));
     assert_eq!(current_name(&app), "Docs");
 
     ctrl_key(&mut app, KeyCode::Right);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/rust/")));
+    assert_eq!(text(&app), sep("Docs/rust/".into()));
     ctrl_key(&mut app, KeyCode::Right);
     assert_eq!(text(&app), typed, "back to what was typed");
     assert_eq!(current_name(&app), "src");
@@ -3422,7 +3444,18 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
     type_text(&mut app, "no");
     assert_eq!(current_name(&app), "notes");
     ctrl_key(&mut app, KeyCode::Right);
-    assert_eq!(text(&app), sep(format!("{root}/Docs/no")));
+    assert_eq!(text(&app), sep("Docs/no".into()));
+
+    // Above where it was opened, the whole path.
+    ctrl_key(&mut app, KeyCode::Char('u'));
+    assert_eq!(text(&app), "");
+    ctrl_key(&mut app, KeyCode::Left);
+    let parent = std::path::Path::new(&root).parent().unwrap();
+    let mut parent = parent.to_string_lossy().into_owned();
+    if !parent.ends_with(std::path::MAIN_SEPARATOR) {
+        parent.push(std::path::MAIN_SEPARATOR);
+    }
+    assert_eq!(text(&app), parent);
 
     // At the root of the file system there is nothing to take off.
     ctrl_key(&mut app, KeyCode::Char('u'));
@@ -3438,14 +3471,11 @@ fn treespec_ctrl_left_goes_up_a_folder_and_ctrl_right_comes_back() {
 
 #[test]
 fn treespec_tab_cycles_and_esc_returns() {
-    let (_tmp, mut app, root) = treespec_setup();
+    let (_tmp, mut app, _root) = treespec_setup();
     press(&mut app, KeyCode::Char('\\'));
     type_text(&mut app, "do");
     press(&mut app, KeyCode::Tab);
-    assert_eq!(
-        app.prompt.as_ref().unwrap().input.text,
-        sep(format!("{root}/Docs"))
-    );
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "Docs");
     press(&mut app, KeyCode::Tab);
     assert_eq!(current_name(&app), "downloads");
     press(&mut app, KeyCode::BackTab);
@@ -3711,11 +3741,15 @@ fn n_sets_new_dates() {
     press(&mut app, KeyCode::Char('n'));
     let prompt = app.prompt.as_ref().unwrap();
     assert!(prompt.label.starts_with("NEW DATE for a.rs"));
-    assert_eq!(
-        prompt.input.text,
-        before.format("%d/%m/%Y %H:%M").to_string()
-    );
-    answer_prompt(&mut app, "01/02/2020 13:45");
+    // The clock's date and time, not the file's, offered: typing replaces it.
+    let now = chrono::Local::now();
+    let around =
+        [now, now - chrono::Duration::minutes(1)].map(|t| t.format("%d/%m/%Y %H:%M").to_string());
+    assert!(around.contains(&prompt.input.text), "{}", prompt.input.text);
+    assert!(prompt.input.is_offered());
+    let _ = before;
+    type_text(&mut app, "01/02/2020 13:45");
+    press(&mut app, KeyCode::Enter);
     let after = mtime("a.rs");
     assert_eq!((after.year(), after.month(), after.day()), (2020, 2, 1));
     assert_eq!((after.hour(), after.minute()), (13, 45));
@@ -3794,6 +3828,9 @@ fn f5_creates_archives_with_relative_paths() {
     app.apply(Command::Branch);
     ctrl(&mut app, 't');
     app.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL));
+    // Empty, and F2 offers the name of the folder.
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    press(&mut app, KeyCode::F(2));
     let prompt = app.prompt.as_ref().unwrap();
     let root_name = tmp
         .path()
@@ -3896,6 +3933,9 @@ fn statistics_count_the_disk_as_the_panel_does() {
 fn slash_also_opens_treespec() {
     let (_tmp, mut app, root) = treespec_setup();
     press(&mut app, KeyCode::Char('/'));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    // F2: the directory it was opened in, as a whole path.
+    press(&mut app, KeyCode::F(2));
     assert_eq!(
         app.prompt.as_ref().unwrap().input.text,
         sep(format!("{root}/"))
@@ -5808,12 +5848,17 @@ fn deleting_folders_can_switch_between_trash_and_permanent() {
     press(&mut app, KeyCode::Char('p'));
     let question = &app.confirm.as_ref().expect("asks again").question;
     assert!(question.contains("DELETE"), "{question}");
-    press(&mut app, KeyCode::Char('t'));
-    let question = &app.confirm.as_ref().expect("asks again").question;
-    assert!(question.contains("to trash"), "{question}");
     press(&mut app, KeyCode::Char('n'));
     assert!(app.confirm.is_none());
     assert!(tmp.path().join("photos-copy").exists());
+    // Trash, from the permanent question, goes at once.
+    app.ask_delete_folders(vec![tmp.path().join("photos-copy")], false);
+    press(&mut app, KeyCode::Char('t'));
+    assert!(app.confirm.is_none(), "no second question");
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    assert!(!tmp.path().join("photos-copy").exists());
 }
 
 #[test]
@@ -6499,7 +6544,7 @@ fn index_ignore_configured_leaves_matching_files_out() {
     }
     let said = app.message.take().unwrap();
     assert!(
-        said.contains("1 files indexed, 0 already up to date"),
+        said.contains("1 file indexed, 0 already up to date"),
         "{said}"
     );
 }
@@ -9519,4 +9564,353 @@ fn every_action_of_the_viewer_has_its_class_in_view_only() {
     for (action, class) in classes {
         assert_eq!(action.in_view_only(), class, "{action:?}");
     }
+}
+
+/// `xy --chooser-file` (docs/plans/chooser-file.md): `sample()` with the
+/// chooser on, its key map built as `main` builds it, and no "Quit Xylem?".
+fn chooser_sample(nul: bool, one: bool, dir: bool) -> (tempfile::TempDir, App) {
+    let (tmp, mut app) = sample();
+    chooser_on(&mut app, nul, one, dir);
+    (tmp, app)
+}
+
+fn chooser_on(app: &mut App, nul: bool, one: bool, dir: bool) {
+    app.chooser = Some(crate::chooser::Chooser {
+        file: PathBuf::from("unused"),
+        nul,
+        one,
+        dir,
+    });
+    app.apply_config(&Config::default()).unwrap();
+    app.options.confirm_quit = false;
+}
+
+#[test]
+fn enter_in_the_chooser_chooses_the_file_under_the_cursor() {
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.focus,
+        Focus::Files,
+        "Enter in the tree still goes to the files"
+    );
+    assert!(!app.should_quit);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.should_quit && app.viewer.is_none());
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("a.rs")]));
+}
+
+#[test]
+fn the_chooser_gives_the_tagged_files_or_with_one_the_cursor() {
+    for one in [false, true] {
+        let (tmp, mut app) = chooser_sample(false, one, false);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.should_quit);
+        let expected = if one {
+            vec![tmp.path().join("b.txt")]
+        } else {
+            vec![tmp.path().join("a.rs"), tmp.path().join("b.txt")]
+        };
+        assert_eq!(app.chosen, Some(expected), "one: {one}");
+    }
+}
+
+#[test]
+fn the_chooser_of_a_folder_chooses_in_the_tree() {
+    let (tmp, mut app) = chooser_sample(false, false, true);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.focus, Focus::Tree);
+    assert!(app.should_quit);
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("sub")]));
+}
+
+#[test]
+fn esc_in_the_tree_and_q_leave_the_chooser_with_nothing() {
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.should_quit && app.chosen.is_none());
+
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.should_quit, "in the files, Esc goes back to the tree");
+    assert_eq!(app.focus, Focus::Tree);
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.should_quit && app.chosen.is_none());
+}
+
+#[test]
+fn any_other_command_forgets_a_choice_not_carried_out() {
+    // As after a quit declined at its question: a later Q hands over nothing.
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    app.chosen = Some(vec![tmp.path().join("a.rs")]);
+    press(&mut app, KeyCode::Down);
+    assert!(app.chosen.is_none());
+    press(&mut app, KeyCode::Char('q'));
+    assert!(app.should_quit && app.chosen.is_none());
+}
+
+#[test]
+fn without_the_chooser_enter_does_what_it_did() {
+    let (_tmp, mut app) = sample();
+    app.apply_config(&Config::default()).unwrap();
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.focus, Focus::Files);
+    app.apply(Command::Choose);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Choose is for xy --chooser-file")
+    );
+}
+
+#[test]
+fn the_chooser_refuses_files_inside_an_archive() {
+    let (_tmp, mut app) = archive_setup();
+    chooser_on(&mut app, false, false, false);
+    alt_f5(&mut app);
+    assert!(app.archive.is_some());
+    app.focus = Focus::Files;
+    press(&mut app, KeyCode::Enter);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert!(
+        app.message
+            .as_deref()
+            .unwrap()
+            .contains("inside an archive"),
+        "{:?}",
+        app.message
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_chooser_refuses_files_of_a_remote_machine() {
+    let Some((_tmp, mut app)) = remote_sample() else {
+        return;
+    };
+    chooser_on(&mut app, false, false, false);
+    app.focus = Focus::Files;
+    press(&mut app, KeyCode::Enter);
+    assert!(!app.should_quit && app.chosen.is_none());
+    assert!(
+        app.message.as_deref().unwrap().contains("another machine"),
+        "{:?}",
+        app.message
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_line_break_in_a_name_needs_chooser_nul() {
+    for nul in [false, true] {
+        let (tmp, mut app) = chooser_sample(nul, false, false);
+        write(tmp.path().join("x\ny"), "").unwrap();
+        app.apply(Command::Relog);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::End);
+        assert_eq!(names(&app).last().unwrap(), "x\ny");
+        press(&mut app, KeyCode::Enter);
+        if nul {
+            assert_eq!(app.chosen, Some(vec![tmp.path().join("x\ny")]));
+        } else {
+            assert!(!app.should_quit && app.chosen.is_none());
+            assert!(app.message.as_deref().unwrap().contains("--chooser-nul"));
+        }
+    }
+}
+
+#[test]
+fn the_chooser_can_start_on_a_file_of_the_root() {
+    let (tmp, mut app) = chooser_sample(false, false, false);
+    app.start_at_file(std::ffi::OsStr::new("b.txt"));
+    assert_eq!(app.focus, Focus::Files);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.chosen, Some(vec![tmp.path().join("b.txt")]));
+
+    // A name the list does not have leaves the cursor in the tree.
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    app.start_at_file(std::ffi::OsStr::new("c.rs"));
+    assert_eq!(app.focus, Focus::Tree, "c.rs is in sub, not in the root");
+}
+
+#[test]
+fn f1_in_the_chooser_opens_its_section() {
+    let (_tmp, mut app) = chooser_sample(false, false, false);
+    let topic = app.help_topic();
+    assert_eq!(topic, "cli#choosing-files-for-another-program");
+    let (page, section) = topic.split_once('#').unwrap();
+    let text = crate::help::topic(page).unwrap();
+    assert!(text.contains("\n## Choosing files for another program\n"));
+    assert_eq!(section, "choosing-files-for-another-program");
+    // A prompt in front still has its own page.
+    press(&mut app, KeyCode::Char('f'));
+    assert_eq!(app.help_topic(), "filespec");
+}
+
+#[test]
+fn ctrl_or_alt_alone_picks_its_menu_and_altgr_none() {
+    assert_eq!(App::held_menu(true, false), Some(MenuMode::Ctrl));
+    assert_eq!(App::held_menu(false, true), Some(MenuMode::Alt));
+    // AltGr arrives as Ctrl+Alt.
+    assert_eq!(App::held_menu(true, true), None);
+    assert_eq!(App::held_menu(false, false), None);
+}
+
+#[test]
+fn treespec_keeps_the_whole_path_and_enter_alone_stays() {
+    let (_tmp, mut app, root) = treespec_setup();
+    // Enter with nothing typed: where it was, nothing kept.
+    press(&mut app, KeyCode::Char('\\'));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.prompt.is_none());
+    assert_eq!(app.current(), ROOT);
+    assert!(app.history.get("treespec").is_none_or(Vec::is_empty));
+    // What is typed goes from here, and the history has the whole path.
+    press(&mut app, KeyCode::Char('\\'));
+    type_text(&mut app, "Docs/no");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(current_name(&app), "notes");
+    assert_eq!(
+        app.history["treespec"].last().unwrap(),
+        &sep(format!("{root}/Docs/no"))
+    );
+}
+
+#[test]
+fn treespec_backspace_after_a_separator_goes_up_a_folder() {
+    let (_tmp, mut app, root) = treespec_setup();
+    let text = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
+    press(&mut app, KeyCode::Char('\\'));
+    type_text(&mut app, "Docs/rust/");
+    assert_eq!(current_name(&app), "rust");
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), sep("Docs/".into()));
+    assert_eq!(current_name(&app), "Docs");
+    // Inside a name, a letter.
+    type_text(&mut app, "no");
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), sep("Docs/n".into()));
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(text(&app), "");
+    assert_eq!(app.current(), ROOT);
+    // Empty: above where it was opened, as a whole path.
+    press(&mut app, KeyCode::Backspace);
+    let mut parent = std::path::Path::new(&root)
+        .parent()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    if !parent.ends_with(std::path::MAIN_SEPARATOR) {
+        parent.push(std::path::MAIN_SEPARATOR);
+    }
+    assert_eq!(text(&app), parent);
+}
+
+#[test]
+fn rename_puts_the_cursor_before_the_extension() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('r'));
+    let input = &app.prompt.as_ref().unwrap().input;
+    assert_eq!(input.text, "a.rs");
+    assert_eq!(input.cursor, 1, "before .rs");
+    type_text(&mut app, "bc");
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "abc.rs");
+}
+
+#[test]
+fn tab_completes_the_folder_of_copy_and_log() {
+    let (tmp, mut app) = sample();
+    create_dir_all(tmp.path().join("Pasta com acentuação")).unwrap();
+    create_dir_all(tmp.path().join("pasta2")).unwrap();
+    let text = |app: &App| app.prompt.as_ref().unwrap().input.text.clone();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "pa");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "Pasta com acentuação", "case ignored");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "pasta2", "the next one at that level");
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(text(&app), "Pasta com acentuação");
+    // Inside a folder, from its separator.
+    type_text(&mut app, std::path::MAIN_SEPARATOR_STR);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(
+        text(&app),
+        sep("Pasta com acentuação/".into()),
+        "no folder inside: stays"
+    );
+    press(&mut app, KeyCode::Esc);
+    // Log too (from the tree), with a whole path; files are not offered.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('l'));
+    assert!(app.prompt.as_ref().unwrap().label.starts_with("LOG"));
+    let root = tmp.path().to_string_lossy().into_owned();
+    type_text(&mut app, &sep(format!("{root}/su")));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), sep(format!("{root}/sub")));
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "b.t");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(text(&app), "b.t", "a file is not a folder");
+}
+
+#[test]
+fn f2_in_a_destination_starts_on_the_folder_typed() {
+    let (tmp, mut app) = sample();
+    create_dir_all(tmp.path().join("Pasta com acentuação")).unwrap();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "Pas");
+    press(&mut app, KeyCode::F(2));
+    let picker = app.picker.as_ref().expect("the tree");
+    let pane = picker.pane();
+    assert_eq!(
+        pane.tree.path(pane.current()),
+        dunce::canonicalize(tmp.path().join("Pasta com acentuação")).unwrap()
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "Pas", "kept");
+}
+
+#[test]
+fn create_archive_opens_empty_and_f2_offers_the_name() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::F(5));
+    assert_eq!(app.prompt.as_ref().unwrap().input.text, "");
+    press(&mut app, KeyCode::F(2));
+    let offered = app.prompt.as_ref().unwrap().input.text.clone();
+    assert_eq!(
+        Path::new(&offered),
+        dunce::canonicalize(tmp.path()).unwrap().join("a.rs.tar.gz")
+    );
+    // On a typed name, F2 is the tree again.
+    press(&mut app, KeyCode::F(2));
+    assert!(app.picker.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn view_on_a_link_to_a_folder_goes_to_the_folder() {
+    let (tmp, mut app) = sample();
+    std::os::unix::fs::symlink(tmp.path().join("sub"), tmp.path().join("to-sub")).unwrap();
+    app.apply(Command::Relog);
+    press(&mut app, KeyCode::Enter);
+    let i = app
+        .files
+        .iter()
+        .position(|&r| app.file(r).name == "to-sub")
+        .expect("the link is listed");
+    app.file_state.select(Some(i));
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.viewer.is_none());
+    assert_eq!(current_name(&app), "sub");
 }

@@ -31,7 +31,7 @@ Une expression s'exécute en un temps proportionnel au nom, quelle qu'elle soit,
 et une expression trop grande pour être compilée est refusée ; une expression
 invalide est refusée avec la colonne où elle se trompe.
 
-`*` (ou une invite vide) affiche tout. **↑** liste les filespecs précédents ([historique](execute.md#historique)). L'historique garde ce que vous avez tapé.
+L'invite s'ouvre vide, pour que ce que vous tapez ne s'ajoute pas au filespec courant ; **F2** ramène le filespec courant dans la ligne, pour le modifier. `*` (ou une invite vide) affiche tout. **↑** liste les filespecs précédents ([historique](execute.md#historique)). L'historique garde ce que vous avez tapé.
 
 Pour choisir des fichiers par une condition SQL (**W**) ou par les mots qu'ils contiennent (**P**), voir [Trouver des fichiers](sql.md). Pour toutes les façons de trouver des fichiers et des dossiers, voir [Trouver des fichiers et des dossiers](finding.md).
 

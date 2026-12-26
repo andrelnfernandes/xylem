@@ -28,7 +28,9 @@ Ein Archiv mit mehr als 1.000.000 Einträgen wird abgelehnt.
 
 Erstellt eine `.zip`-, `.tar`-, `.tar.gz`- oder `.tgz`-Datei (je nach dem von
 Ihnen eingegebenen Namen) mit der aktuellen Datei oder den markierten Dateien;
-F2 [wählt den Ordner aus](picker.md). Die Pfade im Archiv sind relativ zur
+Die Eingabezeile öffnet leer: F2 setzt den angebotenen
+Namen ein (die Datei oder der Ordner mit `.tar.gz`), und bei einem getippten
+Namen [wählt F2 den Ordner aus](picker.md). Die Pfade im Archiv sind relativ zur
 Wurzel der Liste, genau wie bei Alt+C: In einer Branch-Ansicht bleiben
 Unterordner erhalten. Der Fortschritt wird angezeigt und `Esc` bricht ab; das
 Archiv wird zunächst in eine temporäre Datei geschrieben und erhält erst am

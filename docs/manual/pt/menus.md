@@ -74,7 +74,8 @@ No kitty, Ghostty, WezTerm, foot e Alacritty recente, segurar Ctrl ou Alt exibe
 o menu, e soltar a tecla traz de volta DIR ou FILE. Esses terminais informam um
 modificador pressionado isoladamente (protocolo de teclado do kitty). O GNOME
 Terminal, Ptyxis, Terminator e Tilix não fazem isso, então neles os menus
-alternam apenas com F4.
+alternam apenas com F4. No Windows funciona no Windows Terminal e no console
+clássico: o Xylem pergunta ao Windows quais teclas estão pressionadas.
 
 ## Ctrl+M
 

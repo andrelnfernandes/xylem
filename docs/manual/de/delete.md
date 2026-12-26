@@ -13,6 +13,10 @@ Rückfrage verschiebt **T** sie in den Papierkorb und **P** löscht sie
 endgültig, unabhängig von der Einstellung. **Shift+Del** löscht immer
 endgültig.
 
+**T** in der Frage nach endgültigem Löschen verschiebt sofort in den
+Papierkorb, ohne zweite Frage, denn Oops holt es zurück. **P** in der Frage
+zum Papierkorb fragt weiterhin nach: Es lässt sich nicht rückgängig machen.
+
 ## Oops
 
 **Oops** (`O` im Baum oder Ctrl+Z in beiden Fenstern) stellt das zuletzt in den

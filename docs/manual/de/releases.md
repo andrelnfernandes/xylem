@@ -78,6 +78,27 @@ vollständigen Versionshinweise finden sich unter
 - Tab im Rename einer Datei oder eines Verzeichnisses ändert die
   Groß-/Kleinschreibung des Namens: klein, GROSS, Große Anfangsbuchstaben.
   [Rename](rename.md)
+- `xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien
+  fragen: ein Editor, ein Skript oder der „Datei öffnen“-Dialog grafischer
+  Programme, über xdg-desktop-portal-termfilechooser und das Skript, das die
+  Pakete dafür installieren, `xylem-wrapper.sh`. Enter schreibt die
+  markierten Dateien oder die unter dem Cursor, einen Pfad pro Zeile;
+  `--chooser-nul`, `--chooser-one` und `--chooser-dir` geben NUL nach jedem
+  Pfad, eine einzige Datei, einen Ordner.
+  [Dateien für ein anderes Programm auswählen](cli.md#dateien-für-ein-anderes-programm-auswählen),
+  [Dateien für einen Editor, ein Skript oder einen Dialog auswählen](howto-chooser.md)
+- `xy DATEI` öffnet den Ordner der Datei mit dem Cursor auf ihr, und der
+  Menüeintrag bietet Xylem im „Öffnen mit“ eines Dateimanagers für einen
+  Ordner an. [Was geöffnet wird](cli.md#was-geöffnet-wird)
+- Unter Windows fügt `explorer-menu.ps1` aus dem Zip dem Rechtsklickmenü
+  des Explorers **Open with Xylem** hinzu, für Ordner, Laufwerke und Dateien.
+  [Das Explorer-Menü](windows.md#das-explorer-menü)
+- Drei Themes: `tropical` (viele warme Farben auf dunklem Petrol), `forest`
+  (Grüntöne) und `ocean` (Blautöne von Nachtblau bis Azur, keiner davon das
+  Blau von XTree). [Konfiguration](configuration.md)
+- Unter Windows zeigt das Halten von Ctrl oder Alt das CTRL- bzw. ALT-Menü,
+  im Windows Terminal und in der klassischen Konsole, wie in kitty und
+  Ghostty. [Die Menüs](menus.md)
 
 **Sicherer.**
 
@@ -112,6 +133,31 @@ vollständigen Versionshinweise finden sich unter
 - Die Option `pdf_sandbox` heißt jetzt `sandbox`, da sie alle diese Prozesse
   einsperrt; der alte Name wird weiterhin gelesen.
   [Konfiguration](configuration.md)
+- Der Menüeintrag (`xylem.desktop`) meldet sich für Ordner an, daher kann
+  ein Desktop Xylem zum Öffnen eines Ordners anbieten oder zum Standard
+  machen; `xdg-mime default` stellt ein anderes Programm zurück.
+- Treespec (`\` oder `/`) öffnet leer, damit Ihre Eingabe nicht an einen Pfad
+  angehängt wird, den Sie nicht verlangt haben: Sie gilt ab dem aktuellen
+  Verzeichnis, F2 setzt den aktuellen Pfad in die Zeile und ↑ die früheren.
+  Backspace bei leerer Zeile oder direkt nach einem `/` geht einen Ordner nach
+  oben. [Treespec](treespec.md)
+- Auch der Filespec (`F`) öffnet leer, sodass `*.txt` nicht mehr `**.txt`
+  ergibt; F2 holt den aktuellen. [Filespec](filespec.md)
+- Eingabezeilen, die im Weg waren: New date bietet Datum und Uhrzeit der Uhr
+  an, die eine Eingabe ersetzt und Backspace löscht; Rename setzt den Cursor
+  vor die Erweiterung; Trash in der Löschfrage verschiebt sofort in den
+  Papierkorb; Tab vervollständigt den Ordner in Copy, Move und Log, und F2
+  öffnet den Baum beim getippten Ordner; Archiv erstellen (F5) öffnet leer,
+  mit F2 für den angebotenen Namen; V auf einem Link zu einem Ordner geht zum
+  Ordner.
+- Unter Windows zeigten das eingebaute Terminal (Alt+X) und ein Editor im
+  Rahmen von Xylem nichts an: ConPTY fragt vor dem Schreiben nach der
+  Cursorposition und bekommt jetzt eine Antwort. Oops stellt unter Windows
+  aus dem Papierkorb wieder her (die Datei wurde nicht gefunden, wenn der
+  Explorer Erweiterungen ausblendet, wie standardmäßig).
+- Ein Name mit Emoji oder mit chinesischen, japanischen oder koreanischen
+  Zeichen schob Größe, Datum und Attribute seiner Zeile eine Spalte nach
+  rechts.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt
@@ -119,7 +165,7 @@ vollständigen Versionshinweise finden sich unter
 - Ein Start entfernt aus dem Cache die temporären Ordner von Läufen, die
   endeten, ohne ihren zu entfernen (nicht unter Windows).
 
-Dank an zoomosis, der den Pager und vier dieser Änderungen angeregt, dessen
+Dank an zoomosis, der den Pager und fünf dieser Änderungen angeregt, dessen
 Hänger unter macOS gefunden und behoben und den PDF-Leser unter FreeBSD zum
 Bauen gebracht hat.
 

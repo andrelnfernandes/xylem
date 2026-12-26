@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file FICHIER] [LIEU]
+xy --chooser-file FICHIER [--chooser-nul] [--chooser-one] [--chooser-dir] [LIEU]
 xy [-F] [-s] [-tN] --view FICHIER... [+LIGNE | +/TEXTE]
 COMMANDE | xy [-F] [-s] [-tN] --view - [+LIGNE | +/TEXTE]
 ```
@@ -12,12 +13,74 @@ COMMANDE | xy [-F] [-s] [-tN] --view - [+LIGNE | +/TEXTE]
 |---|---|
 | rien | le répertoire courant |
 | `RÉPERTOIRE` | ce répertoire, comme racine de l'arborescence |
+| `FICHIER` | son répertoire, comme racine, avec le curseur sur le fichier dans la fenêtre de fichiers |
 | `user@host:` ou `user@host:CHEMIN` | une machine via SSH, dans son dossier personnel ou sur `CHEMIN` |
 | `ssh://[user@]host[:port][/CHEMIN]` | identique, en précisant le port |
 | `docker://[user@]container[/CHEMIN]` | un conteneur en cours d'exécution, via `docker exec` |
 
 Les mêmes adresses fonctionnent dans la commande `L` (Log) au sein de Xylem.
 Voir [machines distantes](remote.md).
+
+Un fichier est ce que passe le « Ouvrir avec » d'un gestionnaire de fichiers :
+l'entrée de menu (`xylem.desktop`) exécute `xy %f` et propose Xylem pour les
+dossiers, si bien que Thunar, Nautilus, Dolphin et les autres le listent dans
+« Ouvrir avec » pour un dossier, et pour un fichier une fois que vous avez
+choisi Xylem comme autre application. Un fichier caché, que la liste n'affiche
+pas, laisse le curseur dans l'arborescence.
+
+Sous Windows, `explorer-menu.ps1`, dans le zip de la version, ajoute
+**Open with Xylem** au menu du clic droit de l'Explorateur, pour les dossiers,
+les lecteurs et les fichiers : voir [Windows](windows.md#le-menu-de-lexplorateur).
+
+## Choisir des fichiers pour un autre programme
+
+`xy --chooser-file FICHIER` permet à un autre programme de vous demander des
+fichiers : un éditeur, un script, ou la boîte de dialogue « ouvrir un fichier »
+d'un programme graphique. Xylem s'ouvre comme d'habitude, avec `CHOOSING` dans
+l'en-tête, et tout fonctionne comme toujours : Branch, Showall, Filespec, `W`
+et la recherche approximative, si bien que les fichiers peuvent venir de
+nombreux dossiers.
+
+| Touche | Action |
+|---|---|
+| Enter, dans la fenêtre de fichiers | écrit les fichiers marqués de la liste dans `FICHIER`, ou le fichier sous le curseur quand aucun n'est marqué, et quitte |
+| Enter, dans l'arborescence | va aux fichiers, comme toujours (avec `--chooser-dir`, choisit le dossier) |
+| Q, ou Esc dans l'arborescence | quitte sans rien choisir |
+| V | affiche le fichier, puisque Enter ne le fait plus |
+
+| Option | Action |
+|---|---|
+| `--chooser-nul` | termine chaque chemin par un octet NUL au lieu d'un saut de ligne |
+| `--chooser-one` | un seul fichier : Enter choisit le fichier sous le curseur, marqué ou non |
+| `--chooser-dir` | un dossier : Enter dans l'arborescence choisit le dossier sous le curseur |
+
+- **Ce qui est écrit :** un chemin absolu par ligne, chacun terminé par un saut
+  de ligne, avec les octets de chaque nom tels qu'ils sont sur le disque. Un
+  lien reste un lien. `FICHIER` est d'abord vidé, si bien que rien de ce qui
+  s'y trouvait avant ne compte, et un nouveau fichier n'est lisible que par
+  vous.
+- **Un nom contenant un saut de ligne** se lirait comme deux chemins : il est
+  donc refusé avec la raison, et rien n'est écrit. Avec `--chooser-nul`, il
+  peut être choisi. Un `\r` dans un nom est refusé de la même façon.
+- **Refusés, avec la raison :** les fichiers à l'intérieur d'une archive et
+  les fichiers d'une machine distante, que le programme demandeur ne pourrait
+  pas ouvrir.
+- **Les questions de Q sont toujours posées :** un envoi vers une machine
+  distante en cours, des copies modifiées non envoyées, un programme qui tourne
+  dans le terminal intégré. `confirm_quit` ne redemande pas : Enter l'a déjà
+  dit.
+- **Alt+Q** écrit toujours le répertoire dans le `--cwd-file`, et quitte sans
+  rien choisir.
+
+| Code de sortie | Quand |
+|---|---|
+| 0 | les chemins ont été écrits |
+| 1 | rien n'a été choisi (Q, Esc, Alt+Q) |
+| 2 | `FICHIER` n'a pas pu être écrit ; la raison va sur la sortie d'erreur standard |
+
+[Choisir des fichiers pour un éditeur, un script ou une boîte de dialogue](howto-chooser.md)
+donne des exemples pour Neovim, le shell et la boîte de dialogue « ouvrir un
+fichier » du bureau.
 
 ## Un fichier dans la visionneuse
 
@@ -124,6 +187,8 @@ Seules les 200 premières lignes sont regardées, dans les 64 premiers Kio.
 | `-s` | Avec `--view` : plusieurs lignes vides d'un texte s'affichent comme une seule. |
 | `-tN` | Avec `--view` : un taquet de tabulation toutes les `N` colonnes d'un texte, de 1 à 16. Dans la visionneuse, `2`, `4` et `8` le changent et `0` le rétablit. |
 | `--cwd-file FICHIER` | Avec Alt+Q, écrit le répertoire courant dans `FICHIER`. Une fonction shell le lit et change de répertoire. [Quitter et changer le répertoire du shell](quit.md) fournit cette fonction. |
+| `--chooser-file FICHIER` | Enter écrit les fichiers choisis dans `FICHIER` et quitte, pour qu'un autre programme les lise. Voir [Choisir des fichiers pour un autre programme](#choisir-des-fichiers-pour-un-autre-programme). |
+| `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Avec `--chooser-file` : NUL après chaque chemin ; un seul fichier ; un dossier. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
 | `--man` | Affiche la page de manuel, dans la langue de l'aide. Si la sortie est redirigée, imprime sa source roff. Voir [La page de manuel](#la-page-de-manuel). |
 | `-h`, `--help` | Affiche les options et l'emplacement du fichier de configuration. |

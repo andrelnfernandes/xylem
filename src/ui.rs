@@ -985,6 +985,12 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     // Root and SSH first: they are about the session, not the path, and the
     // clock gives way to them.
     let mut spans = session_spans(&app.session);
+    // Picking for another program (xy --chooser-file): said before all else,
+    // since Enter does not do what it usually does.
+    if app.chooser.is_some() {
+        spans.push(session_badge("CHOOSING", theme().key));
+        spans.push(Span::raw(" "));
+    }
     let lead: usize = spans.iter().map(|s| s.content.chars().count()).sum();
     let mut width: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
     if lead > 0 && (area.width as usize) < lead + width + 1 {
@@ -1469,10 +1475,11 @@ fn position(selected: Option<usize>, len: usize) -> Line<'static> {
 /// F2 in a prompt: the tree to pick a folder from, with the prompt's question
 /// in the footer. Picking a file (J), the files of the folder below it.
 fn draw_picker(frame: &mut Frame, app: &mut App, main: Rect, menu: Rect) {
+    // The prompt as it is, with what was typed: Esc goes back to it.
     let question = app
         .prompt
         .as_ref()
-        .map(|p| p.label.clone())
+        .map(|p| format!("{}{}", p.label, p.input.text))
         .unwrap_or_default();
     let Some(picker) = &mut app.picker else {
         return;
@@ -2274,6 +2281,9 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         keys.push(("Shift+PgUp/PgDn", "scroll back"));
         let about = if remote {
             "a shell on the remote machine; the tree follows its cd if the shell reports it (OSC 7); exit ends the session"
+        } else if cfg!(windows) {
+            // cmd reports no directory and has no arrays (windows.md).
+            "entering it takes the shell to the tree's directory; exit closes the shell"
         } else {
             "the tree follows the shell's cd; $XY_TAGGED has the tagged files; exit closes the shell"
         };
@@ -2793,6 +2803,23 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
                 "FILE"
             };
             let mut keys = vec![key(&help_key, "help", &[help_bind])];
+            // xy --chooser-file: Enter chooses where it is bound to, the
+            // footer drops the keys of the menu that refuses it (an archive,
+            // a remote machine).
+            if let Some(chooser) = &app.chooser {
+                let chooses = app.keymap.lookup_text("enter", focus) == Some(Command::Choose);
+                let what = match (chooser.dir, chooser.one) {
+                    (true, _) => "choose this folder",
+                    (false, true) => "choose this file",
+                    (false, false) => "choose (tagged or this)",
+                };
+                if chooses {
+                    keys.push(key("Enter", what, &["enter"]));
+                }
+                if tree && app.archive.is_none() {
+                    keys.push(key("Esc", "cancel", &[]));
+                }
+            }
             if tree {
                 keys.push(key("*", "log branch", &["*"]));
             } else {
@@ -2805,9 +2832,9 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
             keys.push(key("\\", "treespec", &["\\"]));
             keys.push(key("|", "fuzzy", &["|"]));
             keys.push(key("F3", "relog", &["f3"]));
-            if tree {
+            if tree && app.chooser.as_ref().is_none_or(|c| !c.dir) {
                 keys.push(key("Enter", "files", &["enter"]));
-            } else {
+            } else if !tree {
                 keys.push(key("F5", "archive", &["f5"]));
                 keys.push(key("F7", "autoview", &["f7"]));
             }
@@ -3019,12 +3046,20 @@ fn prompt_lines(
     lead: Vec<Span<'static>>,
 ) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let before = lead
-        .iter()
-        .map(|s| s.content.chars().count())
-        .sum::<usize>()
-        + prompt.label.chars().count();
-    let col = area.x + (before + prompt.input.cursor) as u16;
+    use unicode_width::UnicodeWidthStr;
+    // Columns, not characters: a wide letter before the cursor moves it two.
+    let before = lead.iter().map(|s| s.content.width()).sum::<usize>() + prompt.label.width();
+    let typed: String = if prompt.is_secret() {
+        "•".repeat(prompt.input.cursor)
+    } else {
+        prompt
+            .input
+            .text
+            .chars()
+            .take(prompt.input.cursor)
+            .collect()
+    };
+    let col = area.x + (before + typed.width()) as u16;
     frame.set_cursor_position((col.min(area.right().saturating_sub(1)), area.y));
     let start = area.x + before as u16;
     hit(
@@ -3102,10 +3137,13 @@ fn prompt_lines(
         if prompt.input.has_history() {
             help.push(("↑", "history"));
         }
-        if prompt.picks_folder() {
+        if prompt.offered_name().is_some() {
+            help.push(("F2", "offered name"));
+        } else if prompt.picks_folder() {
             help.push(("F2", "tree"));
         }
         if prompt.is_treespec() {
+            help.push(("F2", "this folder"));
             help.push(("Ctrl+←→", "folder up/back"));
         }
         if prompt.picks_bookmark() {
@@ -3135,18 +3173,25 @@ fn prompt_lines(
             help.push(("F3", "invert"));
             help.push(("F4", "text/regex"));
         }
-        if prompt.label.starts_with("FILESPEC") {
+        if prompt.is_filespec() {
+            help.push(("F2", "current"));
             help.push(("e.g.", "*.rs -*.bak >TODAY-7 >s1M"));
         }
         help
     };
     let mut first = lead;
     first.push(Span::styled(prompt.label.clone(), bold));
-    first.push(Span::raw(if prompt.is_secret() {
+    let text = if prompt.is_secret() {
         "•".repeat(prompt.input.text.chars().count())
     } else {
         prompt.input.text.clone()
-    }));
+    };
+    // A suggestion that typing replaces looks selected.
+    first.push(if prompt.input.is_offered() {
+        Span::styled(text, Style::new().add_modifier(Modifier::REVERSED))
+    } else {
+        Span::raw(text)
+    });
     vec![Line::from(first), menu_line("", &help)]
 }
 
@@ -7077,24 +7122,55 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 
 /// Cuts or pads with spaces to fit `width` columns.
 fn fit(s: &str, width: usize) -> String {
-    let len = s.chars().count();
+    use unicode_width::UnicodeWidthStr;
+    // Columns on the screen, not characters: an emoji or a CJK letter takes
+    // two, and counting it as one pushed the rest of the line out.
+    let len = s.width();
     if len <= width {
-        format!("{s:<width$}")
-    } else {
-        let mut out: String = s.chars().take(width.saturating_sub(1)).collect();
-        out.push('…');
-        out
+        return format!("{s}{}", " ".repeat(width - len));
     }
+    let mut out = String::new();
+    let mut used = 0;
+    for c in s.chars() {
+        let w = char_width(c);
+        if used + w > width.saturating_sub(1) {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    used += 1;
+    // A wide letter that did not fit leaves a column: a space keeps the width.
+    out.push_str(&" ".repeat(width.saturating_sub(used)));
+    out
 }
 
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".
 fn fit_tail(s: &str, width: usize) -> String {
-    let len = s.chars().count();
-    if len <= width {
+    use unicode_width::UnicodeWidthStr;
+    if s.width() <= width {
         return s.to_string();
     }
-    let tail: String = s.chars().skip(len + 1 - width.max(1)).collect();
+    let room = width.saturating_sub(1);
+    let mut tail = Vec::new();
+    let mut used = 0;
+    for c in s.chars().rev() {
+        let w = char_width(c);
+        if used + w > room {
+            break;
+        }
+        tail.push(c);
+        used += w;
+    }
+    let tail: String = tail.into_iter().rev().collect();
     format!("…{tail}")
+}
+
+/// Columns a character takes: none for a control character, as ratatui
+/// draws it.
+fn char_width(c: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
 /// Number with the configured thousands separator.
@@ -7197,6 +7273,19 @@ mod tests {
     fn fits_tails() {
         assert_eq!(fit_tail("/a/b", 10), "/a/b");
         assert_eq!(fit_tail("/home/andre/xt", 6), "…re/xt");
+        assert_eq!(fit_tail("/fotos/日本語", 6), "…本語");
+    }
+
+    #[test]
+    fn wide_letters_take_two_columns() {
+        use unicode_width::UnicodeWidthStr;
+        // The rest of the line stays where it is (size, date, attributes).
+        assert_eq!(fit("emoji 🎉.txt", 14), "emoji 🎉.txt  ");
+        assert_eq!(fit("emoji 🎉.txt", 14).width(), 14);
+        assert_eq!(fit("日本語.txt", 6), "日本… ");
+        // A wide letter that does not fit leaves a space in its place.
+        assert_eq!(fit("a日本語", 5), "a日… ");
+        assert_eq!(fit("a日本語", 5).width(), 5);
     }
 
     #[test]
@@ -7462,6 +7551,36 @@ mod tests {
     }
 
     /// The footer's rows on a screen `width` columns wide and 20 high.
+    #[test]
+    fn the_chooser_says_so_in_the_header_and_its_keys_in_the_footer() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.txt"), "a").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.chooser = Some(crate::chooser::Chooser {
+            file: std::path::PathBuf::from("unused"),
+            nul: false,
+            one: false,
+            dir: false,
+        });
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        assert!(header_row(&mut app, 100).0.starts_with(" CHOOSING  Path: "));
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Esc cancel"), "{tree}");
+        assert!(tree.contains("Enter files"), "{tree}");
+        assert!(!tree.contains("choose"), "{tree}");
+        app.focus = Focus::Files;
+        let files = footer_rows(&mut app, 160).join("\n");
+        assert!(files.contains("Enter choose (tagged or this)"), "{files}");
+
+        // A folder: Enter chooses it in the tree, and no longer goes to the files.
+        app.chooser.as_mut().unwrap().dir = true;
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        app.focus = Focus::Tree;
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Enter choose this folder"), "{tree}");
+        assert!(!tree.contains("Enter files"), "{tree}");
+    }
+
     fn footer_rows(app: &mut App, width: u16) -> Vec<String> {
         use ratatui::{Terminal, backend::TestBackend};
         let mut term = Terminal::new(TestBackend::new(width, 20)).unwrap();

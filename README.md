@@ -177,8 +177,9 @@ space they take:
 **Themes**: besides the classic blue, `dark`, `light`, `mono`, `norton`,
 `solarized`, `gruvbox` (below), `nord`, and three that look at home on today's
 desktops: `slate` (in the style of Windows Terminal), `graphite` and `daylight`
-(macOS in dark and light mode), and `vivid`, with strong colors for
-presentations:
+(macOS in dark and light mode), `vivid`, with strong colors for
+presentations, and `tropical`, `forest` (shades of green) and `ocean` (shades
+of blue):
 
 ![The gruvbox theme](docs/screenshots/theme-gruvbox.png)
 

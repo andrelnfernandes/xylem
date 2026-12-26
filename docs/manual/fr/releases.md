@@ -76,6 +76,27 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   [Permissions](attributes.md#permissions-a)
 - Tab dans le rename d'un fichier ou d'un répertoire change la casse du nom :
   minuscules, MAJUSCULES, Initiales En Majuscule. [Rename](rename.md)
+- `xy --chooser-file FICHIER` permet à un autre programme de vous demander
+  des fichiers : un éditeur, un script, ou la boîte de dialogue « ouvrir un
+  fichier » des programmes graphiques, via xdg-desktop-portal-termfilechooser
+  et le script que les paquets installent pour lui, `xylem-wrapper.sh`.
+  Enter écrit les fichiers marqués, ou celui sous le curseur, un chemin par
+  ligne ; `--chooser-nul`, `--chooser-one` et `--chooser-dir` donnent un NUL
+  après chaque chemin, un seul fichier, un dossier.
+  [Choisir des fichiers pour un autre programme](cli.md#choisir-des-fichiers-pour-un-autre-programme),
+  [Choisir des fichiers pour un éditeur, un script ou une boîte de dialogue](howto-chooser.md)
+- `xy FICHIER` ouvre le dossier du fichier avec le curseur dessus, et
+  l'entrée du menu propose Xylem dans le « Ouvrir avec » d'un dossier dans un
+  gestionnaire de fichiers. [Quoi ouvrir](cli.md#quoi-ouvrir)
+- Sous Windows, `explorer-menu.ps1`, dans le zip, ajoute **Open with Xylem**
+  au menu du clic droit de l'Explorateur, pour les dossiers, les lecteurs et
+  les fichiers. [Le menu de l'Explorateur](windows.md#le-menu-de-lexplorateur)
+- Trois thèmes : `tropical` (beaucoup de couleurs chaudes sur un bleu canard
+  sombre), `forest` (nuances de vert) et `ocean` (nuances de bleu, du bleu
+  nuit à l'azur, aucune celle de XTree). [Configuration](configuration.md)
+- Sous Windows, maintenir Ctrl ou Alt affiche le menu CTRL ou ALT, dans
+  Windows Terminal et dans la console classique, comme dans kitty et Ghostty.
+  [Les menus](menus.md)
 
 **Plus sûr.**
 
@@ -110,6 +131,31 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - L'option `pdf_sandbox` est maintenant `sandbox`, puisqu'elle enferme tous
   ces processus ; l'ancien nom est encore lu.
   [Configuration](configuration.md)
+- L'entrée du menu (`xylem.desktop`) se déclare pour les dossiers : un
+  bureau peut donc proposer Xylem pour ouvrir un dossier, ou en faire le
+  programme par défaut ; `xdg-mime default` en remet un autre.
+- Le Treespec (`\` ou `/`) s'ouvre vide, pour que ce que vous tapez ne
+  s'ajoute pas à un chemin que vous n'avez pas demandé : il part du répertoire
+  courant, F2 met le chemin courant dans la ligne et ↑ les précédents.
+  Backspace sur une ligne vide ou juste après un `/` remonte d'un dossier.
+  [Treespec](treespec.md)
+- Le Filespec (`F`) s'ouvre vide aussi, donc taper `*.txt` ne donne plus
+  `**.txt` ; F2 ramène le filespec courant. [Filespec](filespec.md)
+- Des invites qui gênaient : New date propose la date et l'heure de
+  l'horloge, que la saisie remplace et que Backspace efface ; Rename place le
+  curseur avant l'extension ; Trash dans la question de suppression envoie
+  aussitôt à la corbeille ; Tab complète le dossier dans Copy, Move et Log, et
+  F2 ouvre l'arborescence sur le dossier tapé ; créer une archive (F5)
+  s'ouvre vide, avec F2 pour le nom proposé ; V sur un lien vers un dossier
+  va dans ce dossier.
+- Sous Windows, le terminal intégré (Alt+X) et un éditeur dans le cadre de
+  Xylem n'affichaient rien : ConPTY demande où est le curseur avant d'écrire,
+  et reçoit maintenant une réponse. Oops sous Windows restaure depuis la
+  Corbeille (il ne trouvait pas le fichier quand l'Explorateur masque les
+  extensions, comme par défaut).
+- Un nom avec un emoji ou des lettres chinoises, japonaises ou coréennes
+  poussait la taille, la date et les attributs de sa ligne d'une colonne
+  vers la droite.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de
@@ -117,7 +163,7 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Un démarrage supprime du cache les dossiers temporaires des exécutions qui
   se sont terminées sans supprimer le leur (pas sous Windows).
 
-Merci à zoomosis, qui a demandé le pager et quatre de ces changements, a
+Merci à zoomosis, qui a demandé le pager et cinq de ces changements, a
 trouvé et corrigé son blocage sous macOS, et a fait compiler le lecteur de
 PDF sous FreeBSD.
 

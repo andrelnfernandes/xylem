@@ -11,6 +11,10 @@ Recycle Bin on Windows) instead of being removed. At the question, **T** sends
 them to the trash and **P** deletes permanently, whatever the setting.
 **Shift+Del** always deletes permanently.
 
+**T** in the question for a permanent delete sends to the trash at once, with
+no second question, since Oops brings it back. **P** in the trash question
+still asks again: it cannot be undone.
+
 ## Oops
 
 **Oops** (`O` in the tree, or Ctrl+Z in both windows) restores what was last

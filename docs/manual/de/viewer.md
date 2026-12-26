@@ -2,6 +2,7 @@
 
 `V` öffnet die Datei im Betrachter (Autoview, F7, zeigt sie neben der Liste
 an). Aus der Shell öffnet `xy --view DATEI` den Betrachter mit einer einzigen Datei und `BEFEHL | xy --view -` mit dem, was ein Befehl schreibt, ohne Rahmen um den Text; beide kehren zur Shell zurück, wenn der Betrachter geschlossen wird (siehe [Die Befehlszeile](cli.md#eine-datei-im-betrachter)). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
+Auf einem Link zu einem Ordner (unter Windows einer Junction) geht `V` zu diesem Ordner.
 Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (siehe [Tabellen](tables.md)).
 Ein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild öffnet sich als Bild (siehe [Bilder](#bilder)).
 Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF](#pdf)).

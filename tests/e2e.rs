@@ -144,6 +144,22 @@ impl Xy {
         }
     }
 
+    /// Waits for `xy` to exit and returns its exit code.
+    fn wait_exit_code(&mut self) -> u32 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.exit_code();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "xy did not exit:\n{}",
+                self.contents()
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+    }
+
     fn quit(&mut self) {
         self.press("q");
         self.wait_for("Quit Xylem?");
@@ -718,6 +734,181 @@ fn alt_q_leaves_the_directory_for_the_shell() {
     assert!(xy.wait_exit());
     let dir = std::fs::read_to_string(&cwd_file).unwrap();
     assert_eq!(Path::new(&dir), project.join("sub"));
+}
+
+/// `xy --chooser-file` (docs/plans/chooser-file.md) on `project`.
+fn start_chooser(home: &Path, project: &Path, out: &Path) -> Xy {
+    let args = [
+        "--chooser-file",
+        out.to_str().unwrap(),
+        project.to_str().unwrap(),
+    ];
+    let xy = Xy::start(home, &args);
+    xy.wait_for("CHOOSING");
+    xy.wait_for("b.txt");
+    xy
+}
+
+#[test]
+fn the_chooser_writes_the_tagged_files_and_quits_with_0() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    // What the portal or a script made before: emptied, not added to.
+    std::fs::write(&out, "/an/old/choice\n").unwrap();
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("\r"); // file window
+    xy.wait_for("Enter choose");
+    xy.press("t");
+    xy.press("t"); // a.rs and b.txt tagged
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!(
+        "{}\n{}\n",
+        project.join("a.rs").display(),
+        project.join("b.txt").display()
+    );
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn the_chooser_given_a_file_starts_on_it() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    let file = project.join("b.txt");
+    let args = [
+        "--chooser-file",
+        out.to_str().unwrap(),
+        file.to_str().unwrap(),
+    ];
+    let mut xy = Xy::start(home.path(), &args);
+    xy.wait_for("CHOOSING");
+    xy.wait_for("Enter choose");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!("{}\n", project.join("b.txt").display());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn a_file_as_the_place_opens_its_folder_on_it() {
+    // As a file manager's "Open with" calls it: `xy %f`.
+    let (home, project) = sample();
+    let file = project.join("b.txt");
+    let mut xy = Xy::start(home.path(), &[file.to_str().unwrap()]);
+    xy.wait_for("b.txt");
+    xy.press("v"); // views the file under the cursor: b.txt, not a.rs
+    xy.wait_for("hello");
+    xy.press("q");
+    xy.quit();
+    // A name that is not there is still an error, with the screen untouched.
+    let missing = project.join("missing");
+    let (code, output) = run_to_end(home.path(), &[missing.to_str().unwrap()]);
+    assert_eq!(code, Some(1));
+    assert!(output.contains("cannot open"), "{output}");
+}
+
+/// `packaging/linux/xylem-wrapper.sh` as xdg-desktop-portal-termfilechooser
+/// calls it, with no TERMCMD: `xy` runs in the test's own terminal.
+fn start_wrapper(home: &Path, multiple: &str, directory: &str, path: &Path, out: &Path) -> Xy {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/linux/xylem-wrapper.sh");
+    let bin = Path::new(env!("CARGO_BIN_EXE_xy")).parent().unwrap();
+    let search = format!("{}:/usr/bin:/bin", bin.display());
+    let args = [
+        script.to_str().unwrap(),
+        multiple,
+        directory,
+        "0",
+        path.to_str().unwrap(),
+        out.to_str().unwrap(),
+        "0",
+    ];
+    Xy::start_program(Path::new("/bin/sh"), home, &args, &[("PATH", &search)])
+}
+
+#[test]
+fn the_portal_wrapper_gives_the_files_one_per_line() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    let mut xy = start_wrapper(home.path(), "1", "0", &project.join("a.rs"), &out);
+    xy.wait_for("CHOOSING");
+    xy.wait_for("Enter choose (tagged or this)");
+    xy.press("t");
+    xy.press("t");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!(
+        "{}\n{}\n",
+        project.join("a.rs").display(),
+        project.join("b.txt").display()
+    );
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn the_portal_wrapper_asks_one_file_or_a_folder_as_the_program_does() {
+    // One file: the one under the cursor, even with others tagged.
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    let mut xy = start_wrapper(home.path(), "0", "0", &project.join("a.rs"), &out);
+    xy.wait_for("Enter choose this file");
+    xy.press("t"); // tags a.rs, the cursor goes to b.txt
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!("{}\n", project.join("b.txt").display());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+
+    // A folder: Enter in the tree. A suggestion that is not there starts at
+    // the nearest folder that is.
+    let mut xy = start_wrapper(home.path(), "0", "1", &project.join("gone/x"), &out);
+    xy.wait_for("Enter choose this folder");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 0);
+    let expected = format!("{}\n", project.display());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), expected);
+}
+
+#[test]
+fn the_portal_wrapper_cancels_a_save_without_starting_xy() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/linux/xylem-wrapper.sh");
+    let status = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .args(["0", "0", "1"])
+        .arg(project.join("new.txt"))
+        .arg(&out)
+        .arg("0")
+        .env("PATH", "/nowhere")
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(1));
+    assert!(!out.exists());
+}
+
+#[test]
+fn the_chooser_left_with_q_writes_nothing_and_quits_with_1() {
+    let (home, project) = sample();
+    let out = home.path().join("out");
+    std::fs::write(&out, "before").unwrap();
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("q");
+    xy.wait_for("Quit Xylem?");
+    xy.press("y");
+    assert_eq!(xy.wait_exit_code(), 1);
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "before");
+}
+
+#[test]
+fn the_chooser_that_cannot_write_says_why_and_quits_with_2() {
+    let (home, project) = sample();
+    let out = home.path().join("missing").join("out");
+    let mut xy = start_chooser(home.path(), &project, &out);
+    xy.press("\r");
+    xy.wait_for("Enter choose");
+    xy.press("\r");
+    assert_eq!(xy.wait_exit_code(), 2);
+    xy.wait_for("cannot write");
 }
 
 #[test]

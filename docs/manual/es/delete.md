@@ -11,6 +11,10 @@ en Linux, la Papelera de reciclaje en Windows) en lugar de borrarse. En la
 pregunta, **T** los envía a la papelera y **P** los elimina permanentemente, sea
 cual sea el ajuste. **Shift+Del** siempre elimina permanentemente.
 
+**T** en la pregunta de borrado permanente envía a la papelera al instante,
+sin una segunda pregunta, ya que Oops lo devuelve. **P** en la pregunta de la
+papelera sigue preguntando otra vez: no se puede deshacer.
+
 ## Oops
 
 **Oops** (`O` en el árbol, o Ctrl+Z en ambas ventanas) restaura a su lugar lo

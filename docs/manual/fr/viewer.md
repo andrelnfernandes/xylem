@@ -2,6 +2,7 @@
 
 `V` ouvre le fichier dans la visionneuse (Autoview, F7, l'affiche à côté de la
 liste). Depuis le shell, `xy --view FICHIER` ouvre la visionneuse sur un seul fichier, et `COMMANDE | xy --view -` sur ce qu'écrit une commande, sans cadre autour du texte ; les deux reviennent au shell quand la visionneuse se ferme (voir [La ligne de commande](cli.md#un-fichier-dans-la-visionneuse)). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
+Sur un lien vers un dossier (une jonction, sous Windows), `V` va dans ce dossier.
 Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [Tableaux](tables.md)).
 Une image PNG, JPEG, GIF, WebP ou BMP s'ouvre comme une image (voir [Images](#images)).
 Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf)).

@@ -70,6 +70,26 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   [Permissões](attributes.md#permissões-a)
 - Tab no rename de um arquivo ou diretório muda a caixa do nome: minúsculas,
   MAIÚSCULAS, Iniciais Maiúsculas. [Rename](rename.md)
+- `xy --chooser-file ARQUIVO` deixa outro programa pedir arquivos a você: um
+  editor, um script ou o diálogo "abrir arquivo" dos programas gráficos, pelo
+  xdg-desktop-portal-termfilechooser e pelo script que os pacotes instalam
+  para ele, `xylem-wrapper.sh`. O Enter grava os arquivos marcados, ou o que
+  está sob o cursor, um caminho por linha; `--chooser-nul`, `--chooser-one` e
+  `--chooser-dir` dão NUL depois de cada caminho, um arquivo só, uma pasta.
+  [Escolher arquivos para outro programa](cli.md#escolher-arquivos-para-outro-programa),
+  [Escolher arquivos para um editor, um script ou um diálogo](howto-chooser.md)
+- `xy ARQUIVO` abre a pasta do arquivo com o cursor nele, e o atalho do menu
+  oferece o Xylem no "Abrir com" de uma pasta num gerenciador de arquivos.
+  [O que abrir](cli.md#o-que-abrir)
+- No Windows, o `explorer-menu.ps1`, no zip, acrescenta **Open with Xylem**
+  ao menu do botão direito do Explorer, para pastas, unidades e arquivos.
+  [O menu do Explorer](windows.md#o-menu-do-explorer)
+- Três temas: `tropical` (muitas cores quentes sobre um verde-azulado
+  escuro), `forest` (tons de verde) e `ocean` (tons de azul do azul-noite ao
+  azul-celeste, nenhum deles o do XTree). [Configuração](configuration.md)
+- No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
+  Terminal e no console clássico, como no kitty e no Ghostty.
+  [Os menus](menus.md)
 
 **Mais seguro.**
 
@@ -100,6 +120,28 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   e uma configuração já gravada continua como estava. [Edit](execute.md)
 - A opção `pdf_sandbox` agora é `sandbox`, pois fecha todos esses processos;
   o nome antigo ainda é lido. [Configuração](configuration.md)
+- O atalho do menu (`xylem.desktop`) se declara para pastas, e assim um
+  desktop pode oferecer o Xylem para abrir uma pasta, ou torná-lo o padrão;
+  `xdg-mime default` volta a outro.
+- O Treespec (`\` ou `/`) abre vazio, para o que você digita não se somar a
+  um caminho que você não pediu: parte do diretório atual, F2 põe o caminho
+  atual na linha e ↑ os anteriores. Backspace com a linha vazia ou logo depois
+  de uma `/` sobe uma pasta. [Treespec](treespec.md)
+- O Filespec (`F`) também abre vazio, então digitar `*.txt` não dá mais
+  `**.txt`; F2 traz o atual. [Filespec](filespec.md)
+- Prompts que atrapalhavam: New date oferece a data e hora do relógio, que a
+  digitação substitui e o Backspace apaga; Rename põe o cursor antes da
+  extensão; Trash na pergunta de exclusão manda para a lixeira na hora; Tab
+  completa a pasta em Copy, Move e Log, e F2 abre a árvore na pasta
+  digitada; criar compactado (F5) abre vazio, com F2 para o nome oferecido;
+  V num link para pasta vai até a pasta.
+- No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
+  mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
+  agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não
+  achava o arquivo quando o Explorer oculta as extensões, como faz por
+  padrão).
+- Um nome com emoji ou com letras chinesas, japonesas ou coreanas empurrava
+  o tamanho, a data e os atributos da sua linha uma coluna para a direita.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,
@@ -107,7 +149,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Ao iniciar, o Xylem remove do cache as pastas temporárias de execuções que
   terminaram sem remover a sua (não no Windows).
 
-Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, achou e
+Obrigado ao zoomosis, que pediu o pager e cinco dessas mudanças, achou e
 corrigiu o travamento dele no macOS, e fez o leitor de PDF compilar no
 FreeBSD.
 

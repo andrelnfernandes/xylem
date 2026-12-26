@@ -3,6 +3,7 @@
 `V` abre o arquivo no visualizador (o Autoview, F7, o mostra ao lado da lista).
 Do shell, `xy --view ARQUIVO` abre o visualizador num só arquivo, e `COMANDO | xy --view -` no que um comando escreve, sem moldura em volta do texto; os dois voltam ao shell quando o visualizador fecha (veja [A linha de comando](cli.md#um-arquivo-no-visualizador)).
 Arquivos binários abrem em hexadecimal. Um arquivo grande no disco não é lido inteiro: o visualizador lê o que a tela mostra conforme ela anda (veja [Arquivos grandes](#arquivos-grandes)). O que não pode ser lido assim mostra só o começo, até o limite de tamanho.
+Num link para uma pasta (uma junção, no Windows), `V` vai até essa pasta.
 Planilhas, CSV, DBF, SQLite e Parquet abrem como tabela (veja [Tabelas](tables.md)).
 Uma imagem PNG, JPEG, GIF, WebP ou BMP abre como figura (veja [Imagens](#imagens)).
 Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) e [PDF](#pdf)).

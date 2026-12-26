@@ -57,6 +57,9 @@ lzma-rust2 = { version = "0.23", default-features = false, features = ["std", "x
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"] }
 portable-pty = "0.9.0"
 ratatui = "0.30.2"
+# Columns a name takes on the screen (an emoji or a CJK letter takes two);
+# ratatui already brings it, in this version.
+unicode-width = "0.2.2"
 regex = "1.13"
 # Ctrl+S: all the terms, in every encoding, in one reading (regex has it already).
 aho-corasick = "1.1"
@@ -152,6 +155,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 # The icon of xy.exe (build.rs).
@@ -206,6 +210,7 @@ assets = [
     ["target/release/xy", "usr/bin/", "755"],
     ["target/release/xy.1.gz", "usr/share/man/man1/", "644"],
     ["packaging/linux/xylem.desktop", "usr/share/applications/", "644"],
+    ["packaging/linux/xylem-wrapper.sh", "usr/share/xdg-desktop-portal-termfilechooser/", "755"],
     ["docs/icons/xylem.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["docs/icons/xylem-16.png", "usr/share/icons/hicolor/16x16/apps/xylem.png", "644"],
     ["docs/icons/xylem-32.png", "usr/share/icons/hicolor/32x32/apps/xylem.png", "644"],
@@ -224,6 +229,7 @@ assets = [
     { source = "target/release/xy", dest = "/usr/bin/xy", mode = "755" },
     { source = "target/release/xy.1.gz", dest = "/usr/share/man/man1/xy.1.gz", mode = "644", doc = true },
     { source = "packaging/linux/xylem.desktop", dest = "/usr/share/applications/xylem.desktop", mode = "644" },
+    { source = "packaging/linux/xylem-wrapper.sh", dest = "/usr/share/xdg-desktop-portal-termfilechooser/xylem-wrapper.sh", mode = "755" },
     { source = "docs/icons/xylem.svg", dest = "/usr/share/icons/hicolor/scalable/apps/xylem.svg", mode = "644" },
     { source = "docs/icons/xylem-16.png", dest = "/usr/share/icons/hicolor/16x16/apps/xylem.png", mode = "644" },
     { source = "docs/icons/xylem-32.png", dest = "/usr/share/icons/hicolor/32x32/apps/xylem.png", mode = "644" },

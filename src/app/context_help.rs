@@ -120,7 +120,7 @@ impl App {
                 PromptKind::ViewerBatchFile | PromptKind::ViewerBatchMask { .. } => {
                     "execute#batch-in-the-viewer"
                 }
-                PromptKind::CreateArchive(_) => "archives",
+                PromptKind::CreateArchive(..) => "archives",
                 PromptKind::BookmarkJump
                 | PromptKind::BookmarkSet
                 | PromptKind::BookmarkName(_) => "bookmarks",
@@ -159,6 +159,10 @@ impl App {
         }
         if self.remote.is_some() || self.connecting.is_some() {
             return "remote";
+        }
+        // xy --chooser-file: Enter does not do what the window's page says.
+        if self.chooser.is_some() {
+            return "cli#choosing-files-for-another-program";
         }
         match self.focus {
             Focus::Tree => "tree",

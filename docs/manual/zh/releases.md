@@ -20,6 +20,11 @@
 - Info（Alt+I）统计文本文件的行数、词数和字符数，并列出文件的扩展属性；`.torrent` 文件以报告形式打开，说明它将下载什么。[信息](info.md)、[种子文件](viewer.md#种子文件)
 - **权限**（`A`）除八进制外，还接受 `chmod` 的符号模式（`u+x,go-w`、`a+rX`），远程机器上也可以。[权限](attributes.md#权限-a)
 - 重命名单个文件或目录时，Tab 切换名称的大小写：小写、大写、首字母大写。[重命名](rename.md)
+- `xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或者通过 xdg-desktop-portal-termfilechooser 和软件包为它安装的脚本 `xylem-wrapper.sh`，作为图形程序的“打开文件”对话框。Enter 写入已标记的文件，或光标下的文件，每行一个路径；`--chooser-nul`、`--chooser-one` 和 `--chooser-dir` 分别表示每个路径后接 NUL、只选一个文件、选一个文件夹。[为其他程序选择文件](cli.md#为其他程序选择文件)，[为编辑器、脚本或对话框挑选文件](howto-chooser.md)
+- `xy FILE` 打开该文件所在的文件夹，光标停在该文件上；菜单项在文件管理器中文件夹的“打开方式”里提供 Xylem。[打开目标](cli.md#打开目标)
+- 在 Windows 上，zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**。[资源管理器的右键菜单](windows.md#资源管理器的右键菜单)
+- 三个主题：`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）和 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。[配置](configuration.md)
+- 在 Windows 上，按住 Ctrl 或 Alt 会显示 CTRL 或 ALT 菜单，Windows Terminal 和经典控制台均支持，与 kitty 和 Ghostty 相同。[菜单](menus.md)
 
 **更安全。**
 
@@ -34,11 +39,17 @@
 - 在二进制文件中，`H` 要多按一次才回到文件打开时的视图，因为文本串排在转储之后。
 - 在二进制文件上按 `E`，只有在您启用之后才会打开十六进制编辑器：`edit_binary` 现在默认为 `false`，因为十六进制编辑器会不可恢复地覆盖字节。**F12** 第 1 页的 `I` 键可重新启用，已保存的配置保持原样。[编辑](execute.md)
 - 选项 `pdf_sandbox` 现在叫 `sandbox`，因为它关住所有这类进程；旧名称仍然有效。[配置](configuration.md)
+- 菜单项（`xylem.desktop`）声明可打开文件夹，因此桌面环境可能提供用 Xylem 打开文件夹，或把它设为默认程序；用 `xdg-mime default` 可改回其他程序。
+- Treespec（`\` 或 `/`）打开时为空，输入的内容不会接在您没有要求的路径后面：它从当前目录开始计算，F2 把当前路径放入提示行，↑ 列出之前用过的路径。在空行上或紧跟在 `/` 之后按 Backspace 会向上一层。[Treespec](treespec.md)
+- Filespec（`F`）打开时同样为空，因此输入 `*.txt` 不会再变成 `**.txt`；F2 可取回当前的 filespec。[Filespec](filespec.md)
+- 改进了几个碍事的提示行：New date 预填系统时钟的日期和时间，直接输入即替换、按 Backspace 即清空；Rename 的光标位于扩展名之前；在删除确认中按 Trash 会立即移入回收站；在 Copy、Move 和 Log 中按 Tab 可补全文件夹，F2 打开的目录树从已输入的文件夹开始；创建归档（F5）打开时为空，F2 填入建议名称；对指向文件夹的链接按 V 会转到该文件夹。
+- 在 Windows 上，内置终端（Alt+X）和 Xylem 框内的编辑器原先什么都不显示：ConPTY 在输出前会询问光标位置，现在会得到回应。Windows 上的 Oops 现在能从回收站恢复（以前当资源管理器隐藏扩展名时——这是默认设置——会找不到文件）。
+- 含有 emoji 或中文、日文、韩文字符的文件名，会把该行的大小、日期和属性向右推一列。
 - 在配置中设置了 `sort` 时，Xylem 启动后光标位于该排序下的第一个文件。
 - 内含超过 10,000 个文件的 EPUB 可以打开；上限现在是 100,000，超过时查看器会说明。
 - 启动时会从缓存中删除那些结束时没有清理的运行所留下的临时文件夹（Windows 除外）。
 
-感谢 zoomosis：他提出了分页器和其中四项改动的建议，找到并修复了分页器在 macOS 上的卡死，并让 PDF 阅读器能在 FreeBSD 上编译。
+感谢 zoomosis：他提出了分页器和其中五项改动的建议，找到并修复了分页器在 macOS 上的卡死，并让 PDF 阅读器能在 FreeBSD 上编译。
 
 ## 0.11.0
 

@@ -27,8 +27,9 @@ Xylem continue de répondre ; la fenêtre change à la fin. Une archive de plus 
 ## Créer une archive (F5 / Ctrl+F5)
 
 Crée une archive `.zip`, `.tar`, `.tar.gz` ou `.tgz` (selon le nom que vous
-tapez) avec le fichier courant ou les fichiers marqués ; F2 [choisit le
-dossier](picker.md). Les chemins à l'intérieur sont relatifs à la racine de la
+tapez) avec le fichier courant ou les fichiers marqués. L'invite s'ouvre
+vide : F2 met le nom proposé (le fichier ou le dossier avec `.tar.gz`), et sur
+un nom tapé F2 [choisit le dossier](picker.md). Les chemins à l'intérieur sont relatifs à la racine de la
 liste, comme avec Alt+C : dans une vue Branch, les sous-dossiers sont conservés.
 Une barre de progression s'affiche et `Esc` annule ; l'archive est écrite dans
 un fichier temporaire et ne reçoit son nom définitif qu'à la fin. Les liens

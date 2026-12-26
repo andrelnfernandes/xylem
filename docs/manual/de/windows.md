@@ -26,3 +26,21 @@ gegenüber Linux ändert:
   Verfügung.
 
 Für Alt+Q in PowerShell siehe [Beenden](quit.md).
+
+## Das Explorer-Menü
+
+`explorer-menu.ps1`, neben `xy.exe` im Zip der Version, fügt dem
+Rechtsklickmenü des Explorers **Open with Xylem** hinzu. Auf einem Ordner, auf
+der leeren Fläche eines Ordners und auf einem Laufwerk öffnet es diesen Ordner
+als Wurzel des Baums; auf einer Datei ihren Ordner mit dem Cursor auf der
+Datei. Es ändert nur Ihren Teil der Registry (`HKCU\Software\Classes`) und
+braucht daher keinen Administrator:
+
+```
+powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
+```
+
+Unter Windows 11 steht der Eintrag unter **Weitere Optionen anzeigen**.
+`-Uninstall` entfernt ihn, und `-Path` nennt eine `xy.exe` an anderer Stelle;
+ohne diese Angabe nimmt das Skript die neben sich, sonst die im `PATH`. Führen
+Sie es nach dem Verschieben von `xy.exe` erneut aus.

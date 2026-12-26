@@ -21,7 +21,7 @@ Icons und Symbole (**M** auf Seite 2) erfordern eine mit Nerd Fonts erweiterte S
 
 Verrutschen die Spalten bei eingeschalteten Icons, stellt das Terminal vermutlich Zeichen „mehrdeutiger Breite“ breit dar (eine bei chinesischen, japanischen und koreanischen Schriften übliche Einstellung), während Xylem jedes Icon als eine Zelle zählt. Stellen Sie diese Option auf schmal oder schalten Sie die Icons aus.
 
-Dateinamen nach Typ gefärbt (**N** auf Seite 2) gibt Archiven, Bildern, Audio und Video, Dokumenten, Code und Daten je eine Farbe des Themes, allein nach dem Namen (es wird nichts gelesen). Ausgeschaltet sieht die Liste klassisch aus. Fensterrahmen (**O**) sind in den Themes nord, gruvbox, slate, graphite, daylight und vivid abgerundet und in den anderen gerade; `plain` oder `rounded` legt sie in jedem Theme fest. Der Startbildschirm (**P**) zeigt den Namen zwei Sekunden lang in Blockbuchstaben, wenn Xylem startet; jede Taste schließt ihn (diese Taste bewirkt sonst nichts), und der Startordner wird währenddessen gelesen. Er erscheint nicht, wenn über die Befehlszeile eine Verbindung zu einem entfernten Rechner oder Container aufgebaut wird, und nicht in einem Terminal kleiner als 58 mal 13.
+Dateinamen nach Typ gefärbt (**N** auf Seite 2) gibt Archiven, Bildern, Audio und Video, Dokumenten, Code und Daten je eine Farbe des Themes, allein nach dem Namen (es wird nichts gelesen). Ausgeschaltet sieht die Liste klassisch aus. Fensterrahmen (**O**) sind in den Themes nord, gruvbox, slate, graphite, daylight, vivid, tropical, forest und ocean abgerundet und in den anderen gerade; `plain` oder `rounded` legt sie in jedem Theme fest. Der Startbildschirm (**P**) zeigt den Namen zwei Sekunden lang in Blockbuchstaben, wenn Xylem startet; jede Taste schließt ihn (diese Taste bewirkt sonst nichts), und der Startordner wird währenddessen gelesen. Er erscheint nicht, wenn über die Befehlszeile eine Verbindung zu einem entfernten Rechner oder Container aufgebaut wird, und nicht in einem Terminal kleiner als 58 mal 13.
 
 Der Buchstabe der Option (oder Enter) ändert den Wert, PgUp/PgDn oder 1–5
 wechseln die Seite, **F4** wählt das Thema aus einer Liste (mit sofortiger
@@ -138,8 +138,10 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 - `theme`: `classic` (Weiß und Gelb auf Blau), `dark`, `light`, `mono` (die eigenen Farben
   des Terminals), `norton`, `solarized`, `gruvbox`, `nord`, `slate` (im Stil
   von Windows Terminal), `graphite` (macOS im Dunkelmodus), `daylight` (macOS
-  im Hellmodus) oder `vivid` (kräftige Farben für Präsentationen und
-  Screenshots). F4 zeigt alle Themen mit einer Vorschau an.
+  im Hellmodus), `vivid` (kräftige Farben für Präsentationen und
+  Screenshots), `tropical` (viele warme Farben auf dunklem Petrol), `forest`
+  (Grüntöne) oder `ocean` (Blautöne von Nachtblau bis Azur, keiner davon das
+  Blau von XTree). F4 zeigt alle Themen mit einer Vorschau an.
 - `[options]`: die Optionen des Konfigurationsbildschirms und einige, die es
   nur in der Datei gibt: `scan_max_files` (10000), die Höchstzahl der Dateien,
   deren Inhalt der [Scan](views.md#scan) liest, und `sandbox` (`true`), das die Prozesse, die PDFs, Bücher in Seiten und Tabellen lesen, unter Linux einsperrt ([PDF](viewer.md#pdf), [Tabellen](tables.md#der-prozess-der-tabellen-liest)); `false` nur, um an einer Datei vorbeizukommen, die mit "tried something it may not do" anhält (der frühere Name `pdf_sandbox` wird weiterhin gelesen) anhält; und `book_fonts` (`[]`), die Schriften,

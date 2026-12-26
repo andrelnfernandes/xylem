@@ -12,6 +12,10 @@ Lixeira no Windows) em vez de serem removidos. Na confirmação, **T** envia par
 a lixeira e **P** exclui permanentemente, qualquer que seja a configuração.
 **Shift+Del** sempre exclui permanentemente.
 
+**T** na pergunta de exclusão permanente manda para a lixeira na hora, sem
+uma segunda pergunta, já que o Oops traz de volta. **P** na pergunta da
+lixeira continua perguntando de novo: não dá para desfazer.
+
 ## Oops
 
 **Oops** (`O` na árvore, ou Ctrl+Z em ambas as janelas) restaura para o lugar

@@ -16,6 +16,7 @@ mod archive;
 mod bidi;
 mod charset;
 mod checksum;
+mod chooser;
 mod clipboard;
 mod compare;
 mod config;
@@ -81,7 +82,7 @@ use app::App;
 const USAGE: &str = "\
 Xylem - text-mode file manager inspired by XTree/ZTreeWin
 
-Usage: xy [--cwd-file FILE] [DIRECTORY | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
+Usage: xy [--cwd-file FILE] [--chooser-file FILE] [DIRECTORY | FILE | user@host:[PATH] | ssh://[user@]host[:port][/PATH]
           | docker://[user@]container[/PATH]]
        xy [-F] [-s] [-tN] --view FILE... [+LINE | +/TEXT]
        COMMAND | xy [-F] [-s] [-tN] --view - [+LINE | +/TEXT]
@@ -97,6 +98,13 @@ Options:
   -tN                with --view: a tab stop every N columns (1 to 16; 8)
   --cwd-file FILE    on Alt+Q (quit and change directory), write the current
                      directory to FILE, for a shell function to cd into it
+  --chooser-file FILE
+                     choose files for another program: Enter writes the
+                     tagged files (or the one under the cursor) to FILE, one
+                     path per line, and quits with 0; Q or Esc quits with 1
+  --chooser-nul      with --chooser-file: end each path with NUL, not a line
+  --chooser-one      with --chooser-file: one file, the one under the cursor
+  --chooser-dir      with --chooser-file: choose a folder, with Enter in the tree
   --default-config   print a commented configuration file
   --man              show the manual page; redirected, print its source
                      (for `xy --man > ~/.local/share/man/man1/xy.1`)
@@ -167,6 +175,8 @@ enum Invocation {
         root: Option<PathBuf>,
         remote: Option<remote::Address>,
         cwd_file: Option<PathBuf>,
+        /// `--chooser-file FILE`: picking files for another program.
+        chooser: Option<chooser::Chooser>,
     },
     /// `--view FILE...`: the viewer on the files, and nothing else.
     View(Vec<PathBuf>, ViewOptions),
@@ -199,6 +209,8 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
     let mut root = None;
     let mut remote = None;
     let mut cwd_file: Option<PathBuf> = None;
+    let mut chooser_file: Option<PathBuf> = None;
+    let (mut nul, mut one, mut dir) = (false, false, false);
     let mut view: Vec<PathBuf> = Vec::new();
     let mut options = ViewOptions::default();
     let mut args = args;
@@ -209,6 +221,13 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
                 Some(file) => cwd_file = Some(PathBuf::from(file)),
                 None => return Err("--cwd-file needs a file name".into()),
             },
+            Some("--chooser-file") => match args.next() {
+                Some(file) => chooser_file = Some(PathBuf::from(file)),
+                None => return Err("--chooser-file needs a file name".into()),
+            },
+            Some("--chooser-nul") => nul = true,
+            Some("--chooser-one") => one = true,
+            Some("--chooser-dir") => dir = true,
             // What follows is the file, whatever it looks like: a name that
             // starts with `-` is a name, never an option. `-` alone is the
             // standard input, as in every pager.
@@ -258,12 +277,31 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             _ => root = Some(PathBuf::from(arg)),
         }
     }
+    let chooser = match chooser_file {
+        Some(file) => Some(chooser::Chooser {
+            file,
+            nul,
+            one,
+            dir,
+        }),
+        None => {
+            let flags = [
+                ("--chooser-nul", nul),
+                ("--chooser-one", one),
+                ("--chooser-dir", dir),
+            ];
+            if let Some((flag, _)) = flags.iter().find(|(_, given)| *given) {
+                return Err(format!("{flag} goes with --chooser-file"));
+            }
+            None
+        }
+    };
     let stdin = view.iter().any(|f| f.as_os_str() == "-");
     match view.len() {
         0 if options.start.is_some() => Err("+LINE and +/TEXT go with --view".into()),
         0 if options != ViewOptions::default() => Err("-s, -tN and -F go with --view".into()),
         // Alt+Q has nowhere to go, and there is no list to start at.
-        1.. if root.is_some() || remote.is_some() || cwd_file.is_some() => {
+        1.. if root.is_some() || remote.is_some() || cwd_file.is_some() || chooser.is_some() => {
             Err("--view takes files and nothing else".into())
         }
         1 if stdin => Ok(Invocation::ViewStdin(options)),
@@ -274,6 +312,7 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             root,
             remote,
             cwd_file,
+            chooser,
         }),
     }
 }
@@ -588,7 +627,7 @@ pub fn main() -> anyhow::Result<()> {
         let question = std::env::args().nth(1).unwrap_or_default();
         std::process::exit(remote::askpass::run(&question));
     }
-    let (root, remote_address, cwd_file) = match parse_args(std::env::args_os().skip(1))
+    let (root, remote_address, cwd_file, chooser) = match parse_args(std::env::args_os().skip(1))
         .map_err(|e| anyhow::anyhow!("{e}\n\n{USAGE}"))?
     {
         Invocation::ClipboardDaemon => {
@@ -623,11 +662,19 @@ pub fn main() -> anyhow::Result<()> {
             root,
             remote,
             cwd_file,
-        } => (root, remote, cwd_file),
+            chooser,
+        } => (root, remote, cwd_file, chooser),
     };
     let root = match root {
         Some(path) => path,
         None => std::env::current_dir().context("cannot read current directory")?,
+    };
+    // The place may be a file (a file manager's "Open with", the desktop
+    // portal's suggestion): its folder opens with the cursor on it
+    // (docs/plans/chooser-file.md).
+    let (root, start_file) = match chooser::start_at(&root) {
+        Some((dir, name)) => (dir, Some(name)),
+        None => (root, None),
     };
     let root =
         dunce::canonicalize(&root).with_context(|| format!("cannot open {}", root.display()))?;
@@ -639,11 +686,17 @@ pub fn main() -> anyhow::Result<()> {
     remove_stale_run_dirs();
     let (config, config_error) = config::Config::load();
     let mut app = App::new(root);
+    // Before the config: the key map it builds puts Choose on Enter.
+    app.chooser = chooser.clone();
     app.session = session::Session::detect();
     app.start_sort(config.options.initial_sort());
     app.display = config.options.file_display;
     // `load` already validated; with an error in the file, `config` is the defaults.
     let _ = app.apply_config(&config);
+    // After the sort and the options of the config, which make the list.
+    if let Some(name) = &start_file {
+        app.start_at_file(name);
+    }
     app.config_file = config::Config::path();
     app.config_error = config_error.clone();
     app.message = config_error.or_else(|| {
@@ -715,7 +768,19 @@ pub fn main() -> anyhow::Result<()> {
             ),
         }
     }
-    result
+    result?;
+    // xy --chooser-file: 0 with the paths written, 1 with nothing chosen, 2
+    // when FILE cannot be written (docs/plans/chooser-file.md).
+    if let Some(chooser) = &chooser {
+        let Some(paths) = &app.chosen else {
+            std::process::exit(1);
+        };
+        if let Err(e) = chooser::write(&chooser.file, paths, chooser.nul) {
+            eprintln!("xy: cannot write {}: {e}", chooser.file.display());
+            std::process::exit(2);
+        }
+    }
+    Ok(())
 }
 
 /// Kitty keyboard protocol, when the terminal supports it (kitty,
@@ -920,6 +985,8 @@ fn run(
     let mut watcher = watch::Watcher::new().ok();
     let mut redraw = true;
     let mut last_fs_check = Instant::now();
+    // The window has the focus: it was just opened from it.
+    let mut focused = true;
     while !app.should_quit {
         // `xy --view`: the viewer closed, by whatever way.
         if app.view_only_over() {
@@ -986,7 +1053,11 @@ fn run(
         } else {
             500
         };
-        if !event::poll(Duration::from_millis(wait))? {
+        let waited = wait_event(app, Duration::from_millis(wait), focused)?;
+        if waited == Waited::Held {
+            continue;
+        }
+        if waited == Waited::Timeout {
             redraw = !in_pty;
             if last_fs_check.elapsed() >= Duration::from_millis(500) {
                 last_fs_check = Instant::now();
@@ -1020,11 +1091,71 @@ fn run(
                 continue;
             }
             Event::Mouse(m) => app.handle_mouse(m, Instant::now()),
+            Event::FocusGained => focused = true,
+            // A Ctrl or Alt held into another window is not released here.
+            Event::FocusLost => {
+                focused = false;
+                app.held = None;
+            }
             _ => {}
         }
         start_external(terminal, app, keyboard, mouse);
     }
     Ok(())
+}
+
+/// How a wait for an event ended.
+#[derive(PartialEq)]
+enum Waited {
+    Event,
+    /// Ctrl or Alt was pressed or released (Windows): the footer changes.
+    Held,
+    Timeout,
+}
+
+/// Waits up to `wait` for an event.
+///
+/// On Windows the menu that shows while Ctrl or Alt is held cannot come from
+/// the keys (crossterm drops Ctrl and Alt alone, and their release): the
+/// keyboard is asked every 50 ms instead, while the window has the focus.
+/// Not in a prompt, the terminal or the framed editor, the places where the
+/// kitty protocol's full mode is off elsewhere.
+fn wait_event(app: &mut App, wait: Duration, focused: bool) -> std::io::Result<Waited> {
+    #[cfg(windows)]
+    {
+        let asks =
+            focused && app.prompt.is_none() && !app.terminal_focus && app.editor_pty.is_none();
+        let start = Instant::now();
+        loop {
+            let held = if asks {
+                let (ctrl, alt) = platform::ctrl_alt_down();
+                App::held_menu(ctrl, alt)
+            } else {
+                None
+            };
+            if held != app.held {
+                app.held = held;
+                return Ok(Waited::Held);
+            }
+            if !asks {
+                break;
+            }
+            let left = wait.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return Ok(Waited::Timeout);
+            }
+            if event::poll(left.min(Duration::from_millis(50)))? {
+                return Ok(Waited::Event);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (&app, focused);
+    Ok(if event::poll(wait)? {
+        Waited::Event
+    } else {
+        Waited::Timeout
+    })
 }
 
 /// Runs the program a key asked for (or a remote edit, once its file is
@@ -1071,6 +1202,7 @@ mod cli_tests {
                 root: None,
                 remote: None,
                 cwd_file: None,
+                chooser: None,
             })
         );
     }
@@ -1083,6 +1215,7 @@ mod cli_tests {
                 root: Some(PathBuf::from("some/dir")),
                 remote: None,
                 cwd_file: Some(PathBuf::from("out")),
+                chooser: None,
             })
         );
         assert_eq!(
@@ -1094,6 +1227,77 @@ mod cli_tests {
             Err("only one directory can be given".into())
         );
         assert_eq!(parse(&["--nope"]), Err("unknown option --nope".into()));
+    }
+
+    fn chooser(file: &str, nul: bool, one: bool, dir: bool) -> Option<chooser::Chooser> {
+        Some(chooser::Chooser {
+            file: PathBuf::from(file),
+            nul,
+            one,
+            dir,
+        })
+    }
+
+    #[test]
+    fn the_chooser_and_its_options() {
+        let run = |chooser| {
+            Ok(Invocation::Run {
+                root: None,
+                remote: None,
+                cwd_file: None,
+                chooser,
+            })
+        };
+        assert_eq!(
+            parse(&["--chooser-file", "out"]),
+            run(chooser("out", false, false, false))
+        );
+        // In any order, before or after the file.
+        assert_eq!(
+            parse(&["--chooser-nul", "--chooser-file", "out", "--chooser-one"]),
+            run(chooser("out", true, true, false))
+        );
+        assert_eq!(
+            parse(&["--chooser-dir", "--chooser-file", "out"]),
+            run(chooser("out", false, false, true))
+        );
+        // What follows is the file, whatever it looks like.
+        assert_eq!(
+            parse(&["--chooser-file", "--chooser-nul"]),
+            run(chooser("--chooser-nul", false, false, false))
+        );
+        // With a place to start and Alt+Q's file.
+        assert_eq!(
+            parse(&["--cwd-file", "cwd", "--chooser-file", "out", "dir"]),
+            Ok(Invocation::Run {
+                root: Some(PathBuf::from("dir")),
+                remote: None,
+                cwd_file: Some(PathBuf::from("cwd")),
+                chooser: chooser("out", false, false, false),
+            })
+        );
+    }
+
+    #[test]
+    fn chooser_options_need_the_chooser_file() {
+        assert_eq!(
+            parse(&["--chooser-file"]),
+            Err("--chooser-file needs a file name".into())
+        );
+        for flag in ["--chooser-nul", "--chooser-one", "--chooser-dir"] {
+            assert_eq!(
+                parse(&[flag]),
+                Err(format!("{flag} goes with --chooser-file"))
+            );
+        }
+        assert_eq!(
+            parse(&["--view", "a.txt", "--chooser-file", "out"]),
+            Err("--view takes files and nothing else".into())
+        );
+        assert_eq!(
+            parse(&["--chooser-file", "out", "--view", "a.txt"]),
+            Err("--view takes files and nothing else".into())
+        );
     }
 
     #[test]
@@ -1273,7 +1477,8 @@ mod cli_tests {
             Ok(Invocation::Run {
                 root: Some(PathBuf::from("+x")),
                 remote: None,
-                cwd_file: None
+                cwd_file: None,
+                chooser: None,
             })
         );
     }

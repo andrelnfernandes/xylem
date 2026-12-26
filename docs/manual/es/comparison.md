@@ -141,7 +141,7 @@ deja a otros programas", más abajo.
 | Historial | ventana de historial con marcadores | ↑ en el prompt abre una lista (escribir filtra, Del olvida), un historial por tipo, guardado entre sesiones |
 | Configuración | 7 páginas, editor de color por elemento (F4), Alt-Export | 4 páginas con las opciones que tienen sentido en Linux; F4 elige entre 12 temas listos para usar; colores individuales en `config.toml` |
 | Pantalla dividida | paneles de estadísticas opcionales por lado | sin panel de estadísticas |
-| Menús | menú Ctrl/Alt al mantener pulsada la tecla | igual en terminales con el protocolo de kitty; F4 en cualquier terminal |
+| Menús | menú Ctrl/Alt al mantener pulsada la tecla | igual en terminales con el protocolo de kitty y en Windows; F4 en cualquier terminal |
 
 Opciones de configuración de ZTreeWin que no se trajeron por ser específicas de
 Windows: atributos RSH, uniones (junctions), OEM/ANSI, EBCDIC, tamaño de

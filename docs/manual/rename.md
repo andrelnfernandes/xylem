@@ -1,7 +1,9 @@
 # Rename and batch rename
 
 `R` renames the file (in the tree, the directory) under the cursor: type the
-new name. A name that already exists is refused.
+new name. A name that already exists is refused. The
+cursor starts before the extension, so typing changes the name and keeps
+`.txt`; End goes past it.
 
 **Tab** at that prompt puts the name typed so far in the next case:
 lowercase, UPPERCASE, Title Case, and round again (`my file.txt`,

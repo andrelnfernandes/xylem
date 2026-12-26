@@ -21,7 +21,7 @@ Les icônes et glyphes (**M** à la page 2) nécessitent une police intégrant l
 
 Si les colonnes se décalent avec les icônes, le terminal affiche probablement les caractères de « largeur ambiguë » en double largeur (un réglage courant avec les polices chinoises, japonaises et coréennes), alors que Xylem compte chaque icône comme une cellule. Réglez cette option sur étroit, ou désactivez les icônes.
 
-Les noms colorés par type (**N** à la page 2) donnent aux archives, images, audio et vidéo, documents, code et données une couleur du thème chacun, d'après le nom seul (rien n'est lu). Désactivé, la liste garde l'aspect classique. Les bordures des fenêtres (**O**) sont arrondies dans les thèmes nord, gruvbox, slate, graphite, daylight et vivid, droites dans les autres ; `plain` ou `rounded` les fixe dans tous les thèmes. L'écran d'accueil (**P**) affiche le nom en lettres de bloc pendant deux secondes à l'ouverture de Xylem ; n'importe quelle touche le ferme (cette touche ne fait rien d'autre), et le dossier de départ est lu pendant ce temps. Il n'apparaît pas lors d'une connexion à une machine distante ou à un conteneur depuis la ligne de commande, ni dans un terminal de moins de 58 sur 13.
+Les noms colorés par type (**N** à la page 2) donnent aux archives, images, audio et vidéo, documents, code et données une couleur du thème chacun, d'après le nom seul (rien n'est lu). Désactivé, la liste garde l'aspect classique. Les bordures des fenêtres (**O**) sont arrondies dans les thèmes nord, gruvbox, slate, graphite, daylight, vivid, tropical, forest et ocean, droites dans les autres ; `plain` ou `rounded` les fixe dans tous les thèmes. L'écran d'accueil (**P**) affiche le nom en lettres de bloc pendant deux secondes à l'ouverture de Xylem ; n'importe quelle touche le ferme (cette touche ne fait rien d'autre), et le dossier de départ est lu pendant ce temps. Il n'apparaît pas lors d'une connexion à une machine distante ou à un conteneur depuis la ligne de commande, ni dans un terminal de moins de 58 sur 13.
 
 La lettre de l'option (ou Enter) modifie la valeur, PgUp/PgDn ou 1–5 changent de
 page, **F4** choisit le thème dans une liste (avec aperçu immédiat), **F3**
@@ -139,8 +139,10 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 - `theme` : `classic` (blanc et jaune sur bleu), `dark`, `light`, `mono` (les couleurs du
   terminal), `norton`, `solarized`, `gruvbox`, `nord`, `slate` (dans le style de
   Windows Terminal), `graphite` (macOS en mode sombre), `daylight` (macOS en
-  mode clair) ou `vivid` (couleurs vives, pour les présentations et captures
-  d'écran). F4 les affiche tous avec un aperçu.
+  mode clair), `vivid` (couleurs vives, pour les présentations et captures
+  d'écran), `tropical` (beaucoup de couleurs chaudes sur un bleu canard
+  sombre), `forest` (nuances de vert) ou `ocean` (nuances de bleu, du bleu
+  nuit à l'azur, aucune celle de XTree). F4 les affiche tous avec un aperçu.
 - `[options]` : les options de l'écran de configuration, et quelques-unes qui
   n'existent que dans le fichier : `scan_max_files` (10000), le nombre maximal
   de fichiers dont le [Scan](views.md#scan) lit le contenu, et `sandbox` (`true`), qui enferme sous Linux les processus qui lisent les PDF, les livres en pages et les tableaux ([PDF](viewer.md#pdf), [Tableaux](tables.md#le-processus-qui-lit-les-tableaux)) ; `false` seulement pour passer un fichier qui s'arrête avec « tried something it may not do » (l'ancien nom, `pdf_sandbox`, est toujours lu) ; et `book_fonts` (`[]`), les polices que `Y` parcourt

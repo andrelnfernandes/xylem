@@ -97,6 +97,7 @@ Les versions de ce manuel en espagnol, français, allemand et chinois n'ont pas
 - [Copier des fichiers d'une autre machine par SSH](howto-ssh-copy.md)
 - [Modifier un fichier de configuration sur un serveur](howto-ssh-edit.md)
 - [Utiliser les fichiers marqués dans une commande du shell](howto-terminal-tagged.md)
+- [Choisir des fichiers pour un éditeur, un script ou une boîte de dialogue](howto-chooser.md)
 
 ## Référence
 

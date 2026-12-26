@@ -67,6 +67,26 @@ of each version are on
   [Permissions](attributes.md#permissions-a)
 - Tab in the rename of one file or directory changes the case of the name:
   lower, UPPER, Title. [Rename](rename.md)
+- `xy --chooser-file FILE` lets another program ask you for files: an
+  editor, a script, or the "open file" dialog of graphical programs, through
+  xdg-desktop-portal-termfilechooser and the script the packages install
+  for it, `xylem-wrapper.sh`. Enter writes the tagged files, or the one
+  under the cursor, one path per line; `--chooser-nul`, `--chooser-one` and
+  `--chooser-dir` give NUL after each path, one file, a folder.
+  [Choosing files for another program](cli.md#choosing-files-for-another-program),
+  [Pick files for an editor, a script or a dialog](howto-chooser.md)
+- `xy FILE` opens the file's folder with the cursor on it, and the menu
+  entry offers Xylem in a file manager's "Open with" for a folder.
+  [What to open](cli.md#what-to-open)
+- On Windows, `explorer-menu.ps1`, in the zip, adds **Open with Xylem** to
+  the right-click menu of Explorer, for folders, drives and files.
+  [The Explorer menu](windows.md#the-explorer-menu)
+- Three themes: `tropical` (many warm colors on a deep teal), `forest`
+  (shades of green) and `ocean` (shades of blue from midnight to azure, none
+  of them XTree's). [Configuration](configuration.md)
+- On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
+  Terminal and in the classic console, as in kitty and Ghostty.
+  [The menus](menus.md)
 
 **Safer.**
 
@@ -97,6 +117,27 @@ of each version are on
   configuration already saved keeps what it had. [Edit](execute.md)
 - The option `pdf_sandbox` is now `sandbox`, since it shuts in every such
   process; the old name is still read. [Configuration](configuration.md)
+- The menu entry (`xylem.desktop`) declares folders, so a desktop may offer
+  Xylem to open a folder, or make it the default; `xdg-mime default` sets
+  another one back.
+- The Treespec (`\` or `/`) opens empty, so what you type is not added to a
+  path you did not ask for: it goes from the current directory, F2 puts the
+  current path in the line and ↑ the earlier ones. Backspace on an empty line
+  or right after a `/` goes up a folder. [Treespec](treespec.md)
+- The Filespec (`F`) opens empty too, so typing `*.txt` no longer gives
+  `**.txt`; F2 brings the current one. [Filespec](filespec.md)
+- Prompts that got in the way: New date offers the clock's date and time,
+  which typing replaces and Backspace clears; Rename puts the cursor before
+  the extension; Trash in the delete question goes to the trash at once;
+  Tab completes the folder in Copy, Move and Log, and F2 starts the tree on
+  the folder typed; Create archive (F5) opens empty, with F2 for the name
+  offered; V on a link to a folder goes to the folder.
+- On Windows, the built-in terminal (Alt+X) and an editor in Xylem's frame
+  showed nothing: ConPTY asks where the cursor is before it writes, and now
+  gets an answer. Oops on Windows restores from the Recycle Bin (it did not
+  find the file when Explorer hides extensions, as it does by default).
+- A name with an emoji or with Chinese, Japanese or Korean letters pushed
+  the size, date and attributes of its line one column to the right.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now
@@ -104,7 +145,7 @@ of each version are on
 - A start removes from the cache the temporary folders of runs that ended
   without removing theirs (not on Windows).
 
-Thanks to zoomosis, who asked for the pager and for four of these changes,
+Thanks to zoomosis, who asked for the pager and for five of these changes,
 found and fixed its hang on macOS, and made the PDF reader build on FreeBSD.
 
 ## 0.11.0

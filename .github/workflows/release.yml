@@ -102,7 +102,8 @@ jobs:
         run: |
           name=xy-$GITHUB_REF_NAME-${{ matrix.target }}
           mkdir "$name"
-          cp target/${{ matrix.target }}/release/xy.exe LICENSE README.md README.pt-BR.md "$name/"
+          cp target/${{ matrix.target }}/release/xy.exe LICENSE README.md README.pt-BR.md \
+            packaging/windows/explorer-menu.ps1 "$name/"
           7z a "$name.zip" "$name" > /dev/null
           sha256sum "$name.zip" > "$name.zip.sha256"
           echo "ASSETS=$name.zip $name.zip.sha256" >> "$GITHUB_ENV"

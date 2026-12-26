@@ -256,6 +256,35 @@ impl App {
             }
             return;
         }
+        // Tab in Copy, Move and Log completes the folder, and the next Tab
+        // goes to the next one at that level (Shift+Tab, the one before).
+        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
+            && self.remote.is_none()
+            && self.prompt.as_ref().is_some_and(Prompt::picks_bookmark)
+        {
+            let base = self.outer.as_deref().unwrap_or(self).current_path();
+            if let Some(prompt) = &mut self.prompt
+                && let Some(done) =
+                    complete_folder(&base, &prompt.input.text, key.code == KeyCode::Tab)
+            {
+                prompt.input.set_text(done);
+            }
+            return;
+        }
+        if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::is_filespec) {
+            let current = self.filespec.text().to_string();
+            if let Some(prompt) = &mut self.prompt {
+                prompt.input.set_text(current);
+            }
+            return;
+        }
+        if key.code == KeyCode::F(2)
+            && let Some(prompt) = &mut self.prompt
+            && let Some(name) = prompt.offered_name().map(str::to_string)
+        {
+            prompt.input.set_text(name);
+            return;
+        }
         if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::picks_folder) {
             self.open_picker();
             return;
@@ -522,6 +551,9 @@ impl App {
     /// Why `cmd` cannot run here (inside an archive, on a remote machine),
     /// or `None`. The menus leave out what this refuses.
     pub(crate) fn refusal(&self, cmd: Command) -> Option<String> {
+        if cmd == Command::Choose {
+            return self.choose_refusal();
+        }
         let writes = matches!(
             cmd,
             Command::Move { .. }
@@ -576,6 +608,9 @@ impl App {
 
     pub fn apply(&mut self, cmd: Command) {
         let in_files = self.focus == Focus::Files;
+        if cmd != Command::Choose {
+            self.chosen = None;
+        }
         if let Some(why) = self.refusal(cmd) {
             self.message = Some(why);
             return;
@@ -672,7 +707,13 @@ impl App {
             Command::LogHere => self.log_here(),
             Command::IndexBranch => self.ask_index(),
             Command::Back if in_files => self.back_to_tree(),
+            // Choosing for another program: Esc in the tree, with nothing
+            // to close, gives up as Q does.
+            Command::Back if self.chooser.is_some() && self.outer.is_none() => {
+                self.apply(Command::Quit)
+            }
             Command::Back => self.close_archive(),
+            Command::Choose => self.choose(),
             Command::OpenArchive => self.open_archive(),
             Command::SearchTagged => {
                 if self.sources_or_warn(true).is_some() {
@@ -783,9 +824,10 @@ impl App {
                 let label = format!("EXECUTE in {}: ", fit_name(&self.current_path()));
                 self.open_prompt(PromptKind::Execute, label, "");
             }
+            // Empty, so typing is not added to the current one (`**.txt`):
+            // Enter alone is `*`, F2 brings the current one, ↑ the earlier.
             Command::Filespec => {
-                let text = self.filespec.text().to_string();
-                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), &text);
+                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), "");
             }
             Command::Where { tagged } => {
                 // The first time, examples to copy and change.
@@ -919,6 +961,17 @@ impl App {
                     };
                     let label = format!("RENAME {name}{hint} to: ");
                     self.open_prompt(PromptKind::RenameFile(self.file_path(f)), label, &name);
+                    // The cursor before the extension, as Explorer selects only
+                    // the name: typing changes the name and keeps `.txt`.
+                    let path = Path::new(&name);
+                    if path.extension().is_some()
+                        && let Some(stem) = path.file_stem()
+                        && let Some(prompt) = &mut self.prompt
+                    {
+                        prompt
+                            .input
+                            .set_cursor(stem.to_string_lossy().chars().count());
+                    }
                 }
             }
             Command::Rename { tagged: false } => {

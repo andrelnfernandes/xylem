@@ -94,6 +94,9 @@ pub enum Command {
     ViewQueries,
     /// Alt+Q: quits, leaving the shell in the current directory.
     QuitChangeDir,
+    /// `xy --chooser-file`: quits giving the tagged files (or the one under
+    /// the cursor, or the folder) to the program that called.
+    Choose,
     /// Alt+F: display mode of the file window.
     FileDisplay,
     /// Ctrl+F7 / Ctrl+F8 / Ctrl+F9 in the tree: tags, untags or inverts
@@ -211,6 +214,11 @@ pub struct LineInput {
     edited: bool,
     /// Entries taken out of the history with Del, for the caller to forget.
     forgotten: Vec<String>,
+    /// The text was offered and not touched yet: the first letter typed
+    /// replaces it and the first Backspace takes it all, so nobody has to
+    /// delete what they did not ask for. A move of the cursor keeps it, to
+    /// edit.
+    offered: bool,
 }
 
 /// The history shown as a list: ↑↓ choose, typing filters, Enter puts the
@@ -242,7 +250,18 @@ impl LineInput {
             list: None,
             edited: false,
             forgotten: Vec::new(),
+            offered: false,
         }
+    }
+
+    /// Makes the text in the line a suggestion (see `offered`).
+    pub fn offer(&mut self) {
+        self.offered = !self.text.is_empty();
+    }
+
+    /// Whether the text is still the suggestion, untouched.
+    pub fn is_offered(&self) -> bool {
+        self.offered
     }
 
     pub fn with_history(mut self, history: Vec<String>) -> Self {
@@ -289,12 +308,35 @@ impl LineInput {
         self.cursor = text.chars().count();
         self.text = text;
         self.edited = false;
+        self.offered = false;
+    }
+
+    /// Puts the cursor at `pos` (in characters), within the text.
+    pub fn set_cursor(&mut self, pos: usize) {
+        self.cursor = pos.min(self.text.chars().count());
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> LineEvent {
         if self.list.is_some() {
             self.list_key(key);
             return LineEvent::Editing;
+        }
+        if self.offered && !matches!(key.code, KeyCode::Enter | KeyCode::Esc) {
+            self.offered = false;
+            let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+            match key.code {
+                KeyCode::Backspace => {
+                    self.text.clear();
+                    self.cursor = 0;
+                    self.edited = true;
+                    return LineEvent::Editing;
+                }
+                KeyCode::Char(_) if !ctrl => {
+                    self.text.clear();
+                    self.cursor = 0;
+                }
+                _ => {}
+            }
         }
         let len = self.text.chars().count();
         match key.code {
@@ -448,6 +490,41 @@ mod tests {
         for &code in codes {
             input.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
         }
+    }
+
+    fn offered(text: &str) -> LineInput {
+        let mut input = LineInput::new(text);
+        input.offer();
+        input
+    }
+
+    #[test]
+    fn an_offered_text_goes_with_the_first_key() {
+        // A letter replaces it.
+        let mut input = offered("2026-12-26 03:22");
+        type_keys(&mut input, &[KeyCode::Char('n'), KeyCode::Char('o')]);
+        assert_eq!(input.text, "no");
+        assert!(!input.is_offered());
+        // Backspace takes it all.
+        let mut input = offered("2026-12-26 03:22");
+        type_keys(&mut input, &[KeyCode::Backspace]);
+        assert_eq!(input.text, "");
+        // A move of the cursor keeps it, to edit.
+        let mut input = offered("2026-12-26 03:22");
+        type_keys(&mut input, &[KeyCode::Left, KeyCode::Backspace]);
+        assert_eq!(input.text, "2026-12-26 03:2");
+        let mut input = offered("2026-12-26 03:22");
+        type_keys(&mut input, &[KeyCode::End, KeyCode::Char('x')]);
+        assert_eq!(input.text, "2026-12-26 03:22x");
+        // Enter takes it as it is.
+        let mut input = offered("now");
+        assert_eq!(
+            input.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            LineEvent::Submit
+        );
+        assert_eq!(input.text, "now");
+        // Nothing offered: as before.
+        assert!(!offered("").is_offered());
     }
 
     #[test]

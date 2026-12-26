@@ -148,7 +148,7 @@ Xylem laisse à d'autres programmes », plus bas.
 | Historique | fenêtre d'historique avec signets | ↑ à l'invite ouvre une liste (taper filtre, Del oublie), un historique par type, conservé entre les sessions |
 | Configuration | 7 pages, éditeur de couleurs par élément (F4), Alt-Export | 4 pages avec les options pertinentes sous Linux ; F4 choisit parmi 12 thèmes prêts à l'emploi ; couleurs individuelles dans `config.toml` |
 | Écran partagé | panneaux de statistiques optionnels de chaque côté | pas de panneau de statistiques |
-| Menus | menu Ctrl/Alt en maintenant la touche | idem dans les terminaux avec le protocole kitty ; F4 dans tous les terminaux |
+| Menus | menu Ctrl/Alt en maintenant la touche | idem dans les terminaux avec le protocole kitty et sous Windows ; F4 dans tous les terminaux |
 
 Options de configuration de ZTreeWin qui n'ont pas été reprises parce qu'elles
 sont propres à Windows : attributs RSH, jonctions, OEM/ANSI, EBCDIC, taille de

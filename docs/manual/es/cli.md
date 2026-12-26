@@ -2,6 +2,7 @@
 
 ```
 xy [--cwd-file ARCHIVO] [DÓNDE]
+xy --chooser-file ARCHIVO [--chooser-nul] [--chooser-one] [--chooser-dir] [DÓNDE]
 xy [-F] [-s] [-tN] --view ARCHIVO... [+LÍNEA | +/TEXTO]
 COMANDO | xy [-F] [-s] [-tN] --view - [+LÍNEA | +/TEXTO]
 ```
@@ -12,12 +13,70 @@ COMANDO | xy [-F] [-s] [-tN] --view - [+LÍNEA | +/TEXTO]
 |---|---|
 | nada | el directorio actual |
 | `DIRECTORIO` | ese directorio, como raíz del árbol |
+| `ARCHIVO` | su directorio, como raíz, con el cursor sobre el archivo en la ventana de archivos |
 | `user@host:` o `user@host:RUTA` | una máquina por SSH, en el directorio personal o en `RUTA` |
 | `ssh://[user@]host[:puerto][/RUTA]` | lo mismo, especificando el puerto |
 | `docker://[user@]container[/RUTA]` | un contenedor en ejecución, mediante `docker exec` |
 
 Las mismas direcciones funcionan en el comando `L` (Log) dentro de Xylem. Consulta
 [máquinas remotas](remote.md).
+
+Un archivo es lo que pasa el "Abrir con" de un gestor de archivos: la entrada
+del menú (`xylem.desktop`) ejecuta `xy %f` y ofrece Xylem para carpetas, así
+que Thunar, Nautilus, Dolphin y los demás lo muestran en "Abrir con" para una
+carpeta, y para un archivo una vez que eliges Xylem como otra aplicación. Un
+archivo oculto, que la lista no muestra, deja el cursor en el árbol.
+
+En Windows, `explorer-menu.ps1`, en el zip de la versión, añade **Open with
+Xylem** al menú del botón derecho del Explorador, para carpetas, unidades y
+archivos: véase [Windows](windows.md#el-menú-del-explorador).
+
+## Elegir archivos para otro programa
+
+`xy --chooser-file ARCHIVO` permite que otro programa te pida archivos: un
+editor, un script o el diálogo "abrir archivo" de un programa gráfico. Xylem
+se abre como de costumbre, con `CHOOSING` en la cabecera, y todo funciona como
+siempre: Branch, Showall, Filespec, `W` y la búsqueda difusa, así que los
+archivos pueden venir de muchas carpetas.
+
+| Tecla | Qué hace |
+|---|---|
+| Enter, en la ventana de archivos | escribe en `ARCHIVO` los archivos marcados de la lista, o el archivo bajo el cursor cuando no hay ninguno marcado, y sale |
+| Enter, en el árbol | va a los archivos, como siempre (con `--chooser-dir`, elige la carpeta) |
+| Q, o Esc en el árbol | sale sin elegir nada |
+| V | muestra el archivo en el visor, ya que Enter ya no lo hace |
+
+| Opción | Qué hace |
+|---|---|
+| `--chooser-nul` | termina cada ruta con un byte NUL en lugar de un salto de línea |
+| `--chooser-one` | un solo archivo: Enter elige el archivo bajo el cursor, marcado o no |
+| `--chooser-dir` | una carpeta: Enter en el árbol elige la carpeta bajo el cursor |
+
+- **Lo que se escribe:** una ruta absoluta por línea, cada una terminada en un
+  salto de línea, con los bytes de cada nombre tal como están en el disco. Un
+  enlace sigue siendo un enlace. `ARCHIVO` se vacía primero, así que nada de
+  lo que quedaba antes cuenta, y uno nuevo solo lo puedes leer tú.
+- **Un nombre con un salto de línea** se leería como dos rutas, así que se
+  rechaza con el motivo y no se escribe nada. Con `--chooser-nul` se puede
+  elegir. Un `\r` en un nombre se rechaza del mismo modo.
+- **Se rechazan, con el motivo:** los archivos de dentro de un archivador y
+  los archivos de una máquina remota, que el programa que los pidió no podría
+  abrir.
+- **Las preguntas de Q siguen apareciendo:** un envío a una máquina remota en
+  curso, copias editadas sin enviar, un programa en ejecución en la terminal
+  integrada. `confirm_quit` no vuelve a preguntar: Enter ya lo dijo.
+- **Alt+Q** sigue escribiendo el directorio en el `--cwd-file`, y sale sin
+  elegir nada.
+
+| Código de salida | Cuándo |
+|---|---|
+| 0 | las rutas se escribieron |
+| 1 | no se eligió nada (Q, Esc, Alt+Q) |
+| 2 | no se pudo escribir `ARCHIVO`; el motivo va a la salida de error estándar |
+
+[Elegir archivos para un editor, un script o un diálogo](howto-chooser.md)
+tiene ejemplos para Neovim, el shell y el diálogo "abrir archivo" del
+escritorio.
 
 ## Un archivo en el visor
 
@@ -124,6 +183,8 @@ Solo se miran las primeras 200 líneas, dentro de los primeros 64 KiB.
 | `-s` | Con `--view`: varias líneas en blanco de un texto se muestran como una. |
 | `-tN` | Con `--view`: una parada de tabulación cada `N` columnas de un texto, de 1 a 16. En el visor, `2`, `4` y `8` la cambian y `0` la devuelve. |
 | `--cwd-file ARCHIVO` | Al pulsar Alt+Q, escribe el directorio actual en `ARCHIVO`. Una función del shell lo lee y cambia de directorio. [Salir y cambiar el directorio de la shell](quit.md) incluye la función. |
+| `--chooser-file ARCHIVO` | Enter escribe los archivos elegidos en `ARCHIVO` y sale, para que otro programa los lea. Consulta [Elegir archivos para otro programa](#elegir-archivos-para-otro-programa). |
+| `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Con `--chooser-file`: NUL después de cada ruta; un solo archivo; una carpeta. |
 | `--default-config` | Muestra un archivo de configuración con cada opción, su valor predeterminado y un comentario explicativo. |
 | `--man` | Muestra la página de manual, en el idioma de la ayuda. Con la salida redirigida, imprime su código fuente roff. Ver [La página de manual](#la-página-de-manual). |
 | `-h`, `--help` | Muestra las opciones y la ruta del archivo de configuración. |

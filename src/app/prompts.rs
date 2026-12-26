@@ -71,7 +71,8 @@ pub(crate) enum PromptKind {
         file: PathBuf,
     },
     /// F5: name of the archive to create from these files.
-    CreateArchive(Vec<ArchiveItem>),
+    /// What to put in it, and the name offered (F2 on the empty line).
+    CreateArchive(Vec<ArchiveItem>, String),
     /// Confirmation of a Prune: the typed text must be `word`.
     Prune {
         root: PathBuf,
@@ -127,7 +128,7 @@ impl PromptKind {
             PromptKind::NewDate(_) => "date",
             PromptKind::BatchFile | PromptKind::ViewerBatchFile => "batch_file",
             PromptKind::BatchMask { .. } | PromptKind::ViewerBatchMask { .. } => "batch_mask",
-            PromptKind::CreateArchive(_) => "archive",
+            PromptKind::CreateArchive(..) => "archive",
             PromptKind::Execute => "execute",
             PromptKind::MakeDir(_) => "mkdir",
             PromptKind::RenameTagged { .. } => "rename_mask",
@@ -193,7 +194,7 @@ impl PromptKind {
     pub(crate) fn folder(&self) -> Option<bool> {
         match self {
             PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => Some(false),
-            PromptKind::BatchFile | PromptKind::CreateArchive(_) => Some(true),
+            PromptKind::BatchFile | PromptKind::CreateArchive(..) => Some(true),
             _ => None,
         }
     }
@@ -264,6 +265,19 @@ impl Prompt {
     /// F11 brings a bookmark into it: Log, Copy and Move.
     pub fn picks_bookmark(&self) -> bool {
         matches!(self.kind, PromptKind::Log | PromptKind::Transfer { .. })
+    }
+
+    /// The Filespec: F2 brings the current one into the line.
+    pub fn is_filespec(&self) -> bool {
+        matches!(self.kind, PromptKind::Filespec)
+    }
+
+    /// Create archive with nothing typed yet: the name F2 puts in the line.
+    pub fn offered_name(&self) -> Option<&str> {
+        match &self.kind {
+            PromptKind::CreateArchive(_, name) if self.input.text.is_empty() => Some(name),
+            _ => None,
+        }
     }
 
     /// A password: shown masked.
@@ -658,12 +672,10 @@ impl App {
             _ => fit_name(&base),
         };
         let default = self.current_path().join(format!("{stem}.tar.gz"));
+        let default = default.to_string_lossy().into_owned();
         let label = format!("ARCHIVE {} to (.zip, .tar, .tar.gz): ", describe(&sources));
-        self.open_prompt(
-            PromptKind::CreateArchive(items),
-            label,
-            &default.to_string_lossy(),
-        );
+        // Empty: F2 brings the name offered, and on a typed name the tree.
+        self.open_prompt(PromptKind::CreateArchive(items, default), label, "");
     }
 
     /// N: asks for the new date, prefilled with the current one (of the file or directory).
@@ -676,24 +688,19 @@ impl App {
                 None => return,
             }
         };
-        let modified = match &self.remote {
-            Some(r) => r.lstat(&paths[0]).ok().and_then(|f| f.modified),
-            None => fs::metadata(&paths[0]).and_then(|m| m.modified()).ok(),
-        };
+        // The clock's date and time, as XTree and ZTree offer it: what is
+        // typed replaces it, and Backspace takes it all.
         let pattern = self.options.date_format.pattern();
-        let current = modified
-            .map(|t| {
-                chrono::DateTime::<chrono::Local>::from(t)
-                    .format(pattern)
-                    .to_string()
-            })
-            .unwrap_or_default();
+        let now = chrono::Local::now().format(pattern).to_string();
         let what = match paths.as_slice() {
             [one] => fit_name(one),
             many => format!("{} tagged files", many.len()),
         };
         let label = format!("NEW DATE for {what} (date [HH:MM], now, today): ");
-        self.open_prompt(PromptKind::NewDate(paths), label, &current);
+        self.open_prompt(PromptKind::NewDate(paths), label, &now);
+        if let Some(prompt) = &mut self.prompt {
+            prompt.input.offer();
+        }
     }
 
     pub(crate) fn open_prompt(&mut self, kind: PromptKind, label: String, text: &str) {
@@ -845,7 +852,7 @@ impl App {
                 }
             }
             PromptKind::BatchMask { file } => self.write_batch(&file, &text),
-            PromptKind::CreateArchive(items) => {
+            PromptKind::CreateArchive(items, _) => {
                 let dest = ops::resolve_path(&text, &self.current_path());
                 if fs::symlink_metadata(&dest).is_ok() {
                     Err(format!("{} already exists", dest.display()))
@@ -1376,9 +1383,15 @@ impl App {
                 self.quit_dir = Some(dir);
                 self.should_quit = true;
             }
-            ConfirmKind::DeleteFiles { sources, to_trash } => {
-                if choice == 't' && !to_trash {
-                    return self.ask_delete_files(sources, true);
+            ConfirmKind::DeleteFiles {
+                sources,
+                mut to_trash,
+            } => {
+                // Trash in the first question goes there at once: Oops brings
+                // it back, so a second question would only be in the way.
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_files(sources, false);
@@ -1390,9 +1403,10 @@ impl App {
                     }
                 }
             }
-            ConfirmKind::DeleteFolders { dirs, to_trash } => {
-                if choice == 't' && !to_trash {
-                    return self.ask_delete_folders(dirs, true);
+            ConfirmKind::DeleteFolders { dirs, mut to_trash } => {
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_folders(dirs, false);
@@ -1406,9 +1420,10 @@ impl App {
                     self.duplicates_compare(id);
                 }
             }
-            ConfirmKind::DeleteDir { id, to_trash } => {
-                if choice == 't' && !to_trash {
-                    return self.ask_delete_dir_with(id, true);
+            ConfirmKind::DeleteDir { id, mut to_trash } => {
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_dir_with(id, false);
@@ -1634,4 +1649,48 @@ enum Disk {
 fn needs_new_dir(side: &Side, dest: &Path, sources: usize, paths: bool) -> bool {
     let new_name = !paths && sources == 1 && dest.parent().is_some_and(|p| side.is_dir(p));
     !side.exists(dest) && !new_name
+}
+
+/// Tab in Copy, Move and Log: the folder whose name starts with the last
+/// piece of `text` (case ignored), from `base` when the text is relative;
+/// on a name already complete, the next folder at that level (the one
+/// before, with `forward` false), round. The text keeps its form: what was
+/// relative stays relative. None when there is no folder to offer.
+pub(crate) fn complete_folder(base: &Path, text: &str, forward: bool) -> Option<String> {
+    let (dir, partial) = match text.rfind(std::path::is_separator) {
+        Some(i) => (&text[..=i], &text[i + 1..]),
+        None => ("", text),
+    };
+    let parent = ops::resolve_path(if dir.is_empty() { "." } else { dir }, base);
+    let mut names: Vec<String> = fs::read_dir(&parent)
+        .ok()?
+        .filter_map(Result::ok)
+        // `metadata` follows a link: a link to a folder is offered too.
+        .filter(|e| fs::metadata(e.path()).is_ok_and(|m| m.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    let lower = partial.to_lowercase();
+    let chosen = match names.iter().position(|n| n.to_lowercase() == lower) {
+        Some(i) if !partial.is_empty() => {
+            let len = names.len();
+            let next = if forward {
+                (i + 1) % len
+            } else {
+                (i + len - 1) % len
+            };
+            names.get(next)
+        }
+        _ => {
+            let mut starting = names
+                .iter()
+                .filter(|n| n.to_lowercase().starts_with(&lower));
+            if forward {
+                starting.next()
+            } else {
+                starting.next_back()
+            }
+        }
+    }?;
+    Some(format!("{dir}{chosen}"))
 }

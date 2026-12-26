@@ -13,7 +13,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -37,6 +37,10 @@ pub struct Terminal {
     parser: Arc<Mutex<vt100::Parser>>,
     /// The shell wrote something since the last draw.
     dirty: Arc<AtomicBool>,
+    /// Times the program asked where the cursor is (`ESC [ 6 n`), still to
+    /// answer. ConPTY asks it first thing on Windows and shows nothing
+    /// until it gets the answer.
+    queries: Arc<AtomicUsize>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Box<dyn Child + Send + Sync>,
@@ -97,6 +101,39 @@ impl Osc7 {
         self.pending.drain(..keep.max(rest).min(self.pending.len()));
         found
     }
+}
+
+/// Counts the questions "where is the cursor?" (`ESC [ 6 n`, Device Status
+/// Report) in what a program writes, across reads.
+#[derive(Default)]
+struct CursorQueries {
+    /// The end of the last read that could be the start of one.
+    tail: Vec<u8>,
+}
+
+impl CursorQueries {
+    const QUERY: &'static [u8] = b"\x1b[6n";
+
+    fn count(&mut self, data: &[u8]) -> usize {
+        let mut joined = std::mem::take(&mut self.tail);
+        joined.extend_from_slice(data);
+        let found = joined
+            .windows(Self::QUERY.len())
+            .filter(|w| *w == Self::QUERY)
+            .count();
+        // Keep what could be a query cut in two, but not one already counted.
+        let keep = (1..Self::QUERY.len())
+            .rev()
+            .find(|&k| joined.len() >= k && joined.ends_with(&Self::QUERY[..k]))
+            .unwrap_or(0);
+        self.tail = joined[joined.len() - keep..].to_vec();
+        found
+    }
+}
+
+/// The answer to `ESC [ 6 n`: the cursor's row and column, from 1.
+fn cursor_report(row: u16, col: u16) -> String {
+    format!("\x1b[{};{}R", row + 1, col + 1)
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -211,15 +248,18 @@ impl Terminal {
         let dirty = Arc::new(AtomicBool::new(true));
         let mut reader = pair.master.try_clone_reader()?;
         let reported = Arc::new(Mutex::new(None));
-        let (p, d) = (parser.clone(), dirty.clone());
+        let queries = Arc::new(AtomicUsize::new(0));
+        let (p, d, q) = (parser.clone(), dirty.clone(), queries.clone());
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             let mut repeats = Repeats::default();
             let mut expanded = Vec::new();
+            let mut asks = CursorQueries::default();
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
+                q.fetch_add(asks.count(&buf[..n]), Ordering::Relaxed);
                 repeats.expand(&buf[..n], &mut expanded);
                 p.lock()
                     .unwrap_or_else(|e| e.into_inner())
@@ -232,6 +272,7 @@ impl Terminal {
         Ok(Terminal {
             parser,
             dirty,
+            queries,
             master: pair.master,
             writer,
             child,
@@ -275,16 +316,24 @@ impl Terminal {
         let dirty = Arc::new(AtomicBool::new(true));
         let mut reader = pair.master.try_clone_reader()?;
         let reported = Arc::new(Mutex::new(None));
-        let (p, d, r) = (parser.clone(), dirty.clone(), reported.clone());
+        let queries = Arc::new(AtomicUsize::new(0));
+        let (p, d, r, q) = (
+            parser.clone(),
+            dirty.clone(),
+            reported.clone(),
+            queries.clone(),
+        );
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             let mut osc7 = Osc7::default();
             let mut repeats = Repeats::default();
             let mut expanded = Vec::new();
+            let mut asks = CursorQueries::default();
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
+                q.fetch_add(asks.count(&buf[..n]), Ordering::Relaxed);
                 if let Some(dir) = osc7.feed(&buf[..n]) {
                     *r.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
                 }
@@ -300,6 +349,7 @@ impl Terminal {
         Ok(Terminal {
             parser,
             dirty,
+            queries,
             master: pair.master,
             writer,
             child,
@@ -318,8 +368,18 @@ impl Terminal {
         self.parser.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Whether there is new output to draw (and clears the flag).
-    pub fn take_dirty(&self) -> bool {
+    /// Whether there is new output to draw (and clears the flag). Answers
+    /// first where the cursor is, if the program asked.
+    pub fn take_dirty(&mut self) -> bool {
+        let asked = self.queries.swap(0, Ordering::Relaxed);
+        if asked > 0 {
+            let (row, col) = self.parser().screen().cursor_position();
+            let answer = cursor_report(row, col);
+            for _ in 0..asked {
+                let _ = self.writer.write_all(answer.as_bytes());
+            }
+            let _ = self.writer.flush();
+        }
         self.dirty.swap(false, Ordering::Relaxed)
     }
 
@@ -1032,6 +1092,22 @@ fn repeat_count(params: &[u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_queries_are_counted_even_cut_between_reads() {
+        let mut q = CursorQueries::default();
+        assert_eq!(q.count(b"hello\x1b[6n"), 1);
+        assert_eq!(q.count(b"\x1b["), 0);
+        assert_eq!(q.count(b"6nx\x1b[6n\x1b[6n"), 3);
+        // Other sequences are not questions.
+        assert_eq!(q.count(b"\x1b[5n\x1b[16n\x1b[6m"), 0);
+        // A query is not counted twice for being kept as a tail.
+        assert_eq!(q.count(b"\x1b[6"), 0);
+        assert_eq!(q.count(b"n"), 1);
+        assert_eq!(q.count(b""), 0);
+        assert_eq!(cursor_report(0, 0), "\x1b[1;1R");
+        assert_eq!(cursor_report(4, 9), "\x1b[5;10R");
+    }
 
     /// What a stream of output leaves on a screen, cut every `step` bytes.
     fn screen_of(output: &[u8], step: usize) -> String {
