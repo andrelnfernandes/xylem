@@ -300,3 +300,125 @@ primeira tela e só saía com `pkill`. A causa e a correção são dele.
   redimensionamento, Ctrl+Z com `fg`, e o gerenciador (V, Esc, sair), iguais ao binário
   de antes.
 - **Não conferido:** macOS e FreeBSD (pedido ao zoomosis), o mouse e a colagem.
+
+
+## Etapa 6: a tabela pela entrada padrão (aprovada em 2026-12-23, branch `view-stdin-table`)
+
+Pedido do autor, depois de o teste dos exemplos do manual mostrar que `cat t.csv | xy
+--view -` saía como texto e SQLite, Parquet e XLSX em hex: todo leitor de tabela decide
+pela extensão, e o arquivo guardado se chamava `stdin`.
+
+- **Desenho:** depois de guardada a entrada, os primeiros e os últimos 64 KiB do arquivo
+  são comparados (`tabular_loader::extension_of_bytes`) e o arquivo é renomeado para
+  `stdin.<extensão>`. Nenhum leitor mudou: o viewer abre o arquivo como abriria um de
+  mesmo nome no disco, pelos mesmos processos e limites.
+- **Binários:** SQLite (`SQLite format 3\0`), Parquet (`PAR1` nas duas pontas), e ZIP
+  com `xl/workbook.xml` (XLSX) ou `xl/workbook.bin` (XLSB) no diretório, ou com a
+  primeira entrada `mimetype` de um ODS.
+- **Texto:** até 200 linhas dentro dos primeiros 64 KiB. JSON Lines se toda linha vai
+  de `{` a `}`. CSV ou TSV se toda linha tem o mesmo número (um ao menos) de tabulações,
+  vírgulas ou pontos e vírgulas fora de aspas, e a primeira linha só tem nomes: nenhum
+  campo vazio, nenhum número.
+- **O que fica texto, de propósito:** uma linha só, linha em branco, caractere de
+  controle (cores de terminal), vírgula seguida de espaço (prosa), aspas abertas no fim
+  da linha, e primeira linha com número. A primeira versão não tinha a regra do número
+  e transformava a saída do `du` (tamanho, tabulação, caminho) em tabela, com a primeira
+  linha como nomes.
+- **Fora:** XLS (mesmo contêiner de um DOC) e DBF (sem assinatura).
+- **Ameaça:** a detecção só compara bytes e conta separadores; quem interpreta é o
+  leitor do formato, que já trata o arquivo como hostil. Um ZIP que só cita o nome da
+  pasta de trabalho vai ao leitor de planilhas, como iria um arquivo chamado `.xlsx`.
+- **Conferido no tmux (Linux):** CSV, JSON Lines, SQLite, Parquet e XLSX abrem como
+  tabela; `git log`, `ps aux`, `ls -l`, `du -a` e um TOML continuam texto; com a saída
+  num pipe os bytes passam como antes; a pasta da execução é removida ao sair.
+- **Não conferido:** ODS e XLSB pelo pipe (sem amostra no repositório; só o teste
+  unitário da detecção), macOS, BSDs e Windows.
+
+
+## Etapa 7: `-F`, sair quando o texto cabe na tela (aprovada em 2026-12-24, branch `view-quit-if-fits`)
+
+Da comparação com `less`, `more` e `most` (medida em 2026-12-24): com
+`PAGER="xy --view -"`, um `git log -1` de uma linha tomava a tela e pedia uma tecla; o
+Git chama o `less` com `-F`. O autor decidiu que é escolha do usuário: um parâmetro,
+com o padrão como estava, e sem variável de ambiente (`PAGER` e `core.pager` aceitam
+argumentos; uma variável única no estilo da `LESS` fica para quando houver mais o que
+fixar).
+
+- **Regra:** com `-F`, um arquivo só (ou a entrada padrão), texto em UTF-8 sem NUL, até
+  1 MiB, que não seja tabela pela extensão, e cujas linhas caibam em `linhas - 1` da
+  tela, contando as linhas que uma linha larga ocupa: escreve e termina com código 0.
+  Qualquer outra coisa abre o viewer como sempre.
+- **Ameaça:** o que é escrito passa por `log::strip_ansi`, como as linhas do viewer: só
+  as cores do texto saem, escritas pelo crossterm; negrito e sublinhado viram as duas
+  cores do viewer; qualquer outra sequência é retirada; controles e controles bidi
+  viram `·`. Copiar os bytes crus abriria pelo `-F` o que o viewer fecha (título da
+  janela, OSC 52).
+- **Sem piscar:** a decisão é tomada antes de `ratatui::try_init`; a entrada padrão já
+  estava lida.
+- **Diferença para o viewer:** um Markdown sai como fonte, não renderizado; outra
+  codificação que não UTF-8 abre o viewer.
+- **Conferido no tmux (Linux):** `git log -1` com e sem cores (imprime, código 0), texto
+  com OSC 0 e OSC 52 (título do painel inalterado), 13 linhas numa tela de 14
+  (imprime) e 14 (viewer), `-s`, entrada vazia, CSV pelo pipe (tabela), binário e dois
+  arquivos (viewer), `-F` sem `--view` (erro).
+- **Não conferido:** Windows (as cores vão pelo crossterm, não testado), macOS, BSDs.
+
+## Etapa 8: `2`, `4`, `8` e `0` escolhem a tabulação no texto (aprovada em 2026-12-25, branch `view-tab-keys`)
+
+Pedido do zoomosis na issue 191: o Tab alternando entre 2, 4 e 8. O Tab já abre o
+sumário (livro, PDF, Markdown), anda pelos links e lista os arquivos de um patch; os
+números estavam livres no texto e, nos quadrinhos, já dizem "quantos" (`2` `4` `6` `8`
+cortam a página, `0` a devolve inteira).
+
+- **Teclas:** `2`, `4` e `8` no modo texto, sem Ctrl nem Alt; `0` volta à tabulação com
+  que o programa começou (8, ou a do `-tN`). Uma nota diz `Tab stop: N`. Os outros
+  números não fazem nada; os outros valores continuam só no `-tN`.
+- **Onde vale:** no texto do próprio arquivo, inteiro na memória ou lido por janela.
+  Não em hexa, dump, tabela, nem no Markdown formatado (tabulação fixa em 8) ou num
+  documento cujo texto é o Xylem que monta.
+- **Como:** as linhas guardam as tabulações já trocadas por espaços, então a troca as
+  monta de novo a partir dos bytes, pelo mesmo caminho da troca de codificação (`O`),
+  e volta à linha que estava no topo. Nada do arquivo é lido além do que já era.
+- **Vale para o processo:** a largura é uma só (a janela de um arquivo grande monta as
+  linhas noutra thread), então fica para os textos abertos depois, até o programa
+  terminar. Não é gravada na configuração.
+- **Fecha uma porta:** número antes de uma tecla, como prefixo de repetição do `less` e
+  do `most`, não cabe mais no modo texto.
+- **Testado:** unidade (as três larguras, o `0`, os números sem efeito, hexa); num
+  terminal: arquivo pequeno, `-t3` com `0`, arquivo de 700 mil linhas (32 MB) perto do
+  fim, entrada por pipe.
+
+## Correção: `+LINE` num arquivo lido por janela (2026-12-25, branch `view-line-big`)
+
+`xy --view FILE +500000` num arquivo acima de 16 MiB parava na última linha contada
+quando o arquivo abria (a 24.336 num arquivo de 700 mil linhas) e ficava ali, com
+`Still counting the lines`. Achado ao testar a Etapa 8; nunca saiu numa versão.
+
+- **Causa:** o `goto_line` limitava a linha pedida às linhas já contadas e esquecia o
+  pedido. Para o `g` isso bastava (a pessoa pede de novo); o `+LINE` pede uma vez só,
+  logo ao abrir, quando quase nada foi contado.
+- **Correção:** a linha pedida além do que foi contado fica guardada (o mesmo `wish`
+  que a recarga depois do `E` já usava) e o `poll_text` vai a ela quando a contagem
+  chega lá; além do fim, à última. A nota diz `Counting the lines: to line N when the
+  count reaches it` e depois `Line N of M`. Vale para o `g` também.
+- **Uma tecla que rola o texto desiste da linha:** setas, PgUp, PgDn, Home, End e a
+  roda do mouse limpam o pedido, para a tela não pular depois.
+- **Com filtro de linhas (`&`)** fica como era: a nota `Still counting the lines`.
+- **Testado:** unidade (linha do meio, além do fim, tecla antes); num terminal, o
+  arquivo de 700 mil linhas com `+500000`, `+9000000`, `g`, e pelo pipe.
+
+## Em estudo: seguir o pipe, como `tail -f` e o `F` do `less` (2026-12-24)
+
+Hoje a entrada padrão é lida inteira para um arquivo antes de o viewer abrir. Daí dois
+limites medidos contra o `less`: um comando que escreve aos poucos (`journalctl -f`, um
+`make` longo) só aparece quando termina, e o que chega depois não entra. O `most` tem o
+mesmo limite. O autor pediu para registrar como em estudo, sem data.
+
+- **Caminho provável:** abrir o viewer na primeira leitura e continuar copiando o pipe
+  para o arquivo guardado numa thread; o viewer já acompanha um arquivo em disco que
+  cresce (`follow_tick`), e passaria a acompanhar esse.
+- **A decidir:** Ctrl+C enquanto o comando ainda escreve (hoje interrompe o comando,
+  porque a tela ainda não mudou); o teto de 512 MiB com uma entrada que não acaba; o
+  tipo (tabela, PDF) só é conhecido com os primeiros bytes, e uma tabela não pode ser
+  lida pela metade; `+/TEXTO` num texto que ainda não chegou; e o `-F`, que precisa do
+  fim da entrada para saber se cabe.

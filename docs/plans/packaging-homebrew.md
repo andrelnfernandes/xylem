@@ -104,6 +104,10 @@ do plano (2026-12-12).
   `packaging/homebrew/`: preenche a fórmula com a última tag, `brew install
   --build-from-source` num tap local, `brew test` e `brew audit --strict`. Aqui não há
   `brew`: este próprio PR é o primeiro a rodá-lo.
+  Desde 2026-12-24 quem lê o diff é o job `homebrew-changed`, em Ubuntu, e o `homebrew`
+  só pede um Mac quando a fórmula mudou: lido no Mac, todo PR esperava uma máquina
+  macOS para saber que não havia o que construir, e os que não a recebiam em 15
+  minutos apareciam como falha (PRs 221, 222 e 223).
 - **A documentação:** o README (inglês e português) e o `start.md` (seis línguas)
   dizem como instalar pelo Homebrew e, a pedido do autor, citam o `xylem-bin` do AUR,
   mantido por Amir Husayn Panahifar desde a 0.8.0, com um agradecimento.

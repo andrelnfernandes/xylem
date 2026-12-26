@@ -987,7 +987,7 @@ impl App {
         }
         if !self.options.edit_binary {
             return Err(
-                "Binary file: editing binary files is disabled in F12 (O opens it in its own program)"
+                "Binary file: E edits bytes only when turned on in F12 (V then H shows them, O opens it in its own program)"
                     .into(),
             );
         }

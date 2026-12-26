@@ -38,10 +38,11 @@ editor = ""
 editor_in_frame = true
 # Pass Xylem's active color theme to the editor (vi/vim/nvim and framed editors).
 editor_theme = true
-# Allow editing binary files with E (using binary_editor, [editors].binary or
-# an auto-detected terminal hex editor: hexedit, heh, bvi, dhex). Set to false
-# to refuse binary files on E.
-edit_binary = true
+# Let E edit binary files (with binary_editor, [editors].binary or the first
+# terminal hex editor found: hexedit, heh, bvi, dhex). Off by default since
+# 0.12.0: a hex editor writes over the bytes of the file with no way back.
+# The viewer shows them and writes nothing (V, then H).
+edit_binary = false
 # Hex / binary editor for the E key on binary files. Empty: [editors].binary
 # or auto-detected (hexedit, heh, bvi, dhex).
 binary_editor = ""
@@ -407,7 +408,7 @@ impl Default for Options {
             editor: String::new(),
             editor_in_frame: true,
             editor_theme: true,
-            edit_binary: true,
+            edit_binary: false,
             binary_editor: String::new(),
             help_language: "auto".into(),
             opener: String::new(),

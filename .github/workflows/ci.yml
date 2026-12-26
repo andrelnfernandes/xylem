@@ -127,9 +127,14 @@ jobs:
   # The formula of the Homebrew tap (packaging/homebrew), built from the
   # source of the last tag on a Mac, tested and audited: only when a pull
   # request changes it, since the build takes minutes.
-  homebrew:
+  # Whether it changed is read on Linux: read on the Mac, every pull request
+  # waited for a macOS runner to learn that it had nothing to build, and the
+  # ones that got none in 15 minutes were cancelled and showed as failed.
+  homebrew-changed:
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.changed.outputs.yes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -145,8 +150,16 @@ jobs:
           else
             echo "The formula did not change: nothing to build"
           fi
+
+  homebrew:
+    needs: homebrew-changed
+    if: needs.homebrew-changed.outputs.changed == '1'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - name: Build, test and audit the formula
-        if: steps.changed.outputs.yes
         run: |
           tag=$(git describe --tags --abbrev=0 "$GITHUB_SHA")
           sh packaging/homebrew/render.sh "$tag" > xylem.rb

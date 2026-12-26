@@ -954,3 +954,41 @@ arquivos (abaixo).
   outras.
 - Os testes do manual (`help::tests`) conferem os títulos, os links e as âncoras de
   cada língua, e o layout de 20 a 200 colunas.
+
+### As letras sem fonte: a reserva por escrita (aprovada em 2026-12-23, branch `book-script-fonts`)
+
+Relato do autor: num Mobipocket de 28 línguas, as páginas em devanágari, tâmil, árabe,
+tailandês, chinês e outras saíam só com quadradinhos. Um Mobipocket não traz fontes, e a
+Noto Serif embutida só tem latim, grego e cirílico; a decisão 2 dizia que nenhuma fonte do
+sistema era lida. O autor aprovou mudar isso para as letras que nenhuma fonte tem.
+
+- **Quem sabe o que falta:** o processo do livro, fechado, que é quem tem o texto e as
+  fontes. Pedido novo `Missing`: as letras fora do ASCII do livro, as mais usadas
+  primeiro, que nenhuma fonte registrada tem (as do livro, a Noto Serif, as do
+  `book_fonts`, as reservas já recebidas); até 64 por resposta. Ficam de fora espaços,
+  controles e os caracteres que só dizem como as letras se juntam ou em que sentido correm.
+- **Quem procura a fonte:** o viewer, com `fc-match "serif:charset=<hex>"` para a letra
+  mais usada das que faltam. O padrão é feito só do número da letra, então nada que o
+  livro diz chega à linha de comando. O viewer lê o arquivo como bytes, sem olhar dentro
+  (até 32 MiB: a coleção CJK da Noto Serif tem 26 MiB), e manda no pedido novo `Fallback`.
+  Depois pergunta de novo, porque uma fonte costuma trazer a escrita inteira. Cada letra
+  é tentada uma vez; no máximo 48 tentativas e 24 fontes, 96 MiB no total.
+- **Como a fonte é usada:** registrada com um nome do Xylem e posta como reserva de todas
+  as escritas, depois das anteriores. O Parley só consulta a reserva quando as fontes do
+  texto não têm a letra, e escolhe letra a letra, então uma fonte serve o que tem e nada
+  mais. A primeira tentativa usava as amostras de escrita do fontique para decidir a que
+  escritas cada fonte servia; não funciona: a amostra do árabe são sinais raros (U+0600 e
+  seguintes) que a DejaVu Sans, com todas as letras árabes, não tem.
+- **O que não muda:** um livro em que toda letra tem fonte não dispara nenhum `fc-match`
+  e não lê fonte do sistema. Onde não há `fc-match` (Windows, macOS) nada muda.
+- **Aviso:** com 16 letras ou mais ainda sem fonte, o rodapé diz `Some letters of this
+  book have no font on this system: T shows the text`. A nota do `Y` diz quantas fontes
+  do sistema foram tomadas.
+- **Processo reiniciado:** as mesmas fontes são mandadas de novo, sem perguntar outra vez.
+- **Conferido:** no livro do relato, 8 fontes tomadas (sete Noto Serif e a DejaVu Sans
+  para árabe e hebraico), abertura em 0,3 s, 238 páginas; páginas em devanágari, japonês
+  e árabe (ligado, da direita para a esquerda) conferidas como imagem.
+- **Não conferido:** as páginas no Kitty ou no Ghostty, macOS, os BSDs, e um livro com
+  fontes próprias que cobrem só parte de uma escrita.
+- **Fora:** escolher a reserva pela língua (`lang`) do trecho, que distinguiria chinês de
+  japonês na mesma coleção; uma opção para desligar a reserva.

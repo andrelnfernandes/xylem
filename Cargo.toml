@@ -1,7 +1,7 @@
 [package]
 # On crates.io "xylem" and "xy" belong to other projects; the command is `xy`.
 name = "xylem-fm"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 # The oldest Rust that builds it, checked in CI: what the dependencies ask for.
 rust-version = "1.96"
@@ -10,7 +10,7 @@ repository = "https://github.com/andrelnfernandes/xylem"
 homepage = "https://andrelnfernandes.github.io/xylem/"
 description = "Terminal file manager: one tree for your whole disk, tags across folders, SQLite and spreadsheets in the viewer, duplicates, SSH and cloud"
 readme = "README.md"
-keywords = ["file-manager", "xtree", "ztree", "tui", "terminal"]
+keywords = ["file-manager", "tui", "xtree", "pager", "viewer"]
 categories = ["command-line-utilities", "filesystem"]
 # What goes to crates.io: the code, the demo files (which its tests read), the
 # fonts of the books drawn as pages, the Windows icon (build.rs), the license

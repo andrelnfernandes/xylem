@@ -70,7 +70,7 @@ arrière-plan, en HTTPS uniquement et en cinq secondes au plus ; sans réseau, o
 sans `curl`, rien n'est dit et il réessaie le lendemain. La requête ne contient
 rien de plus que `xylem/` et la version que vous utilisez ; le site voit votre
 adresse IP, comme pour toute visite. Rien n'est téléchargé ni installé : quand
-une version plus récente existe, la ligne du haut indique `0.11.0 is out` à
+une version plus récente existe, la ligne du haut indique `0.12.0 is out` à
 côté de l'horloge, et un message donne l'adresse des versions. Mettez à jour
 comme vous avez installé : le gestionnaire de paquets pour un `.deb` ou un
 `.rpm`, une nouvelle archive sinon.

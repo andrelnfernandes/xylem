@@ -91,6 +91,10 @@ Em mais detalhe:
   olhar (caracteres escondidos nos nomes, arquivos setuid, executáveis sem
   proteções, documentos do Office com macros), a Linha do tempo mostra os
   arquivos por data, e a Tabela abre a lista no visualizador de tabelas.
+- **Um pager a partir do shell:** `xy --view ARQUIVO` mostra um arquivo no
+  visualizador e mais nada, e `COMANDO | xy --view -` o que um comando escreve,
+  como o `less` e o `most`, para texto, tabelas, livros, imagens e PDFs
+  ([a linha de comando](docs/manual/pt/cli.md#um-arquivo-no-visualizador)).
 - **Olhar dentro:** um visualizador de texto, hex e dump com busca, filtro de linhas
   com expressões regulares e cores de sintaxe, Markdown renderizado, ebooks EPUB,
   FB2 e Mobipocket para ler como livro, quadrinhos (CBZ, CB7, CBT, e CBR pelo 7-Zip) lidos
@@ -185,13 +189,41 @@ de azul):
 ## Uso
 
 ```bash
-xy [diretório]
+xy [diretório]                 # o gerenciador de arquivos
+xy --view ARQUIVO...           # um arquivo, ou vários, no visualizador: um pager
+COMANDO | xy --view -          # o que um comando escreve, pela entrada padrão
 ```
 
 Sem argumento, abre o diretório atual. `xy --help` mostra as opções. Para o
 shell ficar no diretório em que você estava ao sair com Alt+Q, acrescente a
 pequena função de shell de
 [Sair e mudar o diretório da shell](docs/manual/pt/quit.md).
+
+### Como pager (`xy --view`)
+
+`xy --view` é o visualizador sozinho, sem o gerenciador em volta, usado como
+pager para tudo o que o visualizador lê: texto, e também o que o `less` e o
+`most` não leem, como uma tabela, um PDF, um livro ou uma figura. Ele lê um
+arquivo ou a entrada padrão, e Q ou Esc volta ao shell.
+
+Ele não toma o lugar do `less` para texto puro: lê o pipe até o fim antes da
+primeira tela, e não acompanha um pipe como o `tail -f`.
+
+```bash
+xy --view server.log +/error            # começa na primeira linha com "error"
+xy --view relatorio.pdf dados.xlsx      # N e P vão de um arquivo ao outro
+git log --stat | xy --view -            # a entrada padrão
+journalctl -b | xy --view -
+curl -s https://example.org/data.csv | xy --view -    # uma tabela abre como tabela
+PAGER="xy -F --view -" git diff         # como pager; -F: uma saída curta é escrita e o xy termina
+MANPAGER="xy --view -" man ls
+xy --view notas.txt | grep -n todo      # num pipe ele copia os bytes, como o cat
+```
+
+O texto não tem moldura, então o mouse do terminal o seleciona. As cores do
+`git log --color` e o negrito de uma página de manual aparecem como tais, e
+nenhuma outra sequência de escape chega ao terminal.
+[A linha de comando](docs/manual/pt/cli.md#um-arquivo-no-visualizador) tem o resto.
 
 **Vindo da 0.7?** Algumas teclas Alt mudaram na 0.8 (Alt+U agora é o Uso, Alt+D os
 Duplicados); [O que Ctrl e Alt querem dizer](docs/manual/pt/tagging.md#o-que-ctrl-e-alt-querem-dizer)
@@ -205,8 +237,8 @@ ARM64 (estático, roda em qualquer distribuição) ou Windows x86_64. Extraia e
 coloque o `xy` (`xy.exe`) numa pasta do `PATH`, por exemplo:
 
 ```bash
-tar xzf xy-v0.11.0-x86_64-unknown-linux-musl.tar.gz
-install -m 755 xy-v0.11.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
+tar xzf xy-v0.12.0-x86_64-unknown-linux-musl.tar.gz
+install -m 755 xy-v0.12.0-x86_64-unknown-linux-musl/xy ~/.local/bin/
 ```
 
 Cada arquivo tem um `.sha256` ao lado, para conferir com `sha256sum -c`.

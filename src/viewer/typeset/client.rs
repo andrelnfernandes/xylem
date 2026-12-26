@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use super::choice::Family;
 use super::protocol::{
-    LaidOut, Link, MAX_FAMILIES, MAX_LINKS_REPLY, MAX_MEMORY, MAX_OPENED, MAX_TYPESET, Opened,
-    Page, Reply, Request, picture_limit,
+    LaidOut, Link, MAX_FALLBACK, MAX_FAMILIES, MAX_LINKS_REPLY, MAX_MEMORY, MAX_MISSING_REPLY,
+    MAX_OPENED, MAX_TYPESET, Opened, Page, Reply, Request, picture_limit,
 };
 use super::worker::ARG;
 use crate::viewer::pdf::client::{Failure, MAX_DEATHS};
@@ -37,7 +37,20 @@ pub struct Pages {
     /// Those of them the process could read: the number of each among
     /// `families`, and its name.
     chosen: Vec<(usize, String)>,
+    /// The font files of this machine sent for the letters no other font
+    /// had, in the order sent; sent again to a process started again.
+    fallbacks: Vec<PathBuf>,
+    /// Whether the book still has letters with no font.
+    lacking: bool,
 }
+
+/// How many letters are tried for a font of the system: each try starts
+/// `fc-match` once.
+const MAX_TRIES: usize = 2 * super::fonts::MAX_FALLBACKS;
+
+/// How many letters with no font make a book one that lacks letters: a
+/// script, not a stray sign that no font of the machine happens to have.
+const LACKING: usize = 16;
 
 impl Pages {
     /// Starts the process and opens the book at `path`.
@@ -63,9 +76,67 @@ impl Pages {
             deaths: 0,
             families,
             chosen: Vec::new(),
+            fallbacks: Vec::new(),
+            lacking: false,
         };
         pages.chosen = pages.send_faces(stop)?;
+        pages.find_fallbacks(stop)?;
         Ok(pages)
+    }
+
+    /// The font files of this machine taken for the letters the book's
+    /// fonts and Xylem's lack.
+    pub fn fallbacks(&self) -> &[PathBuf] {
+        &self.fallbacks
+    }
+
+    /// Whether the book has [`LACKING`] letters or more that no font found
+    /// has a glyph for.
+    pub fn lacking(&self) -> bool {
+        self.lacking
+    }
+
+    /// Asks the process which letters of the book no font has and, for the
+    /// most used of them, asks fontconfig for a font of this machine and
+    /// sends it; then asks again, since one font often brings a whole
+    /// script. A letter is tried once, and at most [`MAX_TRIES`] of them.
+    fn find_fallbacks(&mut self, stop: &AtomicBool) -> Result<(), Failure> {
+        let mut tried = std::collections::HashSet::new();
+        self.lacking = false;
+        for _ in 0..MAX_TRIES {
+            let missing =
+                match self.ask(&Request::Missing, MAX_MISSING_REPLY, None, OPEN_TIME, stop)? {
+                    Reply::Missing(letters) => letters,
+                    Reply::Failed(_) => return Ok(()),
+                    _ => return self.crashed(),
+                };
+            self.lacking = missing.len() >= LACKING;
+            let Some(letter) = missing.into_iter().find(|c| tried.insert(*c)) else {
+                return Ok(());
+            };
+            let Some(file) = super::choice::covering(letter) else {
+                continue;
+            };
+            if self.fallbacks.contains(&file) {
+                continue;
+            }
+            if self.send_fallback(&file, stop)? {
+                self.fallbacks.push(file);
+            }
+        }
+        Ok(())
+    }
+
+    /// Sends one font file as a fallback: whether the process took it.
+    fn send_fallback(&mut self, file: &Path, stop: &AtomicBool) -> Result<bool, Failure> {
+        let Some(data) = super::choice::read_within(file, MAX_FALLBACK) else {
+            return Ok(false);
+        };
+        match self.ask(&Request::Fallback { data }, 16, None, OPEN_TIME, stop)? {
+            Reply::Faced(ok) => Ok(ok),
+            Reply::Failed(_) => Ok(false),
+            _ => self.crashed(),
+        }
     }
 
     /// The families the person chose that the process could read: the
@@ -229,6 +300,9 @@ impl Pages {
         }
         self.process = Some(process);
         self.send_faces(stop)?;
+        for file in self.fallbacks.clone() {
+            self.send_fallback(&file, stop)?;
+        }
         if let Some(page) = self.page {
             match self.ask(
                 &Request::Typeset(page),
@@ -352,6 +426,18 @@ mod tests {
         assert!(text(&mut pages, toc[3]).contains("Notes"));
         // The last entry, out of the order of the pages.
         assert_eq!(toc[4], 0);
+    }
+
+    /// A book whose letters Noto Serif has asks fontconfig for nothing: no
+    /// font of the system is read for it.
+    #[test]
+    fn a_book_with_a_font_for_every_letter_takes_none_of_the_system() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("b.epub");
+        std::fs::write(&path, crate::viewer::epub::test_books::long_book()).unwrap();
+        let pages = Pages::open(&path, &NO).unwrap();
+        assert!(pages.fallbacks().is_empty(), "{:?}", pages.fallbacks());
+        assert!(!pages.lacking());
     }
 
     #[test]

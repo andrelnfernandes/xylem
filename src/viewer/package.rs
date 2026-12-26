@@ -11,8 +11,35 @@ use quick_xml::reader::Reader;
 
 pub(super) mod html;
 
-/// Most entries in the package.
-pub(super) const MAX_ENTRIES: usize = 10_000;
+/// Most entries in the package. A book converted from a PDF may keep every
+/// ornament of every page as a picture of its own: one seen had 24,902
+/// entries, 24,871 of them pictures of some 75 bytes. The ceiling bounds the
+/// names kept here; what is read of the parts has ceilings of its own.
+pub(super) const MAX_ENTRIES: usize = 100_000;
+
+/// Why a package was not opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotOpened {
+    /// Not a ZIP, or one that cannot be read.
+    NotAPackage,
+    /// More entries than [`MAX_ENTRIES`].
+    TooManyParts,
+}
+
+impl NotOpened {
+    /// The reason as the viewer shows it: `not_one` when the file is no
+    /// package at all, else that the `thing` (document, book) has too many
+    /// parts, so that a file refused for its size is not taken for a broken
+    /// one.
+    pub(super) fn says(self, not_one: &str, thing: &str) -> String {
+        match self {
+            NotOpened::NotAPackage => not_one.to_string(),
+            NotOpened::TooManyParts => {
+                format!("The {thing} has over 100,000 parts: showing the bytes")
+            }
+        }
+    }
+}
 /// Most XML elements open at once.
 pub(super) const MAX_DEPTH: usize = 256;
 
@@ -219,6 +246,9 @@ pub(super) fn resolve(dir: &str, target: &str) -> Option<String> {
 pub(super) struct Package<R: Read + Seek> {
     zip: zip::ZipArchive<R>,
     pub(super) names: Vec<String>,
+    /// The same names, to ask for one without going through them all: a book
+    /// asks once for each of its pictures.
+    known: std::collections::HashSet<String>,
     limits: Limits,
     used: u64,
     /// A part was cut at its limit, or the total was reached.
@@ -227,21 +257,20 @@ pub(super) struct Package<R: Read + Seek> {
 }
 
 impl<R: Read + Seek> Package<R> {
-    pub(super) fn open(reader: R, limits: Limits) -> Result<Self, String> {
-        let zip = zip::ZipArchive::new(reader)
-            .map_err(|_| "Not a document this viewer can read: showing the bytes".to_string())?;
+    pub(super) fn open(reader: R, limits: Limits) -> Result<Self, NotOpened> {
+        let zip = zip::ZipArchive::new(reader).map_err(|_| NotOpened::NotAPackage)?;
         if zip.len() > MAX_ENTRIES {
-            return Err(format!(
-                "The document has over {MAX_ENTRIES} parts: showing the bytes"
-            ));
+            return Err(NotOpened::TooManyParts);
         }
-        let names = zip
+        let names: Vec<String> = zip
             .file_names()
             .filter_map(|n| n.ok().map(|n| n.into_owned()))
             .collect();
+        let known = names.iter().cloned().collect();
         Ok(Package {
             zip,
             names,
+            known,
             limits,
             used: 0,
             cut: false,
@@ -250,7 +279,7 @@ impl<R: Read + Seek> Package<R> {
     }
 
     pub(super) fn has(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n == name)
+        self.known.contains(name)
     }
 
     /// The text of a part, decompressed up to the limits; `None` if it is not

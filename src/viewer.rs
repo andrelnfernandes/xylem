@@ -81,8 +81,20 @@ fn row_bytes(mode: ViewMode) -> usize {
 const TAB_WIDTH: usize = 8;
 
 /// The columns of a tab stop in a text, for the whole process: `TAB_WIDTH`,
-/// or what `xy -tN --view` asked for.
+/// what `xy -tN --view` asked for, or what `2`, `4` and `8` chose in a text.
+/// The lines of a big text are laid out by another thread, so it is one for
+/// all of them.
+#[cfg(not(test))]
 static TAB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
+// In the tests each thread has its own: one test choosing a tab stop would
+// change the lines another is laying out at the same time.
+#[cfg(test)]
+thread_local! {
+    static TAB: std::sync::atomic::AtomicUsize =
+        const { std::sync::atomic::AtomicUsize::new(TAB_WIDTH) };
+}
+/// The tab stop the program started with, which `0` in a text goes back to.
+static TAB_START: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(TAB_WIDTH);
 /// `xy -s --view`: a run of blank lines of a text is one blank line.
 static SQUEEZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -93,16 +105,32 @@ pub const TAB_MAX: usize = 16;
 pub fn set_pager_text(tab: Option<usize>, squeeze: bool) {
     use std::sync::atomic::Ordering::Relaxed;
     if let Some(tab) = tab {
-        TAB.store(tab.clamp(1, TAB_MAX), Relaxed);
+        let tab = tab.clamp(1, TAB_MAX);
+        set_tab_width(tab);
+        TAB_START.store(tab, Relaxed);
     }
     SQUEEZE.store(squeeze, Relaxed);
 }
 
 /// The columns of a tab stop in a text.
 pub(crate) fn tab_width() -> usize {
-    TAB.load(std::sync::atomic::Ordering::Relaxed)
+    use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(not(test))]
+    return TAB.load(Relaxed);
+    #[cfg(test)]
+    TAB.with(|tab| tab.load(Relaxed))
+}
+
+fn set_tab_width(tab: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    #[cfg(not(test))]
+    TAB.store(tab, Relaxed);
+    #[cfg(test)]
+    TAB.with(|t| t.store(tab, Relaxed));
 }
 pub(crate) const PAN_STEP: usize = 8;
+/// The start of the note while a line not counted yet is waited for.
+const GOING_TO_LINE: &str = "Counting the lines: to line";
 /// Links followed in a guide that Backspace can go back through.
 const MAX_JUMPS_BACK: usize = 1000;
 /// The most of a book read to know it by its bytes, when it does not say
@@ -648,6 +676,10 @@ const READING_IMAGE: &str = "Reading the image…";
 const READING_COMIC: &str = "Reading the comic…";
 const READING_PDF: &str = "Reading the PDF…";
 const READING_BOOK: &str = "Laying out the book in pages…";
+/// The note of a book in pages with letters that neither its fonts, nor
+/// Xylem's, nor any found on this machine have.
+const LETTERS_WITHOUT_FONT: &str =
+    "Some letters of this book have no font on this system: T shows the text";
 /// The passwords asked of a PDF before its bytes are shown.
 const PDF_TRIES: u8 = 3;
 
@@ -1738,6 +1770,14 @@ impl Viewer {
             if line < known || !self.counting_lines() {
                 self.wish = None;
                 self.top = line.min(known.saturating_sub(1));
+                // A line asked for before it was counted (`goto_line`).
+                if self
+                    .note
+                    .as_deref()
+                    .is_some_and(|n| n.starts_with(GOING_TO_LINE))
+                {
+                    self.note = Some(format!("Line {} of {}", self.top + 1, known.max(1)));
+                }
                 new = true;
             }
         }
@@ -3483,6 +3523,12 @@ impl Viewer {
         if !fonts.missing.is_empty() {
             note.push_str(&format!("; not found: {}", fonts.missing.join(", ")));
         }
+        if fonts.system > 0 {
+            note.push_str(&format!(
+                "; {} of this system for other scripts",
+                fonts.system
+            ));
+        }
         self.note = Some(note);
     }
 
@@ -4634,6 +4680,14 @@ impl Viewer {
                             self.go_to_page(index, false);
                         } else if let Some(c) = &mut self.comic {
                             c.current = index;
+                        }
+                        let lacking = self
+                            .comic
+                            .as_ref()
+                            .and_then(|c| c.book_fonts())
+                            .is_some_and(|f| f.lacking);
+                        if lacking && self.mode == ViewMode::Image {
+                            self.note = Some(LETTERS_WITHOUT_FONT.into());
                         }
                     } else {
                         self.go_to_page(0, false);
@@ -7327,6 +7381,7 @@ impl Viewer {
 
     /// Autoview scrolling (Shift+arrows): only moves the content.
     pub fn scroll(&mut self, code: KeyCode) {
+        self.wish = None;
         let page = self.page.max(1);
         match code {
             KeyCode::Up => self.scroll_up(1),
@@ -7350,6 +7405,7 @@ impl Viewer {
     }
 
     pub fn scroll_down(&mut self, count: usize) {
+        self.wish = None;
         self.fill_window();
         if self.mode == ViewMode::Text && self.wrap {
             let cw = self.content_width();
@@ -7376,6 +7432,7 @@ impl Viewer {
     }
 
     pub fn scroll_up(&mut self, count: usize) {
+        self.wish = None;
         if self.mode == ViewMode::Text && self.wrap {
             let cw = self.content_width();
             for _ in 0..count {
@@ -7423,7 +7480,16 @@ impl Viewer {
             self.sub_top = 0;
             self.left = 0;
             let shown = self.top_line() + 1;
-            self.note = Some(if target_1_indexed > max_line && self.counting_lines() {
+            // A line of a big text not counted yet: the screen waits at the
+            // last one known and goes there when the count reaches it
+            // (`poll_text`), unless a key moves the text first. Without
+            // this, `xy --view FILE +500000` stayed where the count was
+            // when the file opened.
+            let ahead = target_1_indexed > max_line && self.counting_lines();
+            self.wish = (ahead && self.filter.is_none()).then_some(target_1_indexed - 1);
+            self.note = Some(if self.wish.is_some() {
+                format!("{GOING_TO_LINE} {target_1_indexed} when the count reaches it")
+            } else if ahead {
                 format!("Still counting the lines: {max_line} so far")
             } else if shown == line {
                 format!("Line {line} of {max_line}")
@@ -7775,6 +7841,35 @@ impl Viewer {
         } else {
             self.charset
         }
+    }
+
+    /// Whether what is on the screen is the text of the file with its tabs
+    /// as spaces: not hex, a table, a document shown as text of its own
+    /// making, or the pages of Markdown, whose tab stop is fixed.
+    fn has_tab_stops(&self) -> bool {
+        self.mode == ViewMode::Text && !self.binary && !self.no_source()
+    }
+
+    /// `2`, `4` and `8` in a text: a tab stop every that many columns, and
+    /// `0` (`None`) the one the program started with. The lines are laid out
+    /// again from the bytes, at the line that was at the top. It stays for
+    /// the texts opened after this one, until the program ends.
+    fn set_tab_stop(&mut self, tab: Option<usize>) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let tab = tab.unwrap_or_else(|| TAB_START.load(Relaxed));
+        if tab != tab_width() {
+            let line = self.top_line();
+            let (manual, on) = (self.charset_manual, self.colors_on);
+            set_tab_width(tab);
+            self.set_charset(self.charset);
+            self.charset_manual = manual;
+            self.colors_on = on && self.colors.is_some();
+            // A window knows only its first lines again: there when it is counted.
+            if self.windowed() {
+                self.wish = Some(line);
+            }
+        }
+        self.note = Some(format!("Tab stop: {tab}"));
     }
 
     /// O: the next codepage, decoded again from the bytes.
@@ -8970,6 +9065,12 @@ impl Viewer {
             }
             KeyCode::Char('w' | 'W') => {
                 self.toggle_wrap();
+                Action::None
+            }
+            // The digits that cut the page of a comic set the tab stop of a
+            // text, and 0 is "as it was" in both.
+            KeyCode::Char(n @ ('2' | '4' | '8' | '0')) if !ctrl && !alt && self.has_tab_stops() => {
+                self.set_tab_stop((n != '0').then_some(n as usize - '0' as usize));
                 Action::None
             }
             KeyCode::Char('#' | 'l' | 'L') => {
@@ -11514,6 +11615,50 @@ mod tests {
         let text = "\n\na\n\n \n\t\r\nb\n\nc\n\n\n";
         assert_eq!(all(text, 8, true), ["", "a", "", "b", "", "c", ""]);
         assert_eq!(all(text, 8, false).len(), 11);
+    }
+
+    #[test]
+    fn digits_set_the_tab_stop_of_a_text_and_zero_takes_it_back() {
+        let mut v = viewer(b"a\tb\n\tc\n");
+        let shown = |v: &Viewer| v.visible_lines(2);
+        assert_eq!(shown(&v), ["a       b", "        c"]);
+        for (key, lines) in [
+            ('4', ["a   b", "    c"]),
+            ('2', ["a b", "  c"]),
+            ('8', ["a       b", "        c"]),
+        ] {
+            press(&mut v, KeyCode::Char(key));
+            assert_eq!(shown(&v), lines);
+            assert_eq!(v.note.as_deref(), Some(format!("Tab stop: {key}").as_str()));
+        }
+        // 0 is the tab stop the program started with.
+        press(&mut v, KeyCode::Char('4'));
+        press(&mut v, KeyCode::Char('0'));
+        assert_eq!(shown(&v), ["a       b", "        c"]);
+        assert_eq!(v.note.as_deref(), Some("Tab stop: 8"));
+        // The other digits are no tab stop, and neither is one with Ctrl or Alt.
+        for key in ['1', '3', '5', '6', '7', '9'] {
+            v.note = None;
+            press(&mut v, KeyCode::Char(key));
+            assert_eq!((shown(&v)[0].as_str(), &v.note), ("a       b", &None));
+        }
+        v.handle_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::ALT));
+        assert_eq!(shown(&v)[0], "a       b");
+        // The line at the top stays.
+        let mut v = viewer(b"\tone\n\ttwo\n\tthree\n");
+        press(&mut v, KeyCode::Down);
+        press(&mut v, KeyCode::Char('4'));
+        assert_eq!(v.visible_lines(1), ["    two"]);
+        // In hex the bytes have no tab stop to set.
+        v.toggle_mode();
+        assert_eq!(v.mode, ViewMode::Hex);
+        v.note = None;
+        press(&mut v, KeyCode::Char('2'));
+        assert_eq!(v.note, None);
+        // (Hex starts at the first byte, so the text is at its top again.)
+        v.mode = ViewMode::Text;
+        assert_eq!(v.visible_lines(1), ["    one"]);
+        set_tab_width(TAB_WIDTH);
     }
 
     #[test]

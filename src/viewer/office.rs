@@ -977,7 +977,12 @@ fn risky(kind: &str) -> bool {
 /// The package `reader` read: what it says of itself, what it hides, and
 /// its text as events.
 fn read<R: Read + Seek>(reader: R, kind: Kind, limits: Limits) -> Result<Reading, String> {
-    let mut pkg = Package::open(reader, limits)?;
+    let mut pkg = Package::open(reader, limits).map_err(|why| {
+        why.says(
+            "Not a document this viewer can read: showing the bytes",
+            "document",
+        )
+    })?;
     let odf = matches!(kind, Kind::Text | Kind::Impress);
     let meta = metadata(&mut pkg, odf);
     let found = findings(&mut pkg, odf);

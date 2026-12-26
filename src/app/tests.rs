@@ -5165,8 +5165,9 @@ fn e_on_a_binary_file_needs_an_editor_from_the_config() {
     .unwrap();
     write(tmp.path().join("raw.bin"), b"\x7fELF\0\x01\x02").unwrap();
     let mut app = App::new(tmp.path().to_path_buf());
-    // When edit_binary is false, E refuses binary files even if a hex editor is installed.
-    app.options.edit_binary = false;
+    // As it comes, E refuses binary files even if a hex editor is installed:
+    // editing bytes is turned on by hand.
+    assert!(!app.options.edit_binary);
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('e'));
     assert!(app.external.is_none(), "no text editor for binary files");

@@ -1,8 +1,11 @@
 //! The fonts a book is set in: its own, which its sheets declare
 //! (`@font-face`), and for what it brings none of, Xylem's (decision 2 of
 //! docs/plans/viewer-ebook-graphic.md): Noto Serif, in its four styles,
-//! embedded (OFL; `assets/fonts/OFL.txt`). No font of the system is ever
-//! read: the book looks the same on any machine, a server reached by SSH too.
+//! embedded (OFL; `assets/fonts/OFL.txt`). A font of the system is read
+//! only for letters none of those has (a book in Devanagari, Arabic or
+//! Chinese with no font of its own), as a fallback
+//! ([`Fonts::register_fallback`]); a book whose letters all have a font
+//! looks the same on any machine, a server reached by SSH too.
 //!
 //! A book's fonts are hostile: they are read by skrifa (Rust, through
 //! Parley's font collection), each up to [`MAX_FONT`], drawn with no hinting,
@@ -14,12 +17,18 @@ use std::sync::Arc;
 
 use parley::fontique::{
     Blob, Collection, CollectionOptions, FontInfoOverride, FontStyle, FontWeight, GenericFamily,
-    SourceCache,
+    Script, ScriptExt, SourceCache,
 };
 use parley::{FontContext, LayoutContext};
 
 /// The largest font of a book, as a file and unpacked.
 pub const MAX_FONT: usize = 16 << 20;
+/// The largest font of the system taken for a script the book's fonts lack
+/// (a collection of the Chinese, Japanese and Korean faces of one family is
+/// some 26 MiB), how many of them, and the most bytes of them all.
+pub const MAX_FALLBACK: usize = 32 << 20;
+pub const MAX_FALLBACKS: usize = 24;
+pub const MAX_FALLBACKS_BYTES: usize = 96 << 20;
 /// The most tables of a WOFF.
 pub const MAX_TABLES: usize = 64;
 
@@ -40,6 +49,9 @@ const NOTO_SERIF: [&[u8]; 4] = [
 pub struct Fonts {
     pub fonts: FontContext,
     pub layout: LayoutContext<()>,
+    /// The fonts taken for the scripts the others lack: how many, and their
+    /// bytes.
+    fallbacks: (usize, usize),
 }
 
 impl Fonts {
@@ -74,7 +86,81 @@ impl Fonts {
                 source_cache: SourceCache::default(),
             },
             layout: LayoutContext::new(),
+            fallbacks: (0, 0),
         }
+    }
+}
+
+impl Fonts {
+    /// A font of the system for the letters no other font here has (see
+    /// [`Fonts::missing`]): registered under a name of Xylem's own and made a
+    /// fallback of every script, after those before it. A fallback is asked
+    /// only where the fonts of the text have no glyph, and there letter by
+    /// letter, so a font serves what it has and no more. (The samples fontique
+    /// keeps of each script do not tell what a font serves: that of Arabic is
+    /// its rare signs, which a font with every Arabic letter may lack.) As
+    /// hostile as a font of the book: read here, shut in, within
+    /// [`MAX_FALLBACK`]. False when it cannot be read or is one too many.
+    pub fn register_fallback(&mut self, data: &[u8]) -> bool {
+        let (count, bytes) = self.fallbacks;
+        let Some(data) = sfnt(data) else {
+            return false;
+        };
+        if count >= MAX_FALLBACKS
+            || data.len() > MAX_FALLBACK
+            || bytes + data.len() > MAX_FALLBACKS_BYTES
+        {
+            return false;
+        }
+        let size = data.len();
+        let family = format!("Xylem\u{1}fallback {count}");
+        let blob = Blob::new(Arc::new(data.into_owned()));
+        let info = FontInfoOverride {
+            family_name: Some(&family),
+            ..Default::default()
+        };
+        let registered = self.fonts.collection.register_fonts(blob, Some(info));
+        let serves = !registered.is_empty();
+        for (id, _) in registered {
+            for (script, _) in Script::all_samples() {
+                self.fonts
+                    .collection
+                    .append_fallbacks(*script, std::iter::once(id));
+            }
+        }
+        if serves {
+            self.fallbacks = (count + 1, bytes + size);
+        }
+        serves
+    }
+
+    /// Those of `letters`, in their order, that no font registered here has
+    /// a glyph for: the book's, Xylem's, the person's and the fallbacks
+    /// alike. At most `most` of them.
+    pub fn missing(&mut self, letters: &[char], most: usize) -> Vec<char> {
+        let collection = &mut self.fonts.collection;
+        let ids: Vec<_> = collection.family_ids().collect();
+        let mut faces = Vec::new();
+        for id in ids {
+            let Some(family) = collection.family(id) else {
+                continue;
+            };
+            for face in family.fonts() {
+                if let Some(blob) = face.load(Some(&mut self.fonts.source_cache)) {
+                    faces.push((blob, face.charmap_index()));
+                }
+            }
+        }
+        let maps: Vec<_> = faces
+            .iter()
+            .filter_map(|(blob, index)| index.charmap(blob.as_ref()))
+            .collect();
+        letters
+            .iter()
+            .copied()
+            .filter(|&c| !maps.iter().any(|map| map.map(c).is_some()))
+            .take(most)
+            .collect()
     }
 }
 
@@ -344,6 +430,24 @@ pub mod tests {
         assert!(sfnt(&lying).is_none());
         assert!(sfnt(b"wOF2 and the rest").is_none());
         assert!(sfnt(&super::super::woff2::tests::woff2_of(BOLD)).is_some());
+    }
+
+    #[test]
+    fn letters_no_font_has_are_missing_until_a_fallback_brings_them() {
+        let mut fonts = Fonts::new();
+        // Noto Serif has Latin, Greek and Cyrillic, and no Devanagari or Han.
+        let letters = ['é', 'α', 'ж', 'क', '中'];
+        assert_eq!(fonts.missing(&letters, 9), ['क', '中']);
+        assert_eq!(fonts.missing(&letters, 1), ['क']);
+        // What is not a font is no fallback; a font is, up to the ceiling.
+        assert!(!fonts.register_fallback(b"not a font at all"));
+        assert!(!fonts.register_fallback(&vec![0; MAX_FALLBACK + 1]));
+        for _ in 0..MAX_FALLBACKS {
+            assert!(fonts.register_fallback(BOLD));
+        }
+        assert!(!fonts.register_fallback(BOLD), "one too many");
+        // A fallback with none of the letters leaves them missing.
+        assert_eq!(fonts.missing(&letters, 9), ['क', '中']);
     }
 
     #[test]

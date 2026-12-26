@@ -27,7 +27,13 @@ pub const MAX_FACE: usize = super::fonts::MAX_FONT;
 /// fonts and Noto Serif.
 pub const MAX_FAMILIES: usize = 16;
 /// The largest request: a font file the person chose.
-pub const MAX_REQUEST: u32 = (MAX_FACE + 64) as u32;
+pub const MAX_REQUEST: u32 = (MAX_FALLBACK + 64) as u32;
+/// The largest font of the system sent for a script the others lack.
+pub const MAX_FALLBACK: usize = super::fonts::MAX_FALLBACK;
+/// The most letters with no font the process names in one answer.
+pub const MAX_MISSING: usize = 64;
+/// The most bytes of that answer.
+pub const MAX_MISSING_REPLY: u32 = (16 + MAX_MISSING * 4) as u32;
 /// The largest answer to `Open`.
 pub const MAX_OPENED: u32 = (16 + MAX_ENTRIES * (1 + 4 + MAX_TITLE_BYTES + 5)) as u32;
 /// The largest answer to `Typeset`: a chapter and a place for each page,
@@ -104,6 +110,13 @@ pub enum Request {
     /// A font file of family `family` of those the person chose, read by
     /// the viewer and never looked into there: `Faced` or `Failed`.
     Face { family: u8, data: Vec<u8> },
+    /// The letters of the book no font registered has a glyph for, the most
+    /// used first: `Missing` or `Failed`.
+    Missing,
+    /// A font file of the system for such letters, read by the viewer and
+    /// never looked into there: `Faced` (whether it serves a script) or
+    /// `Failed`.
+    Fallback { data: Vec<u8> },
 }
 
 /// A link on a page: its box (from 0 to 1 of the page), its text (at most
@@ -186,6 +199,8 @@ pub enum Reply {
     Links(Vec<Link>),
     /// Whether the font file was one that can be read.
     Faced(bool),
+    /// Letters of the book with no font, the most used first.
+    Missing(Vec<char>),
     Failed(Refusal),
 }
 
@@ -195,6 +210,8 @@ const RENDER: u8 = 3;
 const TEXT: u8 = 4;
 const LINKS: u8 = 5;
 const FACE: u8 = 6;
+const MISSING: u8 = 7;
+const FALLBACK: u8 = 8;
 const OPENED: u8 = 1;
 const LAID: u8 = 2;
 const PICTURE: u8 = 3;
@@ -202,6 +219,7 @@ const FAILED: u8 = 4;
 const TEXTED: u8 = 5;
 const LINKED: u8 = 6;
 const FACED: u8 = 7;
+const MISSED: u8 = 8;
 
 impl Request {
     pub fn encode(&self) -> Vec<u8> {
@@ -233,6 +251,13 @@ impl Request {
                 out.reserve(6 + data.len());
                 out.push(FACE);
                 out.push(*family);
+                out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                out.extend_from_slice(data);
+            }
+            Request::Missing => out.push(MISSING),
+            Request::Fallback { data } => {
+                out.reserve(5 + data.len());
+                out.push(FALLBACK);
                 out.extend_from_slice(&(data.len() as u32).to_le_bytes());
                 out.extend_from_slice(data);
             }
@@ -282,6 +307,16 @@ impl Request {
                 }
                 Request::Face {
                     family,
+                    data: f.take(len)?.to_vec(),
+                }
+            }
+            MISSING => Request::Missing,
+            FALLBACK => {
+                let len = f.u32()? as usize;
+                if len > MAX_FALLBACK {
+                    return Err(bad("fallback"));
+                }
+                Request::Fallback {
                     data: f.take(len)?.to_vec(),
                 }
             }
@@ -392,6 +427,13 @@ impl Reply {
             Reply::Faced(read) => {
                 out.push(FACED);
                 out.push(u8::from(*read));
+            }
+            Reply::Missing(letters) => {
+                out.push(MISSED);
+                out.extend_from_slice(&(letters.len() as u32).to_le_bytes());
+                for c in letters {
+                    out.extend_from_slice(&u32::from(*c).to_le_bytes());
+                }
             }
             Reply::Failed(r) => {
                 out.push(FAILED);
@@ -537,6 +579,14 @@ impl Reply {
                 1 => true,
                 _ => return Err(bad("faced")),
             }),
+            MISSED => {
+                let n = f.count(MAX_MISSING, 4)?;
+                let mut letters = Vec::with_capacity(n);
+                for _ in 0..n {
+                    letters.push(char::from_u32(f.u32()?).ok_or_else(|| bad("letter"))?);
+                }
+                Reply::Missing(letters)
+            }
             FAILED => {
                 Reply::Failed(Refusal::from_code(f.u8()?).ok_or_else(|| bad("unknown refusal"))?)
             }
@@ -581,9 +631,29 @@ mod tests {
                 family: 2,
                 data: b"OTTO and the rest".to_vec(),
             },
+            Request::Missing,
+            Request::Fallback {
+                data: b"ttcf and the rest".to_vec(),
+            },
         ] {
             assert_eq!(Request::decode(&r.encode()).unwrap(), r);
         }
+    }
+
+    #[test]
+    fn a_fallback_too_large_and_a_letter_that_is_none_are_refused() {
+        // The length a fallback says, over the ceiling, with no bytes sent.
+        let mut large = vec![FALLBACK];
+        large.extend_from_slice(&(MAX_FALLBACK as u32 + 1).to_le_bytes());
+        assert!(Request::decode(&large).is_err());
+        // A surrogate is no letter; more letters than the ceiling are too many.
+        let mut surrogate = vec![MISSED];
+        surrogate.extend_from_slice(&1u32.to_le_bytes());
+        surrogate.extend_from_slice(&0xD800u32.to_le_bytes());
+        assert!(Reply::decode(&surrogate, None).is_err());
+        let many = Reply::Missing(vec!['x'; MAX_MISSING + 1]).encode();
+        assert!(Reply::decode(&many, None).is_err());
+        assert!(Reply::decode(&Reply::Missing(vec!['x'; MAX_MISSING]).encode(), None).is_ok());
     }
 
     #[test]
@@ -660,6 +730,8 @@ mod tests {
             failed,
             Reply::Faced(true),
             Reply::Faced(false),
+            Reply::Missing(vec!['क', '中', '\u{10FFFF}']),
+            Reply::Missing(Vec::new()),
         ] {
             assert_eq!(Reply::decode(&r.encode(), None).unwrap(), r);
         }

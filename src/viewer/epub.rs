@@ -111,7 +111,7 @@ pub const MAX_IMAGES_BYTES: usize = 256 << 20;
 /// are empty, and fonts too large or of a kind not read are left out.
 pub fn pages_source<R: Read + Seek>(reader: R, limits: Limits) -> Result<PagesSource, String> {
     let mut pkg = Package::open(reader, limits)
-        .map_err(|_| "Not an EPUB this viewer can read".to_string())?;
+        .map_err(|why| why.says("Not an EPUB this viewer can read", "book"))?;
     let container = pkg
         .text("META-INF/container.xml")
         .ok_or("No META-INF/container.xml: not an EPUB")?;
@@ -402,8 +402,12 @@ pub fn render_pictured<R: Read + Seek>(
     reading: &dyn Fn(Option<&str>) -> crate::reading::Summary,
 ) -> Result<Book, String> {
     let cell = screen.map(|s| s.cell);
-    let mut pkg = Package::open(reader, limits)
-        .map_err(|_| "Not an EPUB this viewer can read: showing the bytes".to_string())?;
+    let mut pkg = Package::open(reader, limits).map_err(|why| {
+        why.says(
+            "Not an EPUB this viewer can read: showing the bytes",
+            "book",
+        )
+    })?;
     let container = pkg
         .text("META-INF/container.xml")
         .ok_or("No META-INF/container.xml: not an EPUB, showing the bytes")?;
@@ -4511,6 +4515,43 @@ to the end<sup><a href="notes.xhtml#e2">[2]</a></sup>, and <a href="notes.xhtml"
             assert!(text.contains(want), "{want:?} in\n{text}");
         }
         assert!(text.contains("[chapter 2: cannot be read:"), "{text}");
+    }
+
+    /// A book converted from a PDF may keep thousands of tiny pictures: one
+    /// seen had 24,902 entries. It opens, and a package over the ceiling says
+    /// that it has too many parts, not that it is no EPUB.
+    #[test]
+    fn a_book_of_many_parts_opens_and_one_of_too_many_says_so() {
+        let manifest = r#"<item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/>"#;
+        let package = opf("3.0", manifest, r#"<itemref idref="c1"/>"#);
+        let chapter = page("<p>the text of the book</p>");
+        let with = |extra: usize| {
+            let names: Vec<String> = (0..extra).map(|i| format!("OEBPS/p{i}.png")).collect();
+            let mut parts = vec![
+                ("mimetype", "application/epub+zip"),
+                ("META-INF/container.xml", CONTAINER),
+                ("OEBPS/content.opf", package.as_str()),
+                ("OEBPS/one.xhtml", chapter.as_str()),
+            ];
+            parts.extend(names.iter().map(|n| (n.as_str(), "")));
+            zip(&parts)
+        };
+        let book = render(Cursor::new(with(25_000)), LIMITS, 100).unwrap();
+        let text = lines(&book.reading).join("\n");
+        assert!(text.contains("the text of the book"), "{text}");
+
+        let Err(why) = render(
+            Cursor::new(with(crate::viewer::package::MAX_ENTRIES)),
+            LIMITS,
+            100,
+        ) else {
+            panic!("a package over the ceiling was read");
+        };
+        assert_eq!(why, "The book has over 100,000 parts: showing the bytes");
+        let Err(why) = render(Cursor::new(b"not a zip".to_vec()), LIMITS, 100) else {
+            panic!("a file that is no ZIP was read");
+        };
+        assert_eq!(why, "Not an EPUB this viewer can read: showing the bytes");
     }
 
     #[test]

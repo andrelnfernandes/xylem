@@ -5,6 +5,117 @@ cambió para quien usaba la versión anterior y las teclas que cambiaron. Las no
 completas de cada versión se encuentran en
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## 0.12.0
+
+**Novedades.**
+
+- `W` acepta una consulta entera, ejecutada por SQLite sobre la lista:
+  `SELECT ext, sum(size) FROM files GROUP BY ext`. El resultado se abre como
+  una tabla, donde `s` ordena por la columna del cursor, Ctrl+T marca sus
+  archivos en el árbol y Ctrl+S guarda la consulta con un título. Una
+  consulta tiene la carpeta superior (`top`), el tipo, el propietario y el
+  grupo de cada archivo, mira dentro de los archivos con `contains()`,
+  `words()`, `lines()` y `sha256()` (también dentro de un archivo comprimido
+  y por SSH, donde pregunta antes), y une la lista con una tabla guardada en
+  un archivo: `file('owners.csv')`. Alt+V, `Q` lista 14 consultas listas y
+  hasta 20 propias. [Una consulta entera](sql.md#una-consulta-entera-select)
+- Una condición de `W`, del filtro de tablas y del Batch acepta una expresión
+  regular: `name REGEXP '^log-[0-9]{4}'`. También la búsqueda del visor,
+  donde F4 en el prompt pasa por texto, regex y hex.
+  [SQL](sql.md#una-condición-sql-w), [Búsqueda](viewer.md#búsqueda)
+- `xy --view ARCHIVO` muestra un archivo en el visor y vuelve al shell, como
+  un paginador: sin marco, de modo que el ratón del terminal selecciona el
+  texto; desde la entrada estándar (`cmd | xy --view -`); empezando en una
+  línea o en un texto (`+120`, `+/error`); varios archivos con `N` y `P`;
+  `-s` y `-tN`; los colores de `git log --color` y la negrita de una página
+  de `man`; Ctrl+Z. Con la salida en una tubería o en un archivo, copia los
+  bytes, como hace `cat`.
+  Una tabla que llega por la tubería (CSV, TSV, JSON Lines, SQLite, Parquet,
+  XLSX, ODS) se abre como tabla.
+  `-F` escribe un texto que cabe en la pantalla y termina, como `less -F`.
+  En un texto, `2`, `4` y `8` fijan la parada de tabulación y `0` la devuelve,
+  también con V.
+  [Un archivo en el visor](cli.md#un-archivo-en-el-visor)
+- En el árbol, Alt+G injerta una rama en otra carpeta: un rename en el mismo
+  disco; a otro disco, copia la rama, comprueba cada archivo y solo entonces
+  elimina el original. [Graft](tree.md#graft)
+- Copy y Move dicen la velocidad y cuánto falta (`12.0 MiB/s  1:25 left`).
+  [Cuánto falta](copy-move.md#cuánto-falta)
+- En Kitty y Ghostty, un EPUB se abre en páginas compuestas como las de un
+  libro impreso: con las fuentes y las hojas de estilo del propio libro,
+  justificado, con sus figuras, tablas y listas, dos páginas lado a lado en
+  una pantalla ancha. `T` va al texto y vuelve, e `Y` cambia la fuente del
+  texto (`book_fonts`). Las letras que ni las fuentes del libro ni Noto Serif
+  tienen (devanagari, árabe, chino, japonés...) toman una fuente del sistema,
+  buscada con `fc-match`. [Un libro en páginas](viewer.md#un-libro-en-páginas)
+- Los libros Mobipocket (`.mobi`, `.azw`, `.prc`) se abren como libro, en el
+  texto y en páginas. [Mobipocket](viewer.md#mobipocket)
+- `H` en un archivo lo comprueba con un hash pegado o encontrado en un
+  archivo de sumas de verificación a su lado (SHA-256, SHA-512, SHA-384,
+  SHA-224, SHA-1); sin ninguno de los dos, muestra el SHA-256 y lo copia.
+  [Comprobar un hash](files.md#comprobar-un-hash)
+- Alt+Y copia la ruta en otras formas: el nombre, la carpeta, desde la
+  carpeta actual, entre comillas para un shell, como dirección `file://`.
+  [El portapapeles](files.md#el-portapapeles)
+- En hex, `I` activa un inspector de datos: qué son los bytes bajo un cursor
+  como enteros, números de coma flotante y fechas, en los dos órdenes de
+  bytes. En un archivo binario, `H` después del volcado muestra las
+  secuencias de texto que hay entre sus bytes, con sus desplazamientos, como
+  hace `strings`. [El inspector de datos](viewer.md#el-inspector-de-datos),
+  [El texto dentro de un archivo binario](viewer.md#el-texto-dentro-de-un-archivo-binario)
+- Info (Alt+I) cuenta las líneas, palabras y caracteres de un archivo de
+  texto y lista los atributos extendidos de un archivo, y un `.torrent` se
+  abre como un informe de lo que descargaría. [Información](info.md),
+  [Torrents](viewer.md#torrents)
+- **Permisos** (`A`) acepta los modos simbólicos de `chmod` (`u+x,go-w`,
+  `a+rX`) además de los octales, también en una máquina remota.
+  [Permisos](attributes.md#permisos-a)
+- Tab en el rename de un archivo o directorio cambia las mayúsculas del
+  nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula. [Rename](rename.md)
+
+**Más seguro.**
+
+- Las imágenes, los certificados, los ejecutables y todas las tablas (hojas
+  de cálculo, SQLite, Parquet) los lee un proceso aparte, como ya ocurría con
+  los PDF; en Linux se encierra con Landlock y seccomp antes de leer el
+  archivo. Autoview muestra SQLite, Parquet, `.ods` y `.xls` solo donde ese
+  proceso está encerrado. [Seguridad](security.md)
+- Una base de datos SQLite abierta en el visor solo se lee: sin `ATTACH`, sin
+  escritura, sin extensiones. La versión se compila con comprobación de
+  desbordamiento, y los lectores pasan por fuzzing dos veces por semana.
+
+**Cambios.**
+
+- En un montaje de rclone o un recurso compartido SMB, F3, ir a una ruta,
+  `V`, Autoview y Prune ya no detienen las teclas mientras la red responde.
+  [Qué cambia allí](cloud.md#qué-cambia-allí)
+- Enter en un directorio del árbol que no está registrado lo registra y va a
+  sus archivos; antes iba a una ventana que decía `Not logged`.
+  [Moverse](tree.md#moverse)
+- Una Norton Guide se abre una entrada a la vez, con sus colores, en lugar de
+  un documento largo. [Norton Guides](viewer.md#norton-guides)
+- En un archivo binario, `H` necesita una pulsación más para volver a la
+  vista en la que se abrió el archivo, ya que las secuencias de texto vienen
+  después del volcado.
+- `E` sobre un archivo binario abre un editor hexadecimal solo después de
+  que lo actives: `edit_binary` ahora viene en `false`, porque un editor
+  hexadecimal escribe sobre los bytes sin vuelta atrás. La tecla `I` en la
+  página 1 de F12 lo recupera, y una configuración ya guardada conserva lo
+  que tenía. [Editar](execute.md)
+- La opción `pdf_sandbox` ahora es `sandbox`, puesto que encierra todos esos
+  procesos; el nombre antiguo se sigue leyendo.
+  [Configuración](configuration.md)
+- Con `sort` definido en la configuración, Xylem empieza con el cursor en el
+  primer archivo de ese orden.
+- Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
+  100.000, y pasado ese límite el visor lo dice.
+- Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
+  que terminaron sin eliminar la suya (no en Windows).
+
+Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios,
+encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
+compilara en FreeBSD.
+
 ## 0.11.0
 
 **Novedades.**

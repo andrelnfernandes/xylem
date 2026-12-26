@@ -69,7 +69,7 @@ plano, só com HTTPS e por cinco segundos no máximo; sem rede, ou sem `curl`,
 nada é dito e ele tenta de novo no dia seguinte. O pedido não leva mais que
 `xylem/` e a versão que você usa; o site vê o seu endereço IP, como em
 qualquer visita. Nada é baixado ou instalado: quando há uma versão mais nova,
-a linha do topo diz `0.11.0 is out` ao lado do relógio, e uma mensagem dá o
+a linha do topo diz `0.12.0 is out` ao lado do relógio, e uma mensagem dá o
 endereço das versões. Atualize como você instalou: pelo gerenciador de
 pacotes para um `.deb` ou `.rpm`, por um arquivo compactado novo nos outros
 casos.

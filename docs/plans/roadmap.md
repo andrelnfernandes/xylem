@@ -81,6 +81,15 @@ programa; [viewer-comics.md](viewer-comics.md)), o leitor de PDF em Rust
 ([viewer-pdf.md](viewer-pdf.md)) num processo preso pelo kernel no Linux
 ([sandbox-pdf.md](sandbox-pdf.md)), e o `c` que copia o valor de um nó da árvore.
 
+A **0.12.0** (2026-12-25) traz a consulta inteira no `W` (SQLite sobre a lista;
+[query.md](query.md)) e as expressões regulares nas condições e na busca do viewer, o
+`xy --view` como pager ([cli-view.md](cli-view.md)), o Graft ([graft.md](graft.md)), a
+velocidade e o tempo restante do Copy e do Move ([copy-eta.md](copy-eta.md)), os livros
+em páginas e os Mobipocket, as ferramentas pequenas ([swiss-knife.md](swiss-knife.md)),
+os leitores de imagens, certificados, executáveis e tabelas em processos à parte
+([table-worker.md](table-worker.md), [autoview-worker.md](autoview-worker.md)), e as
+montagens de nuvem sem travar as teclas ([network-off-ui.md](network-off-ui.md)).
+
 Decisões já tomadas:
 
 - **Usage, fase 3:** `D` continua abrindo Duplicados; apagar fica em Del e Shift+Del.
@@ -124,6 +133,9 @@ Não concorre com as frentes acima, e cada item é pequeno:
 - **Cockpit de programação** ([cockpit.md](cockpit.md)): rascunho. Primeiro busca no
   projeto, lista de locais e editor na linha certa. Fica para um release depois da 0.6.0;
   a ordem em relação às frentes acima ainda será decidida.
+- **Seguir o pipe no `xy --view -`** ([cli-view.md](cli-view.md), "Em estudo"): mostrar
+  enquanto lê e acompanhar o que chega, como o `tail -f` e o `F` do `less`. Em estudo
+  desde 2026-12-24, sem data.
 - **Sobras de segurança que dependem do Windows:** eXecute (item 2, que também libera
   registros em `.bat`/`.cmd`) e senha do ssh (item 3). Windows não é prioridade.
 - **O que os leitores de tabela ainda não limitam (item 4):** `.ods` montado inteiro e
