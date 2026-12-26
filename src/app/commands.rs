@@ -354,12 +354,12 @@ impl App {
                 && let PromptKind::RenameTagged { case_mode, sources } = &mut prompt.kind
             {
                 *case_mode = case_mode.next();
-                let count = sources.len();
+                let what = describe(sources);
                 let case_suffix = match *case_mode {
                     CaseMode::None => String::new(),
                     other => format!(" [{}]", other.label()),
                 };
-                prompt.label = format!("RENAME {count} tagged files (mask{case_suffix}): ");
+                prompt.label = format!("RENAME {what} (mask{case_suffix}): ");
                 return;
             }
             // Tab in the rename of one file or directory: the name typed so
@@ -749,6 +749,10 @@ impl App {
                     let default = default.to_string_lossy().into_owned();
                     let label = "BATCH: write to file: ".to_string();
                     self.open_prompt(PromptKind::BatchFile, label, &default);
+                    // Offered: Enter takes it, a name typed replaces it.
+                    if let Some(prompt) = &mut self.prompt {
+                        prompt.input.offer();
+                    }
                 }
             }
             Command::Autoview => {
@@ -940,14 +944,18 @@ impl App {
             Command::Attributes { tagged } => self.prompt_chmod(tagged),
             Command::Rename { tagged: true } => {
                 if let Some(sources) = self.sources_or_warn(true) {
-                    let count = sources.len();
                     let case_mode = CaseMode::None;
-                    let label = format!("RENAME {count} tagged files (mask): ");
+                    // One file is named, not "1 tagged files".
+                    let label = format!("RENAME {} (mask): ", describe(&sources));
                     self.open_prompt(
                         PromptKind::RenameTagged { sources, case_mode },
                         label,
                         "*.*",
                     );
+                    // `*.*` offered: a mask typed replaces it.
+                    if let Some(prompt) = &mut self.prompt {
+                        prompt.input.offer();
+                    }
                 }
             }
             Command::Rename { tagged: false } if in_files => {

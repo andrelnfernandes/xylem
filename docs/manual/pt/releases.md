@@ -142,6 +142,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   padrão).
 - Um nome com emoji ou com letras chinesas, japonesas ou coreanas empurrava
   o tamanho, a data e os atributos da sua linha uma coluna para a direita.
+- No console clássico do Windows, cuja fonte não tem os oitavos de bloco, as
+  barras vão por metades em vez de mostrar uma caixa. Num arquivo de lote
+  (`.bat`), um `%` vindo de um nome é escrito `%%`, para o `cmd` não o
+  expandir.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,

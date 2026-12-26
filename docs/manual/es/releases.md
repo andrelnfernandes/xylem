@@ -148,6 +148,10 @@ completas de cada versión se encuentran en
   hace por defecto).
 - Un nombre con emoji o con letras chinas, japonesas o coreanas empujaba el
   tamaño, la fecha y los atributos de su línea una columna a la derecha.
+- En la consola clásica de Windows, cuya fuente no tiene octavos de bloque,
+  las barras van por mitades en lugar de mostrar una caja. En un archivo por
+  lotes (`.bat`), un `%` que viene de un nombre se escribe `%%`, para que
+  `cmd` no lo expanda.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora

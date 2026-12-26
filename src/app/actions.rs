@@ -818,7 +818,11 @@ impl App {
         let script = header.is_some();
         let mut data = header.unwrap_or_default().to_vec();
         for s in &sources {
-            data.extend(shell::batch_line(mask, &s.path, s.size));
+            data.extend(if script {
+                shell::batch_script_line(mask, &s.path, s.size)
+            } else {
+                shell::batch_line(mask, &s.path, s.size)
+            });
             data.extend_from_slice(shell::NEWLINE);
         }
         let mut out = fs::OpenOptions::new()

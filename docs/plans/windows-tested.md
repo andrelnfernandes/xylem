@@ -274,3 +274,87 @@ vazio e F2 traz `C:\T\utf16.txt.tar.gz`; Trash na primeira pergunta manda
 direto; V na junção vai a `C:\T\downloads`; Filespec vazio com "F2 current".
 O cursor do prompt agora é posto por colunas, não por caracteres (uma letra
 larga antes dele o deslocava).
+
+## Segunda rodada de 2026-12-26
+
+### Passaram
+
+- 6: `tropical`, `forest` e `ocean` no Windows Terminal. Como administrador
+  as bordas ficam vermelhas de propósito (o aviso de root); as cores sem
+  elevação ficam para o autor (item 6 da lista abaixo).
+- 8: com `show_hidden = false`, o arquivo com atributo H some da lista.
+- 16: Ctrl+B escreve `@echo off` e uma linha por arquivo marcado.
+- 24: `help_language = "pt"` abre a ajuda em português.
+- Caminho de mais de 300 caracteres: V, cópia para fora e lixeira funcionam.
+- Console clássico (conhost): barra de disco, imagem (o conhost do Windows 11
+  desenha sixel), terminal embutido, Ctrl e Alt segurados.
+- Prompts da tabela: Hash, Alt+C, Ctrl+C e Graft abrem vazios, com histórico
+  e F2; sem marcadores, `'` abre o "SET BOOKMARK".
+
+### Defeitos achados e corrigidos
+
+- **Barra de disco no conhost** com caixa `?`: a Consolas não tem os oitavos
+  de bloco. Sem `WT_SESSION` no Windows, as barras vão por meios blocos (`▌`,
+  `▄`), em `usage::fine_blocks`.
+- **Ctrl+R** abria com `*.*` e somava o que se digitava; agora `*.*` é
+  oferecido (a primeira tecla substitui). E dizia "RENAME 1 tagged files":
+  agora diz o nome do arquivo.
+- **Caminho do lote (Ctrl+B)** também é oferecido: Enter aceita, digitar
+  substitui.
+- **`%` de um nome num `.bat`**: o `cmd` expande `%PATH%` mesmo entre aspas.
+  Num script `.bat`/`.cmd`, o `%` vindo de um nome agora é escrito `%%`
+  (`shell::batch_script_line`).
+
+### Para decidir
+
+- **Lixeira com caminho longo.** A Lixeira do Windows não guarda o local
+  original de um caminho com mais de 260 caracteres: o item fica lá com o
+  local vazio, e nem o Oops nem o Explorer o devolvem. Opções: avisar na
+  pergunta e oferecer só Permanent, ou só avisar.
+
+## Para o autor testar (o que a automação pelo QEMU não cobre bem)
+
+Na VM ou num Windows de verdade, com o `xy.exe` deste branch. Ao lado de cada
+item: o resultado e o que incomodou, mesmo que pequeno.
+
+1. **AltGr do ABNT2.** Com o layout PTB2 (Win+Espaço), digite `/`, `?` e `°`
+   (AltGr+Q, AltGr+W, AltGr+E) no Filespec e no Rename. Esperado: o caractere
+   entra e nenhum menu CTRL ou ALT pisca.
+2. **Alt+Tab com Alt segurado.** Segure Alt no Xylem (aparece ALT), troque de
+   janela com Alt+Tab e volte. Esperado: o menu não fica preso em ALT.
+3. **Acentos de verdade.** Digite nomes com ã, é, ç, ü no Rename, no Makedir e
+   no Filespec, com as teclas mortas do teclado físico.
+4. **Mouse.** Ligue o mouse (F12, página 2) e teste clique, duplo clique, roda
+   e o menu do botão direito na árvore, na lista e no visualizador.
+5. **Ícones.** Instale uma Nerd Font no Windows Terminal (por exemplo,
+   CaskaydiaCove Nerd Font), ligue os ícones no F12 e veja a árvore e a lista.
+6. **Cores sem administrador.** Num PowerShell sem elevação (sem o selo
+   `ADMIN`), veja os temas `tropical`, `forest`, `ocean` e o padrão. Como
+   administrador as bordas ficam vermelhas de propósito.
+7. **Outro disco.** Com um pendrive ou um segundo disco: copie e mova uma
+   pasta grande (alguns GB) de C: para lá e de volta. Veja a velocidade, o
+   tempo que falta e o Esc no meio da cópia.
+8. **Rede.** Num compartilhamento SMB (`\\servidor\pasta` ou uma letra
+   mapeada): Log, F3, V num arquivo grande e uma cópia. Esperado: as teclas
+   não travam enquanto a rede responde.
+9. **OneDrive.** Na pasta do OneDrive com arquivos só na nuvem: a lista não
+   deve baixar nada só por mostrar; V baixa o arquivo.
+10. **Git.** Instale o Git for Windows e abra um repositório: o status na
+    árvore e na lista, e o Ctrl+G.
+11. **Editores.** `E` com o notepad (padrão) e com outro editor configurado,
+    por exemplo `code -w %f` no F12. Esperado: o Xylem espera o editor fechar
+    e relê o arquivo.
+12. **Área de transferência.** Alt+Y copia o caminho; cole no Explorer e no
+    PowerShell. Cole um caminho num prompt com Ctrl+V e com o botão direito do
+    Windows Terminal.
+13. **Compactados.** Crie um zip com F5 e abra no Explorer; abra um 7z e um
+    tar.xz com Alt+F5 e extraia uma pasta para outro disco.
+14. **Pasta do usuário.** Log em `C:\Users\<você>` com os ocultos escondidos e
+    mostrados (F12): AppData, NTUSER.DAT, as junções antigas como
+    "Application Data".
+15. **Janela estreita e zoom.** F8 (tela dividida) numa janela pequena, e
+    Ctrl+= / Ctrl+- no Windows Terminal: nada cortado de forma estranha.
+16. **A ajuda em português.** Leia algumas páginas (F1) procurando frases
+    estranhas ou traduções erradas.
+17. **Uso de um dia.** Use o Xylem no lugar do Explorer por algumas horas e
+    anote cada coisa que incomodar.

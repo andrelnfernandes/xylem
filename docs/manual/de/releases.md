@@ -158,6 +158,10 @@ vollständigen Versionshinweise finden sich unter
 - Ein Name mit Emoji oder mit chinesischen, japanischen oder koreanischen
   Zeichen schob Größe, Datum und Attribute seiner Zeile eine Spalte nach
   rechts.
+- In der klassischen Windows-Konsole, deren Schrift keine Achtelblöcke hat,
+  gehen die Balken in Hälften, statt ein Kästchen zu zeigen. In einer
+  Batch-Datei (`.bat`) wird ein `%` aus einem Dateinamen als `%%`
+  geschrieben, damit `cmd` es nicht expandiert.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt

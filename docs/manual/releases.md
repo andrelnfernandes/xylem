@@ -138,6 +138,9 @@ of each version are on
   find the file when Explorer hides extensions, as it does by default).
 - A name with an emoji or with Chinese, Japanese or Korean letters pushed
   the size, date and attributes of its line one column to the right.
+- In the classic Windows console, whose font has no eighths of a block, the
+  bars go by halves instead of showing a box. In a Batch file (`.bat`), a
+  `%` from a file name is written `%%`, so `cmd` does not expand it.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now

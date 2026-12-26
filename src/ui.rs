@@ -4211,7 +4211,14 @@ fn draw_timeline(frame: &mut Frame, app: &App, view: &app::TimelineView) {
         )),
     ]));
     lines.push(Line::default());
+    // The classic Windows console's font has only the half (`usage::fine_blocks`).
     const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    const HALVES: [char; 9] = [' ', ' ', ' ', ' ', '▄', '▄', '▄', '▄', '█'];
+    let blocks = if crate::usage::fine_blocks() {
+        EIGHTHS
+    } else {
+        HALVES
+    };
     for row in (0..chart_h).rev() {
         let mut spans = vec![Span::raw(" ")];
         for &i in &shown {
@@ -4221,7 +4228,7 @@ fn draw_timeline(frame: &mut Frame, app: &App, view: &app::TimelineView) {
                 eighths = eighths.max(1);
             }
             let fill = eighths.saturating_sub(row * 8).min(8);
-            let cell: String = std::iter::repeat_n(EIGHTHS[fill], bar_w.saturating_sub(1).max(1))
+            let cell: String = std::iter::repeat_n(blocks[fill], bar_w.saturating_sub(1).max(1))
                 .chain((bar_w > 1).then_some(' '))
                 .collect();
             let edge = line.bars[i].span != crate::timeline::Span::Older

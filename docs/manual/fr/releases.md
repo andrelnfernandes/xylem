@@ -156,6 +156,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Un nom avec un emoji ou des lettres chinoises, japonaises ou coréennes
   poussait la taille, la date et les attributs de sa ligne d'une colonne
   vers la droite.
+- Dans la console Windows classique, dont la police n'a pas les huitièmes de
+  bloc, les barres vont par moitiés au lieu d'afficher une case. Dans un
+  fichier batch (`.bat`), un `%` venant d'un nom est écrit `%%`, pour que
+  `cmd` ne l'expande pas.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de
