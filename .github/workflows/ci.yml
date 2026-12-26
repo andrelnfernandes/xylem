@@ -99,6 +99,7 @@ jobs:
           xy --version
           test -f /usr/share/man/man1/xy.1.gz
           test -f /usr/share/applications/xylem.desktop
+          test -x /usr/share/xdg-desktop-portal-termfilechooser/xylem-wrapper.sh
           sudo apt-get remove -y xylem-fm
       # The Fedora image skips the files marked as docs (tsflags=nodocs), the
       # man page among them; a normal installation has them.
@@ -109,6 +110,7 @@ jobs:
             xy --version
             test -f /usr/share/man/man1/xy.1.gz
             test -f /usr/share/applications/xylem.desktop
+            test -x /usr/share/xdg-desktop-portal-termfilechooser/xylem-wrapper.sh
             dnf remove -y -q xylem-fm'
 
       - name: Upload the packages

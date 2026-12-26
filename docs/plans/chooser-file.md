@@ -218,6 +218,26 @@ com os três valores no fim de `main`, depois da limpeza que já existe (`run_di
    Explorer; não entrou.
 4. O script do portal, testado à mão com um programa GTK (Firefox ou `zenity
    --file-selection`, que usa o portal com `GTK_USE_PORTAL=1`).
+
+   **Feita em 2026-12-26, menos o teste à mão.** O script é
+   `packaging/linux/xylem-wrapper.sh`, no nome que os do portal usam (`cmd=xylem-wrapper.sh`);
+   o `.deb` e o `.rpm` o instalam em `/usr/share/xdg-desktop-portal-termfilechooser/`,
+   uma das pastas onde o portal procura. O que o código C do portal mostrou
+   (`src/filechooser/filechooser.c`, lido em 2026-12-26):
+   - o arquivo de saída é `/tmp/termfilechooser-UID.portal`, esvaziado antes; o portal o
+     separa por `\n` e faz as URIs `file://` codificando os bytes, então nada de
+     `--chooser-nul`;
+   - código de saída diferente de 0, ou arquivo vazio, é falha do pedido: o programa vê
+     o diálogo cancelado;
+   - no modo salvar o portal cria antes um arquivo de ajuda no caminho sugerido e espera
+     uma linha; o script sai com 1 e o portal apaga o arquivo de ajuda;
+   - o portal troca `'` por `'\''` no caminho sugerido; o script começa na pasta mais
+     próxima que existe, ou na home.
+
+   `multiple=0` vira `--chooser-one`, `directory=1` vira `--chooser-dir`. Três e2e rodam o
+   script com o TERMCMD vazio, com o `xy` no pty do teste. O teste com o portal de
+   verdade ficou para depois: ele não está instalado nesta máquina, e instalá-lo muda o
+   portal de arquivos do desktop.
 5. Manual, howto, release notes; traduções por último.
 
 ## Testes
