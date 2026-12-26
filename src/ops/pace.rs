@@ -149,7 +149,7 @@ impl Pace {
         }
         let bytes = self.now.bytes - window.bytes;
         let took = (self.now.clock - window.clock).as_secs_f64();
-        let rate = (bytes > 0 && took > 0.0).then(|| (bytes as f64 / took) as u64);
+        let rate = (bytes > 0 && took > 0.0).then_some((bytes as f64 / took) as u64);
         Some(Estimate {
             // Up to the next second: "0:00" would say it is over.
             left: Duration::from_secs(secs.min(u32::MAX as f64).ceil() as u64),
