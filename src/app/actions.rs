@@ -551,6 +551,7 @@ impl App {
             candidates,
             self.content_opener(),
             self.type_of(),
+            self.stat_of(),
             std::time::SystemTime::now(),
             &|c| lookup.answer(c),
         );

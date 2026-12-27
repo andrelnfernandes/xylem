@@ -6476,6 +6476,48 @@ fn seek_keeps_the_files_that_meet_a_sql_condition() {
     assert_eq!(names(&app).len(), 4);
 }
 
+/// `owner`, `group_name` and `created` are asked of the disk, in a
+/// condition as in a whole query.
+#[cfg(unix)]
+#[test]
+fn seek_finds_files_by_their_owner_and_date_of_creation() {
+    let (tmp, mut app) = sample();
+    let owner = crate::platform::owner(&tmp.path().join("a.rs")).unwrap();
+    let (user, group) = owner.split_once(':').unwrap();
+    press(&mut app, KeyCode::Char('k'));
+    type_text(
+        &mut app,
+        &format!("owner = '{user}' AND group_name = '{group}'"),
+    );
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().results.len(), 4);
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "owner = 'nobody-here'");
+    settle(&mut app);
+    let why = app.seek.as_ref().unwrap().explanation.join("\n");
+    assert!(
+        why.contains("No file here meets: owner = 'nobody-here'"),
+        "{why}"
+    );
+    // Where the disk keeps the date of creation, it is today's.
+    if crate::model::query::Stat::of_disk(&tmp.path().join("a.rs"))
+        .created
+        .is_some()
+    {
+        ctrl(&mut app, 'u');
+        type_text(&mut app, "created >= '2026-01-01' AND ext = 'rs'");
+        settle(&mut app);
+        assert_eq!(app.seek.as_ref().unwrap().results.len(), 3);
+        press(&mut app, KeyCode::Esc);
+        // The query is over the list: the two files of the root.
+        run_query(
+            &mut app,
+            "SELECT count(*) FROM files WHERE created >= '2026-01-01'",
+        );
+        assert_eq!(shown_table(&app).1, [["2"]]);
+    }
+}
+
 #[test]
 fn tab_changes_where_seek_looks_and_the_box_says_it() {
     use crate::seek::Universe;

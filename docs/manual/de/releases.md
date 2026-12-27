@@ -19,6 +19,12 @@ vollständigen Versionshinweise finden sich unter
   findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
   vorhandenen Endungen, die nicht gelesenen Dateien, die versteckten Dateien
   und die Filespec. [seeK](sql.md)
+- Bedingungen und Abfragen haben die Spalten `created`, `owner` und
+  `group_name`, die nur bei der Platte erfragt werden, wenn sie verwendet
+  werden. Unter Windows kommen der Eigentümer und die Gruppe aus dem
+  Sicherheitsdeskriptor der Datei, in seeK, in einer Abfrage und im
+  Anzeigemodus für Eigentümer (Alt+F).
+  [Eine SQL-Bedingung](sql.md#eine-sql-bedingung)
 - seeK nimmt eine ganze Abfrage an, die SQLite über die Liste ausführt:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Das Ergebnis öffnet sich
   als Tabelle, in der `s` nach der Spalte des Cursors sortiert, Ctrl+T die

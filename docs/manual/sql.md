@@ -86,10 +86,12 @@ Each file is a row with these columns:
 | `depth` | how many folders below the root of the tree the file's folder is |
 | `size`, `disk` | the size in bytes, and the space it takes on the disk |
 | `modified` | the date of the last change, local time, as `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | the date the file was created, written as `modified`: `created >= '2026-12-01'`. `NULL` where the file system does not keep it, on another machine and inside an archive |
 | `age_days` | days since that change (`age_days < 7`: the last week) |
 | `mode` | the permissions as they are written: `mode = 644` |
 | `kind` | `file`, `link` or `other` |
 | `tagged` | whether the file is tagged: `NOT tagged` |
+| `owner`, `group_name` | the user and the group that own the file, as `ls -l` shows them: `owner <> 'root'`. On Windows, the owner and the primary group of the file's security descriptor (`Administrators`). On another machine, the numbers SFTP sends (`1000`); `NULL` inside an archive. The group is `group_name` because `group` is a word of SQL |
 | `git` | the two-letter Git status (`' M'`, `'M '`, `'??'`, `'  '` if clean); `NULL` outside a repository or when Git is off |
 | `type` | what the file is, as in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); read only when the condition needs it |
 | `dup` | duplicate group number (1, 2...), if Alt+D has run; `NULL` if not a duplicate |
@@ -156,7 +158,7 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 | `contains()`, `words()` | a condition of its own (`content LIKE`); read by the box; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
 | `lines()`, `sha256()` | | the number of lines of a text file, and the SHA-256 of any file: see [below](#a-whole-query-select). Each reads its file whole |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
-| `owner`, `group_name` | | the user and the group that own the file, as `ls -l` shows them: `GROUP BY owner`, `owner <> 'root'`. Asked of the disk for each file, only if the query uses them. `NULL` off this machine's disk, and on Windows. The group is `group_name` because `group` is a word of SQL |
+| `owner`, `group_name`, `created` | the same, asked of the disk only when the condition needs them | the same, asked only if the query uses them: `GROUP BY owner`. `NULL` off this machine's disk |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
 | `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
 

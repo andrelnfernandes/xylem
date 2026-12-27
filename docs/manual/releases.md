@@ -18,6 +18,11 @@ of each version are on
   above 2 GiB or over SSH, and when it finds nothing it says why: the part
   of the condition no file meets, the extensions there are, the files not
   read, the hidden files and the filespec. [seeK](sql.md)
+- Conditions and queries have the columns `created`, `owner` and
+  `group_name`, asked of the disk only when they are used. On Windows the
+  owner and the group come from the file's security descriptor, in seeK, in
+  a query and in the owner display mode (Alt+F).
+  [A SQL condition](sql.md#a-sql-condition)
 - seeK takes a whole query, run by SQLite over the list:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. The result opens as a
   table, where `s` sorts by the column of the cursor, Ctrl+T tags its files

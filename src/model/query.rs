@@ -24,8 +24,24 @@ use crate::viewer::sql_filter::{
 
 /// The columns of `files`, in the order the help shows them.
 pub const COLUMNS: &[&str] = &[
-    "name", "ext", "path", "dir", "depth", "size", "disk", "modified", "age_days", "mode", "kind",
-    "tagged", "git", "type", "dup",
+    "name",
+    "ext",
+    "path",
+    "dir",
+    "depth",
+    "size",
+    "disk",
+    "modified",
+    "created",
+    "age_days",
+    "mode",
+    "kind",
+    "tagged",
+    "owner",
+    "group_name",
+    "git",
+    "type",
+    "dup",
 ];
 
 /// A file bigger than this is not read for `contains`.
@@ -272,14 +288,45 @@ fn content_calls(expr: Expr) -> Result<Expr, String> {
     })
 }
 
+/// What is asked of the disk about a file, apart from the listing: when it
+/// was created, and who owns it (`user:group`). Either is `None` where the
+/// file system, the platform or the place (an archive) does not tell.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stat {
+    pub created: Option<SystemTime>,
+    pub owner: Option<String>,
+}
+
+impl Stat {
+    /// Asks this machine's disk, not following a symlink.
+    pub fn of_disk(path: &Path) -> Stat {
+        Stat {
+            created: std::fs::symlink_metadata(path)
+                .and_then(|m| m.created())
+                .ok(),
+            owner: crate::platform::owner(path),
+        }
+    }
+}
+
+/// Asks [`Stat`] of a file, from where the window reads its files.
+pub type StatOf = Box<dyn Fn(&Path) -> Stat>;
+
+/// [`Stat::of_disk`], for the tests.
+#[cfg(test)]
+pub fn local_stat() -> StatOf {
+    Box::new(Stat::of_disk)
+}
+
 /// Context beyond what [`FileEntry`] holds: location, Git status, duplicate
-/// group, and a lazy reader for the file's type.
+/// group, and lazy readers for the file's type and its [`Stat`].
 #[derive(Default)]
 pub struct QueryContext<'a> {
     pub place: Option<Place<'a>>,
     pub git: Option<&'a str>,
     pub dup: Option<i64>,
     pub lazy_type: Option<&'a dyn Fn() -> Option<String>>,
+    pub lazy_stat: Option<&'a dyn Fn() -> Stat>,
 }
 
 impl FileQuery {
@@ -304,7 +351,15 @@ impl FileQuery {
         let places = used.iter().any(|c| {
             matches!(
                 c.to_ascii_lowercase().as_str(),
-                "path" | "dir" | "depth" | "git" | "type" | "dup"
+                "path"
+                    | "dir"
+                    | "depth"
+                    | "git"
+                    | "type"
+                    | "dup"
+                    | "created"
+                    | "owner"
+                    | "group_name"
             )
         });
         Ok(FileQuery {
@@ -369,6 +424,8 @@ impl FileQuery {
             git: ctx.git,
             dup: ctx.dup,
             lazy_type: ctx.lazy_type,
+            lazy_stat: ctx.lazy_stat,
+            stat: std::cell::OnceCell::new(),
         };
         eval_expr(&self.expr, &row).is_ok_and(|v| v.is_truthy())
     }
@@ -394,6 +451,8 @@ impl FileQuery {
             git: ctx.git,
             dup: ctx.dup,
             lazy_type: ctx.lazy_type,
+            lazy_stat: ctx.lazy_stat,
+            stat: std::cell::OnceCell::new(),
         };
         decide(&self.expr, &row)
     }
@@ -459,6 +518,8 @@ pub fn file_value(
         git,
         dup,
         lazy_type: None,
+        lazy_stat: None,
+        stat: std::cell::OnceCell::new(),
     }
     .get_value(column)
 }
@@ -473,6 +534,36 @@ struct Row<'a> {
     git: Option<&'a str>,
     dup: Option<i64>,
     lazy_type: Option<&'a dyn Fn() -> Option<String>>,
+    lazy_stat: Option<&'a dyn Fn() -> Stat>,
+    /// Asked once per row, whichever of its columns comes first.
+    stat: std::cell::OnceCell<Stat>,
+}
+
+impl Row<'_> {
+    /// The [`Stat`] of the file: from the window's reader, or else from this
+    /// machine's disk where the place is known.
+    fn stat(&self) -> &Stat {
+        self.stat
+            .get_or_init(|| match (self.lazy_stat, self.place) {
+                (Some(f), _) => f(),
+                (None, Some(place)) => Stat::of_disk(&place.dir.join(&self.file.name)),
+                (None, None) => Stat::default(),
+            })
+    }
+
+    /// `user` or `group` of the owner.
+    fn owner(&self, group: bool) -> Option<Value> {
+        let both = self.stat().owner.as_deref()?;
+        let (user, of_group) = both.split_once(':').unwrap_or((both, ""));
+        let name = if group { of_group } else { user };
+        (!name.is_empty()).then(|| Value::Text(name.to_string()))
+    }
+}
+
+/// A time as the columns write it: local, `2026-11-15 09:30:00`.
+fn local_text(t: SystemTime) -> Value {
+    let local: chrono::DateTime<chrono::Local> = t.into();
+    Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
 impl RowContext for Row<'_> {
@@ -493,10 +584,10 @@ impl RowContext for Row<'_> {
             "disk" => Some(Value::Int(f.disk as i64)),
             // Local time, written so that it compares as text:
             // `modified >= '2026-01-01'`.
-            "modified" => {
-                let local: chrono::DateTime<chrono::Local> = f.modified?.into();
-                Some(Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string()))
-            }
+            "modified" => Some(local_text(f.modified?)),
+            "created" => Some(local_text(self.stat().created?)),
+            "owner" => self.owner(false),
+            "group_name" => self.owner(true),
             // Days since it was changed; negative for a date in the future.
             "age_days" => {
                 let modified = f.modified?;
@@ -777,6 +868,8 @@ pub struct ContentJob {
     open: Opener,
     /// For the `type` column.
     type_of: TypeOf,
+    /// For `created`, `owner` and `group_name`.
+    stat_of: StatOf,
     /// The files to read, and how many of them are done.
     items: Vec<Item>,
     next: usize,
@@ -798,6 +891,7 @@ impl ContentJob {
         candidates: Vec<Candidate>,
         open: Opener,
         type_of: TypeOf,
+        stat_of: StatOf,
         now: SystemTime,
         index: IndexAnswer<'_>,
     ) -> Self {
@@ -813,11 +907,13 @@ impl ContentJob {
             };
             let mut found = vec![None; terms];
             let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&c.path, &c.file));
+            let lazy_stat: &dyn Fn() -> Stat = &|| stat_of(&c.path);
             let ctx = QueryContext {
                 place: Some(place),
                 git: c.git.as_deref(),
                 dup: c.dup,
                 lazy_type: Some(lazy_type),
+                lazy_stat: Some(lazy_stat),
             };
             let mut decided = query.decide(&c.file, &ctx, now, &found);
             if decided.is_none() {
@@ -852,6 +948,7 @@ impl ContentJob {
             query,
             open,
             type_of,
+            stat_of,
             items,
             next: 0,
             reading: None,
@@ -911,11 +1008,14 @@ impl ContentJob {
         };
         let type_of = &self.type_of;
         let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&item.c.path, &item.c.file));
+        let stat_of = &self.stat_of;
+        let lazy_stat: &dyn Fn() -> Stat = &|| stat_of(&item.c.path);
         let ctx = QueryContext {
             place: Some(place),
             git: item.c.git.as_deref(),
             dup: item.c.dup,
             lazy_type: Some(lazy_type),
+            lazy_stat: Some(lazy_stat),
         };
         let decided = self
             .query
@@ -1092,6 +1192,67 @@ mod tests {
     }
 
     #[test]
+    fn created_and_owner_are_asked_once_and_only_when_needed() {
+        let f = file("a.txt", 0);
+        let place = Place {
+            dir: Path::new("/data"),
+            depth: 0,
+        };
+        let count = std::cell::Cell::new(0);
+        let asked = &count;
+        let day = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 * 86_400);
+        let stat = |owner: &'static str| {
+            move || {
+                asked.set(asked.get() + 1);
+                Stat {
+                    created: Some(day),
+                    owner: Some(owner.to_string()),
+                }
+            }
+        };
+        let takes = |query: &str, lazy: &dyn Fn() -> Stat| {
+            let ctx = QueryContext {
+                place: Some(place),
+                lazy_stat: Some(lazy),
+                ..Default::default()
+            };
+            FileQuery::parse(query, false)
+                .unwrap()
+                .matches(&f, &ctx, SystemTime::now())
+        };
+        let ana = stat("ana:staff");
+        assert!(takes("owner = 'ana' AND group_name = 'staff'", &ana));
+        assert_eq!(asked.get(), 1, "one question for both columns");
+        assert!(takes(
+            "created < '1973-01-01' AND created > '1972-01-01'",
+            &ana
+        ));
+        assert!(!takes("owner <> 'ana'", &ana));
+        // The other side of AND decides first: the disk is not asked.
+        asked.set(0);
+        assert!(!takes("size > 0 AND owner = 'ana'", &ana));
+        assert_eq!(asked.get(), 0);
+        // An owner with no group: group_name is NULL.
+        assert!(takes("group_name IS NULL", &stat("ana")));
+        // Nothing known (inside an archive): NULL, and no file is taken.
+        let none = || Stat::default();
+        assert!(takes("owner IS NULL AND created IS NULL", &none));
+        assert!(!takes("owner = 'ana'", &none));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_disk_says_who_owns_a_file() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a");
+        std::fs::write(&path, "x").unwrap();
+        let stat = Stat::of_disk(&path);
+        let owner = stat.owner.expect("an owner on Unix");
+        assert!(owner.contains(':'), "{owner}");
+        assert_eq!(Stat::of_disk(&tmp.path().join("gone")), Stat::default());
+    }
+
+    #[test]
     fn content_like_looks_for_a_piece_of_the_text() {
         let q = FileQuery::parse("ext = 'md' AND content LIKE '%Tax invoice%'", false).unwrap();
         assert_eq!(q.terms().len(), 1);
@@ -1147,6 +1308,7 @@ mod tests {
             git,
             dup,
             lazy_type: None,
+            lazy_stat: None,
         };
 
         // git column
@@ -1184,6 +1346,7 @@ mod tests {
             git: None,
             dup: None,
             lazy_type: Some(lazy),
+            lazy_stat: None,
         };
 
         // When left condition is false, right condition (type) should not be evaluated
@@ -1292,6 +1455,7 @@ mod tests {
             list,
             Box::new(crate::search::open_file),
             local_type(),
+            local_stat(),
             SystemTime::now(),
             &|_| None,
         );
@@ -1474,6 +1638,7 @@ mod tests {
             list,
             Box::new(crate::search::open_file),
             local_type(),
+            local_stat(),
             SystemTime::now(),
             &index,
         );
@@ -1555,7 +1720,15 @@ mod tests {
                 })
                 .collect();
             let w = FileQuery::parse(&cond.write(&terms, true), false).unwrap();
-            let mut job = ContentJob::new(w, list, opener(), local_type(), SystemTime::now(), &|_| None);
+            let mut job = ContentJob::new(
+                w,
+                list,
+                opener(),
+                local_type(),
+                local_stat(),
+                SystemTime::now(),
+                &|_| None,
+            );
             while !job.is_done() {
                 job.step(Duration::from_millis(50));
             }

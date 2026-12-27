@@ -18,6 +18,11 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   quê: a parte da condição que nenhum arquivo atende, as extensões que
   existem, os arquivos não lidos, os arquivos ocultos e o filespec.
   [seeK](sql.md)
+- Condições e consultas têm as colunas `created`, `owner` e `group_name`,
+  perguntadas ao disco só quando são usadas. No Windows o dono e o grupo vêm
+  do descritor de segurança do arquivo, no seeK, numa consulta e no modo de
+  exibição de dono (Alt+F).
+  [Uma condição SQL](sql.md#uma-condição-sql)
 - O seeK aceita uma consulta inteira, executada pelo SQLite sobre a lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. O resultado abre como uma
   tabela, em que `s` ordena pela coluna do cursor, Ctrl+T marca os arquivos

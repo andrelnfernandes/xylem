@@ -22,8 +22,8 @@ permissions, the default) and **long names** (one column, full names only).
 
 Before long names come two more modes:
 
-- **owner**: size, `user:group` and permissions (not shown on Windows or
-  inside archives);
+- **owner**: size, `user:group` and permissions (on Windows, the owner and
+  the primary group of the file; not shown inside archives);
 - **type**: what each file is, in the spirit of the `file` command ("PNG
   image, 800 x 600", "ELF 64-bit executable", "python3 script", "Rust, UTF-8
   text"...), from the first bytes of the visible files.

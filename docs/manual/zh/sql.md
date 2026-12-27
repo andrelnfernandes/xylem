@@ -86,10 +86,12 @@ ext IN ('md', 'txt') AND content LIKE '%invoice%'
 | `depth` | 文件所在目录相对于目录树根节点的深度层级 |
 | `size`, `disk` | 文件字节大小及在磁盘上占用的空间 |
 | `modified` | 上次修改时间（本地时间，格式如 `2026-11-15 09:30:00`）：`modified >= '2026-01-01'` |
+| `created` | 文件的创建时间，写法同 `modified`：`created >= '2026-12-01'`。文件系统不记录创建时间的地方、在其他机器上以及在归档文件内部为 `NULL` |
 | `age_days` | 距上次修改经过的天数（`age_days < 7` 表示最近一周） |
 | `mode` | 文件权限数值：`mode = 644` |
 | `kind` | `file`、`link` 或 `other` |
 | `tagged` | 文件是否已被标记：`NOT tagged` |
+| `owner`、`group_name` | 文件所属的用户和组，与 `ls -l` 显示的一致：`owner <> 'root'`。在 Windows 上是文件安全描述符中的所有者和主要组（`Administrators`）。在其他机器上是 SFTP 发送的数字（`1000`）；在归档文件内部为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
 | `git` | 两个字母的 Git 状态（`' M'`, `'M '`, `'??'`, 干净时为 `'  '`）；在仓库外或未启用 Git 时为 `NULL` |
 | `type` | 文件类型描述，如同 Alt+F 所见（`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`）；仅在条件需要时才读取 |
 | `dup` | 重复文件组编号（1, 2...，若运行过 Alt+D）；非重复文件为 `NULL` |
@@ -156,7 +158,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 | `contains()`、`words()` | 作为独立条件（`content LIKE`）；由输入框读取；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取，另一台机器上除外（见下文） |
 | `lines()`、`sha256()` | | 文本文件的行数，以及任何文件的 SHA-256：见下文。每个函数都会完整读取其文件 |
 | `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
-| `owner`、`group_name` | | 文件所属的用户和组，与 `ls -l` 显示的一致：`GROUP BY owner`、`owner <> 'root'`。只有查询用到时才逐个文件向磁盘查询。不在本机磁盘上时以及在 Windows 上为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
+| `owner`、`group_name`、`created` | 相同，只有条件用到时才向磁盘查询 | 相同，只有查询用到时才查询：`GROUP BY owner`。不在本机磁盘上时为 `NULL` |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
 | `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
 

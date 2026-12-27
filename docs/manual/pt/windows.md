@@ -16,7 +16,9 @@ então espere algumas arestas. O que muda:
 - Excluir um arquivo somente leitura o exclui, assim como `rm` faz no Linux.
 - Copiar links simbólicos exige o Modo de Desenvolvedor ou privilégios de
   administrador.
-- O modo de exibição de dono (Alt+F) exibe `-`.
+- O modo de exibição de dono (Alt+F), e `owner` e `group_name` no seeK, dão
+  o dono e o grupo primário do descritor de segurança do arquivo, pelo nome
+  da conta sem o domínio (`Administrators:None`).
 - Configuração em `%APPDATA%\xylem\config.toml`, histórico em
   `%LOCALAPPDATA%\xylem\`.
 - O terminal integrado (Alt+X) executa `cmd` (`%COMSPEC%`). Entrar nele ainda

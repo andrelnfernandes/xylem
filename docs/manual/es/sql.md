@@ -86,10 +86,12 @@ Cada archivo es una fila con estas columnas:
 | `depth` | cuántas carpetas por debajo de la raíz del árbol está la carpeta del archivo |
 | `size`, `disk` | el tamaño en bytes y el espacio que ocupa en disco |
 | `modified` | la fecha del último cambio, hora local, como `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | la fecha de creación del archivo, escrita como `modified`: `created >= '2026-12-01'`. `NULL` donde el sistema de archivos no la guarda, en otra máquina y dentro de un archivo comprimido |
 | `age_days` | días transcurridos desde ese cambio (`age_days < 7`: la última semana) |
 | `mode` | los permisos tal como se escriben: `mode = 644` |
 | `kind` | `file`, `link` u `other` |
 | `tagged` | si el archivo está marcado: `NOT tagged` |
+| `owner`, `group_name` | el usuario y el grupo dueños del archivo, como los muestra `ls -l`: `owner <> 'root'`. En Windows, el propietario y el grupo primario del descriptor de seguridad del archivo (`Administrators`). En otra máquina, los números que envía SFTP (`1000`); `NULL` dentro de un archivo comprimido. El grupo es `group_name` porque `group` es una palabra de SQL |
 | `git` | el estado de Git en dos letras (`' M'`, `'M '`, `'??'`, `'  '` si está limpio); `NULL` fuera de repositorio o con Git desactivado |
 | `type` | qué es el archivo, como en Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); se lee solo cuando la condición lo necesita |
 | `dup` | número de grupo de duplicados (1, 2...), si Alt+D se ejecutó; `NULL` si no es un duplicado |
@@ -156,7 +158,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | `contains()`, `words()` | una condición por sí sola (`content LIKE`); la lee la caja; un archivo dejado fuera no es resultado | un valor, en cualquier lugar de la consulta: 1, 0, o `NULL` para un archivo dejado fuera; lee sin preguntar, salvo en otra máquina (véase abajo) |
 | `lines()`, `sha256()` | | el número de líneas de un archivo de texto y el SHA-256 de cualquier archivo: véase más abajo. Cada una lee su archivo entero |
 | `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |
-| `owner`, `group_name` | | el usuario y el grupo dueños del archivo, como los muestra `ls -l`: `GROUP BY owner`, `owner <> 'root'`. Se preguntan al disco por cada archivo, solo si la consulta los usa. `NULL` fuera del disco de esta máquina, y en Windows. El grupo es `group_name` porque `group` es una palabra de SQL |
+| `owner`, `group_name`, `created` | igual, preguntados al disco solo cuando la condición los necesita | igual, preguntados solo si la consulta los usa: `GROUP BY owner`. `NULL` fuera del disco de esta máquina |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
 | `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
 

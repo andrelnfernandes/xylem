@@ -86,10 +86,12 @@ Cada arquivo é uma linha com estas colunas:
 | `depth` | quantas pastas abaixo da raiz da árvore fica a pasta do arquivo |
 | `size`, `disk` | o tamanho em bytes e o espaço que ocupa no disco |
 | `modified` | a data da última alteração, na hora local, como `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | a data de criação do arquivo, escrita como `modified`: `created >= '2026-12-01'`. `NULL` onde o sistema de arquivos não a guarda, em outra máquina e dentro de um arquivo compactado |
 | `age_days` | dias desde essa alteração (`age_days < 7`: a última semana) |
 | `mode` | as permissões como são escritas: `mode = 644` |
 | `kind` | `file`, `link` ou `other` |
 | `tagged` | se o arquivo está marcado: `NOT tagged` |
+| `owner`, `group_name` | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `owner <> 'root'`. No Windows, o dono e o grupo primário do descritor de segurança do arquivo (`Administrators`). Em outra máquina, os números que o SFTP envia (`1000`); `NULL` dentro de um arquivo compactado. O grupo é `group_name` porque `group` é uma palavra do SQL |
 | `git` | o status do Git em duas letras (`' M'`, `'M '`, `'??'`, `'  '` se limpo); `NULL` fora de repositório ou com Git desligado |
 | `type` | o tipo do arquivo, como no Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); lido só quando a condição precisa |
 | `dup` | número do grupo de duplicados (1, 2...), se o Alt+D já calculou; `NULL` se não for duplicado |
@@ -157,7 +159,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 | `contains()`, `words()` | uma condição por si (`content LIKE`); lido pela caixa; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
 | `lines()`, `sha256()` | | o número de linhas de um arquivo de texto e o SHA-256 de qualquer arquivo: veja abaixo. Cada uma lê o seu arquivo inteiro |
 | `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
-| `owner`, `group_name` | | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `GROUP BY owner`, `owner <> 'root'`. Perguntados ao disco para cada arquivo, só se a consulta os usa. `NULL` fora do disco desta máquina, e no Windows. O grupo é `group_name` porque `group` é uma palavra do SQL |
+| `owner`, `group_name`, `created` | igual, perguntados ao disco só quando a condição os usa | igual, perguntados só se a consulta os usa: `GROUP BY owner`. `NULL` fora do disco desta máquina |
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
 | `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
 

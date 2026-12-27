@@ -529,6 +529,24 @@ impl Pane {
         Box::new(move |path, f| crate::filetype::describe(path, f.kind, f.size, read))
     }
 
+    /// When each file was created and who owns it, from where the window
+    /// reads its files: this machine's disk, a remote machine (the owner as
+    /// `uid:gid`, as SFTP sends it; no date of creation), or nothing inside
+    /// an archive.
+    pub fn stat_of(&self) -> crate::model::query::StatOf {
+        use crate::model::query::Stat;
+        if let Some(remote) = self.remote.clone() {
+            return Box::new(move |path| Stat {
+                created: None,
+                owner: remote.owner(path),
+            });
+        }
+        if self.archive.is_some() {
+            return Box::new(|_| Stat::default());
+        }
+        Box::new(Stat::of_disk)
+    }
+
     /// Git status of `path` (`" M"`, `"  "`, etc.), or `None` if outside a repo
     /// or Git is off.
     pub fn file_git(&self, path: &Path) -> Option<String> {
@@ -609,11 +627,15 @@ impl Pane {
                 let p = path.as_ref()?;
                 Some(self.describe_file(p, f))
             };
+            let stat_of = self.stat_of();
+            let lazy_stat: &dyn Fn() -> crate::model::query::Stat =
+                &|| path.as_ref().map(|p| stat_of(p)).unwrap_or_default();
             let ctx = QueryContext {
                 place: place_obj,
                 git: git.as_deref(),
                 dup,
                 lazy_type: Some(lazy_type),
+                lazy_stat: Some(lazy_stat),
             };
             q.matches(f, &ctx, now)
         })

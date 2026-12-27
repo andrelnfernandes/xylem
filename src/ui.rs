@@ -3419,10 +3419,13 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
                 said,
             ),
             (
-                "  Columns: name ext path dir depth size disk modified age_days",
+                "  Columns: name ext path dir depth size disk modified created age_days",
                 dim,
             ),
-            ("           mode kind tagged git type dup content", dim),
+            (
+                "           mode kind tagged owner group_name git type dup content",
+                dim,
+            ),
             (
                 "  Enter shows what was found in the file list, to copy, move,",
                 plain,

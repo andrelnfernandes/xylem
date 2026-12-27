@@ -18,7 +18,10 @@ attendez-vous donc à quelques aspérités. Ce qui change :
   Linux.
 - La copie de liens symboliques nécessite le mode développeur ou les droits
   d'administrateur.
-- Le mode d'affichage propriétaire (Alt+F) affiche `-`.
+- Le mode d'affichage propriétaire (Alt+F), et `owner` et `group_name` dans
+  seeK, donnent le propriétaire et le groupe principal du descripteur de
+  sécurité du fichier, par le nom du compte sans le domaine
+  (`Administrators:None`).
 - Configuration dans `%APPDATA%\xylem\config.toml`, historique dans
   `%LOCALAPPDATA%\xylem\`.
 - Le terminal intégré (Alt+X) exécute `cmd` (`%COMSPEC%`). Y entrer place

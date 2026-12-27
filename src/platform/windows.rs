@@ -309,9 +309,87 @@ pub fn mounts() -> Vec<Mount> {
         .collect()
 }
 
-/// Owners on Windows would take the security APIs: not shown.
-pub fn owner(_path: &Path) -> Option<String> {
-    None
+/// "user:group" of `path`, from the owner and the primary group of its
+/// security descriptor, as account names without their domain
+/// (`Administrators:None`). `None` when the descriptor cannot be read. The
+/// names are looked up once per SID and remembered: a domain account's
+/// lookup may ask the network.
+pub fn owner(path: &Path) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{
+        GROUP_SECURITY_INFORMATION, GetLengthSid, LookupAccountSidW, OWNER_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID,
+    };
+
+    static NAMES: Mutex<Option<HashMap<Vec<u8>, Option<String>>>> = Mutex::new(None);
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut owner: PSID = std::ptr::null_mut();
+    let mut group: PSID = std::ptr::null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `wide` ends in a zero; the out pointers are valid, and the SIDs
+    // point inside `descriptor`, freed below once they are read.
+    let error = unsafe {
+        GetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION,
+            &mut owner,
+            &mut group,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut descriptor,
+        )
+    };
+    if error != 0 {
+        return None;
+    }
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let names = names.get_or_insert_with(HashMap::new);
+    let mut name = |sid: PSID| -> Option<String> {
+        if sid.is_null() {
+            return None;
+        }
+        // SAFETY: `sid` is a valid SID inside the descriptor.
+        let len = unsafe { GetLengthSid(sid) } as usize;
+        // SAFETY: the SID is `len` bytes long.
+        let key = unsafe { std::slice::from_raw_parts(sid as *const u8, len) }.to_vec();
+        names
+            .entry(key)
+            .or_insert_with(|| {
+                let mut account = [0u16; 256];
+                let mut account_len = account.len() as u32;
+                let mut domain = [0u16; 256];
+                let mut domain_len = domain.len() as u32;
+                let mut kind = 0;
+                // SAFETY: the buffers and their lengths match.
+                let ok = unsafe {
+                    LookupAccountSidW(
+                        std::ptr::null(),
+                        sid,
+                        account.as_mut_ptr(),
+                        &mut account_len,
+                        domain.as_mut_ptr(),
+                        &mut domain_len,
+                        &mut kind,
+                    )
+                };
+                (ok != 0).then(|| String::from_utf16_lossy(&account[..account_len as usize]))
+            })
+            .clone()
+    };
+    let user = name(owner);
+    let of_group = name(group);
+    // SAFETY: the descriptor was given by GetNamedSecurityInfoW, to be freed
+    // with LocalFree; the SIDs are not used after this.
+    unsafe { LocalFree(descriptor) };
+    Some(format!("{}:{}", user?, of_group.unwrap_or_default()))
 }
 
 pub fn home_dir() -> Option<PathBuf> {

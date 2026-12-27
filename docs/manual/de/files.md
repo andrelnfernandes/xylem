@@ -24,8 +24,8 @@ vollständige Namen).
 
 Vor den langen Namen gibt es zwei weitere Modi:
 
-- **owner**: Größe, `Benutzer:Gruppe` und Berechtigungen (wird unter Windows
-  oder in Archiven nicht angezeigt);
+- **owner**: Größe, `Benutzer:Gruppe` und Berechtigungen (unter Windows der
+  Eigentümer und die Primärgruppe der Datei; in Archiven nicht angezeigt);
 - **type**: um was für eine Datei es sich handelt, im Sinne des Befehls `file`
   („PNG image, 800 x 600", „ELF 64-bit executable", „python3 script", „Rust,
   UTF-8 text"...), ermittelt aus den ersten Bytes der sichtbaren Dateien.

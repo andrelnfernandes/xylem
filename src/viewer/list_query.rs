@@ -44,8 +44,8 @@ use crate::model::query::{Candidate, Known, MAX_READ, Term, read_for, read_whole
 use crate::model::tree::FileKind;
 
 /// The columns of `files`: those of `W`, and `top` (the folder of the first
-/// level each file is under), `owner` and `group_name`. `type`, `owner` and
-/// `group_name` ask the disk about each file, and only when a query uses
+/// level each file is under), `owner`, `group_name` and `created`. `type`,
+/// `owner`, `group_name` and `created` ask the disk about each file, and only when a query uses
 /// them: SQLite asks for a column of a row only where the query needs it.
 /// The group is not `group`, a word of SQL that would need quotes.
 pub const COLUMNS: &[&str] = &[
@@ -67,6 +67,7 @@ pub const COLUMNS: &[&str] = &[
     "type",
     "owner",
     "group_name",
+    "created",
 ];
 
 /// What SQLite is told the table is. The order is that of [`COLUMNS`].
@@ -74,7 +75,7 @@ const SCHEMA: &CStr =
     c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, top TEXT, depth INTEGER, \
     size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
     tagged INTEGER, git TEXT, dup INTEGER, type TEXT, owner TEXT, group_name TEXT, \
-    file_id INTEGER HIDDEN)";
+    created TEXT, file_id INTEGER HIDDEN)";
 
 /// The column after those of [`COLUMNS`], which `SELECT *` does not show:
 /// the number of the row, by which `contains()` and `words()` know their
@@ -305,6 +306,21 @@ impl FilesCursor<'_> {
         ))
     }
 
+    /// When the file of this row was created, as `modified` is written.
+    /// `None` off this machine's disk, and where the file system does not
+    /// keep it.
+    fn created(&self) -> Option<Value> {
+        if !self.list.is_on_disk() {
+            return None;
+        }
+        let path = self.list.path(self.at)?;
+        let created = std::fs::symlink_metadata(&path)
+            .and_then(|m| m.created())
+            .ok()?;
+        let local: chrono::DateTime<chrono::Local> = created.into();
+        Some(Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string()))
+    }
+
     /// The owner of the file of this row, or its group. `None` where there
     /// is none to ask: off this machine's disk, and on Windows.
     fn owner(&self, group: bool) -> Option<String> {
@@ -357,6 +373,7 @@ unsafe impl VTabCursor for FilesCursor<'_> {
             Some(&"type") => self.file_type().map(Value::Text),
             Some(&"owner") => self.owner(false).map(Value::Text),
             Some(&"group_name") => self.owner(true).map(Value::Text),
+            Some(&"created") => self.created(),
             Some(c) => self.list.value(self.at, c),
             None => None,
         };

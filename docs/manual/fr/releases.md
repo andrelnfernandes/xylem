@@ -19,6 +19,12 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   quand elle ne trouve rien elle dit pourquoi : la partie de la condition
   qu'aucun fichier ne remplit, les extensions présentes, les fichiers non lus,
   les fichiers cachés et le filespec. [seeK](sql.md)
+- Les conditions et les requêtes ont les colonnes `created`, `owner` et
+  `group_name`, demandées au disque seulement quand elles sont utilisées.
+  Sous Windows, le propriétaire et le groupe viennent du descripteur de
+  sécurité du fichier, dans seeK, dans une requête et dans le mode d'affichage
+  propriétaire (Alt+F).
+  [Une condition SQL](sql.md#une-condition-sql)
 - seeK accepte une requête entière, exécutée par SQLite sur la liste :
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Le résultat s'ouvre comme
   une table, où `s` trie selon la colonne du curseur, Ctrl+T marque ses

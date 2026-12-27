@@ -19,6 +19,11 @@ completas de cada versión se encuentran en
   nada dice por qué: la parte de la condición que ningún archivo cumple, las
   extensiones que hay, los archivos no leídos, los ocultos y el filespec.
   [seeK](sql.md)
+- Las condiciones y las consultas tienen las columnas `created`, `owner` y
+  `group_name`, preguntadas al disco solo cuando se usan. En Windows el
+  propietario y el grupo salen del descriptor de seguridad del archivo, en
+  seeK, en una consulta y en el modo de visualización de propietario (Alt+F).
+  [Una condición SQL](sql.md#una-condición-sql)
 - seeK acepta una consulta entera, ejecutada por SQLite sobre la lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. El resultado se abre como
   una tabla, donde `s` ordena por la columna del cursor, Ctrl+T marca sus

@@ -86,10 +86,12 @@ Chaque fichier constitue une ligne avec ces colonnes :
 | `depth` | nombre de dossiers sous la racine de l'arborescence où se trouve le fichier |
 | `size`, `disk` | la taille en octets et l'espace occupé sur le disque |
 | `modified` | la date de dernière modification, heure locale, ex. `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | la date de création du fichier, écrite comme `modified` : `created >= '2026-12-01'`. `NULL` là où le système de fichiers ne la garde pas, sur une autre machine et dans une archive |
 | `age_days` | jours écoulés depuis cette modification (`age_days < 7` : la dernière semaine) |
 | `mode` | les permissions telles qu'écrites : `mode = 644` |
 | `kind` | `file`, `link` ou `other` |
 | `tagged` | si le fichier est marqué : `NOT tagged` |
+| `owner`, `group_name` | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `owner <> 'root'`. Sous Windows, le propriétaire et le groupe principal du descripteur de sécurité du fichier (`Administrators`). Sur une autre machine, les numéros qu'envoie SFTP (`1000`) ; `NULL` dans une archive. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
 | `git` | le statut Git en deux lettres (`' M'`, `'M '`, `'??'`, `'  '` si propre) ; `NULL` hors dépôt ou si Git est désactivé |
 | `type` | le type de fichier comme dans Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`) ; lu seulement si la condition le requiert |
 | `dup` | numéro du groupe de doublons (1, 2...), si Alt+D a été exécuté ; `NULL` si le fichier n'est pas un doublon |
@@ -156,7 +158,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | `contains()`, `words()` | une condition à part entière (`content LIKE`) ; lu par la boîte ; un fichier laissé de côté n'est pas un résultat | une valeur, n'importe où dans la requête : 1, 0, ou `NULL` pour un fichier laissé de côté ; lit sans demander, sauf sur une autre machine (voir ci-dessous) |
 | `lines()`, `sha256()` | | le nombre de lignes d'un fichier texte et le SHA-256 de n'importe quel fichier : voir plus bas. Chacune lit son fichier en entier |
 | `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |
-| `owner`, `group_name` | | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `GROUP BY owner`, `owner <> 'root'`. Demandés au disque pour chaque fichier, seulement si la requête les utilise. `NULL` hors du disque de cette machine, et sous Windows. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
+| `owner`, `group_name`, `created` | pareil, demandés au disque seulement si la condition en a besoin | pareil, demandés seulement si la requête les utilise : `GROUP BY owner`. `NULL` hors du disque de cette machine |
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
 | `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
 

@@ -17,7 +17,9 @@ gegenüber Linux ändert:
   Sonderbehandlung, genau wie `rm` unter Linux.
 - Das Kopieren symbolischer Links erfordert den Entwicklermodus oder
   Administratorrechte.
-- Der Anzeigemodus für Eigentümer (Alt+F) zeigt `-` an.
+- Der Anzeigemodus für Eigentümer (Alt+F) sowie `owner` und `group_name` in
+  seeK geben den Eigentümer und die Primärgruppe aus dem Sicherheitsdeskriptor
+  der Datei an, als Kontoname ohne Domäne (`Administrators:None`).
 - Die Konfiguration liegt in `%APPDATA%\xylem\config.toml`, der Verlauf in
   `%LOCALAPPDATA%\xylem\`.
 - Das integrierte Terminal (Alt+X) startet `cmd` (`%COMSPEC%`). Beim Betreten

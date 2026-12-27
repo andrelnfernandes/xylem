@@ -24,8 +24,9 @@ uniquement).
 
 Avant les noms longs viennent deux autres modes :
 
-- **propriétaire** : taille, `utilisateur:groupe` et permissions (non affiché
-  sous Windows ou dans les archives) ;
+- **propriétaire** : taille, `utilisateur:groupe` et permissions (sous Windows, le
+  propriétaire et le groupe principal du fichier ; non affiché dans les
+  archives) ;
 - **type** : la nature de chaque fichier, dans l'esprit de la commande `file`
   (« PNG image, 800 x 600 », « ELF 64-bit executable », « python3 script »,
   « Rust, UTF-8 text »...), d'après les premiers octets des fichiers visibles.

@@ -17,7 +17,10 @@ cabe esperar detalles por pulir. Qué cambia:
 - Eliminar un archivo de solo lectura lo elimina, igual que hace `rm` en Linux.
 - Copiar enlaces simbólicos requiere el Modo para desarrolladores o permisos de
   administrador.
-- El modo de visualización de propietario (Alt+F) muestra `-`.
+- El modo de visualización de propietario (Alt+F), y `owner` y `group_name`
+  en seeK, dan el propietario y el grupo primario del descriptor de seguridad
+  del archivo, por el nombre de la cuenta sin el dominio
+  (`Administrators:None`).
 - Configuración en `%APPDATA%\xylem\config.toml`, historial en
   `%LOCALAPPDATA%\xylem\`.
 - La terminal integrada (Alt+X) ejecuta `cmd` (`%COMSPEC%`). Entrar en ella

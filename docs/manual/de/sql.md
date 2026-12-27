@@ -86,10 +86,12 @@ Jede Datei entspricht einer Zeile mit folgenden Spalten:
 | `depth` | wie viele Verzeichnisebenen unterhalb der Baumwurzel sich die Datei befindet |
 | `size`, `disk` | die Dateigröße in Bytes und der belegte Speicherplatz auf dem Datenträger |
 | `modified` | Datum der letzten Änderung, Ortszeit, im Format `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | Datum, an dem die Datei angelegt wurde, im Format von `modified`: `created >= '2026-12-01'`. `NULL`, wo das Dateisystem es nicht festhält, auf einem anderen Rechner und in einem Archiv |
 | `age_days` | Tage seit der letzten Änderung (`age_days < 7`: die letzte Woche) |
 | `mode` | Dateiberechtigungen als Zahl: `mode = 644` |
 | `kind` | `file`, `link` oder `other` |
 | `tagged` | ob die Datei markiert ist: `NOT tagged` |
+| `owner`, `group_name` | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `owner <> 'root'`. Unter Windows der Eigentümer und die Primärgruppe aus dem Sicherheitsdeskriptor der Datei (`Administrators`). Auf einem anderen Rechner die Zahlen, die SFTP sendet (`1000`); `NULL` in einem Archiv. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
 | `git` | der zweistellige Git-Status (`' M'`, `'M '`, `'??'`, `'  '` wenn sauber); `NULL` außerhalb eines Repositories oder bei deaktiviertem Git |
 | `type` | Dateityp wie in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); wird nur gelesen, wenn die Bedingung dies erfordert |
 | `dup` | Gruppennummer der Duplikate (1, 2...), falls Alt+D ausgeführt wurde; `NULL`, wenn kein Duplikat |
@@ -156,7 +158,7 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 | `contains()`, `words()` | eine Bedingung für sich (`content LIKE`); vom Feld gelesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
 | `lines()`, `sha256()` | | die Zahl der Zeilen einer Textdatei und der SHA-256 jeder Datei: siehe [unten](#eine-ganze-abfrage-select). Jede liest ihre Datei ganz |
 | `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
-| `owner`, `group_name` | | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `GROUP BY owner`, `owner <> 'root'`. Für jede Datei bei der Platte erfragt, nur wenn die Abfrage sie verwendet. `NULL` außerhalb der Platte dieses Rechners und unter Windows. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
+| `owner`, `group_name`, `created` | dasselbe, nur bei der Platte erfragt, wenn die Bedingung sie braucht | dasselbe, nur erfragt, wenn die Abfrage sie verwendet: `GROUP BY owner`. `NULL` außerhalb der Platte dieses Rechners |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
 | `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 

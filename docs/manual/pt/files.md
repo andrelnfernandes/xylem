@@ -22,8 +22,9 @@ permissões, o padrão) e **nomes longos** (uma coluna, apenas nomes completos).
 
 Antes dos nomes longos vêm mais dois modos:
 
-- **owner** (dono): tamanho, `usuário:grupo` e permissões (não exibido no
-  Windows nem dentro de arquivos compactados);
+- **owner** (dono): tamanho, `usuário:grupo` e permissões (no Windows, o dono
+  e o grupo primário do arquivo; não exibido dentro de arquivos
+  compactados);
 - **type** (tipo): o que é cada arquivo, no espírito do comando `file` ("PNG
   image, 800 x 600", "ELF 64-bit executable", "python3 script", "Rust, UTF-8
   text"...), a partir dos primeiros bytes dos arquivos visíveis.

@@ -23,8 +23,9 @@ nombres completos).
 
 Antes de nombres largos vienen dos modos más:
 
-- **propietario**: tamaño, `usuario:grupo` y permisos (no se muestra en Windows
-  ni dentro de archivos comprimidos);
+- **propietario**: tamaño, `usuario:grupo` y permisos (en Windows, el propietario
+  y el grupo primario del archivo; no se muestra dentro de archivos
+  comprimidos);
 - **tipo**: qué es cada archivo, al estilo del comando `file` ("PNG image, 800 x
   600", "ELF 64-bit executable", "python3 script", "Rust, UTF-8 text"...), a
   partir de los primeros bytes de los archivos visibles.

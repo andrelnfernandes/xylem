@@ -616,6 +616,7 @@ impl Seek {
             candidates,
             pane.content_opener(),
             pane.type_of(),
+            pane.stat_of(),
             now,
             &|c| lookup.answer(c),
         );
@@ -643,6 +644,7 @@ impl Seek {
                     pane.candidates_in(&dirs, tagged),
                     pane.content_opener(),
                     pane.type_of(),
+                    pane.stat_of(),
                     now,
                     &|_| None,
                 );
