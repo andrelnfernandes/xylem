@@ -957,7 +957,7 @@ fn run(
         redraw = true;
         // With work in progress (log, copy...), don't block waiting for a key:
         // process a chunk and redraw the progress.
-        if app.busy() && !event::poll(Duration::ZERO)? {
+        if app.busy() && !event::poll(KEY_CHECK)? {
             app.tick(Duration::from_millis(50));
             // A remote edit's file came: its editor.
             start_external(terminal, app, keyboard, mouse);
@@ -1027,6 +1027,14 @@ fn run(
     Ok(())
 }
 
+/// How long the loop looks for a key between two chunks of work. Not zero:
+/// with `use-dev-tty`, crossterm 0.29 reads the terminal only while time is
+/// left (`while !leftover.is_zero()`), so a poll of zero never sees a key
+/// that came after the work began; Esc did not stop a log, and what was
+/// typed in a box appeared only at its end. One millisecond against the
+/// 50 of a chunk.
+const KEY_CHECK: Duration = Duration::from_millis(1);
+
 /// Runs the program a key asked for (or a remote edit, once its file is
 /// here), framed or with the whole terminal.
 fn start_external(
@@ -1058,6 +1066,13 @@ fn start_external(
 #[cfg(test)]
 mod cli_tests {
     use super::*;
+
+    #[test]
+    fn the_key_check_between_chunks_waits_a_little() {
+        // A poll of zero reads nothing from the terminal (see KEY_CHECK).
+        assert!(!KEY_CHECK.is_zero());
+        assert!(KEY_CHECK <= Duration::from_millis(5));
+    }
 
     fn parse(args: &[&str]) -> Result<Invocation, String> {
         parse_args(args.iter().map(std::ffi::OsString::from))
