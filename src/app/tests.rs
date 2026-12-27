@@ -6519,6 +6519,59 @@ fn seek_finds_files_by_their_owner_and_date_of_creation() {
 }
 
 #[test]
+fn seek_looks_in_the_whole_disk_and_opens_its_top_for_the_results() {
+    use crate::seek::Universe;
+    let tmp = crate::testing::tempdir();
+    let disk = tmp.path().join("disk");
+    create_dir_all(disk.join("other/deep")).unwrap();
+    create_dir_all(disk.join("tree")).unwrap();
+    write(disk.join("other/deep/x.txt"), "hello there").unwrap();
+    write(disk.join("other/y.txt"), "nothing").unwrap();
+    write(disk.join("tree/a.rs"), "fn main() {}").unwrap();
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(disk.clone()));
+    let mut app = App::new(disk.join("tree"));
+    press(&mut app, KeyCode::Char('k'));
+    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    type_text(&mut app, "ext = 'txt'");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["x.txt", "y.txt"]);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 3);
+    // Outside the tree: it asks before the top becomes the tree.
+    press(&mut app, KeyCode::Enter);
+    assert!(app.seek.as_ref().unwrap().confirm_reroot);
+    press(&mut app, KeyCode::Esc);
+    assert!(!app.seek.as_ref().unwrap().confirm_reroot);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.seek.is_none());
+    assert_eq!(app.tree.path(ROOT), disk);
+    assert_eq!(app.view, FileView::Showall);
+    assert_eq!(names(&app), ["x.txt", "y.txt"]);
+    let said = app.message.take().unwrap();
+    assert!(
+        said.starts_with("2 files found on the whole disk"),
+        "{said}"
+    );
+
+    // The text: asked first, then read folder by folder.
+    press(&mut app, KeyCode::Char('k'));
+    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    type_text(&mut app, "content LIKE '%hello%'");
+    settle(&mut app);
+    assert!(app.seek.as_ref().unwrap().confirming);
+    // A letter goes on typing, and the box asks again.
+    press(&mut app, KeyCode::Char(' '));
+    settle(&mut app);
+    assert!(app.seek.as_ref().unwrap().confirming);
+    // Enter reads, and then shows the list: inside the tree now, no question.
+    press(&mut app, KeyCode::Enter);
+    settle(&mut app);
+    assert!(app.seek.is_none());
+    assert_eq!(names(&app), ["x.txt"]);
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
+}
+
+#[test]
 fn tab_changes_where_seek_looks_and_the_box_says_it() {
     use crate::seek::Universe;
     let (_tmp, mut app) = sample();

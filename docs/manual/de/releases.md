@@ -14,9 +14,10 @@ vollständigen Versionshinweise finden sich unter
   dem Text als Spalte `content` (`content LIKE '%invoice%'`), oder eine ganze
   Abfrage. Die Ergebnisse erscheinen beim Tippen, und Enter macht sie zur
   Dateiliste. Es sucht im Ordner und seinen Unterordnern, und Tab ändert das
-  (dieser Ordner, die Liste, die markierten Dateien mit Ctrl+K). Es liest den
-  Text von selbst und fragt nur über 2 GiB oder über SSH, und wenn es nichts
-  findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
+  (dieser Ordner, die Liste, die markierten Dateien mit Ctrl+K oder die ganze
+  Platte, von ihrer Spitze an gelesen, ohne sie einzulesen). Es liest den Text
+  von selbst und fragt nur über 2 GiB, über SSH und auf der ganzen Platte, und
+  wenn es nichts findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
   vorhandenen Endungen, die nicht gelesenen Dateien, die versteckten Dateien
   und die Filespec. [seeK](sql.md)
 - Bedingungen und Abfragen haben die Spalten `created`, `owner` und

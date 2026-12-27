@@ -18,7 +18,7 @@ Les résultats apparaissent au fil de la frappe, avec le dossier, la date et, qu
 
 ### Où elle cherche
 
-La ligne `In:` montre les quatre endroits, et **Tab** (Shift+Tab en arrière) passe de l'un au suivant :
+La ligne `In:` dit où la boîte cherche, combien de fichiers cela fait et où **Tab** va ensuite (Shift+Tab revient) :
 
 | Endroit | Les fichiers regardés | Enter les affiche dans |
 |---|---|---|
@@ -26,8 +26,17 @@ La ligne `In:` montre les quatre endroits, et **Tab** (Shift+Tab en arrière) pa
 | the list | les fichiers de la liste tels que la fenêtre les montre : dossier, Branch ou Showall | la même vue |
 | this folder | les fichiers du dossier, sans ses sous-dossiers | le dossier |
 | folder and subfolders | le dossier et tous les sous-dossiers en dessous (l'endroit de **K**) | Branch |
+| the whole disk | tous les dossiers du disque où se trouve le dossier, depuis son haut, lus ou non | Showall |
 
 Le dossier est celui sous le curseur de l'arborescence, ou le haut de la Branch quand la fenêtre en montre une. Les sous-dossiers pas encore lus sont lus sur le disque quand la boîte y cherche pour la première fois, comme **B** les lit. Les fichiers cachés et le filespec comptent comme dans la liste : un fichier que la liste n'afficherait pas n'est pas regardé.
+
+### Tout le disque
+
+Le haut est `C:\` sous Windows, et ailleurs le dossier où le système de fichiers du dossier est monté (`/`, ou `/home` quand c'est un disque à part). La boîte lit tous les dossiers à partir de là, en arrière-plan, sans les lire dans l'arborescence, et n'entre ni dans un autre disque monté à l'intérieur, ni dans les dossiers cachés tant que les fichiers cachés ne sont pas affichés ; elle ne suit aucun lien symbolique. La ligne du bas compte les dossiers et les fichiers lus, et **Esc** l'arrête en gardant ce qui a été trouvé. Les dossiers illisibles (sans permission) sont comptés, et signalés quand rien n'est trouvé.
+
+Une condition sur le texte, et des mots, lisent les fichiers de tout le disque : la boîte demande d'abord. **Enter** avec les résultats ne lit que les dossiers où ils se trouvent et les affiche dans Showall. Quand certains sont hors de l'arborescence de la fenêtre, elle demande d'abord, et le haut du disque devient l'arborescence de la fenêtre, comme le fait **L** avec un chemin hors de l'arborescence : ce qui était lu est abandonné, marques comprises.
+
+Tout le disque ne vaut que pour les dossiers de cette machine : pas sur une autre machine, dans une archive ni sur un montage cloud.
 
 ### Les mots
 
@@ -37,7 +46,7 @@ Chaque mot doit se trouver dans le nom du fichier, n'importe où, ou au début d
 
 La boîte lit le texte des fichiers quand ce qui a été saisi l'exige, d'elle-même, une fois la frappe terminée : la ligne du bas montre combien de fichiers elle a lus, et **Esc** l'arrête en gardant ce qui a été trouvé. **Enter** pendant la lecture affiche les résultats dans la liste quand elle se termine. Seuls sont lus les fichiers que le reste de la condition laisse ouverts : avec `ext = 'md' AND content LIKE '%x%'`, seuls les fichiers `.md`. Une branche avec un [index](#un-index) répond pour les mots sans lire.
 
-Elle demande d'abord (`Read the text of 1,234 files (2.3 GiB)? (y/n)`) quand les fichiers à lire dépassent 2 Gio au total, et sur une autre machine, où ils sont téléchargés par SSH. Sur un montage cloud, le texte n'est pas lu : chaque fichier serait téléchargé.
+Elle demande d'abord (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quand les fichiers à lire dépassent 2 Gio au total, sur une autre machine, où ils sont téléchargés par SSH, et sur tout le disque. La frappe continue pendant qu'elle demande. Sur un montage cloud, le texte n'est pas lu : chaque fichier serait téléchargé.
 
 Certains fichiers ne sont pas lus : fichiers binaires (un octet zéro dans leurs 8 premiers Kio), liens symboliques (ils ne sont pas suivis), fichiers de plus de 256 Mio, et ceux qui n'ont pas pu être lus. Un fichier non lu n'est jamais un résultat, pas même de `NOT`.
 

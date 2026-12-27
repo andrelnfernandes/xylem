@@ -424,6 +424,8 @@ impl Pane {
         match universe {
             Universe::Folder => (vec![origin], false),
             Universe::Branch => (self.tree.visible_subtree(origin), false),
+            // Walked from the disk, not from the tree (`crate::disk_walk`).
+            Universe::Disk => (Vec::new(), false),
             Universe::Tagged => (self.tree.visible_subtree(ROOT), true),
             Universe::Visible => {
                 let dirs = match self.view {
@@ -780,6 +782,16 @@ impl Pane {
     /// the path is outside the tree. Without `wait`, a directory not read yet on a
     /// slow mount is asked for in the background: the walk stops there, and the
     /// one it reaches has no names until it arrives.
+    /// Logs the folder `path` and the folders above it, inside the tree,
+    /// without moving the cursor: for files found where the tree was not
+    /// read. `None` when it is outside the tree or no longer there.
+    pub fn log_dir(&mut self, path: &Path) -> Option<NodeId> {
+        match self.walk(path, true) {
+            Some((id, true)) => Some(id),
+            _ => None,
+        }
+    }
+
     fn walk(&mut self, path: &Path, wait: bool) -> Option<(NodeId, bool)> {
         let rel = path.strip_prefix(self.tree.path(ROOT)).ok()?;
         let mut cur = ROOT;

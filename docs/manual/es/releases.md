@@ -14,9 +14,10 @@ completas de cada versión se encuentran en
   texto como la columna `content` (`content LIKE '%factura%'`), o una consulta
   entera. Los resultados aparecen mientras escribes y Enter los convierte en la
   lista de archivos. Busca en la carpeta y sus subcarpetas, y Tab lo cambia
-  (esta carpeta, la lista, los archivos marcados con Ctrl+K). Lee el texto por
-  sí sola, y solo pregunta por encima de 2 GiB o por SSH; y cuando no encuentra
-  nada dice por qué: la parte de la condición que ningún archivo cumple, las
+  (esta carpeta, la lista, los archivos marcados con Ctrl+K o el disco entero,
+  leído desde su cabecera sin registrarlo). Lee el texto por sí sola, y solo
+  pregunta por encima de 2 GiB, por SSH y en el disco entero; y cuando no
+  encuentra nada dice por qué: la parte de la condición que ningún archivo cumple, las
   extensiones que hay, los archivos no leídos, los ocultos y el filespec.
   [seeK](sql.md)
 - Las condiciones y las consultas tienen las columnas `created`, `owner` y

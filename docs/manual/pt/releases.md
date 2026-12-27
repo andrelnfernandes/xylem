@@ -13,9 +13,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   coluna `content` (`content LIKE '%invoice%'`), ou uma consulta inteira. Os
   resultados aparecem enquanto você digita e Enter os torna a lista de
   arquivos. Ele procura na pasta e nas subpastas, e Tab muda isso (esta pasta,
-  a lista, os arquivos marcados com Ctrl+K). Lê o texto por conta própria,
-  perguntando só acima de 2 GiB ou por SSH, e quando não encontra nada diz por
-  quê: a parte da condição que nenhum arquivo atende, as extensões que
+  a lista, os arquivos marcados com Ctrl+K ou o disco todo, lido a partir do
+  topo sem registrá-lo). Lê o texto por conta própria, perguntando só acima de
+  2 GiB, por SSH e no disco todo, e quando não encontra nada diz por quê: a parte da condição que nenhum arquivo atende, as extensões que
   existem, os arquivos não lidos, os arquivos ocultos e o filespec.
   [seeK](sql.md)
 - Condições e consultas têm as colunas `created`, `owner` e `group_name`,

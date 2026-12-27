@@ -18,7 +18,7 @@ Die Ergebnisse erscheinen beim Tippen, mit dem Ordner, dem Datum und, wenn der T
 
 ### Wo gesucht wird
 
-Die Zeile `In:` zeigt die vier Orte, und **Tab** (rückwärts Shift+Tab) geht vom einen zum nächsten:
+Die Zeile `In:` sagt, wo das Feld sucht, wie viele Dateien das sind und wohin **Tab** als Nächstes geht (Shift+Tab geht zurück):
 
 | Ort | Die betrachteten Dateien | Enter zeigt sie in |
 |---|---|---|
@@ -26,8 +26,17 @@ Die Zeile `In:` zeigt die vier Orte, und **Tab** (rückwärts Shift+Tab) geht vo
 | the list | die Dateien der Liste, wie das Fenster sie zeigt: Ordner, Branch oder Showall | derselben Ansicht |
 | this folder | die Dateien des Ordners, ohne seine Unterordner | dem Ordner |
 | folder and subfolders | der Ordner und jeder Unterordner darunter (der Ort von **K**) | Branch |
+| the whole disk | jeder Ordner der Platte, auf der der Ordner liegt, von ihrer Spitze an, eingelesen oder nicht | Showall |
 
 Der Ordner ist der unter dem Baum-Cursor oder, wenn das Fenster einen zeigt, die Spitze des Branch. Unterordner, die noch nicht eingelesen sind, werden von der Platte gelesen, wenn das Feld zum ersten Mal in ihnen sucht, wie **B** sie liest. Versteckte Dateien und die Filespec zählen wie in der Liste: Eine Datei, die die Liste nicht zeigen würde, wird nicht betrachtet.
+
+### Die ganze Platte
+
+Die Spitze ist `C:\` unter Windows und sonst der Ordner, in dem das Dateisystem des Ordners eingehängt ist (`/` oder `/home`, wenn es eine eigene Platte ist). Das Feld liest von dort aus jeden Ordner im Hintergrund, ohne sie im Baum einzulesen, und geht weder in eine andere Platte, die darin eingehängt ist, noch in versteckte Ordner, solange versteckte Dateien nicht gezeigt werden; es folgt keinem symbolischen Link. Die Zeile unten zählt die gelesenen Ordner und Dateien, und **Esc** hält es an und behält, was gefunden wurde. Ordner, die nicht gelesen werden können (keine Berechtigung), werden gezählt und genannt, wenn nichts gefunden wird.
+
+Eine Bedingung über den Text und Wörter lesen die Dateien der ganzen Platte: Das Feld fragt vorher. **Enter** mit den Ergebnissen liest nur die Ordner ein, in denen sie liegen, und zeigt sie in Showall. Liegen einige außerhalb des Baums des Fensters, fragt es vorher, und die Spitze der Platte wird zum Baum des Fensters, wie bei **L** mit einem Pfad außerhalb des Baums: Das Eingelesene wird verworfen, die Markierungen eingeschlossen.
+
+Die ganze Platte gilt nur für Ordner dieses Rechners: nicht auf einem anderen Rechner, in einem Archiv oder auf einem Cloud-Mount.
 
 ### Wörter
 
@@ -37,7 +46,7 @@ Jedes Wort muss im Namen der Datei stehen, an beliebiger Stelle, oder am Anfang 
 
 Das Feld liest den Text der Dateien von selbst, wenn das Getippte es braucht, sobald das Tippen aufhört: Die Zeile unten zeigt, wie viele Dateien es gelesen hat, und **Esc** hält es an und behält, was gefunden wurde. **Enter** während des Lesens zeigt die Ergebnisse im Dateifenster, wenn es endet. Gelesen werden nur die Dateien, die der Rest der Bedingung offen lässt: bei `ext = 'md' AND content LIKE '%x%'` nur die `.md`-Dateien. Ein Zweig mit einem [Index](#ein-index) antwortet für Wörter, ohne zu lesen.
 
-Es fragt vorher (`Read the text of 1,234 files (2.3 GiB)? (y/n)`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, und auf einem anderen Rechner, wo sie über SSH heruntergeladen werden. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
+Es fragt vorher (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, auf einem anderen Rechner, wo sie über SSH heruntergeladen werden, und auf der ganzen Platte. Das Tippen geht weiter, während es fragt. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
 
 Manche Dateien werden nicht gelesen: Binärdateien (ein Nullbyte in den ersten 8 KiB), symbolische Links (sie werden nicht verfolgt), Dateien über 256 MiB und solche, die nicht gelesen werden konnten. Eine nicht gelesene Datei ist nie ein Ergebnis, auch nicht von `NOT`.
 

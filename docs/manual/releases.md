@@ -14,8 +14,9 @@ of each version are on
   column `content` (`content LIKE '%invoice%'`), or a whole query. The
   results appear as you type and Enter makes them the file list. It looks in
   the folder and its subfolders, and Tab changes that (this folder, the list,
-  the tagged files with Ctrl+K). It reads the text by itself, asking only
-  above 2 GiB or over SSH, and when it finds nothing it says why: the part
+  the tagged files with Ctrl+K, or the whole disk, read from its top without
+  logging it). It reads the text by itself, asking only above 2 GiB, over
+  SSH and on the whole disk, and when it finds nothing it says why: the part
   of the condition no file meets, the extensions there are, the files not
   read, the hidden files and the filespec. [seeK](sql.md)
 - Conditions and queries have the columns `created`, `owner` and

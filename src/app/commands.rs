@@ -1119,12 +1119,18 @@ impl App {
             return;
         };
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        if seek.confirming {
+        // The questions of the box take Enter and Esc only: a letter goes on
+        // editing what is typed (and asks again, if it must).
+        if seek.confirm_reroot {
             match key.code {
-                KeyCode::Char('y' | 'Y') | KeyCode::Enter => seek.start_reading(),
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => seek.stop_reading(),
+                KeyCode::Enter => self.apply_disk(true),
+                KeyCode::Esc => seek.confirm_reroot = false,
                 _ => {}
             }
+            return;
+        }
+        if seek.confirming && key.code == KeyCode::Esc {
+            seek.stop_reading();
             return;
         }
         match key.code {
@@ -1254,6 +1260,14 @@ impl App {
     /// tagged.
     pub(crate) fn apply_seek(&mut self) {
         use crate::seek::Universe;
+        if self
+            .seek
+            .as_ref()
+            .is_some_and(|s| s.universe == Universe::Disk)
+        {
+            self.apply_disk(false);
+            return;
+        }
         let Some(mut seek) = self.seek.take() else {
             return;
         };
@@ -1270,6 +1284,7 @@ impl App {
                 "{} and its subfolders",
                 self.tree.path(seek.origin).display()
             ),
+            Universe::Disk => unreachable!("the whole disk goes to apply_disk"),
         };
         self.remember_in("where", seek.input.text.trim());
         let pane = &mut self.panes[self.active];
@@ -1282,7 +1297,7 @@ impl App {
                 pane.set_view(FileView::Dir);
             }
             Universe::Branch => pane.set_view(FileView::Branch(seek.origin)),
-            Universe::Tagged => pane.set_view(FileView::Showall),
+            Universe::Tagged | Universe::Disk => pane.set_view(FileView::Showall),
             Universe::Visible => {
                 pane.refresh_files();
                 pane.focus = Focus::Files;
@@ -1300,6 +1315,67 @@ impl App {
         self.message = Some(format!(
             "{} {files} found in {where_}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
             crate::info::group(found as u64)
+        ));
+    }
+
+    /// Enter on the whole disk: the folders of the results are logged and
+    /// the list shows the results, in Showall. When some are outside the
+    /// tree, the top of the disk becomes the tree of the window, after
+    /// asking (`reroot`: it was agreed to), as Log does with a path outside
+    /// the tree.
+    pub(crate) fn apply_disk(&mut self, reroot: bool) {
+        let root = self.tree.path(ROOT);
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let Some(disk) = &seek.disk else {
+            return;
+        };
+        let outside = disk.hits.iter().any(|p| !p.starts_with(&root));
+        if outside && !reroot {
+            seek.confirm_reroot = true;
+            return;
+        }
+        let Some(mut seek) = self.seek.take() else {
+            return;
+        };
+        let Some(disk) = seek.disk.take() else {
+            return;
+        };
+        let top = disk.top.clone();
+        let found = disk.hits.len();
+        let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
+        self.remember_in("where", seek.input.text.trim());
+        if outside {
+            let (sort, display) = (self.sort, self.display);
+            *self.deref_mut() = self.new_pane(top.clone());
+            self.display = display;
+            self.set_sort(sort);
+        }
+        let dirs: std::collections::BTreeSet<PathBuf> = disk
+            .hits
+            .iter()
+            .filter_map(|p| p.parent().map(Path::to_path_buf))
+            .collect();
+        let pane = &mut self.panes[self.active];
+        for dir in &dirs {
+            pane.log_dir(dir);
+        }
+        pane.query = Some(disk.finish());
+        pane.set_view(FileView::Showall);
+        if let Some(path) = selected
+            && let Some(i) = pane
+                .files
+                .iter()
+                .position(|&f| pane.tree.path(f.dir).join(&pane.file(f).name) == path)
+        {
+            pane.file_state.select(Some(i));
+        }
+        let files = if found == 1 { "file" } else { "files" };
+        self.message = Some(format!(
+            "{} {files} found on the whole disk {}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
+            crate::info::group(found as u64),
+            top.display()
         ));
     }
 }

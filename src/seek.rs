@@ -11,13 +11,16 @@
 //! what may have kept the files out. Enter shows what was found in the
 //! file list, where every command works on it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::disk_walk::DiskWalk;
 use crate::input::LineInput;
-use crate::model::query::{ContentJob, FileQuery, Term, WordPat, words_of};
+use crate::model::query::{
+    Candidate, ContentJob, FileQuery, Skipped, Stat, Term, WordPat, words_of,
+};
 use crate::model::tree::NodeId;
 use crate::pane::Pane;
 
@@ -46,15 +49,19 @@ pub enum Universe {
     /// The folder and all its subfolders, read from the disk if they are
     /// not logged yet.
     Branch,
+    /// Every folder of the disk the folder is on, from its top, read
+    /// without being logged ([`crate::disk_walk`]).
+    Disk,
 }
 
 impl Universe {
     /// In the order the box shows them, and Tab goes through them.
-    pub const ALL: [Universe; 4] = [
+    pub const ALL: [Universe; 5] = [
         Universe::Tagged,
         Universe::Visible,
         Universe::Folder,
         Universe::Branch,
+        Universe::Disk,
     ];
 
     pub fn label(self) -> &'static str {
@@ -63,6 +70,7 @@ impl Universe {
             Universe::Visible => "the list",
             Universe::Folder => "this folder",
             Universe::Branch => "folder and subfolders",
+            Universe::Disk => "the whole disk",
         }
     }
 
@@ -403,6 +411,35 @@ pub fn find_snippet(reader: impl BufRead, terms: &[Term]) -> Option<(usize, Stri
     first_partial
 }
 
+/// The search of a whole disk: the folders come from a thread, a batch at a
+/// time, and each batch is decided (and its files read) as one
+/// [`ContentJob`]. The results are kept by path only, as a disk has more
+/// files than memory would hold.
+pub struct DiskSearch {
+    pub top: PathBuf,
+    /// Started now, or once the reading of the text is agreed to.
+    pub walk: Option<DiskWalk>,
+    show_hidden: bool,
+    query: FileQuery,
+    lookup: crate::index::Lookup,
+    /// The batch being decided, and its files by path.
+    job: Option<ContentJob>,
+    batch: HashMap<PathBuf, SearchResult>,
+    /// Every file found.
+    pub hits: HashSet<PathBuf>,
+    pub skipped: Skipped,
+}
+
+impl DiskSearch {
+    /// The condition with every file found: what the list shows.
+    pub fn finish(self) -> FileQuery {
+        self.query.with_hits(self.hits)
+    }
+}
+
+/// Results the box keeps to show; more are found and go to the list.
+const MAX_SHOWN: usize = 100_000;
+
 /// The state of the seeK box.
 pub struct Seek {
     pub input: LineInput,
@@ -456,6 +493,11 @@ pub struct Seek {
     /// screen would wait for the network.
     open: Option<crate::search::Opener>,
     remote: bool,
+    /// The search of the whole disk, when that is the universe.
+    pub disk: Option<DiskSearch>,
+    /// Enter found results outside the tree: asked whether the top of the
+    /// disk may become the tree of the window (y/n).
+    pub confirm_reroot: bool,
 }
 
 impl Seek {
@@ -490,6 +532,8 @@ impl Seek {
             zero_parts: Vec::new(),
             open: None,
             remote: false,
+            disk: None,
+            confirm_reroot: false,
         }
     }
 
@@ -514,6 +558,15 @@ impl Seek {
         !self.stale() && !self.reading && !self.confirming
     }
 
+    /// What the reading left out.
+    pub fn skipped(&self) -> Skipped {
+        match (&self.disk, &self.job) {
+            (Some(d), _) => d.skipped,
+            (None, Some(j)) => j.skipped(),
+            (None, None) => Skipped::default(),
+        }
+    }
+
     /// The bytes still to read.
     pub fn bytes_left(&self) -> u64 {
         self.job
@@ -534,6 +587,8 @@ impl Seek {
         self.zero_parts.clear();
         self.exts.clear();
         self.broken_index = None;
+        self.disk = None;
+        self.confirm_reroot = false;
         self.selected = 0;
         self.scroll = 0;
     }
@@ -546,6 +601,10 @@ impl Seek {
         self.searched = Some((text.clone(), self.universe));
         self.clear();
         self.mode = mode_of(&text);
+        if self.universe == Universe::Disk {
+            self.start_disk(pane, &text);
+            return;
+        }
         let (dirs, tagged) = pane.seek_dirs(self.universe, self.origin);
         self.census = pane.census(&dirs);
         let candidates = pane.candidates_in(&dirs, tagged);
@@ -683,6 +742,190 @@ impl Seek {
         }
     }
 
+    /// The whole disk: nothing is known before the walk, which starts at
+    /// once, or after asking when the text of the files is to be read.
+    fn start_disk(&mut self, pane: &Pane, text: &str) {
+        self.census = Census::default();
+        self.candidates = 0;
+        let Some(cond) = condition(text) else {
+            return;
+        };
+        if self.mode == Mode::Select {
+            return;
+        }
+        if pane.remote.is_some() || pane.archive.is_some() {
+            self.error = Some("The whole disk is only for the folders of this machine".into());
+            return;
+        }
+        let top = crate::disk_walk::top_of(&pane.tree.path(self.origin));
+        if pane.tree.reads_slowly(&top) {
+            self.error = Some(
+                "The whole disk is not read on a cloud mount: each folder would be downloaded"
+                    .into(),
+            );
+            return;
+        }
+        let query = match FileQuery::parse(&cond, false) {
+            Ok(q) => q,
+            Err(e) => {
+                self.error = Some(e);
+                return;
+            }
+        };
+        self.terms = query.terms().to_vec();
+        let lookup = if self.terms.iter().any(|t| t.words.is_some()) {
+            crate::index::lookup(&crate::index::touching(&top), query.terms())
+        } else {
+            crate::index::Lookup::default()
+        };
+        let reads = query.reads_contents();
+        self.open = Some(Box::new(crate::search::open_file));
+        self.disk = Some(DiskSearch {
+            top,
+            walk: None,
+            show_hidden: pane.tree.show_hidden,
+            query,
+            lookup,
+            job: None,
+            batch: HashMap::new(),
+            hits: HashSet::new(),
+            skipped: Skipped::default(),
+        });
+        if reads {
+            self.confirming = true;
+        } else {
+            self.start_reading();
+        }
+    }
+
+    /// The whole disk: takes the folders read, decides them a batch at a
+    /// time, and reads their files, for at most `budget`.
+    fn step_disk(&mut self, budget: Duration, pane: &Pane) {
+        let until = Instant::now() + budget;
+        let mut finished = false;
+        let mut found = Vec::new();
+        let Some(d) = &mut self.disk else {
+            return;
+        };
+        loop {
+            if let Some(job) = &mut d.job {
+                job.step(until.saturating_duration_since(Instant::now()));
+                if !job.is_done() {
+                    break;
+                }
+                let job = d.job.take().expect("a job");
+                d.skipped.add(job.skipped());
+                for path in job.hits() {
+                    if d.hits.insert(path.clone())
+                        && let Some(r) = d.batch.remove(path)
+                    {
+                        found.push(r);
+                    }
+                }
+                d.batch.clear();
+            }
+            if Instant::now() >= until {
+                break;
+            }
+            let Some(walk) = &mut d.walk else {
+                break;
+            };
+            let folders = walk.take(32);
+            if folders.is_empty() {
+                if walk.is_done() {
+                    finished = true;
+                } else {
+                    // The thread is reading: no turning round meanwhile.
+                    std::thread::sleep(
+                        until
+                            .saturating_duration_since(Instant::now())
+                            .min(Duration::from_millis(10)),
+                    );
+                }
+                break;
+            }
+            let mut candidates = Vec::new();
+            for folder in folders {
+                for file in folder.files {
+                    self.census.files += 1;
+                    if !d.show_hidden && file.is_hidden() {
+                        self.census.hidden += 1;
+                        continue;
+                    }
+                    if !pane.filespec.matches_entry(&file) {
+                        self.census.filespec += 1;
+                        continue;
+                    }
+                    let path = folder.dir.join(&file.name);
+                    d.batch.insert(
+                        path.clone(),
+                        SearchResult {
+                            path: path.clone(),
+                            name: file.name.clone(),
+                            dir: folder.dir.clone(),
+                            size: file.size,
+                            modified: file.modified,
+                            line: None,
+                            snippet: None,
+                            tagged: false,
+                        },
+                    );
+                    candidates.push(Candidate {
+                        path,
+                        dir: folder.dir.clone(),
+                        depth: folder.depth,
+                        file,
+                        git: None,
+                        dup: None,
+                    });
+                }
+            }
+            self.candidates += candidates.len();
+            let lookup = &d.lookup;
+            d.job = Some(ContentJob::new(
+                d.query.clone(),
+                candidates,
+                Box::new(crate::search::open_file),
+                Box::new(|path, f| crate::filetype::describe(path, f.kind, f.size, true)),
+                Box::new(Stat::of_disk),
+                SystemTime::now(),
+                &|c| lookup.answer(c),
+            ));
+        }
+        if !found.is_empty() {
+            let selected = self.results.get(self.selected).map(|r| r.path.clone());
+            for r in found {
+                if self.results.len() >= MAX_SHOWN {
+                    break;
+                }
+                let at = self
+                    .results
+                    .partition_point(|x| (&x.name, &x.dir) < (&r.name, &r.dir));
+                self.results.insert(at, r);
+            }
+            if let Some(path) = selected {
+                self.selected = self
+                    .results
+                    .iter()
+                    .position(|r| r.path == path)
+                    .unwrap_or(0);
+            }
+            self.keep_visible();
+            self.ensure_snippets();
+        }
+        if finished {
+            self.reading = false;
+            self.explain();
+        }
+    }
+
+    /// How many files were found: on the whole disk, more than the box shows.
+    pub fn found(&self) -> usize {
+        self.disk
+            .as_ref()
+            .map_or(self.results.len(), |d| d.hits.len())
+    }
+
     /// The hits of the job not among the results yet.
     fn take_hits(&mut self) {
         let Some(job) = &self.job else {
@@ -716,7 +959,13 @@ impl Seek {
 
     /// Starts the reading the box asked about.
     pub fn start_reading(&mut self) {
-        if self.job.as_ref().is_some_and(|j| !j.is_done()) {
+        if let Some(d) = &mut self.disk {
+            if d.walk.is_none() {
+                d.walk = Some(DiskWalk::start(d.top.clone(), d.show_hidden));
+            }
+            self.reading = true;
+            self.stopped = false;
+        } else if self.job.as_ref().is_some_and(|j| !j.is_done()) {
             self.reading = true;
             self.stopped = false;
         }
@@ -725,6 +974,13 @@ impl Seek {
 
     /// Esc while reading: what was found so far stays.
     pub fn stop_reading(&mut self) {
+        if let Some(d) = &mut self.disk {
+            // The thread ends; what was found, and what was counted, stays.
+            if let Some(walk) = &d.walk {
+                walk.halt();
+            }
+            d.job = None;
+        }
         self.reading = false;
         self.confirming = false;
         self.apply_when_done = false;
@@ -733,8 +989,12 @@ impl Seek {
     }
 
     /// Reads the files for at most `budget`.
-    pub fn step(&mut self, budget: Duration) {
+    pub fn step(&mut self, budget: Duration, pane: &Pane) {
         if !self.reading {
+            return;
+        }
+        if self.disk.is_some() {
+            self.step_disk(budget, pane);
             return;
         }
         let Some(job) = &mut self.job else {
@@ -844,6 +1104,16 @@ fn explanation(seek: &Seek) -> Vec<String> {
             ),
         });
     } else if seek.stopped
+        && let Some(d) = &seek.disk
+    {
+        let folders = d.walk.as_ref().map_or(0, DiskWalk::folders);
+        lines.push(format!(
+            "Stopped after looking at {} files in {} folders of {}",
+            g(seek.candidates),
+            g(folders),
+            d.top.display()
+        ));
+    } else if seek.stopped
         && let Some(job) = &seek.job
     {
         lines.push(format!(
@@ -866,8 +1136,8 @@ fn explanation(seek: &Seek) -> Vec<String> {
             .collect();
         lines.push(format!("  The extensions here: {}", list.join(", ")));
     }
-    if let Some(job) = &seek.job {
-        let s = job.skipped;
+    {
+        let s = seek.skipped();
         let mut parts = Vec::new();
         for (count, what) in [
             (s.binary, "binary"),
@@ -918,6 +1188,14 @@ fn explanation(seek: &Seek) -> Vec<String> {
             lines.push("Only the tagged files were looked in: Tab looks elsewhere".to_string());
         }
         _ => {}
+    }
+    if let Some(walk) = seek.disk.as_ref().and_then(|d| d.walk.as_ref())
+        && walk.unreadable() > 0
+    {
+        lines.push(format!(
+            "{} could not be read (no permission): their files were not looked at",
+            plural(walk.unreadable(), "folder", "folders")
+        ));
     }
     if let Some(broken) = &seek.broken_index {
         lines.push(broken.clone());
@@ -1076,7 +1354,8 @@ mod tests {
             u = u.next(true);
         }
         assert_eq!(u, Universe::Branch);
-        assert_eq!(Universe::Branch.next(true), Universe::Tagged);
-        assert_eq!(Universe::Tagged.next(false), Universe::Branch);
+        assert_eq!(Universe::Branch.next(true), Universe::Disk);
+        assert_eq!(Universe::Disk.next(true), Universe::Tagged);
+        assert_eq!(Universe::Tagged.next(false), Universe::Disk);
     }
 }

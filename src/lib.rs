@@ -21,6 +21,7 @@ mod clipboard;
 mod compare;
 mod config;
 mod decompress;
+mod disk_walk;
 mod duplicates;
 mod editors;
 mod filetype;

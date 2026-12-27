@@ -376,6 +376,15 @@ impl FileQuery {
         &self.text
     }
 
+    /// The condition with the files found by reading them elsewhere (the
+    /// walk of a whole disk): what the list then shows.
+    pub fn with_hits(self, hits: HashSet<PathBuf>) -> FileQuery {
+        FileQuery {
+            hits: Some(Arc::new(hits)),
+            ..self
+        }
+    }
+
     /// Whether the condition asks for the Git status.
     pub fn uses_git(&self) -> bool {
         let mut used = Vec::new();
@@ -826,6 +835,14 @@ pub struct Skipped {
 }
 
 impl Skipped {
+    /// Adds what another reading left out.
+    pub fn add(&mut self, other: Skipped) {
+        self.binary += other.binary;
+        self.links += other.links;
+        self.too_big += other.too_big;
+        self.unreadable += other.unreadable;
+    }
+
     fn total(&self) -> usize {
         self.binary + self.links + self.too_big + self.unreadable
     }
@@ -1094,6 +1111,11 @@ impl ContentJob {
                 break;
             }
         }
+    }
+
+    /// What the reading has left out so far.
+    pub fn skipped(&self) -> Skipped {
+        self.skipped
     }
 
     /// The condition, with the files found so far: what the list then shows.

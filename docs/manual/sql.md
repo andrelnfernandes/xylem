@@ -18,7 +18,7 @@ The results appear as you type, with the folder, the date and, when the text was
 
 ### Where it looks
 
-The line `In:` shows the four places, and **Tab** (Shift+Tab backwards) goes from one to the next:
+The line `In:` says where the box looks, how many files that is, and where **Tab** goes next (Shift+Tab goes back):
 
 | Place | The files looked at | Enter shows them in |
 |---|---|---|
@@ -26,8 +26,17 @@ The line `In:` shows the four places, and **Tab** (Shift+Tab backwards) goes fro
 | the list | the files of the list as the window shows them: folder, Branch or Showall | the same view |
 | this folder | the files of the folder, without its subfolders | the folder |
 | folder and subfolders | the folder and every subfolder under it (the place of **K**) | Branch |
+| the whole disk | every folder of the disk the folder is on, from its top, logged or not | Showall |
 
 The folder is the one under the tree cursor, or the top of the Branch when the window shows one. Subfolders not logged yet are read from the disk when the box first looks in them, as **B** reads them. Hidden files and the filespec count as in the list: a file the list would not show is not looked at.
+
+### The whole disk
+
+The top is `C:\` on Windows, and elsewhere the folder where the file system of the folder is mounted (`/`, or `/home` when it is a disk of its own). The box reads every folder from there in the background, without logging them in the tree, and does not go into another disk mounted inside it, nor into hidden folders while hidden files are not shown; it follows no symbolic link. The line at the bottom counts the folders and files read, and **Esc** stops it, keeping what was found. Folders that cannot be read (no permission) are counted, and said when nothing is found.
+
+A condition on the text, and words, read the files of the whole disk: the box asks first. **Enter** with the results logs only the folders they are in and shows them in Showall. When some are outside the tree of the window, it asks first, and the top of the disk becomes the tree of the window, as **L** does with a path outside the tree: what was read is dropped, the tags included.
+
+The whole disk is only for the folders of this machine: not on another machine, inside an archive or on a cloud mount.
 
 ### Words
 
@@ -37,7 +46,7 @@ Each word must be in the name of the file, anywhere in it, or at the start of a 
 
 The box reads the text of the files when what was typed needs it, by itself, once the typing stops: the line at the bottom shows how many files it has read, and **Esc** stops it, keeping what was found. **Enter** while it reads shows the results in the list when it ends. Only the files the rest of the condition leaves open are read: with `ext = 'md' AND content LIKE '%x%'`, only the `.md` files. A branch with an [index](#an-index) answers for words without reading.
 
-It asks first (`Read the text of 1,234 files (2.3 GiB)? (y/n)`) when the files to read add up to more than 2 GiB, and on another machine, where they are downloaded through SSH. On a cloud mount the text is not read: each file would be downloaded.
+It asks first (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) when the files to read add up to more than 2 GiB, on another machine, where they are downloaded through SSH, and on the whole disk. Typing goes on while it asks. On a cloud mount the text is not read: each file would be downloaded.
 
 Some files are not read: binary files (a zero byte in their first 8 KiB), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file not read is never a result, not even of `NOT`.
 

@@ -14,9 +14,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   le texte comme colonne `content` (`content LIKE '%invoice%'`), ou une requête
   entière. Les résultats apparaissent au fil de la frappe et Enter en fait la
   liste de fichiers. Elle cherche dans le dossier et ses sous-dossiers, et Tab
-  change cela (ce dossier, la liste, les fichiers marqués avec Ctrl+K). Elle
-  lit le texte d'elle-même, ne demandant qu'au-delà de 2 Gio ou par SSH, et
-  quand elle ne trouve rien elle dit pourquoi : la partie de la condition
+  change cela (ce dossier, la liste, les fichiers marqués avec Ctrl+K ou tout le disque, lu
+  depuis son haut sans le lire dans l'arborescence). Elle lit le texte
+  d'elle-même, ne demandant qu'au-delà de 2 Gio, par SSH et sur tout le disque,
+  et quand elle ne trouve rien elle dit pourquoi : la partie de la condition
   qu'aucun fichier ne remplit, les extensions présentes, les fichiers non lus,
   les fichiers cachés et le filespec. [seeK](sql.md)
 - Les conditions et les requêtes ont les colonnes `created`, `owner` et

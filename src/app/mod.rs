@@ -823,18 +823,25 @@ impl App {
 
             if seek.stale() && self.job.is_none() && self.cloud_log.is_none() {
                 let waited = seek.last_edit.elapsed();
-                if waited >= DEBOUNCE {
+                // The whole disk is walked again for each search: a longer
+                // pause in the typing first.
+                let pause = if seek.universe == crate::seek::Universe::Disk {
+                    DEBOUNCE * 4
+                } else {
+                    DEBOUNCE
+                };
+                if waited >= pause {
                     self.seek_search();
                 } else if !self.busy_without_box() {
                     // Nothing else to do: wait for the pause in the typing
                     // instead of spinning.
-                    std::thread::sleep((DEBOUNCE - waited).min(budget));
+                    std::thread::sleep((pause - waited).min(budget));
                     return;
                 }
             }
             let mut apply = false;
             if let Some(seek) = &mut self.seek {
-                seek.step(budget);
+                seek.step(budget, &self.panes[self.active]);
                 if seek.apply_when_done && seek.done() {
                     // Nothing found: the box stays, saying why.
                     seek.apply_when_done = false;

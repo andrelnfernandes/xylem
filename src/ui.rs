@@ -3369,7 +3369,7 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
     let count_text = if sb.input.text.trim().is_empty() {
         String::new()
     } else {
-        format!(" {} found ", fmt_num(sb.results.len() as u64))
+        format!(" {} found ", fmt_num(sb.found() as u64))
     };
     let block = panel(" seeK ", true).title_top(Line::from(count_text).right_aligned());
     let inner = block.inner(area);
@@ -3524,42 +3524,74 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
     };
     frame.render_widget(paragraph, results_area);
 
-    // Where it looks: the four places, the one chosen marked.
-    let mut spans = vec![Span::styled(
-        " In: ",
-        Style::new().fg(t.key).add_modifier(Modifier::BOLD),
-    )];
-    for (i, u) in Universe::ALL.iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::styled(" · ", dim));
-        }
-        if *u == sb.universe {
-            spans.push(Span::styled(
-                format!("[{}]", u.label()),
-                Style::new().fg(t.text).add_modifier(Modifier::BOLD),
-            ));
-        } else {
-            spans.push(Span::styled(u.label(), dim));
-        }
-    }
+    // Where it looks, how many files that is, and where Tab goes next: the
+    // five places do not fit a narrow terminal side by side.
+    let mut spans = vec![
+        Span::styled(" In: ", Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            sb.universe.label(),
+            Style::new().fg(t.text).add_modifier(Modifier::BOLD),
+        ),
+    ];
     let files = if sb.candidates == 1 { "file" } else { "files" };
-    let count = format!("   {} {files}", fmt_num(sb.candidates as u64));
-    let used: usize = spans.iter().map(|s| s.width()).sum::<usize>() + count.chars().count();
+    let count = format!(", {} {files}", fmt_num(sb.candidates as u64));
+    let tab = format!(" · Tab: {}", sb.universe.next(true).label());
+    let used: usize = spans.iter().map(|s| s.width()).sum::<usize>()
+        + count.chars().count()
+        + tab.chars().count();
     // The folder, cut on the left to what is left of the line.
-    let room =
-        usize::from(universe_area.width).saturating_sub(used + " of ".len() + " · Tab".len());
-    let place = match sb.universe {
-        Universe::Folder | Universe::Branch if room > 3 => format!(" of {}", fit_tail(root, room)),
+    let room = usize::from(universe_area.width).saturating_sub(used + " of ".len());
+    let top = sb.disk.as_ref().map(|d| d.top.display().to_string());
+    let place = match (sb.universe, &top) {
+        (Universe::Disk, Some(top)) if room > 3 => format!(" of {}", fit_tail(top, room)),
+        (Universe::Folder | Universe::Branch, _) if room > 3 => {
+            format!(" of {}", fit_tail(root, room))
+        }
         _ => String::new(),
     };
-    spans.push(Span::styled(format!("{count}{place} · Tab"), dim));
+    spans.push(Span::styled(format!("{count}{place}"), dim));
+    spans.push(Span::styled(tab, dim));
     frame.render_widget(Line::from(spans), universe_area);
 
-    let status_line = if sb.confirming {
+    let disk_top = top.unwrap_or_default();
+    let status_line = if sb.confirm_reroot {
+        Line::styled(
+            format!(
+                " Enter: {disk_top} becomes the tree of this window, to list the results; its tags are lost. Esc: no "
+            ),
+            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
+        )
+    } else if sb.confirming && sb.disk.is_some() {
+        Line::styled(
+            format!(
+                " Enter reads the text of every file of the whole disk {disk_top}; Esc does not "
+            ),
+            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
+        )
+    } else if sb.reading && sb.disk.is_some() {
+        let folders = sb
+            .disk
+            .as_ref()
+            .and_then(|d| d.walk.as_ref())
+            .map_or(0, crate::disk_walk::DiskWalk::folders);
+        let then = if sb.apply_when_done {
+            ", then the list"
+        } else {
+            ""
+        };
+        Line::styled(
+            format!(
+                " Reading the disk: {} folders, {} files{then} (Esc stops) ",
+                fmt_num(folders as u64),
+                fmt_num(sb.candidates as u64)
+            ),
+            dim,
+        )
+    } else if sb.confirming {
         let n = sb.job.as_ref().map_or(0, |j| j.total());
         Line::styled(
             format!(
-                " Read the text of {} files ({})? (y/n) ",
+                " Enter reads the text of {} files ({}); Esc does not ",
                 fmt_num(n as u64),
                 crate::usage::size(sb.bytes_left())
             ),
@@ -7526,7 +7558,11 @@ mod tests {
         let empty = screen(&mut app);
         assert!(empty.contains("Words find files by their name or by the text inside them"));
         assert!(empty.contains("ext = 'pdf' AND size > 1000000"));
-        assert!(empty.contains("[folder and subfolders]   1 file of "));
+        assert!(
+            empty.contains("In: folder and subfolders, 1 file of "),
+            "{empty}"
+        );
+        assert!(empty.contains("· Tab: the whole disk"));
         for c in "ext = 'exe'".chars() {
             press(&mut app, KeyCode::Char(c));
         }

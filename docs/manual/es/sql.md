@@ -18,7 +18,7 @@ Los resultados aparecen mientras escribes, con la carpeta, la fecha y, cuando se
 
 ### Dónde busca
 
-La línea `In:` muestra los cuatro lugares, y **Tab** (Shift+Tab hacia atrás) pasa de uno al siguiente:
+La línea `In:` dice dónde busca la caja, cuántos archivos son y adónde va **Tab** a continuación (Shift+Tab vuelve):
 
 | Lugar | Los archivos que mira | Enter los muestra en |
 |---|---|---|
@@ -26,8 +26,17 @@ La línea `In:` muestra los cuatro lugares, y **Tab** (Shift+Tab hacia atrás) p
 | the list | los archivos de la lista tal como los muestra la ventana: carpeta, Branch o Showall | la misma vista |
 | this folder | los archivos de la carpeta, sin sus subcarpetas | la carpeta |
 | folder and subfolders | la carpeta y cada subcarpeta bajo ella (el lugar de **K**) | Branch |
+| the whole disk | todas las carpetas del disco en que está la carpeta, desde su cabecera, registradas o no | Showall |
 
 La carpeta es la que está bajo el cursor del árbol, o la cabecera de la rama cuando la ventana muestra una. Las subcarpetas que aún no están registradas se leen del disco la primera vez que la caja busca en ellas, como las lee **B**. Los archivos ocultos y el filespec cuentan como en la lista: un archivo que la lista no mostraría no se mira.
+
+### El disco entero
+
+La cabecera es `C:\` en Windows, y en los demás sistemas la carpeta donde está montado el sistema de archivos de la carpeta (`/`, o `/home` cuando es un disco aparte). La caja lee desde allí todas las carpetas en segundo plano, sin registrarlas en el árbol, y no entra en otro disco montado dentro de él ni en carpetas ocultas mientras los archivos ocultos no se muestran; no sigue ningún enlace simbólico. La línea de abajo cuenta las carpetas y los archivos leídos, y **Esc** la detiene, conservando lo encontrado. Las carpetas que no se pueden leer (sin permiso) se cuentan, y se dice cuando no se encuentra nada.
+
+Una condición sobre el texto, y palabras, leen los archivos del disco entero: la caja pregunta antes. **Enter** con los resultados registra solo las carpetas en que están y los muestra en Showall. Cuando algunas quedan fuera del árbol de la ventana, pregunta antes, y la cabecera del disco pasa a ser el árbol de la ventana, como hace **L** con una ruta fuera del árbol: lo leído se descarta, las marcas incluidas.
+
+El disco entero es solo para las carpetas de esta máquina: no en otra máquina, dentro de un archivo comprimido ni en un montaje en la nube.
 
 ### Palabras
 
@@ -37,7 +46,7 @@ Cada palabra debe estar en el nombre del archivo, en cualquier lugar, o al comie
 
 La caja lee el texto de los archivos cuando lo escrito lo necesita, por sí sola, cuando se deja de escribir: la línea de abajo muestra cuántos archivos ha leído, y **Esc** lo detiene, conservando lo encontrado. **Enter** mientras lee muestra los resultados en la lista cuando termina. Solo se leen los archivos que el resto de la condición deja abiertos: con `ext = 'md' AND content LIKE '%x%'`, solo los `.md`. Una rama con [índice](#un-índice) responde por las palabras sin leer.
 
-Pregunta antes (`Read the text of 1,234 files (2.3 GiB)? (y/n)`) cuando los archivos que hay que leer suman más de 2 GiB, y en otra máquina, donde se descargan por SSH. En un montaje en la nube el texto no se lee: habría que descargar cada archivo.
+Pregunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) cuando los archivos que hay que leer suman más de 2 GiB, en otra máquina, donde se descargan por SSH, y en el disco entero. Se puede seguir escribiendo mientras pregunta. En un montaje en la nube el texto no se lee: habría que descargar cada archivo.
 
 Algunos archivos no se leen: binarios (un byte cero en los primeros 8 KiB), enlaces simbólicos (no se siguen), archivos de más de 256 MiB y los que no se pudieron leer. Un archivo que no se lee nunca es resultado, ni siquiera de `NOT`.
 

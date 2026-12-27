@@ -966,11 +966,11 @@ impl Tree {
 }
 
 /// Subdirectory found on disk: name and whether it is hidden.
-type DirName = (OsString, bool);
+pub(crate) type DirName = (OsString, bool);
 
 /// Reads a directory and returns (subdirectories, files), both sorted.
 /// Symlinks are never followed: they appear as files.
-fn read_dir_entries(path: &Path) -> std::io::Result<(Vec<DirName>, Vec<FileEntry>)> {
+pub(crate) fn read_dir_entries(path: &Path) -> std::io::Result<(Vec<DirName>, Vec<FileEntry>)> {
     let mut dirs = Vec::new();
     let mut files = Vec::new();
 

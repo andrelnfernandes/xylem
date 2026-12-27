@@ -18,7 +18,7 @@ Os resultados aparecem enquanto você digita, com a pasta, a data e, quando o te
 
 ### Onde ele procura
 
-A linha `In:` mostra os quatro lugares, e **Tab** (Shift+Tab para trás) vai de um ao seguinte:
+A linha `In:` diz onde a caixa procura, quantos arquivos são e para onde o **Tab** vai em seguida (Shift+Tab volta):
 
 | Lugar | Os arquivos olhados | Enter os mostra em |
 |---|---|---|
@@ -26,8 +26,17 @@ A linha `In:` mostra os quatro lugares, e **Tab** (Shift+Tab para trás) vai de 
 | a lista | os arquivos da lista como a janela os mostra: pasta, Branch ou Showall | a mesma visão |
 | esta pasta | os arquivos da pasta, sem as subpastas | a pasta |
 | pasta e subpastas | a pasta e todas as subpastas abaixo dela (o lugar do **K**) | Branch |
+| o disco todo | todas as pastas do disco em que a pasta está, a partir do topo, lidas ou não | Showall |
 
 A pasta é a que está sob o cursor da árvore, ou o topo do Branch quando a janela mostra um. As subpastas ainda não lidas são lidas do disco quando a caixa olha nelas pela primeira vez, como o **B** as lê. Os arquivos ocultos e o filespec contam como na lista: um arquivo que a lista não mostraria não é olhado.
+
+### O disco todo
+
+O topo é `C:\` no Windows, e nos outros sistemas a pasta onde o sistema de arquivos da pasta está montado (`/`, ou `/home` quando é um disco à parte). A caixa lê todas as pastas dali, em segundo plano, sem registrá-las na árvore, e não entra em outro disco montado dentro dele, nem em pastas ocultas enquanto os arquivos ocultos não são mostrados; não segue nenhum link simbólico. A linha do rodapé conta as pastas e os arquivos lidos, e **Esc** a para, guardando o que foi achado. As pastas que não podem ser lidas (sem permissão) são contadas, e ditas quando nada é achado.
+
+Uma condição sobre o texto, e palavras, leem os arquivos do disco todo: a caixa pergunta antes. **Enter** com os resultados registra só as pastas em que eles estão e os mostra em Showall. Quando algumas estão fora da árvore da janela, ela pergunta antes, e o topo do disco passa a ser a árvore da janela, como faz o **L** com um caminho fora da árvore: o que foi lido é descartado, as marcas inclusive.
+
+O disco todo vale só para as pastas desta máquina: não em outra máquina, dentro de um arquivo compactado nem em montagem de nuvem.
 
 ### Palavras
 
@@ -37,7 +46,7 @@ Cada palavra deve estar no nome do arquivo, em qualquer ponto dele, ou no começ
 
 A caixa lê o texto dos arquivos quando o que foi digitado precisa disso, por conta própria, quando a digitação para: a linha de baixo mostra quantos arquivos ela já leu, e **Esc** a interrompe, mantendo o que foi encontrado. **Enter** durante a leitura mostra os resultados na lista quando ela termina. Só são lidos os arquivos que o resto da condição deixa em aberto: com `ext = 'md' AND content LIKE '%x%'`, apenas os arquivos `.md`. Um ramo com [índice](#um-índice) responde pelas palavras sem ler.
 
-Ela pergunta antes (`Read the text of 1,234 files (2.3 GiB)? (y/n)`) quando os arquivos a ler somam mais de 2 GiB, e em outra máquina, onde são baixados por SSH. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
+Ela pergunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quando os arquivos a ler somam mais de 2 GiB, em outra máquina, onde são baixados por SSH, e no disco todo. A digitação continua enquanto ela pergunta. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
 
 Alguns arquivos não são lidos: arquivos binários (um byte zero nos primeiros 8 KiB), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo não lido nunca é resultado, nem de `NOT`.
 
