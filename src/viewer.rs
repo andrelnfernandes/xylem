@@ -972,6 +972,9 @@ pub struct Viewer {
     strings: Option<strings::Found>,
     /// The file is a torrent (see `torrent`): it has no text of its own.
     torrent: bool,
+    /// The file is a song (by its extension): a page of what it says of
+    /// itself, and P plays it (docs/plans/players.md).
+    audio: bool,
     /// The file is an image (see `image`): its format, what its header says
     /// and its picture once decoded, and the decoding in another thread.
     image: Option<image::Format>,
@@ -1236,6 +1239,10 @@ impl Viewer {
             if v.render_markdown() {
                 v.mode = ViewMode::Rendered;
             }
+        }
+        // A song: its page is read from the disk.
+        if v.audio && v.md.is_none() && v.render_markdown() {
+            v.mode = ViewMode::Rendered;
         }
         // Known now to be on disk: the report may promise the second phase.
         if v.pkg.is_some()
@@ -1845,6 +1852,7 @@ impl Viewer {
         self.cert_der = new.cert_der;
         self.strings = None;
         self.torrent = new.torrent;
+        self.audio = new.audio;
         self.linux_pkg = new.linux_pkg;
         self.pkg = new.pkg;
         self.patch = new.patch;
@@ -2361,6 +2369,7 @@ impl Viewer {
             && v.linux_pkg.is_none()
             && !v.cert
             && torrent::detect(shown_name, &v.data);
+        v.audio = !failed && crate::players::is_audio(shown_name.as_os_str());
         v.image =
             (!failed && found.binary && !v.exe && v.linux_pkg.is_none() && !v.cert && !v.torrent)
                 .then(|| image::detect(&v.data))
@@ -5979,6 +5988,9 @@ impl Viewer {
             }
             return self.md.is_some();
         }
+        if self.audio {
+            return self.render_audio();
+        }
         if self.torrent {
             let (time, budget, width) = (
                 self.load.limits.time,
@@ -6094,6 +6106,65 @@ impl Viewer {
             }
         }
         self.md.is_some()
+    }
+
+    /// The file is a song: P plays it.
+    pub fn is_audio(&self) -> bool {
+        self.audio
+    }
+
+    /// A song as a page: what it says of itself (`crate::meta`, which reads
+    /// only its tags, with limits), its size, and how P plays it. Only from
+    /// the disk: elsewhere its bytes are shown.
+    fn render_audio(&mut self) -> bool {
+        if !self.on_disk {
+            return false;
+        }
+        let m = crate::meta::read(&self.path);
+        let mut d = doc_events::DocEvents::new(1000);
+        d.heading(1, "Audio");
+        let mut said = false;
+        for (label, value) in [
+            ("Title", &m.title),
+            ("Artist", &m.artist),
+            ("Album", &m.album),
+        ] {
+            if let Some(value) = value {
+                d.field(label, value);
+                said = true;
+            }
+        }
+        if let Some(year) = m.year {
+            d.field("Year", &year.to_string());
+            said = true;
+        }
+        if let Some(seconds) = m.duration {
+            d.field("Duration", &duration(seconds));
+            said = true;
+        }
+        d.field(
+            "Size",
+            &format!(
+                "{} ({} bytes)",
+                crate::usage::size(self.size),
+                crate::info::group(self.size)
+            ),
+        );
+        if !said {
+            d.paragraph(
+                "No tags that Xylem reads (it reads those of MP3, FLAC, Ogg, Opus and M4A).",
+            );
+        }
+        d.paragraph(
+            "P plays it inside Xylem's frame, with mpv or the player of [players]. H shows its bytes.",
+        );
+        let report = doc_events::Report {
+            events: d.events,
+            cut: false,
+        };
+        let budget = self.load.limits.output.saturating_mul(16).max(16 << 20);
+        self.md = Some(report.doc(self.load.limits.time, budget, self.content_width()));
+        true
     }
 
     /// An executable as a report: from the bytes read when they are all of
@@ -6347,6 +6418,7 @@ impl Viewer {
             || self.exe
             || self.cert_der
             || self.torrent
+            || self.audio
             || self.linux_pkg.is_some()
             || self.picture.is_some()
     }
@@ -7779,6 +7851,7 @@ impl Viewer {
             cert: false,
             strings: None,
             torrent: false,
+            audio: false,
             image: None,
             image_info: None,
             picture: None,
@@ -10426,6 +10499,21 @@ fn dump_row(data: &[u8], offset: usize, charset: Charset) -> String {
 fn dump_bytes(chunk: &[u8], offset: usize, charset: Charset) -> String {
     let decoded = charset::decode_dump(chunk, charset);
     format!("{offset:08X}  {decoded}")
+}
+
+/// A length in seconds as `m:ss`, or `h:mm:ss` from an hour on.
+fn duration(seconds: f64) -> String {
+    let s = if seconds.is_finite() && seconds > 0.0 {
+        seconds.round() as u64
+    } else {
+        0
+    };
+    let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 #[cfg(test)]

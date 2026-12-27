@@ -102,6 +102,8 @@ pub struct EditorPty {
     pub program: String,
     pub term: Terminal,
     pub theme_dir: Option<PathBuf>,
+    /// A player (P), not an editor.
+    pub player: bool,
 }
 
 impl Drop for EditorPty {
@@ -333,6 +335,8 @@ pub struct App {
     pub keymap: Keymap,
     /// The `[editors]` table: which editor E uses for each file.
     pub editors: Editors,
+    /// The `[players]` table: which program P plays each file with.
+    pub players: crate::players::Players,
     pub should_quit: bool,
     /// Until when the start screen with the name stays up (the option `splash`).
     pub splash: Option<Instant>,
@@ -387,6 +391,9 @@ pub struct App {
     terminal_remote: Option<std::sync::Arc<crate::remote::Remote>>,
     /// Editor running inside Xylem's frame (`editor_in_frame = true`).
     pub editor_pty: Option<EditorPty>,
+    /// The program in `external` is a player (P): framed, it says so and
+    /// changes no file.
+    pub playing: bool,
     /// What each part of the last frame drawn is, for the mouse.
     pub hits: crate::mouse::HitMap,
     /// The last click, for a double click.
@@ -494,6 +501,7 @@ impl App {
             last_trashed: Vec::new(),
             keymap: Keymap::default(),
             editors: Editors::default(),
+            players: Default::default(),
             should_quit: false,
             splash: None,
             update: None,
@@ -517,6 +525,7 @@ impl App {
             parked_terminals: Vec::new(),
             terminal_remote: None,
             editor_pty: None,
+            playing: false,
             hits: crate::mouse::HitMap::default(),
             last_click: None,
             drag: None,
@@ -542,8 +551,10 @@ impl App {
         }
         let theme = Theme::from_config(config)?;
         let editors = Editors::from_config(&config.editors)?;
+        let players = crate::players::Players::from_config(&config.players)?;
         self.keymap = keymap;
         self.editors = editors;
+        self.players = players;
         highlight::set_xt_theme(&config.theme, theme.background);
         highlight::set_enabled(config.options.syntax_highlight);
         config::set_theme(theme);

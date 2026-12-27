@@ -217,20 +217,24 @@ impl Terminal {
             Some(_) => shell::line_with_vim_theme(&ext.line),
             None => ext.line.clone(),
         };
-        #[cfg(unix)]
-        let mut cmd = {
+        // A program with its arguments (a player): no shell between.
+        let direct = ext.program.as_ref().map(|(program, args)| {
+            let mut c = CommandBuilder::new(program);
+            c.args(args);
+            c
+        });
+        let mut cmd = direct.unwrap_or_else(|| {
+            #[cfg(unix)]
             let mut c = CommandBuilder::new("sh");
+            #[cfg(unix)]
             c.arg("-c");
-            c.arg(line);
-            c
-        };
-        #[cfg(windows)]
-        let mut cmd = {
+            #[cfg(windows)]
             let mut c = CommandBuilder::new("cmd");
+            #[cfg(windows)]
             c.arg("/C");
-            c.arg(line);
+            c.arg(&line);
             c
-        };
+        });
         cmd.cwd(&ext.cwd);
         cmd.env("XY_TERMINAL", "1");
         cmd.env("TERM", "xterm-256color");

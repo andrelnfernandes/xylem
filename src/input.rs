@@ -47,6 +47,8 @@ pub enum Command {
     Parent,
     /// Opens the file in the editor.
     Edit,
+    /// Plays the file with the player of `[players]` (mpv for audio).
+    Play,
     /// Runs a shell command.
     Execute,
     /// Alt+X: shows the built-in terminal (or goes back to Xylem).

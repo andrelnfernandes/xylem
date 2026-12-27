@@ -10074,3 +10074,163 @@ fn view_on_a_link_to_a_folder_goes_to_the_folder() {
     assert!(app.viewer.is_none());
     assert_eq!(current_name(&app), "sub");
 }
+
+/// A folder with a song whose ID3v1 tag gives its title, artist, album
+/// and year, a text file, and the app in the file window.
+fn songs() -> (tempfile::TempDir, App) {
+    let (tmp, _) = sample();
+    let mut tag = [0u8; 128];
+    tag[..3].copy_from_slice(b"TAG");
+    for (at, text) in [
+        (3, &b"Night Song"[..]),
+        (33, b"The Band"),
+        (63, b"First Album"),
+        (93, b"1999"),
+    ] {
+        tag[at..at + text.len()].copy_from_slice(text);
+    }
+    // 600 frames of MPEG-1 Layer III at 128 kbit/s, 44.1 kHz: 15.6 s.
+    let mut data = Vec::new();
+    for _ in 0..600 {
+        let mut frame = [0u8; 417];
+        frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+        data.extend_from_slice(&frame);
+    }
+    data.extend_from_slice(&tag);
+    write(tmp.path().join("song.mp3"), data).unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    (tmp, app)
+}
+
+fn select(app: &mut App, name: &str) {
+    let i = names(app).iter().position(|n| n == name).unwrap();
+    app.file_state.select(Some(i));
+}
+
+fn mpv_table() -> crate::players::Players {
+    crate::players::Players::from_config(&crate::editors::Table(vec![(
+        "*.mp3".into(),
+        "mpv --no-video".into(),
+    )]))
+    .unwrap()
+}
+
+#[test]
+fn p_gives_a_song_to_its_player_with_the_safe_options() {
+    let (tmp, mut app) = songs();
+    app.players = mpv_table();
+    select(&mut app, "song.mp3");
+    press(&mut app, KeyCode::Char('p'));
+    let ext = app.external.take().expect("the player is asked for");
+    assert!(app.playing);
+    let (program, args) = ext.program.expect("run without a shell");
+    assert_eq!(program, "mpv");
+    let song = tmp.path().join("song.mp3");
+    assert_eq!(args.last().map(PathBuf::from), Some(song.clone()));
+    for safe in [
+        "--no-video",
+        "--ytdl=no",
+        "--load-unsafe-playlists=no",
+        "--",
+    ] {
+        assert!(args.iter().any(|a| a == safe), "{safe} missing: {args:?}");
+    }
+    assert_eq!(ext.file, Some(song));
+}
+
+#[test]
+fn p_on_a_file_that_is_no_song_says_what_plays() {
+    let (_tmp, mut app) = songs();
+    app.players = mpv_table();
+    select(&mut app, "b.txt");
+    press(&mut app, KeyCode::Char('p'));
+    assert!(app.external.is_none());
+    assert!(!app.playing);
+    let msg = app.message.clone().unwrap_or_default();
+    assert!(msg.starts_with("P plays audio files"), "{msg}");
+}
+
+#[test]
+fn the_menu_of_a_song_has_play_and_that_of_a_text_does_not() {
+    use crate::app::context_menu::{MenuLine, MenuTarget};
+    let (_tmp, mut app) = songs();
+    let labels = |app: &App| -> Vec<String> {
+        app.menu_lines(MenuTarget::File)
+            .into_iter()
+            .filter_map(|l| match l {
+                MenuLine::Run { label, .. } => Some(label),
+                _ => None,
+            })
+            .collect()
+    };
+    select(&mut app, "song.mp3");
+    assert!(labels(&app).iter().any(|l| l == "Play"));
+    select(&mut app, "b.txt");
+    assert!(!labels(&app).iter().any(|l| l == "Play"));
+}
+
+#[test]
+fn the_viewer_shows_a_song_as_a_page_and_p_plays_it() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let (tmp, mut app) = songs();
+    app.players = mpv_table();
+    app.view_file(tmp.path().join("song.mp3"));
+    let mut term = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+    let buf = term.backend().buffer();
+    let text: String = (0..24)
+        .map(|y| (0..100).map(|x| buf[(x, y)].symbol()).collect::<String>() + "\n")
+        .collect();
+    for want in [
+        "Audio",
+        "Title: Night Song",
+        "The Band",
+        "First Album",
+        "1999",
+        "Duration: 0:16",
+        "P plays it",
+        "Play",
+    ] {
+        assert!(text.contains(want), "{want} not on screen:\n{text}");
+    }
+    press(&mut app, KeyCode::Char('p'));
+    let ext = app.external.take().expect("P in the viewer plays");
+    assert_eq!(ext.file, Some(tmp.path().join("song.mp3")));
+    assert!(app.viewer.is_some(), "the viewer waits behind the player");
+}
+
+#[test]
+fn p_in_the_viewer_of_a_text_only_says_so() {
+    let (tmp, mut app) = songs();
+    app.view_file(tmp.path().join("b.txt"));
+    press(&mut app, KeyCode::Char('p'));
+    assert!(app.external.is_none());
+    let note = app
+        .viewer
+        .as_ref()
+        .unwrap()
+        .note
+        .clone()
+        .unwrap_or_default();
+    assert!(note.starts_with("P plays audio files"), "{note}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_player_in_the_frame_leaves_the_viewer_as_it_was() {
+    let (tmp, mut app) = songs();
+    let song = tmp.path().join("song.mp3");
+    app.view_file(song.clone());
+    let ext = crate::players::external("true", &song, tmp.path()).unwrap();
+    app.start_framed(ext, true).unwrap();
+    assert!(app.editor_pty.as_ref().unwrap().player);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.editor_pty.is_some() && std::time::Instant::now() < deadline {
+        app.editor_tick();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(app.editor_pty.is_none(), "the player did not end");
+    assert!(app.viewer.as_ref().is_some_and(|v| v.is_audio()));
+    assert!(app.message.is_none(), "{:?}", app.message);
+}

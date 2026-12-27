@@ -50,7 +50,43 @@ Exibe o primeiro 1 MiB de cada arquivo (`V` exibe até 16 MiB).
   abre todos os arquivos marcados. Dentro de um arquivo compactado, o item é
   primeiro extraído para uma pasta temporária, excluída quando o Xylem fecha.
   Outro programa pode ser definido em `opener`.
+- `P`: toca um arquivo de áudio dentro da moldura do Xylem ([Tocar áudio](#tocar-áudio)).
 - Alt+F5: abre um [arquivo compactado](archives.md) como um diretório.
+
+## Tocar áudio
+
+O Xylem não tem um player próprio. `P` entrega o arquivo a um, que roda dentro
+da moldura do Xylem como um editor: a tela dele no meio, as teclas dele, e de
+volta à lista ou ao visualizador quando ele termina.
+
+- Um arquivo de áudio (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) vai para `mpv --no-video` quando o mpv
+  está instalado. No mpv, Espaço pausa, ← e → voltam e avançam, `9` e `0`
+  ajustam o volume, e `q` volta ao Xylem.
+- `[players]` no [arquivo de configuração](configuration.md) dá a outros
+  arquivos, ou aos mesmos, outro player: padrões de nome e um comando, valendo
+  o primeiro que casar, como em `[editors]`. O arquivo é acrescentado no fim.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Sem o mpv e sem um padrão, `P` avisa; `O` abre o arquivo no programa do
+  sistema.
+- Só tocam arquivos do disco desta máquina: dentro de um arquivo compactado ou
+  por SSH, use Copy antes.
+- O comando roda sem shell, e o arquivo é passado pelo caminho inteiro, então
+  um nome que começa com `-` não é lido como opção. O mpv também recebe
+  `--ytdl=no` e `--load-unsafe-playlists=no` depois das opções do comando, e
+  `--` antes do arquivo: uma playlist ou um nome que parece um endereço não o
+  faz buscar nada.
+- No visualizador, um arquivo de áudio abre como uma página do que ele diz de
+  si mesmo: título, artista, álbum, ano e duração (das tags de MP3, FLAC, Ogg,
+  Opus e M4A) e o tamanho. `P` ali o toca; `H` mostra os bytes dele. Na visão
+  dos arquivos marcados (Ctrl+V), `P` vai para o arquivo anterior, como antes.
+- O menu do clique direito de um arquivo de áudio tem **Play**.
 
 ## Caracteres de direção escondidos
 

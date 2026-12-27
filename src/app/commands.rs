@@ -832,6 +832,19 @@ impl App {
                     }
                 }
             }
+            Command::Play => {
+                if let Some(f) = self.selected_file() {
+                    let file = self.file_path(f);
+                    let cwd = self.current_path();
+                    match self.player_for(&file, &cwd) {
+                        Ok(external) => {
+                            self.external = Some(external);
+                            self.playing = true;
+                        }
+                        Err(e) => self.message = Some(e),
+                    }
+                }
+            }
             Command::Terminal => self.show_terminal(None),
             Command::TerminalFull => self.show_terminal(Some(true)),
             Command::TerminalTagged => {
@@ -1051,6 +1064,20 @@ impl App {
                     .into(),
             ),
         }
+    }
+
+    /// The program P plays `file` with (docs/plans/players.md): only a file
+    /// on this machine's disk, out of any archive.
+    pub(crate) fn player_for(&self, file: &Path, cwd: &Path) -> Result<shell::External, String> {
+        if self.remote.is_some() {
+            return Err("P plays files of this machine: Copy brings this one here".into());
+        }
+        if self.archive.is_some() {
+            return Err("P plays files on the disk: Copy takes this one out of the archive".into());
+        }
+        let name = file.file_name().unwrap_or(file.as_os_str());
+        let command = self.players.command_for(name, || shell::in_path("mpv"))?;
+        crate::players::external(command, file, cwd)
     }
 
     /// K (Ctrl+K: among the tagged files): opens the seeK box, looking in

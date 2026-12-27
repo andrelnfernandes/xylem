@@ -49,7 +49,44 @@ wrap, `#` toggles line numbers; F7, Esc or Enter leave. It shows the first
   opens all the tagged files. Inside an archive, the entry is first extracted
   to a temporary folder, deleted when Xylem exits. Another program can be set
   in `opener`.
+- `P`: play an audio file inside Xylem's frame ([Playing audio](#playing-audio)).
 - Alt+F5: open an [archive](archives.md) as a directory.
+
+## Playing audio
+
+Xylem has no player of its own. `P` gives the file to one, which runs inside
+Xylem's frame as an editor does: its screen in the middle, its keys, and back
+to the list or the viewer when it ends.
+
+- An audio file (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) goes to `mpv --no-video` when mpv
+  is installed. With mpv, Space pauses, ← and → go back and on, `9` and `0`
+  set the volume, and `q` returns to Xylem.
+- `[players]` in the [configuration file](configuration.md) gives other
+  files, or the same ones, another player: name patterns and a command, the
+  first match winning, as in `[editors]`. The file is added at the end.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Without mpv and without a pattern, `P` says so; `O` opens the file in the
+  system's program.
+- Only files on this machine's disk play: inside an archive or over SSH,
+  Copy first.
+- The command runs without a shell, and the file is given by its whole path,
+  so a name that starts with `-` is not read as an option. mpv also gets
+  `--ytdl=no` and `--load-unsafe-playlists=no` after the options of the
+  command, and `--` before the file: a playlist or a name that looks like an
+  address does not make it fetch anything.
+- In the viewer, an audio file opens as a page of what it says of itself:
+  title, artist, album, year and length (from the tags of MP3, FLAC, Ogg,
+  Opus and M4A) and its size. `P` there plays it; `H` shows its bytes. In the
+  view of the tagged files (Ctrl+V), `P` goes to the previous file, as
+  before.
+- The right-click menu of an audio file has **Play**.
 
 ## Hidden direction characters
 

@@ -591,6 +591,33 @@ impl App {
         }
     }
 
+    /// P in the viewer: plays the file it shows (in a diff, the file).
+    fn viewer_play(&mut self) {
+        let current = self.current_path();
+        let Some(v) = &self.viewer else {
+            return;
+        };
+        let v = v.behind.as_deref().unwrap_or(v);
+        let path = v.path.clone();
+        let result = if !v.on_disk || self.view_label.is_some() {
+            Err("P plays files on the disk".to_string())
+        } else {
+            let cwd = path.parent().map_or(current, Path::to_path_buf);
+            self.player_for(&path, &cwd)
+        };
+        match result {
+            Ok(external) => {
+                self.external = Some(external);
+                self.playing = true;
+            }
+            Err(e) => {
+                if let Some(v) = &mut self.viewer {
+                    v.note = Some(e);
+                }
+            }
+        }
+    }
+
     pub(crate) fn viewer_action(&mut self, action: ViewerAction) {
         if self.view_only && action.in_view_only() == viewer::InViewOnly::Refused {
             if let Some(v) = &mut self.viewer {
@@ -693,6 +720,10 @@ impl App {
                         && let Some(v) = &mut self.viewer
                     {
                         v.toggle_line_numbers();
+                    }
+                    // P, out of Ctrl+V: plays the file.
+                    if action == ViewerAction::Prev {
+                        self.viewer_play();
                     }
                     return;
                 };

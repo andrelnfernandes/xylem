@@ -53,7 +53,45 @@ zeigt bis zu 16 MiB).
   öffnet alle markierten Dateien. Innerhalb eines Archivs wird der Eintrag
   zuerst in einen temporären Ordner entpackt, der beim Beenden von Xylem
   gelöscht wird. Ein anderes Programm kann unter `opener` eingestellt werden.
+- `P`: eine Audiodatei innerhalb des Xylem-Rahmens abspielen ([Audio abspielen](#audio-abspielen)).
 - Alt+F5: ein [Archiv](archives.md) wie ein Verzeichnis öffnen.
+
+## Audio abspielen
+
+Xylem hat keinen eigenen Player. `P` übergibt die Datei an einen, der wie ein
+Editor innerhalb des Xylem-Rahmens läuft: sein Bildschirm in der Mitte, seine
+Tasten, und zurück zur Liste oder zum Betrachter, wenn er endet.
+
+- Eine Audiodatei (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) geht an `mpv --no-video`, wenn mpv
+  installiert ist. In mpv pausiert die Leertaste, ← und → springen zurück und
+  vor, `9` und `0` stellen die Lautstärke ein, und `q` kehrt zu Xylem zurück.
+- `[players]` in der [Konfigurationsdatei](configuration.md) gibt anderen
+  Dateien, oder denselben, einen anderen Player: Namensmuster und ein Befehl,
+  wobei der erste Treffer gewinnt, wie in `[editors]`. Die Datei wird am Ende
+  angehängt.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Ohne mpv und ohne Muster sagt `P` das; `O` öffnet die Datei mit dem
+  Programm des Systems.
+- Nur Dateien auf der Platte dieser Maschine werden abgespielt: in einem
+  Archiv oder über SSH zuerst Copy.
+- Der Befehl läuft ohne Shell, und die Datei wird mit ihrem ganzen Pfad
+  übergeben, sodass ein Name, der mit `-` beginnt, nicht als Option gelesen
+  wird. mpv erhält außerdem `--ytdl=no` und `--load-unsafe-playlists=no` nach
+  den Optionen des Befehls und `--` vor der Datei: eine Playlist oder ein Name,
+  der wie eine Adresse aussieht, lässt ihn nichts abrufen.
+- Im Betrachter öffnet sich eine Audiodatei als Seite dessen, was sie über
+  sich selbst sagt: Titel, Interpret, Album, Jahr und Länge (aus den Tags von
+  MP3, FLAC, Ogg, Opus und M4A) und ihre Größe. `P` spielt sie dort ab; `H`
+  zeigt ihre Bytes. In der Ansicht der markierten Dateien (Ctrl+V) geht `P`
+  wie bisher zur vorherigen Datei.
+- Das Rechtsklickmenü einer Audiodatei hat **Play**.
 
 ## Versteckte Richtungszeichen
 

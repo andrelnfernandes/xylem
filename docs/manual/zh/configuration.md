@@ -75,6 +75,7 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 - `[colors]`：在当前主题基础上单独覆盖个别颜色，可使用颜色名称（如 `"yellow"`）、十六进制 `"#rrggbb"` 或 0 到 255 的色表索引。
 - `[keys.any]`、`[keys.tree]`、`[keys.files]`：重新绑定两个窗口通用或单个窗口专用（优先级更高）的按键。例如 `"f3" = "view"`、`"ctrl+r" = "relog"`；设为 `"none"` 可禁用某个按键。帮助中的按键列表（按 **K**）会显示包含您自定义修改在内的当前生效按键。
 - `[editors]`：为不同文件类型指定专用编辑器（如 `"*.png *.jpg" = "gimp %f"`、`binary = "hexedit"`）；详见 [编辑](execute.md)。
+- `[players]`：`P` 为不同文件类型使用的播放器（如 `"*.mid *.midi" = "timidity"`）；没有匹配模式的音频文件交给 mpv；详见 [播放音频](files.md#播放音频)。
 
 配置文件中的语法错误不会阻止 Xylem 启动：此时 Xylem 会使用默认设置并在底部状态栏提示错误信息，同时配置界面在错误修复前不会写入文件，以免抹掉您编写的内容。
 

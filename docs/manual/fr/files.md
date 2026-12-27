@@ -54,7 +54,46 @@ ligne ; F7, Esc ou Enter quittent. Il affiche le premier 1 Mio de chaque fichier
   arrière-plan. Ctrl+O ouvre tous les fichiers marqués. Dans une archive,
   l'entrée est d'abord extraite vers un dossier temporaire, supprimé à la
   fermeture de Xylem. Un autre programme peut être défini dans `opener`.
+- `P` : lire un fichier audio à l'intérieur du cadre de Xylem ([Lecture audio](#lecture-audio)).
 - Alt+F5 : ouvrir une [archive](archives.md) comme un répertoire.
+
+## Lecture audio
+
+Xylem n'a pas de lecteur propre. `P` confie le fichier à un lecteur, qui
+s'exécute à l'intérieur du cadre de Xylem comme un éditeur : son écran au
+milieu, ses touches, et retour à la liste ou à la visionneuse quand il se
+termine.
+
+- Un fichier audio (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) va à `mpv --no-video` quand mpv est
+  installé. Avec mpv, Espace met en pause, ← et → reculent et avancent, `9`
+  et `0` règlent le volume, et `q` revient à Xylem.
+- `[players]` dans le [fichier de configuration](configuration.md) donne à
+  d'autres fichiers, ou aux mêmes, un autre lecteur : des motifs de nom et une
+  commande, le premier qui correspond l'emportant, comme dans `[editors]`. Le
+  fichier est ajouté à la fin.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Sans mpv et sans motif, `P` le dit ; `O` ouvre le fichier dans le programme
+  du système.
+- Seuls les fichiers du disque de cette machine sont lus : dans une archive ou
+  par SSH, faites d'abord Copy.
+- La commande s'exécute sans shell, et le fichier est donné par son chemin
+  complet, si bien qu'un nom qui commence par `-` n'est pas lu comme une
+  option. mpv reçoit aussi `--ytdl=no` et `--load-unsafe-playlists=no` après
+  les options de la commande, et `--` avant le fichier : une liste de lecture
+  ou un nom qui ressemble à une adresse ne lui fait rien télécharger.
+- Dans la visionneuse, un fichier audio s'ouvre comme une page de ce qu'il dit
+  de lui-même : titre, artiste, album, année et durée (d'après les étiquettes
+  des MP3, FLAC, Ogg, Opus et M4A) et sa taille. `P` y lance la lecture ; `H`
+  montre ses octets. Dans la vue des fichiers marqués (Ctrl+V), `P` va au
+  fichier précédent, comme avant.
+- Le menu du clic droit d'un fichier audio a **Play**.
 
 ## Caractères de direction cachés
 

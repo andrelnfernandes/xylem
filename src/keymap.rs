@@ -252,6 +252,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
     ),
     ("parent", Command::Parent, "go to the parent directory"),
     ("edit", Command::Edit, "edit file"),
+    (
+        "play",
+        Command::Play,
+        "play an audio file (with mpv, or the player of [players])",
+    ),
     ("execute", Command::Execute, "execute a shell command"),
     (
         "terminal",
@@ -574,6 +579,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("h", Files, "hash"),
     ("m", Files, "move"),
     ("o", Files, "open"),
+    ("p", Files, "play"),
     ("v", Files, "view"),
     ("f11", Any, "bookmarks"),
     ("alt+b", Any, "bookmarks"),

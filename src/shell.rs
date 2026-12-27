@@ -82,21 +82,23 @@ pub const BINARY_EDITORS: &[&str] = &["heh", "hexedit", "bvi"];
 
 /// Finds the first installed terminal hex editor on `PATH`.
 pub fn detect_binary_editor() -> Option<&'static str> {
-    let paths = std::env::var_os("PATH")?;
-    for &cand in BINARY_EDITORS {
-        let found = std::env::split_paths(&paths).any(|dir| {
-            let full = dir.join(cand);
-            #[cfg(windows)]
-            if !full.is_file() {
-                return dir.join(format!("{cand}.exe")).is_file();
-            }
-            full.is_file()
-        });
-        if found {
-            return Some(cand);
+    BINARY_EDITORS.iter().copied().find(|cand| in_path(cand))
+}
+
+/// Whether a program named `name` is in one of the folders of `PATH`
+/// (`name.exe` too, on Windows).
+pub fn in_path(name: &str) -> bool {
+    let Some(paths) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&paths).any(|dir| {
+        let full = dir.join(name);
+        #[cfg(windows)]
+        if !full.is_file() {
+            return dir.join(format!("{name}.exe")).is_file();
         }
-    }
-    None
+        full.is_file()
+    })
 }
 
 /// Whether the command line starts with `vi`, `vim` or `nvim` (including
@@ -498,12 +500,6 @@ fn shell(line: &OsStr) -> Command {
 #[cfg(unix)]
 fn quote(s: &[u8]) -> Vec<u8> {
     sh_quote(s)
-}
-
-#[cfg(unix)]
-fn in_path(name: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
 /// Default file for Ctrl+B.

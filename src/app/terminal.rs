@@ -286,12 +286,16 @@ impl App {
     }
 
     /// Starts the editor inside Xylem's frame (`editor_in_frame = true`).
+    #[cfg(test)]
     pub fn start_framed_editor(&mut self, ext: External) -> anyhow::Result<()> {
+        self.start_framed(ext, false)
+    }
+
+    /// Starts an editor, or a player (P), inside Xylem's frame.
+    pub fn start_framed(&mut self, ext: External, player: bool) -> anyhow::Result<()> {
         let path = ext.file.clone().unwrap_or_default();
         let program = ext.program_name();
-        let theme = self
-            .options
-            .editor_theme
+        let theme = (self.options.editor_theme && !player)
             .then(|| write_vim_theme(true))
             .flatten();
         let script = theme.as_ref().map(|(_, s)| s.as_path());
@@ -302,6 +306,7 @@ impl App {
                     program,
                     term,
                     theme_dir: theme.map(|(d, _)| d),
+                    player,
                 });
                 Ok(())
             }
@@ -324,7 +329,12 @@ impl App {
         if ed.term.exited() {
             // An editor quitting with an error (Vim's :cq) sends nothing.
             let failed = ed.term.failure();
+            let player = ed.player;
             self.editor_pty = None;
+            if player {
+                // A player changes no file.
+                return true;
+            }
             self.reload_after_edit();
             self.after_remote_editor(failed);
             return true;

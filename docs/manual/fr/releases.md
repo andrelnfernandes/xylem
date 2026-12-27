@@ -25,6 +25,11 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   tout le disque évalue d'abord les fichiers du catalogue, avec des résultats
   en quelques secondes, puis parcourt le disque pour mettre la réponse à jour.
   [Un catalogue du disque](sql.md#un-catalogue-du-disque)
+- **P** lit un fichier audio à l'intérieur du cadre de Xylem, avec mpv
+  (`--no-video`) ou le lecteur que `[players]` désigne pour le fichier,
+  exécuté sans shell. Dans la visionneuse, un fichier audio s'ouvre comme une
+  page de ses étiquettes, de sa durée et de sa taille, où `P` le lit.
+  [Lecture audio](files.md#lecture-audio)
 - Les conditions et les requêtes ont les colonnes `created`, `owner` et
   `group_name`, demandées au disque seulement quand elles sont utilisées.
   Sous Windows, le propriétaire et le groupe viennent du descripteur de

@@ -114,15 +114,19 @@ impl App {
                 } else {
                     ("Tag", Command::Tag)
                 };
-                groups.push((
-                    None,
-                    vec![
-                        ("View", Command::View),
-                        ("Edit", Command::Edit),
-                        ("Open with the system", Command::OpenWith { tagged: false }),
-                        ("Info", Command::Info),
-                    ],
-                ));
+                let mut first: Vec<Entry> = vec![("View", Command::View), ("Edit", Command::Edit)];
+                let plays = self.selected_file().is_some_and(|f| {
+                    let file = self.file(f);
+                    self.players.plays(file.name.as_os_str())
+                });
+                if plays {
+                    first.push(("Play", Command::Play));
+                }
+                first.extend([
+                    ("Open with the system", Command::OpenWith { tagged: false }),
+                    ("Info", Command::Info),
+                ]);
+                groups.push((None, first));
                 groups.push((None, vec![tag]));
                 groups.push((
                     None,

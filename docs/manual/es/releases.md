@@ -25,6 +25,11 @@ completas de cada versión se encuentran en
   disco entero evalúa primero los archivos del catálogo, con resultados en
   segundos, y luego recorre el disco para poner la respuesta al día.
   [Un catálogo del disco](sql.md#un-catálogo-del-disco)
+- **P** reproduce un archivo de audio dentro del marco de Xylem, con mpv
+  (`--no-video`) o el reproductor que `[players]` indica para el archivo,
+  ejecutado sin shell. En el visor un archivo de audio se abre como una página
+  de sus etiquetas, su duración y su tamaño, donde `P` lo reproduce.
+  [Reproducir audio](files.md#reproducir-audio)
 - Las condiciones y las consultas tienen las columnas `created`, `owner` y
   `group_name`, preguntadas al disco solo cuando se usan. En Windows el
   propietario y el grupo salen del descriptor de seguridad del archivo, en

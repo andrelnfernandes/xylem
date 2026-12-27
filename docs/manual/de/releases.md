@@ -25,6 +25,11 @@ vollständigen Versionshinweise finden sich unter
   prüft zuerst die Dateien des Katalogs, mit Ergebnissen in Sekunden, und
   durchläuft dann die Platte, um die Antwort auf den neuesten Stand zu
   bringen. [Ein Katalog der Platte](sql.md#ein-katalog-der-platte)
+- **P** spielt eine Audiodatei innerhalb des Xylem-Rahmens ab, mit mpv
+  (`--no-video`) oder dem Player, den `[players]` für die Datei nennt,
+  ausgeführt ohne Shell. Im Betrachter öffnet sich eine Audiodatei als Seite
+  ihrer Tags, Länge und Größe, wo `P` sie abspielt.
+  [Audio abspielen](files.md#audio-abspielen)
 - Bedingungen und Abfragen haben die Spalten `created`, `owner` und
   `group_name`, die nur bei der Platte erfragt werden, wenn sie verwendet
   werden. Unter Windows kommen der Eigentümer und die Gruppe aus dem

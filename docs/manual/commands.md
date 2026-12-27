@@ -31,6 +31,7 @@ In the order of the menus. "Tree" and "Files" say where the key works.
 | `N` | New date | yes | yes | Sets the modification date of the file or directory. [Permissions and dates](attributes.md) |
 | `O` | Oops | yes | | Restores what was last sent to the trash. In the file window, Ctrl+Z. [Delete](delete.md) |
 | `O` | Open | | yes | Opens the file in the system's default program. [The file window](files.md) |
+| `P` | Play | | yes | Plays an audio file inside Xylem's frame, with mpv or the player of `[players]`. [Playing audio](files.md#playing-audio) |
 | `R` | Rename | yes | yes | Renames the file or the directory. [Rename](rename.md) |
 | `S` | Showall | yes | yes | Lists every logged file of the window. |
 | `T` | Tag | yes | yes | Files: tags the file and moves down. Tree: tags the files of the directory. [Tags](tagging.md) |

@@ -251,6 +251,13 @@ terminal_history = true
 [editors]
 # "*.png *.jpg *.jpeg" = "gimp %f"
 # binary = "hexedit"
+
+# Player for the P key by file name, the first match winning: name patterns
+# and a command, to which the file is added at the end. Run without a shell,
+# inside Xylem's frame. Audio files with no pattern go to "mpv --no-video"
+# when mpv is installed.
+[players]
+# "*.mid *.midi" = "timidity"
 "##;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -261,6 +268,7 @@ pub struct Config {
     pub colors: HashMap<String, String>,
     pub keys: Keys,
     pub editors: crate::editors::Table,
+    pub players: crate::editors::Table,
 }
 
 /// Key remaps: `[keys.any]` applies in both windows, `[keys.tree]` and
@@ -281,6 +289,7 @@ impl Default for Config {
             colors: HashMap::new(),
             keys: Keys::default(),
             editors: Default::default(),
+            players: Default::default(),
         }
     }
 }
@@ -1027,6 +1036,7 @@ impl Config {
         Theme::from_config(&config)?;
         Keymap::from_config(&config.keys, &config.options)?;
         crate::editors::Editors::from_config(&config.editors)?;
+        crate::players::Players::from_config(&config.players)?;
         Ok(config)
     }
 

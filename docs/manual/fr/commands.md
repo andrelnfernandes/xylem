@@ -33,6 +33,7 @@ fonctionne.
 | `N` | New date | oui | oui | Modifie la date de modification du fichier ou répertoire. [Permissions et dates](attributes.md) |
 | `O` | Oops | oui | | Restaure le dernier élément envoyé à la corbeille. Dans la fenêtre de fichiers, Ctrl+Z. [Supprimer](delete.md) |
 | `O` | Open | | oui | Ouvre le fichier dans l'application par défaut du système. [La fenêtre de fichiers](files.md) |
+| `P` | Play | | oui | Lit un fichier audio à l'intérieur du cadre de Xylem, avec mpv ou le lecteur de `[players]`. [Lecture audio](files.md#lecture-audio) |
 | `R` | Rename | oui | oui | Renomme le fichier ou le répertoire. [Renommer](rename.md) |
 | `S` | Showall | oui | oui | Liste tous les fichiers lus de la fenêtre. |
 | `T` | Tag | oui | oui | Fichiers : marque le fichier et descend. Arborescence : marque les fichiers du répertoire. [Marquage et opérations groupées](tagging.md) |

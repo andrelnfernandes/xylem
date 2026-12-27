@@ -51,7 +51,45 @@ salen. Muestra el primer 1 MiB de cada archivo (`V` muestra hasta 16 MiB).
   plano. Ctrl+O abre todos los archivos marcados. Dentro de un archivo
   comprimido, la entrada se extrae primero a una carpeta temporal que se
   elimina al salir de Xylem. Se puede configurar otro programa en `opener`.
+- `P`: reproducir un archivo de audio dentro del marco de Xylem ([Reproducir audio](#reproducir-audio)).
 - Alt+F5: abrir un [archivo comprimido](archives.md) como directorio.
+
+## Reproducir audio
+
+Xylem no tiene reproductor propio. `P` entrega el archivo a uno, que se
+ejecuta dentro del marco de Xylem como un editor: su pantalla en el centro,
+sus teclas, y de vuelta a la lista o al visor cuando termina.
+
+- Un archivo de audio (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) va a `mpv --no-video` cuando mpv
+  está instalado. Con mpv, Espacio pausa, ← y → retroceden y avanzan, `9` y
+  `0` ajustan el volumen, y `q` vuelve a Xylem.
+- `[players]` en el [archivo de configuración](configuration.md) da a otros
+  archivos, o a los mismos, otro reproductor: patrones de nombre y un comando,
+  y gana la primera coincidencia, como en `[editors]`. El archivo se añade al
+  final.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Sin mpv y sin un patrón, `P` lo dice; `O` abre el archivo en el programa del
+  sistema.
+- Solo se reproducen archivos del disco de esta máquina: dentro de un archivo
+  comprimido o por SSH, primero Copy.
+- El comando se ejecuta sin shell, y el archivo se pasa por su ruta completa,
+  así que un nombre que empieza por `-` no se lee como una opción. mpv recibe
+  además `--ytdl=no` y `--load-unsafe-playlists=no` después de las opciones
+  del comando, y `--` antes del archivo: una lista de reproducción o un nombre
+  que parece una dirección no le hace descargar nada.
+- En el visor, un archivo de audio se abre como una página de lo que dice de
+  sí mismo: título, artista, álbum, año y duración (de las etiquetas de MP3,
+  FLAC, Ogg, Opus y M4A) y su tamaño. `P` allí lo reproduce; `H` muestra sus
+  bytes. En la vista de los archivos marcados (Ctrl+V), `P` va al archivo
+  anterior, como antes.
+- El menú del clic derecho de un archivo de audio tiene **Play**.
 
 ## Caracteres de dirección ocultos
 

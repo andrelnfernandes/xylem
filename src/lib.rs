@@ -49,6 +49,7 @@ mod panic_guard;
 mod pathform;
 mod picker;
 mod platform;
+mod players;
 mod rclone;
 mod reading;
 mod remote;
@@ -1179,9 +1180,14 @@ fn start_external(
     let Some(ext) = app.external.take() else {
         return;
     };
-    let backgrounded = ext.line.to_string_lossy().trim_end().ends_with('&');
+    let player = std::mem::take(&mut app.playing);
+    let backgrounded = !player && ext.line.to_string_lossy().trim_end().ends_with('&');
     if ext.file.is_some() && app.options.editor_in_frame && !backgrounded {
-        if let Err(e) = app.start_framed_editor(ext) {
+        if let Err(e) = app.start_framed(ext, player) {
+            if player {
+                app.message = Some(format!("Cannot start the player: {e}"));
+                return;
+            }
             // A remote edit's copy, unchanged, goes.
             app.after_remote_edit();
             app.message = Some(format!("Cannot start editor: {e}"));

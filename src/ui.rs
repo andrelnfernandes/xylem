@@ -2705,6 +2705,7 @@ const FILE_WORDS: &[&str] = &[
     "Move",
     "New date",
     "Open",
+    "Play",
     "Rename",
     "Showall",
     "Tag",
@@ -5177,9 +5178,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 None => format!("{NO_KEY}{}", o.word.to_lowercase()),
             })
             .collect();
-        // Nor does a picture have lines to find, color, wrap or number.
+        // Nor does a picture have lines to find, color, wrap or number, nor
+        // the page of a song.
         let picture = v.mode == ViewMode::Image;
-        let mut words: Vec<&str> = if table || picture {
+        let song = v.is_audio() && v.mode == ViewMode::Rendered;
+        let mut words: Vec<&str> = if table || picture || song {
             vec![]
         } else {
             vec!["Find"]
@@ -5187,13 +5190,16 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         words.extend(views.iter().map(String::as_str));
         if table {
             words.extend(["Goto", "Edit"]);
-        } else if picture {
+        } else if picture || song {
             words.push("Edit");
         } else {
             words.extend(["Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage"]);
         }
+        // P plays a song, out of Ctrl+V, where it goes to the previous file.
         if tagged.is_some() {
             words.extend(["Next", "Prev", "Untag"]);
+        } else if v.is_audio() {
+            words.push("Play");
         }
         let mut first = menu_words("VIEW", &words);
         let mut keys = if (v.mode == ViewMode::Table
@@ -6565,8 +6571,13 @@ fn draw_editor(frame: &mut Frame, app: &mut App) {
     ])
     .areas(frame.area());
 
+    let (word, label) = if ed.player {
+        ("Play: ", "PLAY")
+    } else {
+        ("Edit: ", "EDIT")
+    };
     let title = vec![
-        Span::styled("Edit: ", Style::new().fg(theme().key)),
+        Span::styled(word, Style::new().fg(theme().key)),
         Span::raw(ed.path.to_string_lossy().into_owned()),
     ];
     frame.render_widget(Line::from(title), header);
@@ -6576,7 +6587,7 @@ fn draw_editor(frame: &mut Frame, app: &mut App) {
 
     let first = Line::from(vec![
         Span::styled(
-            format!("{:<9}", "EDIT"),
+            format!("{label:<9}"),
             Style::new().add_modifier(Modifier::BOLD),
         ),
         Span::styled(
@@ -6603,6 +6614,7 @@ fn quit_keys(program: &str) -> &'static str {
         }
         "vi" | "vim" | "nvim" | "view" | "bvi" => "Esc, then :q (:q! quits without saving)",
         "nano" => "Ctrl+X",
+        "mpv" => "q (Space pauses, ← → go back and on, 9 0 the volume)",
         "micro" => "Ctrl+Q",
         "emacs" => "Ctrl+X, then Ctrl+C",
         _ => "quit this program",
@@ -9027,6 +9039,26 @@ mod tests {
         assert!(text.contains("Esc may not close it"), "{text}");
         assert!(text.contains("Ctrl+C quits without saving"), "{text}");
         assert_eq!(quit_keys("heh"), "quit this program");
+    }
+
+    #[test]
+    fn a_player_in_the_frame_says_play_and_how_to_leave() {
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let file = tmp.path().join("a.mp3");
+        std::fs::write(&file, [0u8, 1]).unwrap();
+        let ext = crate::shell::editor_command("cat", &file, tmp.path());
+        app.start_framed(ext, true).unwrap();
+        app.editor_pty.as_mut().unwrap().program = "mpv".into();
+        let text = draw_text(&mut app);
+        assert!(text.contains("Play: "), "{text}");
+        assert!(text.contains("PLAY"), "{text}");
+        assert!(!text.contains("EDIT"), "{text}");
+        assert!(text.contains("mpv (external program)"), "{text}");
+        assert!(
+            text.contains("To return to Xylem: q (Space pauses"),
+            "{text}"
+        );
     }
 
     #[test]
