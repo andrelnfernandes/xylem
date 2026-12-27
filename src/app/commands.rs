@@ -1122,6 +1122,32 @@ impl App {
         }
     }
 
+    /// Stops the reading of the branch begun for the seeK box, if it goes
+    /// on; true when it did.
+    fn stop_seek_log(&mut self) -> bool {
+        let mut stopped = false;
+        if let Some(job) = &self.job
+            && matches!(job.then, crate::app::AfterLog::Seek)
+        {
+            let pane = &mut self.panes[job.pane];
+            pane.refresh_rows(pane.current());
+            self.job = None;
+            stopped = true;
+        }
+        if self
+            .cloud_log
+            .as_ref()
+            .is_some_and(|log| matches!(log.then, crate::app::AfterLog::Seek))
+        {
+            self.cloud_log = None;
+            stopped = true;
+        }
+        if stopped && let Some(seek) = &mut self.seek {
+            seek.loading = false;
+        }
+        stopped
+    }
+
     pub(crate) fn seek_key(&mut self, key: KeyEvent) {
         let Some(seek) = &mut self.seek else {
             return;
@@ -1145,6 +1171,11 @@ impl App {
             KeyCode::Esc => {
                 if seek.reading {
                     seek.stop_reading();
+                } else if self.stop_seek_log() {
+                    // As the footer says: Esc stops the reading of the
+                    // branch, and the box looks in what was read.
+                    self.message = Some("Logging cancelled".into());
+                    self.seek_search();
                 } else {
                     self.seek = None;
                 }
@@ -1152,6 +1183,13 @@ impl App {
             KeyCode::Enter => self.seek_enter(),
             KeyCode::Tab | KeyCode::BackTab => {
                 seek.universe = seek.universe.next(key.code == KeyCode::Tab);
+                // The branch being read was for the universe left (at /, the
+                // whole disk): it stops, and is read again if Tab comes back.
+                if self.stop_seek_log()
+                    && let Some(seek) = &mut self.seek
+                {
+                    seek.logged = false;
+                }
                 self.seek_search();
             }
             KeyCode::Up => seek.move_cursor(-1),
