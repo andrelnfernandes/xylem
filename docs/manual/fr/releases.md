@@ -20,6 +20,11 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   et quand elle ne trouve rien elle dit pourquoi : la partie de la condition
   qu'aucun fichier ne remplit, les extensions présentes, les fichiers non lus,
   les fichiers cachés et le filespec. [seeK](sql.md)
+- Alt+N fait aussi un catalogue du disque : le nom, la taille, les dates, le
+  mode et le propriétaire de chaque fichier, gardés dans le cache. seeK sur
+  tout le disque évalue d'abord les fichiers du catalogue, avec des résultats
+  en quelques secondes, puis parcourt le disque pour mettre la réponse à jour.
+  [Un catalogue du disque](sql.md#un-catalogue-du-disque)
 - Les conditions et les requêtes ont les colonnes `created`, `owner` et
   `group_name`, demandées au disque seulement quand elles sont utilisées.
   Sous Windows, le propriétaire et le groupe viennent du descripteur de

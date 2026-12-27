@@ -6572,6 +6572,68 @@ fn seek_looks_in_the_whole_disk_and_opens_its_top_for_the_results() {
 }
 
 #[test]
+fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
+    use crate::seek::Universe;
+    let tmp = crate::testing::tempdir();
+    crate::catalog::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("catalogs")));
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("indexes")));
+    let disk = tmp.path().join("disk");
+    create_dir_all(disk.join("other/deep")).unwrap();
+    create_dir_all(disk.join("tree")).unwrap();
+    write(disk.join("other/deep/x.txt"), "hello there").unwrap();
+    write(disk.join("other/y.txt"), "nothing").unwrap();
+    write(disk.join("tree/a.rs"), "fn main() {}").unwrap();
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(disk.clone()));
+    let mut app = App::new(disk.join("tree"));
+
+    alt(&mut app, 'n');
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert!(question.contains("or the files of the disk"), "{question}");
+    press(&mut app, KeyCode::Char('f'));
+    while app.busy() {
+        app.tick(Duration::from_millis(20));
+    }
+    let said = app.message.take().unwrap();
+    assert!(said.contains("has 3 files"), "{said}");
+
+    // After the catalog: one file gone, one new.
+    std::fs::remove_file(disk.join("other/y.txt")).unwrap();
+    write(disk.join("other/z.txt"), "new hello").unwrap();
+    press(&mut app, KeyCode::Char('k'));
+    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    type_text(&mut app, "ext = 'txt'");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["x.txt", "z.txt"]);
+    {
+        let seek = app.seek.as_ref().unwrap();
+        let d = seek.disk.as_ref().unwrap();
+        assert!(d.made.is_some() && d.catalog_broken.is_none());
+        assert_eq!(d.from_catalog, 3);
+        // The catalog's three, and the new one the walk found.
+        assert_eq!(seek.candidates, 4);
+    }
+    press(&mut app, KeyCode::Esc);
+
+    // The text of what the catalog had is read once, not again by the walk.
+    press(&mut app, KeyCode::Char('k'));
+    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    type_text(&mut app, "content LIKE '%hello%'");
+    settle(&mut app);
+    app.seek.as_mut().unwrap().start_reading();
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["x.txt", "z.txt"]);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 4);
+    press(&mut app, KeyCode::Esc);
+
+    alt(&mut app, 'n');
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('f'));
+    assert!(app.message.take().unwrap().contains("was deleted"));
+    assert!(crate::catalog::about(&disk).is_none());
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
+}
+
+#[test]
 fn seek_finds_documents_and_pictures_by_what_they_say_of_themselves() {
     use crate::viewer::office::test_docs::zip;
     let (tmp, mut app) = sample();
@@ -6693,10 +6755,10 @@ fn alt_n_indexes_the_branch_and_seek_uses_it() {
     alt(&mut app, 'n');
     let question = &app.confirm.as_ref().expect("it asks").question;
     assert!(
-        question.starts_with("Index the 4 logged files of"),
+        question.starts_with("Index the words of 4 files of"),
         "{question}"
     );
-    press(&mut app, KeyCode::Char('y'));
+    press(&mut app, KeyCode::Char('w'));
     while app.busy() {
         app.tick(Duration::from_millis(20));
     }
@@ -6732,6 +6794,7 @@ fn alt_n_indexes_the_branch_and_seek_uses_it() {
     app.apply(Command::Back);
     alt(&mut app, 'n');
     press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('w'));
     assert!(app.message.take().unwrap().contains("was deleted"));
     assert!(crate::index::roots().is_empty());
 }
@@ -6748,10 +6811,10 @@ fn index_ignore_configured_leaves_matching_files_out() {
     alt(&mut app, 'n');
     let question = &app.confirm.as_ref().expect("it asks").question;
     assert!(
-        question.starts_with("Index the 1 logged files of"),
+        question.starts_with("Index the words of 1 file of"),
         "{question}"
     );
-    press(&mut app, KeyCode::Char('y'));
+    press(&mut app, KeyCode::Char('w'));
     while app.busy() {
         app.tick(Duration::from_millis(20));
     }
@@ -6850,7 +6913,7 @@ fn indexed_sample() -> (tempfile::TempDir, App) {
     app.apply(Command::Branch);
     app.apply(Command::Back);
     alt(&mut app, 'n');
-    press(&mut app, KeyCode::Char('y'));
+    press(&mut app, KeyCode::Char('w'));
     settle(&mut app);
     app.apply(Command::Branch);
     (tmp, app)

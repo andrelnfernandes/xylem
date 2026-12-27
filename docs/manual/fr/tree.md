@@ -48,7 +48,7 @@ les autres répertoires nécessitent toujours F3.
   sans plus aucune marque, tous les fichiers réapparaissent.
 - `F` ([Filespec](filespec.md)) : quels fichiers afficher, par nom, date et taille.
 - `K` ([seeK](sql.md)) : trouve des fichiers par des mots dans leur nom ou leur texte, ou par une condition SQL, dans le dossier et ses sous-dossiers, et les affiche dans la liste ; `Ctrl+K` parmi les marqués.
-- `Alt+N` ([index](sql.md#un-index)) : indexe les mots des fichiers lus de la branche, pour que seeK les trouve instantanément.
+- `Alt+N` ([index](sql.md#un-index)) : indexe les mots des fichiers lus de la branche, ou fait le [catalogue du disque](sql.md#un-catalogue-du-disque) où se trouve la branche, pour que seeK réponde instantanément.
 
 Dans Branch et Showall, `\` va au répertoire du fichier sélectionné. `B` à nouveau revient
 à la liste du répertoire lui-même.

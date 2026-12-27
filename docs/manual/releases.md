@@ -19,6 +19,10 @@ of each version are on
   SSH and on the whole disk, and when it finds nothing it says why: the part
   of the condition no file meets, the extensions there are, the files not
   read, the hidden files and the filespec. [seeK](sql.md)
+- Alt+N also makes a catalog of the disk: the name, size, dates, mode and
+  owner of every file, kept in the cache. seeK on the whole disk decides the
+  files of the catalog first, with results in seconds, then walks the disk to
+  bring the answer up to date. [A catalog of the disk](sql.md#a-catalog-of-the-disk)
 - Conditions and queries have the columns `created`, `owner` and
   `group_name`, asked of the disk only when they are used. On Windows the
   owner and the group come from the file's security descriptor, in seeK, in

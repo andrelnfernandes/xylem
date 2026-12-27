@@ -590,46 +590,130 @@ impl App {
         Ok(())
     }
 
-    /// Alt+N: asks to index the branch under the cursor (the folder of the
-    /// file, in the file window), or what to do with its index.
+    /// Alt+N: asks whether to index the words of the branch under the cursor
+    /// (the folder of the file, in the file window) or to make the catalog
+    /// of its disk, or which of them to delete.
     pub(crate) fn ask_index(&mut self) {
-        if !crate::index::available() {
-            self.message = Some("This Xylem was built without the index".into());
-            return;
-        }
         if self.remote.is_some() || self.archive.is_some() {
             self.message = Some("The index is only for folders of this machine".into());
             return;
         }
-        let id = match self.focus {
-            Focus::Tree => self.current(),
-            Focus::Files => self.header_dir(),
-        };
+        let id = self.index_node();
         let root = self.tree.path(id);
         if self.tree.reads_slowly(&root) {
             self.message = Some("No index on a cloud mount: each file would be downloaded".into());
             return;
         }
-        let files = self.index_files(id);
-        let bytes: u64 = files.iter().map(|f| f.stamp.size).sum();
-        let what = format!(
-            "{} logged files of {} ({})",
-            info::group(files.len() as u64),
-            root.display(),
-            crate::usage::size(bytes)
-        );
-        if crate::index::roots().contains(&root) {
-            self.ask_options(
-                crate::app::prompts::ConfirmKind::IndexBranch { id, exists: true },
-                format!("This branch has an index. Index the {what} again?"),
-                crate::app::prompts::INDEX_OPTIONS,
-            );
+        let top = crate::disk_walk::top_of(&root);
+        let has_words = crate::index::roots().contains(&root);
+        let words = if crate::index::available() {
+            let files = self.index_files(id);
+            let bytes: u64 = files.iter().map(|f| f.stamp.size).sum();
+            format!(
+                "the words of {} {} of {} ({}){}",
+                info::group(files.len() as u64),
+                if files.len() == 1 { "file" } else { "files" },
+                root.display(),
+                crate::usage::size(bytes),
+                if has_words { ", again" } else { "" }
+            )
         } else {
-            self.ask(
-                crate::app::prompts::ConfirmKind::IndexBranch { id, exists: false },
-                format!("Index the {what}? It is a copy of their words, kept in your cache"),
-            );
+            format!("the words of {} (not in this Xylem)", root.display())
+        };
+        let catalog = crate::catalog::about(&top);
+        let disk = match &catalog {
+            Some(Ok(a)) => format!(
+                "the files of the disk {} again (catalog of {})",
+                top.display(),
+                crate::catalog::date(a.made)
+            ),
+            Some(Err(_)) => format!(
+                "the files of the disk {} again (its catalog is damaged)",
+                top.display()
+            ),
+            None => format!("the files of the disk {}", top.display()),
+        };
+        let options = if has_words || catalog.is_some() {
+            crate::app::prompts::INDEX_KEPT_OPTIONS
+        } else {
+            crate::app::prompts::INDEX_OPTIONS
+        };
+        self.ask_options(
+            crate::app::prompts::ConfirmKind::IndexBranch { id },
+            format!("Index {words}, or {disk}?"),
+            options,
+        );
+    }
+
+    /// The branch Alt+N is about.
+    fn index_node(&self) -> NodeId {
+        match self.focus {
+            Focus::Tree => self.current(),
+            Focus::Files => self.header_dir(),
         }
+    }
+
+    /// Alt+N, Delete one: which.
+    pub(crate) fn ask_delete_index(&mut self, id: NodeId) {
+        let root = self.tree.path(id);
+        let top = crate::disk_walk::top_of(&root);
+        let has = |yes: bool| if yes { "" } else { " (none)" };
+        self.ask_options(
+            crate::app::prompts::ConfirmKind::DeleteIndex { id },
+            format!(
+                "Delete the index of the words of {}{}, or the catalog of the disk {}{}?",
+                root.display(),
+                has(crate::index::roots().contains(&root)),
+                top.display(),
+                has(crate::catalog::about(&top).is_some())
+            ),
+            crate::app::prompts::INDEX_OPTIONS,
+        );
+    }
+
+    /// Alt+N, Files of the disk: makes the catalog of the disk of `id`.
+    pub(crate) fn start_catalog(&mut self, id: NodeId) {
+        let top = crate::disk_walk::top_of(&self.tree.path(id));
+        self.catalog_job = Some(crate::catalog::CatalogJob::start(top));
+    }
+
+    pub(crate) fn delete_catalog(&mut self, id: NodeId) {
+        let top = crate::disk_walk::top_of(&self.tree.path(id));
+        self.message = Some(match crate::catalog::delete(&top) {
+            Ok(true) => format!("The catalog of {} was deleted", top.display()),
+            Ok(false) => format!("{} has no catalog", top.display()),
+            Err(e) => format!("Cannot delete the catalog of {}: {e}", top.display()),
+        });
+    }
+
+    /// The catalog is made, or Esc stopped it.
+    pub(crate) fn finish_catalog(&mut self, result: Result<crate::catalog::Made, String>) {
+        let Some(job) = self.catalog_job.take() else {
+            return;
+        };
+        let g = info::group;
+        self.message = Some(match result {
+            Err(e) => format!("Cannot make the catalog of {}: {e}", job.top.display()),
+            Ok(m) if m.stopped => format!(
+                "Stopped: no new catalog of {}; the one of before stays, if there was one",
+                job.top.display()
+            ),
+            Ok(m) => {
+                let mut text = format!(
+                    "The catalog of {} has {} files in {} folders: seeK on the whole disk answers from it first",
+                    job.top.display(),
+                    g(m.files),
+                    g(m.folders)
+                );
+                if m.unreadable > 0 {
+                    text.push_str(&format!(
+                        "; {} folders could not be read (no permission)",
+                        g(m.unreadable)
+                    ));
+                }
+                text
+            }
+        });
     }
 
     /// The logged files of the branch `id` the index takes.
@@ -655,6 +739,10 @@ impl App {
     }
 
     pub(crate) fn start_index(&mut self, id: NodeId) {
+        if !crate::index::available() {
+            self.message = Some("This Xylem was built without the index of words".into());
+            return;
+        }
         let root = self.tree.path(id);
         let files = self.index_files(id);
         self.index_job = Some(crate::index::IndexJob::start(root, files));

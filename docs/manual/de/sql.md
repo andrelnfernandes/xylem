@@ -38,6 +38,8 @@ Eine Bedingung über den Text und Wörter lesen die Dateien der ganzen Platte: D
 
 Die ganze Platte gilt nur für Ordner dieses Rechners: nicht auf einem anderen Rechner, in einem Archiv oder auf einem Cloud-Mount.
 
+Mit einem [Katalog der Platte](#ein-katalog-der-platte), mit Alt+N erstellt, sucht das Feld zuerst im Katalog, und seine Ergebnisse kommen in Sekunden; danach durchläuft es die Platte wie oben und bringt die Antwort auf den neuesten Stand. Die Zeile unten sagt, welches der beiden es gerade tut.
+
 ### Wörter
 
 Jedes Wort muss im Namen der Datei stehen, an beliebiger Stelle, oder am Anfang eines Wortes ihres Textes: `rechnung` findet `Rechnung-03.pdf` und eine Datei, in der `Rechnungen` steht, aber keine, in der nur `Abrechnung` steht. Groß- und Kleinschreibung und Akzente zählen nicht: `acao` findet `Ação`. Alle Wörter müssen gefunden werden, jedes im Namen oder im Text, in beliebiger Reihenfolge.
@@ -149,7 +151,14 @@ Der Leser wird nach der Endung gewählt, daher kostet eine Spalte bei einer Date
 
 ### Ein Index
 
-Wörter und `words()` können von einem **Index** des Zweigs beantwortet werden, und dann wird nichts gelesen. **Alt+N** im Baum (oder im Dateifenster für den Ordner der Datei) indiziert nach Bestätigung die eingelesenen Dateien des Zweigs: Es liest sie einmal im Hintergrund, wobei **Esc** abbricht und das Bisherige behält. Eine erneute Indizierung liest nur die geänderten Dateien und entfernt die gelöschten. Auf einem Zweig, der einen Index hat, bietet Alt+N an, ihn neu zu erstellen oder zu löschen.
+**Alt+N** im Baum (oder im Dateifenster für den Ordner der Datei) bietet zwei Dinge an:
+
+- **W** (Words of the branch): ein Index des Textes der eingelesenen Dateien des Zweigs, für Wörter und `words()` (dieser Abschnitt).
+- **F** (Files of the disk): ein [Katalog der Platte](#ein-katalog-der-platte), auf der der Zweig liegt, für seeK auf der ganzen Platte.
+
+Wenn einer von beiden existiert, fragt **D** (Delete one), welcher gelöscht werden soll.
+
+Wörter und `words()` können von einem **Index** des Zweigs beantwortet werden, und dann wird nichts gelesen. Der Index liest die eingelesenen Dateien des Zweigs einmal im Hintergrund, wobei **Esc** abbricht und das Bisherige behält. Eine erneute Indizierung liest nur die geänderten Dateien und entfernt die gelöschten.
 
 |  | Ohne Index | Mit Index |
 |---|---|---|
@@ -164,6 +173,30 @@ Das Feld liest von selbst nur die Dateien, für die der Index nicht antwortet. D
 Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (seeK liest sie), symbolische Links sowie diese Ordner und Dateien, die groß sind und sich ständig ändern oder Geheimnisse enthalten: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. Die Liste der ignorierten Muster lässt sich mit `index_ignore` in `config.toml` oder auf dem Einrichtungsbildschirm (F12, Seite 4, E) ändern. Das Entfernen von Geheimnismustern übernimmt sie in den Index. Dateien auf Remote-Maschinen, in Archiven oder Cloud-Mounts werden nicht indiziert.
 
 Der Index ist eine Kopie der Wörter der Dateien im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis Sie ihn mit Alt+N oder durch Löschen dieses Ordners entfernen. Ein unlesbarer Index (beschädigt oder von einer anderen Xylem-Version) wird im Feld gemeldet, seine Dateien werden stattdessen gelesen, und Alt+N erstellt ihn neu.
+
+### Ein Katalog der Platte
+
+seeK auf [der ganzen Platte](#die-ganze-platte) durchläuft bei jeder Suche jeden Ordner der Platte, was etwa so lange dauert wie `find /`. Ein **Katalog** behält, was dieser Durchlauf liest, damit die nächsten Suchen zuerst aus ihm antworten. **Alt+N**, **F** (Files of the disk), erstellt ihn: Es durchläuft die Platte von ihrer Spitze an wie seeK, versteckte Ordner eingeschlossen, und behält Name, Größe, Daten, Modus, Eigentümer und Gruppe jeder Datei. Die Fußzeile zählt die Ordner und Dateien, und **Esc** hält es an und behält den bisherigen Katalog.
+
+Mit einem Katalog arbeitet seeK auf der ganzen Platte in zwei Teilen:
+
+1. Es prüft die Dateien des Katalogs und zeigt, was sie finden. Eine dort gefundene Datei wird zuerst auf der Platte geprüft (noch da, gleiche Größe und gleiches Datum); eine seitdem gelöschte oder geänderte wird nicht gezeigt.
+2. Es durchläuft die Platte wie ohne Katalog und prüft nur die Dateien, die der Katalog nicht so hatte, wie sie jetzt sind: neue, geänderte oder mit anderem Modus. Eine im Katalog gefundene Datei, die der Durchlauf nicht mehr sieht, verlässt die Ergebnisse, wenn der Durchlauf endet.
+
+Wenn der Durchlauf endet, ist die Antwort dieselbe wie ohne Katalog. Eine Bedingung über `owner`, `group_name` oder `created` prüft im Durchlauf alle Dateien erneut, da ein Wechsel des Eigentümers weder Größe noch Datum ändert. Der Text der Dateien (`content`, Wörter) wird einmal gelesen, im ersten Teil, für die Dateien, die der Katalog hatte.
+
+**Enter** wartet auf den Durchlauf, wie ohne Katalog. **Esc** während des Durchlaufs hält ihn an und behält, was gefunden wurde; Enter zeigt dann das.
+
+|  | Ohne Katalog | Mit Katalog |
+|---|---|---|
+| Erste Ergebnisse | wie der Durchlauf sie findet | in Sekunden |
+| Ganze Antwort | wenn der Durchlauf endet | wenn der Durchlauf endet, etwas später |
+| Kosten | der Durchlauf, bei jeder Suche | der Katalog: ein Durchlauf und etwa 60 Bytes pro Datei im Cache |
+| Aktuell gehalten | (nichts behalten) | von Ihnen, mit Alt+N; seeK prüft die Platte trotzdem |
+
+Gemessen auf einer Linux-Platte mit 1,8 Millionen Dateien: Der Katalog brauchte etwa 20 Sekunden zum Erstellen und 110 MB, und seeK prüfte alle seine Dateien in unter 3 Sekunden.
+
+Die Metadatenspalten (`title`, `camera`, `artist`...) sind nicht im Katalog: Sie werden aus den Dateien gelesen, wenn eine Bedingung sie verwendet. Der Katalog ist eine Liste der Namen aller Dateien der Platte im Xylem-Cache (`~/.cache/xylem/catalog`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\catalog` unter Windows), bis Sie ihn mit Alt+N oder durch Löschen dieses Ordners entfernen. Ein unlesbarer Katalog (beschädigt oder von einer anderen Xylem-Version) wird im Feld gemeldet, und die Platte wird wie ohne Katalog durchlaufen.
 
 ### Eine ganze Abfrage: SELECT
 

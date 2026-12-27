@@ -18,6 +18,11 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   2 GiB, por SSH e no disco todo, e quando não encontra nada diz por quê: a parte da condição que nenhum arquivo atende, as extensões que
   existem, os arquivos não lidos, os arquivos ocultos e o filespec.
   [seeK](sql.md)
+- Alt+N também faz um catálogo do disco: o nome, o tamanho, as datas, o modo
+  e o dono de cada arquivo, mantidos no cache. O seeK no disco todo avalia
+  primeiro os arquivos do catálogo, com resultados em segundos, e depois
+  percorre o disco para atualizar a resposta.
+  [Um catálogo do disco](sql.md#um-catálogo-do-disco)
 - Condições e consultas têm as colunas `created`, `owner` e `group_name`,
   perguntadas ao disco só quando são usadas. No Windows o dono e o grupo vêm
   do descritor de segurança do arquivo, no seeK, numa consulta e no modo de

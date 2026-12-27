@@ -30,8 +30,9 @@ the text, or a SQL condition on anything Xylem knows of a file. They apply
 together, and Ctrl+T then tags all the files that passed.
 
 seeK looks in the folder and its subfolders, reading from the disk those not
-logged yet; Tab in its box changes that to this folder, the list or the
-tagged files. Enter makes the results the list.
+logged yet; Tab in its box changes that to this folder, the list, the tagged
+files or the whole disk. Enter makes the results the list. A catalog of the
+disk (Alt+N) makes the whole disk answer in seconds.
 
 ## Looking inside the files
 

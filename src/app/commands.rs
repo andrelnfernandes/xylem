@@ -203,6 +203,14 @@ impl App {
             }
             return;
         }
+        if let Some(job) = &self.catalog_job {
+            if key.code == KeyCode::Esc {
+                job.stop();
+                let result = job.wait();
+                self.finish_catalog(result);
+            }
+            return;
+        }
         if self.select_job.is_some() {
             if key.code == KeyCode::Esc {
                 self.stop_select();

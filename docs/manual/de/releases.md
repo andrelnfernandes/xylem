@@ -20,6 +20,11 @@ vollständigen Versionshinweise finden sich unter
   wenn es nichts findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
   vorhandenen Endungen, die nicht gelesenen Dateien, die versteckten Dateien
   und die Filespec. [seeK](sql.md)
+- Alt+N erstellt auch einen Katalog der Platte: Name, Größe, Daten, Modus
+  und Eigentümer jeder Datei, im Cache behalten. seeK auf der ganzen Platte
+  prüft zuerst die Dateien des Katalogs, mit Ergebnissen in Sekunden, und
+  durchläuft dann die Platte, um die Antwort auf den neuesten Stand zu
+  bringen. [Ein Katalog der Platte](sql.md#ein-katalog-der-platte)
 - Bedingungen und Abfragen haben die Spalten `created`, `owner` und
   `group_name`, die nur bei der Platte erfragt werden, wenn sie verwendet
   werden. Unter Windows kommen der Eigentümer und die Gruppe aus dem

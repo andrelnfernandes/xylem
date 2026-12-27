@@ -38,6 +38,8 @@ Una condición sobre el texto, y palabras, leen los archivos del disco entero: l
 
 El disco entero es solo para las carpetas de esta máquina: no en otra máquina, dentro de un archivo comprimido ni en un montaje en la nube.
 
+Con un [catálogo del disco](#un-catálogo-del-disco) hecho con Alt+N, la caja busca primero en el catálogo, y sus resultados llegan en segundos; luego recorre el disco como arriba y pone la respuesta al día. La línea de abajo dice cuál de las dos cosas está haciendo.
+
 ### Palabras
 
 Cada palabra debe estar en el nombre del archivo, en cualquier lugar, o al comienzo de una palabra de su texto: `factura` encuentra `Factura-03.pdf` y un archivo que dice `facturas`, pero no uno que dice solo `prefactura`. Las mayúsculas y los acentos no cuentan: `accion` encuentra `Acción`. Deben encontrarse todas las palabras, cada una en el nombre o en el texto, en cualquier orden.
@@ -149,7 +151,14 @@ El lector se elige por la extensión, así que una columna no cuesta nada en un 
 
 ### Un índice
 
-Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama, y entonces no se lee ningún archivo. **Alt+N** en el árbol (o en la ventana de archivos, para la carpeta del archivo) indexa los archivos registrados de la rama tras pedir confirmación: los lee una vez en segundo plano, pudiendo detenerse con **Esc** conservando lo realizado. Ejecutarlo de nuevo lee únicamente los archivos que cambiaron y elimina los que desaparecieron. En una rama que ya tiene índice, Alt+N ofrece indexarla de nuevo o eliminar el índice.
+**Alt+N** en el árbol (o en la ventana de archivos, para la carpeta del archivo) ofrece dos cosas:
+
+- **W** (Words of the branch): un índice del texto de los archivos registrados de la rama, para palabras y `words()` (esta sección).
+- **F** (Files of the disk): un [catálogo del disco](#un-catálogo-del-disco) en que está la rama, para seeK en el disco entero.
+
+Cuando existe uno de ellos, **D** (Delete one) pregunta cuál eliminar.
+
+Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama, y entonces no se lee ningún archivo. El índice lee una vez los archivos registrados de la rama, en segundo plano, pudiendo detenerse con **Esc** conservando lo realizado. Ejecutarlo de nuevo lee únicamente los archivos que cambiaron y elimina los que desaparecieron.
 
 |  | Sin índice | Con índice |
 |---|---|---|
@@ -164,6 +173,30 @@ La caja lee por sí sola solo los archivos por los que el índice no responde. E
 Lo que el índice deja fuera: archivos binarios, archivos de más de 64 MiB (seeK los lee), enlaces simbólicos y estas carpetas y archivos configurados en `index_ignore` en `config.toml` (o en F12, página 4, opción E; por defecto: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Quitar los patrones de secretos copia contraseñas y claves privadas al índice. Los archivos en máquinas remotas, dentro de archivos comprimidos o en montajes en la nube no se indexan.
 
 El índice es una copia de las palabras de los archivos guardada en la caché de Xylem (`~/.cache/xylem/index`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\index` en Windows) hasta que se elimine con Alt+N o se borre esa carpeta. Un índice ilegible (dañado o de otra versión de Xylem) se avisa en la caja, sus archivos se leen directamente y Alt+N lo reconstruye.
+
+### Un catálogo del disco
+
+seeK en [el disco entero](#el-disco-entero) recorre todas las carpetas del disco en cada búsqueda, lo que tarda más o menos lo que `find /`. Un **catálogo** guarda lo que lee ese recorrido, para que las búsquedas siguientes respondan primero a partir de él. **Alt+N**, **F** (Files of the disk), lo hace: recorre el disco desde su cabecera como lo hace seeK, carpetas ocultas incluidas, y guarda el nombre, el tamaño, las fechas, el modo, el propietario y el grupo de cada archivo. El pie cuenta las carpetas y los archivos, y **Esc** lo detiene, conservando el catálogo de antes.
+
+Con un catálogo, seeK en el disco entero trabaja en dos partes:
+
+1. Evalúa los archivos del catálogo y muestra lo que encuentran. Un archivo encontrado ahí se comprueba antes en el disco (sigue ahí, mismo tamaño y fecha); uno eliminado o cambiado desde entonces no se muestra.
+2. Recorre el disco, como sin catálogo, y evalúa solo los archivos que el catálogo no tenía tal como están ahora: nuevos, cambiados o con otro modo. Un archivo encontrado en el catálogo que el recorrido ya no ve sale de los resultados cuando el recorrido termina.
+
+Cuando el recorrido termina, la respuesta es la misma que sin catálogo. Una condición sobre `owner`, `group_name` o `created` evalúa de nuevo todos los archivos en el recorrido, ya que un cambio de propietario no cambia el tamaño ni la fecha. El texto de los archivos (`content`, palabras) se lee una vez, en la primera parte, para los archivos que tenía el catálogo.
+
+**Enter** espera al recorrido, como sin catálogo. **Esc** durante el recorrido lo detiene y conserva lo encontrado; Enter muestra entonces eso.
+
+|  | Sin catálogo | Con catálogo |
+|---|---|---|
+| Primeros resultados | a medida que el recorrido los encuentra | en segundos |
+| Respuesta entera | cuando el recorrido termina | cuando el recorrido termina, un poco más tarde |
+| Coste | el recorrido, en cada búsqueda | el catálogo: un recorrido y unos 60 bytes por archivo en la caché |
+| Puesto al día | (no se guarda nada) | por ti, con Alt+N; seeK comprueba el disco de todos modos |
+
+Medido en un disco Linux de 1,8 millones de archivos: el catálogo tardó unos 20 segundos en hacerse y ocupó 110 MB, y seeK evaluó todos sus archivos en menos de 3 segundos.
+
+Las columnas de metadatos (`title`, `camera`, `artist`...) no están en el catálogo: se leen de los archivos cuando una condición las usa. El catálogo es una lista de los nombres de todos los archivos del disco, guardada en la caché de Xylem (`~/.cache/xylem/catalog`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\catalog` en Windows) hasta que se elimine con Alt+N o se borre esa carpeta. Un catálogo ilegible (dañado o de otra versión de Xylem) se avisa en la caja, y el disco se recorre como sin catálogo.
 
 ### Una consulta entera: SELECT
 

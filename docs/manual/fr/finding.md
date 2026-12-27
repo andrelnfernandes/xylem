@@ -33,7 +33,9 @@ qui sont passés.
 
 seeK cherche dans le dossier et ses sous-dossiers, en lisant sur le disque ceux
 qui ne sont pas encore lus ; Tab dans sa boîte change cela en ce dossier, la
-liste ou les fichiers marqués. Enter fait des résultats la liste.
+liste, les fichiers marqués ou tout le disque. Enter fait des résultats la
+liste. Un catalogue du disque (Alt+N) fait répondre tout le disque en
+quelques secondes.
 
 ## Regarder dans les fichiers
 

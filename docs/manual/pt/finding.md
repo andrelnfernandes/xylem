@@ -30,8 +30,9 @@ no texto, ou uma condição SQL sobre tudo o que o Xylem sabe de um arquivo.
 Eles valem juntos, e o Ctrl+T então marca todos os arquivos que passaram.
 
 O seeK olha na pasta e nas subpastas, lendo do disco as que ainda não foram
-lidas; Tab na caixa dele muda isso para esta pasta, a lista ou os arquivos
-marcados. Enter torna os resultados a lista.
+lidas; Tab na caixa dele muda isso para esta pasta, a lista, os arquivos
+marcados ou o disco todo. Enter torna os resultados a lista. Um catálogo do
+disco (Alt+N) faz o disco todo responder em segundos.
 
 ## Olhar dentro dos arquivos
 

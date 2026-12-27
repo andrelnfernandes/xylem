@@ -431,6 +431,18 @@ impl FileQuery {
         used.iter().any(|c| c.eq_ignore_ascii_case("git"))
     }
 
+    /// Whether the condition asks for a column of [`Stat`]: `created`,
+    /// `owner` or `group_name`.
+    pub fn uses_stat(&self) -> bool {
+        let mut used = Vec::new();
+        columns_in(&self.expr, &mut used);
+        used.iter().any(|c| {
+            ["created", "owner", "group_name"]
+                .iter()
+                .any(|s| c.eq_ignore_ascii_case(s))
+        })
+    }
+
     /// Only the tagged files are looked at.
     pub fn tagged(&self) -> bool {
         self.tagged

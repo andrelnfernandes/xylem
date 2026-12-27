@@ -129,7 +129,7 @@ máquina, no en otra máquina ni dentro de un archivador; allí, `sha256()` en u
 | `D` o Del | [eliminarlo](delete.md) (Shift+Del: permanentemente) |
 | `R` | [renombrarlo](rename.md); Ctrl+R renombra los archivos marcados con una máscara |
 | `K` / `Ctrl+K` | [seeK](sql.md): encontrar archivos por palabras o una condición SQL (carpeta y subcarpetas / marcados) |
-| `Alt+N` | [indexar](sql.md#un-índice) esta rama, para que seeK encuentre palabras al instante |
+| `Alt+N` | [indexar](sql.md#un-índice) las palabras de esta rama, o hacer el [catálogo del disco](sql.md#un-catálogo-del-disco), para que seeK responda al instante |
 | `A` | [permisos](attributes.md) |
 | `N` | [cambiar la fecha](attributes.md) |
 | Alt+S | [ordenar](sort.md) |

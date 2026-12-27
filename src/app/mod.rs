@@ -221,6 +221,8 @@ pub struct App {
     pub hash_job: Option<hash_cmd::HashJob>,
     /// Alt+N: a branch being indexed, in another thread.
     pub index_job: Option<crate::index::IndexJob>,
+    /// Alt+N, Files of the disk: its catalog being made, in another thread.
+    pub catalog_job: Option<crate::catalog::CatalogJob>,
     /// Last search term (Ctrl+S and the viewer share it, so that
     /// Space in Ctrl+V continues the search done with Ctrl+S).
     pub search: Option<SearchSpec>,
@@ -436,6 +438,7 @@ impl App {
             seek: None,
             content_job: None,
             index_job: None,
+            catalog_job: None,
             select_job: None,
             hash_job: None,
             search: None,
@@ -752,6 +755,7 @@ impl App {
             || self.search_job.is_some()
             || self.content_job.as_ref().is_some_and(|(_, _, go)| *go)
             || self.index_job.is_some()
+            || self.catalog_job.is_some()
             || self.select_job.is_some()
             || self.hash_job.is_some()
             || self.archive_job.is_some()
@@ -910,6 +914,13 @@ impl App {
             match job.poll() {
                 Some(result) => self.finish_index(result),
                 // The thread works by itself: only a little wait here.
+                None => std::thread::sleep(budget.min(Duration::from_millis(20))),
+            }
+            return;
+        }
+        if let Some(job) = &self.catalog_job {
+            match job.poll() {
+                Some(result) => self.finish_catalog(result),
                 None => std::thread::sleep(budget.min(Duration::from_millis(20))),
             }
             return;

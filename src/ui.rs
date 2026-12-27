@@ -2478,6 +2478,21 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ]),
             menu_line("", &[("Esc", "stop: what was indexed stays")]),
         ]
+    } else if let Some(job) = &app.catalog_job {
+        vec![
+            Line::from(vec![
+                Span::styled(
+                    format!(
+                        "Cataloging {} folders, {} files: ",
+                        fmt_num(job.folders() as u64),
+                        fmt_num(job.files() as u64)
+                    ),
+                    bold,
+                ),
+                Span::raw(job.top.to_string_lossy().into_owned()),
+            ]),
+            menu_line("", &[("Esc", "stop: the catalog of before stays")]),
+        ]
     } else if let Some(job) = &app.hash_job {
         let read = job.read.load(std::sync::atomic::Ordering::Relaxed);
         let percent = (read * 100).checked_div(job.size).unwrap_or(100).min(100);
@@ -3573,25 +3588,37 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
             ),
             Style::new().fg(t.key).add_modifier(Modifier::BOLD),
         )
-    } else if sb.reading && sb.disk.is_some() {
-        let folders = sb
-            .disk
+    } else if sb.reading
+        && let Some(d) = &sb.disk
+    {
+        let folders = d
+            .walk
             .as_ref()
-            .and_then(|d| d.walk.as_ref())
             .map_or(0, crate::disk_walk::DiskWalk::folders);
         let then = if sb.apply_when_done {
             ", then the list"
         } else {
             ""
         };
-        Line::styled(
-            format!(
+        let text = match (&d.catalog, d.made) {
+            (Some(_), Some(made)) => format!(
+                " From the catalog of {}: {} files{then} (Esc stops) ",
+                crate::catalog::date(made),
+                fmt_num(sb.candidates as u64)
+            ),
+            (None, Some(made)) if d.catalog_broken.is_none() => format!(
+                " Checking the disk since the catalog of {}: {} folders, {} new files{then} (Esc stops) ",
+                crate::catalog::date(made),
+                fmt_num(folders as u64),
+                fmt_num(sb.candidates.saturating_sub(d.from_catalog) as u64)
+            ),
+            _ => format!(
                 " Reading the disk: {} folders, {} files{then} (Esc stops) ",
                 fmt_num(folders as u64),
                 fmt_num(sb.candidates as u64)
             ),
-            dim,
-        )
+        };
+        Line::styled(text, dim)
     } else if sb.confirming {
         let n = sb.job.as_ref().map_or(0, |j| j.total());
         Line::styled(

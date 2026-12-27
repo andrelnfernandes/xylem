@@ -38,6 +38,8 @@ A condition on the text, and words, read the files of the whole disk: the box as
 
 The whole disk is only for the folders of this machine: not on another machine, inside an archive or on a cloud mount.
 
+With a [catalog of the disk](#a-catalog-of-the-disk) made with Alt+N, the box looks in the catalog first, and its results come in seconds; then it walks the disk as above and brings the answer up to date. The line at the bottom says which of the two it is doing.
+
 ### Words
 
 Each word must be in the name of the file, anywhere in it, or at the start of a word of its text: `invoice` finds `Invoice-03.pdf`, and a file that says `invoices`, but not one that says only `reinvoice`. Case and accents do not count: `acao` finds `Ação`. All the words must be found, each in the name or in the text, in any order.
@@ -149,7 +151,14 @@ The reader is chosen by the extension, so a column costs nothing on a file of an
 
 ### An index
 
-Words, and `words()`, can be answered by an **index** of the branch, and then nothing is read. **Alt+N** in the tree (or in the file window, for the folder of the file) indexes the logged files of the branch, after asking: it reads them once, in the background, with **Esc** stopping it and keeping what was done. Doing it again reads only the files that changed, and drops those that are gone. On a branch that has an index, Alt+N offers to index it again or to delete the index.
+**Alt+N** in the tree (or in the file window, for the folder of the file) offers two things:
+
+- **W**ords of the branch: an index of the text of the branch's logged files, for words and `words()` (this section).
+- **F**iles of the disk: a [catalog of the disk](#a-catalog-of-the-disk) the branch is on, for seeK on the whole disk.
+
+When one of them exists, **D**elete one asks which to delete.
+
+Words, and `words()`, can be answered by an **index** of the branch, and then nothing is read. The index reads the logged files of the branch once, in the background, with **Esc** stopping it and keeping what was done. Doing it again reads only the files that changed, and drops those that are gone.
 
 |  | No index | With an index |
 |---|---|---|
@@ -164,6 +173,30 @@ The box reads by itself only the files the index does not answer for. The index 
 What the index leaves out: binary files, files over 64 MiB (seeK reads them), symbolic links, and these folders and files, which are big and change all the time or hold secrets: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. The list of ignored patterns can be configured with `index_ignore` in `config.toml` or on the setup screen (F12, page 4, E). Removing secret patterns copies them into the index. Files on a remote machine, in an archive or on a cloud mount are not indexed.
 
 The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the box, its files are read instead, and Alt+N makes it again.
+
+### A catalog of the disk
+
+seeK on [the whole disk](#the-whole-disk) walks every folder of the disk at each search, which takes about as long as `find /`. A **catalog** keeps what that walk reads, so that the next searches answer from it first. **Alt+N**, **F**iles of the disk, makes it: it walks the disk from its top as seeK does, hidden folders included, and keeps the name, size, dates, mode, owner and group of every file. The footer counts the folders and files, and **Esc** stops it, keeping the catalog of before.
+
+With a catalog, seeK on the whole disk works in two parts:
+
+1. It decides the files of the catalog, and shows what they find. A file found there is checked on the disk first (still there, same size and date); one deleted or changed since is not shown.
+2. It walks the disk, as with no catalog, and decides only the files the catalog did not have as they are now: new, changed, or with another mode. A file found in the catalog that the walk no longer sees leaves the results when the walk ends.
+
+When the walk ends, the answer is the same as without a catalog. A condition on `owner`, `group_name` or `created` decides all the files again in the walk, since a change of owner does not change the size or the date. The text of the files (`content`, words) is read once, in the first part, for the files the catalog had.
+
+**Enter** waits for the walk, as with no catalog. **Esc** during the walk stops it and keeps what was found; Enter then shows that.
+
+|  | No catalog | With a catalog |
+|---|---|---|
+| First results | as the walk finds them | in seconds |
+| Whole answer | when the walk ends | when the walk ends, a little later |
+| Cost | the walk, at every search | the catalog: a walk and about 60 bytes a file in the cache |
+| Kept up to date | (nothing kept) | by you, with Alt+N; seeK checks the disk anyway |
+
+Measured on a Linux disk of 1.8 million files: the catalog took about 20 seconds to make and 110 MB, and seeK decided all its files in under 3 seconds.
+
+The metadata columns (`title`, `camera`, `artist`...) are not in the catalog: they are read from the files when a condition uses them. The catalog is a list of the names of every file of the disk, kept in Xylem's cache (`~/.cache/xylem/catalog`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\catalog` on Windows) until you delete it with Alt+N, or delete that folder. A catalog that cannot be read (damaged, or of another version of Xylem) is said in the box, and the disk is walked as with no catalog.
 
 ### A whole query: SELECT
 

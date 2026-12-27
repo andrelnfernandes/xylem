@@ -31,8 +31,10 @@ sabe de un archivo. Se aplican juntos, y Ctrl+T marca después todos los
 archivos que pasaron.
 
 seeK busca en la carpeta y sus subcarpetas, leyendo del disco las que aún no
-están registradas; Tab en su caja lo cambia a esta carpeta, la lista o los
-archivos marcados. Enter convierte los resultados en la lista.
+están registradas; Tab en su caja lo cambia a esta carpeta, la lista, los
+archivos marcados o el disco entero. Enter convierte los resultados en la
+lista. Un catálogo del disco (Alt+N) hace que el disco entero responda en
+segundos.
 
 ## Mirar dentro de los archivos
 

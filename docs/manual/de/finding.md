@@ -32,8 +32,9 @@ durchgekommen sind.
 
 seeK sucht im Ordner und seinen Unterordnern und liest die noch nicht
 eingelesenen von der Platte; mit Tab im Feld ändert sich das auf diesen
-Ordner, die Liste oder die markierten Dateien. Enter macht die Ergebnisse zur
-Liste.
+Ordner, die Liste, die markierten Dateien oder die ganze Platte. Enter macht
+die Ergebnisse zur Liste. Ein Katalog der Platte (Alt+N) lässt die ganze
+Platte in Sekunden antworten.
 
 ## In den Dateien suchen
 

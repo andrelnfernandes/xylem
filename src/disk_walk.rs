@@ -9,13 +9,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 
+use crate::model::query::Stat;
 use crate::model::tree::FileEntry;
 
 /// One folder read: its files, and how far below the top it is.
 pub struct Folder {
     pub dir: PathBuf,
     pub depth: usize,
+    /// The folder, or one above it below the top, is hidden (only when the
+    /// walk takes hidden folders in).
+    pub hidden: bool,
     pub files: Vec<FileEntry>,
+    /// What [`crate::catalog`] keeps of each file, in the order of `files`;
+    /// empty from a walk, which asks the disk when a condition needs it.
+    pub stats: Vec<Stat>,
 }
 
 /// Folders read ahead of what the screen has taken: the thread waits when
@@ -67,6 +74,13 @@ impl DiskWalk {
         out
     }
 
+    /// The next folder, waiting for it; `None` once every folder was read.
+    pub fn next(&mut self) -> Option<Folder> {
+        let folder = self.rx.recv().ok();
+        self.done = folder.is_none();
+        folder
+    }
+
     /// Stops the thread; the counts stay.
     pub fn halt(&self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -105,8 +119,8 @@ fn walk(
     (stop, read, unreadable): &(Arc<AtomicBool>, Arc<AtomicUsize>, Arc<AtomicUsize>),
 ) {
     let disk = device(top);
-    let mut stack = vec![(top.to_path_buf(), 0)];
-    while let Some((dir, depth)) = stack.pop() {
+    let mut stack = vec![(top.to_path_buf(), 0, false)];
+    while let Some((dir, depth, above_hidden)) = stack.pop() {
         if stop.load(Ordering::Relaxed) {
             return;
         }
@@ -124,9 +138,16 @@ fn walk(
             if disk.is_some() && device(&path) != disk {
                 continue;
             }
-            stack.push((path, depth + 1));
+            stack.push((path, depth + 1, above_hidden || hidden));
         }
-        if tx.send(Folder { dir, depth, files }).is_err() {
+        let folder = Folder {
+            dir,
+            depth,
+            hidden: above_hidden,
+            files,
+            stats: Vec::new(),
+        };
+        if tx.send(folder).is_err() {
             return;
         }
     }

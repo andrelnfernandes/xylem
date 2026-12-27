@@ -8,6 +8,7 @@
 **新增。**
 
 - **K**（seeK）取代了 `W` 和 `P`：一个输入框，可输入单词（在文件名或文本中查找）、SQL 条件（文本是列 `content`：`content LIKE '%invoice%'`）或完整查询。结果随输入实时出现，Enter 把它们变成文件列表。它在文件夹及其子文件夹中查找，Tab 可更改范围（此文件夹、列表、用 Ctrl+K 查找已标记的文件，或整个磁盘，从其顶部读取而不载入目录树）。它自行读取文本，只有超过 2 GiB、经 SSH 或在整个磁盘上时才询问；找不到时会说明原因：没有任何文件满足的那部分条件、现有的扩展名、未读取的文件、隐藏文件和 filespec。[seeK](sql.md)
+- Alt+N 还可以建立磁盘编目：每个文件的名称、大小、日期、模式和所有者，保存在缓存中。在整个磁盘上运行 seeK 时先判断编目中的文件，几秒内给出结果，然后遍历磁盘，把答案更新到最新。[磁盘编目](sql.md#磁盘编目)
 - 条件和查询有 `created`、`owner` 和 `group_name` 列，只有用到时才向磁盘查询。在 Windows 上，所有者和组来自文件的安全描述符，适用于 seeK、查询和所有者显示模式（Alt+F）。[SQL 条件](sql.md#sql-条件)
 - 条件和查询可读取文件自身记录的信息：PDF、Office、EPUB、MOBI、FB2 和漫画的 `title`、`author` 和 `pages`；图片和视频的 `width` 和 `height`；照片 EXIF 中的 `camera` 和 `taken`；MP3、FLAC、Ogg 和 M4A 的 `artist`、`album`、`year` 和 `duration`。只打开类型相符的文件，并且只在条件需要时才打开。[文件自身的信息](sql.md#文件自身的信息)
 - seeK 可接受完整查询，由 SQLite 在列表上执行：`SELECT ext, sum(size) FROM files GROUP BY ext`。结果以表格打开，其中 `s` 按光标所在列排序，Ctrl+T 在目录树中标记结果里的文件，Ctrl+S 以标题保存该查询。查询中有每个文件的顶层文件夹（`top`）、类型、所有者和组，可用 `contains()`、`words()`、`lines()` 和 `sha256()` 查看文件内容（压缩包内和通过 SSH 也可以，SSH 下会先询问），还能把列表与保存在文件中的表连接：`file('owners.csv')`。Alt+V、`Q` 列出 14 个现成查询和最多 20 个你自己的查询。[完整查询](sql.md#完整查询select)

@@ -48,7 +48,7 @@ benötigen weiterhin F3.
   eingelesen wird (F3); ohne Markierungen erscheinen wieder alle Dateien.
 - `F` ([Filespec](filespec.md)): welche Dateien nach Name, Datum und Größe angezeigt werden.
 - `K` ([seeK](sql.md)): findet Dateien über Wörter in ihrem Namen oder Text oder über eine SQL-Bedingung, im Ordner und seinen Unterordnern, und zeigt sie in der Liste; `Ctrl+K` unter den markierten.
-- `Alt+N` ([Index](sql.md#ein-index)): indiziert die Wörter der eingelesenen Dateien des Zweigs, damit seeK sie sofort findet.
+- `Alt+N` ([Index](sql.md#ein-index)): indiziert die Wörter der eingelesenen Dateien des Zweigs oder erstellt den [Katalog der Platte](sql.md#ein-katalog-der-platte), auf der der Zweig liegt, damit seeK sofort antwortet.
 
 In Branch und Showall springt `\` zum Verzeichnis der ausgewählten Datei. Ein erneutes `B`
 führt zurück zur Liste des Verzeichnisses selbst.

@@ -20,6 +20,11 @@ completas de cada versión se encuentran en
   encuentra nada dice por qué: la parte de la condición que ningún archivo cumple, las
   extensiones que hay, los archivos no leídos, los ocultos y el filespec.
   [seeK](sql.md)
+- Alt+N también hace un catálogo del disco: el nombre, el tamaño, las fechas,
+  el modo y el propietario de cada archivo, guardados en la caché. seeK en el
+  disco entero evalúa primero los archivos del catálogo, con resultados en
+  segundos, y luego recorre el disco para poner la respuesta al día.
+  [Un catálogo del disco](sql.md#un-catálogo-del-disco)
 - Las condiciones y las consultas tienen las columnas `created`, `owner` y
   `group_name`, preguntadas al disco solo cuando se usan. En Windows el
   propietario y el grupo salen del descriptor de seguridad del archivo, en

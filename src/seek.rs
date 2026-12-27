@@ -16,7 +16,8 @@ use std::io::BufRead;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::disk_walk::DiskWalk;
+use crate::catalog::CatalogRead;
+use crate::disk_walk::{DiskWalk, Folder};
 use crate::input::LineInput;
 use crate::model::query::{
     Candidate, ContentJob, FileQuery, Skipped, Stat, Term, WordPat, words_of,
@@ -415,16 +416,42 @@ pub fn find_snippet(reader: impl BufRead, terms: &[Term]) -> Option<(usize, Stri
 /// time, and each batch is decided (and its files read) as one
 /// [`ContentJob`]. The results are kept by path only, as a disk has more
 /// files than memory would hold.
+///
+/// With a catalog of the disk ([`crate::catalog`], Alt+N), its folders come
+/// first, and what they find is shown before the walk ends; the walk then
+/// decides again the files the catalog did not have as they are now, and
+/// takes out what no longer meets the condition.
 pub struct DiskSearch {
     pub top: PathBuf,
     /// Started now, or once the reading of the text is agreed to.
     pub walk: Option<DiskWalk>,
+    /// The catalog being read, before the walk.
+    pub catalog: Option<CatalogRead>,
+    /// There is a catalog, to read once the reading starts.
+    wants_catalog: bool,
+    /// When the catalog was made.
+    pub made: Option<SystemTime>,
+    /// Why the catalog could not be read.
+    pub catalog_broken: Option<String>,
+    /// The files of the catalog ([`crate::catalog::mark`]): the walk does
+    /// not count them again, and does not read their text again.
+    known: HashSet<u64>,
+    /// Files the catalog found that the walk has not seen yet: those left
+    /// when it ends are gone.
+    unconfirmed: HashSet<PathBuf>,
+    /// The files the catalog had (and the walk is not counting again).
+    pub from_catalog: usize,
     show_hidden: bool,
     query: FileQuery,
+    /// The condition asks for the owner or the date of creation, which the
+    /// catalog may have old: the walk decides its files again.
+    uses_stat: bool,
     lookup: crate::index::Lookup,
-    /// The batch being decided, and its files by path.
+    /// The batch being decided, and its files: path, size, date.
     job: Option<ContentJob>,
-    batch: HashMap<PathBuf, SearchResult>,
+    /// That batch came from the catalog.
+    job_from_catalog: bool,
+    batch: Vec<(PathBuf, u64, Option<SystemTime>)>,
     /// Every file found.
     pub hits: HashSet<PathBuf>,
     pub skipped: Skipped,
@@ -435,6 +462,11 @@ impl DiskSearch {
     pub fn finish(self) -> FileQuery {
         self.query.with_hits(self.hits)
     }
+}
+
+/// The file is still as the catalog had it: the same size and date.
+fn still_as(path: &std::path::Path, size: u64, modified: Option<SystemTime>) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.len() == size && m.modified().ok() == modified)
 }
 
 /// Results the box keeps to show; more are found and go to the list.
@@ -777,15 +809,30 @@ impl Seek {
             crate::index::Lookup::default()
         };
         let reads = query.reads_contents();
+        let uses_stat = query.uses_stat();
+        let (wants_catalog, made, catalog_broken) = match crate::catalog::about(&top) {
+            None => (false, None, None),
+            Some(Ok(about)) => (true, Some(about.made), None),
+            Some(Err(e)) => (false, None, Some(e)),
+        };
         self.open = Some(Box::new(crate::search::open_file));
         self.disk = Some(DiskSearch {
             top,
             walk: None,
+            catalog: None,
+            wants_catalog,
+            made,
+            catalog_broken,
+            known: HashSet::new(),
+            unconfirmed: HashSet::new(),
+            from_catalog: 0,
             show_hidden: pane.tree.show_hidden,
             query,
+            uses_stat,
             lookup,
             job: None,
-            batch: HashMap::new(),
+            job_from_catalog: false,
+            batch: Vec::new(),
             hits: HashSet::new(),
             skipped: Skipped::default(),
         });
@@ -796,12 +843,14 @@ impl Seek {
         }
     }
 
-    /// The whole disk: takes the folders read, decides them a batch at a
-    /// time, and reads their files, for at most `budget`.
+    /// The whole disk: takes the folders read (from the catalog first, if
+    /// there is one), decides them a batch at a time, and reads their files,
+    /// for at most `budget`.
     fn step_disk(&mut self, budget: Duration, pane: &Pane) {
         let until = Instant::now() + budget;
         let mut finished = false;
         let mut found = Vec::new();
+        let mut gone = HashSet::new();
         let Some(d) = &mut self.disk else {
             return;
         };
@@ -813,73 +862,135 @@ impl Seek {
                 }
                 let job = d.job.take().expect("a job");
                 d.skipped.add(job.skipped());
-                for path in job.hits() {
-                    if d.hits.insert(path.clone())
-                        && let Some(r) = d.batch.remove(path)
-                    {
-                        found.push(r);
+                let hits = job.hits();
+                for (path, size, modified) in d.batch.drain(..) {
+                    if hits.contains(&path) {
+                        // Changed since the catalog: the walk decides it.
+                        if d.job_from_catalog && !still_as(&path, size, modified) {
+                            continue;
+                        }
+                        if d.job_from_catalog {
+                            d.unconfirmed.insert(path.clone());
+                        }
+                        if d.hits.insert(path.clone()) {
+                            found.push(SearchResult {
+                                name: path.file_name().unwrap_or_default().to_owned(),
+                                dir: path.parent().map(PathBuf::from).unwrap_or_default(),
+                                path,
+                                size,
+                                modified,
+                                line: None,
+                                snippet: None,
+                                tagged: false,
+                            });
+                        }
+                    } else if !d.job_from_catalog && d.hits.remove(&path) {
+                        gone.insert(path);
                     }
                 }
-                d.batch.clear();
             }
             if Instant::now() >= until {
                 break;
             }
-            let Some(walk) = &mut d.walk else {
-                break;
-            };
-            let folders = walk.take(32);
-            if folders.is_empty() {
-                if walk.is_done() {
-                    finished = true;
-                } else {
-                    // The thread is reading: no turning round meanwhile.
+            let (folders, from_catalog) = if let Some(catalog) = &mut d.catalog {
+                let folders = catalog.take(32);
+                if folders.is_empty() {
+                    if catalog.is_done() {
+                        d.catalog_broken = catalog.broken();
+                        d.catalog = None;
+                        continue;
+                    }
                     std::thread::sleep(
                         until
                             .saturating_duration_since(Instant::now())
                             .min(Duration::from_millis(10)),
                     );
+                    break;
                 }
-                break;
-            }
+                (folders, true)
+            } else {
+                let Some(walk) = &mut d.walk else {
+                    break;
+                };
+                let folders = walk.take(32);
+                if folders.is_empty() {
+                    if walk.is_done() {
+                        finished = true;
+                    } else {
+                        // The thread is reading: no turning round meanwhile.
+                        std::thread::sleep(
+                            until
+                                .saturating_duration_since(Instant::now())
+                                .min(Duration::from_millis(10)),
+                        );
+                    }
+                    break;
+                }
+                (folders, false)
+            };
             let mut candidates = Vec::new();
-            for folder in folders {
-                for file in folder.files {
-                    self.census.files += 1;
+            let mut stats = HashMap::new();
+            for Folder {
+                dir,
+                depth,
+                files,
+                stats: kept,
+                ..
+            } in folders
+            {
+                let mut kept = kept.into_iter();
+                for file in files {
+                    let stat = kept.next();
+                    let path = dir.join(&file.name);
+                    let mark = crate::catalog::mark(&path, &file);
+                    // Counted, and decided, once: by the catalog. Again only
+                    // what may have changed with the same mark: its owner.
+                    let counted = if from_catalog {
+                        d.known.insert(mark);
+                        true
+                    } else {
+                        if !d.unconfirmed.is_empty() {
+                            d.unconfirmed.remove(&path);
+                        }
+                        let known = d.known.contains(&mark);
+                        if known && !d.uses_stat {
+                            continue;
+                        }
+                        !known
+                    };
+                    if counted {
+                        self.census.files += 1;
+                    }
                     if !d.show_hidden && file.is_hidden() {
-                        self.census.hidden += 1;
+                        self.census.hidden += usize::from(counted);
                         continue;
                     }
                     if !pane.filespec.matches_entry(&file) {
-                        self.census.filespec += 1;
+                        self.census.filespec += usize::from(counted);
                         continue;
                     }
-                    let path = folder.dir.join(&file.name);
-                    d.batch.insert(
-                        path.clone(),
-                        SearchResult {
-                            path: path.clone(),
-                            name: file.name.clone(),
-                            dir: folder.dir.clone(),
-                            size: file.size,
-                            modified: file.modified,
-                            line: None,
-                            snippet: None,
-                            tagged: false,
-                        },
-                    );
+                    if d.uses_stat
+                        && let Some(stat) = stat
+                    {
+                        stats.insert(path.clone(), stat);
+                    }
+                    d.batch.push((path.clone(), file.size, file.modified));
+                    if counted {
+                        self.candidates += 1;
+                        d.from_catalog += usize::from(from_catalog);
+                    }
                     candidates.push(Candidate {
                         path,
-                        dir: folder.dir.clone(),
-                        depth: folder.depth,
+                        dir: dir.clone(),
+                        depth,
                         file,
                         git: None,
                         dup: None,
                     });
                 }
             }
-            self.candidates += candidates.len();
             let lookup = &d.lookup;
+            d.job_from_catalog = from_catalog;
             d.job = Some(ContentJob::new(
                 d.query.clone(),
                 candidates,
@@ -888,14 +999,32 @@ impl Seek {
                     type_of: Box::new(|path, f| {
                         crate::filetype::describe(path, f.kind, f.size, true)
                     }),
-                    stat_of: Box::new(Stat::of_disk),
+                    // The catalog's, for its files; the disk's, for the walk's.
+                    stat_of: Box::new(move |path| {
+                        stats
+                            .get(path)
+                            .cloned()
+                            .unwrap_or_else(|| Stat::of_disk(path))
+                    }),
                     meta_of: Box::new(crate::meta::read),
                 },
                 SystemTime::now(),
                 &|c| lookup.answer(c),
             ));
         }
-        if !found.is_empty() {
+        if finished {
+            // What the catalog found and the walk did not see is gone.
+            for path in d.unconfirmed.drain() {
+                if d.hits.remove(&path) {
+                    gone.insert(path);
+                }
+            }
+        }
+        if !gone.is_empty() {
+            self.results.retain(|r| !gone.contains(&r.path));
+            self.selected = self.selected.min(self.results.len().saturating_sub(1));
+        }
+        if !found.is_empty() || !gone.is_empty() {
             let selected = self.results.get(self.selected).map(|r| r.path.clone());
             for r in found {
                 if self.results.len() >= MAX_SHOWN {
@@ -963,6 +1092,14 @@ impl Seek {
     /// Starts the reading the box asked about.
     pub fn start_reading(&mut self) {
         if let Some(d) = &mut self.disk {
+            if d.wants_catalog {
+                d.wants_catalog = false;
+                match CatalogRead::open(&d.top, d.show_hidden) {
+                    Some(Ok(read)) => d.catalog = Some(read),
+                    Some(Err(e)) => d.catalog_broken = Some(e),
+                    None => {}
+                }
+            }
             if d.walk.is_none() {
                 d.walk = Some(DiskWalk::start(d.top.clone(), d.show_hidden));
             }
@@ -981,6 +1118,9 @@ impl Seek {
             // The thread ends; what was found, and what was counted, stays.
             if let Some(walk) = &d.walk {
                 walk.halt();
+            }
+            if let Some(catalog) = &d.catalog {
+                catalog.halt();
             }
             d.job = None;
         }
@@ -1116,6 +1256,12 @@ fn explanation(seek: &Seek) -> Vec<String> {
             g(folders),
             d.top.display()
         ));
+        if d.made.is_none() {
+            lines.push(
+                "Alt+N, Files of the disk, makes a catalog of it: then seeK answers before the walk ends"
+                    .to_string(),
+            );
+        }
     } else if seek.stopped
         && let Some(job) = &seek.job
     {
@@ -1199,6 +1345,9 @@ fn explanation(seek: &Seek) -> Vec<String> {
             "{} could not be read (no permission): their files were not looked at",
             plural(walk.unreadable(), "folder", "folders")
         ));
+    }
+    if let Some(e) = seek.disk.as_ref().and_then(|d| d.catalog_broken.as_ref()) {
+        lines.push(format!("The catalog of the disk was not read ({e})"));
     }
     if let Some(broken) = &seek.broken_index {
         lines.push(broken.clone());

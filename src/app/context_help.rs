@@ -36,6 +36,7 @@ impl App {
                 ConfirmKind::RemoveQuery(_) => "sql#ready-made-queries",
                 ConfirmKind::ReadContents
                 | ConfirmKind::IndexBranch { .. }
+                | ConfirmKind::DeleteIndex { .. }
                 | ConfirmKind::QueryOverSsh { .. } => "sql",
                 ConfirmKind::DeleteFolders { .. } | ConfirmKind::ReadThroughNetwork(_) => {
                     "duplicates"

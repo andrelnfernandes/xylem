@@ -38,6 +38,8 @@ Une condition sur le texte, et des mots, lisent les fichiers de tout le disque :
 
 Tout le disque ne vaut que pour les dossiers de cette machine : pas sur une autre machine, dans une archive ni sur un montage cloud.
 
+Avec un [catalogue du disque](#un-catalogue-du-disque) fait avec Alt+N, la boîte cherche d'abord dans le catalogue, et ses résultats arrivent en quelques secondes ; ensuite elle parcourt le disque comme ci-dessus et met la réponse à jour. La ligne du bas dit laquelle des deux choses elle fait.
+
 ### Les mots
 
 Chaque mot doit se trouver dans le nom du fichier, n'importe où, ou au début d'un mot de son texte : `facture` trouve `Facture-03.pdf`, et un fichier qui dit `factures`, mais pas un qui dit seulement `refacture`. La casse et les accents ne comptent pas : `creation` trouve `Création`. Tous les mots doivent être trouvés, chacun dans le nom ou dans le texte, dans n'importe quel ordre.
@@ -149,7 +151,14 @@ Le lecteur est choisi d'après l'extension : une colonne ne coûte donc rien sur
 
 ### Un index
 
-Les mots, et `words()`, peuvent être résolus par un **index** de la branche, évitant toute lecture directe. **Alt+N** dans l'arborescence (ou dans la fenêtre de fichiers, pour le dossier du fichier) indexe les fichiers lus de la branche après confirmation : il les lit une fois en arrière-plan, **Esc** pouvant arrêter le processus en conservant les fichiers indexés. Le relancer ne lit que les fichiers modifiés et retire ceux qui ont disparu. Sur une branche déjà indexée, Alt+N propose de réindexer ou de supprimer l'index.
+**Alt+N** dans l'arborescence (ou dans la fenêtre de fichiers, pour le dossier du fichier) propose deux choses :
+
+- **W** (Words of the branch) : un index du texte des fichiers lus de la branche, pour les mots et `words()` (cette section).
+- **F** (Files of the disk) : un [catalogue du disque](#un-catalogue-du-disque) où se trouve la branche, pour seeK sur tout le disque.
+
+Quand l'un des deux existe, **D** (Delete one) demande lequel supprimer.
+
+Les mots, et `words()`, peuvent être résolus par un **index** de la branche, évitant toute lecture directe. L'index lit une fois les fichiers lus de la branche, en arrière-plan, **Esc** pouvant arrêter le processus en conservant les fichiers indexés. Le relancer ne lit que les fichiers modifiés et retire ceux qui ont disparu.
 
 |  | Sans index | Avec un index |
 |---|---|---|
@@ -164,6 +173,30 @@ La boîte ne lit d'elle-même que les fichiers auxquels l'index ne répond pas. 
 Ce que l'index ignore : fichiers binaires, fichiers de plus de 64 Mio (seeK les lit), liens symboliques et les dossiers et fichiers configurés dans `index_ignore` dans `config.toml` (ou dans F12, page 4, option E ; par défaut : `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Retirer les motifs de secrets copie clés privées et mots de passe dans l'index. Les fichiers distants, dans une archive ou sur un montage cloud ne sont pas indexés.
 
 L'index est une copie des mots des fichiers conservée dans le cache de Xylem (`~/.cache/xylem/index`, dans un dossier accessible uniquement à vous ; `%LOCALAPPDATA%\xylem\cache\index` sous Windows) jusqu'à suppression via Alt+N ou effacement du dossier. Un index illisible (endommagé ou issu d'une autre version) est signalé dans la boîte, ses fichiers sont lus directement et Alt+N le recrée.
+
+### Un catalogue du disque
+
+seeK sur [tout le disque](#tout-le-disque) parcourt tous les dossiers du disque à chaque recherche, ce qui prend à peu près le temps de `find /`. Un **catalogue** garde ce que ce parcours lit, pour que les recherches suivantes répondent d'abord à partir de lui. **Alt+N**, **F** (Files of the disk), le fait : il parcourt le disque depuis son haut comme le fait seeK, dossiers cachés compris, et garde le nom, la taille, les dates, le mode, le propriétaire et le groupe de chaque fichier. Le pied de page compte les dossiers et les fichiers, et **Esc** l'arrête en gardant le catalogue d'avant.
+
+Avec un catalogue, seeK sur tout le disque travaille en deux parties :
+
+1. Il évalue les fichiers du catalogue et affiche ce qu'ils trouvent. Un fichier trouvé là est d'abord vérifié sur le disque (toujours présent, même taille et même date) ; un fichier supprimé ou modifié depuis n'est pas affiché.
+2. Il parcourt le disque, comme sans catalogue, et n'évalue que les fichiers que le catalogue n'avait pas tels qu'ils sont maintenant : nouveaux, modifiés ou avec un autre mode. Un fichier trouvé dans le catalogue que le parcours ne voit plus quitte les résultats quand le parcours se termine.
+
+Quand le parcours se termine, la réponse est la même que sans catalogue. Une condition sur `owner`, `group_name` ou `created` évalue de nouveau tous les fichiers pendant le parcours, car un changement de propriétaire ne change ni la taille ni la date. Le texte des fichiers (`content`, mots) est lu une fois, dans la première partie, pour les fichiers que le catalogue avait.
+
+**Enter** attend le parcours, comme sans catalogue. **Esc** pendant le parcours l'arrête et garde ce qui a été trouvé ; Enter affiche alors cela.
+
+|  | Sans catalogue | Avec un catalogue |
+|---|---|---|
+| Premiers résultats | au fil du parcours | en quelques secondes |
+| Réponse entière | quand le parcours se termine | quand le parcours se termine, un peu plus tard |
+| Coût | le parcours, à chaque recherche | le catalogue : un parcours et environ 60 octets par fichier dans le cache |
+| Tenu à jour | (rien n'est gardé) | par vous, avec Alt+N ; seeK vérifie le disque de toute façon |
+
+Mesuré sur un disque Linux de 1,8 million de fichiers : le catalogue a pris environ 20 secondes à faire et 110 Mo, et seeK a évalué tous ses fichiers en moins de 3 secondes.
+
+Les colonnes de métadonnées (`title`, `camera`, `artist`...) ne sont pas dans le catalogue : elles sont lues dans les fichiers quand une condition les utilise. Le catalogue est une liste des noms de tous les fichiers du disque, conservée dans le cache de Xylem (`~/.cache/xylem/catalog`, dans un dossier accessible uniquement à vous ; `%LOCALAPPDATA%\xylem\cache\catalog` sous Windows) jusqu'à suppression via Alt+N ou effacement du dossier. Un catalogue illisible (endommagé ou issu d'une autre version de Xylem) est signalé dans la boîte, et le disque est parcouru comme sans catalogue.
 
 ### Une requête entière : SELECT
 
