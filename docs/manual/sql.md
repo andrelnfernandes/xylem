@@ -105,6 +105,9 @@ Each file is a row with these columns:
 | `type` | what the file is, as in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); read only when the condition needs it |
 | `dup` | duplicate group number (1, 2...), if Alt+D has run; `NULL` if not a duplicate |
 | `content` | the text inside the file, only with `LIKE` or `ILIKE`: see [below](#the-text-inside-content) |
+| `title`, `author`, `pages` | what a document says of itself: see [What files say of themselves](#what-files-say-of-themselves) |
+| `width`, `height`, `camera`, `taken` | the size of a picture, and the camera and date in a photo's EXIF |
+| `artist`, `album`, `year`, `duration` | the tags of a song, and its length in seconds |
 
 The operators are those of the [table filter](tables.md#the-sql-filter): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` and parentheses. Numbers are written whole (`10000000`, not `10e6`). A name of a column that does not exist is refused with the list of those that do.
 
@@ -120,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 Each text is looked for in UTF-8, UTF-16 and Windows-1252 at once, as **Ctrl+S** looks for it ([Searching tagged files](search.md)). `content` takes only `LIKE` and `ILIKE`, and a text in quotes.
 
 The functions of earlier versions still work: `contains('invoice')` is `content LIKE '%invoice%'`, and `words('invoice march')` is true for a file that has all those words, whole, in any order (`words('invoice*')` takes the words that start with it).
+
+### What files say of themselves
+
+Some files carry facts about themselves, and these columns read them:
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Column | Read from |
+|---|---|
+| `title`, `author` | PDF (its Info dictionary), Word, PowerPoint, Excel and OpenDocument (`core.xml`, `meta.xml`), EPUB (the OPF), MOBI and AZW, FB2, and comics with a `ComicInfo.xml` (the title, else the series and number; the writer). `title` is also the title tag of a song or a video |
+| `pages` | PDF, Word and Writer (the pages the program that saved it counted), PowerPoint and Impress (the slides), comics |
+| `width`, `height` | PNG, JPEG, GIF, WebP and BMP, from their header; MP4 and MOV videos |
+| `camera` | the make and model in the EXIF of a JPEG, TIFF, PNG, WebP or a raw file built on TIFF (`.dng`, `.nef`, `.cr2`...): `Canon EOS 80D` |
+| `taken` | the date the photo was taken (`DateTimeOriginal`), written as `modified`: `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | the tags of MP3 (ID3), FLAC, Ogg Vorbis and Opus, and M4A |
+| `duration` | the length of those, and of MP4 and MOV videos, in seconds: `duration > 600` |
+
+The reader is chosen by the extension, so a column costs nothing on a file of another kind, and is `NULL` there. Each reads only what it needs (the header of a picture, the metadata parts of a document, the tags of a song), with limits on bytes and time, and only when the condition reaches the column: with `ext = 'pdf' AND author = 'x'`, only the PDFs are opened. A PDF is opened by the same shut-in process the viewer uses. They are read on this machine's disk only: `NULL` on another machine and inside an archive. A comic in RAR is left out, as reading it takes the outside program.
 
 ### An index
 
@@ -167,7 +193,7 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 | `contains()`, `words()` | a condition of its own (`content LIKE`); read by the box; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
 | `lines()`, `sha256()` | | the number of lines of a text file, and the SHA-256 of any file: see [below](#a-whole-query-select). Each reads its file whole |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
-| `owner`, `group_name`, `created` | the same, asked of the disk only when the condition needs them | the same, asked only if the query uses them: `GROUP BY owner`. `NULL` off this machine's disk |
+| `owner`, `group_name`, `created`, and those of [what files say of themselves](#what-files-say-of-themselves) | the same, asked of the disk only when the condition needs them | the same, asked only if the query uses them: `GROUP BY owner`, `GROUP BY camera`. `NULL` off this machine's disk |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
 | `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
 

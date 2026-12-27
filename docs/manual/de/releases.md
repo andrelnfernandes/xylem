@@ -26,6 +26,12 @@ vollständigen Versionshinweise finden sich unter
   Sicherheitsdeskriptor der Datei, in seeK, in einer Abfrage und im
   Anzeigemodus für Eigentümer (Alt+F).
   [Eine SQL-Bedingung](sql.md#eine-sql-bedingung)
+- Bedingungen und Abfragen lesen, was Dateien über sich sagen: `title`,
+  `author` und `pages` von PDF, Office, EPUB, MOBI, FB2 und Comics; `width`
+  und `height` von Bildern und Videos; `camera` und `taken` aus dem EXIF
+  von Fotos; `artist`, `album`, `year` und `duration` von MP3, FLAC, Ogg und
+  M4A. Nur Dateien der passenden Art werden geöffnet, und nur wenn die
+  Bedingung es braucht. [Was Dateien über sich sagen](sql.md#was-dateien-über-sich-sagen)
 - seeK nimmt eine ganze Abfrage an, die SQLite über die Liste ausführt:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Das Ergebnis öffnet sich
   als Tabelle, in der `s` nach der Spalte des Cursors sortiert, Ctrl+T die

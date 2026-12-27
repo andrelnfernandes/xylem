@@ -6572,6 +6572,42 @@ fn seek_looks_in_the_whole_disk_and_opens_its_top_for_the_results() {
 }
 
 #[test]
+fn seek_finds_documents_and_pictures_by_what_they_say_of_themselves() {
+    use crate::viewer::office::test_docs::zip;
+    let (tmp, mut app) = sample();
+    let core = r#"<cp:coreProperties xmlns:cp="c" xmlns:dc="d"><dc:title>Balanço</dc:title><dc:creator>Ana Lima</dc:creator></cp:coreProperties>"#;
+    write(
+        tmp.path().join("sub/report.docx"),
+        zip(&[
+            ("docProps/core.xml", core),
+            ("word/document.xml", "<w:document/>"),
+        ]),
+    )
+    .unwrap();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(40, 30)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    write(tmp.path().join("wide.png"), png.into_inner()).unwrap();
+    app.apply(Command::Relog);
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "author LIKE 'Ana%'");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["report.docx"]);
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "width > height AND ext = 'png'");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["wide.png"]);
+    press(&mut app, KeyCode::Esc);
+    // A whole query has the columns too.
+    seek_list(
+        &mut app,
+        "SELECT name, width, height FROM files WHERE width IS NOT NULL",
+    );
+    assert_eq!(shown_table(&app).1, [["wide.png", "40", "30"]]);
+}
+
+#[test]
 fn tab_changes_where_seek_looks_and_the_box_says_it() {
     use crate::seek::Universe;
     let (_tmp, mut app) = sample();

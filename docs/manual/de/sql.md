@@ -105,6 +105,9 @@ Jede Datei entspricht einer Zeile mit folgenden Spalten:
 | `type` | Dateityp wie in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); wird nur gelesen, wenn die Bedingung dies erfordert |
 | `dup` | Gruppennummer der Duplikate (1, 2...), falls Alt+D ausgeführt wurde; `NULL`, wenn kein Duplikat |
 | `content` | der Text in der Datei, nur mit `LIKE` oder `ILIKE`: siehe [unten](#der-text-darin-content) |
+| `title`, `author`, `pages` | was ein Dokument über sich sagt: siehe [Was Dateien über sich sagen](#was-dateien-über-sich-sagen) |
+| `width`, `height`, `camera`, `taken` | die Größe eines Bildes sowie Kamera und Datum aus dem EXIF eines Fotos |
+| `artist`, `album`, `year`, `duration` | die Tags eines Titels und seine Länge in Sekunden |
 
 Als Operatoren stehen die des [Tabellenfilters](tables.md#der-sql-filter) zur Verfügung: `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` und Klammern. Zahlen werden vollständig in Ziffern geschrieben (`10000000`, nicht `10e6`). Ein Name einer Spalte, die es nicht gibt, wird unter Nennung der vorhandenen abgewiesen.
 
@@ -120,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 Jeder Text wird gleichzeitig in UTF-8, UTF-16 und Windows-1252 gesucht, wie **Ctrl+S** ihn sucht ([Markierte Dateien durchsuchen](search.md)). `content` nimmt nur `LIKE` und `ILIKE` und einen Text in Anführungszeichen.
 
 Die Funktionen früherer Versionen gelten weiter: `contains('rechnung')` ist `content LIKE '%rechnung%'`, und `words('rechnung märz')` ist wahr für eine Datei, die alle diese Wörter ganz und in beliebiger Reihenfolge hat (`words('rechnung*')` nimmt die Wörter, die so beginnen).
+
+### Was Dateien über sich sagen
+
+Manche Dateien tragen Angaben über sich selbst, und diese Spalten lesen sie:
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Spalte | Gelesen aus |
+|---|---|
+| `title`, `author` | PDF (das Info-Dictionary), Word, PowerPoint, Excel und OpenDocument (`core.xml`, `meta.xml`), EPUB (das OPF), MOBI und AZW, FB2 und Comics mit einer `ComicInfo.xml` (der Titel, sonst die Serie und die Nummer; der Autor). `title` ist auch das Titel-Tag eines Musikstücks oder eines Videos |
+| `pages` | PDF, Word und Writer (die Seiten, die das speichernde Programm gezählt hat), PowerPoint und Impress (die Folien), Comics |
+| `width`, `height` | PNG, JPEG, GIF, WebP und BMP, aus dem Header; MP4- und MOV-Videos |
+| `camera` | Hersteller und Modell im EXIF eines JPEG, TIFF, PNG, WebP oder einer Raw-Datei auf TIFF-Basis (`.dng`, `.nef`, `.cr2`...): `Canon EOS 80D` |
+| `taken` | das Datum, an dem das Foto aufgenommen wurde (`DateTimeOriginal`), geschrieben wie `modified`: `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | die Tags von MP3 (ID3), FLAC, Ogg Vorbis und Opus sowie M4A |
+| `duration` | die Länge dieser Dateien und der MP4- und MOV-Videos in Sekunden: `duration > 600` |
+
+Der Leser wird nach der Endung gewählt, daher kostet eine Spalte bei einer Datei anderer Art nichts und ist dort `NULL`. Jeder liest nur, was er braucht (den Header eines Bildes, die Metadatenteile eines Dokuments, die Tags eines Musikstücks), mit Grenzen für Bytes und Zeit, und nur wenn die Bedingung die Spalte erreicht: bei `ext = 'pdf' AND author = 'x'` werden nur die PDFs geöffnet. Ein PDF wird von demselben abgeschotteten Prozess geöffnet, den der Viewer benutzt. Gelesen wird nur auf der Platte dieses Rechners: `NULL` auf einem anderen Rechner und in einem Archiv. Ein Comic als RAR bleibt außen vor, weil das Lesen das externe Programm erfordert.
 
 ### Ein Index
 
@@ -167,7 +193,7 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 | `contains()`, `words()` | eine Bedingung für sich (`content LIKE`); vom Feld gelesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
 | `lines()`, `sha256()` | | die Zahl der Zeilen einer Textdatei und der SHA-256 jeder Datei: siehe [unten](#eine-ganze-abfrage-select). Jede liest ihre Datei ganz |
 | `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
-| `owner`, `group_name`, `created` | dasselbe, nur bei der Platte erfragt, wenn die Bedingung sie braucht | dasselbe, nur erfragt, wenn die Abfrage sie verwendet: `GROUP BY owner`. `NULL` außerhalb der Platte dieses Rechners |
+| `owner`, `group_name`, `created` und die aus [was Dateien über sich sagen](#was-dateien-über-sich-sagen) | dasselbe, nur bei der Platte erfragt, wenn die Bedingung sie braucht | dasselbe, nur erfragt, wenn die Abfrage sie verwendet: `GROUP BY owner`, `GROUP BY camera`. `NULL` außerhalb der Platte dieses Rechners |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
 | `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 

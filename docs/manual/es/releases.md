@@ -25,6 +25,12 @@ completas de cada versión se encuentran en
   propietario y el grupo salen del descriptor de seguridad del archivo, en
   seeK, en una consulta y en el modo de visualización de propietario (Alt+F).
   [Una condición SQL](sql.md#una-condición-sql)
+- Las condiciones y las consultas leen lo que los archivos dicen de sí
+  mismos: `title`, `author` y `pages` de PDF, Office, EPUB, MOBI, FB2 y
+  cómics; `width` y `height` de imágenes y vídeos; `camera` y `taken` del
+  EXIF de las fotos; `artist`, `album`, `year` y `duration` de MP3, FLAC,
+  Ogg y M4A. Solo se abren los archivos del tipo adecuado, y solo cuando la
+  condición lo necesita. [Lo que los archivos dicen de sí mismos](sql.md#lo-que-los-archivos-dicen-de-sí-mismos)
 - seeK acepta una consulta entera, ejecutada por SQLite sobre la lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. El resultado se abre como
   una tabla, donde `s` ordena por la columna del cursor, Ctrl+T marca sus

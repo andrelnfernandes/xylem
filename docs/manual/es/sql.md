@@ -105,6 +105,9 @@ Cada archivo es una fila con estas columnas:
 | `type` | qué es el archivo, como en Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); se lee solo cuando la condición lo necesita |
 | `dup` | número de grupo de duplicados (1, 2...), si Alt+D se ejecutó; `NULL` si no es un duplicado |
 | `content` | el texto dentro del archivo, solo con `LIKE` o `ILIKE`: véase [más abajo](#el-texto-de-dentro-content) |
+| `title`, `author`, `pages` | lo que un documento dice de sí: véase [Lo que los archivos dicen de sí mismos](#lo-que-los-archivos-dicen-de-sí-mismos) |
+| `width`, `height`, `camera`, `taken` | el tamaño de una imagen, y la cámara y la fecha en el EXIF de una foto |
+| `artist`, `album`, `year`, `duration` | las etiquetas de una canción, y su duración en segundos |
 
 Los operadores son los del [filtro de tablas](tables.md#el-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` y paréntesis. Los números se escriben enteros (`10000000`, no `10e6`). Un nombre de columna que no existe se rechaza indicando la lista de las disponibles.
 
@@ -120,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 Cada texto se busca a la vez en UTF-8, UTF-16 y Windows-1252, como lo busca **Ctrl+S** ([Buscar en archivos marcados](search.md)). `content` solo acepta `LIKE` e `ILIKE`, y un texto entre comillas.
 
 Las funciones de versiones anteriores siguen funcionando: `contains('factura')` es `content LIKE '%factura%'`, y `words('factura marzo')` es verdadero para un archivo que tiene todas esas palabras, enteras, en cualquier orden (`words('factura*')` toma las palabras que empiezan así).
+
+### Lo que los archivos dicen de sí mismos
+
+Algunos archivos llevan datos sobre sí mismos, y estas columnas los leen:
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Columna | Leída de |
+|---|---|
+| `title`, `author` | PDF (su diccionario Info), Word, PowerPoint, Excel y OpenDocument (`core.xml`, `meta.xml`), EPUB (el OPF), MOBI y AZW, FB2, y cómics con un `ComicInfo.xml` (el título, o si no la serie y el número; el guionista). `title` es también la etiqueta de título de una canción o de un vídeo |
+| `pages` | PDF, Word y Writer (las páginas que contó el programa que lo guardó), PowerPoint e Impress (las diapositivas), cómics |
+| `width`, `height` | PNG, JPEG, GIF, WebP y BMP, por su cabecera; vídeos MP4 y MOV |
+| `camera` | la marca y el modelo en el EXIF de un JPEG, TIFF, PNG, WebP o de un archivo raw basado en TIFF (`.dng`, `.nef`, `.cr2`...): `Canon EOS 80D` |
+| `taken` | la fecha en que se tomó la foto (`DateTimeOriginal`), escrita como `modified`: `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | las etiquetas de MP3 (ID3), FLAC, Ogg Vorbis y Opus, y M4A |
+| `duration` | la duración de esos, y de los vídeos MP4 y MOV, en segundos: `duration > 600` |
+
+El lector se elige por la extensión, así que una columna no cuesta nada en un archivo de otra clase, y allí es `NULL`. Cada uno lee solo lo que necesita (la cabecera de una imagen, las partes de metadatos de un documento, las etiquetas de una canción), con límites de bytes y de tiempo, y solo cuando la condición llega a la columna: con `ext = 'pdf' AND author = 'x'`, solo se abren los PDF. Un PDF lo abre el mismo proceso aislado que usa el visor. Se leen solo en el disco de esta máquina: `NULL` en otra máquina y dentro de un archivo comprimido. Un cómic en RAR queda fuera, porque leerlo exige el programa externo.
 
 ### Un índice
 
@@ -167,7 +193,7 @@ La consulta la ejecuta SQLite, así que el lenguaje es el de SQLite: `GROUP BY`,
 | `contains()`, `words()` | una condición por sí sola (`content LIKE`); la lee la caja; un archivo dejado fuera no es resultado | un valor, en cualquier lugar de la consulta: 1, 0, o `NULL` para un archivo dejado fuera; lee sin preguntar, salvo en otra máquina (véase abajo) |
 | `lines()`, `sha256()` | | el número de líneas de un archivo de texto y el SHA-256 de cualquier archivo: véase más abajo. Cada una lee su archivo entero |
 | `type` | se lee cuando la condición lo necesita | igual: cada archivo se abre solo si la consulta usa la columna. Fuera del disco de esta máquina (dentro de un archivo comprimido, en otra máquina, en un montaje de nube) no se abre ningún archivo, y el tipo es lo que dice el nombre por sí solo |
-| `owner`, `group_name`, `created` | igual, preguntados al disco solo cuando la condición los necesita | igual, preguntados solo si la consulta los usa: `GROUP BY owner`. `NULL` fuera del disco de esta máquina |
+| `owner`, `group_name`, `created` y las de [lo que los archivos dicen de sí mismos](#lo-que-los-archivos-dicen-de-sí-mismos) | igual, preguntados al disco solo cuando la condición los necesita | igual, preguntados solo si la consulta los usa: `GROUP BY owner`, `GROUP BY camera`. `NULL` fuera del disco de esta máquina |
 | `tagged` | `NOT tagged` | igual; se muestra como 1 o 0 |
 | `top` | | la carpeta de arriba: el nombre de la carpeta que está justo debajo de donde empieza la lista (la carpeta, la rama de Branch, o la raíz del árbol en Showall) y bajo la cual está el archivo, a cualquier profundidad; `.` para un archivo de esa misma carpeta de partida. `GROUP BY top` suma cada carpeta de primer nivel con todas sus subcarpetas |
 

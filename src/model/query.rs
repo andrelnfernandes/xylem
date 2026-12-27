@@ -42,6 +42,17 @@ pub const COLUMNS: &[&str] = &[
     "git",
     "type",
     "dup",
+    "title",
+    "author",
+    "pages",
+    "width",
+    "height",
+    "camera",
+    "taken",
+    "artist",
+    "album",
+    "year",
+    "duration",
 ];
 
 /// A file bigger than this is not read for `contains`.
@@ -312,6 +323,33 @@ impl Stat {
 /// Asks [`Stat`] of a file, from where the window reads its files.
 pub type StatOf = Box<dyn Fn(&Path) -> Stat>;
 
+/// Asks [`crate::meta::Meta`] of a file, from where the window reads it.
+pub type MetaOf = Box<dyn Fn(&Path) -> crate::meta::Meta>;
+
+/// How a window asks its files what the listing does not say: the type,
+/// [`Stat`] and [`crate::meta::Meta`], each only when a condition needs it.
+pub struct Probes {
+    pub type_of: TypeOf,
+    pub stat_of: StatOf,
+    pub meta_of: MetaOf,
+}
+
+/// The probes of this machine's disk, for the tests.
+#[cfg(test)]
+pub fn local_probes() -> Probes {
+    Probes {
+        type_of: local_type(),
+        stat_of: local_stat(),
+        meta_of: local_meta(),
+    }
+}
+
+/// [`crate::meta::read`], for the tests.
+#[cfg(test)]
+pub fn local_meta() -> MetaOf {
+    Box::new(crate::meta::read)
+}
+
 /// [`Stat::of_disk`], for the tests.
 #[cfg(test)]
 pub fn local_stat() -> StatOf {
@@ -327,6 +365,7 @@ pub struct QueryContext<'a> {
     pub dup: Option<i64>,
     pub lazy_type: Option<&'a dyn Fn() -> Option<String>>,
     pub lazy_stat: Option<&'a dyn Fn() -> Stat>,
+    pub lazy_meta: Option<&'a dyn Fn() -> crate::meta::Meta>,
 }
 
 impl FileQuery {
@@ -360,7 +399,7 @@ impl FileQuery {
                     | "created"
                     | "owner"
                     | "group_name"
-            )
+            ) || crate::meta::COLUMNS.contains(&c.to_ascii_lowercase().as_str())
         });
         Ok(FileQuery {
             text: text.to_string(),
@@ -435,6 +474,8 @@ impl FileQuery {
             lazy_type: ctx.lazy_type,
             lazy_stat: ctx.lazy_stat,
             stat: std::cell::OnceCell::new(),
+            lazy_meta: ctx.lazy_meta,
+            meta: std::cell::OnceCell::new(),
         };
         eval_expr(&self.expr, &row).is_ok_and(|v| v.is_truthy())
     }
@@ -462,6 +503,8 @@ impl FileQuery {
             lazy_type: ctx.lazy_type,
             lazy_stat: ctx.lazy_stat,
             stat: std::cell::OnceCell::new(),
+            lazy_meta: ctx.lazy_meta,
+            meta: std::cell::OnceCell::new(),
         };
         decide(&self.expr, &row)
     }
@@ -529,6 +572,8 @@ pub fn file_value(
         lazy_type: None,
         lazy_stat: None,
         stat: std::cell::OnceCell::new(),
+        lazy_meta: None,
+        meta: std::cell::OnceCell::new(),
     }
     .get_value(column)
 }
@@ -546,6 +591,8 @@ struct Row<'a> {
     lazy_stat: Option<&'a dyn Fn() -> Stat>,
     /// Asked once per row, whichever of its columns comes first.
     stat: std::cell::OnceCell<Stat>,
+    lazy_meta: Option<&'a dyn Fn() -> crate::meta::Meta>,
+    meta: std::cell::OnceCell<crate::meta::Meta>,
 }
 
 impl Row<'_> {
@@ -557,6 +604,17 @@ impl Row<'_> {
                 (Some(f), _) => f(),
                 (None, Some(place)) => Stat::of_disk(&place.dir.join(&self.file.name)),
                 (None, None) => Stat::default(),
+            })
+    }
+
+    /// What the file says of itself: from the window's reader, or else
+    /// from this machine's disk where the place is known.
+    fn meta(&self) -> &crate::meta::Meta {
+        self.meta
+            .get_or_init(|| match (self.lazy_meta, self.place) {
+                (Some(f), _) => f(),
+                (None, Some(place)) => crate::meta::read(&place.dir.join(&self.file.name)),
+                (None, None) => crate::meta::Meta::default(),
             })
     }
 
@@ -597,6 +655,7 @@ impl RowContext for Row<'_> {
             "created" => Some(local_text(self.stat().created?)),
             "owner" => self.owner(false),
             "group_name" => self.owner(true),
+            c if crate::meta::COLUMNS.contains(&c) => self.meta().value(c),
             // Days since it was changed; negative for a date in the future.
             "age_days" => {
                 let modified = f.modified?;
@@ -883,10 +942,8 @@ pub type IndexAnswer<'a> = &'a dyn Fn(&Candidate) -> Option<Known>;
 pub struct ContentJob {
     query: FileQuery,
     open: Opener,
-    /// For the `type` column.
-    type_of: TypeOf,
-    /// For `created`, `owner` and `group_name`.
-    stat_of: StatOf,
+    /// For the columns the listing does not answer.
+    probes: Probes,
     /// The files to read, and how many of them are done.
     items: Vec<Item>,
     next: usize,
@@ -907,8 +964,7 @@ impl ContentJob {
         query: FileQuery,
         candidates: Vec<Candidate>,
         open: Opener,
-        type_of: TypeOf,
-        stat_of: StatOf,
+        probes: Probes,
         now: SystemTime,
         index: IndexAnswer<'_>,
     ) -> Self {
@@ -923,14 +979,17 @@ impl ContentJob {
                 depth: c.depth,
             };
             let mut found = vec![None; terms];
-            let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&c.path, &c.file));
-            let lazy_stat: &dyn Fn() -> Stat = &|| stat_of(&c.path);
+            let lazy_type: &dyn Fn() -> Option<String> =
+                &|| Some((probes.type_of)(&c.path, &c.file));
+            let lazy_stat: &dyn Fn() -> Stat = &|| (probes.stat_of)(&c.path);
+            let lazy_meta: &dyn Fn() -> crate::meta::Meta = &|| (probes.meta_of)(&c.path);
             let ctx = QueryContext {
                 place: Some(place),
                 git: c.git.as_deref(),
                 dup: c.dup,
                 lazy_type: Some(lazy_type),
                 lazy_stat: Some(lazy_stat),
+                lazy_meta: Some(lazy_meta),
             };
             let mut decided = query.decide(&c.file, &ctx, now, &found);
             if decided.is_none() {
@@ -964,8 +1023,7 @@ impl ContentJob {
         ContentJob {
             query,
             open,
-            type_of,
-            stat_of,
+            probes,
             items,
             next: 0,
             reading: None,
@@ -1023,16 +1081,18 @@ impl ContentJob {
             dir: &item.c.dir,
             depth: item.c.depth,
         };
-        let type_of = &self.type_of;
-        let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&item.c.path, &item.c.file));
-        let stat_of = &self.stat_of;
-        let lazy_stat: &dyn Fn() -> Stat = &|| stat_of(&item.c.path);
+        let probes = &self.probes;
+        let lazy_type: &dyn Fn() -> Option<String> =
+            &|| Some((probes.type_of)(&item.c.path, &item.c.file));
+        let lazy_stat: &dyn Fn() -> Stat = &|| (probes.stat_of)(&item.c.path);
+        let lazy_meta: &dyn Fn() -> crate::meta::Meta = &|| (probes.meta_of)(&item.c.path);
         let ctx = QueryContext {
             place: Some(place),
             git: item.c.git.as_deref(),
             dup: item.c.dup,
             lazy_type: Some(lazy_type),
             lazy_stat: Some(lazy_stat),
+            lazy_meta: Some(lazy_meta),
         };
         let decided = self
             .query
@@ -1331,6 +1391,7 @@ mod tests {
             dup,
             lazy_type: None,
             lazy_stat: None,
+            lazy_meta: None,
         };
 
         // git column
@@ -1369,6 +1430,7 @@ mod tests {
             dup: None,
             lazy_type: Some(lazy),
             lazy_stat: None,
+            lazy_meta: None,
         };
 
         // When left condition is false, right condition (type) should not be evaluated
@@ -1476,8 +1538,7 @@ mod tests {
             q,
             list,
             Box::new(crate::search::open_file),
-            local_type(),
-            local_stat(),
+            local_probes(),
             SystemTime::now(),
             &|_| None,
         );
@@ -1659,8 +1720,7 @@ mod tests {
             q,
             list,
             Box::new(crate::search::open_file),
-            local_type(),
-            local_stat(),
+            local_probes(),
             SystemTime::now(),
             &index,
         );
@@ -1746,8 +1806,7 @@ mod tests {
                 w,
                 list,
                 opener(),
-                local_type(),
-                local_stat(),
+                local_probes(),
                 SystemTime::now(),
                 &|_| None,
             );

@@ -105,6 +105,9 @@ ext IN ('md', 'txt') AND content LIKE '%invoice%'
 | `type` | 文件类型描述，如同 Alt+F 所见（`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`）；仅在条件需要时才读取 |
 | `dup` | 重复文件组编号（1, 2...，若运行过 Alt+D）；非重复文件为 `NULL` |
 | `content` | 文件内的文本，只能与 `LIKE` 或 `ILIKE` 一起使用：见[下文](#文件内的文本content) |
+| `title`、`author`、`pages` | 文档自身记录的信息：见[文件自身的信息](#文件自身的信息) |
+| `width`、`height`、`camera`、`taken` | 图片的尺寸，以及照片 EXIF 中的相机和日期 |
+| `artist`、`album`、`year`、`duration` | 歌曲的标签，以及它的时长（秒） |
 
 可用运算符与 [表格过滤器](tables.md#sql-筛选) 一致：`=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` 以及括号。数字需写完整（如 `10000000`，不支持 `10e6`）。输入不存在的列名会被拒绝并提示可用列。
 
@@ -120,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 每个文本会同时按 UTF-8、UTF-16 和 Windows-1252 查找，与 **Ctrl+S** 的查找方式相同（[搜索已标记的文件](search.md)）。`content` 只接受 `LIKE` 和 `ILIKE`，以及带引号的文本。
 
 早期版本的函数仍然可用：`contains('invoice')` 即 `content LIKE '%invoice%'`；`words('invoice march')` 对含有所有这些完整单词（顺序不限）的文件为真（`words('invoice*')` 取以它开头的词）。
+
+### 文件自身的信息
+
+有些文件带有关于自身的信息，这些列可以读取它们：
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| 列 | 读取自 |
+|---|---|
+| `title`、`author` | PDF（其 Info 字典）、Word、PowerPoint、Excel 和 OpenDocument（`core.xml`、`meta.xml`）、EPUB（OPF）、MOBI 和 AZW、FB2，以及带 `ComicInfo.xml` 的漫画（标题，没有则用系列和编号；作者）。`title` 也是歌曲或视频的标题标签 |
+| `pages` | PDF、Word 和 Writer（保存它的程序所统计的页数）、PowerPoint 和 Impress（幻灯片数）、漫画 |
+| `width`、`height` | PNG、JPEG、GIF、WebP 和 BMP，取自文件头；MP4 和 MOV 视频 |
+| `camera` | JPEG、TIFF、PNG、WebP 或基于 TIFF 的 raw 文件（`.dng`、`.nef`、`.cr2`...）的 EXIF 中的品牌和型号：`Canon EOS 80D` |
+| `taken` | 照片的拍摄日期（`DateTimeOriginal`），写法同 `modified`：`taken >= '2024-06-01'` |
+| `artist`、`album`、`year` | MP3（ID3）、FLAC、Ogg Vorbis 和 Opus 以及 M4A 的标签 |
+| `duration` | 上述文件以及 MP4 和 MOV 视频的时长，单位为秒：`duration > 600` |
+
+读取器按扩展名选择，因此这些列对其他类型的文件没有任何开销，在那里为 `NULL`。每个读取器只读所需的内容（图片的文件头、文档的元数据部分、歌曲的标签），有字节数和时间的限制，并且只在条件用到该列时才读取：对 `ext = 'pdf' AND author = 'x'`，只打开 PDF。PDF 由查看器所用的同一个隔离进程打开。只在本机磁盘上读取：在其他机器上和归档文件内部为 `NULL`。RAR 格式的漫画不在其内，因为读取它需要外部程序。
 
 ### 索引
 
@@ -167,7 +193,7 @@ WHERE a.ext = 'iso' AND b.name IS NULL
 | `contains()`、`words()` | 作为独立条件（`content LIKE`）；由输入框读取；被排除的文件不算结果 | 是一个值，可用在查询的任何位置：1、0，被排除的文件为 `NULL`；不询问直接读取，另一台机器上除外（见下文） |
 | `lines()`、`sha256()` | | 文本文件的行数，以及任何文件的 SHA-256：见下文。每个函数都会完整读取其文件 |
 | `type` | 条件需要时才读取 | 相同：只有查询用到该列时才打开文件。不在本机磁盘上时（压缩包内、另一台机器上、云挂载上）不打开任何文件，类型只由文件名判断 |
-| `owner`、`group_name`、`created` | 相同，只有条件用到时才向磁盘查询 | 相同，只有查询用到时才查询：`GROUP BY owner`。不在本机磁盘上时为 `NULL` |
+| `owner`、`group_name`、`created`，以及[文件自身的信息](#文件自身的信息)中的列 | 相同，只有条件用到时才向磁盘查询 | 相同，只有查询用到时才查询：`GROUP BY owner`、`GROUP BY camera`。不在本机磁盘上时为 `NULL` |
 | `tagged` | `NOT tagged` | 相同；显示为 1 或 0 |
 | `top` | | 顶层文件夹：列表起点（当前文件夹、Branch 的分支，或 Showall 中目录树的根）正下方、文件所在的那个文件夹的名称，不论文件在其下多深；起点文件夹自身的文件为 `.`。`GROUP BY top` 把每个第一层文件夹连同其所有子文件夹一起合计 |
 

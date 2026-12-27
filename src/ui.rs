@@ -3427,6 +3427,11 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
                 dim,
             ),
             (
+                "           title author pages width height camera taken artist album",
+                dim,
+            ),
+            ("           year duration", dim),
+            (
                 "  Enter shows what was found in the file list, to copy, move,",
                 plain,
             ),

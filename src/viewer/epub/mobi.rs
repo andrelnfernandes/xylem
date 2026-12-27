@@ -1493,6 +1493,33 @@ fn field_text(raw: &[u8], charset: Charset, most: usize) -> Option<String> {
 }
 
 /// What the book says of itself, for the report and the title page.
+/// Title and author of a Mobipocket book (MOBI, AZW, AZW3), for seeK's
+/// columns: from its header and EXTH records. The file is read up to 64 MiB,
+/// the most a book of the viewer takes.
+pub(crate) fn doc_meta(path: &std::path::Path) -> Option<crate::meta::Doc> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(64 << 20)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let palm = Palm::open(&bytes)?;
+    let header = palm.record(0).and_then(Header::read)?;
+    let charset = header.charset().unwrap_or(Charset::Utf8);
+    let meta = metadata(&palm, &header, charset);
+    let get = |labels: &[&str]| {
+        meta.iter()
+            .find(|(l, _)| labels.contains(&l.as_str()))
+            .map(|(_, v)| v.clone())
+    };
+    Some(crate::meta::Doc {
+        title: get(&["Title"]),
+        author: get(&["Author", "Authors"]),
+        pages: None,
+    })
+}
+
 fn metadata(palm: &Palm, h: &Header, charset: Charset) -> Vec<(String, String)> {
     let get = |kind: u32| {
         h.field(kind)

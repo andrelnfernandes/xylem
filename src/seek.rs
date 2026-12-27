@@ -674,8 +674,7 @@ impl Seek {
             query,
             candidates,
             pane.content_opener(),
-            pane.type_of(),
-            pane.stat_of(),
+            pane.probes(),
             now,
             &|c| lookup.answer(c),
         );
@@ -702,8 +701,7 @@ impl Seek {
                     q,
                     pane.candidates_in(&dirs, tagged),
                     pane.content_opener(),
-                    pane.type_of(),
-                    pane.stat_of(),
+                    pane.probes(),
                     now,
                     &|_| None,
                 );
@@ -886,8 +884,13 @@ impl Seek {
                 d.query.clone(),
                 candidates,
                 Box::new(crate::search::open_file),
-                Box::new(|path, f| crate::filetype::describe(path, f.kind, f.size, true)),
-                Box::new(Stat::of_disk),
+                crate::model::query::Probes {
+                    type_of: Box::new(|path, f| {
+                        crate::filetype::describe(path, f.kind, f.size, true)
+                    }),
+                    stat_of: Box::new(Stat::of_disk),
+                    meta_of: Box::new(crate::meta::read),
+                },
                 SystemTime::now(),
                 &|c| lookup.answer(c),
             ));

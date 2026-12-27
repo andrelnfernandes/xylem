@@ -104,8 +104,10 @@ Cada arquivo é uma linha com estas colunas:
 | `git` | o status do Git em duas letras (`' M'`, `'M '`, `'??'`, `'  '` se limpo); `NULL` fora de repositório ou com Git desligado |
 | `type` | o tipo do arquivo, como no Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); lido só quando a condição precisa |
 | `dup` | número do grupo de duplicados (1, 2...), se o Alt+D já calculou; `NULL` se não for duplicado |
-
 | `content` | o texto dentro do arquivo, só com `LIKE` ou `ILIKE`: veja [abaixo](#o-texto-de-dentro-content) |
+| `title`, `author`, `pages` | o que um documento diz de si: veja [O que os arquivos dizem de si](#o-que-os-arquivos-dizem-de-si) |
+| `width`, `height`, `camera`, `taken` | o tamanho de uma imagem, e a câmera e a data no EXIF de uma foto |
+| `artist`, `album`, `year`, `duration` | as tags de uma música, e a duração dela em segundos |
 
 Os operadores são os do [filtro de tabelas](tables.md#o-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` e parênteses. Números são escritos inteiros (`10000000`, não `10e6`). Um nome de coluna inexistente é recusado mostrando a lista das colunas válidas.
 
@@ -121,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 Cada texto é procurado em UTF-8, UTF-16 e Windows-1252 de uma vez, como o **Ctrl+S** o procura ([Buscar nos arquivos marcados](search.md)). `content` aceita só `LIKE` e `ILIKE`, e um texto entre aspas.
 
 As funções das versões anteriores continuam valendo: `contains('fatura')` é `content LIKE '%fatura%'`, e `words('fatura marco')` é verdadeiro para um arquivo que tenha todas essas palavras, inteiras, em qualquer ordem (`words('fatur*')` pega as palavras que começam por isso).
+
+### O que os arquivos dizem de si
+
+Alguns arquivos trazem fatos sobre si mesmos, e estas colunas os leem:
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Coluna | Lida de |
+|---|---|
+| `title`, `author` | PDF (o dicionário Info), Word, PowerPoint, Excel e OpenDocument (`core.xml`, `meta.xml`), EPUB (o OPF), MOBI e AZW, FB2, e quadrinhos com um `ComicInfo.xml` (o título, ou a série e o número; o roteirista). `title` é também a tag de título de uma música ou de um vídeo |
+| `pages` | PDF, Word e Writer (as páginas que o programa que salvou contou), PowerPoint e Impress (os slides), quadrinhos |
+| `width`, `height` | PNG, JPEG, GIF, WebP e BMP, pelo cabeçalho; vídeos MP4 e MOV |
+| `camera` | a marca e o modelo no EXIF de um JPEG, TIFF, PNG, WebP ou de um arquivo raw baseado em TIFF (`.dng`, `.nef`, `.cr2`...): `Canon EOS 80D` |
+| `taken` | a data em que a foto foi tirada (`DateTimeOriginal`), escrita como `modified`: `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | as tags de MP3 (ID3), FLAC, Ogg Vorbis e Opus, e M4A |
+| `duration` | a duração desses, e dos vídeos MP4 e MOV, em segundos: `duration > 600` |
+
+O leitor é escolhido pela extensão, então uma coluna não custa nada num arquivo de outro tipo, e é `NULL` nele. Cada um lê só o que precisa (o cabeçalho de uma imagem, as partes de metadados de um documento, as tags de uma música), com limites de bytes e de tempo, e só quando a condição chega à coluna: com `ext = 'pdf' AND author = 'x'`, só os PDFs são abertos. Um PDF é aberto pelo mesmo processo isolado que o visualizador usa. Eles são lidos só no disco desta máquina: `NULL` em outra máquina e dentro de um arquivo compactado. Um quadrinho em RAR fica de fora, pois lê-lo exige o programa externo.
 
 ### Um índice
 
@@ -168,7 +193,7 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 | `contains()`, `words()` | uma condição por si (`content LIKE`); lido pela caixa; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
 | `lines()`, `sha256()` | | o número de linhas de um arquivo de texto e o SHA-256 de qualquer arquivo: veja abaixo. Cada uma lê o seu arquivo inteiro |
 | `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
-| `owner`, `group_name`, `created` | igual, perguntados ao disco só quando a condição os usa | igual, perguntados só se a consulta os usa: `GROUP BY owner`. `NULL` fora do disco desta máquina |
+| `owner`, `group_name`, `created`, e as de [o que os arquivos dizem de si](#o-que-os-arquivos-dizem-de-si) | igual, perguntados ao disco só quando a condição os usa | igual, perguntados só se a consulta os usa: `GROUP BY owner`, `GROUP BY camera`. `NULL` fora do disco desta máquina |
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
 | `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
 

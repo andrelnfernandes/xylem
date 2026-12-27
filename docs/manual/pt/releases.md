@@ -23,6 +23,12 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   do descritor de segurança do arquivo, no seeK, numa consulta e no modo de
   exibição de dono (Alt+F).
   [Uma condição SQL](sql.md#uma-condição-sql)
+- Condições e consultas leem o que os arquivos dizem de si: `title`,
+  `author` e `pages` de PDF, Office, EPUB, MOBI, FB2 e quadrinhos; `width`
+  e `height` de imagens e vídeos; `camera` e `taken` do EXIF das fotos;
+  `artist`, `album`, `year` e `duration` de MP3, FLAC, Ogg e M4A. Só os
+  arquivos do tipo certo são abertos, e só quando a condição precisa.
+  [O que os arquivos dizem de si](sql.md#o-que-os-arquivos-dizem-de-si)
 - O seeK aceita uma consulta inteira, executada pelo SQLite sobre a lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. O resultado abre como uma
   tabela, em que `s` ordena pela coluna do cursor, Ctrl+T marca os arquivos

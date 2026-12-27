@@ -549,6 +549,26 @@ impl Pane {
         Box::new(Stat::of_disk)
     }
 
+    /// The type, [`crate::model::query::Stat`] and [`crate::meta::Meta`] of
+    /// the files, from where the window reads them.
+    pub fn probes(&self) -> crate::model::query::Probes {
+        crate::model::query::Probes {
+            type_of: self.type_of(),
+            stat_of: self.stat_of(),
+            meta_of: self.meta_of(),
+        }
+    }
+
+    /// What each file says of itself ([`crate::meta`]): read from this
+    /// machine's disk only; on a remote machine or inside an archive,
+    /// nothing, as the file would have to be fetched.
+    pub fn meta_of(&self) -> crate::model::query::MetaOf {
+        if self.remote.is_some() || self.archive.is_some() {
+            return Box::new(|_| crate::meta::Meta::default());
+        }
+        Box::new(crate::meta::read)
+    }
+
     /// Git status of `path` (`" M"`, `"  "`, etc.), or `None` if outside a repo
     /// or Git is off.
     pub fn file_git(&self, path: &Path) -> Option<String> {
@@ -629,6 +649,9 @@ impl Pane {
                 let p = path.as_ref()?;
                 Some(self.describe_file(p, f))
             };
+            let meta_of = self.meta_of();
+            let lazy_meta: &dyn Fn() -> crate::meta::Meta =
+                &|| path.as_ref().map(|p| meta_of(p)).unwrap_or_default();
             let stat_of = self.stat_of();
             let lazy_stat: &dyn Fn() -> crate::model::query::Stat =
                 &|| path.as_ref().map(|p| stat_of(p)).unwrap_or_default();
@@ -638,6 +661,7 @@ impl Pane {
                 dup,
                 lazy_type: Some(lazy_type),
                 lazy_stat: Some(lazy_stat),
+                lazy_meta: Some(lazy_meta),
             };
             q.matches(f, &ctx, now)
         })

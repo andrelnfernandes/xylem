@@ -26,6 +26,13 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   sécurité du fichier, dans seeK, dans une requête et dans le mode d'affichage
   propriétaire (Alt+F).
   [Une condition SQL](sql.md#une-condition-sql)
+- Les conditions et les requêtes lisent ce que les fichiers disent
+  d'eux-mêmes : `title`, `author` et `pages` des PDF, Office, EPUB, MOBI,
+  FB2 et bandes dessinées ; `width` et `height` des images et des vidéos ;
+  `camera` et `taken` de l'EXIF des photos ; `artist`, `album`, `year` et
+  `duration` des MP3, FLAC, Ogg et M4A. Seuls les fichiers du bon type sont
+  ouverts, et seulement quand la condition en a besoin.
+  [Ce que les fichiers disent d'eux-mêmes](sql.md#ce-que-les-fichiers-disent-deux-mêmes)
 - seeK accepte une requête entière, exécutée par SQLite sur la liste :
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Le résultat s'ouvre comme
   une table, où `s` trie selon la colonne du curseur, Ctrl+T marque ses

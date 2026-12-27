@@ -24,6 +24,12 @@ of each version are on
   owner and the group come from the file's security descriptor, in seeK, in
   a query and in the owner display mode (Alt+F).
   [A SQL condition](sql.md#a-sql-condition)
+- Conditions and queries read what files say of themselves: `title`,
+  `author` and `pages` of PDF, Office, EPUB, MOBI, FB2 and comics; `width`
+  and `height` of pictures and videos; `camera` and `taken` from the EXIF of
+  photos; `artist`, `album`, `year` and `duration` of MP3, FLAC, Ogg and
+  M4A. Only the files of the right kind are opened, and only when the
+  condition needs it. [What files say of themselves](sql.md#what-files-say-of-themselves)
 - seeK takes a whole query, run by SQLite over the list:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. The result opens as a
   table, where `s` sorts by the column of the cursor, Ctrl+T tags its files

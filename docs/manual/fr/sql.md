@@ -105,6 +105,9 @@ Chaque fichier constitue une ligne avec ces colonnes :
 | `type` | le type de fichier comme dans Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`) ; lu seulement si la condition le requiert |
 | `dup` | numéro du groupe de doublons (1, 2...), si Alt+D a été exécuté ; `NULL` si le fichier n'est pas un doublon |
 | `content` | le texte à l'intérieur du fichier, seulement avec `LIKE` ou `ILIKE` : voir [plus bas](#le-texte-dedans--content) |
+| `title`, `author`, `pages` | ce qu'un document dit de lui-même : voir [Ce que les fichiers disent d'eux-mêmes](#ce-que-les-fichiers-disent-deux-mêmes) |
+| `width`, `height`, `camera`, `taken` | la taille d'une image, et l'appareil et la date dans l'EXIF d'une photo |
+| `artist`, `album`, `year`, `duration` | les étiquettes d'un morceau, et sa durée en secondes |
 
 Les opérateurs sont ceux du [filtre de tables](tables.md#le-filtre-sql) : `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` et parenthèses. Les nombres s'écrivent en entier (`10000000`, non `10e6`). Un nom de colonne inexistant est rejeté avec la liste des colonnes valides.
 
@@ -120,6 +123,29 @@ content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 Chaque texte est cherché en UTF-8, UTF-16 et Windows-1252 à la fois, comme **Ctrl+S** le cherche ([Rechercher dans les fichiers marqués](search.md)). `content` n'accepte que `LIKE` et `ILIKE`, et un texte entre guillemets.
 
 Les fonctions des versions précédentes fonctionnent toujours : `contains('facture')` équivaut à `content LIKE '%facture%'`, et `words('facture mars')` est vrai pour un fichier qui a tous ces mots, entiers, dans n'importe quel ordre (`words('factur*')` prend les mots qui commencent ainsi).
+
+### Ce que les fichiers disent d'eux-mêmes
+
+Certains fichiers portent des informations sur eux-mêmes, et ces colonnes les lisent :
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Colonne | Lue dans |
+|---|---|
+| `title`, `author` | PDF (son dictionnaire Info), Word, PowerPoint, Excel et OpenDocument (`core.xml`, `meta.xml`), EPUB (l'OPF), MOBI et AZW, FB2, et bandes dessinées avec un `ComicInfo.xml` (le titre, sinon la série et le numéro ; le scénariste). `title` est aussi l'étiquette de titre d'un morceau ou d'une vidéo |
+| `pages` | PDF, Word et Writer (les pages comptées par le programme qui l'a enregistré), PowerPoint et Impress (les diapositives), bandes dessinées |
+| `width`, `height` | PNG, JPEG, GIF, WebP et BMP, d'après leur en-tête ; vidéos MP4 et MOV |
+| `camera` | la marque et le modèle dans l'EXIF d'un JPEG, TIFF, PNG, WebP ou d'un fichier raw fondé sur TIFF (`.dng`, `.nef`, `.cr2`...) : `Canon EOS 80D` |
+| `taken` | la date de la prise de vue (`DateTimeOriginal`), écrite comme `modified` : `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | les étiquettes des MP3 (ID3), FLAC, Ogg Vorbis et Opus, et M4A |
+| `duration` | la durée de ceux-ci, et des vidéos MP4 et MOV, en secondes : `duration > 600` |
+
+Le lecteur est choisi d'après l'extension : une colonne ne coûte donc rien sur un fichier d'une autre sorte, et vaut `NULL` à cet endroit. Chacun lit seulement ce qu'il lui faut (l'en-tête d'une image, les parties de métadonnées d'un document, les étiquettes d'un morceau), avec des limites d'octets et de temps, et seulement quand la condition atteint la colonne : avec `ext = 'pdf' AND author = 'x'`, seuls les PDF sont ouverts. Un PDF est ouvert par le même processus isolé que celui du visualiseur. Elles ne sont lues que sur le disque de cette machine : `NULL` sur une autre machine et dans une archive. Une bande dessinée en RAR est laissée de côté, car la lire demande le programme externe.
 
 ### Un index
 
@@ -167,7 +193,7 @@ La requête est exécutée par SQLite, le langage est donc celui de SQLite : `GR
 | `contains()`, `words()` | une condition à part entière (`content LIKE`) ; lu par la boîte ; un fichier laissé de côté n'est pas un résultat | une valeur, n'importe où dans la requête : 1, 0, ou `NULL` pour un fichier laissé de côté ; lit sans demander, sauf sur une autre machine (voir ci-dessous) |
 | `lines()`, `sha256()` | | le nombre de lignes d'un fichier texte et le SHA-256 de n'importe quel fichier : voir plus bas. Chacune lit son fichier en entier |
 | `type` | lu quand la condition en a besoin | de même : chaque fichier n'est ouvert que si la requête utilise la colonne. Hors du disque de cette machine (dans une archive, sur une autre machine, sur un montage cloud), aucun fichier n'est ouvert, et le type est ce que le nom seul indique |
-| `owner`, `group_name`, `created` | pareil, demandés au disque seulement si la condition en a besoin | pareil, demandés seulement si la requête les utilise : `GROUP BY owner`. `NULL` hors du disque de cette machine |
+| `owner`, `group_name`, `created`, et celles de [ce que les fichiers disent d'eux-mêmes](#ce-que-les-fichiers-disent-deux-mêmes) | pareil, demandés au disque seulement si la condition en a besoin | pareil, demandés seulement si la requête les utilise : `GROUP BY owner`, `GROUP BY camera`. `NULL` hors du disque de cette machine |
 | `tagged` | `NOT tagged` | pareil ; affiché comme 1 ou 0 |
 | `top` | | le dossier du haut : le nom du dossier situé juste sous le point où la liste commence (le dossier, la branche de Branch, ou la racine de l'arborescence dans Showall) et sous lequel se trouve le fichier, à n'importe quelle profondeur ; `.` pour un fichier de ce dossier de départ lui-même. `GROUP BY top` additionne chaque dossier de premier niveau avec tous ses sous-dossiers |
 

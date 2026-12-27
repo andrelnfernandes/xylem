@@ -96,6 +96,31 @@ impl Default for Settings {
     }
 }
 
+/// Title, author and pages of a PDF, for seeK's columns: asked of the same
+/// shut-in process the viewer uses, which reads the Info dictionary; the
+/// pages are those it counted when it opened the file.
+pub(crate) fn doc_meta(path: &Path) -> Option<crate::meta::Doc> {
+    static NO: AtomicBool = AtomicBool::new(false);
+    let settings = Settings {
+        memory: 512 << 20,
+        open_time: Duration::from_secs(5),
+    };
+    let mut pdf = Pdf::open(path, "", settings, &NO).ok()?;
+    let pages = Some(pdf.pages().len() as i64);
+    let facts = pdf.facts(&NO).unwrap_or_default();
+    let get = |fact: Fact| {
+        facts
+            .iter()
+            .find(|(f, v)| *f == fact && !v.trim().is_empty())
+            .map(|(_, v)| v.trim().to_string())
+    };
+    Some(crate::meta::Doc {
+        title: get(Fact::Title),
+        author: get(Fact::Author),
+        pages,
+    })
+}
+
 /// A PDF being read: the process, and what it said when it opened it.
 pub struct Pdf {
     path: PathBuf,
@@ -398,6 +423,36 @@ mod tests {
             left -= n as u64;
         }
         z.finish().unwrap()
+    }
+
+    #[test]
+    fn seek_asks_a_pdf_its_title_author_and_pages() {
+        use crate::viewer::pdf::testing::{raw_with, stream};
+        let tmp = crate::testing::tempdir();
+        let objects = [
+            (1, "<< /Type /Catalog /Pages 2 0 R >>".to_string()),
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".into()),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 5 0 R >>".into(),
+            ),
+            (
+                4,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 5 0 R >>".into(),
+            ),
+            (5, stream("0 0 0 rg 0 0 100 100 re f")),
+            (
+                9,
+                "<< /Title (Um t\\355tulo) /Author <FEFF0041006E0061> >>".into(),
+            ),
+        ];
+        let path = write(tmp.path(), "a.pdf", &raw_with(&objects, "/Info 9 0 R"));
+        let doc = doc_meta(&path).expect("it opens");
+        assert_eq!(doc.title.as_deref(), Some("Um título"));
+        assert_eq!(doc.author.as_deref(), Some("Ana"));
+        assert_eq!(doc.pages, Some(2));
+        let bad = write(tmp.path(), "b.pdf", b"%PDF-1.4 nothing");
+        assert_eq!(doc_meta(&bad).and_then(|d| d.pages), None);
     }
 
     #[test]

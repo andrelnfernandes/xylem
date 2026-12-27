@@ -550,8 +550,7 @@ impl App {
             query,
             candidates,
             self.content_opener(),
-            self.type_of(),
-            self.stat_of(),
+            self.probes(),
             std::time::SystemTime::now(),
             &|c| lookup.answer(c),
         );
