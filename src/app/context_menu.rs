@@ -500,11 +500,12 @@ impl App {
             return;
         };
         self.message = None;
-        self.open_prompt(
-            PromptKind::Where { tagged: false },
-            "WHERE (files of the list): ".into(),
-            &sql,
-        );
+        self.open_seek(false);
+        if let Some(seek) = &mut self.seek {
+            seek.input = crate::input::LineInput::new(&sql);
+            seek.invalidate();
+        }
+        self.seek_search();
     }
 
     /// The SQL of a line of the menu of queries.

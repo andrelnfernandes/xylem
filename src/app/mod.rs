@@ -183,6 +183,8 @@ pub(crate) enum AfterLog {
     Usage(NodeId),
     /// Looks for duplicates in this branch.
     Duplicates(NodeId),
+    /// The seeK box looks in the branch, now read.
+    Seek,
 }
 
 /// Which menu the footer shows: the normal one or the Ctrl/Alt commands one.
@@ -209,7 +211,7 @@ pub struct App {
     /// Ongoing Ctrl+S.
     pub search_job: Option<SearchJob<FileRef>>,
     /// P / Ctrl+P: floating search box by words.
-    pub search_box: Option<crate::search_box::SearchBox>,
+    pub seek: Option<crate::seek::Seek>,
     /// W with `contains`: the files being read, in the window `.1`; `.2` once
     /// the user said yes to reading them.
     pub content_job: Option<(crate::model::query::ContentJob, usize, bool)>,
@@ -431,7 +433,7 @@ impl App {
             job: None,
             cloud_log: None,
             search_job: None,
-            search_box: None,
+            seek: None,
             content_job: None,
             index_job: None,
             select_job: None,
@@ -768,9 +770,9 @@ impl App {
             || self.scan.as_ref().is_some_and(ScanView::running)
             || self.fuzzy_running()
             || self
-                .search_box
+                .seek
                 .as_ref()
-                .is_some_and(crate::search_box::SearchBox::wants_tick)
+                .is_some_and(crate::seek::Seek::wants_tick)
     }
 
     /// The menu that shows while a key is held, from which of Ctrl and Alt
@@ -806,24 +808,23 @@ impl App {
         // takes most of the budget, and what goes on behind it goes on too.
         if let Some(wait) = self.fuzzy_tick(budget * 4 / 5)
             && !self.busy_without_box()
-            && self.search_box.is_none()
+            && self.seek.is_none()
         {
             std::thread::sleep(wait.min(budget));
             return;
         }
-        // The search box first, and without returning: a log or a copy going
+        // The seeK box first, and without returning: a log or a copy going
         // on behind it goes on too.
-        if let Some(sb) = &mut self.search_box {
+        if let Some(seek) = &mut self.seek {
             #[cfg(not(test))]
             const DEBOUNCE: Duration = Duration::from_millis(150);
             #[cfg(test)]
             const DEBOUNCE: Duration = Duration::ZERO;
 
-            if sb.last_searched != sb.input.text {
-                let waited = sb.last_edit.elapsed();
+            if seek.stale() && self.job.is_none() && self.cloud_log.is_none() {
+                let waited = seek.last_edit.elapsed();
                 if waited >= DEBOUNCE {
-                    let pane = &self.panes[self.active];
-                    sb.update_search(pane);
+                    self.seek_search();
                 } else if !self.busy_without_box() {
                     // Nothing else to do: wait for the pause in the typing
                     // instead of spinning.
@@ -831,9 +832,17 @@ impl App {
                     return;
                 }
             }
-            if let Some(sb) = &mut self.search_box {
-                let pane = &self.panes[self.active];
-                sb.step_unindexed(budget, pane);
+            let mut apply = false;
+            if let Some(seek) = &mut self.seek {
+                seek.step(budget);
+                if seek.apply_when_done && seek.done() {
+                    // Nothing found: the box stays, saying why.
+                    seek.apply_when_done = false;
+                    apply = !seek.results.is_empty();
+                }
+            }
+            if apply {
+                self.apply_seek();
             }
         }
         // The Scan's thread works by itself, and nothing else waits on it.
@@ -949,6 +958,13 @@ impl App {
             AfterLog::Refresh => window.refresh_files(),
             AfterLog::Usage(id) => window.usage = Some(crate::usage::UsageView::new(id)),
             AfterLog::Duplicates(id) => self.duplicates_logged(id),
+            AfterLog::Seek => {
+                window.refresh_files();
+                if let Some(seek) = &mut self.seek {
+                    seek.loading = false;
+                    seek.invalidate();
+                }
+            }
         }
     }
 

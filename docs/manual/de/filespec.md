@@ -35,7 +35,7 @@ Die Eingabezeile öffnet leer, damit Ihre Eingabe nicht an den aktuellen Filespe
 auf ([Verlauf](execute.md#verlauf)). Der Verlauf behält, was Sie eingegeben
 haben.
 
-Um Dateien über eine SQL-Bedingung (**W**) oder über die Wörter darin (**P**) zu wählen, siehe [Dateien finden](sql.md). Alle Wege, Dateien und Ordner zu finden, beschreibt [Dateien und Ordner finden](finding.md).
+Um Dateien über eine SQL-Bedingung oder über die Wörter in ihrem Namen oder Text zu finden, siehe [seeK](sql.md) (**K**). Alle Wege, Dateien und Ordner zu finden, beschreibt [Dateien und Ordner finden](finding.md).
 
 Siehe auch: [das Dateifenster](files.md), [Markierungen](tagging.md) (Ctrl+T im
 Baum markiert alles, was zum Filespec passt).

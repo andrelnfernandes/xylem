@@ -95,7 +95,6 @@ impl App {
             return match prompt.kind {
                 PromptKind::Transfer { .. } => "copy-move",
                 PromptKind::Filespec => "filespec",
-                PromptKind::Where { .. } => "sql",
                 PromptKind::QueryTitle { .. } => "sql#ready-made-queries",
                 PromptKind::ExportDuplicates => "duplicates",
                 PromptKind::Hash(_) => "files#checking-a-hash",
@@ -140,7 +139,7 @@ impl App {
                 "viewer"
             };
         }
-        if self.search_box.is_some() {
+        if self.seek.is_some() {
             return "sql";
         }
         // A menu chosen with F4 (or F9): its own page. Not while Ctrl or Alt is held,

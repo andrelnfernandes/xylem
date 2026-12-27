@@ -11,8 +11,7 @@ dentro de los archivos.
 | Una ruta que conoces, nivel a nivel | `\` o `/` | el cursor del árbol sigue lo que escribes ([Treespec](treespec.md)) |
 | El siguiente nombre que empieza por una letra | Shift+letra | el cursor va allí ([La ventana del árbol](tree.md)) |
 | Los archivos con este nombre, fecha o tamaño | `F` | la lista muestra solo esos, hasta que se cambie ([Filespec](filespec.md)) |
-| Los archivos que cumplen una condición | `W` | la lista muestra solo esos, hasta que se cambie ([SQL](sql.md)) |
-| Los archivos que contienen estas palabras | `P` | una lista de resultados, el mejor primero ([La caja de búsqueda](sql.md#la-caja-de-búsqueda-p)) |
+| Los archivos con estas palabras en su nombre o su texto, o que cumplen una condición | `K` | los resultados mientras escribes; Enter los convierte en la lista ([seeK](sql.md)) |
 | Los archivos marcados que contienen este texto | Ctrl+S | los demás se desmarcan ([Buscar en archivos marcados](search.md)) |
 
 ## Ir a un sitio
@@ -24,31 +23,34 @@ saltar dentro de la carpeta en la que estás.
 
 ## Filtrar la lista
 
-El **Filespec** (`F`) y **W** deciden qué archivos muestra la ventana de
-archivos, y el filtro se mantiene hasta que lo cambias: el título de la ventana
-lo muestra. `F` es para nombres, fechas y tamaños; `W` para todo lo que Xylem
-sabe de un archivo, incluido su contenido (`contains`, `words`). Se aplican
-juntos, y Ctrl+T marca después todos los archivos que pasaron.
+El **Filespec** (`F`) y **seeK** (`K`) deciden qué archivos muestra la
+ventana de archivos, y el filtro se mantiene hasta que lo cambias: el título
+de la ventana lo muestra. `F` es para nombres, fechas y tamaños; seeK para
+palabras del nombre o del texto, o una condición SQL sobre todo lo que Xylem
+sabe de un archivo. Se aplican juntos, y Ctrl+T marca después todos los
+archivos que pasaron.
 
-Para buscar en todo el árbol, abre antes Branch (`B`) o Showall (`S`): los
-filtros, y `|`, funcionan entonces sobre todos sus archivos registrados.
+seeK busca en la carpeta y sus subcarpetas, leyendo del disco las que aún no
+están registradas; Tab en su caja lo cambia a esta carpeta, la lista o los
+archivos marcados. Enter convierte los resultados en la lista.
 
 ## Mirar dentro de los archivos
 
-**La caja de búsqueda** (`P`) encuentra archivos por las palabras que
-contienen, a medida que escribes, y es instantánea en una rama indexada con
-Alt+N. **Ctrl+S** busca un trozo de texto en los archivos marcados y desmarca
-los que no lo tienen, y Ctrl+V muestra después cada coincidencia. En `W`,
-`contains('text')` y `words('a b')` hacen lo mismo como parte de una
-condición.
+**seeK** (`K`) lee por sí solo el texto de los archivos, y es instantáneo en
+una rama indexada con Alt+N: las palabras encuentran archivos por su nombre o
+su texto, y `content LIKE '%texto%'` es parte de una condición. **Ctrl+S**
+busca un trozo de texto en los archivos marcados y desmarca los que no lo
+tienen, y Ctrl+V muestra después cada coincidencia.
 
 ## Marcar lo encontrado
 
 Todas estas formas terminan en marcas cuando quieres actuar sobre muchos
 archivos:
 
-- `|` y `P`: Ctrl+T marca el resultado elegido; en `|`, Alt+T marca la lista.
-- `F` y `W`: Ctrl+T en el árbol marca todos los archivos que pasaron.
+- `|`: Ctrl+T marca el resultado elegido; Alt+T marca la lista.
+- `K`: Ctrl+T en la caja marca el resultado elegido; después de Enter, Ctrl+T
+  marca toda la lista.
+- `F`: Ctrl+T marca todos los archivos que pasaron.
 - Ctrl+S deja marcados solo los archivos que tienen el texto.
 
 Después Ctrl+C, Ctrl+M, Ctrl+D y Batch actúan sobre los archivos marcados.

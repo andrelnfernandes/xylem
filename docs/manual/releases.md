@@ -9,7 +9,16 @@ of each version are on
 
 **New.**
 
-- `W` takes a whole query, run by SQLite over the list:
+- **K** (seeK) takes the place of `W` and `P`: one box for words, found in
+  the name or the text of the files, a SQL condition, with the text as the
+  column `content` (`content LIKE '%invoice%'`), or a whole query. The
+  results appear as you type and Enter makes them the file list. It looks in
+  the folder and its subfolders, and Tab changes that (this folder, the list,
+  the tagged files with Ctrl+K). It reads the text by itself, asking only
+  above 2 GiB or over SSH, and when it finds nothing it says why: the part
+  of the condition no file meets, the extensions there are, the files not
+  read, the hidden files and the filespec. [seeK](sql.md)
+- seeK takes a whole query, run by SQLite over the list:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. The result opens as a
   table, where `s` sorts by the column of the cursor, Ctrl+T tags its files
   in the tree and Ctrl+S keeps the query under a title. A query has the top
@@ -19,10 +28,10 @@ of each version are on
   list with a table kept in a file: `file('owners.csv')`. Alt+V, `Q` lists 14
   ready-made queries and up to 20 of your own.
   [A whole query](sql.md#a-whole-query-select)
-- A condition of `W`, of the table filter and of the Batch takes a regular
+- A condition of seeK, of the table filter and of the Batch takes a regular
   expression: `name REGEXP '^log-[0-9]{4}'`. So does the search of the
   viewer, where F4 at the prompt goes through text, regex and hex.
-  [SQL](sql.md#a-sql-condition-w), [Searching](viewer.md#searching)
+  [SQL](sql.md#a-sql-condition), [Searching](viewer.md#searching)
 - `xy --view FILE` shows a file in the viewer and goes back to the shell, as
   a pager: with no frame, so the mouse of the terminal selects text; from the
   standard input (`cmd | xy --view -`); starting at a line or at a text
@@ -102,6 +111,9 @@ of each version are on
 
 **Changed.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) and `Ctrl+P` are gone: seeK (`K`,
+  `Ctrl+K`) does what they did. A configuration that binds `where` or
+  `search_box` gets seeK. [seeK](sql.md)
 - On an rclone mount or an SMB share, F3, going to a path, `V`, Autoview and
   Prune no longer stop the keys while the network answers.
   [What is different there](cloud.md#what-is-different-there)
@@ -398,9 +410,9 @@ height.
 
 - `W` keeps in the list the files that meet a SQL condition, Ctrl+W among
   the tagged files. `contains('text')` reads the files, and `words('text')`
-  uses an index built with Alt+N. [A SQL condition](sql.md#a-sql-condition-w)
+  uses an index built with Alt+N. [A SQL condition](sql.md#a-sql-condition)
 - `P` opens a search box that lists files by the words typed.
-  [The search box](sql.md#the-search-box-p)
+  [The search box](sql.md)
 - CSV, TSV, JSON Lines, DBF and SQLite tables have no limit of rows in the
   viewer. Spreadsheets keep the limit of 50,000 rows. [Tables](tables.md)
 - In a table, Enter shows the record as a form, and `c` copies it; `c` also

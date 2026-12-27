@@ -50,7 +50,7 @@ issue.
 **What sets Xylem apart.** The tree is read into memory, and one key lists
 the files of a whole branch, or of everything read, in one list (Branch,
 Showall), narrowed by name, date and size (Filespec) or a SQL condition
-(`W`), with the bytes that match and those tagged counted as you go. Tag what
+(seeK, `K`), with the bytes that match and those tagged counted as you go. Tag what
 you want there and copy, move, rename or delete it all at once. Several of
 the programs above can put files from many folders in one list too (mc's
 panelize, vifm's custom views, yazi's search results, broot's staging area),
@@ -158,7 +158,7 @@ Things the ZTreeWin v2.2 manual has no counterpart for:
   Copy, Edit and eXecute work on another machine, which has its own terminal too. See
   [remote machines](remote.md).
 - **Cloud storage:** Google Drive, S3 and the other services rclone supports, mounted and shown as a tree. See [cloud storage](cloud.md).
-- **SQL on the file list** (`W`): `ext = 'jpg' AND size > 10000000` keeps the files that meet it, and `contains()` and `words()` look inside them; the search box (`P`) finds files by the words in them. See [finding files](sql.md).
+- **SQL on the file list** (seeK, `K`): `ext = 'jpg' AND size > 10000000` finds the files that meet it, `content LIKE '%x%'` looks inside them, and words alone find files by name or text, in the folder and its subfolders; the results become the list. See [finding files](sql.md).
 - **JFC** (J): two files side by side, the older on the left, with the lines
   that changed and the words in them highlighted, `}` and `{` to go from one
   difference to the next, and search, with limits on time, lines and memory.

@@ -43,7 +43,7 @@ e enquanto uma leitura leva mais de um segundo o título da janela de arquivos
 diz `git status...`. Um repositório cujo status demorou é relido sozinho com
 menos frequência: dez vezes o que a última leitura levou, então uma de dois
 minutos espera uns vinte, a não ser que F3 ou uma operação a peça. Uma
-condição de `W` sobre `git` espera até dois segundos pelo status, e avisa
+condição do seeK sobre `git` espera até dois segundos pelo status, e avisa
 quando ele ainda está sendo lido.
 
 ## Diff no visualizador

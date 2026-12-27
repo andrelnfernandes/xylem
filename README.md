@@ -82,7 +82,7 @@ In more detail:
 - **Finding things:** Filespec by name (globs or regular expressions), date and
   size, Treespec to type a path,
   the fuzzy find (`|`) for a folder or file by pieces of its name, a SQL
-  condition (`W`) over the list, by name, date, size or contents, bookmarks,
+  condition (seeK, `K`) by name, date, size or contents, bookmarks,
   and Ctrl+S to search the tagged files for text, in UTF-8, UTF-16 and
   Windows-1252 at once, with `AND`, `OR` and `NOT`.
 - **Views of the list (Alt+V):** the Scan points at what in a folder deserves
@@ -409,8 +409,8 @@ reader on each system and how to check a download.
   text, with templates, conditions, totals and output to SQLite.
 - Duplicates (Alt+D): files and whole folders, on local disks and through the
   hashes rclone gives.
-- Finding: the SQL condition (`W`) with an index of the contents, the search
-  box (P) and the fuzzy find (`|`); the views of the list (Alt+V).
+- Finding: seeK (`K`), by words or a SQL condition, with an index of the
+  contents, and the fuzzy find (`|`); the views of the list (Alt+V).
 - Comparing two files side by side (`J`), and Linux packages in the viewer.
 
 ### Next

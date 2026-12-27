@@ -25,17 +25,16 @@ funktioniert.
 | Ctrl+C | Copy | ja | ja | Kopiert die markierten Dateien in ein Zielverzeichnis, ohne Pfade. Alt+C behält die Pfade bei. [Kopieren und Verschieben](copy-move.md) |
 | Ctrl+D | Delete | ja | ja | Löscht die markierten Dateien nach Bestätigung. Sie wandern in den Papierkorb, wenn `delete_to_trash` aktiv ist. [Löschen](delete.md) |
 | Ctrl+G | Git | ja | ja | Öffnet das Git-Menü. Erscheint nur bei aktivierter Git-Option. [Git](git.md) |
+| Ctrl+K | seeK | ja | ja | seeK unter den markierten Dateien von allem Eingelesenen. [seeK](sql.md) |
 | Ctrl+M | Move | ja | ja | Verschiebt die markierten Dateien in ein Zielverzeichnis. Drücken Sie in Terminals ohne Kitty-Tastaturprotokoll `F4` `M`. [Kopieren und Verschieben](copy-move.md) |
 | Ctrl+N | New date | | ja | Ändert das Änderungsdatum der markierten Dateien. [Berechtigungen und Datum](attributes.md) |
 | Ctrl+O | Open | | ja | Öffnet jede markierte Datei im Standardprogramm des Systems. [Das Dateifenster](files.md) |
-| Ctrl+P | Phrase | ja | ja | Öffnet das Suchfeld für markierte Dateien: listet diejenigen auf, die die eingegebenen Wörter enthalten. [Das Suchfeld](sql.md#das-suchfeld-p) |
 | Ctrl+R | Rename | ja | ja | Benennt die markierten Dateien mit einer Maske um. [Umbenennen](rename.md) |
 | Ctrl+S | Showall | ja | | Listet die markierten Dateien von allem Eingelesenen auf. [Das Baumfenster](tree.md) |
 | Ctrl+S | Search | | ja | Durchsucht die markierten Dateien nach einem Text und hebt die Markierung bei fehlender Übereinstimmung auf. [Markierte Dateien durchsuchen](search.md) |
 | Ctrl+T | Tag | ja | ja | Dateien: markiert die gesamte Liste. Baum: markiert alles Eingelesene, was zum Filespec passt. [Markierungen und Gruppenoperationen](tagging.md) |
 | Ctrl+U | Untag | ja | ja | Dateien: hebt die Markierung der gesamten Liste auf. Baum: hebt die Markierung von allem Eingelesenen auf, was zum Filespec passt. |
 | Ctrl+V | View | | ja | Öffnet die markierten Dateien nacheinander im Betrachter; `N` und `P` wechseln zwischen den Dateien. [Markierte Dateien durchsuchen](search.md) |
-| Ctrl+W | Where | ja | ja | Behält die markierten Dateien in der Liste, die einer SQL-Bedingung entsprechen. [Eine SQL-Bedingung](sql.md#eine-sql-bedingung-w) |
 | Ctrl+Y | Yank | ja | ja | Kopiert die Pfade der markierten Dateien in die Zwischenablage. |
 
 ## Funktionstasten

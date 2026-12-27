@@ -49,7 +49,7 @@ mod reading;
 mod remote;
 mod scan;
 mod search;
-mod search_box;
+mod seek;
 mod session;
 mod settings;
 mod shell;

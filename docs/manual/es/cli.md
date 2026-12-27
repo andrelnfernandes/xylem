@@ -36,7 +36,7 @@ archivos: véase [Windows](windows.md#el-menú-del-explorador).
 `xy --chooser-file ARCHIVO` permite que otro programa te pida archivos: un
 editor, un script o el diálogo "abrir archivo" de un programa gráfico. Xylem
 se abre como de costumbre, con `CHOOSING` en la cabecera, y todo funciona como
-siempre: Branch, Showall, Filespec, `W` y la búsqueda difusa, así que los
+siempre: Branch, Showall, Filespec, seeK (`K`) y la búsqueda difusa, así que los
 archivos pueden venir de muchas carpetas.
 
 | Tecla | Qué hace |

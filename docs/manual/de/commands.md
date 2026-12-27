@@ -26,19 +26,18 @@ funktioniert.
 | `H` | Hash | | ja | Prüft die Datei gegen einen Hash: den, den Sie einfügen, oder den einer Prüfsummendatei daneben (`SHA256SUMS`, `name.sha256`); ohne beides zeigt es ihren SHA-256 und kopiert ihn. |
 | `I` | Invert | ja | ja | Markiert nicht markierte Dateien und hebt Markierungen markierter Dateien auf: für das Verzeichnis im Baum, für die Liste im Dateifenster. |
 | `J` | Jfc | | ja | Vergleicht zwei Dateien nebeneinander: die beiden markierten, die Datei mit der gleichnamigen im anderen Fenster oder mit der, die Sie eingeben. [JFC](jfc.md) |
+| `K` | seeK | ja | ja | Findet Dateien über Wörter in ihrem Namen oder Text oder über eine SQL-Bedingung, im Ordner und seinen Unterordnern; Enter zeigt sie in der Liste. [seeK](sql.md) |
 | `L` | Log | ja | | Öffnet ein anderes Verzeichnis oder einen entfernten Rechner als Baum dieses Fensters. [Treespec und Log](treespec.md) |
 | `M` | Makedir | ja | | Erstellt ein Unterverzeichnis im Verzeichnis unter dem Cursor. |
 | `M` | Move | | ja | Verschiebt die Datei. [Kopieren und Verschieben](copy-move.md) |
 | `N` | New date | ja | ja | Ändert das Änderungsdatum der Datei oder des Verzeichnisses. [Berechtigungen und Datum](attributes.md) |
 | `O` | Oops | ja | | Stellt das zuletzt in den Papierkorb Verschobene wieder her. Im Dateifenster Ctrl+Z. [Löschen](delete.md) |
 | `O` | Open | | ja | Öffnet die Datei mit dem Standardprogramm des Systems. [Das Dateifenster](files.md) |
-| `P` | Phrase | ja | ja | Öffnet das Suchfeld: listet eingelesene Dateien auf, die die eingegebenen Wörter enthalten. [Das Suchfeld](sql.md#das-suchfeld-p) |
 | `R` | Rename | ja | ja | Benennt die Datei oder das Verzeichnis um. [Umbenennen](rename.md) |
 | `S` | Showall | ja | ja | Listet alle eingelesenen Dateien des Fensters auf. |
 | `T` | Tag | ja | ja | Dateien: markiert die Datei und rückt nach unten. Baum: markiert die Dateien des Verzeichnisses. [Markierungen und Gruppenoperationen](tagging.md) |
 | `U` | Untag | ja | ja | Dateien: hebt die Markierung der Datei auf und rückt nach unten. Baum: hebt die Markierung der Verzeichnisdateien auf. |
 | `V` | View | | ja | Öffnet die Datei im Betrachter: Text, Hexadezimal oder Tabelle. [Der Betrachter](viewer.md) |
-| `W` | Where | ja | ja | Behält die Dateien in der Liste, die einer SQL-Bedingung entsprechen. [Eine SQL-Bedingung](sql.md#eine-sql-bedingung-w) |
 | `X` | eXecute | ja | ja | Führt einen Shell-Befehl aus. `%f` steht für die Datei, `%t` für die markierten Dateien. [eXecute](execute.md) |
 | `Y` | Yank | ja | ja | Kopiert den Pfad der Datei oder des Verzeichnisses in die Zwischenablage. |
 | `Q` | Quit | ja | ja | Beendet das Programm nach Bestätigung. [Beenden und Verzeichnis der Shell wechseln](quit.md) |

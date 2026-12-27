@@ -70,7 +70,7 @@ Xylem 将外部文件视为潜在恶意：绝不应因文件内容或文件名�
 - [内置终端](terminal.md)
 - [远程主机 (SSH)](remote.md)：作为目录树浏览另一台机器或容器
 - [云存储 (rclone)](cloud.md)：Google Drive、S3 等
-- [用 SQL 查找文件](sql.md)：针对文件及其内容的条件（W），以及文件中的单词（P）
+- [查找文件：seeK](sql.md)：单词，或针对文件及其文本的 SQL 条件（K）
 - [表格](tables.md)：以表格形式查看电子表格、CSV、dBase、SQLite 和 Parquet，可用 SQL 筛选，并以表单形式查看每条记录
 - [书签](bookmarks.md)
 

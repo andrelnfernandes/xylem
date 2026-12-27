@@ -30,7 +30,7 @@ column where it goes wrong.
 
 The prompt opens empty, so what you type is not added to the current filespec; **F2** brings the current one into the line, to change it. `*` (or an empty prompt) shows everything. **↑** lists earlier filespecs ([history](execute.md#history)). The history keeps what you typed.
 
-To pick files by a SQL condition (**W**) or by the words in them (**P**), see [Finding files](sql.md). For every way of finding files and folders, see [Finding files and folders](finding.md).
+To find files by a SQL condition or by the words in their name or text, see [seeK](sql.md) (**K**). For every way of finding files and folders, see [Finding files and folders](finding.md).
 
 See also: [the file window](files.md), [tags](tagging.md) (Ctrl+T in the tree
 tags what matches the filespec).

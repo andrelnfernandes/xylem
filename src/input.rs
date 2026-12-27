@@ -129,13 +129,9 @@ pub enum Command {
     Right,
     Back,
     Filespec,
-    /// W: a SQL condition over the files of the list; `tagged` (Ctrl+W),
-    /// over the tagged ones.
-    Where {
-        tagged: bool,
-    },
-    /// P: search box with as-you-type words; `tagged` (Ctrl+P), on tagged files.
-    SearchBox {
+    /// K (seeK): finds files by words or by a SQL condition, in the folder
+    /// and its subfolders; `tagged` (Ctrl+K), among the tagged files.
+    Seek {
         tagged: bool,
     },
     Showall,

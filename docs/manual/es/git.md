@@ -42,7 +42,7 @@ mientras una lectura tarda más de un segundo el título de la ventana de
 archivos dice `git status...`. Un repositorio cuyo estado tardó mucho se vuelve
 a leer por sí solo con menos frecuencia: diez veces lo que tardó la última
 lectura, así que una de dos minutos espera unos veinte, salvo que F3 o una
-operación lo pidan. Una condición de `W` sobre `git` espera hasta dos segundos
+operación lo pidan. Una condición de seeK sobre `git` espera hasta dos segundos
 por el estado, y avisa cuando todavía se está leyendo.
 
 ## Diff en el visor

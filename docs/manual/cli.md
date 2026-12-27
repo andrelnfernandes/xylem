@@ -36,7 +36,7 @@ files: see [Windows](windows.md#the-explorer-menu).
 `xy --chooser-file FILE` lets another program ask you for files: an editor,
 a script, or the "open file" dialog of a graphical program. Xylem opens as
 usual, with `CHOOSING` in the header, and everything works as always:
-Branch, Showall, Filespec, `W` and the fuzzy find, so the files can come
+Branch, Showall, Filespec, seeK (`K`) and the fuzzy find, so the files can come
 from many folders.
 
 | Key | What it does |

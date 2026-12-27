@@ -5,18 +5,17 @@ und markiert sie, bereit zum Kopieren, Verschieben oder Löschen.
 
 ## Schritte
 
-1. Setzen Sie den Cursor im Baum auf `projects` und drücken Sie `B`. Das
-   Dateifenster listet die Dateien des gesamten Zweigs auf.
-2. Drücken Sie `W`. Die Eingabezeile fragt nach einer Bedingung.
-3. Geben Sie `ext = 'jpg' AND size > 1000000` ein und drücken Sie Enter. Die
-   Liste behält die Dateien, die der Bedingung entsprechen, und die Fußzeile
-   nennt deren Anzahl.
-4. Drücken Sie Ctrl+T. Die verbliebenen Dateien der Liste werden markiert.
+1. Setzen Sie den Cursor im Baum auf `projects` und drücken Sie `K`. Das
+   seeK-Feld öffnet sich und sucht im Ordner und seinen Unterordnern.
+2. Geben Sie `ext = 'jpg' AND size > 1000000` ein. Die Dateien, die die
+   Bedingung erfüllen, erscheinen beim Tippen.
+3. Drücken Sie Enter. Das Dateifenster listet sie auf, in Branch.
+4. Drücken Sie Ctrl+T. Die Dateien der Liste werden markiert.
 
 ![Die vier Schritte: Branch auf projects, W, die eingegebene Bedingung und die 12 verbliebenen, mit Ctrl+T markierten Dateien](../../screenshots/howto-sql-filter.gif)
 
 Der Titel des Dateifensters zeigt die Bedingung an: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. Ein Druck auf `W` mit leerer Eingabe zeigt
+'jpg' AND size > 1000000 (12)`. `K`, dann Enter ohne Eingabe, zeigt
 wieder die gesamte Liste; die Markierungen bleiben erhalten.
 
 ## Die Bedingung formulieren
@@ -31,21 +30,23 @@ steht in einfachen Anführungszeichen, Zahlen werden als Ganzes geschrieben.
 | Namen, die mit `report` beginnen | `name LIKE 'report%'` |
 | Namen wie `log-2026.txt`, über einen regulären Ausdruck | `name REGEXP '^log-[0-9]{4}'` |
 | noch nicht markierten Dateien | `NOT tagged` |
-| Dateien, die einen Text enthalten | `contains('invoice')` |
+| Dateien, die einen Text enthalten | `content LIKE '%invoice%'` |
 
-[Eine SQL-Bedingung](sql.md#eine-sql-bedingung-w) listet alle Spalten auf.
+[Eine SQL-Bedingung](sql.md#eine-sql-bedingung) listet alle Spalten auf.
 
 ## Wenn das Ergebnis unerwartet ist
 
 - **`No column "jpg"`.** Der Text wurde ohne Anführungszeichen eingetippt.
   `ext = jpg` vergleicht zwei Spalten; `ext = 'jpg'` vergleicht mit dem Text.
-- **Erwartete Dateien fehlen.** `W` prüft nur eingelesene Dateien. Öffnen Sie
-  vorher den Branch oder lesen Sie weitere Ordner mit `*` ein und nutzen Sie
-  `S` (Showall).
-- **Es ändert sich nichts.** Keine Datei erfüllt die Bedingung und die Liste
-  bleibt unverändert.
-- **`contains` fragt vor Ausführung nach.** Es liest jede zu prüfende Datei ein;
-  die Abfrage nennt Anzahl der Dateien und Bytes.
+- **Nichts wird gefunden.** Das Feld sagt, welchen Teil der Bedingung keine
+  Datei erfüllt und was die Liste ausschließt (versteckte Dateien, die
+  Filespec).
+- **Erwartete Dateien fehlen.** Sehen Sie auf die Zeile `In:`: Mit Tab ändert
+  sich, wo das Feld sucht (tagged, the list, this folder, folder and
+  subfolders).
+- **`content` fragt vor Ausführung nach.** Es fragt nur, wenn die zu lesenden
+  Dateien zusammen mehr als 2 GiB ausmachen oder auf einem anderen Rechner
+  liegen.
 
 Siehe auch: [Filespec](filespec.md),
 [Markierungen und Gruppenoperationen](tagging.md),

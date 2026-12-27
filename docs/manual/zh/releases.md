@@ -7,8 +7,9 @@
 
 **新增。**
 
-- `W` 可接受完整查询，由 SQLite 在列表上执行：`SELECT ext, sum(size) FROM files GROUP BY ext`。结果以表格打开，其中 `s` 按光标所在列排序，Ctrl+T 在目录树中标记结果里的文件，Ctrl+S 以标题保存该查询。查询中有每个文件的顶层文件夹（`top`）、类型、所有者和组，可用 `contains()`、`words()`、`lines()` 和 `sha256()` 查看文件内容（压缩包内和通过 SSH 也可以，SSH 下会先询问），还能把列表与保存在文件中的表连接：`file('owners.csv')`。Alt+V、`Q` 列出 14 个现成查询和最多 20 个你自己的查询。[完整查询](sql.md#完整查询select)
-- `W`、表格过滤器和 Batch 的条件可使用正则表达式：`name REGEXP '^log-[0-9]{4}'`。查看器的搜索也可以：在提示行按 F4 在文本、正则和十六进制之间切换。[SQL](sql.md#sql-条件-w)、[搜索](viewer.md#搜索)
+- **K**（seeK）取代了 `W` 和 `P`：一个输入框，可输入单词（在文件名或文本中查找）、SQL 条件（文本是列 `content`：`content LIKE '%invoice%'`）或完整查询。结果随输入实时出现，Enter 把它们变成文件列表。它在文件夹及其子文件夹中查找，Tab 可更改范围（此文件夹、列表、用 Ctrl+K 查找已标记的文件）。它自行读取文本，只有超过 2 GiB 或经 SSH 时才询问；找不到时会说明原因：没有任何文件满足的那部分条件、现有的扩展名、未读取的文件、隐藏文件和 filespec。[seeK](sql.md)
+- seeK 可接受完整查询，由 SQLite 在列表上执行：`SELECT ext, sum(size) FROM files GROUP BY ext`。结果以表格打开，其中 `s` 按光标所在列排序，Ctrl+T 在目录树中标记结果里的文件，Ctrl+S 以标题保存该查询。查询中有每个文件的顶层文件夹（`top`）、类型、所有者和组，可用 `contains()`、`words()`、`lines()` 和 `sha256()` 查看文件内容（压缩包内和通过 SSH 也可以，SSH 下会先询问），还能把列表与保存在文件中的表连接：`file('owners.csv')`。Alt+V、`Q` 列出 14 个现成查询和最多 20 个你自己的查询。[完整查询](sql.md#完整查询select)
+- seeK、表格过滤器和 Batch 的条件可使用正则表达式：`name REGEXP '^log-[0-9]{4}'`。查看器的搜索也可以：在提示行按 F4 在文本、正则和十六进制之间切换。[SQL](sql.md#sql-条件)、[搜索](viewer.md#搜索)
 - `xy --view FILE` 在查看器中显示一个文件，然后回到 shell，如同分页器：没有边框，因此终端的鼠标可以直接选取文字；可读取标准输入（`cmd | xy --view -`）；可从某一行或某段文字开始（`+120`、`+/error`）；多个文件用 `N` 和 `P` 切换；`-s` 和 `-tN`；显示 `git log --color` 的颜色和 `man` 手册页的粗体；Ctrl+Z。输出到管道或文件时，像 `cat` 一样复制字节。经管道传入的表格（CSV、TSV、JSON Lines、SQLite、Parquet、XLSX、ODS）以表格打开。`-F` 把一屏能放下的文本直接写出然后结束，与 `less -F` 相同。在文本中，`2`、`4` 和 `8` 设置制表位，`0` 恢复它，用 V 查看时也一样。[在查看器中打开单个文件](cli.md#在查看器中打开单个文件)
 - 在目录树中，Alt+G 把一个分支嫁接到另一个文件夹：同一磁盘上是一次重命名；到另一磁盘时，先复制分支，逐个校验文件，然后才删除原件。[Graft](tree.md#graft)
 - Copy 和 Move 会显示速度和剩余时间（`12.0 MiB/s  1:25 left`）。[还剩多少时间](copy-move.md#还剩多少时间)
@@ -33,6 +34,7 @@
 
 **变更。**
 
+- `W`（Where）、`Ctrl+W`、`P`（Phrase）和 `Ctrl+P` 已移除：seeK（`K`、`Ctrl+K`）完成它们的工作。绑定了 `where` 或 `search_box` 的配置会得到 seeK。[seeK](sql.md)
 - 在 rclone 挂载或 SMB 共享上，F3、跳转到某个路径、`V`、Autoview 和 Prune 不再在等待网络时卡住按键。[云端挂载的特殊之处](cloud.md#云端挂载的特殊之处)
 - 在目录树中尚未读取的目录上按 Enter，会读取该目录并进入其文件列表；以前会进入一个显示 `Not logged` 的窗口。[移动光标](tree.md#移动光标)
 - Norton Guide 现在一次显示一个条目，并使用其自身的颜色，而不是一个长文档。[Norton Guides](viewer.md#norton-guides)
@@ -155,8 +157,8 @@
 
 **新增。**
 
-- `W` 在列表中仅保留符合 SQL 条件的文件，Ctrl+W 在已标记文件中筛选。`contains('text')` 读取文件内容，`words('text')` 使用通过 Alt+N 构建的索引。[SQL 条件](sql.md#sql-条件-w)
-- `P` 打开搜索框，根据输入的词语列出文件。[搜索框](sql.md#搜索框-p)
+- `W` 在列表中仅保留符合 SQL 条件的文件，Ctrl+W 在已标记文件中筛选。`contains('text')` 读取文件内容，`words('text')` 使用通过 Alt+N 构建的索引。[SQL 条件](sql.md#sql-条件)
+- `P` 打开搜索框，根据输入的词语列出文件。[搜索框](sql.md)
 - CSV、TSV、JSON Lines、DBF 和 SQLite 表格在查看器中不再有行数限制。电子表格仍保留 50,000 行的上限。[表格](tables.md)
 - 在表格中，Enter 以表单形式显示记录，`c` 复制它；`c` 也会复制 `i` 显示的结构。[表格](tables.md)
 - 超过 16 MiB 的文本通过窗口读取，没有大小限制。[大文件](viewer.md#大文件)

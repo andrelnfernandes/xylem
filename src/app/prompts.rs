@@ -10,11 +10,6 @@ pub struct Prompt {
 
 pub(crate) enum PromptKind {
     Filespec,
-    /// W: a SQL condition over the files of the list (the tagged ones with
-    /// Ctrl+W).
-    Where {
-        tagged: bool,
-    },
     /// Duplicates: where to write the list.
     ExportDuplicates,
     /// H: the hash to check the file at this path against.
@@ -119,7 +114,6 @@ impl PromptKind {
     fn history_key(&self) -> Option<&'static str> {
         Some(match self {
             PromptKind::Filespec => "filespec",
-            PromptKind::Where { .. } => "where",
             PromptKind::ExportDuplicates => "export",
             // One list of places: those logged and those copied or moved to.
             PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => PLACES,
@@ -745,7 +739,7 @@ impl App {
         self.remember_in(PLACES, place);
     }
 
-    fn remember_in(&mut self, key: &str, text: &str) {
+    pub(crate) fn remember_in(&mut self, key: &str, text: &str) {
         if text.trim().is_empty() {
             return;
         }
@@ -819,7 +813,6 @@ impl App {
                 self.filespec = spec;
                 self.refresh_files();
             }),
-            PromptKind::Where { tagged } => self.set_query(&text, tagged),
             PromptKind::QueryTitle { sql } => self.save_query(sql, &text),
             PromptKind::Log => self.log(&text),
             PromptKind::CompareWith { left } => {

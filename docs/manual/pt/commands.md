@@ -24,19 +24,18 @@ Na ordem dos menus. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | `H` | Hash | | sim | Confere o arquivo contra um hash: o que você cola, ou o que um arquivo de somas ao lado dá (`SHA256SUMS`, `nome.sha256`); sem nenhum dos dois, mostra o SHA-256 e o copia. |
 | `I` | Invert | sim | sim | Marca os desmarcados e desmarca os marcados: do diretório na árvore, da lista na janela de arquivos. |
 | `J` | Jfc | | sim | Compara dois arquivos lado a lado: os dois marcados, o arquivo com o de mesmo nome na outra janela, ou com o que você digitar. [JFC](jfc.md) |
+| `K` | seeK | sim | sim | Encontra arquivos por palavras no nome ou no texto, ou por uma condição SQL, na pasta e nas subpastas; Enter os mostra na lista. [seeK](sql.md) |
 | `L` | Log | sim | | Abre outro diretório, ou máquina remota, como a árvore desta janela. [Log](treespec.md) |
 | `M` | Makedir | sim | | Cria um subdiretório no diretório sob o cursor. |
 | `M` | Move | | sim | Move o arquivo. [Copiar e Mover](copy-move.md) |
 | `N` | New date | sim | sim | Define a data de modificação do arquivo ou diretório. [Permissões e datas](attributes.md) |
 | `O` | Oops | sim | | Restaura o último item enviado para a lixeira. Na janela de arquivos, use Ctrl+Z. [Excluir](delete.md) |
 | `O` | Open | | sim | Abre o arquivo no aplicativo padrão do sistema. [A janela de arquivos](files.md) |
-| `P` | Phrase | sim | sim | Abre a caixa de busca: lista os arquivos lidos que contêm as palavras digitadas. [A caixa de busca](sql.md#a-caixa-de-busca-p) |
 | `R` | Rename | sim | sim | Renomeia o arquivo ou o diretório. [Renomear](rename.md) |
 | `S` | Showall | sim | sim | Lista todos os arquivos lidos da janela. |
 | `T` | Tag | sim | sim | Arquivos: marca o arquivo e desce uma linha. Árvore: marca os arquivos do diretório. [Marcações](tagging.md) |
 | `U` | Untag | sim | sim | Arquivos: desmarca o arquivo e desce uma linha. Árvore: desmarca os arquivos do diretório. |
 | `V` | View | | sim | Abre o arquivo no visualizador: texto, hexadecimal ou tabela. [O visualizador](viewer.md) |
-| `W` | Where | sim | sim | Mantém na lista os arquivos que atendem a uma condição SQL. [Uma condição SQL](sql.md#uma-condição-sql-w) |
 | `X` | eXecute | sim | sim | Executa um comando do shell. `%f` representa o arquivo e `%t` os arquivos marcados. [eXecute](execute.md) |
 | `Y` | Yank | sim | sim | Copia o caminho do arquivo ou diretório para a área de transferência. |
 | `Q` | Quit | sim | sim | Sai do programa, após confirmação. [Sair](quit.md) |

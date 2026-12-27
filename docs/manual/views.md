@@ -12,10 +12,10 @@ A small menu asks which one, each with its letter:
 | `Q` | [Queries](sql.md#ready-made-queries) | What takes the space, what is largest, what repeats? Ready-made SQL queries |
 
 A view works on **the current list**: the directory, the Branch or the
-Showall, with the filespec and the `W` condition that are on. It only reads:
+Showall, with the filespec and the seeK condition that are on. It only reads:
 nothing in a view deletes, moves or changes a file. What you choose in it
 goes back to the classic list as a filter, and from there Ctrl+T, Ctrl+C or
-Batch act as always. **W with no text** takes that filter away, as it does
+Batch act as always. **K**, then **Enter** with nothing typed, takes that filter away, as it does
 with a condition.
 
 Each view can also have a key of its own in `[keys]`
@@ -128,18 +128,18 @@ Files with no date are counted below it.
 | Enter | back to the file window with only the files of the bar or range |
 | Esc | back, changing nothing |
 
-Enter turns the choice into a [W condition](sql.md) on `modified`, such as
+Enter turns the choice into a [seeK condition](sql.md) on `modified`, such as
 `modified >= '2026-11-18 00:00:00' AND modified < '2026-11-19 00:00:00'`,
 joined with AND to the condition that was already on. The title of the file
-window shows it, and **W with no text** takes it away.
+window shows it, and **K**, then **Enter** with nothing typed, takes it away.
 
 ## Table
 
 The list opens in the [table viewer](tables.md), one file per row, with
-the columns of the [W condition](sql.md): `name`, `ext`, `dir`, `size`,
+the columns of the [seeK condition](sql.md): `name`, `ext`, `dir`, `size`,
 `disk`, `modified`, `age_days`, `mode`, `kind` and `tagged`, and `git` and
 `dup` when some file of the list has a Git status or is in a group of
-[duplicates](duplicates.md). The values are the ones `W` sees, so a
+[duplicates](duplicates.md). The values are the ones seeK sees, so a
 condition that works in one works in the other.
 
 There the list has what tables have: the SQL filter (`\` or `&`), the
@@ -153,9 +153,9 @@ viewer do not: the order of the file window does not change.
 |---|---|
 | `\` or `&` | the SQL filter of the table |
 | `s` | sort by the column under the cursor; `s` again, the other way; the filter stays on |
-| `W` | back to the file window, with the filter as its W condition, joined with AND to the one that was on |
+| `W` | back to the file window, with the filter as its condition (the one seeK sets), joined with AND to the one that was on |
 | Esc | back, changing nothing |
 
 The table is the list as it was when it opened: a file tagged or changed
 after that shows in it the next time it opens. `type`, which reads each
-file, is not a column here; `W` still has it.
+file, is not a column here; seeK still has it.

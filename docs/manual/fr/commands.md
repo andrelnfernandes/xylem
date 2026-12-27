@@ -26,19 +26,18 @@ fonctionne.
 | `H` | Hash | | oui | Vérifie le fichier contre une empreinte : celle que vous collez, ou celle que donne un fichier de sommes à côté (`SHA256SUMS`, `nom.sha256`) ; sans l'une ni l'autre, montre son SHA-256 et le copie. |
 | `I` | Invert | oui | oui | Marque les fichiers non marqués et démarque les marqués : du répertoire dans l'arborescence, de la liste dans les fichiers. |
 | `J` | Jfc | | oui | Compare deux fichiers côte à côte : les deux marqués, le fichier avec celui du même nom dans l'autre fenêtre, ou avec celui que vous tapez. [JFC](jfc.md) |
+| `K` | seeK | oui | oui | Trouve des fichiers par des mots dans leur nom ou leur texte, ou par une condition SQL, dans le dossier et ses sous-dossiers ; Enter les affiche dans la liste. [seeK](sql.md) |
 | `L` | Log | oui | | Ouvre un autre répertoire, ou une machine distante, comme arborescence de cette fenêtre. [Treespec et Log](treespec.md) |
 | `M` | Makedir | oui | | Crée un sous-répertoire dans le répertoire sous le curseur. |
 | `M` | Move | | oui | Déplace le fichier. [Copier et Déplacer](copy-move.md) |
 | `N` | New date | oui | oui | Modifie la date de modification du fichier ou répertoire. [Permissions et dates](attributes.md) |
 | `O` | Oops | oui | | Restaure le dernier élément envoyé à la corbeille. Dans la fenêtre de fichiers, Ctrl+Z. [Supprimer](delete.md) |
 | `O` | Open | | oui | Ouvre le fichier dans l'application par défaut du système. [La fenêtre de fichiers](files.md) |
-| `P` | Phrase | oui | oui | Ouvre la boîte de recherche : liste les fichiers lus contenant les mots saisis. [La boîte de recherche](sql.md#la-boîte-de-recherche-p) |
 | `R` | Rename | oui | oui | Renomme le fichier ou le répertoire. [Renommer](rename.md) |
 | `S` | Showall | oui | oui | Liste tous les fichiers lus de la fenêtre. |
 | `T` | Tag | oui | oui | Fichiers : marque le fichier et descend. Arborescence : marque les fichiers du répertoire. [Marquage et opérations groupées](tagging.md) |
 | `U` | Untag | oui | oui | Fichiers : démarque le fichier et descend. Arborescence : démarque les fichiers du répertoire. |
 | `V` | View | | oui | Ouvre le fichier dans la visionneuse : texte, hexadécimal ou tableau. [La visionneuse](viewer.md) |
-| `W` | Where | oui | oui | Conserve dans la liste les fichiers répondant à une condition SQL. [Une condition SQL](sql.md#une-condition-sql-w) |
 | `X` | eXecute | oui | oui | Lance une commande shell. `%f` représente le fichier et `%t` les fichiers marqués. [eXecute](execute.md) |
 | `Y` | Yank | oui | oui | Copie le chemin du fichier ou répertoire dans le presse-papiers. |
 | `Q` | Quit | oui | oui | Quitte l'application après confirmation. [Quitter et changer le répertoire du shell](quit.md) |

@@ -126,9 +126,8 @@ not on another machine nor inside an archive; there, `sha256()` in a
 | `C` / `M` | [copy / move](copy-move.md) the file |
 | `D` or Del | [delete](delete.md) it (Shift+Del: permanently) |
 | `R` | [rename](rename.md) it; Ctrl+R renames the tagged files with a mask |
-| `W` / `Ctrl+W` | filter by [SQL condition](sql.md#a-sql-condition-w) (list / tagged) |
-| `P` / `Ctrl+P` | [search box](sql.md#the-search-box-p): find files by words as you type |
-| `Alt+N` | [index](sql.md#whole-words-and-an-index-words) this branch, for words() in W and the search box |
+| `K` / `Ctrl+K` | [seeK](sql.md): find files by words or a SQL condition (folder and subfolders / tagged) |
+| `Alt+N` | [index](sql.md#an-index) this branch, so that seeK finds words at once |
 | `A` | [permissions](attributes.md) |
 | `N` | [change the date](attributes.md) |
 | Alt+S | [sort](sort.md) |

@@ -63,8 +63,8 @@ impl App {
             return;
         }
 
-        if self.search_box.is_some() {
-            self.search_box_key(key);
+        if self.seek.is_some() {
+            self.seek_key(key);
             return;
         }
 
@@ -841,26 +841,7 @@ impl App {
             Command::Filespec => {
                 self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), "");
             }
-            Command::Where { tagged } => {
-                // The first time, examples to copy and change.
-                let history = self.history.entry("where".into()).or_default();
-                if history.is_empty() {
-                    history.extend(crate::model::query::EXAMPLES.iter().map(|s| s.to_string()));
-                }
-                let text = match &self.query {
-                    Some(q) if q.tagged() == tagged => q.text().to_string(),
-                    _ => String::new(),
-                };
-                let label = if tagged {
-                    "WHERE (tagged files): "
-                } else {
-                    "WHERE (files of the list): "
-                };
-                self.open_prompt(PromptKind::Where { tagged }, label.into(), &text);
-            }
-            Command::SearchBox { tagged } => {
-                self.open_search_box(tagged);
-            }
+            Command::Seek { tagged } => self.open_seek(tagged),
             Command::Showall => self.set_view(FileView::Showall),
             Command::ShowallTagged => {
                 let refs = self.logged_matching_files();
@@ -1064,82 +1045,131 @@ impl App {
         }
     }
 
-    pub(crate) fn open_search_box(&mut self, tagged: bool) {
-        let mut sb = crate::search_box::SearchBox::new(tagged);
-        sb.update_search(&self.panes[self.active]);
-        self.search_box = Some(sb);
+    /// K (Ctrl+K: among the tagged files): opens the seeK box, looking in
+    /// the folder and its subfolders (in Branch, from where it started).
+    pub(crate) fn open_seek(&mut self, tagged: bool) {
+        use crate::seek::{Seek, Universe};
+        let origin = match self.view {
+            FileView::Branch(id) => id,
+            _ => self.current(),
+        };
+        let universe = if tagged {
+            Universe::Tagged
+        } else {
+            Universe::Branch
+        };
+        self.seek = Some(Seek::new(universe, origin));
+        self.seek_search();
     }
 
-    pub(crate) fn search_box_key(&mut self, key: KeyEvent) {
-        let Some(sb) = &mut self.search_box else {
+    /// Runs the box's search, after reading the branch from the disk when
+    /// the box looks in the subfolders and they are not all logged.
+    pub(crate) fn seek_search(&mut self) {
+        let Some(seek) = &mut self.seek else {
             return;
         };
+        let origin = seek.origin;
+        let branch = seek.universe == crate::seek::Universe::Branch;
+        if branch && !seek.logged && !self.panes[self.active].tree.branch_read(origin) {
+            seek.logged = true;
+            seek.loading = true;
+            seek.invalidate();
+            self.log_for_view(
+                origin,
+                crate::model::tree::LogJob::new(origin, false),
+                crate::app::AfterLog::Seek,
+            );
+            return;
+        }
+        if self.job.is_some() || self.cloud_log.is_some() {
+            // The branch is still being read: the search waits for it.
+            return;
+        }
+        // The Git status is read in the background: a condition on it waits
+        // for it a little, as W did.
+        let text = self
+            .seek
+            .as_ref()
+            .map(|s| s.input.text.clone())
+            .unwrap_or_default();
+        let git = crate::seek::condition(&text)
+            .and_then(|c| crate::model::query::FileQuery::parse(&c, false).ok())
+            .is_some_and(|q| q.uses_git());
+        let mut unknown = false;
+        if git {
+            self.refresh_git();
+            let dir = self.current_path();
+            unknown = !self
+                .git_status
+                .borrow_mut()
+                .known(&dir, std::time::Duration::from_secs(2));
+        }
+        let pane = &self.panes[self.active];
+        if let Some(seek) = &mut self.seek {
+            seek.update_search(pane);
+            if unknown && seek.error.is_none() {
+                seek.error =
+                    Some("The Git status is still being read: type a space to look again".into());
+            }
+        }
+    }
 
-        if sb.confirming_unindexed {
+    pub(crate) fn seek_key(&mut self, key: KeyEvent) {
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if seek.confirming {
             match key.code {
-                KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
-                    sb.start_reading_unindexed();
-                }
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => {
-                    sb.confirming_unindexed = false;
-                }
+                KeyCode::Char('y' | 'Y') | KeyCode::Enter => seek.start_reading(),
+                KeyCode::Char('n' | 'N') | KeyCode::Esc => seek.stop_reading(),
                 _ => {}
             }
             return;
         }
-
         match key.code {
             KeyCode::Esc => {
-                if sb.reading_unindexed {
-                    sb.reading_unindexed = false;
+                if seek.reading {
+                    seek.stop_reading();
                 } else {
-                    self.search_box = None;
+                    self.seek = None;
                 }
             }
-            KeyCode::Enter => {
-                if sb.results.is_empty() && sb.unindexed_count > 0 {
-                    sb.confirming_unindexed = true;
-                } else if let Some(res) = sb.results.get(sb.selected) {
-                    let dir = res.dir.clone();
-                    let name = res.name.clone();
-                    self.search_box = None;
-                    self.goto(&dir);
-                    self.focus = Focus::Files;
-                    if let Some(i) = self.files.iter().position(|&f| self.file(f).name == name) {
-                        self.file_state.select(Some(i));
-                    }
+            KeyCode::Enter => self.seek_enter(),
+            KeyCode::Tab | KeyCode::BackTab => {
+                seek.universe = seek.universe.next(key.code == KeyCode::Tab);
+                self.seek_search();
+            }
+            KeyCode::Up => seek.move_cursor(-1),
+            KeyCode::Down => seek.move_cursor(1),
+            KeyCode::PageUp => seek.move_cursor(-(seek.page.max(5) as isize)),
+            KeyCode::PageDown => seek.move_cursor(seek.page.max(5) as isize),
+            KeyCode::Home if ctrl => {
+                seek.selected = 0;
+                seek.keep_visible();
+                seek.ensure_snippets();
+            }
+            KeyCode::End if ctrl => {
+                seek.selected = seek.results.len().saturating_sub(1);
+                seek.keep_visible();
+                seek.ensure_snippets();
+            }
+            // F2: the conditions of before, the last first.
+            KeyCode::F(2) => {
+                let history = self.history.get("where").cloned().unwrap_or_default();
+                if history.is_empty() {
+                    self.message = Some("No search of before yet".into());
+                    return;
                 }
+                let at = seek.history_at % history.len();
+                seek.history_at = at + 1;
+                seek.input = LineInput::new(&history[history.len() - 1 - at]);
+                seek.last_edit = Instant::now();
             }
-            KeyCode::Up => {
-                sb.move_cursor(-1);
-            }
-            KeyCode::Down => {
-                sb.move_cursor(1);
-            }
-            KeyCode::PageUp => {
-                let page = sb.page.max(5) as isize;
-                sb.move_cursor(-page);
-            }
-            KeyCode::PageDown => {
-                let page = sb.page.max(5) as isize;
-                sb.move_cursor(page);
-            }
-            KeyCode::Home if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                sb.selected = 0;
-                sb.keep_visible();
-                sb.ensure_snippets();
-            }
-            KeyCode::End if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                sb.selected = sb.results.len().saturating_sub(1);
-                sb.keep_visible();
-                sb.ensure_snippets();
-            }
-            KeyCode::Char('v') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(res) = sb.results.get(sb.selected) {
-                    let path = res.path.clone();
-                    let size = res.size;
-                    let line = res.line;
-                    self.search_box = None;
+            KeyCode::Char('v') if ctrl => {
+                if let Some(res) = seek.results.get(seek.selected) {
+                    let (path, size, line) = (res.path.clone(), res.size, res.line);
+                    self.seek = None;
                     match self.load_viewer(path, size) {
                         Ok(mut v) => {
                             if let Some(line) = line {
@@ -1147,34 +1177,129 @@ impl App {
                             }
                             self.viewer = Some(v);
                         }
-                        Err(e) => {
-                            self.message = Some(format!("Cannot view file: {e}"));
-                        }
+                        Err(e) => self.message = Some(format!("Cannot view file: {e}")),
                     }
                 }
             }
-            KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(res) = sb.results.get_mut(sb.selected) {
+            KeyCode::Char('t') if ctrl => {
+                if let Some(res) = seek.results.get_mut(seek.selected) {
                     let path = res.path.clone();
-                    let active = self.active;
-                    if let Some(t) = self.panes[active].toggle_tag_path(&path) {
+                    if let Some(t) = self.panes[self.active].toggle_tag_path(&path) {
                         res.tagged = t;
                     }
                 }
             }
-            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::ALT) => {
-                if sb.unindexed_count > 0 && !sb.reading_unindexed {
-                    sb.confirming_unindexed = true;
-                }
-            }
             _ => {
-                let old_text = sb.input.text.clone();
-                sb.input.handle_key(key);
+                let old = seek.input.text.clone();
+                seek.input.handle_key(key);
                 // The search runs in `tick`, once the typing pauses.
-                if sb.input.text != old_text {
-                    sb.last_edit = Instant::now();
+                if seek.input.text != old {
+                    seek.last_edit = Instant::now();
+                    seek.history_at = 0;
                 }
             }
         }
+    }
+
+    /// Enter in the box: what was found becomes the list. With nothing typed
+    /// the list shows everything again; a SELECT opens its table; a reading
+    /// still going on is waited for.
+    fn seek_enter(&mut self) {
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let text = seek.input.text.trim().to_string();
+        if text.is_empty() {
+            self.seek = None;
+            if self.query.is_some() {
+                let _ = self.set_query("", false);
+            }
+            return;
+        }
+        if crate::seek::mode_of(&text) == crate::seek::Mode::Select {
+            let tagged = seek.universe == crate::seek::Universe::Tagged;
+            self.seek = None;
+            self.remember_in("where", &text);
+            if let Err(e) = self.start_select(&text, tagged) {
+                self.message = Some(e);
+            }
+            return;
+        }
+        if seek.stale() {
+            self.seek_search();
+        }
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        if seek.error.is_some() || seek.stale() {
+            return;
+        }
+        if seek.stopped && seek.job.as_ref().is_some_and(|j| !j.is_done()) {
+            seek.start_reading();
+        }
+        if seek.reading || seek.confirming {
+            if seek.confirming {
+                seek.start_reading();
+            }
+            seek.apply_when_done = true;
+            return;
+        }
+        if seek.results.is_empty() {
+            return;
+        }
+        self.apply_seek();
+    }
+
+    /// The results become the list, in the view of the universe; nothing is
+    /// tagged.
+    pub(crate) fn apply_seek(&mut self) {
+        use crate::seek::Universe;
+        let Some(mut seek) = self.seek.take() else {
+            return;
+        };
+        let Some(job) = seek.job.take() else {
+            return;
+        };
+        let found = job.found();
+        let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
+        let where_ = match seek.universe {
+            Universe::Tagged => "the tagged files".to_string(),
+            Universe::Visible => "the list".to_string(),
+            Universe::Folder => self.tree.path(seek.origin).display().to_string(),
+            Universe::Branch => format!(
+                "{} and its subfolders",
+                self.tree.path(seek.origin).display()
+            ),
+        };
+        self.remember_in("where", seek.input.text.trim());
+        let pane = &mut self.panes[self.active];
+        pane.query = Some(job.finish());
+        match seek.universe {
+            Universe::Folder => {
+                if pane.current() != seek.origin {
+                    pane.select_node(seek.origin);
+                }
+                pane.set_view(FileView::Dir);
+            }
+            Universe::Branch => pane.set_view(FileView::Branch(seek.origin)),
+            Universe::Tagged => pane.set_view(FileView::Showall),
+            Universe::Visible => {
+                pane.refresh_files();
+                pane.focus = Focus::Files;
+            }
+        }
+        if let Some(path) = selected
+            && let Some(i) = pane
+                .files
+                .iter()
+                .position(|&f| pane.tree.path(f.dir).join(&pane.file(f).name) == path)
+        {
+            pane.file_state.select(Some(i));
+        }
+        let files = if found == 1 { "file" } else { "files" };
+        self.message = Some(format!(
+            "{} {files} found in {where_}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
+            crate::info::group(found as u64)
+        ));
     }
 }

@@ -24,19 +24,18 @@ In the order of the menus. "Tree" and "Files" say where the key works.
 | `H` | Hash | | yes | Checks the file against a hash: the one you paste, or the one a checksum file beside it gives (`SHA256SUMS`, `name.sha256`); with neither, shows its SHA-256 and copies it. [Checking a hash](files.md#checking-a-hash) |
 | `I` | Invert | yes | yes | Tags the untagged files and untags the tagged ones: of the directory in the tree, of the list in the file window. |
 | `J` | Jfc | | yes | Compares two files side by side: the two tagged ones, the file with the one of the same name in the other window, or with the one you type. [JFC](jfc.md) |
+| `K` | seeK | yes | yes | Finds files by words in their name or text, or by a SQL condition, in the folder and its subfolders; Enter shows them in the list. [seeK](sql.md) |
 | `L` | Log | yes | | Opens another directory, or a remote machine, as the tree of this window. [Log](treespec.md) |
 | `M` | Makedir | yes | | Creates a subdirectory in the directory under the cursor. |
 | `M` | Move | | yes | Moves the file. [Copy and Move](copy-move.md) |
 | `N` | New date | yes | yes | Sets the modification date of the file or directory. [Permissions and dates](attributes.md) |
 | `O` | Oops | yes | | Restores what was last sent to the trash. In the file window, Ctrl+Z. [Delete](delete.md) |
 | `O` | Open | | yes | Opens the file in the system's default program. [The file window](files.md) |
-| `P` | Phrase | yes | yes | Opens the search box: lists the logged files that contain the words typed. [The search box](sql.md#the-search-box-p) |
 | `R` | Rename | yes | yes | Renames the file or the directory. [Rename](rename.md) |
 | `S` | Showall | yes | yes | Lists every logged file of the window. |
 | `T` | Tag | yes | yes | Files: tags the file and moves down. Tree: tags the files of the directory. [Tags](tagging.md) |
 | `U` | Untag | yes | yes | Files: untags the file and moves down. Tree: untags the files of the directory. |
 | `V` | View | | yes | Opens the file in the viewer: text, hex, or a table. [The viewer](viewer.md) |
-| `W` | Where | yes | yes | Keeps in the list the files that meet a SQL condition. [A SQL condition](sql.md#a-sql-condition-w) |
 | `X` | eXecute | yes | yes | Runs a shell command. `%f` stands for the file and `%t` for the tagged files. [eXecute](execute.md) |
 | `Y` | Yank | yes | yes | Copies the path of the file or directory to the clipboard. |
 | `Q` | Quit | yes | yes | Quits, after asking. [Quitting](quit.md) |

@@ -9,7 +9,17 @@ vollständigen Versionshinweise finden sich unter
 
 **Neu.**
 
-- `W` nimmt eine ganze Abfrage an, die SQLite über die Liste ausführt:
+- **K** (seeK) tritt an die Stelle von `W` und `P`: ein Feld für Wörter, die
+  im Namen oder im Text der Dateien gefunden werden, eine SQL-Bedingung, mit
+  dem Text als Spalte `content` (`content LIKE '%invoice%'`), oder eine ganze
+  Abfrage. Die Ergebnisse erscheinen beim Tippen, und Enter macht sie zur
+  Dateiliste. Es sucht im Ordner und seinen Unterordnern, und Tab ändert das
+  (dieser Ordner, die Liste, die markierten Dateien mit Ctrl+K). Es liest den
+  Text von selbst und fragt nur über 2 GiB oder über SSH, und wenn es nichts
+  findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
+  vorhandenen Endungen, die nicht gelesenen Dateien, die versteckten Dateien
+  und die Filespec. [seeK](sql.md)
+- seeK nimmt eine ganze Abfrage an, die SQLite über die Liste ausführt:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Das Ergebnis öffnet sich
   als Tabelle, in der `s` nach der Spalte des Cursors sortiert, Ctrl+T die
   Dateien des Ergebnisses im Baum markiert und Ctrl+S die Abfrage unter einem
@@ -20,10 +30,10 @@ vollständigen Versionshinweise finden sich unter
   einer Datei liegt: `file('owners.csv')`. Alt+V, `Q` listet 14 fertige
   Abfragen und bis zu 20 eigene.
   [Eine ganze Abfrage](sql.md#eine-ganze-abfrage-select)
-- Eine Bedingung von `W`, des Tabellenfilters und des Batch nimmt einen
+- Eine Bedingung von seeK, des Tabellenfilters und des Batch nimmt einen
   regulären Ausdruck an: `name REGEXP '^log-[0-9]{4}'`. Ebenso die Suche des
   Betrachters, wo F4 an der Eingabe zwischen Text, Regex und Hex wechselt.
-  [SQL](sql.md#eine-sql-bedingung-w), [Suchen](viewer.md#suchen)
+  [SQL](sql.md#eine-sql-bedingung), [Suchen](viewer.md#suchen)
 - `xy --view DATEI` zeigt eine Datei im Betrachter und kehrt zur Shell
   zurück, wie ein Pager: ohne Rahmen, sodass die Maus des Terminals den Text
   auswählt; aus der Standardeingabe (`cmd | xy --view -`); ab einer Zeile
@@ -115,6 +125,9 @@ vollständigen Versionshinweise finden sich unter
 
 **Geändert.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) und `Ctrl+P` gibt es nicht mehr: seeK (`K`,
+  `Ctrl+K`) tut, was sie taten. Eine Konfiguration, die `where` oder
+  `search_box` belegt, bekommt seeK. [seeK](sql.md)
 - Auf einem rclone-Mount oder einer SMB-Freigabe halten F3, der Sprung zu
   einem Pfad, `V`, Autoview und Prune die Tasten nicht mehr an, während das
   Netz antwortet. [Was dort anders ist](cloud.md#was-dort-anders-ist)
@@ -447,9 +460,9 @@ belegt ein Viertel der Bildschirmhöhe.
 - `W` behält die Dateien in der Liste, die einer SQL-Bedingung entsprechen;
   Ctrl+W filtert unter den markierten Dateien. `contains('text')` liest die
   Dateiinhalte, und `words('text')` nutzt den mit Alt+N erstellten Index.
-  [Eine SQL-Bedingung](sql.md#eine-sql-bedingung-w)
+  [Eine SQL-Bedingung](sql.md#eine-sql-bedingung)
 - `P` öffnet ein Suchfeld, das Dateien nach den eingetippten Wörtern auflistet.
-  [Das Suchfeld](sql.md#das-suchfeld-p)
+  [Das Suchfeld](sql.md)
 - CSV-, TSV-, JSON-Lines-, DBF- und SQLite-Tabellen haben im Betrachter kein
   Zeilenlimit mehr. Tabellenkalkulationen behalten das Limit von 50.000 Zeilen.
   [Tabellen](tables.md)

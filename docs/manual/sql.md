@@ -1,15 +1,79 @@
-# Finding files: SQL and the search box
+# Finding files: seeK
 
-The [filespec](filespec.md) picks files by name, date and size. Xylem also finds them by a condition written in SQL, on what it knows of each file and on its contents (**W**), and by the words in them (**P**). To go to one file or folder by pieces of its name, see [Fuzzy find](fuzzy.md); for every way of finding things, [Finding files and folders](finding.md).
+**K** (seeK) finds files by what Xylem knows of each one (name, extension, size, dates, permissions, type) and by the text inside them, and shows them in the file list, where every command works on them: copy, move, delete, rename, Batch. **Ctrl+K** looks among the tagged files. The [filespec](filespec.md) (**F**) stays the quick filter by name, date and size. To go to one file or folder by pieces of its name, see [Fuzzy find](fuzzy.md); for every way of finding things, [Finding files and folders](finding.md).
 
-## A SQL condition (W)
+## The box
 
-**W** takes a condition written as the `WHERE` of a SQL query, and the list then shows only the files that meet it, on top of the filespec. **Ctrl+W** looks only at the tagged files. It works in the directory, in Branch and in Showall, and only on what is logged: a file Xylem is not showing is never a result.
+**K** opens a box over the screen. What is typed is read one of three ways, and the line under it says which:
+
+| Typed | Read as | What it finds |
+|---|---|---|
+| `invoice march` | words | the files that have each word in their name, or at the start of a word of their text |
+| `ext = 'pdf' AND size > 1000000` | a SQL condition | the files that meet it: see [the columns](#a-sql-condition) |
+| `SELECT ext, count(*) FROM files GROUP BY ext` | a whole query | a table, in the viewer: see [below](#a-whole-query-select) |
+
+A text is a condition when it has `=`, `<`, `>`, `!`, a parenthesis or a text in quotes, or when it is made only of column names and words of SQL (`NOT tagged`). Anything else is words, so `o'brien` and `name` are words.
+
+The results appear as you type, with the folder, the date and, when the text was read, the first line where the words are. **Enter** shows them in the file list, in the view of the place looked in (see below), with the cursor on the result chosen; nothing is tagged. **Ctrl+T** in the list then tags them all. The title of the file window shows the condition, and **K**, then **Enter** with nothing typed, shows the whole list again.
+
+### Where it looks
+
+The line `In:` shows the four places, and **Tab** (Shift+Tab backwards) goes from one to the next:
+
+| Place | The files looked at | Enter shows them in |
+|---|---|---|
+| tagged | the tagged files of everything logged (the place of **Ctrl+K**) | Showall |
+| the list | the files of the list as the window shows them: folder, Branch or Showall | the same view |
+| this folder | the files of the folder, without its subfolders | the folder |
+| folder and subfolders | the folder and every subfolder under it (the place of **K**) | Branch |
+
+The folder is the one under the tree cursor, or the top of the Branch when the window shows one. Subfolders not logged yet are read from the disk when the box first looks in them, as **B** reads them. Hidden files and the filespec count as in the list: a file the list would not show is not looked at.
+
+### Words
+
+Each word must be in the name of the file, anywhere in it, or at the start of a word of its text: `invoice` finds `Invoice-03.pdf`, and a file that says `invoices`, but not one that says only `reinvoice`. Case and accents do not count: `acao` finds `Ação`. All the words must be found, each in the name or in the text, in any order.
+
+### Reading the files
+
+The box reads the text of the files when what was typed needs it, by itself, once the typing stops: the line at the bottom shows how many files it has read, and **Esc** stops it, keeping what was found. **Enter** while it reads shows the results in the list when it ends. Only the files the rest of the condition leaves open are read: with `ext = 'md' AND content LIKE '%x%'`, only the `.md` files. A branch with an [index](#an-index) answers for words without reading.
+
+It asks first (`Read the text of 1,234 files (2.3 GiB)? (y/n)`) when the files to read add up to more than 2 GiB, and on another machine, where they are downloaded through SSH. On a cloud mount the text is not read: each file would be downloaded.
+
+Some files are not read: binary files (a zero byte in their first 8 KiB), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file not read is never a result, not even of `NOT`.
+
+### When nothing is found
+
+The box stays open and says what may have kept the files out:
+
+- which part of a condition no file meets (`No file here meets: ext = 'exe'`), and for one on `ext`, the extensions there are, most common first;
+- how many files were not read, and why (binary, over 256 MiB, links, unreadable);
+- for words, how they are looked for;
+- the hidden files and those the filespec leaves out of the list;
+- that it looked only in this folder, in the list or among the tagged files, when **Tab** would look in more;
+- a condition it cannot read, with what is wrong, or the columns there are.
+
+### Keys in the box
+
+| Key | |
+|---|---|
+| Enter | shows the results in the list; with nothing typed, the whole list again; a `SELECT` opens its table |
+| Tab, Shift+Tab | the next place to look in, or the one before |
+| ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | move among the results |
+| Ctrl+V | opens the result in the viewer, at the line found |
+| Ctrl+T | tags or untags the result |
+| F2 | the searches of before, the last first; again, the one before it |
+| Esc | stops the reading; otherwise closes the box |
+| F1 | this page |
+
+## A SQL condition
+
+A condition is written as the `WHERE` of a SQL query. Some to change:
 
 ```sql
 ext = 'jpg' AND size > 10000000
 ext IN ('md', 'txt') AND age_days < 7
 name LIKE 'report%' AND depth >= 2
+ext IN ('md', 'txt') AND content LIKE '%invoice%'
 ```
 
 Each file is a row with these columns:
@@ -29,56 +93,44 @@ Each file is a row with these columns:
 | `git` | the two-letter Git status (`' M'`, `'M '`, `'??'`, `'  '` if clean); `NULL` outside a repository or when Git is off |
 | `type` | what the file is, as in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); read only when the condition needs it |
 | `dup` | duplicate group number (1, 2...), if Alt+D has run; `NULL` if not a duplicate |
+| `content` | the text inside the file, only with `LIKE` or `ILIKE`: see [below](#the-text-inside-content) |
 
-The operators are those of the [table filter](tables.md#the-sql-filter): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` and parentheses. Numbers are written whole (`10000000`, not `10e6`). A name of a column that does not exist is refused with the list of those that do, and a condition that no file meets changes nothing.
+The operators are those of the [table filter](tables.md#the-sql-filter): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` and parentheses. Numbers are written whole (`10000000`, not `10e6`). A name of a column that does not exist is refused with the list of those that do.
 
-The title of the file window shows the condition after the filespec, and the message says how many files met it. **Ctrl+T** then tags them all, and from there they can be copied, moved, deleted or sent to a [Batch](execute.md). **W** with an empty prompt shows the whole list again. The first time, **↑** lists a few examples to change.
+### The text inside: content
 
-### Inside the files: contains()
-
-`contains('text')` is true for a file that has the text in it, in any case, as the [search](search.md) of Ctrl+S finds it (`*` inside the text stands for anything on the same line):
-
-```sql
-ext IN ('md', 'txt') AND contains('invoice')
-contains('TODO') AND NOT contains('DONE')
-```
-
-`contains` always reads the files when the condition runs, and that takes time: an index keeps words, not pieces of them (for the index, see `words` below). Before reading, Xylem asks, saying how many files and how many bytes it is going to read: `No index: read the contents of 1,234 files (2.3 GB)?` (on a remote machine it adds that they are downloaded through SSH). Only the files whose answer depends on their contents are read: with `ext = 'md' AND contains('x')`, only the `.md` files. The footer shows how far the reading went, and **Esc** stops it: the list then shows what was found so far, and the message says it stopped.
-
-Some files are not read, and the message at the end says how many of each were left out: binary files (a zero byte in their first 8 KiB), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file left out is never a result, not even of `NOT contains(...)`.
-
-On a cloud mount, `contains` is refused: each file would have to be downloaded. The list keeps what was found when it was read: a file changed or added later shows again only when **W** is run again.
-
-`contains` goes alone, as a condition of its own joined by `AND`, `OR` and `NOT` (`contains('a') = 1` is refused), and takes one text in quotes.
-
-### Whole words, and an index: words()
-
-`words('invoice march')` is true for a file that has all those words, in any order and anywhere in it. A word is a run of letters and digits, compared without case and without accents: `words('acao')` finds `Ação`. Unlike `contains`, it does not find a piece of a word: `words('invoice')` does not find `invoices`. A `*` right after a word takes any word that starts with it: `words('invoice*')` finds `invoice` and `invoices`, and `words('andre*')` finds `André` and `Andrea`.
+`content LIKE '%invoice%'` is true for a file that has `invoice` in its text, in any case: `ILIKE` and `LIKE` are the same here. The `%` at the ends may be left out, since it always looks for a piece of the text; a `%` inside stands for anything on the same line (`content LIKE 'error%disk'`), and `_` is an ordinary character. `content NOT LIKE '%draft%'` takes the files that do not have it.
 
 ```sql
-words('invoice 2024') AND ext IN ('txt', 'md', 'csv')
-words('fatur* 2024')
+ext IN ('md', 'txt') AND content LIKE '%invoice%'
+content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-`words` can be answered by an **index** of the branch, and then nothing is read. **Alt+N** in the tree (or in the file window, for the folder of the file) indexes the logged files of the branch, after asking: it reads them once, in the background, with **Esc** stopping it and keeping what was done. Doing it again reads only the files that changed, and drops those that are gone. On a branch that has an index, Alt+N offers to index it again or to delete the index.
+Each text is looked for in UTF-8, UTF-16 and Windows-1252 at once, as **Ctrl+S** looks for it ([Searching tagged files](search.md)). `content` takes only `LIKE` and `ILIKE`, and a text in quotes.
+
+The functions of earlier versions still work: `contains('invoice')` is `content LIKE '%invoice%'`, and `words('invoice march')` is true for a file that has all those words, whole, in any order (`words('invoice*')` takes the words that start with it).
+
+### An index
+
+Words, and `words()`, can be answered by an **index** of the branch, and then nothing is read. **Alt+N** in the tree (or in the file window, for the folder of the file) indexes the logged files of the branch, after asking: it reads them once, in the background, with **Esc** stopping it and keeping what was done. Doing it again reads only the files that changed, and drops those that are gone. On a branch that has an index, Alt+N offers to index it again or to delete the index.
 
 |  | No index | With an index |
 |---|---|---|
-| Answer | each file is read when W runs | at once |
+| Answer | each file is read when seeK runs | at once |
 | Cost | time at every condition | time and space when indexing |
-| Looks for | a piece of text (`contains`) or words and prefixes (`words`) | words and prefixes (`words`) |
+| Looks for | words, and pieces of text (`content LIKE`) | words and the starts of words |
 | A file changed since | its contents now | read again, as with no index |
 | Where | anywhere logged | only in the branches indexed with Alt+N |
 
-Before reading, the question says both: `Index: 3,120 files up to date. No index: read the contents of 12 files (1.2 MiB)?`. When the index answers for every file, there is no question, and the message says `answered by the index`. The index never makes a condition wrong: a file changed after it was indexed (another size or date) is read again.
+The box reads by itself only the files the index does not answer for. The index never makes a condition wrong: a file changed after it was indexed (another size or date) is read again. An index that cannot be read is said in the box.
 
-What the index leaves out: binary files, files over 64 MiB (W reads them when asked), symbolic links, and these folders and files, which are big and change all the time or hold secrets: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. The list of ignored patterns can be configured with `index_ignore` in `config.toml` or on the setup screen (F12, page 4, E). Removing secret patterns copies them into the index. Files on a remote machine, in an archive or on a cloud mount are not indexed.
+What the index leaves out: binary files, files over 64 MiB (seeK reads them), symbolic links, and these folders and files, which are big and change all the time or hold secrets: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. The list of ignored patterns can be configured with `index_ignore` in `config.toml` or on the setup screen (F12, page 4, E). Removing secret patterns copies them into the index. Files on a remote machine, in an archive or on a cloud mount are not indexed.
 
-The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the question, its files are read instead, and Alt+N makes it again.
+The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it with Alt+N, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the box, its files are read instead, and Alt+N makes it again.
 
 ### A whole query: SELECT
 
-When what is typed at **W** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and the answer opens as a [table](tables.md) in the viewer. The files of the list are the table `files`, with the columns above. **Ctrl+W** gives the query only the tagged files.
+When what is typed at **K** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and **Enter** opens the answer as a [table](tables.md) in the viewer. The files of the list are the table `files`, with the columns above. With the place `tagged`, the query has only the tagged files.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
@@ -101,14 +153,14 @@ The query is run by SQLite, so the language is SQLite's: `GROUP BY`, `HAVING`, `
 |---|---|---|
 | `LIKE` | upper and lower case differ; `ILIKE` ignores the difference | ignores the case of the letters A to Z; there is no `ILIKE` |
 | `REGEXP` | the same | `name REGEXP '^log-[0-9]{4}'`: a regular expression found anywhere in the text; case matters, `(?i)` at the start ignores it |
-| `contains()`, `words()` | a condition of its own; asks before reading; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
+| `contains()`, `words()` | a condition of its own (`content LIKE`); read by the box; a file left out is no result | a value, anywhere in the query: 1, 0, or `NULL` for a file left out; reads with no question, except on another machine (see below) |
 | `lines()`, `sha256()` | | the number of lines of a text file, and the SHA-256 of any file: see [below](#a-whole-query-select). Each reads its file whole |
 | `type` | read when the condition needs it | the same: each file is opened only if the query uses the column. Off this machine's disk (inside an archive, on another machine, on a cloud mount) no file is opened, and the type is what the name alone tells |
 | `owner`, `group_name` | | the user and the group that own the file, as `ls -l` shows them: `GROUP BY owner`, `owner <> 'root'`. Asked of the disk for each file, only if the query uses them. `NULL` off this machine's disk, and on Windows. The group is `group_name` because `group` is a word of SQL |
 | `tagged` | `NOT tagged` | the same; shown as 1 or 0 |
 | `top` | | the top folder: the name of the folder right below where the list starts (the folder, the branch, or the root of the tree in Showall) that the file is under, at any depth; `.` for a file of that starting folder itself. `GROUP BY top` adds up each first-level folder with all its subfolders |
 
-[`contains('text')`](#inside-the-files-contains) and [`words('a b')`](#whole-words-and-an-index-words) look inside the files as in a condition, and can go anywhere in a query:
+[`contains('text')`](#the-text-inside-content) and [`words('a b')`](#the-text-inside-content) look inside the files as in a condition, and can go anywhere in a query:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
@@ -187,7 +239,7 @@ A query only reads. SQLite works in memory, over a copy of the list taken when t
 
 ### Ready-made queries
 
-For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists the ready-made queries by what each one answers. **Enter**, or the key beside it, runs the query over the list. **E** puts its SQL in the prompt of W instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
+For the questions most people ask, there is no SQL to write: **Alt+V**, then **Q**, lists the ready-made queries by what each one answers. **Enter**, or the key beside it, runs the query over the list. **E** puts its SQL in the seeK box instead, to change before running: `LIMIT 20` into `LIMIT 50`, or `365` days into `90`.
 
 | | Query | What it shows |
 |---|---|---|
@@ -214,24 +266,4 @@ Up to 20 queries are kept, with titles of up to 60 characters, in `~/.local/stat
 
 ### Where the idea comes from
 
-Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among those already read.
-
-## The search box (P)
-
-**P** opens a search box over the screen, and **Ctrl+P** opens it on the tagged files. It finds files by the words in them, without a SQL condition.
-
-Typing a condition there, such as `ext = 'exe'`, looks for those words inside
-the files; the box says so and points to **W**, where a condition goes.
-
-As you type words, files matching them appear as you type:
-- Words match whole words, and the last word uses prefix search while typing (`fatura mar` looks for `fatura mar*`).
-- When a branch has an index (**Alt+N**), results from indexed files appear instantly.
-- If there are unindexed files, the status line says how many unindexed files and bytes there are. They are only read with explicit confirmation (press **Alt+R**, or **Enter** when there are no indexed results yet).
-- Each result shows its tag indicator (`*`), file name, directory, modification date, and a clean snippet (~80 characters, free of controls and bidirectional overrides) from the first line matching the query.
-- Keys inside the search box:
-  - **↑ / ↓**, **PgUp / PgDn**, **Ctrl+Home / Ctrl+End**: navigate the results list.
-  - **Enter**: goes directly to the selected file in the file window and closes the search box.
-  - **Ctrl+V**: opens the file in the viewer directly at the line of the snippet.
-  - **Ctrl+T**: toggles the tag on the selected file directly in the search box.
-  - **Alt+R**: asks and starts reading unindexed files.
-  - **Esc**: cancels reading unindexed files, or closes the search box.
+Asking a disk questions in SQL is an old idea. In the early 2000s Microsoft planned WinFS, a relational store over NTFS built on the SQL Server engine, for the Windows release then called Longhorn; it was taken out of that release in 2004 and cancelled in 2006. The author's interest in the subject comes from there. Xylem takes the part of the idea that needs no new file system: the files stay where they are, and a SQL condition picks among them.

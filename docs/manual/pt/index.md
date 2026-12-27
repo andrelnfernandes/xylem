@@ -82,7 +82,7 @@ revisadas por falantes nativos. Correções:
 - [O terminal integrado](terminal.md)
 - [Máquinas remotas (SSH)](remote.md): outra máquina ou container como uma árvore
 - [Armazenamento na nuvem (rclone)](cloud.md): Google Drive, S3 e outros
-- [Encontrar arquivos com SQL](sql.md): uma condição sobre os arquivos e o conteúdo deles (W), e as palavras que contêm (P)
+- [Encontrar arquivos: seeK](sql.md): palavras, ou uma condição SQL sobre os arquivos e o texto deles (K)
 - [Tabelas](tables.md): planilhas, CSV, dBase, SQLite e Parquet como uma grade, com filtro SQL e cada registro como ficha
 - [Favoritos](bookmarks.md)
 

@@ -14,12 +14,12 @@ In der Eingabezeile schaltet **F2** die Beachtung der Groß-/Kleinschreibung um
   (Little und Big Endian, mit oder ohne BOM) und Windows-1252 gesucht, in einem
   einzigen Durchgang durch jede Datei. Eine von Notepad in UTF-16
   gespeicherte Datei wird gefunden, indem man das Wort wie gewohnt eingibt.
-- **text**: nur UTF-8, Zeile für Zeile, so wie `contains()` von W liest.
+- **text**: nur UTF-8, Zeile für Zeile, so wie `contains()` von seeK liest.
 - **hex**: Byte-Paare wie `4d 5a`.
 
 ### Begriffe, AND, OR und NOT
 
-Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [W](sql.md):
+Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [seeK](sql.md):
 
 | Eingabe | Behält die Dateien, die enthalten |
 |---|---|
@@ -31,7 +31,7 @@ Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [W](sql.md):
 | `x'4D5A' AND x'504B'` | diese Bytes, wie die Binärliterale von SQL |
 
 `invoice AND 2026` behält hier dieselben Dateien wie
-`contains('invoice') AND contains('2026')` in W. NOT bindet vor AND und AND
+`contains('invoice') AND contains('2026')` in seeK. NOT bindet vor AND und AND
 vor OR. Die Operatoren werden großgeschrieben: `salt and pepper` ist ein
 einziger Begriff, die drei Wörter wie eingegeben, sodass eine frühere Suche
 ihre Bedeutung behält. Wörter ohne etwas dazwischen sind ein Begriff; ein

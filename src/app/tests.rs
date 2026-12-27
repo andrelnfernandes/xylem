@@ -484,6 +484,26 @@ fn answer_prompt(app: &mut App, text: &str) {
     }
 }
 
+/// seeK in `universe`: types `text`, waits for the search and the
+/// reading, and Enter.
+fn seek_in(app: &mut App, universe: crate::seek::Universe, text: &str) {
+    press(app, KeyCode::Char('k'));
+    app.seek.as_mut().expect("the seeK box opens").universe = universe;
+    type_text(app, text);
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+    press(app, KeyCode::Enter);
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+}
+
+/// seeK in the files of the list, as W was.
+fn seek_list(app: &mut App, text: &str) {
+    seek_in(app, crate::seek::Universe::Visible, text);
+}
+
 fn tagged(app: &App) -> Vec<String> {
     app.files
         .iter()
@@ -2271,7 +2291,7 @@ fn help_in_a_prompt_returns_to_it_as_it_was() {
     assert_eq!(help_topic_after(&mut app, alt_h), "filespec");
     press(&mut app, KeyCode::Esc);
 
-    press(&mut app, KeyCode::Char('w'));
+    press(&mut app, KeyCode::Char('k'));
     assert_eq!(help_topic_after(&mut app, alt_h), "sql");
     press(&mut app, KeyCode::Esc);
 
@@ -6366,22 +6386,40 @@ fn a_cloud_mount_is_not_watched() {
     assert!(app.watched_dirs().is_empty());
 }
 
-#[test]
-fn w_keeps_the_files_that_meet_a_sql_condition() {
-    let (_tmp, mut app) = sample();
-    app.apply(Command::Branch);
-    // Sorted by name across the folders.
-    assert_eq!(names(&app), ["a.rs", "a.rs", "b.txt", "c.rs"]);
+/// What the box found, by name, in order.
+fn seek_names(app: &App) -> Vec<String> {
+    let seek = app.seek.as_ref().expect("the seeK box");
+    seek.results
+        .iter()
+        .map(|r| r.name.to_string_lossy().into_owned())
+        .collect()
+}
 
-    // The first time, the history has examples to copy.
-    press(&mut app, KeyCode::Char('w'));
-    let prompt = app.prompt.as_ref().expect("the prompt opens");
-    assert_eq!(prompt.label, "WHERE (files of the list): ");
-    assert!(!app.history.get("where").unwrap().is_empty());
-    answer_prompt(&mut app, "ext = 'rs' AND depth >= 1");
+fn settle(app: &mut App) {
+    while app.busy() {
+        app.tick(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn seek_keeps_the_files_that_meet_a_sql_condition() {
+    use crate::seek::Universe;
+    let (_tmp, mut app) = sample();
+    // K looks in the folder and its subfolders, read from the disk first.
+    press(&mut app, KeyCode::Char('k'));
+    assert_eq!(app.seek.as_ref().unwrap().universe, Universe::Branch);
+    type_text(&mut app, "ext = 'rs' AND depth >= 1");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs", "c.rs"]);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 4);
+    // Enter: what was found is the list, in Branch; nothing is tagged.
+    press(&mut app, KeyCode::Enter);
+    assert!(app.seek.is_none());
+    assert_eq!(app.view, FileView::Branch(ROOT));
     assert_eq!(names(&app), ["a.rs", "c.rs"]);
     let said = app.message.take().unwrap();
-    assert!(said.starts_with("2 files meet the condition"), "{said}");
+    assert!(said.starts_with("2 files found in "), "{said}");
+    assert!(tagged(&app).is_empty());
 
     // Ctrl+T tags what the list shows.
     ctrl(&mut app, 't');
@@ -6397,80 +6435,124 @@ fn w_keeps_the_files_that_meet_a_sql_condition() {
     };
     assert_eq!(tagged(&app), ["a.rs", "c.rs"]);
 
-    // A condition that keeps nothing changes nothing, and says why.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "size > 1000000");
-    assert_eq!(names(&app), ["a.rs", "c.rs"]);
-    assert_eq!(
-        app.message.as_deref(),
-        Some("No file of the list meets the condition")
-    );
-
-    // A wrong one neither.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "colour = 'red'");
-    assert_eq!(names(&app), ["a.rs", "c.rs"]);
+    // Nothing found: the box stays, says which part no file meets, and the
+    // list does not change.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'exe' AND size < 100");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    let seek = app.seek.as_ref().expect("the box stays");
+    assert!(seek.results.is_empty());
+    let why = seek.explanation.join("\n");
+    assert!(why.contains("No file here meets: ext = 'exe'"), "{why}");
     assert!(
-        app.message
-            .take()
-            .unwrap()
-            .starts_with("No column \"colour\"")
+        why.contains("The extensions here: rs (3), txt (1)"),
+        "{why}"
     );
+    assert!(!why.contains("size < 100"), "{why}");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(names(&app), ["a.rs", "c.rs"]);
 
-    // Ctrl+W looks only at the tagged files.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "");
-    assert_eq!(names(&app).len(), 4);
-    ctrl(&mut app, 'w');
-    assert_eq!(app.prompt.as_ref().unwrap().label, "WHERE (tagged files): ");
-    answer_prompt(&mut app, "size < 2");
+    // A wrong one: the box says what is wrong.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "colour = 'red'");
+    settle(&mut app);
+    let error = app.seek.as_ref().unwrap().error.clone().unwrap();
+    assert!(error.starts_with("No column \"colour\""), "{error}");
+    press(&mut app, KeyCode::Esc);
+
+    // Ctrl+K looks only at the tagged files.
+    ctrl(&mut app, 'k');
+    assert_eq!(app.seek.as_ref().unwrap().universe, Universe::Tagged);
+    type_text(&mut app, "size < 2");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["c.rs"]);
+
+    // K, then Enter with nothing typed: everything again.
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.query.is_none());
+    assert_eq!(names(&app).len(), 4);
 }
 
 #[test]
-fn w_with_contains_reads_the_files_after_asking() {
+fn tab_changes_where_seek_looks_and_the_box_says_it() {
+    use crate::seek::Universe;
     let (_tmp, mut app) = sample();
-    app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "ext = 'rs' AND contains('MAIN')");
-    // Three .rs files to read; b.txt is decided without reading it.
-    let question = &app.confirm.as_ref().expect("it asks first").question;
-    assert!(
-        question.starts_with("No index: read the contents of 3 files ("),
-        "{question}"
-    );
-    press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(50));
-    }
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs", "a.rs", "c.rs"]);
+    // Shift+Tab: this folder only.
+    app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().universe, Universe::Folder);
+    assert_eq!(seek_names(&app), ["a.rs"]);
+    // Nothing in this folder: the subfolders are offered.
+    press(&mut app, KeyCode::Char(' '));
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "name = 'c.rs'");
+    settle(&mut app);
+    let why = app.seek.as_ref().unwrap().explanation.join("\n");
+    assert!(why.contains("Tab takes in its subfolders"), "{why}");
+    // Enter in this folder: the plain list of the folder.
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.view, FileView::Dir);
     assert_eq!(names(&app), ["a.rs"]);
-    let said = app.message.take().unwrap();
-    assert!(
-        said.starts_with("1 file meets the condition (3 files read, with no index)"),
-        "{said}"
-    );
+}
 
-    // No: nothing is read and the list stays.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "contains('deep')");
-    press(&mut app, KeyCode::Char('n'));
-    assert!(app.content_job.is_none());
+#[test]
+fn seek_reads_the_text_of_the_files_by_itself() {
+    let (_tmp, mut app) = sample();
+    // content LIKE: no question; b.txt is decided without reading it.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs' AND content LIKE '%MAIN%'");
+    app.tick(Duration::from_millis(50));
+    assert!(app.confirm.is_none());
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().job.as_ref().unwrap().total(), 3);
+    press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["a.rs"]);
 
-    // Esc while reading: the list shows what was found so far.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "contains('deep')");
-    press(&mut app, KeyCode::Char('y'));
-    if app.busy() {
+    // Words: in the name, or at the start of a word of the text.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "dee");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs"]);
+    let seek = app.seek.as_ref().unwrap();
+    assert!(seek.results[0].dir.ends_with("deep"));
+    assert_eq!(seek.results[0].snippet.as_deref(), Some("deep"));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "b.t");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["b.txt"]);
+    // Nothing: the box says how words are looked for.
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "eep");
+    settle(&mut app);
+    let why = app.seek.as_ref().unwrap().explanation.join("\n");
+    assert!(why.contains("begin a word of the text inside"), "{why}");
+    press(&mut app, KeyCode::Esc);
+
+    // Esc while reading: what was found so far stays in the box.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "content LIKE 'deep'");
+    app.tick(Duration::from_millis(0));
+    if app.seek.as_ref().unwrap().reading {
         press(&mut app, KeyCode::Esc);
+        assert!(app.seek.as_ref().unwrap().stopped);
     }
-    assert!(!app.busy());
-    assert!(app.message.is_some());
+    assert!(app.seek.is_some());
 }
 
 #[cfg(feature = "index")]
 #[test]
-fn alt_n_indexes_the_branch_and_w_uses_it() {
+fn alt_n_indexes_the_branch_and_seek_uses_it() {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
     app.apply(Command::Branch);
@@ -6493,32 +6575,26 @@ fn alt_n_indexes_the_branch_and_w_uses_it() {
         "{said}"
     );
 
-    // words() is answered by the index: nothing to read, nothing to ask.
+    // words() is answered by the index: nothing to read.
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "words('main')");
-    assert!(app.confirm.is_none());
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "words('main')");
+    settle(&mut app);
+    let job = app.seek.as_ref().unwrap().job.as_ref().unwrap();
+    assert_eq!((job.total(), job.from_index), (0, 4));
+    press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["a.rs"]);
-    let said = app.message.take().unwrap();
-    assert!(
-        said.contains("0 files read, with no index; 4 answered by the index"),
-        "{said}"
-    );
 
-    // A file changed since is read again, and the question says how many.
+    // A file changed since is read again, by itself.
     write(tmp.path().join("b.txt"), "main too").unwrap();
     app.rescan_everywhere(&[tmp.path()]);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "words('main')");
-    let question = &app.confirm.as_ref().expect("one file to read").question;
-    assert!(
-        question.starts_with("Index: 3 files up to date. No index: read the contents of 1 file"),
-        "{question}"
-    );
-    press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "words('main')");
+    settle(&mut app);
+    // (The index itself is in the branch, and read too.)
+    let job = app.seek.as_ref().unwrap().job.as_ref().unwrap();
+    assert_eq!(job.from_index, 3);
+    press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
     // Again on an index: the choice to delete it.
@@ -6556,27 +6632,23 @@ fn index_ignore_configured_leaves_matching_files_out() {
 }
 
 #[test]
-fn w_filters_by_git_type_and_dup_columns() {
+fn seek_filters_by_git_type_and_dup_columns() {
     let (tmp, mut app) = sample();
     let p = tmp.path();
 
     // 1. Outside git repo: git is NULL for all files.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "git IS NULL");
+    seek_list(&mut app, "git IS NULL");
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
     // 2. Type column: 'a.rs' is "Rust, ASCII text", 'b.txt' is "ASCII text".
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "type LIKE 'Rust%'");
+    seek_list(&mut app, "type LIKE 'Rust%'");
     assert_eq!(names(&app), ["a.rs"]);
 
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "type = 'ASCII text'");
+    seek_list(&mut app, "type = 'ASCII text'");
     assert_eq!(names(&app), ["b.txt"]);
 
     // 3. Duplicates: before Alt+D, dup is NULL.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "dup IS NULL");
+    seek_list(&mut app, "dup IS NULL");
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
     // Set up a duplicate file
@@ -6594,12 +6666,10 @@ fn w_filters_by_git_type_and_dup_columns() {
     assert!(app.duplicates.is_none(), "returned to file list");
 
     // Now a.rs and a_dup.rs are in duplicate group 1
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "dup = 1");
+    seek_list(&mut app, "dup = 1");
     assert_eq!(names(&app), ["a.rs", "a_dup.rs"]);
 
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "dup IS NULL");
+    seek_list(&mut app, "dup IS NULL");
     assert_eq!(names(&app), ["b.txt"]);
 
     // 4. Git status: init repo and track b.txt
@@ -6634,165 +6704,84 @@ fn w_filters_by_git_type_and_dup_columns() {
         .unwrap();
 
     // Now b.txt is tracked and clean ("  "), a.rs and a_dup.rs are untracked ("??")
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "git = '??'");
+    seek_list(&mut app, "git = '??'");
     assert_eq!(names(&app), ["a.rs", "a_dup.rs"]);
 
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "git = '  '");
+    seek_list(&mut app, "git = '  '");
     assert_eq!(names(&app), ["b.txt"]);
 }
 
-#[test]
+/// Indexes the branch of the sample with Alt+N, and opens Branch.
 #[cfg(feature = "index")]
-fn p_opens_search_box_and_finds_files_by_words() {
+fn indexed_sample() -> (tempfile::TempDir, App) {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
     app.apply(Command::Branch);
     app.apply(Command::Back);
-
-    // Index the branch first with Alt+N
     alt(&mut app, 'n');
     press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
-
-    // Open Search Box with 'p' in Branch view
+    settle(&mut app);
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('p'));
-    assert!(app.search_box.is_some());
-    assert!(!app.search_box.as_ref().unwrap().tagged);
+    (tmp, app)
+}
 
-    // Type query "main"
+#[test]
+#[cfg(feature = "index")]
+fn k_finds_files_by_words_and_enter_shows_them_in_the_list() {
+    let (_tmp, mut app) = indexed_sample();
+    press(&mut app, KeyCode::Char('k'));
     type_text(&mut app, "main");
     app.tick(Duration::from_millis(10));
-
-    let sb = app.search_box.as_ref().unwrap();
-    assert_eq!(sb.results.len(), 1);
-    assert_eq!(sb.results[0].name, "a.rs");
-    assert!(sb.results[0].snippet.is_some());
-    assert!(sb.results[0].snippet.as_ref().unwrap().contains("main"));
-
-    // Enter selects the file in the pane and closes the search box
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek_names(&app), ["a.rs"]);
+    assert!(seek.results[0].snippet.as_ref().unwrap().contains("main"));
+    // Enter: the list shows it, with the cursor on it.
     press(&mut app, KeyCode::Enter);
-    assert!(app.search_box.is_none());
+    assert!(app.seek.is_none());
+    assert_eq!(names(&app), ["a.rs"]);
     let a_ref = app.selected_file().unwrap();
     assert_eq!(app.file(a_ref).name, "a.rs");
-
-    // Press 't' to tag it in the list (tags a_ref and moves cursor down)
     press(&mut app, KeyCode::Char('t'));
     assert!(app.file(a_ref).tagged);
 }
 
 #[test]
-#[cfg(feature = "index")]
-fn ctrl_p_searches_tagged_files_in_search_box() {
-    let (tmp, mut app) = sample();
-    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
+fn ctrl_k_looks_among_the_tagged_files() {
+    let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
-    app.apply(Command::Back);
-
-    alt(&mut app, 'n');
-    press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
-
-    app.apply(Command::Branch);
-
-    // Ctrl+P opens search box for tagged files
-    ctrl(&mut app, 'p');
-    assert!(app.search_box.as_ref().unwrap().tagged);
-
-    // No files are tagged, so results is empty
+    ctrl(&mut app, 'k');
     type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
-    assert_eq!(app.search_box.as_ref().unwrap().results.len(), 0);
-
-    // Close box with Esc
+    settle(&mut app);
+    assert!(seek_names(&app).is_empty());
+    let why = app.seek.as_ref().unwrap().explanation.join("\n");
+    assert!(why.contains("No file is tagged"), "{why}");
     press(&mut app, KeyCode::Esc);
-    assert!(app.search_box.is_none());
-
-    // Tag a.rs
+    assert!(app.seek.is_none());
     for f in app.files.clone() {
         if app.file(f).name == "a.rs" {
             app.tree.file_mut(f.dir, f.idx).tagged = true;
         }
     }
-
-    // Now Ctrl+P finds a.rs
-    ctrl(&mut app, 'p');
+    ctrl(&mut app, 'k');
     type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
-    assert_eq!(app.search_box.as_ref().unwrap().results.len(), 1);
-}
-
-#[test]
-fn search_box_confirms_and_reads_unindexed_files() {
-    let (_tmp, mut app) = sample();
-    app.apply(Command::Branch);
-
-    // Without index, search box finds nothing initially but notes unindexed files
-    press(&mut app, KeyCode::Char('p'));
-    type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
-
-    let sb = app.search_box.as_ref().unwrap();
-    assert_eq!(sb.results.len(), 0);
-    assert!(sb.unindexed_count > 0);
-
-    // Enter when empty asks to read unindexed files
-    press(&mut app, KeyCode::Enter);
-    assert!(app.search_box.as_ref().unwrap().confirming_unindexed);
-
-    // Confirm with 'y'
-    press(&mut app, KeyCode::Char('y'));
-    assert!(app.search_box.as_ref().unwrap().reading_unindexed);
-
-    // Tick to step through reading
-    while app
-        .search_box
-        .as_ref()
-        .is_some_and(|sb| sb.reading_unindexed)
-    {
-        app.tick(Duration::from_millis(20));
-    }
-
-    // Now a.rs is found from content reading!
-    let sb = app.search_box.as_ref().unwrap();
-    assert_eq!(sb.results.len(), 1);
-    assert_eq!(sb.results[0].name, "a.rs");
-    assert!(sb.results[0].snippet.as_ref().unwrap().contains("main"));
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs"]);
 }
 
 #[test]
 #[cfg(feature = "index")]
-fn search_box_ctrl_v_and_ctrl_t() {
-    let (tmp, mut app) = sample();
-    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
-    app.apply(Command::Branch);
-    app.apply(Command::Back);
-
-    alt(&mut app, 'n');
-    press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
-
-    app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('p'));
+fn seek_ctrl_v_and_ctrl_t() {
+    let (_tmp, mut app) = indexed_sample();
+    press(&mut app, KeyCode::Char('k'));
     type_text(&mut app, "main");
     app.tick(Duration::from_millis(10));
-
     // Ctrl+T inside box toggles tag
-    assert!(!app.search_box.as_ref().unwrap().results[0].tagged);
+    assert!(!app.seek.as_ref().unwrap().results[0].tagged);
     ctrl(&mut app, 't');
-    assert!(app.search_box.as_ref().unwrap().results[0].tagged);
-
+    assert!(app.seek.as_ref().unwrap().results[0].tagged);
     // Ctrl+V inside box opens file in viewer at snippet line
     ctrl(&mut app, 'v');
-    assert!(app.search_box.is_none());
+    assert!(app.seek.is_none());
     assert!(app.viewer.is_some());
     assert_eq!(
         app.viewer.as_ref().unwrap().note.as_deref(),
@@ -6801,52 +6790,36 @@ fn search_box_ctrl_v_and_ctrl_t() {
 }
 
 #[test]
-fn search_box_navigation_and_esc() {
+fn seek_navigation_f2_and_esc() {
     let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('p'));
-    assert!(app.search_box.is_some());
-
-    type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
-
-    // Move cursor down and up
+    seek_list(&mut app, "ext = 'rs'");
+    press(&mut app, KeyCode::Char('k'));
+    assert!(app.seek.is_some());
+    // F2: the search of before.
+    press(&mut app, KeyCode::F(2));
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "ext = 'rs'");
+    settle(&mut app);
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Up);
     press(&mut app, KeyCode::PageDown);
     press(&mut app, KeyCode::PageUp);
-
-    // Esc closes search box
     press(&mut app, KeyCode::Esc);
-    assert!(app.search_box.is_none());
+    assert!(app.seek.is_none());
 }
 
 /// The search runs in `tick`, which the main loop calls only while `busy()`:
 /// the box once waited there for ever, and found nothing.
 #[test]
 #[cfg(feature = "index")]
-fn the_search_box_keeps_the_loop_awake_until_it_has_searched() {
-    let (tmp, mut app) = sample();
-    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
-    app.apply(Command::Branch);
-    app.apply(Command::Back);
-    alt(&mut app, 'n');
-    press(&mut app, KeyCode::Char('y'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
-    app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('p'));
+fn the_seek_box_keeps_the_loop_awake_until_it_has_searched() {
+    let (_tmp, mut app) = indexed_sample();
+    press(&mut app, KeyCode::Char('k'));
     assert!(!app.busy(), "an empty box has nothing to do");
     type_text(&mut app, "main");
     assert!(app.busy(), "the typing waits for a tick");
-    // As the main loop does.
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
-    let sb = app.search_box.as_ref().unwrap();
-    assert_eq!(sb.results.len(), 1);
-    assert_eq!(sb.results[0].name, "a.rs");
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs"]);
 }
 
 /// Runs the fuzzy search to its end.
@@ -8805,8 +8778,7 @@ fn shown_table(app: &App) -> (Vec<String>, Vec<Vec<String>>) {
 fn w_takes_a_whole_query_and_shows_the_result_as_a_table() {
     let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT ext, count(*) AS quantity, sum(size) AS total FROM files \
          GROUP BY ext ORDER BY quantity DESC",
@@ -8824,15 +8796,21 @@ fn w_takes_a_whole_query_and_shows_the_result_as_a_table() {
 #[test]
 fn ctrl_w_runs_the_query_over_the_tagged_files() {
     let (_tmp, mut app) = sample();
-    ctrl(&mut app, 'w');
-    answer_prompt(&mut app, "SELECT name FROM files");
+    seek_in(
+        &mut app,
+        crate::seek::Universe::Tagged,
+        "SELECT name FROM files",
+    );
     assert_eq!(app.message.as_deref(), Some("No tagged file to query"));
     assert!(app.viewer.is_none());
 
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('t')); // a.rs
-    ctrl(&mut app, 'w');
-    answer_prompt(&mut app, "SELECT name, tagged FROM files");
+    seek_in(
+        &mut app,
+        crate::seek::Universe::Tagged,
+        "SELECT name, tagged FROM files",
+    );
     let (_, rows) = shown_table(&app);
     assert_eq!(rows, [["a.rs", "1"]]);
 }
@@ -8858,8 +8836,7 @@ fn a_query_that_does_not_run_says_why() {
             "SQL error: table files may not be modified",
         ),
     ] {
-        press(&mut app, KeyCode::Char('w'));
-        answer_prompt(&mut app, sql);
+        seek_list(&mut app, sql);
         assert!(app.viewer.is_none(), "{sql}");
         assert!(
             app.message.as_deref().is_some_and(|m| m.starts_with(says)),
@@ -8872,8 +8849,7 @@ fn a_query_that_does_not_run_says_why() {
 #[test]
 fn esc_stops_a_query_that_does_not_end() {
     let (_tmp, mut app) = sample();
-    press(&mut app, KeyCode::Char('w'));
-    ctrl(&mut app, 'u');
+    press(&mut app, KeyCode::Char('k'));
     type_text(
         &mut app,
         "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
@@ -8899,8 +8875,7 @@ fn ctrl_t_in_a_result_tags_its_files_in_the_tree() {
     let (_tmp, mut app) = sample();
     app.apply(Command::ExpandAll);
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT path, size FROM files WHERE ext = 'rs' ORDER BY path",
     );
@@ -8921,8 +8896,7 @@ fn ctrl_t_in_a_result_tags_only_the_marked_rows() {
     let (_tmp, mut app) = sample();
     app.apply(Command::ExpandAll);
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT dir, name FROM files ORDER BY name DESC, dir",
     );
@@ -8937,8 +8911,7 @@ fn ctrl_t_in_a_result_tags_only_the_marked_rows() {
 fn ctrl_t_in_a_result_with_no_file_says_what_is_missing() {
     let (tmp, mut app) = sample();
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "SELECT ext, count(*) FROM files GROUP BY ext");
+    seek_list(&mut app, "SELECT ext, count(*) FROM files GROUP BY ext");
     ctrl(&mut app, 't');
     let note = |app: &App| app.viewer.as_ref().unwrap().note.clone().unwrap();
     assert!(note(&app).starts_with("To tag the files, the query must give path"));
@@ -8946,8 +8919,7 @@ fn ctrl_t_in_a_result_with_no_file_says_what_is_missing() {
     assert!(tagged(&app).is_empty());
 
     // A file that left the tree after the query is counted, not tagged.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "SELECT path FROM files");
+    seek_list(&mut app, "SELECT path FROM files");
     std::fs::remove_file(tmp.path().join("b.txt")).unwrap();
     app.apply(Command::Relog);
     ctrl(&mut app, 't');
@@ -8982,8 +8954,7 @@ fn alt_v_q_lists_the_ready_made_queries_and_a_digit_runs_one() {
 
 /// Runs `sql` with W and waits for the table of its result.
 fn run_query(app: &mut App, sql: &str) {
-    press(app, KeyCode::Char('w'));
-    answer_prompt(app, sql);
+    seek_list(app, sql);
     shown_table(app);
 }
 
@@ -9048,7 +9019,7 @@ fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
     app.apply(Command::ViewQueries);
     press(&mut app, KeyCode::End);
     press(&mut app, KeyCode::Char('e'));
-    assert!(app.prompt.as_ref().unwrap().input.text.contains("'rs'"));
+    assert!(app.seek.as_ref().unwrap().input.text.contains("'rs'"));
     press(&mut app, KeyCode::Esc);
 
     // Del forgets it, after asking.
@@ -9131,8 +9102,7 @@ fn a_query_joins_the_list_with_a_table_in_a_file() {
     assert_eq!(rows, [["b.txt", "keep"]]);
     press(&mut app, KeyCode::Esc);
     // A file that is not there: the prompt says so, and nothing opens.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, "SELECT * FROM file('nothing.csv')");
+    seek_list(&mut app, "SELECT * FROM file('nothing.csv')");
     assert!(app.viewer.is_none());
     let said = app.message.clone().unwrap();
     assert!(said.starts_with("file('nothing.csv'): "), "{said}");
@@ -9156,7 +9126,7 @@ fn only_twenty_queries_are_kept() {
 }
 
 #[test]
-fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
+fn e_on_a_ready_made_query_puts_its_sql_in_the_seek_box() {
     let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
     app.apply(Command::ViewQueries);
@@ -9164,17 +9134,12 @@ fn e_on_a_ready_made_query_puts_its_sql_in_the_prompt_of_w() {
     press(&mut app, KeyCode::Down); // the 20 largest files
     press(&mut app, KeyCode::Char('e'));
     assert!(app.context_menu.is_none());
-    let typed = app
-        .prompt
-        .as_ref()
-        .expect("the prompt of W")
-        .input
-        .text
-        .clone();
+    let typed = app.seek.as_ref().expect("the seeK box").input.text.clone();
     assert!(typed.starts_with("SELECT path, human(size)"), "{typed}");
     // Changed and run: the 2 largest.
+    press(&mut app, KeyCode::Esc);
     let two = typed.replace("LIMIT 20", "LIMIT 2");
-    answer_prompt(&mut app, &two);
+    run_query(&mut app, &two);
     let (_, rows) = shown_table(&app);
     assert_eq!(rows.len(), 2);
     assert!(rows[0][0].ends_with("a.rs"), "{rows:?}");
@@ -9186,8 +9151,7 @@ fn the_top_folder_of_a_query_is_below_the_branch() {
     let (_tmp, mut app) = sample();
     app.apply(Command::ExpandAll);
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT top, count(*), sum(size) FROM files GROUP BY top ORDER BY top",
     );
@@ -9199,8 +9163,7 @@ fn the_top_folder_of_a_query_is_below_the_branch() {
 fn a_query_looks_inside_the_files_with_contains() {
     let (_tmp, mut app) = sample();
     app.apply(Command::Branch);
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT name, dir FROM files WHERE contains('deep') OR words('MAIN')",
     );
@@ -9240,8 +9203,7 @@ fn a_query_looks_inside_the_files_of_another_machine() {
     }
     let sql = "SELECT name FROM files WHERE contains('deep') OR words('MAIN') ORDER BY path";
     // It asks first, saying the most it may download; no runs nothing.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, sql);
+    seek_list(&mut app, sql);
     let question = app.confirm.as_ref().expect("it asks").question.clone();
     assert_eq!(
         question,
@@ -9253,8 +9215,7 @@ fn a_query_looks_inside_the_files_of_another_machine() {
     assert!(app.viewer.is_none() && !app.busy());
     assert_eq!(app.message.as_deref(), Some("The query was not run"));
     // Yes runs it.
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(&mut app, sql);
+    seek_list(&mut app, sql);
     press(&mut app, KeyCode::Char('y'));
     while app.busy() {
         app.tick(Duration::from_millis(50));
@@ -9270,8 +9231,7 @@ fn a_query_looks_inside_the_files_of_another_machine() {
 #[test]
 fn a_query_tells_the_type_of_the_files_from_their_bytes() {
     let (_tmp, mut app) = sample();
-    press(&mut app, KeyCode::Char('w'));
-    answer_prompt(
+    seek_list(
         &mut app,
         "SELECT name, type, owner IS NOT NULL FROM files ORDER BY name",
     );

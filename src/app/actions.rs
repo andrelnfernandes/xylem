@@ -521,7 +521,7 @@ impl App {
         let n = self.files.len();
         let files = if n == 1 { "file meets" } else { "files meet" };
         self.message = Some(format!(
-            "{n} {files} the condition: Ctrl+T tags them, W with no text shows all again"
+            "{n} {files} the condition: Ctrl+T tags them; K, then Enter with nothing typed, shows all again"
         ));
         Ok(())
     }

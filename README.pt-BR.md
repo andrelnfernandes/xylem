@@ -84,7 +84,7 @@ Em mais detalhe:
   lado.
 - **Achar coisas:** Filespec por nome (globs ou expressões regulares), data e
   tamanho, Treespec para digitar um caminho, a busca aproximada (`|`) por pedaços do nome de uma pasta ou
-  arquivo, uma condição SQL (`W`) sobre a lista, por nome, data, tamanho ou
+  arquivo, uma condição SQL (seeK, `K`) por nome, data, tamanho ou
   conteúdo, bookmarks, e Ctrl+S para buscar texto nos arquivos marcados, em
   UTF-8, UTF-16 e Windows-1252 ao mesmo tempo, com `AND`, `OR` e `NOT`.
 - **Visões da lista (Alt+V):** a Varredura aponta o que numa pasta merece um
@@ -415,8 +415,8 @@ limita cada leitor em cada sistema e como conferir um download.
   de um texto, com templates, condições, totais e saída em SQLite.
 - Duplicados (Alt+D): arquivos e pastas inteiras, em discos locais e pelos hashes
   que o rclone fornece.
-- Busca: a condição SQL (`W`) com um índice do conteúdo, a caixa de busca (P) e
-  a busca aproximada (`|`); as visões da lista (Alt+V).
+- Busca: o seeK (`K`), por palavras ou por uma condição SQL, com um índice do
+  conteúdo, e a busca aproximada (`|`); as visões da lista (Alt+V).
 - Comparar dois arquivos lado a lado (`J`), e pacotes Linux no visualizador.
 
 ### Próximos passos

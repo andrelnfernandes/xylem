@@ -37,7 +37,7 @@ les lecteurs et les fichiers : voir [Windows](windows.md#le-menu-de-lexplorateur
 `xy --chooser-file FICHIER` permet à un autre programme de vous demander des
 fichiers : un éditeur, un script, ou la boîte de dialogue « ouvrir un fichier »
 d'un programme graphique. Xylem s'ouvre comme d'habitude, avec `CHOOSING` dans
-l'en-tête, et tout fonctionne comme toujours : Branch, Showall, Filespec, `W`
+l'en-tête, et tout fonctionne comme toujours : Branch, Showall, Filespec, seeK (`K`)
 et la recherche approximative, si bien que les fichiers peuvent venir de
 nombreux dossiers.
 

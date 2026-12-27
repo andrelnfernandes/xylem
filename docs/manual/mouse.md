@@ -22,7 +22,7 @@ Delete still asks, and a command that cannot run here is still refused.
 | The tree above the built-in terminal | goes back to Xylem, as Alt+X | | |
 | The footer | the key of the entry: `Copy` is C, `Esc cancel` is Esc, `Yes` answers the question | | |
 | F12 | an option changes, as its letter (nothing is saved before F3); a theme of the list (F4) is previewed | the theme is chosen | moves the selection |
-| Bookmarks, the search box, Usage, Duplicates | picks the row | its Enter | 3 rows |
+| Bookmarks, seeK, Usage, Duplicates | picks the row | its Enter | 3 rows |
 | The history of a prompt (↑) | puts that entry in the prompt | | 3 rows |
 | The text of a prompt | the cursor goes there | | |
 | A table in the viewer | picks the cell | its Enter: the record | 3 rows; Shift+wheel, a column |

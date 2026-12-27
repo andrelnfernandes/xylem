@@ -49,29 +49,19 @@ const COMMANDS: &[(&str, Command, &str)] = &[
     ("back", Command::Back, "back to tree / close archive"),
     ("filespec", Command::Filespec, "filespec: filter files"),
     (
-        "where",
-        Command::Where { tagged: false },
-        "keep the files of the list that meet a SQL condition",
+        "seek",
+        Command::Seek { tagged: false },
+        "seeK: find files by words or by a SQL condition",
+    ),
+    (
+        "seek_tagged",
+        Command::Seek { tagged: true },
+        "seeK among the tagged files",
     ),
     (
         "index_branch",
         Command::IndexBranch,
-        "index the contents of this branch, for words() in W",
-    ),
-    (
-        "where_tagged",
-        Command::Where { tagged: true },
-        "keep the tagged files that meet a SQL condition",
-    ),
-    (
-        "search_box",
-        Command::SearchBox { tagged: false },
-        "search box: find files by words as you type",
-    ),
-    (
-        "search_box_tagged",
-        Command::SearchBox { tagged: true },
-        "search box on tagged files",
+        "index the words of this branch, so that seeK finds them at once",
     ),
     ("showall", Command::Showall, "show all logged files"),
     (
@@ -508,10 +498,8 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("shift+del", Any, "delete_permanent"),
     ("shift+delete", Any, "delete_permanent"),
     ("f", Any, "filespec"),
-    ("w", Any, "where"),
-    ("ctrl+w", Any, "where_tagged"),
-    ("p", Any, "search_box"),
-    ("ctrl+p", Any, "search_box_tagged"),
+    ("k", Any, "seek"),
+    ("ctrl+k", Any, "seek_tagged"),
     ("alt+n", Any, "index_branch"),
     ("i", Any, "invert"),
     ("q", Any, "quit"),
@@ -730,6 +718,12 @@ fn command_by_name(name: &str) -> Result<Option<Command>, String> {
     if name == "none" {
         return Ok(None);
     }
+    // The names before seeK took the place of W and P.
+    let name = match name {
+        "where" | "search_box" => "seek",
+        "where_tagged" | "search_box_tagged" => "seek_tagged",
+        other => other,
+    };
     COMMANDS
         .iter()
         .find(|(n, ..)| *n == name)

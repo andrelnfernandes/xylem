@@ -410,8 +410,64 @@ impl Pane {
             FileView::Branch(id) => self.tree.visible_subtree(id),
             FileView::Showall => self.tree.visible_subtree(ROOT),
         };
+        self.candidates_in(&dirs, tagged || self.tags_only)
+    }
+
+    /// The folders seeK looks in for `universe`, from the folder `origin`,
+    /// and whether only the tagged files count.
+    pub fn seek_dirs(
+        &self,
+        universe: crate::seek::Universe,
+        origin: NodeId,
+    ) -> (Vec<NodeId>, bool) {
+        use crate::seek::Universe;
+        match universe {
+            Universe::Folder => (vec![origin], false),
+            Universe::Branch => (self.tree.visible_subtree(origin), false),
+            Universe::Tagged => (self.tree.visible_subtree(ROOT), true),
+            Universe::Visible => {
+                let dirs = match self.view {
+                    FileView::Dir => vec![self.current()],
+                    FileView::Branch(id) => self.tree.visible_subtree(id),
+                    FileView::Showall => self.tree.visible_subtree(ROOT),
+                };
+                (dirs, self.tags_only)
+            }
+        }
+    }
+
+    /// What of the files of `dirs` the list leaves out before any condition:
+    /// for seeK to say why it found nothing.
+    pub fn census(&self, dirs: &[NodeId]) -> crate::seek::Census {
+        let mut census = crate::seek::Census::default();
+        for &dir in dirs {
+            for f in &self.tree.node(dir).files {
+                census.files += 1;
+                if !self.tree.show_hidden && f.is_hidden() {
+                    census.hidden += 1;
+                } else if !self.filespec.matches_entry(f) {
+                    census.filespec += 1;
+                } else if f.tagged {
+                    census.tagged += 1;
+                }
+            }
+        }
+        census.subfolders = dirs
+            .first()
+            .is_some_and(|&d| self.tree.visible_subtree(d).len() > 1);
+        census
+    }
+
+    /// The files of `dirs` the list shows (hidden ones and the filespec
+    /// count), with what a condition needs of each; `tagged` keeps only the
+    /// tagged ones.
+    pub fn candidates_in(
+        &self,
+        dirs: &[NodeId],
+        tagged: bool,
+    ) -> Vec<crate::model::query::Candidate> {
         let mut out = Vec::new();
-        for dir in dirs {
+        for &dir in dirs {
             let path = self.tree.path(dir);
             let mut depth = 0;
             let mut at = dir;
@@ -421,7 +477,7 @@ impl Pane {
             }
             for f in &self.tree.node(dir).files {
                 let shown = self.tree.show_hidden || !f.is_hidden();
-                let wanted = !(tagged || self.tags_only) || f.tagged;
+                let wanted = !tagged || f.tagged;
                 if shown && wanted && self.filespec.matches_entry(f) {
                     let full = path.join(&f.name);
                     let git = self.file_git(&full);

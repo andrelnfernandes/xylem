@@ -51,7 +51,7 @@ vite, donc si quelque chose ici n'est plus à jour, ouvrez une issue.
 **Ce qui distingue Xylem.** L'arborescence est lue en mémoire, et une touche
 affiche dans une seule liste les fichiers de toute une branche, ou de tout ce
 qui a été lu (Branch, Showall), restreints par nom, date et taille (Filespec)
-ou par une condition SQL (`W`), avec les octets correspondants et ceux marqués
+ou par une condition SQL (seeK, `K`), avec les octets correspondants et ceux marqués
 comptés au fur et à mesure. Marquez-y ce que vous voulez et copiez, déplacez,
 renommez ou supprimez le tout en une fois. Plusieurs des programmes ci-dessus
 peuvent aussi rassembler dans une liste des fichiers de nombreux dossiers (le
@@ -166,7 +166,7 @@ Ce qui n'a pas d'équivalent dans le manuel de ZTreeWin v2.2 :
   Branch, la visionneuse, Copier, Edit et eXecute fonctionnent sur une autre machine, qui a
   aussi son propre terminal. Voir [machines distantes](remote.md).
 - **Stockage cloud :** Google Drive, S3 et les autres services pris en charge par rclone, montés et affichés comme une arborescence. Voir [stockage cloud](cloud.md).
-- **SQL sur la liste de fichiers** (`W`) : `ext = 'jpg' AND size > 10000000` garde les fichiers qui remplissent la condition, et `contains()` et `words()` regardent à l'intérieur ; la boîte de recherche (`P`) trouve les fichiers par les mots qu'ils contiennent. Voir [trouver des fichiers](sql.md).
+- **SQL sur la liste de fichiers** (seeK, `K`) : `ext = 'jpg' AND size > 10000000` trouve les fichiers qui remplissent la condition, `content LIKE '%x%'` regarde à l'intérieur, et des mots seuls trouvent des fichiers par leur nom ou leur texte, dans le dossier et ses sous-dossiers ; les résultats deviennent la liste. Voir [trouver des fichiers](sql.md).
 - **JFC** (J) : deux fichiers côte à côte, le plus ancien à gauche, avec les
   lignes modifiées et les mots modifiés en surbrillance, `}` et `{` pour aller
   d'une différence à la suivante, et la recherche, avec des limites de temps,

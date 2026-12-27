@@ -28,16 +28,6 @@ pub const COLUMNS: &[&str] = &[
     "tagged", "git", "type", "dup",
 ];
 
-/// Conditions for the prompt's history the first time it opens: who does not
-/// write SQL copies one and changes it.
-pub const EXAMPLES: &[&str] = &[
-    "ext IN ('md', 'txt') AND contains('invoice')",
-    "ext IN ('jpg', 'png') AND NOT tagged",
-    "modified >= '2026-01-01'",
-    "age_days < 7",
-    "size > 100000000",
-];
-
 /// A file bigger than this is not read for `contains`.
 pub const MAX_READ: u64 = 256 << 20;
 /// What is looked at to tell a binary file, which `contains` leaves out.
@@ -220,6 +210,68 @@ fn check_calls(expr: &Expr, standing: bool, terms: &mut Vec<Term>) -> Result<(),
     }
 }
 
+/// `content LIKE '%invoice%'` is `contains('invoice')`: `content` is the text
+/// inside the file, and LIKE on it always looks for a piece of it, in any
+/// case. The `%` at the ends may be left out; one inside stands for anything
+/// on the same line (`contains`' `*`), and `_` is an ordinary character.
+/// `content` with anything other than LIKE or ILIKE is refused.
+fn content_calls(expr: Expr) -> Result<Expr, String> {
+    const HOW: &str = "content goes with LIKE: content LIKE '%invoice%'";
+    let is_content = |e: &Expr| matches!(e, Expr::Column(c) if c.eq_ignore_ascii_case("content"));
+    Ok(match expr {
+        Expr::Binary {
+            op: BinaryOp::Like | BinaryOp::ILike,
+            left,
+            right,
+        } if is_content(&left) => {
+            let Expr::Literal(Value::Text(pattern)) = *right else {
+                return Err(HOW.into());
+            };
+            let mut text = String::new();
+            for piece in pattern.split('%').filter(|p| !p.is_empty()) {
+                if !text.is_empty() {
+                    text.push('*');
+                }
+                text.push_str(piece);
+            }
+            if text.trim().is_empty() {
+                return Err(format!("content LIKE '{pattern}' has nothing to look for"));
+            }
+            Expr::Call {
+                name: "contains".into(),
+                args: vec![Expr::Literal(Value::Text(text))],
+            }
+        }
+        Expr::Column(c) if c.eq_ignore_ascii_case("content") => return Err(HOW.into()),
+        Expr::Regexp { expr, .. } if is_content(&expr) => return Err(HOW.into()),
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op,
+            left: Box::new(content_calls(*left)?),
+            right: Box::new(content_calls(*right)?),
+        },
+        Expr::Not(inner) => Expr::Not(Box::new(content_calls(*inner)?)),
+        Expr::IsNull(inner) => Expr::IsNull(Box::new(content_calls(*inner)?)),
+        Expr::IsNotNull(inner) => Expr::IsNotNull(Box::new(content_calls(*inner)?)),
+        Expr::Regexp { expr, pattern } => Expr::Regexp {
+            expr: Box::new(content_calls(*expr)?),
+            pattern,
+        },
+        Expr::InList {
+            expr,
+            list,
+            negated,
+        } => Expr::InList {
+            expr: Box::new(content_calls(*expr)?),
+            list: list
+                .into_iter()
+                .map(content_calls)
+                .collect::<Result<_, _>>()?,
+            negated,
+        },
+        other @ (Expr::Literal(_) | Expr::Column(_) | Expr::Call { .. }) => other,
+    })
+}
+
 /// Context beyond what [`FileEntry`] holds: location, Git status, duplicate
 /// group, and a lazy reader for the file's type.
 #[derive(Default)]
@@ -235,7 +287,7 @@ impl FileQuery {
     /// says what is wrong, or which columns there are.
     pub fn parse(text: &str, tagged: bool) -> Result<Self, String> {
         let text = text.trim();
-        let expr = SqlFilter::parse_with_calls(text)?;
+        let expr = content_calls(SqlFilter::parse_with_calls(text)?)?;
         let mut used = Vec::new();
         columns_in(&expr, &mut used);
         if let Some(unknown) = used
@@ -243,7 +295,7 @@ impl FileQuery {
             .find(|c| !COLUMNS.contains(&c.to_ascii_lowercase().as_str()))
         {
             return Err(format!(
-                "No column \"{unknown}\": there are {}",
+                "No column \"{unknown}\": there are {} and content",
                 COLUMNS.join(", ")
             ));
         }
@@ -1037,6 +1089,29 @@ mod tests {
         assert!(FileQuery::parse("name REGEXP 'x' AND contains('y')", false).is_ok());
         let why = FileQuery::parse("name REGEXP 'a('", false).err().unwrap();
         assert!(why.starts_with("invalid regex /a(/"), "{why}");
+    }
+
+    #[test]
+    fn content_like_looks_for_a_piece_of_the_text() {
+        let q = FileQuery::parse("ext = 'md' AND content LIKE '%Tax invoice%'", false).unwrap();
+        assert_eq!(q.terms().len(), 1);
+        assert_eq!(q.terms()[0].text, "Tax invoice");
+        assert!(q.terms()[0].words.is_none());
+        // The % at the ends may go; one inside is anything on the line.
+        let q = FileQuery::parse("content ILIKE 'error%disk'", false).unwrap();
+        assert_eq!(q.terms()[0].text, "error*disk");
+        let q = FileQuery::parse("content NOT LIKE '%draft%'", false).unwrap();
+        assert!(q.reads_contents());
+        for wrong in [
+            "content = 'x'",
+            "content LIKE '%%'",
+            "content REGEXP 'x'",
+            "content",
+        ] {
+            assert!(FileQuery::parse(wrong, false).is_err(), "{wrong}");
+        }
+        let why = FileQuery::parse("contents LIKE 'x'", false).err().unwrap();
+        assert!(why.ends_with("and content"), "{why}");
     }
 
     #[test]

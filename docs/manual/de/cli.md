@@ -37,7 +37,7 @@ und Dateien: siehe [Windows](windows.md#das-explorer-menü).
 `xy --chooser-file DATEI` lässt ein anderes Programm Sie nach Dateien fragen:
 ein Editor, ein Skript oder der „Datei öffnen“-Dialog eines grafischen
 Programms. Xylem öffnet sich wie gewohnt, mit `CHOOSING` in der Kopfzeile, und
-alles funktioniert wie immer: Branch, Showall, Filespec, `W` und die unscharfe
+alles funktioniert wie immer: Branch, Showall, Filespec, seeK (`K`) und die unscharfe
 Suche, sodass die Dateien aus vielen Ordnern kommen können.
 
 | Taste | Funktion |

@@ -1,15 +1,79 @@
-# Dateien finden: SQL und das Suchfeld
+# Dateien finden: seeK
 
-Die [Filespec](filespec.md) wählt Dateien nach Name, Datum und Größe. Xylem findet sie auch über eine in SQL geschriebene Bedingung, über das, was es von jeder Datei weiß, und über ihren Inhalt (**W**), sowie über die Wörter darin (**P**). Um über Teile des Namens zu einer Datei oder einem Ordner zu gehen, siehe [Unscharfe Suche](fuzzy.md); alle Wege, etwas zu finden, beschreibt [Dateien und Ordner finden](finding.md).
+**K** (seeK) findet Dateien über das, was Xylem von jeder einzelnen weiß (Name, Endung, Größe, Daten, Berechtigungen, Typ), und über den Text darin und zeigt sie im Dateifenster, wo jeder Befehl auf sie wirkt: kopieren, verschieben, löschen, umbenennen, Batch. **Ctrl+K** sucht unter den markierten Dateien. Die [Filespec](filespec.md) (**F**) bleibt der schnelle Filter nach Name, Datum und Größe. Um über Teile des Namens zu einer Datei oder einem Ordner zu gehen, siehe [Unscharfe Suche](fuzzy.md); alle Wege, etwas zu finden, beschreibt [Dateien und Ordner finden](finding.md).
 
-## Eine SQL-Bedingung (W)
+## Das Feld
 
-**W** nimmt eine Bedingung entgegen, die wie der `WHERE`-Teil einer SQL-Abfrage formuliert ist. Die Liste zeigt dann zusätzlich zum Filespec nur noch die Dateien an, die diese Bedingung erfüllen. **Ctrl+W** filtert nur unter den markierten Dateien. Dies funktioniert im Verzeichnis, in Branch und in Showall, und nur über das, was eingelesen (*logged*) ist: Eine Datei, die Xylem nicht anzeigt, wird niemals zurückgegeben.
+**K** öffnet ein Feld über dem Bildschirm. Was getippt wird, wird auf eine von drei Arten gelesen, und die Zeile darunter sagt, auf welche:
+
+| Getippt | Gelesen als | Was es findet |
+|---|---|---|
+| `rechnung märz` | Wörter | die Dateien, die jedes Wort in ihrem Namen oder am Anfang eines Wortes ihres Textes haben |
+| `ext = 'pdf' AND size > 1000000` | eine SQL-Bedingung | die Dateien, die sie erfüllen: siehe [die Spalten](#eine-sql-bedingung) |
+| `SELECT ext, count(*) FROM files GROUP BY ext` | eine ganze Abfrage | eine Tabelle im Betrachter: siehe [unten](#eine-ganze-abfrage-select) |
+
+Ein Text ist eine Bedingung, wenn er `=`, `<`, `>`, `!`, eine Klammer oder einen Text in Anführungszeichen enthält oder nur aus Spaltennamen und Wörtern von SQL besteht (`NOT tagged`). Alles andere sind Wörter, also sind `o'brien` und `name` Wörter.
+
+Die Ergebnisse erscheinen beim Tippen, mit dem Ordner, dem Datum und, wenn der Text gelesen wurde, der ersten Zeile, in der die Wörter stehen. **Enter** zeigt sie im Dateifenster, in der Ansicht des durchsuchten Ortes (siehe unten), mit dem Cursor auf dem gewählten Ergebnis; nichts wird markiert. **Ctrl+T** in der Liste markiert dann alle. Der Titel des Dateifensters zeigt die Bedingung, und **K**, dann **Enter** ohne Eingabe, zeigt wieder die ganze Liste.
+
+### Wo gesucht wird
+
+Die Zeile `In:` zeigt die vier Orte, und **Tab** (rückwärts Shift+Tab) geht vom einen zum nächsten:
+
+| Ort | Die betrachteten Dateien | Enter zeigt sie in |
+|---|---|---|
+| tagged | die markierten Dateien von allem Eingelesenen (der Ort von **Ctrl+K**) | Showall |
+| the list | die Dateien der Liste, wie das Fenster sie zeigt: Ordner, Branch oder Showall | derselben Ansicht |
+| this folder | die Dateien des Ordners, ohne seine Unterordner | dem Ordner |
+| folder and subfolders | der Ordner und jeder Unterordner darunter (der Ort von **K**) | Branch |
+
+Der Ordner ist der unter dem Baum-Cursor oder, wenn das Fenster einen zeigt, die Spitze des Branch. Unterordner, die noch nicht eingelesen sind, werden von der Platte gelesen, wenn das Feld zum ersten Mal in ihnen sucht, wie **B** sie liest. Versteckte Dateien und die Filespec zählen wie in der Liste: Eine Datei, die die Liste nicht zeigen würde, wird nicht betrachtet.
+
+### Wörter
+
+Jedes Wort muss im Namen der Datei stehen, an beliebiger Stelle, oder am Anfang eines Wortes ihres Textes: `rechnung` findet `Rechnung-03.pdf` und eine Datei, in der `Rechnungen` steht, aber keine, in der nur `Abrechnung` steht. Groß- und Kleinschreibung und Akzente zählen nicht: `acao` findet `Ação`. Alle Wörter müssen gefunden werden, jedes im Namen oder im Text, in beliebiger Reihenfolge.
+
+### Die Dateien lesen
+
+Das Feld liest den Text der Dateien von selbst, wenn das Getippte es braucht, sobald das Tippen aufhört: Die Zeile unten zeigt, wie viele Dateien es gelesen hat, und **Esc** hält es an und behält, was gefunden wurde. **Enter** während des Lesens zeigt die Ergebnisse im Dateifenster, wenn es endet. Gelesen werden nur die Dateien, die der Rest der Bedingung offen lässt: bei `ext = 'md' AND content LIKE '%x%'` nur die `.md`-Dateien. Ein Zweig mit einem [Index](#ein-index) antwortet für Wörter, ohne zu lesen.
+
+Es fragt vorher (`Read the text of 1,234 files (2.3 GiB)? (y/n)`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, und auf einem anderen Rechner, wo sie über SSH heruntergeladen werden. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
+
+Manche Dateien werden nicht gelesen: Binärdateien (ein Nullbyte in den ersten 8 KiB), symbolische Links (sie werden nicht verfolgt), Dateien über 256 MiB und solche, die nicht gelesen werden konnten. Eine nicht gelesene Datei ist nie ein Ergebnis, auch nicht von `NOT`.
+
+### Wenn nichts gefunden wird
+
+Das Feld bleibt offen und sagt, was die Dateien ferngehalten haben kann:
+
+- welchen Teil einer Bedingung keine Datei erfüllt (`No file here meets: ext = 'exe'`), und bei einer auf `ext` die vorhandenen Endungen, die häufigste zuerst;
+- wie viele Dateien nicht gelesen wurden und warum (binär, über 256 MiB, Links, unlesbar);
+- bei Wörtern, wie sie gesucht werden;
+- die versteckten Dateien und die, die die Filespec aus der Liste ausschließt;
+- dass nur in diesem Ordner, in der Liste oder unter den markierten Dateien gesucht wurde, wenn **Tab** weiter suchen würde;
+- eine Bedingung, die es nicht lesen kann, mit dem, was falsch ist, oder den vorhandenen Spalten.
+
+### Tasten im Feld
+
+| Taste | |
+|---|---|
+| Enter | zeigt die Ergebnisse im Dateifenster; ohne Eingabe wieder die ganze Liste; ein `SELECT` öffnet seine Tabelle |
+| Tab, Shift+Tab | der nächste Ort zum Suchen oder der davor |
+| ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | bewegen sich unter den Ergebnissen |
+| Ctrl+V | öffnet das Ergebnis im Betrachter, an der gefundenen Zeile |
+| Ctrl+T | markiert das Ergebnis oder hebt die Markierung auf |
+| F2 | die Suchen von vorher, die letzte zuerst; noch einmal, die davor |
+| Esc | hält das Lesen an; sonst schließt es das Feld |
+| F1 | diese Seite |
+
+## Eine SQL-Bedingung
+
+Eine Bedingung wird wie der `WHERE`-Teil einer SQL-Abfrage geschrieben. Einige zum Ändern:
 
 ```sql
 ext = 'jpg' AND size > 10000000
 ext IN ('md', 'txt') AND age_days < 7
 name LIKE 'bericht%' AND depth >= 2
+ext IN ('md', 'txt') AND content LIKE '%rechnung%'
 ```
 
 Jede Datei entspricht einer Zeile mit folgenden Spalten:
@@ -29,56 +93,44 @@ Jede Datei entspricht einer Zeile mit folgenden Spalten:
 | `git` | der zweistellige Git-Status (`' M'`, `'M '`, `'??'`, `'  '` wenn sauber); `NULL` außerhalb eines Repositories oder bei deaktiviertem Git |
 | `type` | Dateityp wie in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); wird nur gelesen, wenn die Bedingung dies erfordert |
 | `dup` | Gruppennummer der Duplikate (1, 2...), falls Alt+D ausgeführt wurde; `NULL`, wenn kein Duplikat |
+| `content` | der Text in der Datei, nur mit `LIKE` oder `ILIKE`: siehe [unten](#der-text-darin-content) |
 
-Als Operatoren stehen die des [Tabellenfilters](tables.md#der-sql-filter) zur Verfügung: `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` und Klammern. Zahlen werden vollständig in Ziffern geschrieben (`10000000`, nicht `10e6`). Ungültige Spaltennamen werden unter Nennung der gültigen Spalten abgewiesen, und eine Bedingung, die keine Datei erfüllt, ändert die Liste nicht.
+Als Operatoren stehen die des [Tabellenfilters](tables.md#der-sql-filter) zur Verfügung: `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` und Klammern. Zahlen werden vollständig in Ziffern geschrieben (`10000000`, nicht `10e6`). Ein Name einer Spalte, die es nicht gibt, wird unter Nennung der vorhandenen abgewiesen.
 
-Die Titelleiste des Dateifensters zeigt die Bedingung nach dem Filespec an, und die Statusmeldung nennt die Anzahl der Treffer. **Ctrl+T** markiert alle Treffer, sodass sie kopiert, verschoben, gelöscht oder an ein [Batch](execute.md) übergeben werden können. **W** mit leerer Eingabe zeigt wieder die vollständige Liste. Beim ersten Mal zeigt **↑** einige anpassbare Beispiele.
+### Der Text darin: content
 
-### Im Dateiinhalt: contains()
-
-`contains('text')` ist wahr für jede Datei, die diesen Text enthält (ohne Beachtung von Groß-/Kleinschreibung), genau wie die [Suche](search.md) mit Ctrl+S (`*` innerhalb des Textes steht für beliebige Zeichen auf derselben Zeile):
-
-```sql
-ext IN ('md', 'txt') AND contains('rechnung')
-contains('TODO') AND NOT contains('DONE')
-```
-
-`contains` liest beim Ausführen immer die Dateien, was Zeit beansprucht: Ein Index speichert Wörter, keine Bruchstücke (zum Index siehe `words` unten). Vor dem Lesen fragt Xylem nach und nennt Datei- und Byteanzahl: `No index: read the contents of 1,234 files (2.3 GB)?` (bei Remote-Verbindungen wird ergänzt, dass die Dateien über SSH geladen werden). Es werden nur Dateien gelesen, deren Ergebnis vom Inhalt abhängt: Bei `ext = 'md' AND contains('x')` nur die `.md`-Dateien. Die Fußzeile zeigt den Fortschritt, und **Esc** bricht ab: Die Liste zeigt dann alle bisherigen Treffer.
-
-Manche Dateien werden ausgelassen, und die Abschlussmeldung listet die Anzahl auf: Binärdateien (Nullbyte in den ersten 8 KiB), symbolische Links (werden nicht verfolgt), Dateien über 256 MiB und unlesbare Dateien. Eine ausgelassene Datei ist niemals ein Treffer, auch nicht bei `NOT contains(...)`.
-
-Auf Cloud-Mounts wird `contains` verweigert, da jede Datei heruntergeladen werden müsste. Die Liste behält den Stand des Lesevorgangs bei: Später geänderte oder hinzugefügte Dateien erscheinen erst bei erneuter Ausführung von **W**.
-
-`contains` steht als eigenständige Bedingung verknüpft mit `AND`, `OR` und `NOT` (`contains('a') = 1` ist unzulässig) und nimmt einen Text in Anführungszeichen entgegen.
-
-### Ganze Wörter und ein Index: words()
-
-`words('rechnung marz')` ist wahr für eine Datei, die alle diese Wörter in beliebiger Reihenfolge und an beliebiger Stelle enthält. Ein Wort ist eine Folge von Buchstaben und Ziffern, verglichen ohne Groß-/Kleinschreibung und ohne Umlaute/Akzente: `words('uber')` findet `über`. Anders als `contains` sucht es keine Teilwörter: `words('rechnung')` findet `rechnungen` nicht. Ein `*` direkt am Wortende fungiert als Präfixsuche: `words('rechn*')` findet `rechnung` und `rechnungen`, und `words('andre*')` findet `André` und `Andrea`.
+`content LIKE '%rechnung%'` ist wahr für eine Datei, die `rechnung` in ihrem Text hat, in beliebiger Schreibung: `ILIKE` und `LIKE` sind hier gleich. Das `%` an den Enden kann entfallen, da immer nach einem Stück des Textes gesucht wird; ein `%` innen steht für beliebige Zeichen auf derselben Zeile (`content LIKE 'error%disk'`), und `_` ist ein gewöhnliches Zeichen. `content NOT LIKE '%entwurf%'` nimmt die Dateien, die ihn nicht haben.
 
 ```sql
-words('rechnung 2024') AND ext IN ('txt', 'md', 'csv')
-words('rechn* 2024')
+ext IN ('md', 'txt') AND content LIKE '%rechnung%'
+content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-`words` kann über einen **Index** des Zweigs beantwortet werden, wodurch kein direktes Lesen erforderlich ist. **Alt+N** im Baum (oder im Dateifenster für den Ordner der Datei) indiziert nach Bestätigung die eingelesenen Dateien des Zweigs: Er liest sie einmalig im Hintergrund ein, wobei **Esc** abbrechen kann und den bisherigen Stand sichert. Eine erneute Indizierung liest nur geänderte Dateien und entfernt gelöschte. Auf einem bereits indizierten Zweig bietet Alt+N Neuindizierung oder Löschen des Index an.
+Jeder Text wird gleichzeitig in UTF-8, UTF-16 und Windows-1252 gesucht, wie **Ctrl+S** ihn sucht ([Markierte Dateien durchsuchen](search.md)). `content` nimmt nur `LIKE` und `ILIKE` und einen Text in Anführungszeichen.
+
+Die Funktionen früherer Versionen gelten weiter: `contains('rechnung')` ist `content LIKE '%rechnung%'`, und `words('rechnung märz')` ist wahr für eine Datei, die alle diese Wörter ganz und in beliebiger Reihenfolge hat (`words('rechnung*')` nimmt die Wörter, die so beginnen).
+
+### Ein Index
+
+Wörter und `words()` können von einem **Index** des Zweigs beantwortet werden, und dann wird nichts gelesen. **Alt+N** im Baum (oder im Dateifenster für den Ordner der Datei) indiziert nach Bestätigung die eingelesenen Dateien des Zweigs: Es liest sie einmal im Hintergrund, wobei **Esc** abbricht und das Bisherige behält. Eine erneute Indizierung liest nur die geänderten Dateien und entfernt die gelöschten. Auf einem Zweig, der einen Index hat, bietet Alt+N an, ihn neu zu erstellen oder zu löschen.
 
 |  | Ohne Index | Mit Index |
 |---|---|---|
-| Antwort | jede Datei wird bei W gelesen | sofort |
-| Kosten | Zeit bei jeder Abfrage | Zeit und Speicher beim Indizieren |
-| Sucht nach | Textfragment (`contains`) oder Wörter und Präfixe (`words`) | Wörter und Präfixe (`words`) |
-| Datei danach geändert | aktueller Inhalt | wird neu gelesen, wie ohne Index |
+| Antwort | jede Datei wird gelesen, wenn seeK läuft | sofort |
+| Kosten | Zeit bei jeder Bedingung | Zeit und Speicher beim Indizieren |
+| Sucht nach | Wörtern und Textstücken (`content LIKE`) | Wörtern und Wortanfängen |
+| Datei danach geändert | ihr jetziger Inhalt | wird neu gelesen, wie ohne Index |
 | Wo | überall, wo eingelesen ist | nur in Zweigen mit Alt+N-Index |
 
-Vor dem Lesen nennt die Abfrage beides: `Index: 3,120 files up to date. No index: read the contents of 12 files (1.2 MiB)?`. Wenn der Index für alle Dateien antwortet, entfällt die Abfrage und die Meldung lautet `answered by the index`. Der Index liefert niemals veraltete Ergebnisse: Eine nach der Indizierung geänderte Datei (andere Größe oder Datum) wird sofort neu gelesen.
+Das Feld liest von selbst nur die Dateien, für die der Index nicht antwortet. Der Index macht eine Bedingung nie falsch: Eine nach der Indizierung geänderte Datei (andere Größe oder anderes Datum) wird neu gelesen. Ein unlesbarer Index wird im Feld gemeldet.
 
-Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (W liest diese bei Bedarf), symbolische Links sowie Ordner und Dateien gemäß `index_ignore` in `config.toml` (oder in F12, Seite 4, Option E; standardmäßig: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Das Entfernen von Geheimnismustern übernimmt Passwörter und Schlüssel in den Index. Dateien auf Remote-Maschinen, in Archiven oder Cloud-Mounts werden nicht indiziert.
+Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (seeK liest sie), symbolische Links sowie diese Ordner und Dateien, die groß sind und sich ständig ändern oder Geheimnisse enthalten: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. Die Liste der ignorierten Muster lässt sich mit `index_ignore` in `config.toml` oder auf dem Einrichtungsbildschirm (F12, Seite 4, E) ändern. Das Entfernen von Geheimnismustern übernimmt sie in den Index. Dateien auf Remote-Maschinen, in Archiven oder Cloud-Mounts werden nicht indiziert.
 
-Der Index ist eine Kopie der Wörter im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis er mit Alt+N oder durch Löschen des Ordners entfernt wird. Ein unlesbarer Index wird gemeldet, die Dateien werden direkt gelesen und Alt+N baut ihn neu auf.
+Der Index ist eine Kopie der Wörter der Dateien im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis Sie ihn mit Alt+N oder durch Löschen dieses Ordners entfernen. Ein unlesbarer Index (beschädigt oder von einer anderen Xylem-Version) wird im Feld gemeldet, seine Dateien werden stattdessen gelesen, und Alt+N erstellt ihn neu.
 
 ### Eine ganze Abfrage: SELECT
 
-Beginnt das, was bei **W** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Dateien der Liste sind die Tabelle `files`, mit den Spalten von oben. **Ctrl+W** gibt der Abfrage nur die markierten Dateien.
+Beginnt das, was bei **K** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Dateien der Liste sind die Tabelle `files`, mit den Spalten von oben. Beim Ort `tagged` hat die Abfrage nur die markierten Dateien.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
@@ -101,14 +153,14 @@ Die Abfrage wird von SQLite ausgeführt, die Sprache ist also die von SQLite: `G
 |---|---|---|
 | `LIKE` | Groß- und Kleinschreibung zählen; `ILIKE` ignoriert den Unterschied | ignoriert die Groß- und Kleinschreibung der Buchstaben A bis Z; es gibt kein `ILIKE` |
 | `REGEXP` | ebenso | `name REGEXP '^log-[0-9]{4}'`: ein regulärer Ausdruck, der irgendwo im Text gefunden wird; Groß- und Kleinschreibung zählen, `(?i)` am Anfang ignoriert sie |
-| `contains()`, `words()` | eine Bedingung für sich; fragt vor dem Lesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
-| `lines()`, `sha256()` | | die Zahl der Zeilen einer Textdatei und der SHA-256 jeder Datei: siehe unten. Jede liest ihre Datei ganz |
+| `contains()`, `words()` | eine Bedingung für sich (`content LIKE`); vom Feld gelesen; eine ausgelassene Datei ist kein Ergebnis | ein Wert, überall in der Abfrage: 1, 0 oder `NULL` für eine ausgelassene Datei; liest ohne Rückfrage, außer auf einem anderen Rechner (siehe unten) |
+| `lines()`, `sha256()` | | die Zahl der Zeilen einer Textdatei und der SHA-256 jeder Datei: siehe [unten](#eine-ganze-abfrage-select). Jede liest ihre Datei ganz |
 | `type` | wird gelesen, wenn die Bedingung es braucht | genauso: jede Datei wird nur geöffnet, wenn die Abfrage die Spalte verwendet. Außerhalb der Platte dieses Rechners (in einem Archiv, auf einem anderen Rechner, in einem Cloud-Laufwerk) wird keine Datei geöffnet, und der Typ ist das, was der Name allein verrät |
 | `owner`, `group_name` | | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `GROUP BY owner`, `owner <> 'root'`. Für jede Datei bei der Platte erfragt, nur wenn die Abfrage sie verwendet. `NULL` außerhalb der Platte dieses Rechners und unter Windows. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
 | `tagged` | `NOT tagged` | dasselbe; angezeigt als 1 oder 0 |
 | `top` | | der oberste Ordner: der Name des Ordners direkt unter dem Punkt, an dem die Liste beginnt (der Ordner, der Branch oder die Wurzel des Baums in Showall), unter dem die Datei liegt, in beliebiger Tiefe; `.` für eine Datei dieses Startordners selbst. `GROUP BY top` summiert jeden Ordner der ersten Ebene mit all seinen Unterordnern |
 
-[`contains('text')`](#im-dateiinhalt-contains) und [`words('a b')`](#ganze-wörter-und-ein-index-words) sehen in die Dateien wie in einer Bedingung und können überall in einer Abfrage stehen:
+[`contains('text')`](#der-text-darin-content) und [`words('a b')`](#der-text-darin-content) sehen in die Dateien wie in einer Bedingung und können überall in einer Abfrage stehen:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
@@ -138,14 +190,14 @@ Die erste zählt die Codezeilen jeder Erweiterung; die zweite findet die Datei m
 
 Jeder Aufruf liest seine Datei von Anfang bis Ende, also grenzen Sie die Abfrage davor ein: mit `WHERE size > 1000000 AND sha256() = '...'` werden nur die Dateien über dieser Größe gelesen. Eine Datei wird einmal gelesen, wie oft die Abfrage den Aufruf auch nennt. Wie bei `contains()` wird vorher nicht gefragt, **Esc** hält die Abfrage an, in einem Archiv werden die Einträge gelesen, auf einem anderen Rechner fragt die Abfrage vor dem Herunterladen, und auf einem Cloud-Mount werden sie abgelehnt. Mit `files` zweimal in der Abfrage: `lines(a.file_id)`.
 
-Eine Prüfsummendatei ist für `file()` eine Tabelle mit den Spalten `hash`, `name` und `algo`, sodass ein ganzer Ordner in einer Abfrage gegen sie geprüft wird:
+Eine Prüfsummendatei ist für [`file()`](#eine-ganze-abfrage-select) eine Tabelle mit den Spalten `hash`, `name` und `algo`, sodass ein ganzer Ordner in einer Abfrage gegen sie geprüft wird:
 
 ```sql
 SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
 FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
 ```
 
-`sha256()` ist der einzige Hash, den eine Abfrage berechnet, das dient also einer Datei mit SHA-256. Um eine einzelne Datei gegen einen beliebigen der Hashes zu prüfen, gibt es `H`.
+`sha256()` ist der einzige Hash, den eine Abfrage berechnet, das dient also einer Datei mit SHA-256. Um eine einzelne Datei gegen einen beliebigen der Hashes zu prüfen, gibt es [`H`](files.md#einen-hash-prüfen).
 
 In der Tabelle des Ergebnisses filtert `\` die Zeilen, und **Ctrl+B** schreibt sie mit [Batch](execute.md) in eine Datei, wie in jeder Tabelle. Die Notiz darunter sagt, wie viele Zeilen aus wie vielen Dateien kamen und wie lange es gedauert hat.
 
@@ -187,7 +239,7 @@ Eine Abfrage liest nur. SQLite arbeitet im Speicher, über einer Kopie der Liste
 
 ### Fertige Abfragen
 
-Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet die fertigen Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Taste daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in die Eingabe von W, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
+Für die Fragen, die fast jeder stellt, muss kein SQL geschrieben werden: **Alt+V**, dann **Q**, listet die fertigen Abfragen nach dem auf, was jede beantwortet. **Enter** oder die Taste daneben führt die Abfrage über die Liste aus. **E** setzt stattdessen ihr SQL in das seeK-Feld, um es vor dem Ausführen zu ändern: `LIMIT 20` in `LIMIT 50`, oder `365` Tage in `90`.
 
 | | Abfrage | Was sie zeigt |
 |---|---|---|
@@ -214,27 +266,4 @@ Bis zu 20 Abfragen werden behalten, mit Titeln von bis zu 60 Zeichen, in `~/.loc
 
 ### Woher die Idee kommt
 
-Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter denen aus, die schon gelesen sind.
-
-## Das Suchfeld (P)
-
-**P** öffnet ein Suchfeld über dem Bildschirm, und **Ctrl+P** öffnet es für die
-markierten Dateien. Es findet Dateien anhand der enthaltenen Wörter, ohne
-SQL-Bedingung.
-
-Eine dort getippte Bedingung wie `ext = 'exe'` sucht diese Wörter in den
-Dateien; das Suchfeld sagt das und verweist auf **W**, wo eine Bedingung
-hingehört.
-
-Während Sie Wörter eingeben, erscheinen passende Dateien sofort beim Tippen:
-- Wörter stimmen als ganze Wörter überein, und das letzte Wort sucht während des Tippens nach Präfixen (`rechnung mar` sucht nach `rechnung mar*`).
-- Besitzt ein Zweig einen Index (**Alt+N**), erscheinen die Ergebnisse indizierter Dateien ohne Verzögerung.
-- Gibt es nicht indizierte Dateien, nennt die Statuszeile deren Anzahl und Gesamtgröße in Bytes. Sie werden nur nach ausdrücklicher Bestätigung gelesen (drücken Sie **Alt+R** oder **Enter**, wenn noch keine indizierten Ergebnisse vorliegen).
-- Jede Ergebniszeile zeigt die Markierung (`*`), den Dateinamen, das Verzeichnis, das Änderungsdatum und einen bereinigten Textausschnitt (~80 Zeichen, frei von Steuerzeichen und bidirektionalen Zeichen) der ersten Zeile mit den Suchwörtern.
-- Tasten im Suchfeld:
-  - **↑ / ↓**, **PgUp / PgDn**, **Ctrl+Home / Ctrl+End**: navigieren in der Ergebnisliste.
-  - **Enter**: springt direkt zur ausgewählten Datei im Dateifenster und schließt das Suchfeld.
-  - **Ctrl+V**: öffnet die Datei im Betrachter an der Zeile des Textausschnitts.
-  - **Ctrl+T**: schaltet die Markierung (Tag) der Datei direkt im Suchfeld um.
-  - **Alt+R**: bestätigt und startet das Einlesen nicht indizierter Dateien.
-  - **Esc**: bricht das Einlesen ab oder schließt das Suchfeld.
+Einer Festplatte Fragen in SQL zu stellen, ist eine alte Idee. Anfang der 2000er-Jahre plante Microsoft WinFS, einen relationalen Speicher über NTFS auf der Grundlage der SQL-Server-Engine, für die Windows-Version, die damals Longhorn hieß; 2004 wurde es aus dieser Version herausgenommen und 2006 eingestellt. Das Interesse des Autors an dem Thema kommt von dort. Xylem nimmt den Teil der Idee, der kein neues Dateisystem braucht: die Dateien bleiben, wo sie sind, und eine SQL-Bedingung wählt unter ihnen aus.

@@ -47,9 +47,8 @@ les autres répertoires nécessitent toujours F3.
   Les fichiers démarqués y restent jusqu'à ce que la liste soit relue (F3) ;
   sans plus aucune marque, tous les fichiers réapparaissent.
 - `F` ([Filespec](filespec.md)) : quels fichiers afficher, par nom, date et taille.
-- `W` ([une condition SQL](sql.md#une-condition-sql-w)) : quels fichiers afficher, selon une condition sur leur nom, taille, date et emplacement ; `Ctrl+W` sur les marqués.
-- `P` ([boîte de recherche](sql.md#la-boîte-de-recherche-p)) : recherche les fichiers lus par mots au fil de la frappe, avec extraits ; `Ctrl+P` sur les marqués.
-- `Alt+N` ([index](sql.md#mots-entiers-et-un-index--words)) : indexe les mots des fichiers lus de la branche, pour que `words()` dans W réponde instantanément.
+- `K` ([seeK](sql.md)) : trouve des fichiers par des mots dans leur nom ou leur texte, ou par une condition SQL, dans le dossier et ses sous-dossiers, et les affiche dans la liste ; `Ctrl+K` parmi les marqués.
+- `Alt+N` ([index](sql.md#un-index)) : indexe les mots des fichiers lus de la branche, pour que seeK les trouve instantanément.
 
 Dans Branch et Showall, `\` va au répertoire du fichier sélectionné. `B` à nouveau revient
 à la liste du répertoire lui-même.

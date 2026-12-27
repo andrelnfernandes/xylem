@@ -12,10 +12,10 @@ liste répondent mal. Un petit menu demande laquelle, chacune avec sa lettre :
 | `Q` | [Requêtes](sql.md#requêtes-prêtes) | Qu'est-ce qui prend la place, qu'est-ce qui est le plus gros, qu'est-ce qui se répète ? Requêtes SQL prêtes |
 
 Une vue porte sur **la liste courante** : le répertoire, le Branch ou le
-Showall, avec le filespec et la condition `W` en vigueur. Elle ne fait que lire :
+Showall, avec le filespec et la condition de seeK en vigueur. Elle ne fait que lire :
 rien dans une vue ne supprime, ne déplace ni ne modifie un fichier. Ce que vous y
 choisissez revient à la liste classique sous forme de filtre, et de là Ctrl+T,
-Ctrl+C ou Batch agissent comme toujours. **W sans texte** retire ce filtre,
+Ctrl+C ou Batch agissent comme toujours. **K**, puis **Entrée** sans texte, retire ce filtre,
 comme il le fait avec une condition.
 
 Chaque vue peut aussi avoir sa propre touche dans `[keys]`
@@ -129,18 +129,18 @@ aplatiraient sinon le graphique. Les fichiers sans date sont comptés en dessous
 | Enter | retour à la fenêtre de fichiers avec seulement les fichiers de la barre ou de la plage |
 | Esc | retour, sans rien changer |
 
-Enter transforme le choix en une [condition W](sql.md) sur `modified`, comme
+Enter transforme le choix en une [condition seeK](sql.md) sur `modified`, comme
 `modified >= '2026-11-18 00:00:00' AND modified < '2026-11-19 00:00:00'`,
 jointe par AND à la condition déjà en vigueur. Le titre de la fenêtre de
-fichiers l'affiche, et **W sans texte** la retire.
+fichiers l'affiche, et **K**, puis **Entrée** sans texte, la retire.
 
 ## Table
 
 La liste s'ouvre dans la [visionneuse de tableaux](tables.md), un fichier par
-ligne, avec les colonnes de la [condition W](sql.md) : `name`, `ext`, `dir`,
+ligne, avec les colonnes de la [condition seeK](sql.md) : `name`, `ext`, `dir`,
 `size`, `disk`, `modified`, `age_days`, `mode`, `kind` et `tagged`, et `git` et
 `dup` quand un fichier de la liste a un état Git ou fait partie d'un groupe de
-[doublons](duplicates.md). Les valeurs sont celles que voit `W`, donc une
+[doublons](duplicates.md). Les valeurs sont celles que voit seeK, donc une
 condition qui fonctionne dans l'une fonctionne dans l'autre.
 
 La liste y a ce qu'ont les tableaux : le filtre SQL (`\` ou `&`),
@@ -153,9 +153,9 @@ lu par fenêtres, comme un gros fichier.
 |---|---|
 | `\` ou `&` | le filtre SQL du tableau |
 | `s` | trie par la colonne du curseur ; `s` à nouveau, dans l'autre sens ; le filtre reste actif |
-| `W` | retour à la fenêtre de fichiers, avec le filtre comme condition W, joint par AND à celle qui était en vigueur |
+| `W` | retour à la fenêtre de fichiers, avec le filtre comme sa condition (celle que pose seeK), joint par AND à celle qui était en vigueur |
 | Esc | retour, sans rien changer |
 
 Le tableau est la liste telle qu'elle était à son ouverture : un fichier marqué
 ou modifié après cela y apparaît la prochaine fois qu'il s'ouvre. `type`, qui lit
-chaque fichier, n'est pas une colonne ici ; `W` l'a toujours.
+chaque fichier, n'est pas une colonne ici ; seeK l'a toujours.

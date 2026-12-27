@@ -17,7 +17,7 @@ Lo que busca `|` depende de la ventana en que se abre:
   árbol (`docs plan` encuentra `docs/plans`). Las carpetas ocultas, y lo que
   hay dentro de ellas, solo se buscan mientras el árbol las muestra.
 - **En la ventana de archivos:** los archivos de la lista tal como está, con el
-  [filespec](filespec.md) y la [condición SQL](sql.md) (`W`) en vigor. En el
+  [filespec](filespec.md) y la condición de [seeK](sql.md) en vigor. En el
   directorio, por el nombre; en Branch y Showall, también por la ruta
   (`src fzrs` encuentra `src/fuzzy.rs`).
 
@@ -86,7 +86,7 @@ va allí.
 ## Marcar desde los resultados
 
 **Ctrl+T** sobre un archivo lo marca; sobre una carpeta, marca los archivos de
-esa carpeta que mostraría la ventana de archivos (con el filespec y `W` en
+esa carpeta que mostraría la ventana de archivos (con el filespec y la condición de seeK en
 vigor). Si ya están todos marcados, los desmarca. La elección pasa entonces al
 resultado siguiente, de modo que Ctrl+T, Ctrl+T, Ctrl+T marca los resultados
 uno tras otro.

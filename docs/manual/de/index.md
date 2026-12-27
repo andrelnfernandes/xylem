@@ -83,7 +83,7 @@ wurden nicht von Muttersprachlern geprüft. Korrekturen:
 - [Das integrierte Terminal](terminal.md)
 - [Entfernte Rechner (SSH)](remote.md): ein entfernter Rechner oder Container als Baum
 - [Cloud-Speicher (rclone)](cloud.md): Google Drive, S3 und andere
-- [Dateien mit SQL finden](sql.md): eine Bedingung über die Dateien und ihren Inhalt (W), und die Wörter darin (P)
+- [Dateien finden: seeK](sql.md): Wörter oder eine SQL-Bedingung über die Dateien und ihren Text (K)
 - [Tabellen](tables.md): Tabellenkalkulationen, CSV, dBase, SQLite und Parquet als Raster, mit SQL-Filter und jedem Datensatz als Formular
 - [Lesezeichen](bookmarks.md)
 

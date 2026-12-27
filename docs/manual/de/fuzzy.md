@@ -18,7 +18,7 @@ Was `|` durchsucht, hängt von dem Fenster ab, in dem es geöffnet wird:
   Baums (`docs plan` findet `docs/plans`). Versteckte Ordner und was darin
   liegt werden nur durchsucht, solange der Baum sie zeigt.
 - **Im Dateifenster:** die Dateien der Liste, so wie sie ist, mit der
-  [Filespec](filespec.md) und der [SQL-Bedingung](sql.md) (`W`), die gelten.
+  [Filespec](filespec.md) und der [seeK](sql.md)-Bedingung, die gelten.
   Im Verzeichnis nach dem Namen; in Branch und Showall auch nach dem Pfad
   (`src fzrs` findet `src/fuzzy.rs`).
 
@@ -90,7 +90,7 @@ Doppelklick geht dorthin.
 
 **Ctrl+T** auf einer Datei markiert sie; auf einem Ordner markiert es die
 Dateien dieses Ordners, die das Dateifenster zeigen würde (mit der Filespec
-und `W`, die gelten). Sind sie alle schon markiert, hebt es ihre Markierung
+und der seeK-Bedingung, die gelten). Sind sie alle schon markiert, hebt es ihre Markierung
 auf. Die Wahl geht dann zum nächsten Ergebnis, sodass Ctrl+T, Ctrl+T, Ctrl+T
 die Ergebnisse eines nach dem anderen markiert.
 

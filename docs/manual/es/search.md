@@ -14,12 +14,12 @@ ignorarlas, también vale para las letras con acento: `AÇÃO` encuentra `ação
   UTF-16 (little y big endian, con o sin BOM) y Windows-1252, en una sola
   lectura de cada archivo. Un archivo guardado por el Bloc de notas en UTF-16 se
   encuentra escribiendo la palabra como siempre.
-- **text**: solo UTF-8, línea a línea, como lo lee el `contains()` de W.
+- **text**: solo UTF-8, línea a línea, como lo lee el `contains()` de seeK.
 - **hex**: pares de bytes como `4d 5a`.
 
 ### Términos, AND, OR y NOT
 
-Se pueden combinar varios términos, como en el `contains()` de [W](sql.md):
+Se pueden combinar varios términos, como en el `contains()` de [seeK](sql.md):
 
 | Escrito | Conserva los archivos que tienen |
 |---|---|
@@ -31,7 +31,7 @@ Se pueden combinar varios términos, como en el `contains()` de [W](sql.md):
 | `x'4D5A' AND x'504B'` | esos bytes, como los literales binarios de SQL |
 
 Aquí `invoice AND 2026` conserva los mismos archivos que
-`contains('invoice') AND contains('2026')` en W. NOT va antes que AND, y AND
+`contains('invoice') AND contains('2026')` en seeK. NOT va antes que AND, y AND
 antes que OR. Los operadores se escriben en mayúsculas: `salt and pepper` es un
 solo término, las tres palabras tal como se escribieron, así que una búsqueda de
 antes conserva su significado. Las palabras sin nada entre ellas son un solo

@@ -26,7 +26,7 @@ COMMAND | xy [-F] [-s] [-tN] --view - [+LINE | +/TEXT]
 
 ## 为其他程序选择文件
 
-`xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或图形程序的“打开文件”对话框。Xylem 照常打开，标题栏显示 `CHOOSING`，一切照常工作：Branch、Showall、Filespec、`W` 和模糊查找都可使用，因此文件可以来自多个文件夹。
+`xy --chooser-file FILE` 让其他程序向您索取文件：编辑器、脚本，或图形程序的“打开文件”对话框。Xylem 照常打开，标题栏显示 `CHOOSING`，一切照常工作：Branch、Showall、Filespec、seeK（`K`）和模糊查找都可使用，因此文件可以来自多个文件夹。
 
 | 按键 | 功能 |
 |---|---|

@@ -9,7 +9,17 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 
 **Nouveautés.**
 
-- `W` accepte une requête entière, exécutée par SQLite sur la liste :
+- **K** (seeK) prend la place de `W` et de `P` : une seule boîte pour des
+  mots, trouvés dans le nom ou le texte des fichiers, une condition SQL, avec
+  le texte comme colonne `content` (`content LIKE '%invoice%'`), ou une requête
+  entière. Les résultats apparaissent au fil de la frappe et Enter en fait la
+  liste de fichiers. Elle cherche dans le dossier et ses sous-dossiers, et Tab
+  change cela (ce dossier, la liste, les fichiers marqués avec Ctrl+K). Elle
+  lit le texte d'elle-même, ne demandant qu'au-delà de 2 Gio ou par SSH, et
+  quand elle ne trouve rien elle dit pourquoi : la partie de la condition
+  qu'aucun fichier ne remplit, les extensions présentes, les fichiers non lus,
+  les fichiers cachés et le filespec. [seeK](sql.md)
+- seeK accepte une requête entière, exécutée par SQLite sur la liste :
   `SELECT ext, sum(size) FROM files GROUP BY ext`. Le résultat s'ouvre comme
   une table, où `s` trie selon la colonne du curseur, Ctrl+T marque ses
   fichiers dans l'arborescence et Ctrl+S garde la requête sous un titre. Une
@@ -20,10 +30,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   fichier : `file('owners.csv')`. Alt+V, `Q` liste 14 requêtes toutes faites
   et jusqu'à 20 des vôtres.
   [Une requête entière](sql.md#une-requête-entière--select)
-- Une condition de `W`, du filtre de tables et du Batch accepte une
+- Une condition de seeK, du filtre de tables et du Batch accepte une
   expression régulière : `name REGEXP '^log-[0-9]{4}'`. La recherche de la
   visionneuse aussi, où F4 à l'invite passe par texte, regex et hex.
-  [SQL](sql.md#une-condition-sql-w), [Rechercher](viewer.md#rechercher)
+  [SQL](sql.md#une-condition-sql), [Rechercher](viewer.md#rechercher)
 - `xy --view FICHIER` montre un fichier dans la visionneuse et revient au
   shell, comme un pager : sans cadre, si bien que la souris du terminal
   sélectionne le texte ; depuis l'entrée standard (`cmd | xy --view -`) ; en
@@ -113,6 +123,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 
 **Changements.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) et `Ctrl+P` n'existent plus : seeK
+  (`K`, `Ctrl+K`) fait ce qu'ils faisaient. Une configuration qui lie `where`
+  ou `search_box` reçoit seeK. [seeK](sql.md)
 - Sur un montage rclone ou un partage SMB, F3, aller à un chemin, `V`,
   Autoview et Prune n'arrêtent plus les touches pendant que le réseau répond.
   [Ce qui change](cloud.md#ce-qui-change)
@@ -444,9 +457,9 @@ quart de la hauteur de l'écran.
 - `W` conserve dans la liste les fichiers répondant à une condition SQL ; Ctrl+W
   filtre parmi les fichiers marqués. `contains('texte')` lit le contenu des
   fichiers et `words('texte')` consulte l'index construit avec Alt+N.
-  [Une condition SQL](sql.md#une-condition-sql-w)
+  [Une condition SQL](sql.md#une-condition-sql)
 - `P` ouvre une boîte de recherche listant les fichiers selon les mots saisis.
-  [La boîte de recherche](sql.md#la-boîte-de-recherche-p)
+  [La boîte de recherche](sql.md)
 - Les tableaux CSV, TSV, JSON Lines, DBF et SQLite n'ont plus de limite de
   lignes dans la visionneuse. Les feuilles de calcul conservent la limite de
   50 000 lignes. [Tableaux](tables.md)

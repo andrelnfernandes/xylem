@@ -5,18 +5,18 @@ Este procedimiento lista los archivos JPG mayores de 1 MB ubicados bajo
 
 ## Paso a paso
 
-1. En el árbol, coloca el cursor sobre `projects` y pulsa `B`. La ventana de
-   archivos lista los archivos de toda la rama.
-2. Pulsa `W`. El prompt solicita la condición.
-3. Escribe `ext = 'jpg' AND size > 1000000` y pulsa Enter. La lista conserva los
-   archivos que cumplen la condición y el pie indica cuántos son.
+1. En el árbol, coloca el cursor sobre `projects` y pulsa `K`. Se abre la caja
+   de seeK, que busca en la carpeta y sus subcarpetas.
+2. Escribe `ext = 'jpg' AND size > 1000000`. Los archivos que la cumplen
+   aparecen mientras escribes.
+3. Pulsa Enter. La ventana de archivos los lista, en Branch.
 4. Pulsa Ctrl+T. Los archivos de la lista quedan marcados.
 
-![Los cuatro pasos: Branch en projects, W, la condición escrita y los 12 archivos que conserva marcados con Ctrl+T](../../screenshots/howto-sql-filter.gif)
+![Los cuatro pasos: K en projects, la condición escrita y los 12 archivos que conserva marcados con Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
 El título de la ventana de archivos muestra la condición: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. Pulsar `W` con el prompt vacío muestra de nuevo
-la lista completa; las marcas se conservan.
+'jpg' AND size > 1000000 (12)`. Pulsar `K` y después Enter sin escribir nada
+muestra de nuevo la lista completa; las marcas se conservan.
 
 ## Escribir la condición
 
@@ -30,21 +30,20 @@ va entre comillas simples y los números se escriben enteros.
 | nombres que empiezan por `report` | `name LIKE 'report%'` |
 | nombres como `log-2026.txt`, por una expresión regular | `name REGEXP '^log-[0-9]{4}'` |
 | archivos no marcados todavía | `NOT tagged` |
-| archivos que contienen un texto | `contains('invoice')` |
+| archivos que contienen un texto | `content LIKE '%invoice%'` |
 
-[Una condición SQL](sql.md#una-condición-sql-w) lista todas las columnas.
+[Una condición SQL](sql.md#una-condición-sql) lista todas las columnas.
 
 ## Cuando no hace lo que esperas
 
 - **`No column "jpg"`.** El texto se escribió sin comillas. `ext = jpg` compara
   dos columnas; `ext = 'jpg'` compara con la cadena de texto.
-- **Faltan archivos esperados.** `W` solo examina archivos registrados en
-  memoria. Abre el Branch primero o registra más carpetas con `*` y usa `S`
-  (Showall).
-- **Nada cambia.** Ningún archivo cumple la condición y la lista permanece como
-  estaba.
-- **`contains` pide confirmación antes de ejecutarse.** Lee cada archivo que debe
-  comprobar y la pregunta indica cuántos archivos y bytes se leerán.
+- **No se encuentra nada.** La caja dice qué parte de la condición no cumple
+  ningún archivo, y qué deja fuera la lista (archivos ocultos, el filespec).
+- **Faltan archivos esperados.** Mira la línea `In:`: Tab cambia dónde busca la
+  caja (marcados, la lista, esta carpeta, carpeta y subcarpetas).
+- **`content` pide confirmación antes de ejecutarse.** Solo pregunta cuando los
+  archivos que debe leer suman más de 2 GiB, o están en otra máquina.
 
 Véase también: [Filespec](filespec.md),
 [Marcas y operaciones en grupo](tagging.md),

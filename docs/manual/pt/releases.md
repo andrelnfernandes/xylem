@@ -8,7 +8,17 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
 **Novidades.**
 
-- `W` aceita uma consulta inteira, executada pelo SQLite sobre a lista:
+- **K** (seeK) toma o lugar de `W` e `P`: uma caixa para palavras, encontradas
+  no nome ou no texto dos arquivos, uma condição SQL, com o texto como a
+  coluna `content` (`content LIKE '%invoice%'`), ou uma consulta inteira. Os
+  resultados aparecem enquanto você digita e Enter os torna a lista de
+  arquivos. Ele procura na pasta e nas subpastas, e Tab muda isso (esta pasta,
+  a lista, os arquivos marcados com Ctrl+K). Lê o texto por conta própria,
+  perguntando só acima de 2 GiB ou por SSH, e quando não encontra nada diz por
+  quê: a parte da condição que nenhum arquivo atende, as extensões que
+  existem, os arquivos não lidos, os arquivos ocultos e o filespec.
+  [seeK](sql.md)
+- O seeK aceita uma consulta inteira, executada pelo SQLite sobre a lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. O resultado abre como uma
   tabela, em que `s` ordena pela coluna do cursor, Ctrl+T marca os arquivos
   dele na árvore e Ctrl+S guarda a consulta com um título. Uma consulta tem a
@@ -18,10 +28,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   lista com uma tabela guardada num arquivo: `file('owners.csv')`. Alt+V, `Q`
   lista 14 consultas prontas e até 20 suas.
   [Uma consulta inteira](sql.md#uma-consulta-inteira-select)
-- Uma condição do `W`, do filtro de tabelas e do Batch aceita uma expressão
+- Uma condição do seeK, do filtro de tabelas e do Batch aceita uma expressão
   regular: `name REGEXP '^log-[0-9]{4}'`. A busca do visualizador também: F4
   no prompt passa por texto, regex e hex.
-  [SQL](sql.md#uma-condição-sql-w), [Busca](viewer.md#busca)
+  [SQL](sql.md#uma-condição-sql), [Busca](viewer.md#busca)
 - `xy --view ARQUIVO` mostra um arquivo no visualizador e volta ao shell,
   como um pager: sem moldura, de modo que o mouse do terminal seleciona o
   texto; da entrada padrão (`cmd | xy --view -`); começando numa linha ou num
@@ -106,6 +116,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
 **Mudou.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) e `Ctrl+P` acabaram: o seeK (`K`,
+  `Ctrl+K`) faz o que faziam. Uma configuração que associa `where` ou
+  `search_box` passa a ter o seeK. [seeK](sql.md)
 - Numa montagem do rclone ou num compartilhamento SMB, F3, ir a um caminho,
   `V`, o Autoview e o Prune não param mais as teclas enquanto a rede
   responde. [O que muda lá](cloud.md#o-que-muda-lá)
@@ -418,9 +431,9 @@ altura da tela.
 - `W` mantém na lista os arquivos que atendem a uma condição SQL; Ctrl+W filtra
   dentre os arquivos marcados. `contains('texto')` lê o conteúdo dos arquivos e
   `words('texto')` consulta o índice construído com Alt+N.
-  [Uma condição SQL](sql.md#uma-condição-sql-w)
+  [Uma condição SQL](sql.md#uma-condição-sql)
 - `P` abre uma caixa de busca que lista os arquivos pelas palavras digitadas.
-  [A caixa de busca](sql.md#a-caixa-de-busca-p)
+  [A caixa de busca](sql.md)
 - Tabelas CSV, TSV, JSON Lines, DBF e SQLite não têm mais limite de linhas no
   visualizador. Planilhas mantêm o limite de 50.000 linhas.
   [Tabelas](tables.md)
