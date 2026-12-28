@@ -3502,18 +3502,17 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
                 Span::raw("  ")
             };
 
+            // `fit` pads to the width in screen columns; `format!` would pad
+            // again by characters, two too many for each CJK letter.
             let name_fitted = fit(&res.name.to_string_lossy(), name_col_width);
             let name_span = Span::styled(
-                format!("{:<width$} ", name_fitted, width = name_col_width),
+                format!("{name_fitted} "),
                 Style::new().fg(t.text).add_modifier(Modifier::BOLD),
             );
 
             let dir_str = res.dir.to_string_lossy();
             let dir_fitted = fit_tail(&dir_str, dir_col_width);
-            let dir_span = Span::styled(
-                format!("{:<width$} ", dir_fitted, width = dir_col_width),
-                dim,
-            );
+            let dir_span = Span::styled(format!("{} ", pad(&dir_fitted, dir_col_width)), dim);
 
             let date_str = res.modified.map_or(String::new(), fmt_time);
             let date_span = Span::styled(format!("{:<16} ", date_str), dim);
@@ -4231,7 +4230,7 @@ fn draw_scan(frame: &mut Frame, app: &App, view: &app::ScanView) {
             let why_w = room.saturating_sub(path_w + 4);
             let line = Line::from(vec![
                 Span::raw(cursor),
-                Span::raw(format!("{:<path_w$}", fit_tail(&path, path_w))),
+                Span::raw(pad(&fit_tail(&path, path_w), path_w)),
                 Span::raw("  "),
                 Span::styled(fit(&hit.why, why_w), Style::new().fg(t.message)),
             ]);
@@ -6993,10 +6992,7 @@ fn draw_table_grid(
         } else {
             Style::new().fg(t.dim)
         };
-        header_spans.push(Span::styled(
-            format!("{:<width$} ", header_name, width = w),
-            style,
-        ));
+        header_spans.push(Span::styled(format!("{} ", fit(header_name, w)), style));
         header_spans.push(Span::styled("│ ", Style::new().fg(t.border)));
         current_width += w + 2;
     }
@@ -7055,7 +7051,7 @@ fn draw_table_grid(
                 Style::new().fg(t.dim)
             };
 
-            let formatted_cell = format!("{:<width$} ", fit(cell_text, w), width = w);
+            let formatted_cell = format!("{} ", fit(cell_text, w));
             row_spans.push(Span::styled(formatted_cell, cell_style));
             row_spans.push(Span::styled("│ ", Style::new().fg(t.border)));
             let cell = Rect::new(
@@ -7343,6 +7339,14 @@ fn fit(s: &str, width: usize) -> String {
     out
 }
 
+/// Pads with spaces to `width` columns on the screen, which `format!`'s
+/// `{:<width$}` does not do: it counts characters, and a CJK letter or an
+/// emoji takes two columns.
+fn pad(s: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    format!("{s}{}", " ".repeat(width.saturating_sub(s.width())))
+}
+
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".
 fn fit_tail(s: &str, width: usize) -> String {
     use unicode_width::UnicodeWidthStr;
@@ -7617,6 +7621,36 @@ mod tests {
         assert!(none.contains("No file here meets: ext = 'exe'"));
         assert!(none.contains("The extensions here: txt (1)"));
         assert!(none.contains("SQL condition"));
+    }
+
+    #[test]
+    fn a_cjk_name_in_the_seek_list_keeps_the_divider_in_line() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("中文.txt"), "x").unwrap();
+        std::fs::write(tmp.path().join("a.txt"), "x").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        for c in "ext = 'txt'".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        while app.busy() {
+            app.tick(std::time::Duration::from_millis(20));
+        }
+        let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let buf = term.backend().buffer();
+        let line = |y: u16| (0..120).map(|x| buf[(x, y)].symbol()).collect::<String>();
+        // The screen column of the divider after the date, on each result
+        // line of the box (the file list behind it has its own bars).
+        let dividers: Vec<u16> = (0..30)
+            .filter(|&y| line(y).contains(".txt"))
+            .filter_map(|y| (40..100).find(|&x| buf[(x, y)].symbol() == "│"))
+            .collect();
+        assert_eq!(dividers.len(), 2, "{dividers:?}");
+        assert_eq!(dividers[0], dividers[1]);
     }
 
     #[test]
@@ -9144,6 +9178,37 @@ mod tests {
                 "{header}"
             );
         }
+    }
+
+    #[test]
+    fn a_cjk_name_keeps_the_column_bars_in_line() {
+        use crate::viewer::table::TableRow;
+        use ratatui::{Terminal, backend::TestBackend};
+        let rows = ["中文.txt", "a.txt"].map(|name| TableRow {
+            cells: vec![name.into(), "3".into()],
+        });
+        let headers = vec!["名前".into(), "size".into()];
+        let t = TableGrid::new("t".into(), headers, rows.to_vec());
+        let mut term = Terminal::new(TestBackend::new(40, 8)).unwrap();
+        term.draw(|f| draw_table_grid(f, &t, String::new(), f.area()))
+            .unwrap();
+        let buf = term.backend().buffer();
+        // The screen columns of the bars on a line, the border's excluded:
+        // the header and both rows have them at the same places.
+        let bars =
+            |y: u16| -> Vec<u16> { (1..39).filter(|&x| buf[(x, y)].symbol() == "│").collect() };
+        assert_eq!(bars(1).len(), 3, "{:?}", bars(1));
+        assert_eq!(bars(2), bars(1));
+        assert_eq!(bars(3), bars(1));
+    }
+
+    #[test]
+    fn pad_counts_screen_columns() {
+        use unicode_width::UnicodeWidthStr;
+        assert_eq!(pad("中文", 6), "中文  ");
+        assert_eq!(pad("a", 3), "a  ");
+        assert_eq!(pad("long", 2), "long");
+        assert_eq!(pad(&fit_tail("/fotos/日本語", 6), 6).width(), 6);
     }
 
     #[test]

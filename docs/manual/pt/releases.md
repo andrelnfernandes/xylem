@@ -186,6 +186,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   padrão).
 - Um nome com emoji ou com letras chinesas, japonesas ou coreanas empurrava
   o tamanho, a data e os atributos da sua linha uma coluna para a direita.
+  Numa tabela (CSV, planilhas, SQLite, o resultado de uma consulta) e na
+  lista do seeK, um nome assim empurrava as barras entre as colunas para a
+  direita.
 - No console clássico do Windows, cuja fonte não tem os oitavos de bloco, as
   barras vão por metades em vez de mostrar uma caixa. Num arquivo de lote
   (`.bat`), um `%` vindo de um nome é escrito `%%`, para o `cmd` não o

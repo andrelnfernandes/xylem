@@ -203,7 +203,9 @@ vollständigen Versionshinweise finden sich unter
   Explorer Erweiterungen ausblendet, wie standardmäßig).
 - Ein Name mit Emoji oder mit chinesischen, japanischen oder koreanischen
   Zeichen schob Größe, Datum und Attribute seiner Zeile eine Spalte nach
-  rechts.
+  rechts. In einer Tabelle (CSV, Tabellenkalkulationen, SQLite, das Ergebnis
+  einer Abfrage) und in der Liste von seeK schob ein solcher Name die Striche
+  zwischen den Spalten nach rechts.
 - In der klassischen Windows-Konsole, deren Schrift keine Achtelblöcke hat,
   gehen die Balken in Hälften, statt ein Kästchen zu zeigen. In einer
   Batch-Datei (`.bat`) wird ein `%` aus einem Dateinamen als `%%`

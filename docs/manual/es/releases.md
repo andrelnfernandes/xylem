@@ -192,7 +192,10 @@ completas de cada versión se encuentran en
   encontraba el archivo cuando el Explorador oculta las extensiones, como
   hace por defecto).
 - Un nombre con emoji o con letras chinas, japonesas o coreanas empujaba el
-  tamaño, la fecha y los atributos de su línea una columna a la derecha.
+  tamaño, la fecha y los atributos de su línea una columna a la derecha. En
+  una tabla (CSV, hojas de cálculo, SQLite, el resultado de una consulta) y
+  en la lista de seeK, un nombre así empujaba las barras entre las columnas a
+  la derecha.
 - En la consola clásica de Windows, cuya fuente no tiene octavos de bloque,
   las barras van por mitades en lugar de mostrar una caja. En un archivo por
   lotes (`.bat`), un `%` que viene de un nombre se escribe `%%`, para que

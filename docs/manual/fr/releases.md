@@ -201,7 +201,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   extensions, comme par défaut).
 - Un nom avec un emoji ou des lettres chinoises, japonaises ou coréennes
   poussait la taille, la date et les attributs de sa ligne d'une colonne
-  vers la droite.
+  vers la droite. Dans un tableau (CSV, tableurs, SQLite, le résultat d'une
+  requête) et dans la liste de seeK, un tel nom poussait les barres entre
+  les colonnes vers la droite.
 - Dans la console Windows classique, dont la police n'a pas les huitièmes de
   bloc, les barres vont par moitiés au lieu d'afficher une case. Dans un
   fichier batch (`.bat`), un `%` venant d'un nom est écrit `%%`, pour que
