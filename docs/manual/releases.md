@@ -187,6 +187,9 @@ of each version are on
   Explorer does not say so. [Delete](delete.md)
 - A folder opened on a path of 260 characters or more showed `\\?\` before
   it, and F1 over the Search Box (`P`) left the box on top of the help.
+- On Windows, `A` did not change the attributes of a file whose path has
+  260 characters or more, and such a file could not be deleted when it was
+  read-only.
 - The Search Box (`P`) finds words inside the files: a condition typed there,
   such as `ext = 'exe'`, now gets a line that points to W.
 - With `sort` set in the configuration, Xylem starts with the cursor on the

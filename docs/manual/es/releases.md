@@ -203,6 +203,9 @@ completas de cada versión se encuentran en
 - Una carpeta abierta en una ruta de 260 caracteres o más mostraba `\\?\`
   delante, y F1 sobre la caja de búsqueda (`P`) dejaba la caja encima de la
   ayuda.
+- En Windows, `A` no cambiaba los atributos de un archivo cuya ruta tiene
+  260 caracteres o más, y un archivo así no se borraba cuando era de solo
+  lectura.
 - La caja de búsqueda (`P`) busca palabras dentro de los archivos: una
   condición escrita en ella, como `ext = 'exe'`, recibe ahora una línea que
   indica W.

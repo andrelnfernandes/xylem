@@ -456,6 +456,42 @@ fn plain_text(text: &str) -> Option<String> {
         .then_some(plain)
 }
 
+/// The undoing of `plain_path`, for a Win32 call that is handed a path
+/// directly, as UTF-16 without the final zero: `C:\a` → `\\?\C:\a` and
+/// `\\srv\share\a` → `\\?\UNC\srv\share\a`, when the path is too long for
+/// the plain form. Rust's standard library does this for its own calls;
+/// GetNamedSecurityInfoW and the like fail on such a path without it.
+/// `full` must already be absolute and normalized (GetFullPathNameW): the
+/// prefix turns off Windows' own clean-up of `.`, `..` and `/`. Short
+/// paths, paths that already have a prefix and relative ones stay as they
+/// are. 248 is where std starts adding it: `MAX_PATH` less room for the 8.3
+/// name a directory must leave for its files.
+#[cfg(any(windows, test))]
+fn verbatim_wide(full: &[u16]) -> Vec<u16> {
+    let back = u16::from(b'\\');
+    let unit = |i: usize| full.get(i).copied();
+    if full.len() < 248 {
+        return full.to_vec();
+    }
+    let drive = unit(0).is_some_and(|c| c < 128 && (c as u8).is_ascii_alphabetic())
+        && unit(1) == Some(u16::from(b':'))
+        && unit(2) == Some(back);
+    let unc = unit(0) == Some(back) && unit(1) == Some(back);
+    let prefixed = unc
+        && matches!(unit(2), Some(c) if c == u16::from(b'?') || c == u16::from(b'.'))
+        && unit(3) == Some(back);
+    let head: &str = if drive {
+        "\\\\?\\"
+    } else if unc && !prefixed {
+        "\\\\?\\UNC"
+    } else {
+        return full.to_vec();
+    };
+    // For UNC the path's own `\\` loses one backslash: `\\?\UNC` + `\srv...`.
+    let rest = if drive { full } else { &full[1..] };
+    head.encode_utf16().chain(rest.iter().copied()).collect()
+}
+
 /// Whether the system trash would lose where `path` came from. The Windows
 /// Recycle Bin keeps no original place for a path of `MAX_PATH` (260)
 /// characters or more: the item stays there, and neither Oops nor Explorer
@@ -961,6 +997,40 @@ mod tests {
 #[cfg(test)]
 mod recycle_bin_tests {
     use super::*;
+
+    #[test]
+    fn a_long_path_gets_the_prefix_for_a_direct_win32_call() {
+        let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+        let text = |v: Vec<u16>| String::from_utf16(&v).unwrap();
+        let long = "p".repeat(300);
+        assert_eq!(
+            text(verbatim_wide(&w(&format!("C:\\T\\{long}")))),
+            format!("\\\\?\\C:\\T\\{long}")
+        );
+        assert_eq!(
+            text(verbatim_wide(&w(&format!("\\\\srv\\share\\{long}")))),
+            format!("\\\\?\\UNC\\srv\\share\\{long}")
+        );
+        // Already prefixed, short, or not absolute: as it is.
+        for kept in [
+            format!("\\\\?\\C:\\T\\{long}"),
+            format!("\\\\.\\C:\\T\\{long}"),
+            format!("\\\\?\\UNC\\srv\\share\\{long}"),
+            format!("T\\{long}"),
+            format!("C:T\\{long}"),
+            "C:\\T\\short.txt".to_string(),
+            "\\\\srv\\share\\a".to_string(),
+        ] {
+            assert_eq!(text(verbatim_wide(&w(&kept))), kept);
+        }
+        // From 248 units on, as std does.
+        let at = |n: usize| format!("C:\\{}", "q".repeat(n - 3));
+        assert_eq!(text(verbatim_wide(&w(&at(247)))), at(247));
+        assert_eq!(
+            text(verbatim_wide(&w(&at(248)))),
+            format!("\\\\?\\{}", at(248))
+        );
+    }
 
     #[test]
     fn a_long_verbatim_path_loses_its_prefix_when_nothing_needs_it() {

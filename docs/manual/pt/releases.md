@@ -196,6 +196,9 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Uma pasta aberta num caminho de 260 caracteres ou mais aparecia com `\\?\`
   na frente, e o F1 sobre a caixa de busca (`P`) deixava a caixa por cima da
   ajuda.
+- No Windows, o `A` não mudava os atributos de um arquivo cujo caminho tem
+  260 caracteres ou mais, e um arquivo assim não era apagado quando era só de
+  leitura.
 - A caixa de busca (`P`) procura palavras dentro dos arquivos: uma condição
   digitada nela, como `ext = 'exe'`, agora recebe uma linha que indica o W.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no

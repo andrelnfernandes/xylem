@@ -212,6 +212,9 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Un dossier ouvert sur un chemin de 260 caractères ou plus affichait `\\?\`
   devant, et F1 sur la boîte de recherche (`P`) laissait la boîte par-dessus
   l'aide.
+- Sous Windows, `A` ne changeait pas les attributs d'un fichier dont le
+  chemin a 260 caractères ou plus, et un tel fichier ne se supprimait pas
+  quand il était en lecture seule.
 - La boîte de recherche (`P`) cherche des mots dans les fichiers : une
   condition tapée dedans, comme `ext = 'exe'`, reçoit maintenant une ligne qui
   renvoie à W.

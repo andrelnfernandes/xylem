@@ -214,6 +214,9 @@ vollständigen Versionshinweise finden sich unter
 - Ein Ordner, der über einen Pfad mit 260 oder mehr Zeichen geöffnet wurde,
   zeigte `\\?\` davor, und F1 über der Suchbox (`P`) ließ die Box über der
   Hilfe stehen.
+- Unter Windows änderte `A` die Attribute einer Datei nicht, deren Pfad 260
+  Zeichen oder mehr hat, und eine solche Datei ließ sich nicht löschen, wenn
+  sie schreibgeschützt war.
 - Das Suchfeld (`P`) sucht Wörter in den Dateien: Eine dort getippte
   Bedingung wie `ext = 'exe'` bekommt jetzt eine Zeile, die auf W verweist.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
