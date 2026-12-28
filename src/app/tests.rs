@@ -6670,6 +6670,49 @@ fn seek_finds_documents_and_pictures_by_what_they_say_of_themselves() {
 }
 
 #[test]
+fn tab_and_esc_stop_the_branch_read_for_seek() {
+    use crate::seek::Universe;
+    let (_tmp, mut app) = sample();
+    // The branch of the box still being read, as at / (the whole disk):
+    // a test's small tree is read at once, so the job is put back by hand.
+    let reading = |app: &mut App| {
+        app.job = Some(Job {
+            log: LogJob::new(ROOT, false),
+            pane: 0,
+            then: AfterLog::Seek,
+        });
+        let seek = app.seek.as_mut().unwrap();
+        seek.logged = true;
+        seek.loading = true;
+    };
+    press(&mut app, KeyCode::Char('k'));
+    reading(&mut app);
+    // What is typed meanwhile goes to the box, and the reading goes on.
+    type_text(&mut app, "ext = 'rs'");
+    assert!(app.job.is_some());
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "ext = 'rs'");
+    // Shift+Tab to this folder only: the reading is not needed and stops;
+    // back in the subfolders it would be read again.
+    app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+    assert!(app.job.is_none());
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek.universe, Universe::Folder);
+    assert!(!seek.loading && !seek.logged);
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["a.rs"]);
+    // Esc, as the footer says, stops the reading; the box stays.
+    press(&mut app, KeyCode::Tab);
+    reading(&mut app);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.job.is_none());
+    assert!(app.seek.is_some());
+    assert_eq!(app.message.as_deref(), Some("Logging cancelled"));
+    // The next Esc closes it.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.seek.is_none());
+}
+
+#[test]
 fn tab_changes_where_seek_looks_and_the_box_says_it() {
     use crate::seek::Universe;
     let (_tmp, mut app) = sample();
