@@ -5240,6 +5240,42 @@ fn viewer_goto_line_and_toggles() {
     assert!(app.prompt.as_ref().unwrap().is_goto());
     answer_prompt(&mut app, ":10");
     assert_eq!(app.viewer.as_ref().unwrap().top, 9);
+
+    // Goto percentage in text mode
+    press(&mut app, KeyCode::Char('g'));
+    assert!(app.prompt.as_ref().unwrap().label.contains("40%"));
+    answer_prompt(&mut app, "50%");
+    assert_eq!(app.viewer.as_ref().unwrap().top, 24);
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("Line 25 of 50")
+    );
+
+    // Invalid percentage in text mode
+    press(&mut app, KeyCode::Char('g'));
+    answer_prompt(&mut app, "150%");
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("Invalid percentage: 150%")
+    );
+
+    // Goto percentage in hex mode
+    press(&mut app, KeyCode::Char('h'));
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.mode, crate::viewer::ViewMode::Hex);
+    let expected_mid = (v.size as usize / 2) / 16;
+    press(&mut app, KeyCode::Char('g'));
+    assert!(app.prompt.as_ref().unwrap().label.contains("40%"));
+    answer_prompt(&mut app, "50%");
+    assert_eq!(app.viewer.as_ref().unwrap().top, expected_mid);
+
+    // Invalid percentage in hex mode
+    press(&mut app, KeyCode::Char('g'));
+    answer_prompt(&mut app, "-5%");
+    assert_eq!(
+        app.viewer.as_ref().unwrap().note.as_deref(),
+        Some("Invalid percentage: -5%")
+    );
 }
 
 #[test]

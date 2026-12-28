@@ -725,11 +725,11 @@ impl App {
                     }
                     ViewMode::Text | ViewMode::Rendered | ViewMode::Tree => {
                         let total = v.total_lines().max(1);
-                        format!("GOTO line (1-{total}): ")
+                        format!("GOTO line (1-{total}), or a part (40%): ")
                     }
                     ViewMode::Hex | ViewMode::Dump | ViewMode::Strings => {
                         let max = v.size.saturating_sub(1);
-                        format!("GOTO offset (0-{max:X}): ")
+                        format!("GOTO offset (0-{max:X}), or a part (40%): ")
                     }
                     ViewMode::Table => {
                         let total = v
