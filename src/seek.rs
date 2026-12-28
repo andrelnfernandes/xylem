@@ -633,6 +633,13 @@ impl Seek {
         self.searched = Some((text.clone(), self.universe));
         self.clear();
         self.mode = mode_of(&text);
+        // A whole query runs on the files of the list, not on the universe
+        // (`App::start_select`): those are the ones counted.
+        if self.mode == Mode::Select {
+            self.census = Census::default();
+            self.candidates = pane.list_count(self.universe == Universe::Tagged);
+            return;
+        }
         if self.universe == Universe::Disk {
             self.start_disk(pane, &text);
             return;
@@ -1315,8 +1322,8 @@ fn explanation(seek: &Seek) -> Vec<String> {
     }
     if census.hidden > 0 {
         lines.push(format!(
-            "{} left out: hidden files are not shown (F12, page 2, shows them)",
-            plural(census.hidden, "hidden file is", "hidden files are")
+            "{} not looked in: hidden files are not shown (F12, page 2, shows them)",
+            plural(census.hidden, "hidden file was", "hidden files were")
         ));
     }
     if census.filespec > 0 {

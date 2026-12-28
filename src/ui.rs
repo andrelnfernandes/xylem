@@ -3548,12 +3548,16 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
 
     // Where it looks, how many files that is, and where Tab goes next: the
     // five places do not fit a narrow terminal side by side.
+    // A whole query runs on the list, or its tagged files, wherever Tab is.
+    let select = sb.mode == Mode::Select;
+    let label = match sb.universe {
+        Universe::Tagged => Universe::Tagged.label(),
+        _ if select => Universe::Visible.label(),
+        u => u.label(),
+    };
     let mut spans = vec![
         Span::styled(" In: ", Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
-        Span::styled(
-            sb.universe.label(),
-            Style::new().fg(t.text).add_modifier(Modifier::BOLD),
-        ),
+        Span::styled(label, Style::new().fg(t.text).add_modifier(Modifier::BOLD)),
     ];
     let files = if sb.candidates == 1 { "file" } else { "files" };
     let count = format!(", {} {files}", fmt_num(sb.candidates as u64));
@@ -3565,6 +3569,7 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
     let room = usize::from(universe_area.width).saturating_sub(used + " of ".len());
     let top = sb.disk.as_ref().map(|d| d.top.display().to_string());
     let place = match (sb.universe, &top) {
+        _ if select => String::new(),
         (Universe::Disk, Some(top)) if room > 3 => format!(" of {}", fit_tail(top, room)),
         (Universe::Folder | Universe::Branch, _) if room > 3 => {
             format!(" of {}", fit_tail(root, room))
@@ -7621,6 +7626,15 @@ mod tests {
         assert!(none.contains("No file here meets: ext = 'exe'"));
         assert!(none.contains("The extensions here: txt (1)"));
         assert!(none.contains("SQL condition"));
+        // A whole query runs on the list: its files, not the folder's.
+        for _ in 0.."ext = 'exe'".len() {
+            press(&mut app, KeyCode::Backspace);
+        }
+        for c in "SELECT name FROM files".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        let select = screen(&mut app);
+        assert!(select.contains("In: the list, 1 file · Tab:"), "{select}");
     }
 
     #[test]

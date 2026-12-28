@@ -460,6 +460,15 @@ impl Pane {
         census
     }
 
+    /// How many files a whole query (SELECT) runs on: those of the list,
+    /// or only its tagged ones (`App::list_snapshot`).
+    pub fn list_count(&self, tagged: bool) -> usize {
+        if !tagged {
+            return self.files.len();
+        }
+        self.files.iter().filter(|&&f| self.file(f).tagged).count()
+    }
+
     /// The files of `dirs` the list shows (hidden ones and the filespec
     /// count), with what a condition needs of each; `tagged` keeps only the
     /// tagged ones.

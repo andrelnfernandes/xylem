@@ -6784,6 +6784,53 @@ fn tab_changes_where_seek_looks_and_the_box_says_it() {
 }
 
 #[test]
+fn a_select_in_seek_counts_the_files_of_the_list_it_runs_on() {
+    use crate::seek::Universe;
+    let (_tmp, mut app) = sample();
+    // The list is the root folder: a.rs and b.txt; the branch has 4 files.
+    assert_eq!(names(&app).len(), 2);
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().universe, Universe::Branch);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 4);
+    ctrl(&mut app, 'u');
+    type_text(&mut app, "SELECT name FROM files");
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 2, "the list's");
+    // The whole disk does not change where a query runs.
+    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    app.seek_search();
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 2);
+    // Tagged: the list's tagged files.
+    app.seek.as_mut().unwrap().universe = Universe::Tagged;
+    app.tree.file_mut(ROOT, 0).tagged = true;
+    app.seek_search();
+    settle(&mut app);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 1);
+}
+
+#[test]
+fn seek_says_how_many_hidden_files_it_did_not_look_in() {
+    let (tmp, mut app) = sample();
+    write(tmp.path().join(".secret.rs"), "").unwrap();
+    crate::testing::hide(&tmp.path().join(".secret.rs"));
+    app.options.show_hidden = false;
+    app.tree.show_hidden = false;
+    app.apply(Command::Relog);
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "name = 'nothing.rs'");
+    settle(&mut app);
+    let why = app.seek.as_ref().unwrap().explanation.join("\n");
+    // Not "would match": the hidden files are not looked in at all.
+    assert!(
+        why.contains("1 hidden file was not looked in: hidden files are not shown"),
+        "{why}"
+    );
+}
+
+#[test]
 fn seek_reads_the_text_of_the_files_by_itself() {
     let (_tmp, mut app) = sample();
     // content LIKE: no question; b.txt is decided without reading it.
