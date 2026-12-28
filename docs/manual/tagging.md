@@ -28,6 +28,7 @@ Showall).
 | Ctrl+F5 | put them in an [archive](archives.md) |
 | Ctrl+S / Ctrl+V | [search them for text / view them](search.md) |
 | Ctrl+O | open them in the default program |
+| Ctrl+P | [play](files.md#playing-audio-and-video) the songs and videos among them, one after the other |
 | Ctrl+Y | copy their paths to the clipboard |
 | Alt+O | type them into the [built-in terminal](terminal.md) |
 

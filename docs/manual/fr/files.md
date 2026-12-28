@@ -81,6 +81,13 @@ termine.
   avec le protocole de Kitty (Kitty, Ghostty, WezTerm, avec `pictures`
   activé), mpv dessine la vraie image (`--vo=kitty`) ; dans les autres, les
   demi-blocs, plus grands. Alt+P utilise toujours mpv.
+- **Ctrl+P** lit les fichiers audio et les vidéos marqués l'un après
+  l'autre, dans l'ordre de la liste, avec mpv dans le cadre : sans image quand
+  tous sont des morceaux, en demi-blocs quand l'un est une vidéo. `<` et `>`
+  passent au fichier précédent et au suivant. Les autres fichiers marqués
+  sont laissés de côté, et le message dit combien. Ctrl+P utilise toujours
+  mpv, et prend jusqu'à 256 KB de chemins à la fois (30 000 octets sous
+  Windows, dont la ligne de commande est plus courte).
 - `[players]` dans le [fichier de configuration](configuration.md) donne à
   d'autres fichiers, ou aux mêmes, un autre lecteur pour `P` : des motifs de
   nom et une commande, le premier qui correspond l'emportant, comme dans

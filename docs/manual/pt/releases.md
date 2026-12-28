@@ -30,6 +30,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   onde o terminal as desenha com o protocolo do Kitty. No visualizador um
   arquivo de áudio ou um vídeo abre como uma página das tags, da duração, do
   tamanho da imagem e do tamanho, onde `P` o toca.
+  **Ctrl+P** toca as músicas e os vídeos marcados um após o outro.
   [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo)
 - Condições e consultas têm as colunas `created`, `owner` e `group_name`,
   perguntadas ao disco só quando são usadas. No Windows o dono e o grupo vêm

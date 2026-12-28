@@ -25,6 +25,7 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 | Ctrl+M | Move | yes | yes | Moves the tagged files into one destination directory. In terminals without the kitty keyboard protocol, press `F4` `M`. [Copy and Move](copy-move.md) |
 | Ctrl+N | New date | | yes | Sets the modification date of the tagged files. [Permissions and dates](attributes.md) |
 | Ctrl+O | Open | | yes | Opens each tagged file in the system's default program. [The file window](files.md) |
+| Ctrl+P | Play | | yes | Plays the tagged audio files and videos one after the other, in mpv inside Xylem's frame. [Playing audio and video](files.md#playing-audio-and-video) |
 | Ctrl+R | Rename | yes | yes | Renames the tagged files with a mask. [Rename](rename.md) |
 | Ctrl+S | Showall | yes | | Lists the tagged files of everything logged. [The tree window](tree.md) |
 | Ctrl+S | Search | | yes | Searches the tagged files for a text and untags the ones that do not contain it. [Searching tagged files](search.md) |

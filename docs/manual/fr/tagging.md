@@ -28,6 +28,7 @@ répertoire, ou la vue Branch ou Showall ouverte).
 | Ctrl+F5 | les mettre dans une [archive](archives.md) |
 | Ctrl+S / Ctrl+V | [y rechercher du texte / les afficher](search.md) |
 | Ctrl+O | les ouvrir dans le programme par défaut |
+| Ctrl+P | [lire](files.md#lecture-audio-et-vidéo) les morceaux et les vidéos parmi eux, l'un après l'autre |
 | Ctrl+Y | copier leurs chemins dans le presse-papiers |
 | Alt+O | les insérer dans le [terminal intégré](terminal.md) |
 

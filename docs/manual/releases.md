@@ -29,6 +29,7 @@ of each version are on
   a video with the whole terminal, in pictures where the terminal draws them
   with Kitty's protocol. In the viewer an audio file or a video opens as a
   page of its tags, length, picture size and size, where `P` plays it.
+  **Ctrl+P** plays the tagged songs and videos one after the other.
   [Playing audio and video](files.md#playing-audio-and-video)
 - Conditions and queries have the columns `created`, `owner` and
   `group_name`, asked of the disk only when they are used. On Windows the

@@ -10225,6 +10225,43 @@ fn p_gives_a_song_to_its_player_with_the_safe_options() {
 }
 
 #[test]
+fn ctrl_p_plays_the_tagged_songs_and_leaves_out_the_rest() {
+    let (tmp, mut app) = songs();
+    ctrl(&mut app, 'p');
+    assert!(app.external.is_none());
+    assert_eq!(app.message.as_deref(), Some("No tagged files"));
+    for name in ["song.mp3", "b.txt"] {
+        select(&mut app, name);
+        press(&mut app, KeyCode::Char('t'));
+    }
+    app.message = None;
+    ctrl(&mut app, 'p');
+    if !crate::shell::in_path("mpv") {
+        // A list goes to mpv only: with no mpv, the message says so.
+        let msg = app.message.clone().unwrap_or_default();
+        assert!(msg.contains("install"), "{msg}");
+        return;
+    }
+    let ext = app.external.take().expect("the player is asked for");
+    assert!(app.playing && !app.playing_whole);
+    let (program, args) = ext.program.expect("run without a shell");
+    assert_eq!(program, "mpv");
+    let dash = args
+        .iter()
+        .position(|a| a == "--")
+        .expect("-- before the files");
+    assert_eq!(
+        args[dash + 1..]
+            .iter()
+            .map(PathBuf::from)
+            .collect::<Vec<_>>(),
+        [tmp.path().join("song.mp3")]
+    );
+    let msg = app.message.clone().unwrap_or_default();
+    assert!(msg.contains("left out 1 tagged file"), "{msg}");
+}
+
+#[test]
 fn p_on_a_file_that_is_no_song_says_what_plays() {
     let (_tmp, mut app) = songs();
     app.players = mpv_table();

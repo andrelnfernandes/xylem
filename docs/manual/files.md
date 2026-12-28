@@ -74,6 +74,12 @@ to the list or the viewer when it ends.
   Kitty's protocol (Kitty, Ghostty, WezTerm, with `pictures` on), mpv draws
   the real picture (`--vo=kitty`); in the others, the half blocks, bigger.
   Alt+P always uses mpv.
+- **Ctrl+P** plays the tagged audio files and videos one after the other,
+  in the order of the list, with mpv in the frame: with no picture when all
+  are songs, in half blocks when one is a video. `<` and `>` go to the
+  previous and the next file. The other tagged files are left out, and the
+  message says how many. Ctrl+P always uses mpv, and takes up to 256 KB of
+  paths at a time (30 000 bytes on Windows, whose command line is shorter).
 - `[players]` in the [configuration file](configuration.md) gives other
   files, or the same ones, another player for `P`: name patterns and a
   command, the first match winning, as in `[editors]`. The file is added at

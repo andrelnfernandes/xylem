@@ -262,6 +262,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         Command::PlayWhole,
         "play a video with the whole terminal",
     ),
+    (
+        "play_tagged",
+        Command::PlayTagged,
+        "play the tagged audio and video files, one after the other (mpv)",
+    ),
     ("execute", Command::Execute, "execute a shell command"),
     (
         "terminal",
@@ -586,6 +591,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("o", Files, "open"),
     ("p", Files, "play"),
     ("alt+p", Files, "play_whole"),
+    ("ctrl+p", Files, "play_tagged"),
     ("v", Files, "view"),
     ("f11", Any, "bookmarks"),
     ("alt+b", Any, "bookmarks"),

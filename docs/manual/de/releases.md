@@ -32,6 +32,7 @@ vollständigen Versionshinweise finden sich unter
   Bildern, wo das Terminal sie mit dem Kitty-Protokoll zeichnet. Im Betrachter
   öffnet sich eine Audiodatei oder ein Video als Seite der Tags, der Länge,
   der Bildgröße und der Größe, wo `P` sie abspielt.
+  **Ctrl+P** spielt die markierten Lieder und Videos nacheinander ab.
   [Audio und Video abspielen](files.md#audio-und-video-abspielen)
 - Bedingungen und Abfragen haben die Spalten `created`, `owner` und
   `group_name`, die nur bei der Platte erfragt werden, wenn sie verwendet

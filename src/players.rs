@@ -232,9 +232,138 @@ pub fn external(command: &str, file: &Path, cwd: &Path) -> Result<External, Stri
     })
 }
 
+/// The most bytes of paths Ctrl+P gives mpv: Windows takes a command line
+/// of up to 32 767 characters, macOS 1 MiB of arguments and environment.
+#[cfg(windows)]
+const PLAYLIST_MAX: usize = 30_000;
+#[cfg(not(windows))]
+const PLAYLIST_MAX: usize = 256 * 1024;
+
+/// Ctrl+P: the tagged songs and videos, one after the other, in mpv. The
+/// table is for P: a list goes to mpv only, in half blocks when it has a
+/// video, else with no picture. Files that are neither are left out; the
+/// second value says how many.
+pub fn playlist<'a>(
+    files: impl IntoIterator<Item = &'a Path>,
+    cwd: &Path,
+    mpv_installed: impl FnOnce() -> bool,
+) -> Result<(External, usize), String> {
+    let mut paths = Vec::new();
+    let mut left_out = 0;
+    let mut video = false;
+    let mut bytes = 0;
+    for file in files {
+        let Some(kind) = file.file_name().and_then(kind_of) else {
+            left_out += 1;
+            continue;
+        };
+        if !file.is_absolute() {
+            return Err("Ctrl+P plays files by their whole path".into());
+        }
+        bytes += file.as_os_str().len() + 1;
+        if bytes > PLAYLIST_MAX {
+            return Err(format!(
+                "Ctrl+P plays up to {} KB of paths at a time: tag fewer files",
+                PLAYLIST_MAX / 1000
+            ));
+        }
+        video |= kind == Kind::Video;
+        paths.push(file.as_os_str().to_os_string());
+    }
+    let Some(first) = paths.first() else {
+        return Err("Ctrl+P plays the tagged songs and videos: none is tagged".into());
+    };
+    if !mpv_installed() {
+        return Err("Ctrl+P plays the tagged files with mpv: install it".into());
+    }
+    let command = if video { DEFAULT_VIDEO } else { DEFAULT_AUDIO };
+    let mut words = words(command)?.into_iter();
+    let program = words.next().unwrap_or_default();
+    let mut args: Vec<OsString> = words.map(OsString::from).collect();
+    args.extend(MPV_SAFE.iter().map(OsString::from));
+    args.push("--".into());
+    let file = Path::new(first).to_path_buf();
+    let count = paths.len();
+    args.extend(paths);
+    Ok((
+        External {
+            line: format!("{command} ({count} files)").into(),
+            cwd: cwd.to_path_buf(),
+            wait: false,
+            file: Some(file),
+            program: Some((OsString::from(program), args)),
+        },
+        left_out,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn ctrl_p_gives_mpv_the_songs_and_videos_after_the_safe_options() {
+        let root = if cfg!(windows) { "C:\\m\\" } else { "/m/" };
+        let files: Vec<PathBuf> = ["a.mp3", "--script=x.flac", "notes.txt", "b.ogg"]
+            .iter()
+            .map(|n| PathBuf::from(format!("{root}{n}")))
+            .collect();
+        let (ext, left_out) =
+            playlist(files.iter().map(PathBuf::as_path), Path::new(root), || true).unwrap();
+        assert_eq!(left_out, 1);
+        let (program, args) = ext.program.unwrap();
+        assert_eq!(program, "mpv");
+        let args: Vec<_> = args.iter().map(|a| a.to_string_lossy()).collect();
+        let dash = args.iter().position(|a| a == "--").unwrap();
+        assert_eq!(
+            args[..dash],
+            ["--no-video", "--ytdl=no", "--load-unsafe-playlists=no"]
+        );
+        assert_eq!(args.len() - dash - 1, 3);
+        assert!(args[dash + 2].ends_with("--script=x.flac"));
+        assert_eq!(ext.file.unwrap(), files[0]);
+    }
+
+    #[test]
+    fn ctrl_p_with_a_video_draws_it_and_with_nothing_says_so() {
+        let root = if cfg!(windows) { "C:\\m\\" } else { "/m/" };
+        let files = [
+            PathBuf::from(format!("{root}a.mp3")),
+            PathBuf::from(format!("{root}b.mkv")),
+        ];
+        let (ext, _) =
+            playlist(files.iter().map(PathBuf::as_path), Path::new(root), || true).unwrap();
+        let (_, args) = ext.program.unwrap();
+        assert!(args.iter().any(|a| a == "--vo=tct"));
+        let text = [PathBuf::from(format!("{root}t.txt"))];
+        let none = playlist(text.iter().map(PathBuf::as_path), Path::new(root), || true);
+        assert!(none.unwrap_err().contains("none is tagged"));
+        let no_mpv = playlist(files.iter().map(PathBuf::as_path), Path::new(root), || {
+            false
+        });
+        assert!(no_mpv.unwrap_err().contains("install"));
+        let relative = [PathBuf::from("a.mp3")];
+        assert!(
+            playlist(
+                relative.iter().map(PathBuf::as_path),
+                Path::new(root),
+                || true
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn ctrl_p_stops_at_its_bound_of_paths() {
+        let root = if cfg!(windows) { "C:\\m\\" } else { "/m/" };
+        let long = "s".repeat(200);
+        let files: Vec<PathBuf> = (0..PLAYLIST_MAX / 200 + 2)
+            .map(|i| PathBuf::from(format!("{root}{long}{i}.mp3")))
+            .collect();
+        let err = playlist(files.iter().map(PathBuf::as_path), Path::new(root), || true);
+        assert!(err.unwrap_err().contains("tag fewer"));
+    }
 
     fn table(text: &str) -> Table {
         #[derive(serde::Deserialize)]

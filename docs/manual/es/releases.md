@@ -32,7 +32,8 @@ completas de cada versión se encuentran en
   en imágenes donde el terminal las dibuja con el protocolo de Kitty. En el
   visor un archivo de audio o un vídeo se abre como una página de sus
   etiquetas, su duración, el tamaño de la imagen y su tamaño, donde `P` lo
-  reproduce. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo)
+  reproduce. **Ctrl+P** reproduce las canciones y los vídeos marcados uno
+  tras otro. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo)
 - Las condiciones y las consultas tienen las columnas `created`, `owner` y
   `group_name`, preguntadas al disco solo cuando se usan. En Windows el
   propietario y el grupo salen del descriptor de seguridad del archivo, en

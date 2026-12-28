@@ -26,6 +26,7 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Ctrl+M | Move | sim | sim | Move os arquivos marcados para um diretório de destino. Em terminais sem o protocolo de teclado do kitty, pressione `F4` `M`. [Copiar e Mover](copy-move.md) |
 | Ctrl+N | New date | | sim | Define a data de modificação dos arquivos marcados. [Permissões e datas](attributes.md) |
 | Ctrl+O | Open | | sim | Abre cada arquivo marcado no aplicativo padrão do sistema. [A janela de arquivos](files.md) |
+| Ctrl+P | Play | | sim | Toca os arquivos de áudio e os vídeos marcados um após o outro, no mpv dentro da moldura do Xylem. [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo) |
 | Ctrl+R | Rename | sim | sim | Renomeia os arquivos marcados com uma máscara. [Renomear](rename.md) |
 | Ctrl+S | Showall | sim | | Lista os arquivos marcados de tudo o que foi lido. [A janela da árvore](tree.md) |
 | Ctrl+S | Search | | sim | Procura um texto nos arquivos marcados e desmarca os que não o contêm. [Busca nos arquivos marcados](search.md) |

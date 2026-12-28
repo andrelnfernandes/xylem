@@ -32,6 +32,7 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   le terminal les dessine avec le protocole de Kitty. Dans la visionneuse, un
   fichier audio ou une vidéo s'ouvre comme une page de ses étiquettes, de sa
   durée, de la taille de l'image et de sa taille, où `P` le lit.
+  **Ctrl+P** lit les morceaux et les vidéos marqués l'un après l'autre.
   [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo)
 - Les conditions et les requêtes ont les colonnes `created`, `owner` et
   `group_name`, demandées au disque seulement quand elles sont utilisées.

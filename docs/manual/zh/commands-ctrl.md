@@ -22,6 +22,7 @@ Ctrl 配合字母会在已标记的文件上执行命令。在文件窗口中，
 | Ctrl+M | Move | 是 | 是 | 将已标记的文件移动到同一目标目录中。在不支持 kitty 键盘协议的终端中，请按 `F4` `M`。[复制与移动](copy-move.md) |
 | Ctrl+N | New date | | 是 | 修改已标记文件的修改日期。[权限与日期](attributes.md) |
 | Ctrl+O | Open | | 是 | 用系统默认程序逐个打开已标记的文件。[文件窗口](files.md) |
+| Ctrl+P | Play | | 是 | 在 Xylem 的界面框架内用 mpv 依次播放已标记的音频文件和视频。[播放音频和视频](files.md#播放音频和视频) |
 | Ctrl+R | Rename | 是 | 是 | 用掩码批量重命名已标记的文件。[重命名](rename.md) |
 | Ctrl+S | Showall | 是 | | 列出所有已载入的已标记文件。[目录树窗口](tree.md) |
 | Ctrl+S | Search | | 是 | 在已标记文件中搜索文本，并取消不包含该文本文件的标记。[搜索已标记的文件](search.md) |

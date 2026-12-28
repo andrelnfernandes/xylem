@@ -842,6 +842,11 @@ impl App {
                     }
                 }
             }
+            Command::PlayTagged => {
+                if let Err(e) = self.play_tagged() {
+                    self.message = Some(e);
+                }
+            }
             Command::Terminal => self.show_terminal(None),
             Command::TerminalFull => self.show_terminal(Some(true)),
             Command::TerminalTagged => {
@@ -1083,6 +1088,39 @@ impl App {
         self.external = Some(crate::players::external(command, file, cwd)?);
         self.playing = true;
         self.playing_whole = whole;
+        Ok(())
+    }
+
+    /// Ctrl+P: the tagged songs and videos, one after the other, in mpv in
+    /// the frame. The other tagged files are left out, and the message says
+    /// how many.
+    pub(crate) fn play_tagged(&mut self) -> Result<(), String> {
+        if self.remote.is_some() {
+            return Err("Ctrl+P plays files of this machine: Copy brings them here".into());
+        }
+        if self.archive.is_some() {
+            return Err(
+                "Ctrl+P plays files on the disk: Copy takes them out of the archive".into(),
+            );
+        }
+        let items = self.tagged_items();
+        if items.is_empty() {
+            return Err("No tagged files".into());
+        }
+        let cwd = self.current_path();
+        let (external, left_out) =
+            crate::players::playlist(items.iter().map(|(_, path)| path.as_path()), &cwd, || {
+                shell::in_path("mpv")
+            })?;
+        self.external = Some(external);
+        self.playing = true;
+        self.playing_whole = false;
+        if left_out > 0 {
+            let s = if left_out == 1 { "" } else { "s" };
+            self.message = Some(format!(
+                "Ctrl+P left out {left_out} tagged file{s}: no song or video"
+            ));
+        }
         Ok(())
     }
 

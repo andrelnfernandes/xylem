@@ -26,6 +26,7 @@
 | Ctrl+F5 | 将它们打包到 [归档文件](archives.md) 中 |
 | Ctrl+S / Ctrl+V | [在其中搜索文本 / 逐个查看](search.md) |
 | Ctrl+O | 用默认程序打开它们 |
+| Ctrl+P | 依次[播放](files.md#播放音频和视频)其中的歌曲和视频 |
 | Ctrl+Y | 将它们的路径复制到剪贴板 |
 | Alt+O | 将它们输入到 [内置终端](terminal.md) |
 

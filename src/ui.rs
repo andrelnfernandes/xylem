@@ -2739,6 +2739,7 @@ const CTRL_FILE_WORDS: &[&str] = &[
     "Move",
     "New date",
     "Open",
+    "Play",
     "Rename",
     "Search",
     "Tag",
@@ -6615,7 +6616,7 @@ fn quit_keys(program: &str) -> &'static str {
         }
         "vi" | "vim" | "nvim" | "view" | "bvi" => "Esc, then :q (:q! quits without saving)",
         "nano" => "Ctrl+X",
-        "mpv" => "q (Space pauses, ← → go back and on, 9 0 the volume)",
+        "mpv" => "q (Space pauses, ← → go back and on, < > the files, 9 0 the volume)",
         "micro" => "Ctrl+Q",
         "emacs" => "Ctrl+X, then Ctrl+C",
         _ => "quit this program",

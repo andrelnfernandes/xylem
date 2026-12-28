@@ -29,6 +29,7 @@ fonctionne.
 | Ctrl+M | Move | oui | oui | Déplace les fichiers marqués dans un dossier de destination. Sur les terminaux sans protocole clavier kitty, appuyez sur `F4` `M`. [Copier et Déplacer](copy-move.md) |
 | Ctrl+N | New date | | oui | Modifie la date de modification des fichiers marqués. [Permissions et dates](attributes.md) |
 | Ctrl+O | Open | | oui | Ouvre chaque fichier marqué dans le programme par défaut du système. [La fenêtre de fichiers](files.md) |
+| Ctrl+P | Play | | oui | Lit les fichiers audio et les vidéos marqués l'un après l'autre, dans mpv à l'intérieur du cadre de Xylem. [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo) |
 | Ctrl+R | Rename | oui | oui | Renomme les fichiers marqués avec un masque. [Renommer](rename.md) |
 | Ctrl+S | Showall | oui | | Liste les fichiers marqués de tout ce qui a été lu. [La fenêtre d'arborescence](tree.md) |
 | Ctrl+S | Search | | oui | Cherche un texte dans les fichiers marqués et démarque ceux qui ne le contiennent pas. [Rechercher dans les fichiers marqués](search.md) |

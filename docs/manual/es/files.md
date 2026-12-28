@@ -77,6 +77,13 @@ sus teclas, y de vuelta a la lista o al visor cuando termina.
   protocolo de Kitty (Kitty, Ghostty, WezTerm, con `pictures` activado), mpv
   dibuja la imagen real (`--vo=kitty`); en los demás, los medios bloques, más
   grandes. Alt+P siempre usa mpv.
+- **Ctrl+P** reproduce los archivos de audio y los vídeos marcados uno tras
+  otro, en el orden de la lista, con mpv en el marco: sin imagen cuando todos
+  son canciones, en medios bloques cuando uno es un vídeo. `<` y `>` van al
+  archivo anterior y al siguiente. Los demás archivos marcados quedan fuera,
+  y el mensaje dice cuántos. Ctrl+P siempre usa mpv y toma hasta 256 KB de
+  rutas a la vez (30 000 bytes en Windows, cuya línea de comandos es más
+  corta).
 - `[players]` en el [archivo de configuración](configuration.md) da a otros
   archivos, o a los mismos, otro reproductor para `P`: patrones de nombre y un
   comando, y gana la primera coincidencia, como en `[editors]`. El archivo se

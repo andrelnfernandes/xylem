@@ -29,6 +29,7 @@ funktioniert.
 | Ctrl+M | Move | ja | ja | Verschiebt die markierten Dateien in ein Zielverzeichnis. Drücken Sie in Terminals ohne Kitty-Tastaturprotokoll `F4` `M`. [Kopieren und Verschieben](copy-move.md) |
 | Ctrl+N | New date | | ja | Ändert das Änderungsdatum der markierten Dateien. [Berechtigungen und Datum](attributes.md) |
 | Ctrl+O | Open | | ja | Öffnet jede markierte Datei im Standardprogramm des Systems. [Das Dateifenster](files.md) |
+| Ctrl+P | Play | | ja | Spielt die markierten Audiodateien und Videos nacheinander ab, in mpv innerhalb des Xylem-Rahmens. [Audio und Video abspielen](files.md#audio-und-video-abspielen) |
 | Ctrl+R | Rename | ja | ja | Benennt die markierten Dateien mit einer Maske um. [Umbenennen](rename.md) |
 | Ctrl+S | Showall | ja | | Listet die markierten Dateien von allem Eingelesenen auf. [Das Baumfenster](tree.md) |
 | Ctrl+S | Search | | ja | Durchsucht die markierten Dateien nach einem Text und hebt die Markierung bei fehlender Übereinstimmung auf. [Markierte Dateien durchsuchen](search.md) |

@@ -51,6 +51,8 @@ pub enum Command {
     Play,
     /// Alt+P: plays a video with the whole terminal.
     PlayWhole,
+    /// Ctrl+P: plays the tagged songs and videos, one after the other.
+    PlayTagged,
     /// Runs a shell command.
     Execute,
     /// Alt+X: shows the built-in terminal (or goes back to Xylem).

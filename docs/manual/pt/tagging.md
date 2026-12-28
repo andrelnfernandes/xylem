@@ -28,6 +28,7 @@ aberto).
 | Ctrl+F5 | coloca-os em um [arquivo compactado](archives.md) |
 | Ctrl+S / Ctrl+V | [busca texto neles / visualiza-os](search.md) |
 | Ctrl+O | abre-os no programa padrão |
+| Ctrl+P | [toca](files.md#tocar-áudio-e-vídeo) as músicas e os vídeos entre eles, um após o outro |
 | Ctrl+Y | copia seus caminhos para a área de transferência |
 | Alt+O | digita-os no [terminal integrado](terminal.md) |
 

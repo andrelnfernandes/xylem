@@ -75,6 +75,13 @@ volta à lista ou ao visualizador quando ele termina.
   protocolo do Kitty (Kitty, Ghostty, WezTerm, com `pictures` ligado), o mpv
   desenha a imagem real (`--vo=kitty`); nos outros, os meios blocos, maiores.
   Alt+P sempre usa o mpv.
+- **Ctrl+P** toca os arquivos de áudio e os vídeos marcados um após o outro,
+  na ordem da lista, com o mpv na moldura: sem imagem quando todos são
+  músicas, em meios blocos quando um deles é um vídeo. `<` e `>` vão ao
+  arquivo anterior e ao próximo. Os outros arquivos marcados ficam de fora, e
+  a mensagem diz quantos. Ctrl+P sempre usa o mpv e leva até 256 KB de
+  caminhos por vez (30.000 bytes no Windows, cuja linha de comando é mais
+  curta).
 - `[players]` no [arquivo de configuração](configuration.md) dá a outros
   arquivos, ou aos mesmos, outro player para o `P`: padrões de nome e um
   comando, valendo o primeiro que casar, como em `[editors]`. O arquivo é
