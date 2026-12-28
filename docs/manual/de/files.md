@@ -53,10 +53,12 @@ zeigt bis zu 16 MiB).
   öffnet alle markierten Dateien. Innerhalb eines Archivs wird der Eintrag
   zuerst in einen temporären Ordner entpackt, der beim Beenden von Xylem
   gelöscht wird. Ein anderes Programm kann unter `opener` eingestellt werden.
-- `P`: eine Audiodatei innerhalb des Xylem-Rahmens abspielen ([Audio abspielen](#audio-abspielen)).
+- `P`: eine Audiodatei oder ein Video innerhalb des Xylem-Rahmens abspielen;
+  Alt+P: ein Video mit dem ganzen Terminal
+  ([Audio und Video abspielen](#audio-und-video-abspielen)).
 - Alt+F5: ein [Archiv](archives.md) wie ein Verzeichnis öffnen.
 
-## Audio abspielen
+## Audio und Video abspielen
 
 Xylem hat keinen eigenen Player. `P` übergibt die Datei an einen, der wie ein
 Editor innerhalb des Xylem-Rahmens läuft: sein Bildschirm in der Mitte, seine
@@ -66,10 +68,21 @@ Tasten, und zurück zur Liste oder zum Betrachter, wenn er endet.
   `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) geht an `mpv --no-video`, wenn mpv
   installiert ist. In mpv pausiert die Leertaste, ← und → springen zurück und
   vor, `9` und `0` stellen die Lautstärke ein, und `q` kehrt zu Xylem zurück.
+- Ein Video (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`, `.wmv`, `.flv`,
+  `.mpg`, `.mpeg`, `.ts`, `.ogv`, `.3gp`) geht an mpv mit `--vo=tct`: das Bild
+  wird im Rahmen mit farbigen Halbblöcken gezeichnet, zwei Pixel pro Zelle,
+  genug, um zu sehen, was ein Video ist. Die Statuszeile von mpv ist aus
+  (`--really-quiet`), da sie über das Bild geschrieben würde; das Bild zeigt
+  die Zeit, wenn Sie springen oder pausieren.
+- **Alt+P** spielt ein Video mit dem ganzen Terminal ab: Xylem überlässt den
+  Bildschirm mpv und kehrt zurück, wenn es endet. In einem Terminal, das
+  Bilder mit dem Kitty-Protokoll zeichnet (Kitty, Ghostty, WezTerm, mit
+  eingeschaltetem `pictures`), zeichnet mpv das echte Bild (`--vo=kitty`); in
+  den anderen die Halbblöcke, größer. Alt+P verwendet immer mpv.
 - `[players]` in der [Konfigurationsdatei](configuration.md) gibt anderen
-  Dateien, oder denselben, einen anderen Player: Namensmuster und ein Befehl,
-  wobei der erste Treffer gewinnt, wie in `[editors]`. Die Datei wird am Ende
-  angehängt.
+  Dateien, oder denselben, einen anderen Player für `P`: Namensmuster und ein
+  Befehl, wobei der erste Treffer gewinnt, wie in `[editors]`. Die Datei wird
+  am Ende angehängt.
 
   ```toml
   [players]
@@ -86,12 +99,14 @@ Tasten, und zurück zur Liste oder zum Betrachter, wenn er endet.
   wird. mpv erhält außerdem `--ytdl=no` und `--load-unsafe-playlists=no` nach
   den Optionen des Befehls und `--` vor der Datei: eine Playlist oder ein Name,
   der wie eine Adresse aussieht, lässt ihn nichts abrufen.
-- Im Betrachter öffnet sich eine Audiodatei als Seite dessen, was sie über
-  sich selbst sagt: Titel, Interpret, Album, Jahr und Länge (aus den Tags von
-  MP3, FLAC, Ogg, Opus und M4A) und ihre Größe. `P` spielt sie dort ab; `H`
-  zeigt ihre Bytes. In der Ansicht der markierten Dateien (Ctrl+V) geht `P`
-  wie bisher zur vorherigen Datei.
-- Das Rechtsklickmenü einer Audiodatei hat **Play**.
+- Im Betrachter öffnet sich eine Audiodatei oder ein Video als Seite dessen,
+  was sie über sich selbst sagen: Titel, Interpret, Album, Jahr und Länge (aus
+  den Tags von MP3, FLAC, Ogg, Opus und M4A), die Bildgröße und die Länge
+  eines Videos (aus MP4, M4V und MOV) und die Größe der Datei. `P` spielt sie
+  dort ab, Alt+P spielt ein Video mit dem ganzen Terminal ab, und `H` zeigt
+  die Bytes. In der Ansicht der markierten Dateien (Ctrl+V) geht `P` wie
+  bisher zur vorherigen Datei.
+- Das Rechtsklickmenü einer Audiodatei oder eines Videos hat **Play**.
 
 ## Versteckte Richtungszeichen
 

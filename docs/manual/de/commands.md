@@ -33,7 +33,7 @@ funktioniert.
 | `N` | New date | ja | ja | Ändert das Änderungsdatum der Datei oder des Verzeichnisses. [Berechtigungen und Datum](attributes.md) |
 | `O` | Oops | ja | | Stellt das zuletzt in den Papierkorb Verschobene wieder her. Im Dateifenster Ctrl+Z. [Löschen](delete.md) |
 | `O` | Open | | ja | Öffnet die Datei mit dem Standardprogramm des Systems. [Das Dateifenster](files.md) |
-| `P` | Play | | ja | Spielt eine Audiodatei innerhalb des Xylem-Rahmens ab, mit mpv oder dem Player aus `[players]`. [Audio abspielen](files.md#audio-abspielen) |
+| `P` | Play | | ja | Spielt eine Audiodatei oder ein Video innerhalb des Xylem-Rahmens ab, mit mpv oder dem Player aus `[players]`. [Audio und Video abspielen](files.md#audio-und-video-abspielen) |
 | `R` | Rename | ja | ja | Benennt die Datei oder das Verzeichnis um. [Umbenennen](rename.md) |
 | `S` | Showall | ja | ja | Listet alle eingelesenen Dateien des Fensters auf. |
 | `T` | Tag | ja | ja | Dateien: markiert die Datei und rückt nach unten. Baum: markiert die Dateien des Verzeichnisses. [Markierungen und Gruppenoperationen](tagging.md) |

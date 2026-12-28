@@ -10191,7 +10191,7 @@ fn p_on_a_file_that_is_no_song_says_what_plays() {
     assert!(app.external.is_none());
     assert!(!app.playing);
     let msg = app.message.clone().unwrap_or_default();
-    assert!(msg.starts_with("P plays audio files"), "{msg}");
+    assert!(msg.starts_with("P plays audio and video files"), "{msg}");
 }
 
 #[test]
@@ -10256,7 +10256,7 @@ fn p_in_the_viewer_of_a_text_only_says_so() {
         .note
         .clone()
         .unwrap_or_default();
-    assert!(note.starts_with("P plays audio files"), "{note}");
+    assert!(note.starts_with("P plays audio and video files"), "{note}");
 }
 
 #[cfg(unix)]
@@ -10274,6 +10274,62 @@ fn a_player_in_the_frame_leaves_the_viewer_as_it_was() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(app.editor_pty.is_none(), "the player did not end");
-    assert!(app.viewer.as_ref().is_some_and(|v| v.is_audio()));
+    assert!(app.viewer.as_ref().is_some_and(|v| v.media().is_some()));
     assert!(app.message.is_none(), "{:?}", app.message);
+}
+
+#[test]
+fn a_video_opens_as_a_page_and_alt_p_asks_for_the_whole_terminal() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let (tmp, mut app) = songs();
+    let clip = tmp.path().join("clip.mkv");
+    write(&clip, b"not really a video").unwrap();
+    app.view_file(clip.clone());
+    let mut term = Terminal::new(TestBackend::new(140, 24)).unwrap();
+    term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+    let text: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    for want in [
+        "Video",
+        "Nothing that Xylem reads",
+        "Alt+P with the whole terminal",
+    ] {
+        assert!(text.contains(want), "{want} not on screen:\n{text}");
+    }
+    app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT));
+    // With mpv here, it is asked for the whole terminal; without, said.
+    match app.external.take() {
+        Some(ext) => {
+            assert!(app.playing && app.playing_whole);
+            assert_eq!(ext.file, Some(clip));
+            let (program, _) = ext.program.unwrap();
+            assert_eq!(program, "mpv");
+        }
+        None => {
+            let note = app
+                .viewer
+                .as_ref()
+                .unwrap()
+                .note
+                .clone()
+                .unwrap_or_default();
+            assert!(note.contains("install it"), "{note}");
+        }
+    }
+}
+
+#[test]
+fn alt_p_on_a_song_says_p_plays_it() {
+    let (_tmp, mut app) = songs();
+    select(&mut app, "song.mp3");
+    app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT));
+    assert!(app.external.is_none());
+    assert!(!app.playing_whole);
+    let msg = app.message.clone().unwrap_or_default();
+    assert!(msg.contains("P plays this one"), "{msg}");
 }

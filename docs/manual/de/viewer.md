@@ -26,7 +26,8 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
 | `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum, zum Dokument oder zum Bild; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
-| `P` | in einer Audiodatei: sie innerhalb des Xylem-Rahmens abspielen ([Audio abspielen](files.md#audio-abspielen)); in der Ansicht der markierten Dateien (Ctrl+V): die vorherige Datei |
+| `P` | in einer Audiodatei oder einem Video: es innerhalb des Xylem-Rahmens abspielen ([Audio und Video abspielen](files.md#audio-und-video-abspielen)); in der Ansicht der markierten Dateien (Ctrl+V): die vorherige Datei |
+| Alt+P | in einem Video: es mit dem ganzen Terminal abspielen |
 | `m` | diese Stelle markieren; `'` geht zur Marke und markiert, wo Sie waren, sodass `'` noch einmal zurückführt: zwei Stellen eines Textes, eine Taste voneinander entfernt. Nicht in einer Tabelle oder einem Bild |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
 | Esc oder `Q` | schließen |

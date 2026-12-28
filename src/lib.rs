@@ -1189,6 +1189,18 @@ fn start_external(
         return;
     };
     let player = std::mem::take(&mut app.playing);
+    if std::mem::take(&mut app.playing_whole) {
+        // A video with the whole terminal: the pictures it leaves there are
+        // not those Xylem knows.
+        let result = run_external(terminal, keyboard, mouse, &ext, false);
+        graphics::forget();
+        app.message = match result {
+            Ok(status) if status.success() => None,
+            Ok(status) => Some(format!("The player finished with {status}")),
+            Err(e) => Some(format!("Cannot start the player: {e}")),
+        };
+        return;
+    }
     let backgrounded = !player && ext.line.to_string_lossy().trim_end().ends_with('&');
     if ext.file.is_some() && app.options.editor_in_frame && !backgrounded {
         if let Err(e) = app.start_framed(ext, player) {

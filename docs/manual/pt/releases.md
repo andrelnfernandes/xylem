@@ -23,11 +23,14 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   primeiro os arquivos do catálogo, com resultados em segundos, e depois
   percorre o disco para atualizar a resposta.
   [Um catálogo do disco](sql.md#um-catálogo-do-disco)
-- **P** toca um arquivo de áudio dentro da moldura do Xylem, com o mpv
-  (`--no-video`) ou o player que `[players]` indica para o arquivo, executado
-  sem shell. No visualizador um arquivo de áudio abre como uma página das tags,
-  da duração e do tamanho, onde `P` o toca.
-  [Tocar áudio](files.md#tocar-áudio)
+- **P** toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com
+  o mpv ou o player que `[players]` indica para o arquivo, executado sem shell:
+  uma música com `--no-video`, um vídeo em meios blocos coloridos
+  (`--vo=tct`). **Alt+P** toca um vídeo com o terminal inteiro, em imagens
+  onde o terminal as desenha com o protocolo do Kitty. No visualizador um
+  arquivo de áudio ou um vídeo abre como uma página das tags, da duração, do
+  tamanho da imagem e do tamanho, onde `P` o toca.
+  [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo)
 - Condições e consultas têm as colunas `created`, `owner` e `group_name`,
   perguntadas ao disco só quando são usadas. No Windows o dono e o grupo vêm
   do descritor de segurança do arquivo, no seeK, numa consulta e no modo de

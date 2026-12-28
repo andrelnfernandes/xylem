@@ -591,8 +591,9 @@ impl App {
         }
     }
 
-    /// P in the viewer: plays the file it shows (in a diff, the file).
-    fn viewer_play(&mut self) {
+    /// P (Alt+P: `whole`) in the viewer: plays the file it shows (in a
+    /// diff, the file).
+    fn viewer_play(&mut self, whole: bool) {
         let current = self.current_path();
         let Some(v) = &self.viewer else {
             return;
@@ -603,18 +604,12 @@ impl App {
             Err("P plays files on the disk".to_string())
         } else {
             let cwd = path.parent().map_or(current, Path::to_path_buf);
-            self.player_for(&path, &cwd)
+            self.play(&path, &cwd, whole)
         };
-        match result {
-            Ok(external) => {
-                self.external = Some(external);
-                self.playing = true;
-            }
-            Err(e) => {
-                if let Some(v) = &mut self.viewer {
-                    v.note = Some(e);
-                }
-            }
+        if let Err(e) = result
+            && let Some(v) = &mut self.viewer
+        {
+            v.note = Some(e);
         }
     }
 
@@ -679,6 +674,7 @@ impl App {
                 }
             }
             ViewerAction::Diff => self.toggle_diff(),
+            ViewerAction::PlayWhole => self.viewer_play(true),
             ViewerAction::Edit => {
                 let current = self.current_path();
                 let remote = self.remote.is_some();
@@ -723,7 +719,7 @@ impl App {
                     }
                     // P, out of Ctrl+V: plays the file.
                     if action == ViewerAction::Prev {
-                        self.viewer_play();
+                        self.viewer_play(false);
                     }
                     return;
                 };

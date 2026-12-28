@@ -2774,6 +2774,7 @@ const ALT_FILE_WORDS: &[&str] = &[
     "Info",
     "Log",
     "Move",
+    "Play whole",
     "Quit here",
     "Sort",
     "Usage",
@@ -5181,7 +5182,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         // Nor does a picture have lines to find, color, wrap or number, nor
         // the page of a song.
         let picture = v.mode == ViewMode::Image;
-        let song = v.is_audio() && v.mode == ViewMode::Rendered;
+        let song = v.media().is_some() && v.mode == ViewMode::Rendered;
         let mut words: Vec<&str> = if table || picture || song {
             vec![]
         } else {
@@ -5198,7 +5199,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         // P plays a song, out of Ctrl+V, where it goes to the previous file.
         if tagged.is_some() {
             words.extend(["Next", "Prev", "Untag"]);
-        } else if v.is_audio() {
+        } else if v.media().is_some() {
             words.push("Play");
         }
         let mut first = menu_words("VIEW", &words);

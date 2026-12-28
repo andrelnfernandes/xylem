@@ -54,10 +54,12 @@ ligne ; F7, Esc ou Enter quittent. Il affiche le premier 1 Mio de chaque fichier
   arrière-plan. Ctrl+O ouvre tous les fichiers marqués. Dans une archive,
   l'entrée est d'abord extraite vers un dossier temporaire, supprimé à la
   fermeture de Xylem. Un autre programme peut être défini dans `opener`.
-- `P` : lire un fichier audio à l'intérieur du cadre de Xylem ([Lecture audio](#lecture-audio)).
+- `P` : lire un fichier audio ou une vidéo à l'intérieur du cadre de Xylem ;
+  Alt+P, une vidéo avec tout le terminal
+  ([Lecture audio et vidéo](#lecture-audio-et-vidéo)).
 - Alt+F5 : ouvrir une [archive](archives.md) comme un répertoire.
 
-## Lecture audio
+## Lecture audio et vidéo
 
 Xylem n'a pas de lecteur propre. `P` confie le fichier à un lecteur, qui
 s'exécute à l'intérieur du cadre de Xylem comme un éditeur : son écran au
@@ -68,10 +70,21 @@ termine.
   `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) va à `mpv --no-video` quand mpv est
   installé. Avec mpv, Espace met en pause, ← et → reculent et avancent, `9`
   et `0` règlent le volume, et `q` revient à Xylem.
+- Une vidéo (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`, `.wmv`, `.flv`,
+  `.mpg`, `.mpeg`, `.ts`, `.ogv`, `.3gp`) va à mpv avec `--vo=tct` : l'image
+  dessinée dans le cadre en demi-blocs colorés, deux pixels par cellule,
+  assez pour voir ce qu'est une vidéo. La ligne d'état de mpv est coupée
+  (`--really-quiet`), car elle s'écrirait par-dessus l'image ; l'image montre
+  le temps quand vous avancez, reculez ou mettez en pause.
+- **Alt+P** lit une vidéo avec tout le terminal : Xylem laisse l'écran à mpv
+  et revient quand il se termine. Dans un terminal qui dessine des images
+  avec le protocole de Kitty (Kitty, Ghostty, WezTerm, avec `pictures`
+  activé), mpv dessine la vraie image (`--vo=kitty`) ; dans les autres, les
+  demi-blocs, plus grands. Alt+P utilise toujours mpv.
 - `[players]` dans le [fichier de configuration](configuration.md) donne à
-  d'autres fichiers, ou aux mêmes, un autre lecteur : des motifs de nom et une
-  commande, le premier qui correspond l'emportant, comme dans `[editors]`. Le
-  fichier est ajouté à la fin.
+  d'autres fichiers, ou aux mêmes, un autre lecteur pour `P` : des motifs de
+  nom et une commande, le premier qui correspond l'emportant, comme dans
+  `[editors]`. Le fichier est ajouté à la fin.
 
   ```toml
   [players]
@@ -88,12 +101,14 @@ termine.
   option. mpv reçoit aussi `--ytdl=no` et `--load-unsafe-playlists=no` après
   les options de la commande, et `--` avant le fichier : une liste de lecture
   ou un nom qui ressemble à une adresse ne lui fait rien télécharger.
-- Dans la visionneuse, un fichier audio s'ouvre comme une page de ce qu'il dit
-  de lui-même : titre, artiste, album, année et durée (d'après les étiquettes
-  des MP3, FLAC, Ogg, Opus et M4A) et sa taille. `P` y lance la lecture ; `H`
+- Dans la visionneuse, un fichier audio ou une vidéo s'ouvre comme une page de
+  ce qu'il dit de lui-même : titre, artiste, album, année et durée (d'après
+  les étiquettes des MP3, FLAC, Ogg, Opus et M4A), la taille de l'image et la
+  durée d'une vidéo (d'après les MP4, M4V et MOV) et la taille du fichier.
+  `P` y lance la lecture, Alt+P lit une vidéo avec tout le terminal, et `H`
   montre ses octets. Dans la vue des fichiers marqués (Ctrl+V), `P` va au
   fichier précédent, comme avant.
-- Le menu du clic droit d'un fichier audio a **Play**.
+- Le menu du clic droit d'un fichier audio ou d'une vidéo a **Play**.
 
 ## Caractères de direction cachés
 

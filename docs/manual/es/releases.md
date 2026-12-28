@@ -25,11 +25,14 @@ completas de cada versión se encuentran en
   disco entero evalúa primero los archivos del catálogo, con resultados en
   segundos, y luego recorre el disco para poner la respuesta al día.
   [Un catálogo del disco](sql.md#un-catálogo-del-disco)
-- **P** reproduce un archivo de audio dentro del marco de Xylem, con mpv
-  (`--no-video`) o el reproductor que `[players]` indica para el archivo,
-  ejecutado sin shell. En el visor un archivo de audio se abre como una página
-  de sus etiquetas, su duración y su tamaño, donde `P` lo reproduce.
-  [Reproducir audio](files.md#reproducir-audio)
+- **P** reproduce un archivo de audio o un vídeo dentro del marco de Xylem,
+  con mpv o el reproductor que `[players]` indica para el archivo, ejecutado
+  sin shell: una canción con `--no-video`, un vídeo en medios bloques de
+  colores (`--vo=tct`). **Alt+P** reproduce un vídeo con el terminal entero,
+  en imágenes donde el terminal las dibuja con el protocolo de Kitty. En el
+  visor un archivo de audio o un vídeo se abre como una página de sus
+  etiquetas, su duración, el tamaño de la imagen y su tamaño, donde `P` lo
+  reproduce. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo)
 - Las condiciones y las consultas tienen las columnas `created`, `owner` y
   `group_name`, preguntadas al disco solo cuando se usan. En Windows el
   propietario y el grupo salen del descriptor de seguridad del archivo, en

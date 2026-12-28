@@ -31,7 +31,7 @@ Na ordem dos menus. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | `N` | New date | sim | sim | Define a data de modificação do arquivo ou diretório. [Permissões e datas](attributes.md) |
 | `O` | Oops | sim | | Restaura o último item enviado para a lixeira. Na janela de arquivos, use Ctrl+Z. [Excluir](delete.md) |
 | `O` | Open | | sim | Abre o arquivo no aplicativo padrão do sistema. [A janela de arquivos](files.md) |
-| `P` | Play | | sim | Toca um arquivo de áudio dentro da moldura do Xylem, com o mpv ou o player de `[players]`. [Tocar áudio](files.md#tocar-áudio) |
+| `P` | Play | | sim | Toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com o mpv ou o player de `[players]`. [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo) |
 | `R` | Rename | sim | sim | Renomeia o arquivo ou o diretório. [Renomear](rename.md) |
 | `S` | Showall | sim | sim | Lista todos os arquivos lidos da janela. |
 | `T` | Tag | sim | sim | Arquivos: marca o arquivo e desce uma linha. Árvore: marca os arquivos do diretório. [Marcações](tagging.md) |

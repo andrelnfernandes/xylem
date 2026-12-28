@@ -832,16 +832,13 @@ impl App {
                     }
                 }
             }
-            Command::Play => {
+            Command::Play | Command::PlayWhole => {
                 if let Some(f) = self.selected_file() {
                     let file = self.file_path(f);
                     let cwd = self.current_path();
-                    match self.player_for(&file, &cwd) {
-                        Ok(external) => {
-                            self.external = Some(external);
-                            self.playing = true;
-                        }
-                        Err(e) => self.message = Some(e),
+                    let whole = cmd == Command::PlayWhole;
+                    if let Err(e) = self.play(&file, &cwd, whole) {
+                        self.message = Some(e);
                     }
                 }
             }
@@ -1066,9 +1063,10 @@ impl App {
         }
     }
 
-    /// The program P plays `file` with (docs/plans/players.md): only a file
-    /// on this machine's disk, out of any archive.
-    pub(crate) fn player_for(&self, file: &Path, cwd: &Path) -> Result<shell::External, String> {
+    /// P (Alt+P: `whole`) on `file`: asks for its player
+    /// (docs/plans/players.md), in the frame or with the whole terminal.
+    /// Only a file on this machine's disk, out of any archive.
+    pub(crate) fn play(&mut self, file: &Path, cwd: &Path, whole: bool) -> Result<(), String> {
         if self.remote.is_some() {
             return Err("P plays files of this machine: Copy brings this one here".into());
         }
@@ -1076,8 +1074,16 @@ impl App {
             return Err("P plays files on the disk: Copy takes this one out of the archive".into());
         }
         let name = file.file_name().unwrap_or(file.as_os_str());
-        let command = self.players.command_for(name, || shell::in_path("mpv"))?;
-        crate::players::external(command, file, cwd)
+        let mpv = || shell::in_path("mpv");
+        let command = if whole {
+            crate::players::whole_command(name, mpv, crate::graphics::on())?
+        } else {
+            self.players.command_for(name, mpv)?
+        };
+        self.external = Some(crate::players::external(command, file, cwd)?);
+        self.playing = true;
+        self.playing_whole = whole;
+        Ok(())
     }
 
     /// K (Ctrl+K: among the tagged files): opens the seeK box, looking in

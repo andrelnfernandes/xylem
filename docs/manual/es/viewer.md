@@ -26,7 +26,8 @@ Los cómics y los PDF se abren página a página (consulta [Cómics](#cómics) y
 | Ctrl+D | con Git activado: qué cambió desde el último commit, y volver ([Git](git.md)) |
 | `T` | tabla o texto, en un archivo que se abrió como tabla; renderizado o fuente, en un archivo Markdown. Desde el hexadecimal o el volcado, vuelve a la tabla, al árbol, al documento o a la imagen; en un archivo sin ninguno de ellos, va al texto |
 | `U` | en la vista de los archivos marcados (Ctrl+V): desmarcar el archivo |
-| `P` | en un archivo de audio: reproducirlo dentro del marco de Xylem ([Reproducir audio](files.md#reproducir-audio)); en la vista de los archivos marcados (Ctrl+V): el archivo anterior |
+| `P` | en un archivo de audio o un vídeo: reproducirlo dentro del marco de Xylem ([Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo)); en la vista de los archivos marcados (Ctrl+V): el archivo anterior |
+| Alt+P | en un vídeo: reproducirlo con el terminal entero |
 | `m` | marca este lugar; `'` va a la marca y marca donde estabas, así que `'` otra vez vuelve: dos lugares de un texto, a una tecla el uno del otro. No en una tabla ni en una imagen |
 | `y` o Ctrl+Insert | copiar la ruta del archivo al portapapeles |
 | Esc o `Q` | cerrar |

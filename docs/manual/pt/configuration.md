@@ -151,8 +151,8 @@ mkdir -p ~/.config/xylem && xy --default-config > ~/.config/xylem/config.toml
 - `[editors]`: o editor para cada tipo de arquivo (`"*.png *.jpg" = "gimp %f"`,
   `binary = "hexedit"`); veja [Edit](execute.md).
 - `[players]`: o player que o `P` usa para cada tipo de arquivo
-  (`"*.mid *.midi" = "timidity"`); arquivos de áudio sem padrão vão para o mpv;
-  veja [Tocar áudio](files.md#tocar-áudio).
+  (`"*.mid *.midi" = "timidity"`); arquivos de áudio e vídeos sem padrão vão
+  para o mpv; veja [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo).
 
 Um erro no arquivo não impede o Xylem de iniciar: ele usa os padrões, mostra o
 erro no rodapé e a tela de configuração não salvará até que o arquivo seja

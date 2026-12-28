@@ -50,10 +50,11 @@ Exibe o primeiro 1 MiB de cada arquivo (`V` exibe até 16 MiB).
   abre todos os arquivos marcados. Dentro de um arquivo compactado, o item é
   primeiro extraído para uma pasta temporária, excluída quando o Xylem fecha.
   Outro programa pode ser definido em `opener`.
-- `P`: toca um arquivo de áudio dentro da moldura do Xylem ([Tocar áudio](#tocar-áudio)).
+- `P`: toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem; Alt+P,
+  um vídeo com o terminal inteiro ([Tocar áudio e vídeo](#tocar-áudio-e-vídeo)).
 - Alt+F5: abre um [arquivo compactado](archives.md) como um diretório.
 
-## Tocar áudio
+## Tocar áudio e vídeo
 
 O Xylem não tem um player próprio. `P` entrega o arquivo a um, que roda dentro
 da moldura do Xylem como um editor: a tela dele no meio, as teclas dele, e de
@@ -63,9 +64,21 @@ volta à lista ou ao visualizador quando ele termina.
   `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) vai para `mpv --no-video` quando o mpv
   está instalado. No mpv, Espaço pausa, ← e → voltam e avançam, `9` e `0`
   ajustam o volume, e `q` volta ao Xylem.
+- Um vídeo (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`, `.wmv`, `.flv`,
+  `.mpg`, `.mpeg`, `.ts`, `.ogv`, `.3gp`) vai para o mpv com `--vo=tct`: a imagem
+  desenhada na moldura com meios blocos coloridos, dois pixels por célula, o
+  bastante para ver o que é um vídeo. A linha de status do mpv fica desligada
+  (`--really-quiet`), já que seria escrita por cima da imagem; a imagem mostra
+  o tempo quando você avança, volta ou pausa.
+- **Alt+P** toca um vídeo com o terminal inteiro: o Xylem deixa a tela para o
+  mpv e volta quando ele termina. Num terminal que desenha imagens com o
+  protocolo do Kitty (Kitty, Ghostty, WezTerm, com `pictures` ligado), o mpv
+  desenha a imagem real (`--vo=kitty`); nos outros, os meios blocos, maiores.
+  Alt+P sempre usa o mpv.
 - `[players]` no [arquivo de configuração](configuration.md) dá a outros
-  arquivos, ou aos mesmos, outro player: padrões de nome e um comando, valendo
-  o primeiro que casar, como em `[editors]`. O arquivo é acrescentado no fim.
+  arquivos, ou aos mesmos, outro player para o `P`: padrões de nome e um
+  comando, valendo o primeiro que casar, como em `[editors]`. O arquivo é
+  acrescentado no fim.
 
   ```toml
   [players]
@@ -82,11 +95,13 @@ volta à lista ou ao visualizador quando ele termina.
   `--ytdl=no` e `--load-unsafe-playlists=no` depois das opções do comando, e
   `--` antes do arquivo: uma playlist ou um nome que parece um endereço não o
   faz buscar nada.
-- No visualizador, um arquivo de áudio abre como uma página do que ele diz de
-  si mesmo: título, artista, álbum, ano e duração (das tags de MP3, FLAC, Ogg,
-  Opus e M4A) e o tamanho. `P` ali o toca; `H` mostra os bytes dele. Na visão
-  dos arquivos marcados (Ctrl+V), `P` vai para o arquivo anterior, como antes.
-- O menu do clique direito de um arquivo de áudio tem **Play**.
+- No visualizador, um arquivo de áudio ou um vídeo abre como uma página do que
+  ele diz de si mesmo: título, artista, álbum, ano e duração (das tags de MP3,
+  FLAC, Ogg, Opus e M4A), o tamanho da imagem e a duração de um vídeo (de MP4,
+  M4V e MOV) e o tamanho do arquivo. `P` ali o toca, Alt+P toca um vídeo com o
+  terminal inteiro, e `H` mostra os bytes dele. Na visão dos arquivos marcados
+  (Ctrl+V), `P` vai para o arquivo anterior, como antes.
+- O menu do clique direito de um arquivo de áudio ou de um vídeo tem **Play**.
 
 ## Caracteres de direção escondidos
 

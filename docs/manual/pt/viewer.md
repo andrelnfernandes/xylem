@@ -27,7 +27,8 @@ Os quadrinhos e os PDFs abrem página a página (veja [Quadrinhos](#quadrinhos) 
 | Ctrl+D | com Git ativo: mostra o que mudou desde o último commit, e volta ([Git](git.md)) |
 | `T` | tabela ou texto, num arquivo que abriu como tabela; renderizado ou fonte, num arquivo Markdown. Do hexadecimal ou do dump, volta à tabela, à árvore, ao documento ou à figura; num arquivo sem nenhum desses, vai ao texto |
 | `U` | na visão dos arquivos marcados (Ctrl+V): desmarca o arquivo |
-| `P` | num arquivo de áudio, toca-o dentro da moldura do Xylem ([Tocar áudio](files.md#tocar-áudio)); na visão dos arquivos marcados (Ctrl+V), o arquivo anterior |
+| `P` | num arquivo de áudio ou num vídeo, toca-o dentro da moldura do Xylem ([Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo)); na visão dos arquivos marcados (Ctrl+V), o arquivo anterior |
+| Alt+P | num vídeo, toca-o com o terminal inteiro |
 | `m` | marca este lugar; `'` vai até a marca e marca onde você estava, e assim `'` de novo volta: dois lugares de um texto, a uma tecla um do outro. Não numa tabela nem numa figura |
 | `y` ou Ctrl+Insert | copia o caminho do arquivo para a área de transferência |
 | Esc ou `Q` | fecha |

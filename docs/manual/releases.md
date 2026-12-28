@@ -23,10 +23,13 @@ of each version are on
   owner of every file, kept in the cache. seeK on the whole disk decides the
   files of the catalog first, with results in seconds, then walks the disk to
   bring the answer up to date. [A catalog of the disk](sql.md#a-catalog-of-the-disk)
-- **P** plays an audio file inside Xylem's frame, with mpv (`--no-video`)
-  or the player `[players]` names for the file, run without a shell. In the
-  viewer an audio file opens as a page of its tags, length and size, where
-  `P` plays it. [Playing audio](files.md#playing-audio)
+- **P** plays an audio file or a video inside Xylem's frame, with mpv or
+  the player `[players]` names for the file, run without a shell: a song with
+  `--no-video`, a video in colored half blocks (`--vo=tct`). **Alt+P** plays
+  a video with the whole terminal, in pictures where the terminal draws them
+  with Kitty's protocol. In the viewer an audio file or a video opens as a
+  page of its tags, length, picture size and size, where `P` plays it.
+  [Playing audio and video](files.md#playing-audio-and-video)
 - Conditions and queries have the columns `created`, `owner` and
   `group_name`, asked of the disk only when they are used. On Windows the
   owner and the group come from the file's security descriptor, in seeK, in

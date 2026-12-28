@@ -32,7 +32,7 @@ En el orden de los menús. "Árbol" y "Archivos" indican dónde funciona la tecl
 | `N` | New date | sí | sí | Modifica la fecha de modificación del archivo o directorio. [Permisos y fechas](attributes.md) |
 | `O` | Oops | sí | | Restaura el último elemento enviado a la papelera. En la ventana de archivos, Ctrl+Z. [Eliminar](delete.md) |
 | `O` | Open | | sí | Abre el archivo en la aplicación predeterminada del sistema. [La ventana de archivos](files.md) |
-| `P` | Play | | sí | Reproduce un archivo de audio dentro del marco de Xylem, con mpv o el reproductor de `[players]`. [Reproducir audio](files.md#reproducir-audio) |
+| `P` | Play | | sí | Reproduce un archivo de audio o un vídeo dentro del marco de Xylem, con mpv o el reproductor de `[players]`. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo) |
 | `R` | Rename | sí | sí | Renombra el archivo o directorio. [Renombrar](rename.md) |
 | `S` | Showall | sí | sí | Lista todos los archivos registrados de la ventana. |
 | `T` | Tag | sí | sí | Archivos: marca el archivo y baja una línea. Árbol: marca los archivos del directorio. [Marcas y operaciones en grupo](tagging.md) |

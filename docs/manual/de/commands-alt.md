@@ -27,6 +27,7 @@ funktioniert.
 | Alt+L | Log | ja | ja | Macht das Verzeichnis unter dem Cursor zur Wurzel des Baums. Eingelesenes und Markierungen werden verworfen. [Treespec und Log](treespec.md) |
 | Alt+M | Move | | ja | Verschiebt die markierten Dateien und baut den Pfad jeder Datei unter dem Ziel neu auf. [Kopieren und Verschieben](copy-move.md) |
 | Alt+P | Prune | ja | | Löscht das Verzeichnis samt Inhalt endgültig, nachdem ein Bestätigungswort eingetippt wurde. [Löschen](delete.md) |
+| Alt+P | Play whole | | ja | Spielt ein Video mit dem ganzen Terminal ab: in Bildern, wo das Terminal sie mit dem Kitty-Protokoll zeichnet, sonst in farbigen Blöcken. [Audio und Video abspielen](files.md#audio-und-video-abspielen) |
 | Alt+Q | Quit here | ja | ja | Beendet und belässt die Shell im aktuellen Verzeichnis. Erfordert die Shell-Funktion aus [Beenden und Verzeichnis der Shell wechseln](quit.md). |
 | Alt+R | Release | ja | | Gibt den Zweig aus dem Speicher frei, wie `-`. Markierungen gehen verloren. |
 | Alt+S | Sort | ja | ja | Sortiert das Dateifenster nach Name, Erweiterung, Datum oder Größe. [Sortieren](sort.md) |

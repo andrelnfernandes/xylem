@@ -394,6 +394,8 @@ pub struct App {
     /// The program in `external` is a player (P): framed, it says so and
     /// changes no file.
     pub playing: bool,
+    /// The player has the whole terminal (Alt+P), not the frame.
+    pub playing_whole: bool,
     /// What each part of the last frame drawn is, for the mouse.
     pub hits: crate::mouse::HitMap,
     /// The last click, for a double click.
@@ -526,6 +528,7 @@ impl App {
             terminal_remote: None,
             editor_pty: None,
             playing: false,
+            playing_whole: false,
             hits: crate::mouse::HitMap::default(),
             last_click: None,
             drag: None,

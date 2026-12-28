@@ -177,6 +177,8 @@ pub enum Action {
     Untag,
     /// Opens the file in the editor.
     Edit,
+    /// Alt+P on a video: plays it with the whole terminal.
+    PlayWhole,
     /// Git diff of the file, or back to the file.
     Diff,
     /// Asks for the term and searches.
@@ -227,6 +229,7 @@ impl Action {
             Action::None
             | Action::Close
             | Action::Edit
+            | Action::PlayWhole
             | Action::Diff
             | Action::Search { .. }
             | Action::Continue { .. }
@@ -972,9 +975,9 @@ pub struct Viewer {
     strings: Option<strings::Found>,
     /// The file is a torrent (see `torrent`): it has no text of its own.
     torrent: bool,
-    /// The file is a song (by its extension): a page of what it says of
-    /// itself, and P plays it (docs/plans/players.md).
-    audio: bool,
+    /// The file is a song or a video (by its extension): a page of what it
+    /// says of itself, and P plays it (docs/plans/players.md).
+    media: Option<crate::players::Kind>,
     /// The file is an image (see `image`): its format, what its header says
     /// and its picture once decoded, and the decoding in another thread.
     image: Option<image::Format>,
@@ -1240,8 +1243,8 @@ impl Viewer {
                 v.mode = ViewMode::Rendered;
             }
         }
-        // A song: its page is read from the disk.
-        if v.audio && v.md.is_none() && v.render_markdown() {
+        // A song or a video: its page is read from the disk.
+        if v.media.is_some() && v.md.is_none() && v.render_markdown() {
             v.mode = ViewMode::Rendered;
         }
         // Known now to be on disk: the report may promise the second phase.
@@ -1852,7 +1855,7 @@ impl Viewer {
         self.cert_der = new.cert_der;
         self.strings = None;
         self.torrent = new.torrent;
-        self.audio = new.audio;
+        self.media = new.media;
         self.linux_pkg = new.linux_pkg;
         self.pkg = new.pkg;
         self.patch = new.patch;
@@ -2369,7 +2372,9 @@ impl Viewer {
             && v.linux_pkg.is_none()
             && !v.cert
             && torrent::detect(shown_name, &v.data);
-        v.audio = !failed && crate::players::is_audio(shown_name.as_os_str());
+        v.media = (!failed)
+            .then(|| crate::players::kind_of(shown_name.as_os_str()))
+            .flatten();
         v.image =
             (!failed && found.binary && !v.exe && v.linux_pkg.is_none() && !v.cert && !v.torrent)
                 .then(|| image::detect(&v.data))
@@ -5988,8 +5993,8 @@ impl Viewer {
             }
             return self.md.is_some();
         }
-        if self.audio {
-            return self.render_audio();
+        if let Some(kind) = self.media {
+            return self.render_media(kind);
         }
         if self.torrent {
             let (time, budget, width) = (
@@ -6108,21 +6113,28 @@ impl Viewer {
         self.md.is_some()
     }
 
-    /// The file is a song: P plays it.
-    pub fn is_audio(&self) -> bool {
-        self.audio
+    /// The file is a song or a video: P plays it.
+    pub fn media(&self) -> Option<crate::players::Kind> {
+        self.media
     }
 
-    /// A song as a page: what it says of itself (`crate::meta`, which reads
-    /// only its tags, with limits), its size, and how P plays it. Only from
-    /// the disk: elsewhere its bytes are shown.
-    fn render_audio(&mut self) -> bool {
+    /// A song or a video as a page: what it says of itself (`crate::meta`,
+    /// which reads only its tags and headers, with limits), its size, and
+    /// how P plays it. Only from the disk: elsewhere its bytes are shown.
+    fn render_media(&mut self, kind: crate::players::Kind) -> bool {
+        use crate::players::Kind;
         if !self.on_disk {
             return false;
         }
         let m = crate::meta::read(&self.path);
         let mut d = doc_events::DocEvents::new(1000);
-        d.heading(1, "Audio");
+        d.heading(
+            1,
+            match kind {
+                Kind::Audio => "Audio",
+                Kind::Video => "Video",
+            },
+        );
         let mut said = false;
         for (label, value) in [
             ("Title", &m.title),
@@ -6142,6 +6154,10 @@ impl Viewer {
             d.field("Duration", &duration(seconds));
             said = true;
         }
+        if let (Some(w), Some(h)) = (m.width, m.height) {
+            d.field("Picture", &format!("{w} × {h}"));
+            said = true;
+        }
         d.field(
             "Size",
             &format!(
@@ -6151,13 +6167,21 @@ impl Viewer {
             ),
         );
         if !said {
-            d.paragraph(
-                "No tags that Xylem reads (it reads those of MP3, FLAC, Ogg, Opus and M4A).",
-            );
+            d.paragraph(match kind {
+                Kind::Audio => {
+                    "No tags that Xylem reads (it reads those of MP3, FLAC, Ogg, Opus and M4A)."
+                }
+                Kind::Video => "Nothing that Xylem reads (it reads MP4, M4V and MOV).",
+            });
         }
-        d.paragraph(
-            "P plays it inside Xylem's frame, with mpv or the player of [players]. H shows its bytes.",
-        );
+        d.paragraph(match kind {
+            Kind::Audio => {
+                "P plays it inside Xylem's frame, with mpv or the player of [players]. H shows its bytes."
+            }
+            Kind::Video => {
+                "P plays it inside Xylem's frame, in colored blocks; Alt+P with the whole terminal, in pictures where the terminal draws them. H shows its bytes."
+            }
+        });
         let report = doc_events::Report {
             events: d.events,
             cut: false,
@@ -6418,7 +6442,7 @@ impl Viewer {
             || self.exe
             || self.cert_der
             || self.torrent
-            || self.audio
+            || self.media.is_some()
             || self.linux_pkg.is_some()
             || self.picture.is_some()
     }
@@ -7851,7 +7875,7 @@ impl Viewer {
             cert: false,
             strings: None,
             torrent: false,
-            audio: false,
+            media: None,
             image: None,
             image_info: None,
             picture: None,
@@ -9146,6 +9170,7 @@ impl Viewer {
                 self.set_tab_stop((n != '0').then_some(n as usize - '0' as usize));
                 Action::None
             }
+            KeyCode::Char('p' | 'P') if alt && self.media.is_some() => Action::PlayWhole,
             KeyCode::Char('#' | 'l' | 'L') => {
                 self.toggle_line_numbers();
                 Action::None

@@ -49,10 +49,11 @@ wrap, `#` toggles line numbers; F7, Esc or Enter leave. It shows the first
   opens all the tagged files. Inside an archive, the entry is first extracted
   to a temporary folder, deleted when Xylem exits. Another program can be set
   in `opener`.
-- `P`: play an audio file inside Xylem's frame ([Playing audio](#playing-audio)).
+- `P`: play an audio file or a video inside Xylem's frame; Alt+P, a video
+  with the whole terminal ([Playing audio and video](#playing-audio-and-video)).
 - Alt+F5: open an [archive](archives.md) as a directory.
 
-## Playing audio
+## Playing audio and video
 
 Xylem has no player of its own. `P` gives the file to one, which runs inside
 Xylem's frame as an editor does: its screen in the middle, its keys, and back
@@ -62,9 +63,21 @@ to the list or the viewer when it ends.
   `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) goes to `mpv --no-video` when mpv
   is installed. With mpv, Space pauses, ← and → go back and on, `9` and `0`
   set the volume, and `q` returns to Xylem.
+- A video (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`, `.wmv`, `.flv`,
+  `.mpg`, `.mpeg`, `.ts`, `.ogv`, `.3gp`) goes to mpv with `--vo=tct`: the
+  picture drawn in the frame with colored half blocks, two pixels a cell,
+  enough to see what a video is. mpv's status line is off
+  (`--really-quiet`), since it would be written over the picture; the
+  picture shows the time when you seek or pause.
+- **Alt+P** plays a video with the whole terminal: Xylem leaves the screen to
+  mpv and comes back when it ends. In a terminal that draws pictures with
+  Kitty's protocol (Kitty, Ghostty, WezTerm, with `pictures` on), mpv draws
+  the real picture (`--vo=kitty`); in the others, the half blocks, bigger.
+  Alt+P always uses mpv.
 - `[players]` in the [configuration file](configuration.md) gives other
-  files, or the same ones, another player: name patterns and a command, the
-  first match winning, as in `[editors]`. The file is added at the end.
+  files, or the same ones, another player for `P`: name patterns and a
+  command, the first match winning, as in `[editors]`. The file is added at
+  the end.
 
   ```toml
   [players]
@@ -81,12 +94,14 @@ to the list or the viewer when it ends.
   `--ytdl=no` and `--load-unsafe-playlists=no` after the options of the
   command, and `--` before the file: a playlist or a name that looks like an
   address does not make it fetch anything.
-- In the viewer, an audio file opens as a page of what it says of itself:
-  title, artist, album, year and length (from the tags of MP3, FLAC, Ogg,
-  Opus and M4A) and its size. `P` there plays it; `H` shows its bytes. In the
-  view of the tagged files (Ctrl+V), `P` goes to the previous file, as
+- In the viewer, an audio file or a video opens as a page of what it says of
+  itself: title, artist, album, year and length (from the tags of MP3, FLAC,
+  Ogg, Opus and M4A), the size of the picture and the length of a video
+  (from MP4, M4V and MOV), and the size of the file. `P` there plays it,
+  Alt+P plays a video with the whole terminal, and `H` shows its bytes. In
+  the view of the tagged files (Ctrl+V), `P` goes to the previous file, as
   before.
-- The right-click menu of an audio file has **Play**.
+- The right-click menu of an audio file or a video has **Play**.
 
 ## Hidden direction characters
 

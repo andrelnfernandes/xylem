@@ -27,7 +27,8 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
 | `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
-| `P` | in an audio file, play it inside Xylem's frame ([Playing audio](files.md#playing-audio)); in the view of the tagged files (Ctrl+V), the previous file |
+| `P` | in an audio file or a video, play it inside Xylem's frame ([Playing audio and video](files.md#playing-audio-and-video)); in the view of the tagged files (Ctrl+V), the previous file |
+| Alt+P | in a video, play it with the whole terminal |
 | `m` | mark this place; `'` goes to the mark and marks where you were, so `'` again comes back: two places of a text, one key apart. Not in a table or a picture |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
 | Esc or `Q` | close |

@@ -49,6 +49,8 @@ pub enum Command {
     Edit,
     /// Plays the file with the player of `[players]` (mpv for audio).
     Play,
+    /// Alt+P: plays a video with the whole terminal.
+    PlayWhole,
     /// Runs a shell command.
     Execute,
     /// Alt+X: shows the built-in terminal (or goes back to Xylem).

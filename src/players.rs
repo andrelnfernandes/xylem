@@ -5,7 +5,10 @@
 //! which runs in its frame as an editor does. Each key of the table is a list
 //! of name patterns (as in `[editors]`), each value a command, to which the
 //! file is added at the end. With no pattern for it, an audio file goes to
-//! `mpv --no-video` when mpv is installed.
+//! `mpv --no-video` when mpv is installed, and a video to mpv with
+//! `--vo=tct`, which draws it in the frame with colored half blocks. Alt+P plays a video
+//! with the whole terminal: `mpv --vo=kitty` where the terminal draws
+//! pictures, `--vo=tct` elsewhere.
 //!
 //! The file may be hostile, and so may its name. The program is started
 //! with its arguments, never through a shell, and the path is absolute, so it
@@ -29,19 +32,45 @@ const AUDIO: &[&str] = &[
     "aiff", "mka",
 ];
 
+/// The extensions of the videos P plays with no `[players]` pattern.
+const VIDEO: &[&str] = &[
+    "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "ogv", "3gp",
+];
+
 /// The command for audio files when the table has none for them.
 const DEFAULT_AUDIO: &str = "mpv --no-video";
 
+/// The command for videos when the table has none for them: in the frame,
+/// in colored half blocks, each picture drawn at once, and with no status
+/// line, which mpv would write over the picture.
+const DEFAULT_VIDEO: &str = "mpv --vo=tct --vo-tct-buffering=frame --really-quiet";
+
+/// Alt+P: a video with the whole terminal, in pictures or in half blocks.
+const WHOLE_KITTY: &str = "mpv --vo=kitty --really-quiet";
+const WHOLE_TCT: &str = DEFAULT_VIDEO;
+
+/// What a file is, for P, by its extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Audio,
+    Video,
+}
+
+/// Whether `name` is a song or a video, by its extension.
+pub fn kind_of(name: &OsStr) -> Option<Kind> {
+    let ext = Path::new(name).extension().and_then(OsStr::to_str)?;
+    let is = |list: &[&str]| list.iter().any(|e| e.eq_ignore_ascii_case(ext));
+    if is(AUDIO) {
+        Some(Kind::Audio)
+    } else if is(VIDEO) {
+        Some(Kind::Video)
+    } else {
+        None
+    }
+}
+
 /// The options mpv always gets, after the command's own.
 const MPV_SAFE: &[&str] = &["--ytdl=no", "--load-unsafe-playlists=no"];
-
-/// Whether `name` is an audio file, by its extension.
-pub fn is_audio(name: &OsStr) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|ext| AUDIO.iter().any(|a| a.eq_ignore_ascii_case(ext)))
-}
 
 /// The table, ready to match.
 #[derive(Debug, Clone, Default)]
@@ -76,13 +105,14 @@ impl Players {
     }
 
     /// Whether P has something to do with a file named `name`: a pattern
-    /// for it, or an audio file.
+    /// for it, a song or a video.
     pub fn plays(&self, name: &OsStr) -> bool {
-        is_audio(name) || self.rules.iter().any(|(set, _)| set.is_match(name))
+        kind_of(name).is_some() || self.rules.iter().any(|(set, _)| set.is_match(name))
     }
 
     /// The command for a file named `name`: the first pattern that matches
-    /// it, else mpv for an audio file, when `mpv_installed` says it is there.
+    /// it, else mpv for a song or a video, when `mpv_installed` says it is
+    /// there.
     pub fn command_for(
         &self,
         name: &OsStr,
@@ -91,18 +121,44 @@ impl Players {
         if let Some((_, command)) = self.rules.iter().find(|(set, _)| set.is_match(name)) {
             return Ok(command);
         }
-        if !is_audio(name) {
-            return Err(
-                "P plays audio files, and those [players] names: O opens this one in its own program"
-                    .into(),
-            );
-        }
+        let command = match kind_of(name) {
+            Some(Kind::Audio) => DEFAULT_AUDIO,
+            Some(Kind::Video) => DEFAULT_VIDEO,
+            None => {
+                return Err(
+                    "P plays audio and video files, and those [players] names: O opens this one in its own program"
+                        .into(),
+                );
+            }
+        };
         if mpv_installed() {
-            Ok(DEFAULT_AUDIO)
+            Ok(command)
         } else {
-            Err("No player for audio: install mpv, or set one in [players] (O opens it in its own program)".into())
+            Err(
+                "No player: install mpv, or set one in [players] (O opens it in its own program)"
+                    .into(),
+            )
         }
     }
+}
+
+/// The command of Alt+P, a video with the whole terminal: mpv, in pictures
+/// when `pictures` says the terminal draws them (Kitty's protocol), else in
+/// half blocks. Only for videos, and only with mpv: the table is for P.
+pub fn whole_command(
+    name: &OsStr,
+    mpv_installed: impl FnOnce() -> bool,
+    pictures: bool,
+) -> Result<&'static str, String> {
+    if kind_of(name) != Some(Kind::Video) {
+        return Err("Alt+P plays a video with the whole terminal: P plays this one".into());
+    }
+    if !mpv_installed() {
+        return Err(
+            "Alt+P plays videos with mpv: install it (O opens this one in its own program)".into(),
+        );
+    }
+    Ok(if pictures { WHOLE_KITTY } else { WHOLE_TCT })
 }
 
 /// The words of a command: split at spaces, with `'…'` and `"…"` keeping
@@ -203,8 +259,30 @@ mod tests {
         );
         let none = p.command_for(OsStr::new("song.mp3"), || false).unwrap_err();
         assert!(none.contains("install mpv"), "{none}");
-        let video = p.command_for(OsStr::new("film.mkv"), || true).unwrap_err();
-        assert!(video.contains("O opens"), "{video}");
+        assert_eq!(
+            p.command_for(OsStr::new("film.MKV"), || true),
+            Ok(DEFAULT_VIDEO)
+        );
+        let text = p.command_for(OsStr::new("notes.txt"), || true).unwrap_err();
+        assert!(text.contains("O opens"), "{text}");
+    }
+
+    #[test]
+    fn alt_p_takes_videos_in_pictures_or_half_blocks() {
+        let film = OsStr::new("film.webm");
+        assert_eq!(whole_command(film, || true, true), Ok(WHOLE_KITTY));
+        assert_eq!(whole_command(film, || true, false), Ok(WHOLE_TCT));
+        assert!(whole_command(film, || false, true).is_err());
+        let song = whole_command(OsStr::new("a.mp3"), || true, true).unwrap_err();
+        assert!(song.contains("P plays this one"), "{song}");
+    }
+
+    #[test]
+    fn kinds_by_extension() {
+        assert_eq!(kind_of(OsStr::new("a.Opus")), Some(Kind::Audio));
+        assert_eq!(kind_of(OsStr::new("b.mp4")), Some(Kind::Video));
+        assert_eq!(kind_of(OsStr::new("c.pdf")), None);
+        assert_eq!(kind_of(OsStr::new("mp3")), None);
     }
 
     #[test]
