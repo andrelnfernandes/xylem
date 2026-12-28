@@ -13,7 +13,7 @@ Excluir.
 3. Pressione Enter. A janela de arquivos os lista, no Branch.
 4. Pressione Ctrl+T. Os arquivos exibidos na lista são marcados.
 
-![Os quatro passos: Branch em projects, W, a condição digitada e os 12 arquivos resultantes marcados com Ctrl+T](../../screenshots/howto-sql-filter.gif)
+![Os quatro passos: K em projects, a condição digitada com os 12 arquivos que ela acha, Enter, e os 12 arquivos marcados com Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
 O título da janela de arquivos exibe a condição: `Branch: * where ext =
 'jpg' AND size > 1000000 (12)`. Pressionar `K` e depois Enter sem digitar nada

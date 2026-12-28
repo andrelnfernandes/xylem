@@ -50,7 +50,7 @@ La boîte lit le texte des fichiers quand ce qui a été saisi l'exige, d'elle-m
 
 Elle demande d'abord (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quand les fichiers à lire dépassent 2 Gio au total, sur une autre machine, où ils sont téléchargés par SSH, et sur tout le disque. La frappe continue pendant qu'elle demande. Sur un montage cloud, le texte n'est pas lu : chaque fichier serait téléchargé.
 
-Certains fichiers ne sont pas lus : fichiers binaires (un octet zéro dans leurs 8 premiers Kio), liens symboliques (ils ne sont pas suivis), fichiers de plus de 256 Mio, et ceux qui n'ont pas pu être lus. Un fichier non lu n'est jamais un résultat, pas même de `NOT`.
+Certains fichiers ne sont pas lus : fichiers binaires (un octet zéro dans leurs 8 premiers Kio, sauf si le fichier est du texte UTF-16), liens symboliques (ils ne sont pas suivis), fichiers de plus de 256 Mio, et ceux qui n'ont pas pu être lus. Un fichier non lu n'est jamais un résultat, pas même de `NOT`.
 
 ### Quand rien n'est trouvé
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%facture%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-Chaque texte est cherché en UTF-8, UTF-16 et Windows-1252 à la fois, comme **Ctrl+S** le cherche ([Rechercher dans les fichiers marqués](search.md)). `content` n'accepte que `LIKE` et `ILIKE`, et un texte entre guillemets.
+Chaque texte est cherché en UTF-8, UTF-16 et Windows-1252 à la fois, comme **Ctrl+S** le cherche ([Rechercher dans les fichiers marqués](search.md)). Un fichier UTF-16, comme un `.txt` enregistré par le Bloc-notes, est lu comme du texte et n'est pas écarté comme binaire : il est reconnu à sa marque d'ordre des octets ou, sans elle, aux octets zéro que le texte latin en UTF-16 a d'un côté de chaque paire. `words` et l'index trouvent aussi ses mots. `content` n'accepte que `LIKE` et `ILIKE`, et un texte entre guillemets.
 
 Les fonctions des versions précédentes fonctionnent toujours : `contains('facture')` équivaut à `content LIKE '%facture%'`, et `words('facture mars')` est vrai pour un fichier qui a tous ces mots, entiers, dans n'importe quel ordre (`words('factur*')` prend les mots qui commencent ainsi).
 

@@ -60,6 +60,202 @@ pub const MAX_READ: u64 = 256 << 20;
 /// What is looked at to tell a binary file, which `contains` leaves out.
 const BINARY_PROBE: usize = 8 << 10;
 
+/// Whether `start`, the first bytes of a file, is UTF-16 text: `Some(true)`
+/// for big endian. A byte order mark decides; without one, the text is
+/// taken for UTF-16 when the zero bytes of the probe all fall on one side of
+/// the pairs and fill at least half of that side, as Latin text in UTF-16
+/// does. A binary file has zeros on both sides.
+pub fn utf16_order(start: &[u8]) -> Option<bool> {
+    match start {
+        [0xFF, 0xFE, ..] => return Some(false),
+        [0xFE, 0xFF, ..] => return Some(true),
+        _ => {}
+    }
+    let probe = &start[..start.len().min(BINARY_PROBE) & !1];
+    let pairs = probe.len() / 2;
+    if pairs < 2 {
+        return None;
+    }
+    let (mut even, mut odd) = (0, 0);
+    for pair in probe.as_chunks::<2>().0 {
+        even += usize::from(pair[0] == 0);
+        odd += usize::from(pair[1] == 0);
+    }
+    match (even, odd) {
+        (0, odd) if odd * 2 >= pairs => Some(false),
+        (even, 0) if even * 2 >= pairs => Some(true),
+        _ => None,
+    }
+}
+
+/// The text of a file for `contains` and `words`: UTF-8 and the one-byte
+/// encodings as they are, UTF-16 turned into UTF-8; `None` for a binary
+/// file, which is left out. Up to [`BINARY_PROBE`] bytes are gathered first,
+/// however small the pieces the reader gives.
+pub fn text_reader<R: BufRead>(mut reader: R) -> std::io::Result<Option<TextReader<R>>> {
+    let mut start = Vec::new();
+    while start.len() < BINARY_PROBE {
+        match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(piece) => {
+                let n = piece.len().min(BINARY_PROBE - start.len());
+                start.extend_from_slice(&piece[..n]);
+                reader.consume(n);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            // An entry of an archive, or a file of another machine, may have
+            // nothing more to give yet: what came decides.
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && !start.is_empty() => break,
+            Err(e) => return Err(e),
+        }
+    }
+    let plain = !start.contains(&0) && !matches!(start[..], [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]);
+    let order = utf16_order(&start);
+    let head = std::io::Read::chain(std::io::Cursor::new(start), reader);
+    if plain {
+        return Ok(Some(TextReader::Plain(head)));
+    }
+    Ok(order.map(|big| TextReader::Utf16(Utf16Text::new(head, big))))
+}
+
+/// The bytes [`text_reader`] gathered, then the rest of the file.
+pub type Head<R> = std::io::Chain<std::io::Cursor<Vec<u8>>, R>;
+
+/// What [`text_reader`] gives.
+pub enum TextReader<R> {
+    Plain(Head<R>),
+    Utf16(Utf16Text<Head<R>>),
+}
+
+impl<R: BufRead> std::io::Read for TextReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let have = self.fill_buf()?;
+        let n = have.len().min(buf.len());
+        buf[..n].copy_from_slice(&have[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for TextReader<R> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        match self {
+            TextReader::Plain(r) => r.fill_buf(),
+            TextReader::Utf16(r) => r.fill_buf(),
+        }
+    }
+
+    fn consume(&mut self, amt: usize) {
+        match self {
+            TextReader::Plain(r) => r.consume(amt),
+            TextReader::Utf16(r) => r.consume(amt),
+        }
+    }
+}
+
+/// UTF-16 read as UTF-8, a piece at a time: the byte order mark is dropped,
+/// and a lone surrogate or a last odd byte becomes U+FFFD.
+pub struct Utf16Text<R> {
+    inner: R,
+    big: bool,
+    out: Vec<u8>,
+    pos: usize,
+    /// The first byte of a pair whose second is in the next piece.
+    odd: Option<u8>,
+    /// A high surrogate waiting for its low one.
+    high: Option<u16>,
+    started: bool,
+}
+
+impl<R: BufRead> Utf16Text<R> {
+    fn new(inner: R, big: bool) -> Self {
+        Utf16Text {
+            inner,
+            big,
+            out: Vec::new(),
+            pos: 0,
+            odd: None,
+            high: None,
+            started: false,
+        }
+    }
+
+    fn push(&mut self, c: char) {
+        let mut b = [0; 4];
+        self.out.extend_from_slice(c.encode_utf8(&mut b).as_bytes());
+    }
+
+    fn unit(&mut self, u: u16) {
+        if !self.started {
+            self.started = true;
+            if u == 0xFEFF {
+                return;
+            }
+        }
+        if let Some(high) = self.high.take() {
+            if (0xDC00..=0xDFFF).contains(&u) {
+                let c = 0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(u) - 0xDC00);
+                self.push(char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER));
+                return;
+            }
+            self.push(char::REPLACEMENT_CHARACTER);
+        }
+        match u {
+            0xD800..=0xDBFF => self.high = Some(u),
+            0xDC00..=0xDFFF => self.push(char::REPLACEMENT_CHARACTER),
+            u => self.push(char::from_u32(u32::from(u)).unwrap_or(char::REPLACEMENT_CHARACTER)),
+        }
+    }
+}
+
+impl<R: BufRead> std::io::Read for Utf16Text<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let have = self.fill_buf()?;
+        let n = have.len().min(buf.len());
+        buf[..n].copy_from_slice(&have[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for Utf16Text<R> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        while self.pos >= self.out.len() {
+            self.out.clear();
+            self.pos = 0;
+            let piece = self.inner.fill_buf()?.to_vec();
+            if piece.is_empty() {
+                if self.odd.take().is_some() | self.high.take().is_some() {
+                    self.push(char::REPLACEMENT_CHARACTER);
+                }
+                break;
+            }
+            self.inner.consume(piece.len());
+            let mut bytes = piece.as_slice();
+            let joined;
+            if let Some(first) = self.odd.take() {
+                joined = [&[first], bytes].concat();
+                bytes = &joined;
+            }
+            let (pairs, rest) = bytes.as_chunks::<2>();
+            for pair in pairs {
+                let u = if self.big {
+                    u16::from_be_bytes(*pair)
+                } else {
+                    u16::from_le_bytes(*pair)
+                };
+                self.unit(u);
+            }
+            self.odd = rest.first().copied();
+        }
+        Ok(&self.out[self.pos..])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.pos = (self.pos + amt).min(self.out.len());
+    }
+}
+
 /// A condition ready to run.
 #[derive(Debug, Clone)]
 pub struct FileQuery {
@@ -820,9 +1016,9 @@ pub fn read_for(
 ) -> std::io::Result<Option<bool>> {
     // An entry of an archive, or a file of another machine, may have nothing
     // to give yet.
-    let start = loop {
+    loop {
         match reader.fill_buf() {
-            Ok(_) => break reader.fill_buf()?,
+            Ok(_) => break,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if stop() {
@@ -831,10 +1027,11 @@ pub fn read_for(
             }
             Err(e) => return Err(e),
         }
-    };
-    if start[..start.len().min(BINARY_PROBE)].contains(&0) {
-        return Ok(None);
     }
+    let Some(mut text) = text_reader(reader)? else {
+        return Ok(None);
+    };
+    let reader: &mut dyn BufRead = &mut text;
     let pattern = match &term.words {
         Some(_) => None,
         None => Some(Pattern::new(&SearchSpec::new(&term.text)).map_err(std::io::Error::other)?),
@@ -1088,7 +1285,6 @@ impl ContentJob {
     /// it: false when it is done with (decided, or left out).
     fn open_next(&mut self) -> bool {
         let item = &self.items[self.next];
-        let first = item.found.iter().all(Option::is_none);
         let place = Place {
             dir: &item.c.dir,
             depth: item.c.depth,
@@ -1118,13 +1314,12 @@ impl ContentJob {
             self.next += 1;
             return false;
         };
-        let opened = (self.open)(&item.c.path).and_then(|mut reader| {
-            // The first reading looks whether it is text.
-            let binary = first && {
-                let start = reader.fill_buf()?;
-                start[..start.len().min(BINARY_PROBE)].contains(&0)
-            };
-            Ok((binary, reader))
+        // Each reading looks whether it is text, and in which encoding.
+        let opened = (self.open)(&item.c.path).and_then(|reader| {
+            Ok(match text_reader(reader)? {
+                Some(text) => (false, Box::new(text) as Box<dyn BufRead>),
+                None => (true, Box::new(std::io::empty()) as Box<dyn BufRead>),
+            })
         });
         let scan = match &self.query.terms[term].words {
             None => Scan::Text(Vec::new()),
@@ -1628,6 +1823,87 @@ mod tests {
         let said = job.summary(false);
         assert!(said.contains("left out: 1 binary, 1 links"), "{said}");
         assert_eq!(names(job), ["text"]);
+    }
+
+    /// `text` in UTF-16, little or big endian, with or without a BOM.
+    fn utf16(text: &str, big: bool, bom: bool) -> Vec<u8> {
+        let units = bom.then_some(0xFEFF).into_iter().chain(text.encode_utf16());
+        units
+            .flat_map(|u| {
+                if big {
+                    u.to_be_bytes()
+                } else {
+                    u.to_le_bytes()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn utf16_is_told_by_its_mark_or_its_zeros() {
+        assert_eq!(utf16_order(&utf16("ação", false, true)), Some(false));
+        assert_eq!(utf16_order(&utf16("ação", true, true)), Some(true));
+        assert_eq!(utf16_order(&utf16("invoice", false, false)), Some(false));
+        assert_eq!(utf16_order(&utf16("invoice", true, false)), Some(true));
+        // Zeros on both sides of the pairs, or too few: binary.
+        assert_eq!(utf16_order(b"MZ\x90\0\x03\0\0\0\x04\0\0\0"), None);
+        assert_eq!(utf16_order(b"key\0here\n"), None);
+        assert_eq!(utf16_order(b"x\0"), None);
+        assert_eq!(utf16_order(b"plain text"), None);
+    }
+
+    #[test]
+    fn utf16_is_read_as_utf8_across_pieces() {
+        let read = |bytes: &[u8], piece: usize| {
+            let inner = std::io::BufReader::with_capacity(piece, std::io::Cursor::new(bytes));
+            let mut out = String::new();
+            let mut text = text_reader(inner).unwrap().expect("text");
+            std::io::Read::read_to_string(&mut text, &mut out).unwrap();
+            out
+        };
+        let text = "Fatura de março 🧾\r\nação";
+        for piece in [1, 3, 4, 7, 4096] {
+            for big in [false, true] {
+                for bom in [false, true] {
+                    assert_eq!(
+                        read(&utf16(text, big, bom), piece),
+                        text,
+                        "{piece} {big} {bom}"
+                    );
+                }
+            }
+        }
+        // A lone surrogate and a last odd byte are U+FFFD.
+        assert_eq!(
+            read(&[0xFF, 0xFE, b'a', 0, 0x00, 0xD8, b'b', 0, b'c'], 4),
+            "a\u{FFFD}b\u{FFFD}"
+        );
+        // Plain text and Windows-1252 pass as they are.
+        let inner = std::io::BufReader::with_capacity(3, &b"caf\xe9 au lait"[..]);
+        let mut out = Vec::new();
+        std::io::Read::read_to_end(&mut text_reader(inner).unwrap().unwrap(), &mut out).unwrap();
+        assert_eq!(out, b"caf\xe9 au lait");
+    }
+
+    #[test]
+    fn utf16_files_are_read_not_left_out_as_binary() {
+        let le = utf16("A Fatura de Março\r\n", false, true);
+        let be = utf16("a fatura de março\n", true, false);
+        let (_tmp, list) = candidates(&[
+            ("le.txt", &le),
+            ("be.txt", &be),
+            ("bin", b"MZ\x90\0\x03\0\0\0"),
+        ]);
+        let job = run("contains('março')", list);
+        assert_eq!(job.skipped.binary, 1);
+        assert_eq!(names(job), ["be.txt", "le.txt"]);
+        let (_tmp, list) = candidates(&[("le.txt", &le), ("be.txt", &be)]);
+        assert_eq!(
+            names(run("words('fatura marco')", list)),
+            ["be.txt", "le.txt"]
+        );
+        let (_tmp, list) = candidates(&[("le.txt", &le)]);
+        assert_eq!(names(run("content LIKE '%de Mar%'", list)), ["le.txt"]);
     }
 
     #[test]

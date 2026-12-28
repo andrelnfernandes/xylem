@@ -50,7 +50,7 @@
 
 需要读取的文件合计超过 2 GiB 时、在另一台机器上（文件经 SSH 下载）时，以及在整个磁盘上时，它会先询问（`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`）。询问期间可以继续输入。在云挂载上不读取文本：每个文件都要下载。
 
-有些文件不会被读取：二进制文件（前 8 KiB 内含空字节）、符号链接（不追踪）、超过 256 MiB 的文件以及无法读取的文件。未读取的文件绝不会成为结果，即便是 `NOT` 也是如此。
+有些文件不会被读取：二进制文件（前 8 KiB 内含空字节，UTF-16 文本除外）、符号链接（不追踪）、超过 256 MiB 的文件以及无法读取的文件。未读取的文件绝不会成为结果，即便是 `NOT` 也是如此。
 
 ### 找不到时
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%invoice%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-每个文本会同时按 UTF-8、UTF-16 和 Windows-1252 查找，与 **Ctrl+S** 的查找方式相同（[搜索已标记的文件](search.md)）。`content` 只接受 `LIKE` 和 `ILIKE`，以及带引号的文本。
+每个文本会同时按 UTF-8、UTF-16 和 Windows-1252 查找，与 **Ctrl+S** 的查找方式相同（[搜索已标记的文件](search.md)）。UTF-16 文件（例如记事本保存的 `.txt`）按文本读取，不会被当作二进制文件排除：通过字节顺序标记识别；没有标记时，则根据 UTF-16 拉丁文本在每对字节一侧出现的零字节识别。`words` 和索引同样能找到其中的单词。`content` 只接受 `LIKE` 和 `ILIKE`，以及带引号的文本。
 
 早期版本的函数仍然可用：`contains('invoice')` 即 `content LIKE '%invoice%'`；`words('invoice march')` 对含有所有这些完整单词（顺序不限）的文件为真（`words('invoice*')` 取以它开头的词）。
 

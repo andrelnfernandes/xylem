@@ -12,7 +12,7 @@ Este procedimiento lista los archivos JPG mayores de 1 MB ubicados bajo
 3. Pulsa Enter. La ventana de archivos los lista, en Branch.
 4. Pulsa Ctrl+T. Los archivos de la lista quedan marcados.
 
-![Los cuatro pasos: K en projects, la condición escrita y los 12 archivos que conserva marcados con Ctrl+T](../../screenshots/howto-sql-filter.gif)
+![Los cuatro pasos: K en projects, la condición escrita con los 12 archivos que encuentra, Enter y los 12 archivos marcados con Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
 El título de la ventana de archivos muestra la condición: `Branch: * where ext =
 'jpg' AND size > 1000000 (12)`. Pulsar `K` y después Enter sin escribir nada

@@ -50,7 +50,7 @@ A caixa lê o texto dos arquivos quando o que foi digitado precisa disso, por co
 
 Ela pergunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quando os arquivos a ler somam mais de 2 GiB, em outra máquina, onde são baixados por SSH, e no disco todo. A digitação continua enquanto ela pergunta. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
 
-Alguns arquivos não são lidos: arquivos binários (um byte zero nos primeiros 8 KiB), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo não lido nunca é resultado, nem de `NOT`.
+Alguns arquivos não são lidos: arquivos binários (um byte zero nos primeiros 8 KiB, a menos que o arquivo seja texto UTF-16), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo não lido nunca é resultado, nem de `NOT`.
 
 ### Quando nada é encontrado
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%fatura%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-Cada texto é procurado em UTF-8, UTF-16 e Windows-1252 de uma vez, como o **Ctrl+S** o procura ([Buscar nos arquivos marcados](search.md)). `content` aceita só `LIKE` e `ILIKE`, e um texto entre aspas.
+Cada texto é procurado em UTF-8, UTF-16 e Windows-1252 de uma vez, como o **Ctrl+S** o procura ([Buscar nos arquivos marcados](search.md)). Um arquivo UTF-16, como um `.txt` salvo pelo Bloco de Notas, é lido como texto e não fica de fora como binário: ele é reconhecido pela marca de ordem de bytes ou, sem ela, pelos bytes zero que o texto latino em UTF-16 tem de um lado de cada par. `words` e o índice também acham as palavras dele. `content` aceita só `LIKE` e `ILIKE`, e um texto entre aspas.
 
 As funções das versões anteriores continuam valendo: `contains('fatura')` é `content LIKE '%fatura%'`, e `words('fatura marco')` é verdadeiro para um arquivo que tenha todas essas palavras, inteiras, em qualquer ordem (`words('fatur*')` pega as palavras que começam por isso).
 

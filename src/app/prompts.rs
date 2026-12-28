@@ -160,7 +160,10 @@ impl PromptKind {
     pub(crate) fn search_label(&self) -> Option<String> {
         Some(match self {
             PromptKind::SearchTagged { spec } => {
-                format!("SEARCH tagged files ({}): ", spec.tagged_mode_label())
+                format!(
+                    "SEARCH tagged, untag the rest ({}): ",
+                    spec.tagged_mode_label()
+                )
             }
             PromptKind::ViewerSearch { spec, forward, .. } => {
                 let dir = if *forward { "FIND" } else { "FIND backward" };

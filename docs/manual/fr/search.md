@@ -6,6 +6,13 @@ Recherche dans tous les fichiers marqués de la liste et **démarque ceux qui ne
 correspondent pas**, avec progression et `Esc` pour arrêter. Cela fonctionne
 aussi à l'intérieur des [archives](archives.md).
 
+**Ctrl+S ou seeK ?** Ctrl+K (seeK sur les fichiers marqués) avec
+`content LIKE '%texte%'` trouve les mêmes fichiers, mais en fait la liste et
+laisse les marques comme elles étaient. Ctrl+S garde la liste et resserre les
+marques, pour que le prochain Ctrl+C ou Ctrl+M n'agisse que sur les fichiers
+qui ont le texte, et Ctrl+V parcourt ensuite leurs correspondances. Il cherche
+aussi des octets (hex), ce que seeK ne fait pas.
+
 À l'invite, **F2** active ou désactive la sensibilité à la casse (en ignorant la
 casse, cela vaut aussi pour les lettres accentuées : `AÇÃO` trouve `ação`) et
 **F4** passe d'un mode à l'autre parmi trois :

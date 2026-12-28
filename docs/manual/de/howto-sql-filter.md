@@ -12,7 +12,7 @@ und markiert sie, bereit zum Kopieren, Verschieben oder Löschen.
 3. Drücken Sie Enter. Das Dateifenster listet sie auf, in Branch.
 4. Drücken Sie Ctrl+T. Die Dateien der Liste werden markiert.
 
-![Die vier Schritte: Branch auf projects, W, die eingegebene Bedingung und die 12 verbliebenen, mit Ctrl+T markierten Dateien](../../screenshots/howto-sql-filter.gif)
+![Die vier Schritte: K auf projects, die eingegebene Bedingung mit den 12 gefundenen Dateien, Enter und die 12 mit Ctrl+T markierten Dateien](../../screenshots/howto-sql-filter.gif)
 
 Der Titel des Dateifensters zeigt die Bedingung an: `Branch: * where ext =
 'jpg' AND size > 1000000 (12)`. `K`, dann Enter ohne Eingabe, zeigt

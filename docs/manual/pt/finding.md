@@ -42,6 +42,11 @@ texto, e `content LIKE '%texto%'` é parte de uma condição. O **Ctrl+S**
 procura um trecho de texto nos arquivos marcados e desmarca os que não o
 têm, e o Ctrl+V depois mostra cada ocorrência.
 
+Os dois leem UTF-8, UTF-16 e Windows-1252. A diferença está no que deixam:
+o seeK faz dos arquivos encontrados a lista e não marca nada; o Ctrl+S fica
+na lista que você tem, tira a marca dos arquivos sem o texto e guarda o texto
+para o **Espaço** no Ctrl+V. O Ctrl+S também procura bytes (hex).
+
 ## Marcar o que foi encontrado
 
 Cada uma dessas formas termina em marcas quando você quer agir sobre muitos

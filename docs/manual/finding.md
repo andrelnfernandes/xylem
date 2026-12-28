@@ -42,6 +42,11 @@ branch indexed with Alt+N: words find files by name or text, and
 tagged files for a piece of text and untags those without it, and Ctrl+V then
 shows each match.
 
+Both read UTF-8, UTF-16 and Windows-1252. They differ in what they leave:
+seeK makes the files found the list and tags nothing; Ctrl+S stays in the
+list you have, takes the tags off the files without the text, and keeps the
+text for **Space** in Ctrl+V. Ctrl+S also searches for bytes (hex).
+
 ## Tagging what was found
 
 Every one of these ends in tags when you want to act on many files:

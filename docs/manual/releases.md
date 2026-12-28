@@ -137,6 +137,10 @@ of each version are on
 - `W` (Where), `Ctrl+W`, `P` (Phrase) and `Ctrl+P` are gone: seeK (`K`,
   `Ctrl+K`) does what they did. A configuration that binds `where` or
   `search_box` gets seeK. [seeK](sql.md)
+- seeK reads UTF-16 text files, such as those Notepad saves, in place of
+  leaving them out as binary, and the word index (Alt+N) gets their words: an
+  index made before is made again at the next Alt+N. The Ctrl+S prompt says
+  that it untags the rest. [Ctrl+S or seeK?](search.md)
 - On an rclone mount or an SMB share, F3, going to a path, `V`, Autoview and
   Prune no longer stop the keys while the network answers.
   [What is different there](cloud.md#what-is-different-there)

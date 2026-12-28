@@ -50,7 +50,7 @@ La caja lee el texto de los archivos cuando lo escrito lo necesita, por sí sola
 
 Pregunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) cuando los archivos que hay que leer suman más de 2 GiB, en otra máquina, donde se descargan por SSH, y en el disco entero. Se puede seguir escribiendo mientras pregunta. En un montaje en la nube el texto no se lee: habría que descargar cada archivo.
 
-Algunos archivos no se leen: binarios (un byte cero en los primeros 8 KiB), enlaces simbólicos (no se siguen), archivos de más de 256 MiB y los que no se pudieron leer. Un archivo que no se lee nunca es resultado, ni siquiera de `NOT`.
+Algunos archivos no se leen: binarios (un byte cero en los primeros 8 KiB, salvo que el archivo sea texto UTF-16), enlaces simbólicos (no se siguen), archivos de más de 256 MiB y los que no se pudieron leer. Un archivo que no se lee nunca es resultado, ni siquiera de `NOT`.
 
 ### Cuando no se encuentra nada
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%factura%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-Cada texto se busca a la vez en UTF-8, UTF-16 y Windows-1252, como lo busca **Ctrl+S** ([Buscar en archivos marcados](search.md)). `content` solo acepta `LIKE` e `ILIKE`, y un texto entre comillas.
+Cada texto se busca a la vez en UTF-8, UTF-16 y Windows-1252, como lo busca **Ctrl+S** ([Buscar en archivos marcados](search.md)). Un archivo UTF-16, como un `.txt` guardado por el Bloc de notas, se lee como texto y no queda fuera como binario: se reconoce por su marca de orden de bytes o, sin ella, por los bytes cero que el texto latino en UTF-16 tiene a un lado de cada par. `words` y el índice también encuentran sus palabras. `content` solo acepta `LIKE` e `ILIKE`, y un texto entre comillas.
 
 Las funciones de versiones anteriores siguen funcionando: `contains('factura')` es `content LIKE '%factura%'`, y `words('factura marzo')` es verdadero para un archivo que tiene todas esas palabras, enteras, en cualquier orden (`words('factura*')` toma las palabras que empiezan así).
 

@@ -50,7 +50,7 @@ The box reads the text of the files when what was typed needs it, by itself, onc
 
 It asks first (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) when the files to read add up to more than 2 GiB, on another machine, where they are downloaded through SSH, and on the whole disk. Typing goes on while it asks. On a cloud mount the text is not read: each file would be downloaded.
 
-Some files are not read: binary files (a zero byte in their first 8 KiB), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file not read is never a result, not even of `NOT`.
+Some files are not read: binary files (a zero byte in their first 8 KiB, unless the file is UTF-16 text), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file not read is never a result, not even of `NOT`.
 
 ### When nothing is found
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%invoice%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-Each text is looked for in UTF-8, UTF-16 and Windows-1252 at once, as **Ctrl+S** looks for it ([Searching tagged files](search.md)). `content` takes only `LIKE` and `ILIKE`, and a text in quotes.
+Each text is looked for in UTF-8, UTF-16 and Windows-1252 at once, as **Ctrl+S** looks for it ([Searching tagged files](search.md)). A UTF-16 file, such as a `.txt` saved by Notepad, is read as text and not left out as binary: it is told by its byte order mark or, without one, by the zero bytes that Latin text in UTF-16 has on one side of each pair. `words` and the index find its words too. `content` takes only `LIKE` and `ILIKE`, and a text in quotes.
 
 The functions of earlier versions still work: `contains('invoice')` is `content LIKE '%invoice%'`, and `words('invoice march')` is true for a file that has all those words, whole, in any order (`words('invoice*')` takes the words that start with it).
 

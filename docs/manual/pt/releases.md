@@ -143,6 +143,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - `W` (Where), `Ctrl+W`, `P` (Phrase) e `Ctrl+P` acabaram: o seeK (`K`,
   `Ctrl+K`) faz o que faziam. Uma configuração que associa `where` ou
   `search_box` passa a ter o seeK. [seeK](sql.md)
+- O seeK lê arquivos de texto UTF-16, como os que o Bloco de Notas salva, em
+  vez de deixá-los de fora como binários, e o índice de palavras (Alt+N)
+  recebe as palavras deles: um índice feito antes é refeito no próximo Alt+N.
+  O prompt do Ctrl+S diz que ele desmarca o resto. [Ctrl+S ou seeK?](search.md)
 - Numa montagem do rclone ou num compartilhamento SMB, F3, ir a um caminho,
   `V`, o Autoview e o Prune não param mais as teclas enquanto a rede
   responde. [O que muda lá](cloud.md#o-que-muda-lá)

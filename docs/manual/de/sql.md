@@ -50,7 +50,7 @@ Das Feld liest den Text der Dateien von selbst, wenn das Getippte es braucht, so
 
 Es fragt vorher (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, auf einem anderen Rechner, wo sie über SSH heruntergeladen werden, und auf der ganzen Platte. Das Tippen geht weiter, während es fragt. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
 
-Manche Dateien werden nicht gelesen: Binärdateien (ein Nullbyte in den ersten 8 KiB), symbolische Links (sie werden nicht verfolgt), Dateien über 256 MiB und solche, die nicht gelesen werden konnten. Eine nicht gelesene Datei ist nie ein Ergebnis, auch nicht von `NOT`.
+Manche Dateien werden nicht gelesen: Binärdateien (ein Nullbyte in den ersten 8 KiB, außer die Datei ist UTF-16-Text), symbolische Links (sie werden nicht verfolgt), Dateien über 256 MiB und solche, die nicht gelesen werden konnten. Eine nicht gelesene Datei ist nie ein Ergebnis, auch nicht von `NOT`.
 
 ### Wenn nichts gefunden wird
 
@@ -122,7 +122,7 @@ ext IN ('md', 'txt') AND content LIKE '%rechnung%'
 content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-Jeder Text wird gleichzeitig in UTF-8, UTF-16 und Windows-1252 gesucht, wie **Ctrl+S** ihn sucht ([Markierte Dateien durchsuchen](search.md)). `content` nimmt nur `LIKE` und `ILIKE` und einen Text in Anführungszeichen.
+Jeder Text wird gleichzeitig in UTF-8, UTF-16 und Windows-1252 gesucht, wie **Ctrl+S** ihn sucht ([Markierte Dateien durchsuchen](search.md)). Eine UTF-16-Datei, etwa eine mit dem Editor gespeicherte `.txt`, wird als Text gelesen und nicht als binär ausgelassen: Sie wird an ihrer Byte-Order-Markierung erkannt oder, ohne diese, an den Nullbytes, die lateinischer Text in UTF-16 auf einer Seite jedes Paars hat. Auch `words` und der Index finden ihre Wörter. `content` nimmt nur `LIKE` und `ILIKE` und einen Text in Anführungszeichen.
 
 Die Funktionen früherer Versionen gelten weiter: `contains('rechnung')` ist `content LIKE '%rechnung%'`, und `words('rechnung märz')` ist wahr für eine Datei, die alle diese Wörter ganz und in beliebiger Reihenfolge hat (`words('rechnung*')` nimmt die Wörter, die so beginnen).
 

@@ -6,6 +6,13 @@ Busca em todos os arquivos marcados da lista e **desmarca os que não
 combinam**, com barra de progresso e `Esc` para interromper. Também funciona
 dentro de [arquivos compactados](archives.md).
 
+**Ctrl+S ou seeK?** O Ctrl+K (seeK nos marcados) com
+`content LIKE '%texto%'` acha os mesmos arquivos, mas faz deles a lista e
+deixa as marcas como estavam. O Ctrl+S mantém a lista e estreita as marcas,
+para que o próximo Ctrl+C ou Ctrl+M aja só nos arquivos com o texto, e o
+Ctrl+V depois percorre as ocorrências. Ele também procura bytes (hex), o que
+o seeK não faz.
+
 No prompt, **F2** alterna a diferenciação de maiúsculas e minúsculas (ao
 ignorar maiúsculas/minúsculas, isso vale também para letras acentuadas: `AÇÃO`
 encontra `ação`) e **F4** percorre três modos:

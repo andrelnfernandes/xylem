@@ -39,6 +39,7 @@
 **变更。**
 
 - `W`（Where）、`Ctrl+W`、`P`（Phrase）和 `Ctrl+P` 已移除：seeK（`K`、`Ctrl+K`）完成它们的工作。绑定了 `where` 或 `search_box` 的配置会得到 seeK。[seeK](sql.md)
+- seeK 读取 UTF-16 文本文件（例如记事本保存的文件），不再把它们当作二进制文件排除；单词索引（Alt+N）也会收录其中的单词：之前建立的索引会在下一次 Alt+N 时重建。Ctrl+S 的提示行会说明它会取消其余文件的标记。[Ctrl+S 还是 seeK？](search.md)
 - 在 rclone 挂载或 SMB 共享上，F3、跳转到某个路径、`V`、Autoview 和 Prune 不再在等待网络时卡住按键。[云端挂载的特殊之处](cloud.md#云端挂载的特殊之处)
 - 在目录树中尚未读取的目录上按 Enter，会读取该目录并进入其文件列表；以前会进入一个显示 `Not logged` 的窗口。[移动光标](tree.md#移动光标)
 - Norton Guide 现在一次显示一个条目，并使用其自身的颜色，而不是一个长文档。[Norton Guides](viewer.md#norton-guides)

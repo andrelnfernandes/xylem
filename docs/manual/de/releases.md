@@ -154,6 +154,11 @@ vollständigen Versionshinweise finden sich unter
 - `W` (Where), `Ctrl+W`, `P` (Phrase) und `Ctrl+P` gibt es nicht mehr: seeK (`K`,
   `Ctrl+K`) tut, was sie taten. Eine Konfiguration, die `where` oder
   `search_box` belegt, bekommt seeK. [seeK](sql.md)
+- seeK liest UTF-16-Textdateien, wie sie der Editor speichert, statt sie als
+  binär auszulassen, und der Wortindex (Alt+N) bekommt ihre Wörter: Ein
+  früher erstellter Index wird beim nächsten Alt+N neu erstellt. Die
+  Eingabezeile von Ctrl+S sagt, dass es den Rest entmarkiert.
+  [Ctrl+S oder seeK?](search.md)
 - Auf einem rclone-Mount oder einer SMB-Freigabe halten F3, der Sprung zu
   einem Pfad, `V`, Autoview und Prune die Tasten nicht mehr an, während das
   Netz antwortet. [Was dort anders ist](cloud.md#was-dort-anders-ist)

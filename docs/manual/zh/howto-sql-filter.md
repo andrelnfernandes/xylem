@@ -9,7 +9,7 @@
 3. 按 Enter。文件窗口在 Branch 中列出它们。
 4. 按 Ctrl+T。列表中的文件全部被标记。
 
-![四个步骤：在 projects 上执行 Branch、按 K、输入条件以及用 Ctrl+T 标记筛选出的 12 个文件](../../screenshots/howto-sql-filter.gif)
+![四个步骤：在 projects 上按 K、输入条件并看到找到的 12 个文件、按 Enter、用 Ctrl+T 标记这 12 个文件](../../screenshots/howto-sql-filter.gif)
 
 文件窗口的标题栏显示当前条件：`Branch: * where ext = 'jpg' AND size > 1000000 (12)`。按 `K`，然后什么也不输入直接按 Enter，可恢复完整列表；已有标记将继续保留。
 

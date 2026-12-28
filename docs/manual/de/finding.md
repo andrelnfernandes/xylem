@@ -44,6 +44,12 @@ und `content LIKE '%text%'` ist Teil einer Bedingung. **Ctrl+S** durchsucht
 die markierten Dateien nach einem Stück Text und hebt die Markierung derer
 ohne ihn auf, und Ctrl+V zeigt dann jeden Treffer.
 
+Beide lesen UTF-8, UTF-16 und Windows-1252. Sie unterscheiden sich darin, was
+sie hinterlassen: seeK macht die gefundenen Dateien zur Liste und markiert
+nichts; Ctrl+S bleibt in der Liste, die Sie haben, hebt die Markierung der
+Dateien ohne den Text auf und behält den Text für **Leertaste** in Ctrl+V.
+Ctrl+S sucht auch nach Bytes (Hex).
+
 ## Markieren, was gefunden wurde
 
 Jeder dieser Wege endet in Markierungen, wenn Sie auf viele Dateien wirken

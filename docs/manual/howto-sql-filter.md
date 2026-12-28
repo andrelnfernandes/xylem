@@ -12,7 +12,7 @@ tags them, ready for Copy, Move or Delete.
 3. Press Enter. The file window lists them, in Branch.
 4. Press Ctrl+T. The files in the list are tagged.
 
-![The four steps: Branch on projects, W, the condition typed, and the 12 files it keeps tagged with Ctrl+T](../screenshots/howto-sql-filter.gif)
+![The four steps: K on projects, the condition typed with the 12 files it finds, Enter, and the 12 files tagged with Ctrl+T](../screenshots/howto-sql-filter.gif)
 
 The title of the file window shows the condition: `Branch: * where ext =
 'jpg' AND size > 1000000 (12)`. `K`, then Enter with nothing typed, shows the

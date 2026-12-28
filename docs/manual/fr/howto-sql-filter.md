@@ -12,7 +12,7 @@ et les marque, prêts pour Copier, Déplacer ou Supprimer.
 3. Appuyez sur Enter. La fenêtre de fichiers les liste, dans Branch.
 4. Appuyez sur Ctrl+T. Les fichiers de la liste sont marqués.
 
-![Les quatre étapes : Branch sur projects, K, la condition saisie et les 12 fichiers retenus marqués avec Ctrl+T](../../screenshots/howto-sql-filter.gif)
+![Les quatre étapes : K sur projects, la condition saisie avec les 12 fichiers qu'elle trouve, Entrée, et les 12 fichiers marqués avec Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
 Le titre de la fenêtre de fichiers affiche la condition : `Branch: * where ext =
 'jpg' AND size > 1000000 (12)`. `K`, puis Enter sans rien saisir, réaffiche

@@ -3169,7 +3169,10 @@ fn ctrl_s_then_ctrl_v_then_space_walks_the_hits() {
     let (_tmp, mut app) = search_setup();
     ctrl(&mut app, 's');
     let label = app.prompt.as_ref().unwrap().label.clone();
-    assert_eq!(label, "SEARCH tagged files (text+Unicode, ignore case): ");
+    assert_eq!(
+        label,
+        "SEARCH tagged, untag the rest (text+Unicode, ignore case): "
+    );
     type_text(&mut app, "senha");
     press(&mut app, KeyCode::Enter);
     while app.busy() {
@@ -3220,7 +3223,10 @@ fn ctrl_s_finds_utf16_and_takes_and_or_and_f4_cycles_the_modes() {
     let label = |app: &App| app.prompt.as_ref().unwrap().label.clone();
     for want in ["text, ignore case", "hex", "text+Unicode, ignore case"] {
         press(&mut app, KeyCode::F(4));
-        assert_eq!(label(&app), format!("SEARCH tagged files ({want}): "));
+        assert_eq!(
+            label(&app),
+            format!("SEARCH tagged, untag the rest ({want}): ")
+        );
     }
     type_text(&mut app, "senha AND NOT (fim OR novo)");
     press(&mut app, KeyCode::Enter);
@@ -3316,7 +3322,7 @@ fn ctrl_s_reads_as_text_a_regex_left_by_the_viewer() {
     ctrl(&mut app, 's');
     assert_eq!(
         app.prompt.as_ref().unwrap().label,
-        "SEARCH tagged files (text+Unicode, ignore case): "
+        "SEARCH tagged, untag the rest (text+Unicode, ignore case): "
     );
     let PromptKind::SearchTagged { spec } = &app.prompt.as_ref().unwrap().kind else {
         panic!("the prompt of Ctrl+S");

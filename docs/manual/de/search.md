@@ -6,6 +6,13 @@ Durchsucht alle markierten Dateien der Liste und **hebt die Markierung bei
 jenen auf, die nicht passen**, mit Fortschrittsanzeige und `Esc` zum
 Abbrechen. Dies funktioniert auch innerhalb von [Archiven](archives.md).
 
+**Ctrl+S oder seeK?** Ctrl+K (seeK auf den markierten Dateien) mit
+`content LIKE '%text%'` findet dieselben Dateien, macht sie aber zur Liste
+und lässt die Markierungen, wie sie waren. Ctrl+S behält die Liste und
+verengt die Markierungen, sodass das nächste Ctrl+C oder Ctrl+M nur auf die
+Dateien mit dem Text wirkt, und Ctrl+V geht dann ihre Treffer durch. Es sucht
+auch nach Bytes (Hex), was seeK nicht tut.
+
 In der Eingabezeile schaltet **F2** die Beachtung der Groß-/Kleinschreibung um
 (wird sie ignoriert, gilt das auch für Buchstaben mit Akzent: `AÇÃO` findet
 `ação`), und **F4** wechselt reihum zwischen drei Modi:

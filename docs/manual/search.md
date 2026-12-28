@@ -6,6 +6,13 @@ Searches all the tagged files of the list and **untags those that do not
 match**, with progress and `Esc` to stop. It also works inside
 [archives](archives.md).
 
+**Ctrl+S or seeK?** Ctrl+K (seeK on the tagged files) with
+`content LIKE '%text%'` finds the same files, but makes them the list and
+leaves the tags as they were. Ctrl+S keeps the list and narrows the tags, so
+the next Ctrl+C or Ctrl+M acts only on the files with the text, and Ctrl+V
+then walks its matches. It also searches for bytes (hex), which seeK does
+not.
+
 At the prompt, **F2** toggles case sensitivity (ignoring case, accents count
 too: `AÇÃO` finds `ação`) and **F4** cycles through three modes:
 

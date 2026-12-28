@@ -153,6 +153,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - `W` (Where), `Ctrl+W`, `P` (Phrase) et `Ctrl+P` n'existent plus : seeK
   (`K`, `Ctrl+K`) fait ce qu'ils faisaient. Une configuration qui lie `where`
   ou `search_box` reçoit seeK. [seeK](sql.md)
+- seeK lit les fichiers texte UTF-16, comme ceux qu'enregistre le Bloc-notes,
+  au lieu de les écarter comme binaires, et l'index des mots (Alt+N) reçoit
+  leurs mots : un index fait avant est refait au prochain Alt+N. L'invite de
+  Ctrl+S dit qu'il démarque le reste. [Ctrl+S ou seeK ?](search.md)
 - Sur un montage rclone ou un partage SMB, F3, aller à un chemin, `V`,
   Autoview et Prune n'arrêtent plus les touches pendant que le réseau répond.
   [Ce qui change](cloud.md#ce-qui-change)
