@@ -102,7 +102,7 @@ Each file is a row with these columns:
 | `mode` | the permissions as they are written: `mode = 644` |
 | `kind` | `file`, `link` or `other` |
 | `tagged` | whether the file is tagged: `NOT tagged` |
-| `owner`, `group_name` | the user and the group that own the file, as `ls -l` shows them: `owner <> 'root'`. On Windows, the owner and the primary group of the file's security descriptor (`Administrators`). On another machine, the numbers SFTP sends (`1000`); `NULL` inside an archive. The group is `group_name` because `group` is a word of SQL |
+| `owner`, `group_name` | the user and the group that own the file, as `ls -l` shows them: `owner <> 'root'`. On Windows, the owner and the primary group of the file's security descriptor (`Administrators`), or the SID of an account deleted since (`S-1-5-21-…-1001`). On another machine, the numbers SFTP sends (`1000`); `NULL` inside an archive. The group is `group_name` because `group` is a word of SQL |
 | `git` | the two-letter Git status (`' M'`, `'M '`, `'??'`, `'  '` if clean); `NULL` outside a repository or when Git is off |
 | `type` | what the file is, as in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); read only when the condition needs it |
 | `dup` | duplicate group number (1, 2...), if Alt+D has run; `NULL` if not a duplicate |

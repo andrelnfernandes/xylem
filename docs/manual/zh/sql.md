@@ -102,7 +102,7 @@ ext IN ('md', 'txt') AND content LIKE '%invoice%'
 | `mode` | 文件权限数值：`mode = 644` |
 | `kind` | `file`、`link` 或 `other` |
 | `tagged` | 文件是否已被标记：`NOT tagged` |
-| `owner`、`group_name` | 文件所属的用户和组，与 `ls -l` 显示的一致：`owner <> 'root'`。在 Windows 上是文件安全描述符中的所有者和主要组（`Administrators`）。在其他机器上是 SFTP 发送的数字（`1000`）；在归档文件内部为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
+| `owner`、`group_name` | 文件所属的用户和组，与 `ls -l` 显示的一致：`owner <> 'root'`。在 Windows 上是文件安全描述符中的所有者和主要组（`Administrators`），或之后被删除的账户的 SID（`S-1-5-21-…-1001`）。在其他机器上是 SFTP 发送的数字（`1000`）；在归档文件内部为 `NULL`。组的列名是 `group_name`，因为 `group` 是 SQL 的关键字 |
 | `git` | 两个字母的 Git 状态（`' M'`, `'M '`, `'??'`, 干净时为 `'  '`）；在仓库外或未启用 Git 时为 `NULL` |
 | `type` | 文件类型描述，如同 Alt+F 所见（`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`）；仅在条件需要时才读取 |
 | `dup` | 重复文件组编号（1, 2...，若运行过 Alt+D）；非重复文件为 `NULL` |

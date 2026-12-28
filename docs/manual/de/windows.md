@@ -19,7 +19,9 @@ gegenüber Linux ändert:
   Administratorrechte.
 - Der Anzeigemodus für Eigentümer (Alt+F) sowie `owner` und `group_name` in
   seeK geben den Eigentümer und die Primärgruppe aus dem Sicherheitsdeskriptor
-  der Datei an, als Kontoname ohne Domäne (`Administrators:None`).
+  der Datei an, als Kontoname ohne Domäne (`Administrators:None`). Ein seither
+  gelöschtes Konto erscheint als seine SID, wie im Explorer
+  (`S-1-5-21-…-1001`).
 - Die Konfiguration liegt in `%APPDATA%\xylem\config.toml`, der Verlauf in
   `%LOCALAPPDATA%\xylem\`.
 - Das integrierte Terminal (Alt+X) startet `cmd` (`%COMSPEC%`). Beim Betreten

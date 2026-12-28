@@ -311,14 +311,17 @@ pub fn mounts() -> Vec<Mount> {
 
 /// "user:group" of `path`, from the owner and the primary group of its
 /// security descriptor, as account names without their domain
-/// (`Administrators:None`). `None` when the descriptor cannot be read. The
-/// names are looked up once per SID and remembered: a domain account's
-/// lookup may ask the network.
+/// (`Administrators:None`); a SID no account has any more, as text
+/// (`S-1-5-21-…-1001`), as Explorer shows it. `None` when the descriptor
+/// cannot be read. The names are looked up once per SID and remembered: a
+/// domain account's lookup may ask the network.
 pub fn owner(path: &Path) -> Option<String> {
     use std::collections::HashMap;
     use std::sync::Mutex;
     use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+    };
     use windows_sys::Win32::Security::{
         GROUP_SECURITY_INFORMATION, GetLengthSid, LookupAccountSidW, OWNER_SECURITY_INFORMATION,
         PSECURITY_DESCRIPTOR, PSID,
@@ -376,7 +379,26 @@ pub fn owner(path: &Path) -> Option<String> {
                         &mut kind,
                     )
                 };
-                (ok != 0).then(|| String::from_utf16_lossy(&account[..account_len as usize]))
+                if ok != 0 {
+                    return Some(String::from_utf16_lossy(&account[..account_len as usize]));
+                }
+                // No account has this SID any more (deleted, or of a domain
+                // out of reach): its text, `S-1-5-21-…-1001`, as Explorer and
+                // Get-Acl show it.
+                let mut text: windows_sys::core::PWSTR = std::ptr::null_mut();
+                // SAFETY: `sid` is valid; `text` receives a LocalAlloc'd
+                // string, freed below once copied.
+                if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 || text.is_null() {
+                    return None;
+                }
+                // SAFETY: `text` ends in a zero.
+                let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+                // SAFETY: `len` units are there, before the zero.
+                let sid_text =
+                    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) });
+                // SAFETY: allocated by ConvertSidToStringSidW for LocalFree.
+                unsafe { LocalFree(text.cast()) };
+                Some(sid_text)
             })
             .clone()
     };

@@ -16,7 +16,8 @@ expect rough edges. What changes:
 - Copying symbolic links needs Developer Mode or administrator rights.
 - The owner display mode (Alt+F), and `owner` and `group_name` in seeK, give
   the owner and the primary group of the file's security descriptor, by
-  account name without the domain (`Administrators:None`).
+  account name without the domain (`Administrators:None`). An account deleted
+  since shows as its SID, as in Explorer (`S-1-5-21-…-1001`).
 - Configuration in `%APPDATA%\xylem\config.toml`, history in
   `%LOCALAPPDATA%\xylem\`.
 - The built-in terminal (Alt+X) runs `cmd` (`%COMSPEC%`). Entering it still

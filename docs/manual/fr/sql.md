@@ -102,7 +102,7 @@ Chaque fichier constitue une ligne avec ces colonnes :
 | `mode` | les permissions telles qu'écrites : `mode = 644` |
 | `kind` | `file`, `link` ou `other` |
 | `tagged` | si le fichier est marqué : `NOT tagged` |
-| `owner`, `group_name` | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `owner <> 'root'`. Sous Windows, le propriétaire et le groupe principal du descripteur de sécurité du fichier (`Administrators`). Sur une autre machine, les numéros qu'envoie SFTP (`1000`) ; `NULL` dans une archive. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
+| `owner`, `group_name` | l'utilisateur et le groupe propriétaires du fichier, tels que `ls -l` les affiche : `owner <> 'root'`. Sous Windows, le propriétaire et le groupe principal du descripteur de sécurité du fichier (`Administrators`), ou le SID d'un compte supprimé depuis (`S-1-5-21-…-1001`). Sur une autre machine, les numéros qu'envoie SFTP (`1000`) ; `NULL` dans une archive. Le groupe s'appelle `group_name` parce que `group` est un mot de SQL |
 | `git` | le statut Git en deux lettres (`' M'`, `'M '`, `'??'`, `'  '` si propre) ; `NULL` hors dépôt ou si Git est désactivé |
 | `type` | le type de fichier comme dans Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`) ; lu seulement si la condition le requiert |
 | `dup` | numéro du groupe de doublons (1, 2...), si Alt+D a été exécuté ; `NULL` si le fichier n'est pas un doublon |

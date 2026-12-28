@@ -102,7 +102,7 @@ Jede Datei entspricht einer Zeile mit folgenden Spalten:
 | `mode` | Dateiberechtigungen als Zahl: `mode = 644` |
 | `kind` | `file`, `link` oder `other` |
 | `tagged` | ob die Datei markiert ist: `NOT tagged` |
-| `owner`, `group_name` | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `owner <> 'root'`. Unter Windows der Eigentümer und die Primärgruppe aus dem Sicherheitsdeskriptor der Datei (`Administrators`). Auf einem anderen Rechner die Zahlen, die SFTP sendet (`1000`); `NULL` in einem Archiv. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
+| `owner`, `group_name` | der Benutzer und die Gruppe, denen die Datei gehört, wie `ls -l` sie zeigt: `owner <> 'root'`. Unter Windows der Eigentümer und die Primärgruppe aus dem Sicherheitsdeskriptor der Datei (`Administrators`), oder die SID eines seither gelöschten Kontos (`S-1-5-21-…-1001`). Auf einem anderen Rechner die Zahlen, die SFTP sendet (`1000`); `NULL` in einem Archiv. Die Gruppe heißt `group_name`, weil `group` ein Wort von SQL ist |
 | `git` | der zweistellige Git-Status (`' M'`, `'M '`, `'??'`, `'  '` wenn sauber); `NULL` außerhalb eines Repositories oder bei deaktiviertem Git |
 | `type` | Dateityp wie in Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); wird nur gelesen, wenn die Bedingung dies erfordert |
 | `dup` | Gruppennummer der Duplikate (1, 2...), falls Alt+D ausgeführt wurde; `NULL`, wenn kein Duplikat |

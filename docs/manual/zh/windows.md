@@ -8,7 +8,7 @@ Xylem 也可以在 Windows（Windows Terminal 或经典控制台）上编译运�
 - 默认编辑器为 `notepad`，`O` 使用 `start` 打开文件，Ctrl+B 默认建议生成 `xy-batch.bat`（以 `@echo off` 开头）。
 - 删除只读文件时会直接删除，行为与 Linux 上的 `rm` 一致。
 - 复制符号链接需要开启“开发者模式”或具备管理员权限。
-- 所有者显示模式（Alt+F），以及 seeK 中的 `owner` 和 `group_name`，给出文件安全描述符中的所有者和主要组，用不带域的账户名表示（`Administrators:None`）。
+- 所有者显示模式（Alt+F），以及 seeK 中的 `owner` 和 `group_name`，给出文件安全描述符中的所有者和主要组，用不带域的账户名表示（`Administrators:None`）。之后被删除的账户显示为其 SID，与资源管理器相同（`S-1-5-21-…-1001`）。
 - 配置文件保存在 `%APPDATA%\xylem\config.toml`，历史记录保存在 `%LOCALAPPDATA%\xylem\`。
 - 内置终端（Alt+X）运行 `cmd`（`%COMSPEC%`）。进入终端时仍会将 shell 切换到目录树所在的目录，但目录树不会跟随 shell 的 `cd` 移动，也没有 `$XY_TAGGED` 变量。
 

@@ -21,7 +21,8 @@ attendez-vous donc à quelques aspérités. Ce qui change :
 - Le mode d'affichage propriétaire (Alt+F), et `owner` et `group_name` dans
   seeK, donnent le propriétaire et le groupe principal du descripteur de
   sécurité du fichier, par le nom du compte sans le domaine
-  (`Administrators:None`).
+  (`Administrators:None`). Un compte supprimé depuis apparaît sous son SID,
+  comme dans l'Explorateur (`S-1-5-21-…-1001`).
 - Configuration dans `%APPDATA%\xylem\config.toml`, historique dans
   `%LOCALAPPDATA%\xylem\`.
 - Le terminal intégré (Alt+X) exécute `cmd` (`%COMSPEC%`). Y entrer place
