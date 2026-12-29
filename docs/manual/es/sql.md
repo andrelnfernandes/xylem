@@ -70,6 +70,7 @@ La caja queda abierta y dice qué puede haber dejado fuera a los archivos:
 | Enter | muestra los resultados en la lista; sin nada escrito, la lista completa otra vez; un `SELECT` abre su tabla |
 | Tab, Shift+Tab | el lugar siguiente donde buscar, o el anterior |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | se mueven entre los resultados |
+| ↑ en el primer resultado | las búsquedas de antes, en una lista: ↑ ↓ eligen, escribir filtra, Enter pone una en la línea, Supr la olvida, Esc cierra la lista |
 | Ctrl+V | abre el resultado en el visor, en la línea encontrada |
 | Ctrl+T | marca o desmarca el resultado |
 | Alt+N | los [índices](#un-índice): crearlos, actualizarlos o eliminarlos |
@@ -175,7 +176,7 @@ Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama
 | Archivo modificado después | su contenido actual | leído de nuevo, como sin índice |
 | Dónde | en cualquier lugar registrado | solo en las ramas indexadas con Alt+N |
 
-La caja lee por sí sola solo los archivos por los que el índice no responde. El índice nunca genera una respuesta incorrecta: un archivo modificado después de indexarse (otro tamaño o fecha) se vuelve a leer al momento. Un índice ilegible se avisa en la caja.
+La caja lee por sí sola solo los archivos por los que el índice no responde. El índice se consulta en segundo plano, y se puede seguir escribiendo mientras tanto: en un índice de un disco entero la primera búsqueda tarda unos segundos, las siguientes menos, y solo cuentan los archivos bajo la rama buscada. El índice nunca genera una respuesta incorrecta: un archivo modificado después de indexarse (otro tamaño o fecha) se vuelve a leer al momento. Un índice ilegible se avisa en la caja.
 
 Lo que el índice deja fuera: archivos binarios, archivos de más de 64 MiB (seeK los lee), enlaces simbólicos y estas carpetas y archivos configurados en `index_ignore` en `config.toml` (o en F12, página 4, opción E; por defecto: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Quitar los patrones de secretos copia contraseñas y claves privadas al índice. Los archivos en máquinas remotas, dentro de archivos comprimidos o en montajes en la nube no se indexan.
 
@@ -207,7 +208,19 @@ Las columnas de metadatos (`title`, `camera`, `artist`...) no están en el catá
 
 ### Una consulta entera: SELECT
 
-Cuando lo que se escribe en **K** empieza por `SELECT` (o `WITH`), es una consulta entera y no una condición: la lista queda como está, y **Enter** abre la respuesta como una [tabla](tables.md) en el visor. Los archivos de la lista son la tabla `files`, con las columnas de arriba. Con el lugar `tagged`, la consulta tiene solo los archivos marcados.
+Cuando lo que se escribe en **K** empieza por `SELECT` (o `WITH`), es una consulta entera y no una condición: la lista queda como está, y **Enter** abre la respuesta como una [tabla](tables.md) en el visor. La tabla `files`, con las columnas de arriba, tiene los archivos del lugar elegido con Tab:
+
+| Lugar | La tabla `files` |
+|---|---|
+| tagged | los archivos marcados de la lista |
+| the list | los archivos de la lista, tal como los muestra la ventana de archivos |
+| this folder | los archivos de la carpeta donde empezó seeK, leídos del disco |
+| folder and subfolders | esa carpeta y cada carpeta bajo ella, leídas del disco |
+| the whole disk | todas las carpetas desde la cabecera del disco, leídas del disco |
+
+Los tres últimos se leen cuando **Enter** ejecuta la consulta, como seeK lee [el disco entero](#el-disco-entero): sin seguir ningún enlace simbólico, sin entrar en otro disco montado dentro, y sin los archivos y carpetas ocultos mientras no se muestran. El árbol no cambia, y no se registra ninguna carpeta. El pie cuenta las carpetas y los archivos leídos, y luego los segundos de la consulta; **Esc** detiene cualquiera de las dos cosas. El catálogo del disco no se usa: una consulta necesita una sola respuesta, y el recorrido la da. Una consulta lee hasta 5 000 000 de archivos (cada uno ocupa unos 130 bytes de memoria mientras corre); con más, lo dice. En otra máquina, dentro de un archivo comprimido y en un montaje en la nube, una consulta corre solo sobre la lista o sus archivos marcados. Las columnas `git` y `dup` quedan vacías para los archivos leídos del disco. Medido en un disco Linux de 1,8 millones de archivos: `SELECT ext, count(*) FROM files GROUP BY ext` sobre el disco entero tardó cerca de medio minuto.
+
+**Esc** en la tabla devuelve la caja con la consulta y su lugar, para corregirla; una consulta con un error, o sin filas, también la devuelve.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average

@@ -244,6 +244,10 @@ fn make_private(dir: &Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// What [`Lookup::broken`] says of a lookup given up for a newer search.
+#[cfg_attr(not(feature = "index"), allow(dead_code))]
+pub const STOPPED: &str = "stopped";
+
 /// What a condition needs of the indexes: the files each one has, and the
 /// files that have each `words` term.
 #[derive(Default)]
@@ -282,6 +286,30 @@ impl Lookup {
 /// is left out and said in [`Lookup::broken`]; it never stops the condition,
 /// which then reads those files.
 pub fn lookup(roots: &[PathBuf], terms: &[Term]) -> Lookup {
+    lookup_under(
+        &located(roots),
+        terms,
+        None,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+}
+
+/// Each branch with the folder of its index, found here: a thread that
+/// looks them up later may not know where the cache is (the tests keep it
+/// apart for each of theirs).
+pub fn located(roots: &[PathBuf]) -> Vec<(PathBuf, Option<PathBuf>)> {
+    roots.iter().map(|r| (r.clone(), folder(r))).collect()
+}
+
+/// [`lookup`], keeping only the files under `under` (the others cannot be
+/// candidates), and giving up when `stop` is set: a search typed over is not
+/// worth finishing. Stopped, it says so in [`Lookup::broken`].
+pub fn lookup_under(
+    roots: &[(PathBuf, Option<PathBuf>)],
+    terms: &[Term],
+    under: Option<&Path>,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Lookup {
     let mut all = Lookup {
         hits: terms
             .iter()
@@ -289,9 +317,10 @@ pub fn lookup(roots: &[PathBuf], terms: &[Term]) -> Lookup {
             .collect(),
         ..Lookup::default()
     };
-    for root in roots {
-        let read = crate::panic_guard::catch(|| imp::lookup(root, terms))
-            .unwrap_or_else(|| Err("the index made its reader fail".into()));
+    for (root, dir) in roots {
+        let read =
+            crate::panic_guard::catch(|| imp::lookup(root, dir.as_deref(), terms, under, stop))
+                .unwrap_or_else(|| Err("the index made its reader fail".into()));
         match read {
             Ok(one) => {
                 all.files.extend(one.files);
@@ -435,8 +464,9 @@ mod imp {
     use std::io::Read;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    use std::ops::Bound;
     use tantivy::collector::DocSetCollector;
-    use tantivy::query::{BooleanQuery, PhrasePrefixQuery, Query, TermQuery};
+    use tantivy::query::{BooleanQuery, PhrasePrefixQuery, Query, RangeQuery, TermQuery};
     use tantivy::schema::{
         Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
         Value,
@@ -517,15 +547,44 @@ mod imp {
     }
 
     /// Every file in the index, with its stamp, and those that are binary.
-    fn stamps(
+    /// The size and date of every file of an index, and its binary files.
+    type Stamps = (HashMap<PathBuf, Stamp>, HashSet<PathBuf>);
+
+    /// The stamps of each index read, by its folder, with the date of its
+    /// `meta.json` then: reading them takes seconds on an index of a whole
+    /// disk, and they change only when the index is written again.
+    static STAMPS: std::sync::Mutex<Vec<(PathBuf, SystemTime, std::sync::Arc<Stamps>)>> =
+        std::sync::Mutex::new(Vec::new());
+
+    fn cached_stamps(
+        dir: &Path,
         index: &Index,
         f: &Fields,
-    ) -> Result<(HashMap<PathBuf, Stamp>, HashSet<PathBuf>), String> {
+        stop: &AtomicBool,
+    ) -> Result<std::sync::Arc<Stamps>, String> {
+        let written = std::fs::metadata(dir.join("meta.json"))
+            .and_then(|m| m.modified())
+            .map_err(|e| e.to_string())?;
+        let lock = || STAMPS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, kept)) = lock().iter().find(|(d, w, _)| d == dir && *w == written) {
+            return Ok(kept.clone());
+        }
+        let read = std::sync::Arc::new(stamps(index, f, stop)?);
+        let mut cache = lock();
+        cache.retain(|(d, _, _)| d != dir);
+        cache.push((dir.to_path_buf(), written, read.clone()));
+        Ok(read)
+    }
+
+    fn stamps(index: &Index, f: &Fields, stop: &AtomicBool) -> Result<Stamps, String> {
         let searcher = index.reader().map_err(|e| e.to_string())?.searcher();
         let mut out = HashMap::new();
         let mut binary = HashSet::new();
         for (ord, segment) in searcher.segment_readers().iter().enumerate() {
             for id in segment.doc_ids_alive() {
+                if id % 1024 == 0 && stop.load(Ordering::Relaxed) {
+                    return Err(STOPPED.into());
+                }
                 let doc: TantivyDocument = searcher
                     .doc(DocAddress::new(ord as u32, id))
                     .map_err(|e| e.to_string())?;
@@ -543,18 +602,49 @@ mod imp {
         Ok((out, binary))
     }
 
-    pub fn lookup(root: &Path, terms: &[Term]) -> Result<Lookup, String> {
-        let dir = folder(root).ok_or("no cache folder")?;
-        let (index, f) = open(&dir)?;
-        let (files, binary) = stamps(&index, &f)?;
+    pub fn lookup(
+        root: &Path,
+        dir: Option<&Path>,
+        terms: &[Term],
+        under: Option<&Path>,
+        stop: &AtomicBool,
+    ) -> Result<Lookup, String> {
+        let dir = dir.ok_or("no cache folder")?;
+        let (index, f) = open(dir)?;
+        let kept = cached_stamps(dir, &index, &f, stop)?;
+        let wanted = |p: &Path| under.is_none_or(|u| p.starts_with(u));
+        let (files, binary): Stamps = match under {
+            // The index is all under the branch searched: all of it.
+            Some(u) if !root.starts_with(u) => (
+                kept.0
+                    .iter()
+                    .filter(|(p, _)| wanted(p))
+                    .map(|(p, s)| (p.clone(), s.clone()))
+                    .collect(),
+                kept.1.iter().filter(|p| wanted(p)).cloned().collect(),
+            ),
+            _ => (kept.0.clone(), kept.1.clone()),
+        };
         let searcher = index.reader().map_err(|e| e.to_string())?.searcher();
+        // The paths under the branch searched, as the index keeps them: a
+        // word common on a whole disk then costs only what is in the branch.
+        let branch = under.filter(|u| !root.starts_with(u)).map(|u| {
+            let sep = std::path::MAIN_SEPARATOR;
+            let after = char::from(sep as u8 + 1);
+            let base = u.to_string_lossy();
+            let base = base.trim_end_matches(sep);
+            RangeQuery::new(
+                Bound::Included(Word::from_field_text(f.path, &format!("{base}{sep}"))),
+                Bound::Excluded(Word::from_field_text(f.path, &format!("{base}{after}"))),
+            )
+        });
         let mut hits = Vec::new();
         for term in terms {
             let Some(words) = &term.words else {
                 hits.push(None);
                 continue;
             };
-            let parts: Vec<Box<dyn Query>> = words
+            let mut parts: Vec<Box<dyn Query>> = words
                 .iter()
                 .map(|w| {
                     let word = Word::from_field_text(f.body, &w.word);
@@ -567,13 +657,21 @@ mod imp {
                     }
                 })
                 .collect();
+            if let Some(branch) = &branch {
+                parts.push(Box::new(branch.clone()));
+            }
             let found = searcher
                 .search(&BooleanQuery::intersection(parts), &DocSetCollector)
                 .map_err(|e| e.to_string())?;
             let mut paths = HashSet::new();
-            for address in found {
+            for (n, address) in found.into_iter().enumerate() {
+                if n % 1024 == 0 && stop.load(Ordering::Relaxed) {
+                    return Err(STOPPED.into());
+                }
                 let doc: TantivyDocument = searcher.doc(address).map_err(|e| e.to_string())?;
-                if let Some(path) = doc.get_first(f.path).and_then(|v| v.as_str()) {
+                if let Some(path) = doc.get_first(f.path).and_then(|v| v.as_str())
+                    && wanted(Path::new(path))
+                {
                     paths.insert(PathBuf::from(path));
                 }
             }
@@ -628,7 +726,7 @@ mod imp {
         let opened = if dir.join(ROOT_FILE).exists() {
             crate::panic_guard::catch(|| {
                 open(&dir).and_then(|(index, f)| {
-                    let (old, _) = stamps(&index, &f)?;
+                    let (old, _) = stamps(&index, &f, &AtomicBool::new(false))?;
                     Ok((index, f, old))
                 })
             })
@@ -755,7 +853,13 @@ mod imp {
 
     const MISSING: &str = "this Xylem was built without the index";
 
-    pub fn lookup(_root: &Path, _terms: &[Term]) -> Result<Lookup, String> {
+    pub fn lookup(
+        _root: &Path,
+        _dir: Option<&Path>,
+        _terms: &[Term],
+        _under: Option<&Path>,
+        _stop: &std::sync::atomic::AtomicBool,
+    ) -> Result<Lookup, String> {
         Err(MISSING.into())
     }
 
@@ -829,6 +933,46 @@ mod tests {
         IndexJob::start_files(root.to_path_buf(), files)
             .wait()
             .unwrap()
+    }
+
+    #[test]
+    fn a_lookup_keeps_only_the_files_under_the_branch_searched() {
+        let (_tmp, root) = branch(&[("in/a.txt", "fatura"), ("out/b.txt", "fatura")]);
+        index_all(&root, &["in/a.txt", "out/b.txt"]);
+        let query = FileQuery::parse("words('fatura')", false).unwrap();
+        let never = std::sync::atomic::AtomicBool::new(false);
+        let under = root.join("in");
+        let found = lookup_under(
+            &located(std::slice::from_ref(&root)),
+            query.terms(),
+            Some(&under),
+            &never,
+        );
+        assert!(found.broken.is_empty());
+        assert_eq!(
+            found.files.keys().collect::<Vec<_>>(),
+            [&root.join("in/a.txt")]
+        );
+        let a = candidate(root.join("in/a.txt"));
+        assert_eq!(found.answer(&a), Some(Known::Terms(vec![Some(true)])));
+        // Read again, the sizes and dates come from what was kept.
+        let again = lookup(&touching(&root), query.terms());
+        assert_eq!(again.files.len(), 2);
+    }
+
+    #[test]
+    fn a_lookup_typed_over_gives_up() {
+        let (_tmp, root) = branch(&[("a.txt", "fatura")]);
+        index_all(&root, &["a.txt"]);
+        let query = FileQuery::parse("words('fatura')", false).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(true);
+        let found = lookup_under(
+            &located(std::slice::from_ref(&root)),
+            query.terms(),
+            None,
+            &stop,
+        );
+        assert_eq!(found.broken, [(root, STOPPED.to_string())]);
     }
 
     #[test]

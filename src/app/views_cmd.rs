@@ -813,12 +813,106 @@ const QUERY_KEYS: &str = "1234567890ABCDFGHIJKLMNOPRSTUVWXYZ";
 pub struct SelectJob {
     /// What was typed.
     pub sql: String,
-    /// How many files it runs over, and whether they are the tagged ones.
-    pub files: usize,
-    pub tagged: bool,
+    /// What the files are: "files", "tagged files", "files of the whole
+    /// disk"...
+    pub of: String,
     pub started: std::time::Instant,
+    /// Read from the disk: the folders and files read so far, and whether
+    /// the reading goes on (then the query runs).
+    pub progress: Arc<SelectProgress>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     rx: std::sync::mpsc::Receiver<Result<crate::viewer::list_query::QueryResult, String>>,
+}
+
+/// How far a query that reads the disk first is.
+#[derive(Default)]
+pub struct SelectProgress {
+    pub folders: std::sync::atomic::AtomicUsize,
+    pub files: std::sync::atomic::AtomicUsize,
+    pub reading: std::sync::atomic::AtomicBool,
+}
+
+impl SelectJob {
+    /// The files the query runs over (so far, while the disk is read).
+    pub fn files(&self) -> usize {
+        self.progress
+            .files
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn folders(&self) -> usize {
+        self.progress
+            .folders
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn reading(&self) -> bool {
+        self.progress
+            .reading
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// The most files a whole query reads from the disk: each takes about 130
+/// bytes in memory while the query runs.
+const SELECT_MAX_FILES: usize = 5_000_000;
+
+/// The files of `top` (only its own, or all below it), read from the disk
+/// as seeK reads the whole disk: no link followed, not into another file
+/// system, and without what is hidden when hidden files are not shown.
+fn walked_list(
+    top: &Path,
+    below: bool,
+    show_hidden: bool,
+    progress: &SelectProgress,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<crate::viewer::list_rows::ListSnapshot, String> {
+    use std::sync::atomic::Ordering;
+    let mut walk = crate::disk_walk::DiskWalk::start(top.to_path_buf(), show_hidden);
+    let mut dirs: Vec<(PathBuf, usize)> = Vec::new();
+    let mut files = Vec::new();
+    while let Some(folder) = walk.next() {
+        if cancel.load(Ordering::Relaxed) {
+            walk.halt();
+            return Err("Query stopped while the disk was read".into());
+        }
+        if !below && folder.depth > 0 {
+            walk.halt();
+            break;
+        }
+        let dir = dirs.len() as u32;
+        let mut any = false;
+        for entry in folder.files {
+            if !show_hidden && entry.is_hidden() {
+                continue;
+            }
+            any = true;
+            files.push(crate::viewer::list_rows::ListFile {
+                entry,
+                dir,
+                git: None,
+                dup: None,
+            });
+        }
+        if any {
+            dirs.push((folder.dir, folder.depth));
+        }
+        if files.len() > SELECT_MAX_FILES {
+            walk.halt();
+            return Err(format!(
+                "A whole query reads up to {} files: Tab to a smaller place",
+                info::group(SELECT_MAX_FILES as u64)
+            ));
+        }
+        progress.folders.fetch_add(1, Ordering::Relaxed);
+        progress.files.store(files.len(), Ordering::Relaxed);
+    }
+    Ok(
+        crate::viewer::list_rows::ListSnapshot::new(dirs, files, std::time::SystemTime::now())
+            .under(top)
+            .on_disk(true)
+            .contents_from(crate::viewer::list_rows::ContentsFrom::Disk),
+    )
 }
 
 impl App {
@@ -954,7 +1048,10 @@ impl App {
             );
             return Ok(());
         }
-        let files = list.files.len();
+        let progress = Arc::new(SelectProgress::default());
+        progress
+            .files
+            .store(list.files.len(), std::sync::atomic::Ordering::Relaxed);
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let budget = crate::viewer::records::Budget::cancellable(u64::MAX, cancel.clone());
         let (tx, rx) = std::sync::mpsc::channel();
@@ -971,9 +1068,80 @@ impl App {
             .map_err(|e| format!("Cannot start the query: {e}"))?;
         self.select_job = Some(SelectJob {
             sql: sql.trim().to_string(),
-            files,
-            tagged,
+            of: if tagged { "tagged files" } else { "files" }.into(),
             started: std::time::Instant::now(),
+            progress,
+            cancel,
+            rx,
+        });
+        Ok(())
+    }
+
+    /// Enter on a whole query in seeK: over the place Tab chose. The list
+    /// and its tagged files are copied; this folder, its subfolders and the
+    /// whole disk are read from the disk in the query's thread, without
+    /// going through the tree.
+    pub(crate) fn start_select_in(
+        &mut self,
+        sql: &str,
+        universe: crate::seek::Universe,
+        origin: &Path,
+    ) -> Result<(), String> {
+        use crate::seek::Universe;
+        let (top, below) = match universe {
+            Universe::Tagged => return self.start_select(sql, true),
+            Universe::Visible => return self.start_select(sql, false),
+            Universe::Folder => (origin.to_path_buf(), false),
+            Universe::Branch => (origin.to_path_buf(), true),
+            Universe::Disk => (crate::disk_walk::top_of(origin), true),
+        };
+        if self.remote.is_some() || self.archive.is_some() {
+            return Err(
+                "Here a whole query runs on the list or its tagged files: Tab to one of them"
+                    .into(),
+            );
+        }
+        if self.tree.reads_slowly(&top) {
+            return Err(
+                "No whole query reads a cloud mount: Tab to the list, or its tagged files".into(),
+            );
+        }
+        if self.select_job.is_some() {
+            return Err("A query is already running: Esc stops it".into());
+        }
+        let progress = Arc::new(SelectProgress::default());
+        progress
+            .reading
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let budget = crate::viewer::records::Budget::cancellable(u64::MAX, cancel.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let text = sql.to_string();
+        let show_hidden = self.tree.show_hidden;
+        let (at, stop, walked) = (progress.clone(), cancel.clone(), top.clone());
+        std::thread::Builder::new()
+            .name("query".into())
+            .spawn(move || {
+                let result = crate::panic_guard::catch(|| {
+                    let list = walked_list(&walked, below, show_hidden, &at, &stop);
+                    at.reading
+                        .store(false, std::sync::atomic::Ordering::Relaxed);
+                    crate::viewer::list_query::run(&Arc::new(list?), &text, &budget)
+                })
+                .unwrap_or_else(|| Err("The query failed inside SQLite".into()));
+                let _ = tx.send(result);
+            })
+            .map_err(|e| format!("Cannot start the query: {e}"))?;
+        let of = match universe {
+            Universe::Folder => format!("files of {}", top.display()),
+            Universe::Branch => format!("files of {} and its subfolders", top.display()),
+            _ => format!("files of the whole disk {}", top.display()),
+        };
+        self.select_job = Some(SelectJob {
+            sql: sql.trim().to_string(),
+            of,
+            started: std::time::Instant::now(),
+            progress,
             cancel,
             rx,
         });
@@ -999,21 +1167,23 @@ impl App {
             Ok(result) => result,
             Err(e) => {
                 self.message = Some(e);
+                self.reopen_select_box();
                 return;
             }
         };
         if result.is_empty() {
             self.message = Some("The query gave no rows".into());
+            self.reopen_select_box();
             return;
         }
         let rows = result.len();
         let cut = result.cut;
-        let of = if job.tagged { "tagged files" } else { "files" };
+        let of = &job.of;
         let note = format!(
             "{} {} from {} {of} in {:.1} s{}",
             info::group(rows as u64),
             if rows == 1 { "row" } else { "rows" },
-            info::group(job.files as u64),
+            info::group(job.files() as u64),
             job.started.elapsed().as_secs_f64(),
             if cut {
                 ": the result was cut at 256 MiB, there are more rows"
@@ -1090,6 +1260,23 @@ impl App {
         if let Some(v) = &mut self.viewer {
             v.note = Some(note);
         }
+    }
+
+    /// The seeK box again, with the whole query last run, at its place: to
+    /// correct it.
+    pub(crate) fn reopen_select_box(&mut self) {
+        let Some(back) = self.select_back.take() else {
+            return;
+        };
+        // The folder it started at, if the tree still has it.
+        let origin = self
+            .tree
+            .find(&back.origin)
+            .unwrap_or_else(|| self.current());
+        let mut seek = crate::seek::Seek::new(back.universe, origin);
+        seek.input = self.seek_input(&back.sql);
+        self.seek = Some(seek);
+        self.seek_search();
     }
 
     /// Esc while the query of W runs: SQLite is told to stop, and its

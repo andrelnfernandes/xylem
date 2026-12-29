@@ -663,8 +663,19 @@ impl App {
         match action {
             ViewerAction::None | ViewerAction::NextFile => {}
             ViewerAction::Close => {
+                // The table of a whole query of seeK: back to its box.
+                let query = self
+                    .select_back
+                    .as_ref()
+                    .zip(self.viewer.as_ref())
+                    .is_some_and(|(b, v)| v.path == Path::new(&b.sql));
                 self.viewer = None;
                 self.tagged_view = None;
+                if query {
+                    self.reopen_select_box();
+                } else {
+                    self.select_back = None;
+                }
             }
             ViewerAction::CopyPath => {
                 if let Some(v) = &mut self.viewer {

@@ -201,6 +201,15 @@ pub enum MenuMode {
     Git,
 }
 
+/// A whole query of seeK, as it was typed: Esc in its table, an error or no
+/// rows open the box again with it, at the same place.
+pub struct SelectBack {
+    pub sql: String,
+    pub universe: crate::seek::Universe,
+    /// The folder the box started at.
+    pub origin: PathBuf,
+}
+
 pub struct App {
     /// One window, or two with the screen split (F8).
     pub panes: Vec<Pane>,
@@ -228,6 +237,8 @@ pub struct App {
     pub catalog_job: Option<crate::catalog::CatalogJob>,
     /// Alt+N in seeK: the indexes and catalogs there are.
     pub indexes: Option<crate::indexes::Indexes>,
+    /// The whole query of seeK last run, to give the box back with it.
+    pub select_back: Option<SelectBack>,
     /// Last search term (Ctrl+S and the viewer share it, so that
     /// Space in Ctrl+V continues the search done with Ctrl+S).
     pub search: Option<SearchSpec>,
@@ -452,6 +463,7 @@ impl App {
             index_job: None,
             catalog_job: None,
             indexes: None,
+            select_back: None,
             select_job: None,
             hash_job: None,
             search: None,

@@ -30,6 +30,17 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   perguntar. O rodapé escreve sobre o que W e F agem. O índice de palavras
   percorre o ramo no disco, lido ou não. Na árvore e na janela de arquivos,
   Alt+N diz para onde foi. [Um índice](sql.md#um-índice)
+- Uma consulta inteira (`SELECT` no seeK) roda no lugar escolhido com o Tab:
+  além da lista e dos marcados dela, esta pasta, pasta e subpastas e o disco
+  todo, lidos do disco quando o Enter a executa, sem registrá-los.
+  `SELECT ext, count(*) FROM files GROUP BY ext` num disco de 1,8 milhão de
+  arquivos levou cerca de meio minuto.
+  [Uma consulta inteira](sql.md#uma-consulta-inteira-select)
+- ↑ no seeK, no primeiro resultado, abre as buscas de antes numa lista, como
+  nas caixas de Copy, Move e Log. [Teclas na caixa](sql.md#teclas-na-caixa)
+- Digitar no seeK não espera mais um índice do disco inteiro: o índice é
+  consultado em segundo plano, e só para os arquivos sob a pasta pesquisada.
+  [Um índice](sql.md#um-índice)
 - **P** toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com
   o mpv ou o player que `[players]` indica para o arquivo, executado sem shell:
   uma música com `--no-video`, um vídeo em meios blocos coloridos

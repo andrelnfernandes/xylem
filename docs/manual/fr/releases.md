@@ -33,6 +33,18 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   et F. L'index des mots parcourt la branche sur le disque, lue ou non. Dans
   l'arborescence et la fenêtre de fichiers, Alt+N dit où il est passé.
   [Un index](sql.md#un-index)
+- Une requête entière (`SELECT` dans seeK) porte sur l'endroit choisi avec
+  Tab : en plus de la liste et de ses fichiers marqués, ce dossier, dossier
+  et sous-dossiers et tout le disque, lus sur le disque quand Enter
+  l'exécute, sans les lire dans l'arborescence.
+  `SELECT ext, count(*) FROM files GROUP BY ext` sur un disque de
+  1,8 million de fichiers a pris environ une demi-minute.
+  [Une requête entière](sql.md#une-requête-entière--select)
+- ↑ dans seeK, sur le premier résultat, ouvre les recherches d'avant en liste,
+  comme dans les boîtes de Copy, Move et Log. [Touches dans la boîte](sql.md#touches-dans-la-boîte)
+- La frappe dans seeK n'attend plus un index de tout un disque : l'index est
+  interrogé en arrière-plan, et seulement pour les fichiers sous la branche
+  cherchée. [Un index](sql.md#un-index)
 - **P** lit un fichier audio ou une vidéo à l'intérieur du cadre de Xylem,
   avec mpv ou le lecteur que `[players]` désigne pour le fichier, exécuté sans
   shell : un morceau avec `--no-video`, une vidéo en demi-blocs colorés

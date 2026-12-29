@@ -70,6 +70,7 @@ La boîte reste ouverte et dit ce qui a pu écarter les fichiers :
 | Enter | affiche les résultats dans la liste ; sans saisie, la liste complète à nouveau ; un `SELECT` ouvre son tableau |
 | Tab, Shift+Tab | l'endroit suivant où chercher, ou le précédent |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | se déplacent parmi les résultats |
+| ↑ sur le premier résultat | les recherches d'avant, en liste : ↑ ↓ choisissent, taper filtre, Entrée en met une dans la ligne, Suppr l'oublie, Échap ferme la liste |
 | Ctrl+V | ouvre le résultat dans la visionneuse, à la ligne trouvée |
 | Ctrl+T | marque ou démarque le résultat |
 | Alt+N | les [index](#un-index) : les créer, les mettre à jour ou les supprimer |
@@ -175,7 +176,7 @@ Les mots, et `words()`, peuvent être résolus par un **index** de la branche, �
 | Fichier modifié depuis | son contenu actuel | relu directement, comme sans index |
 | Emplacement | tout emplacement lu | uniquement dans les branches indexées avec Alt+N |
 
-La boîte ne lit d'elle-même que les fichiers auxquels l'index ne répond pas. L'index ne retourne jamais de fausse information : un fichier modifié après indexation (taille ou date différente) est relu aussitôt. Un index illisible est signalé dans la boîte.
+La boîte ne lit d'elle-même que les fichiers auxquels l'index ne répond pas. L'index est interrogé en arrière-plan, et la frappe continue pendant ce temps : sur un index de tout un disque, la première recherche prend quelques secondes, les suivantes moins, et seuls comptent les fichiers sous la branche cherchée. L'index ne retourne jamais de fausse information : un fichier modifié après indexation (taille ou date différente) est relu aussitôt. Un index illisible est signalé dans la boîte.
 
 Ce que l'index ignore : fichiers binaires, fichiers de plus de 64 Mio (seeK les lit), liens symboliques et les dossiers et fichiers configurés dans `index_ignore` dans `config.toml` (ou dans F12, page 4, option E ; par défaut : `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Retirer les motifs de secrets copie clés privées et mots de passe dans l'index. Les fichiers distants, dans une archive ou sur un montage cloud ne sont pas indexés.
 
@@ -207,7 +208,19 @@ Les colonnes de métadonnées (`title`, `camera`, `artist`...) ne sont pas dans 
 
 ### Une requête entière : SELECT
 
-Quand ce qui est saisi à **K** commence par `SELECT` (ou `WITH`), c'est une requête entière et non une condition : la liste reste telle quelle, et **Enter** ouvre la réponse comme un [tableau](tables.md) dans la visionneuse. Les fichiers de la liste sont la table `files`, avec les colonnes ci-dessus. Avec l'endroit `tagged`, la requête n'a que les fichiers marqués.
+Quand ce qui est saisi à **K** commence par `SELECT` (ou `WITH`), c'est une requête entière et non une condition : la liste reste telle quelle, et **Enter** ouvre la réponse comme un [tableau](tables.md) dans la visionneuse. La table `files`, avec les colonnes ci-dessus, a les fichiers de l'endroit choisi avec Tab :
+
+| Endroit | La table `files` |
+|---|---|
+| tagged | les fichiers marqués de la liste |
+| the list | les fichiers de la liste, tels que la fenêtre de fichiers les montre |
+| this folder | les fichiers du dossier où seeK a commencé, lus sur le disque |
+| folder and subfolders | ce dossier et tous les dossiers en dessous, lus sur le disque |
+| the whole disk | tous les dossiers depuis le haut du disque, lus sur le disque |
+
+Les trois derniers sont lus quand **Enter** exécute la requête, comme seeK lit [tout le disque](#tout-le-disque) : sans suivre aucun lien symbolique, sans entrer dans un autre disque monté à l'intérieur, et sans les fichiers et dossiers cachés tant qu'ils ne sont pas affichés. L'arborescence ne change pas, et aucun dossier n'y est lu. Le pied de page compte les dossiers et les fichiers lus, puis les secondes de la requête ; **Esc** arrête l'un ou l'autre. Le catalogue du disque n'est pas utilisé : une requête a besoin d'une seule réponse, et le parcours la donne. Une requête lit jusqu'à 5 000 000 de fichiers (chacun prend environ 130 octets de mémoire pendant qu'elle tourne) ; au-delà, elle le dit. Sur une autre machine, dans une archive et sur un montage cloud, une requête ne porte que sur la liste ou ses fichiers marqués. Les colonnes `git` et `dup` sont vides pour les fichiers lus sur le disque. Mesuré sur un disque Linux de 1,8 million de fichiers : `SELECT ext, count(*) FROM files GROUP BY ext` sur tout le disque a pris environ une demi-minute.
+
+**Esc** dans la table rend la boîte avec la requête et son endroit, pour la corriger ; une requête en erreur, ou sans aucune ligne, la rend aussi.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average

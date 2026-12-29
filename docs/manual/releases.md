@@ -30,6 +30,16 @@ of each version are on
   footer writes out what W and F act on. The index of words walks the branch
   on the disk, logged or not. In the tree and the file window, Alt+N says
   where it went. [An index](sql.md#an-index)
+- A whole query (`SELECT` in seeK) runs on the place Tab chose: this folder,
+  folder and subfolders, and the whole disk are read from the disk when Enter
+  runs it, without logging them, as well as the list and its tagged files.
+  `SELECT ext, count(*) FROM files GROUP BY ext` over a disk of 1.8 million
+  files took about half a minute. [A whole query](sql.md#a-whole-query-select)
+- ↑ in seeK, on the first result, opens the searches of before as a list,
+  as in the boxes of Copy, Move and Log. [Keys in the box](sql.md#keys-in-the-box)
+- Typing in seeK no longer waits for an index of a whole disk: the index is
+  looked up in the background, and only for the files under the branch
+  searched. [An index](sql.md#an-index)
 - **P** plays an audio file or a video inside Xylem's frame, with mpv or
   the player `[players]` names for the file, run without a shell: a song with
   `--no-video`, a video in colored half blocks (`--vo=tct`). **Alt+P** plays

@@ -487,6 +487,9 @@ fn answer_prompt(app: &mut App, text: &str) {
 /// seeK in `universe`: types `text`, waits for the search and the
 /// reading, and Enter.
 fn seek_in(app: &mut App, universe: crate::seek::Universe, text: &str) {
+    // A whole query that failed, or whose table was closed, gave the box
+    // back: this one starts in a new box.
+    app.seek = None;
     press(app, KeyCode::Char('k'));
     app.seek.as_mut().expect("the seeK box opens").universe = universe;
     type_text(app, text);
@@ -6854,18 +6857,97 @@ fn a_select_in_seek_counts_the_files_of_the_list_it_runs_on() {
     ctrl(&mut app, 'u');
     type_text(&mut app, "SELECT name FROM files");
     settle(&mut app);
-    assert_eq!(app.seek.as_ref().unwrap().candidates, 2, "the list's");
-    // The whole disk does not change where a query runs.
-    app.seek.as_mut().unwrap().universe = Universe::Disk;
+    // Folder and subfolders: read from the disk when Enter runs it.
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 0);
+    app.seek.as_mut().unwrap().universe = Universe::Visible;
     app.seek_search();
     settle(&mut app);
-    assert_eq!(app.seek.as_ref().unwrap().candidates, 2);
+    assert_eq!(app.seek.as_ref().unwrap().candidates, 2, "the list's");
     // Tagged: the list's tagged files.
     app.seek.as_mut().unwrap().universe = Universe::Tagged;
     app.tree.file_mut(ROOT, 0).tagged = true;
     app.seek_search();
     settle(&mut app);
     assert_eq!(app.seek.as_ref().unwrap().candidates, 1);
+}
+
+#[test]
+fn a_select_runs_on_the_place_tab_chose_reading_the_disk() {
+    use crate::seek::Universe;
+    let (tmp, mut app) = sample();
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(tmp.path().to_path_buf()));
+    let note_for = |app: &mut App, universe: Universe| -> String {
+        press(app, KeyCode::Char('k'));
+        type_text(app, "SELECT count(*) FROM files");
+        app.seek.as_mut().unwrap().universe = universe;
+        press(app, KeyCode::Enter);
+        settle(app);
+        let v = app.viewer.take().expect("the table opens");
+        v.note.clone().unwrap_or_default()
+    };
+    let branch = note_for(&mut app, Universe::Branch);
+    assert!(branch.starts_with("1 row from 4 files of "), "{branch}");
+    assert!(branch.contains("and its subfolders"), "{branch}");
+    let folder = note_for(&mut app, Universe::Folder);
+    assert!(folder.starts_with("1 row from 2 files of "), "{folder}");
+    let list = note_for(&mut app, Universe::Visible);
+    assert!(list.starts_with("1 row from 2 files in "), "{list}");
+    let disk = note_for(&mut app, Universe::Disk);
+    assert!(
+        disk.starts_with("1 row from 4 files of the whole disk"),
+        "{disk}"
+    );
+    // A folder made after the tree was read: only the disk has it.
+    create_dir_all(tmp.path().join("later")).unwrap();
+    write(tmp.path().join("later/new.txt"), "new").unwrap();
+    assert!(app.tree.find(&tmp.path().join("later")).is_none());
+    let branch = note_for(&mut app, Universe::Branch);
+    assert!(branch.starts_with("1 row from 5 files of "), "{branch}");
+    assert!(
+        app.tree.find(&tmp.path().join("later")).is_none(),
+        "not logged"
+    );
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
+}
+
+#[test]
+fn esc_in_the_table_of_a_select_gives_the_box_back_to_correct_it() {
+    use crate::seek::Universe;
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "SELECT count(*) FROM files");
+    app.seek.as_mut().unwrap().universe = Universe::Folder;
+    press(&mut app, KeyCode::Enter);
+    settle(&mut app);
+    assert!(app.viewer.is_some() && app.seek.is_none());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.viewer.is_none());
+    let seek = app.seek.as_ref().expect("the box comes back");
+    assert_eq!(seek.input.text, "SELECT count(*) FROM files");
+    assert_eq!(seek.universe, Universe::Folder);
+    // Esc in the box closes it, and the list is as it was.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.seek.is_none());
+
+    // An error: the box again, with what was typed, and the error said.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "SELECT nothing FROM files");
+    press(&mut app, KeyCode::Enter);
+    settle(&mut app);
+    assert!(app.viewer.is_none());
+    assert_eq!(
+        app.seek.as_ref().unwrap().input.text,
+        "SELECT nothing FROM files"
+    );
+    assert!(app.message.is_some());
+
+    // Another file viewed later closes as always.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('v'));
+    assert!(app.viewer.is_some());
+    press(&mut app, KeyCode::Esc);
+    assert!(app.viewer.is_none() && app.seek.is_none());
 }
 
 #[test]
@@ -7137,7 +7219,8 @@ fn k_finds_files_by_words_and_enter_shows_them_in_the_list() {
     let (_tmp, mut app) = indexed_sample();
     press(&mut app, KeyCode::Char('k'));
     type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
+    // The index answers in a thread.
+    settle(&mut app);
     let seek = app.seek.as_ref().unwrap();
     assert_eq!(seek_names(&app), ["a.rs"]);
     assert!(seek.results[0].snippet.as_ref().unwrap().contains("main"));
@@ -7180,7 +7263,8 @@ fn seek_ctrl_v_and_ctrl_t() {
     let (_tmp, mut app) = indexed_sample();
     press(&mut app, KeyCode::Char('k'));
     type_text(&mut app, "main");
-    app.tick(Duration::from_millis(10));
+    // The index answers in a thread.
+    settle(&mut app);
     // Ctrl+T inside box toggles tag
     assert!(!app.seek.as_ref().unwrap().results[0].tagged);
     ctrl(&mut app, 't');
@@ -9209,6 +9293,9 @@ fn ctrl_w_runs_the_query_over_the_tagged_files() {
     );
     assert_eq!(app.message.as_deref(), Some("No tagged file to query"));
     assert!(app.viewer.is_none());
+    // The box came back with the query: Esc closes it.
+    assert!(app.seek.is_some());
+    press(&mut app, KeyCode::Esc);
 
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('t')); // a.rs
@@ -9387,6 +9474,9 @@ fn ctrl_s_keeps_a_query_under_a_title_and_the_menu_lists_it() {
     assert_eq!(state.queries[0].title, "The text files");
     assert_eq!(state.queries[0].sql, sql);
     assert!(state.history.contains_key("where"));
+    // Esc in the table gives the box back; Esc again closes it.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.seek.is_some());
     press(&mut app, KeyCode::Esc);
 
     // The menu lists it after the ready-made ones, with the next key.
@@ -10543,4 +10633,36 @@ fn alt_p_on_a_song_says_p_plays_it() {
     assert!(!app.playing_whole);
     let msg = app.message.clone().unwrap_or_default();
     assert!(msg.contains("P plays this one"), "{msg}");
+}
+
+#[test]
+fn up_in_seek_gives_the_searches_of_before_as_in_the_other_boxes() {
+    let (_tmp, mut app) = sample();
+    app.history.insert(
+        "where".into(),
+        vec!["size > 100".into(), "readme".into(), "ext = 'rs'".into()],
+    );
+    press(&mut app, KeyCode::Char('k'));
+    // On the first line, ↑ opens the list on the newest.
+    press(&mut app, KeyCode::Up);
+    let input = &app.seek.as_ref().unwrap().input;
+    assert!(input.list_open());
+    let list = input.list().unwrap();
+    assert_eq!(input.history_entry(list.shown[list.cursor]), "ext = 'rs'");
+    // ↑ again goes one older; Enter puts it in the line and searches.
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Enter);
+    let seek = app.seek.as_ref().expect("the box stays");
+    assert!(!seek.input.list_open());
+    assert_eq!(seek.input.text, "readme");
+    settle(&mut app);
+    // Del in the list forgets the search, here and in the saved history.
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "readme");
+    assert_eq!(app.history["where"].len(), 2);
+    // Esc with the list closed still closes the box.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.seek.is_none());
 }

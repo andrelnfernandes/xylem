@@ -33,6 +33,18 @@ vollständigen Versionshinweise finden sich unter
   nennt, worauf W und F wirken. Der Wortindex durchläuft den Zweig auf der
   Platte, eingelesen oder nicht. Im Baum und im Dateifenster sagt Alt+N,
   wohin es gewandert ist. [Ein Index](sql.md#ein-index)
+- Eine ganze Abfrage (`SELECT` in seeK) läuft auf dem Ort, den Tab gewählt
+  hat: außer der Liste und ihren markierten Dateien auch dieser Ordner,
+  Ordner und Unterordner und die ganze Platte, von der Platte gelesen, wenn
+  Enter sie ausführt, ohne sie einzulesen.
+  `SELECT ext, count(*) FROM files GROUP BY ext` auf einer Platte mit
+  1,8 Millionen Dateien dauerte etwa eine halbe Minute.
+  [Eine ganze Abfrage](sql.md#eine-ganze-abfrage-select)
+- ↑ in seeK öffnet auf dem ersten Ergebnis die Suchen von vorher als Liste,
+  wie in den Feldern von Copy, Move und Log. [Tasten im Feld](sql.md#tasten-im-feld)
+- Das Tippen in seeK wartet nicht mehr auf einen Index einer ganzen Platte:
+  Der Index wird im Hintergrund abgefragt, und nur für die Dateien unter dem
+  durchsuchten Zweig. [Ein Index](sql.md#ein-index)
 - **P** spielt eine Audiodatei oder ein Video innerhalb des Xylem-Rahmens
   ab, mit mpv oder dem Player, den `[players]` für die Datei nennt, ausgeführt
   ohne Shell: ein Lied mit `--no-video`, ein Video in farbigen Halbblöcken

@@ -70,6 +70,7 @@ Das Feld bleibt offen und sagt, was die Dateien ferngehalten haben kann:
 | Enter | zeigt die Ergebnisse im Dateifenster; ohne Eingabe wieder die ganze Liste; ein `SELECT` öffnet seine Tabelle |
 | Tab, Shift+Tab | der nächste Ort zum Suchen oder der davor |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | bewegen sich unter den Ergebnissen |
+| ↑ auf dem ersten Ergebnis | die Suchen von vorher als Liste: ↑ ↓ wählen, Tippen filtert, Enter setzt eine in die Zeile, Del vergisst sie, Esc schließt die Liste |
 | Ctrl+V | öffnet das Ergebnis im Betrachter, an der gefundenen Zeile |
 | Ctrl+T | markiert das Ergebnis oder hebt die Markierung auf |
 | Alt+N | die [Indizes](#ein-index): erstellen, aktualisieren oder löschen |
@@ -175,7 +176,7 @@ Wörter und `words()` können von einem **Index** des Zweigs beantwortet werden,
 | Datei danach geändert | ihr jetziger Inhalt | wird neu gelesen, wie ohne Index |
 | Wo | überall, wo eingelesen ist | nur in Zweigen mit Alt+N-Index |
 
-Das Feld liest von selbst nur die Dateien, für die der Index nicht antwortet. Der Index macht eine Bedingung nie falsch: Eine nach der Indizierung geänderte Datei (andere Größe oder anderes Datum) wird neu gelesen. Ein unlesbarer Index wird im Feld gemeldet.
+Das Feld liest von selbst nur die Dateien, für die der Index nicht antwortet. Der Index wird im Hintergrund abgefragt, und das Tippen geht währenddessen weiter: Bei einem Index einer ganzen Platte dauert die erste Suche einige Sekunden, die folgenden weniger, und nur die Dateien unter dem durchsuchten Zweig zählen. Der Index macht eine Bedingung nie falsch: Eine nach der Indizierung geänderte Datei (andere Größe oder anderes Datum) wird neu gelesen. Ein unlesbarer Index wird im Feld gemeldet.
 
 Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (seeK liest sie), symbolische Links sowie diese Ordner und Dateien, die groß sind und sich ständig ändern oder Geheimnisse enthalten: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. Die Liste der ignorierten Muster lässt sich mit `index_ignore` in `config.toml` oder auf dem Einrichtungsbildschirm (F12, Seite 4, E) ändern. Das Entfernen von Geheimnismustern übernimmt sie in den Index. Dateien auf Remote-Maschinen, in Archiven oder Cloud-Mounts werden nicht indiziert.
 
@@ -207,7 +208,19 @@ Die Metadatenspalten (`title`, `camera`, `artist`...) sind nicht im Katalog: Sie
 
 ### Eine ganze Abfrage: SELECT
 
-Beginnt das, was bei **K** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Dateien der Liste sind die Tabelle `files`, mit den Spalten von oben. Beim Ort `tagged` hat die Abfrage nur die markierten Dateien.
+Beginnt das, was bei **K** eingegeben wird, mit `SELECT` (oder `WITH`), ist es eine ganze Abfrage und keine Bedingung: die Liste bleibt, wie sie ist, und die Antwort öffnet sich als [Tabelle](tables.md) im Viewer. Die Tabelle `files`, mit den Spalten von oben, hat die Dateien des Orts, den Tab gewählt hat:
+
+| Ort | Die Tabelle `files` |
+|---|---|
+| tagged | die markierten Dateien der Liste |
+| the list | die Dateien der Liste, wie das Dateifenster sie zeigt |
+| this folder | die Dateien des Ordners, in dem seeK begonnen hat, von der Platte gelesen |
+| folder and subfolders | dieser Ordner und jeder Ordner darunter, von der Platte gelesen |
+| the whole disk | jeder Ordner ab der Spitze der Platte, von der Platte gelesen |
+
+Die letzten drei werden gelesen, wenn **Enter** die Abfrage ausführt, so wie seeK [die ganze Platte](#die-ganze-platte) liest: ohne einem symbolischen Link zu folgen, nicht in eine andere darin eingehängte Platte und ohne die versteckten Dateien und Ordner, solange diese nicht gezeigt werden. Der Baum ändert sich nicht, und kein Ordner wird eingelesen. Die Fußzeile zählt die gelesenen Ordner und Dateien, dann die Sekunden der Abfrage; **Esc** hält beides an. Der Katalog der Platte wird nicht verwendet: Eine Abfrage braucht eine Antwort, und der Durchlauf liefert sie. Eine Abfrage liest bis zu 5.000.000 Dateien (jede belegt etwa 130 Bytes Speicher, solange sie läuft); bei mehr sagt sie es. Auf einem anderen Rechner, in einem Archiv und auf einem Cloud-Mount läuft eine Abfrage nur auf der Liste oder ihren markierten Dateien. Die Spalten `git` und `dup` sind bei von der Platte gelesenen Dateien leer. Gemessen auf einer Linux-Platte mit 1,8 Millionen Dateien: `SELECT ext, count(*) FROM files GROUP BY ext` auf der ganzen Platte dauerte etwa eine halbe Minute.
+
+**Esc** in der Tabelle bringt das Feld mit der Abfrage und ihrem Ort zurück, um sie zu berichtigen; eine Abfrage mit einem Fehler oder ohne Zeilen bringt es ebenfalls zurück.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average

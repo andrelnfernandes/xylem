@@ -70,6 +70,7 @@ The box stays open and says what may have kept the files out:
 | Enter | shows the results in the list; with nothing typed, the whole list again; a `SELECT` opens its table |
 | Tab, Shift+Tab | the next place to look in, or the one before |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | move among the results |
+| ↑ on the first result | the searches of before, as a list: ↑ ↓ choose, typing filters, Enter puts one in the line, Del forgets it, Esc closes the list |
 | Ctrl+V | opens the result in the viewer, at the line found |
 | Ctrl+T | tags or untags the result |
 | Alt+N | the [indexes](#an-index): make, update or delete them |
@@ -175,7 +176,7 @@ Words, and `words()`, can be answered by an **index** of the branch, and then no
 | A file changed since | its contents now | read again, as with no index |
 | Where | anywhere logged | only in the branches indexed with Alt+N |
 
-The box reads by itself only the files the index does not answer for. The index never makes a condition wrong: a file changed after it was indexed (another size or date) is read again. An index that cannot be read is said in the box.
+The box reads by itself only the files the index does not answer for. The index is looked up in the background, and typing goes on meanwhile: on an index of a whole disk the first search takes a few seconds, the next ones less, and only the files under the branch searched count. The index never makes a condition wrong: a file changed after it was indexed (another size or date) is read again. An index that cannot be read is said in the box.
 
 What the index leaves out: binary files, files over 64 MiB (seeK reads them), symbolic links, and these folders and files, which are big and change all the time or hold secrets: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. The list of ignored patterns can be configured with `index_ignore` in `config.toml` or on the setup screen (F12, page 4, E). Removing secret patterns copies them into the index. Files on a remote machine, in an archive or on a cloud mount are not indexed.
 
@@ -207,7 +208,19 @@ The metadata columns (`title`, `camera`, `artist`...) are not in the catalog: th
 
 ### A whole query: SELECT
 
-When what is typed at **K** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and **Enter** opens the answer as a [table](tables.md) in the viewer. The files of the list are the table `files`, with the columns above. With the place `tagged`, the query has only the tagged files.
+When what is typed at **K** starts with `SELECT` (or `WITH`), it is a whole query and not a condition: the list stays as it is, and **Enter** opens the answer as a [table](tables.md) in the viewer. The table `files`, with the columns above, has the files of the place Tab chose:
+
+| Place | The table `files` |
+|---|---|
+| tagged | the tagged files of the list |
+| the list | the files of the list, as the file window shows them |
+| this folder | the files of the folder seeK started at, read from the disk |
+| folder and subfolders | that folder and every folder below it, read from the disk |
+| the whole disk | every folder from the top of the disk, read from the disk |
+
+The last three are read when Enter runs the query, as seeK reads [the whole disk](#the-whole-disk): no symbolic link followed, not into another disk mounted inside, and without the hidden files and folders while those are not shown. The tree does not change, and no folder is logged. The footer counts the folders and files read, then the seconds of the query; **Esc** stops either. The catalog of the disk is not used: a query needs one answer, and the walk gives it. A query reads up to 5,000,000 files (each takes about 130 bytes of memory while it runs); on more, it says so. On another machine, inside an archive and on a cloud mount, a query runs only on the list or its tagged files. The columns `git` and `dup` are empty for files read from the disk. Measured on a Linux disk of 1.8 million files: `SELECT ext, count(*) FROM files GROUP BY ext` on the whole disk took about half a minute.
+
+**Esc** in the table gives the box back with the query and its place, to correct it; a query with an error, or with no rows, gives it back too.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average

@@ -32,6 +32,17 @@ completas de cada versión se encuentran en
   preguntar. El pie escribe sobre qué actúan W y F. El índice de palabras
   recorre la rama en el disco, registrada o no. En el árbol y en la ventana de
   archivos, Alt+N dice adónde fue. [Un índice](sql.md#un-índice)
+- Una consulta entera (`SELECT` en seeK) corre sobre el lugar elegido con
+  Tab: además de la lista y sus archivos marcados, esta carpeta, carpeta y
+  subcarpetas y el disco entero, leídos del disco cuando Enter la ejecuta,
+  sin registrarlos. `SELECT ext, count(*) FROM files GROUP BY ext` sobre un
+  disco de 1,8 millones de archivos tardó cerca de medio minuto.
+  [Una consulta entera](sql.md#una-consulta-entera-select)
+- ↑ en seeK, en el primer resultado, abre las búsquedas de antes en una lista,
+  como en las cajas de Copy, Move y Log. [Teclas en la caja](sql.md#teclas-en-la-caja)
+- Escribir en seeK ya no espera a un índice de un disco entero: el índice se
+  consulta en segundo plano, y solo para los archivos bajo la rama buscada.
+  [Un índice](sql.md#un-índice)
 - **P** reproduce un archivo de audio o un vídeo dentro del marco de Xylem,
   con mpv o el reproductor que `[players]` indica para el archivo, ejecutado
   sin shell: una canción con `--no-video`, un vídeo en medios bloques de

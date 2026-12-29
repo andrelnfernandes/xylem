@@ -757,7 +757,7 @@ impl App {
         self.save_history();
     }
 
-    fn save_history(&mut self) {
+    pub(crate) fn save_history(&mut self) {
         if let Some(path) = &self.history_file
             && let Err(e) = state::save_history(path, &self.history)
         {
