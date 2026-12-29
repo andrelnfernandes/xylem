@@ -24,24 +24,237 @@ use crate::viewer::sql_filter::{
 
 /// The columns of `files`, in the order the help shows them.
 pub const COLUMNS: &[&str] = &[
-    "name", "ext", "path", "dir", "depth", "size", "disk", "modified", "age_days", "mode", "kind",
-    "tagged", "git", "type", "dup",
-];
-
-/// Conditions for the prompt's history the first time it opens: who does not
-/// write SQL copies one and changes it.
-pub const EXAMPLES: &[&str] = &[
-    "ext IN ('md', 'txt') AND contains('invoice')",
-    "ext IN ('jpg', 'png') AND NOT tagged",
-    "modified >= '2026-01-01'",
-    "age_days < 7",
-    "size > 100000000",
+    "name",
+    "ext",
+    "path",
+    "dir",
+    "depth",
+    "size",
+    "disk",
+    "modified",
+    "created",
+    "age_days",
+    "mode",
+    "kind",
+    "tagged",
+    "owner",
+    "group_name",
+    "git",
+    "type",
+    "dup",
+    "title",
+    "author",
+    "pages",
+    "width",
+    "height",
+    "camera",
+    "taken",
+    "artist",
+    "album",
+    "year",
+    "duration",
 ];
 
 /// A file bigger than this is not read for `contains`.
 pub const MAX_READ: u64 = 256 << 20;
 /// What is looked at to tell a binary file, which `contains` leaves out.
 const BINARY_PROBE: usize = 8 << 10;
+
+/// Whether `start`, the first bytes of a file, is UTF-16 text: `Some(true)`
+/// for big endian. A byte order mark decides; without one, the text is
+/// taken for UTF-16 when the zero bytes of the probe all fall on one side of
+/// the pairs and fill at least half of that side, as Latin text in UTF-16
+/// does. A binary file has zeros on both sides.
+pub fn utf16_order(start: &[u8]) -> Option<bool> {
+    match start {
+        [0xFF, 0xFE, ..] => return Some(false),
+        [0xFE, 0xFF, ..] => return Some(true),
+        _ => {}
+    }
+    let probe = &start[..start.len().min(BINARY_PROBE) & !1];
+    let pairs = probe.len() / 2;
+    if pairs < 2 {
+        return None;
+    }
+    let (mut even, mut odd) = (0, 0);
+    for pair in probe.as_chunks::<2>().0 {
+        even += usize::from(pair[0] == 0);
+        odd += usize::from(pair[1] == 0);
+    }
+    match (even, odd) {
+        (0, odd) if odd * 2 >= pairs => Some(false),
+        (even, 0) if even * 2 >= pairs => Some(true),
+        _ => None,
+    }
+}
+
+/// The text of a file for `contains` and `words`: UTF-8 and the one-byte
+/// encodings as they are, UTF-16 turned into UTF-8; `None` for a binary
+/// file, which is left out. Up to [`BINARY_PROBE`] bytes are gathered first,
+/// however small the pieces the reader gives.
+pub fn text_reader<R: BufRead>(mut reader: R) -> std::io::Result<Option<TextReader<R>>> {
+    let mut start = Vec::new();
+    while start.len() < BINARY_PROBE {
+        match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(piece) => {
+                let n = piece.len().min(BINARY_PROBE - start.len());
+                start.extend_from_slice(&piece[..n]);
+                reader.consume(n);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            // An entry of an archive, or a file of another machine, may have
+            // nothing more to give yet: what came decides.
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && !start.is_empty() => break,
+            Err(e) => return Err(e),
+        }
+    }
+    let plain = !start.contains(&0) && !matches!(start[..], [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]);
+    let order = utf16_order(&start);
+    let head = std::io::Read::chain(std::io::Cursor::new(start), reader);
+    if plain {
+        return Ok(Some(TextReader::Plain(head)));
+    }
+    Ok(order.map(|big| TextReader::Utf16(Utf16Text::new(head, big))))
+}
+
+/// The bytes [`text_reader`] gathered, then the rest of the file.
+pub type Head<R> = std::io::Chain<std::io::Cursor<Vec<u8>>, R>;
+
+/// What [`text_reader`] gives.
+pub enum TextReader<R> {
+    Plain(Head<R>),
+    Utf16(Utf16Text<Head<R>>),
+}
+
+impl<R: BufRead> std::io::Read for TextReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let have = self.fill_buf()?;
+        let n = have.len().min(buf.len());
+        buf[..n].copy_from_slice(&have[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for TextReader<R> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        match self {
+            TextReader::Plain(r) => r.fill_buf(),
+            TextReader::Utf16(r) => r.fill_buf(),
+        }
+    }
+
+    fn consume(&mut self, amt: usize) {
+        match self {
+            TextReader::Plain(r) => r.consume(amt),
+            TextReader::Utf16(r) => r.consume(amt),
+        }
+    }
+}
+
+/// UTF-16 read as UTF-8, a piece at a time: the byte order mark is dropped,
+/// and a lone surrogate or a last odd byte becomes U+FFFD.
+pub struct Utf16Text<R> {
+    inner: R,
+    big: bool,
+    out: Vec<u8>,
+    pos: usize,
+    /// The first byte of a pair whose second is in the next piece.
+    odd: Option<u8>,
+    /// A high surrogate waiting for its low one.
+    high: Option<u16>,
+    started: bool,
+}
+
+impl<R: BufRead> Utf16Text<R> {
+    fn new(inner: R, big: bool) -> Self {
+        Utf16Text {
+            inner,
+            big,
+            out: Vec::new(),
+            pos: 0,
+            odd: None,
+            high: None,
+            started: false,
+        }
+    }
+
+    fn push(&mut self, c: char) {
+        let mut b = [0; 4];
+        self.out.extend_from_slice(c.encode_utf8(&mut b).as_bytes());
+    }
+
+    fn unit(&mut self, u: u16) {
+        if !self.started {
+            self.started = true;
+            if u == 0xFEFF {
+                return;
+            }
+        }
+        if let Some(high) = self.high.take() {
+            if (0xDC00..=0xDFFF).contains(&u) {
+                let c = 0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(u) - 0xDC00);
+                self.push(char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER));
+                return;
+            }
+            self.push(char::REPLACEMENT_CHARACTER);
+        }
+        match u {
+            0xD800..=0xDBFF => self.high = Some(u),
+            0xDC00..=0xDFFF => self.push(char::REPLACEMENT_CHARACTER),
+            u => self.push(char::from_u32(u32::from(u)).unwrap_or(char::REPLACEMENT_CHARACTER)),
+        }
+    }
+}
+
+impl<R: BufRead> std::io::Read for Utf16Text<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let have = self.fill_buf()?;
+        let n = have.len().min(buf.len());
+        buf[..n].copy_from_slice(&have[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for Utf16Text<R> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        while self.pos >= self.out.len() {
+            self.out.clear();
+            self.pos = 0;
+            let piece = self.inner.fill_buf()?.to_vec();
+            if piece.is_empty() {
+                if self.odd.take().is_some() | self.high.take().is_some() {
+                    self.push(char::REPLACEMENT_CHARACTER);
+                }
+                break;
+            }
+            self.inner.consume(piece.len());
+            let mut bytes = piece.as_slice();
+            let joined;
+            if let Some(first) = self.odd.take() {
+                joined = [&[first], bytes].concat();
+                bytes = &joined;
+            }
+            let (pairs, rest) = bytes.as_chunks::<2>();
+            for pair in pairs {
+                let u = if self.big {
+                    u16::from_be_bytes(*pair)
+                } else {
+                    u16::from_le_bytes(*pair)
+                };
+                self.unit(u);
+            }
+            self.odd = rest.first().copied();
+        }
+        Ok(&self.out[self.pos..])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.pos = (self.pos + amt).min(self.out.len());
+    }
+}
 
 /// A condition ready to run.
 #[derive(Debug, Clone)]
@@ -220,14 +433,135 @@ fn check_calls(expr: &Expr, standing: bool, terms: &mut Vec<Term>) -> Result<(),
     }
 }
 
+/// `content LIKE '%invoice%'` is `contains('invoice')`: `content` is the text
+/// inside the file, and LIKE on it always looks for a piece of it, in any
+/// case. The `%` at the ends may be left out; one inside stands for anything
+/// on the same line (`contains`' `*`), and `_` is an ordinary character.
+/// `content` with anything other than LIKE or ILIKE is refused.
+fn content_calls(expr: Expr) -> Result<Expr, String> {
+    const HOW: &str = "content goes with LIKE: content LIKE '%invoice%'";
+    let is_content = |e: &Expr| matches!(e, Expr::Column(c) if c.eq_ignore_ascii_case("content"));
+    Ok(match expr {
+        Expr::Binary {
+            op: BinaryOp::Like | BinaryOp::ILike,
+            left,
+            right,
+        } if is_content(&left) => {
+            let Expr::Literal(Value::Text(pattern)) = *right else {
+                return Err(HOW.into());
+            };
+            let mut text = String::new();
+            for piece in pattern.split('%').filter(|p| !p.is_empty()) {
+                if !text.is_empty() {
+                    text.push('*');
+                }
+                text.push_str(piece);
+            }
+            if text.trim().is_empty() {
+                return Err(format!("content LIKE '{pattern}' has nothing to look for"));
+            }
+            Expr::Call {
+                name: "contains".into(),
+                args: vec![Expr::Literal(Value::Text(text))],
+            }
+        }
+        Expr::Column(c) if c.eq_ignore_ascii_case("content") => return Err(HOW.into()),
+        Expr::Regexp { expr, .. } if is_content(&expr) => return Err(HOW.into()),
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op,
+            left: Box::new(content_calls(*left)?),
+            right: Box::new(content_calls(*right)?),
+        },
+        Expr::Not(inner) => Expr::Not(Box::new(content_calls(*inner)?)),
+        Expr::IsNull(inner) => Expr::IsNull(Box::new(content_calls(*inner)?)),
+        Expr::IsNotNull(inner) => Expr::IsNotNull(Box::new(content_calls(*inner)?)),
+        Expr::Regexp { expr, pattern } => Expr::Regexp {
+            expr: Box::new(content_calls(*expr)?),
+            pattern,
+        },
+        Expr::InList {
+            expr,
+            list,
+            negated,
+        } => Expr::InList {
+            expr: Box::new(content_calls(*expr)?),
+            list: list
+                .into_iter()
+                .map(content_calls)
+                .collect::<Result<_, _>>()?,
+            negated,
+        },
+        other @ (Expr::Literal(_) | Expr::Column(_) | Expr::Call { .. }) => other,
+    })
+}
+
+/// What is asked of the disk about a file, apart from the listing: when it
+/// was created, and who owns it (`user:group`). Either is `None` where the
+/// file system, the platform or the place (an archive) does not tell.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stat {
+    pub created: Option<SystemTime>,
+    pub owner: Option<String>,
+}
+
+impl Stat {
+    /// Asks this machine's disk, not following a symlink.
+    pub fn of_disk(path: &Path) -> Stat {
+        Stat {
+            created: std::fs::symlink_metadata(path)
+                .and_then(|m| m.created())
+                .ok(),
+            owner: crate::platform::owner(path),
+        }
+    }
+}
+
+/// Asks [`Stat`] of a file, from where the window reads its files.
+pub type StatOf = Box<dyn Fn(&Path) -> Stat>;
+
+/// Asks [`crate::meta::Meta`] of a file, from where the window reads it.
+pub type MetaOf = Box<dyn Fn(&Path) -> crate::meta::Meta>;
+
+/// How a window asks its files what the listing does not say: the type,
+/// [`Stat`] and [`crate::meta::Meta`], each only when a condition needs it.
+pub struct Probes {
+    pub type_of: TypeOf,
+    pub stat_of: StatOf,
+    pub meta_of: MetaOf,
+}
+
+/// The probes of this machine's disk, for the tests.
+#[cfg(test)]
+pub fn local_probes() -> Probes {
+    Probes {
+        type_of: local_type(),
+        stat_of: local_stat(),
+        meta_of: local_meta(),
+    }
+}
+
+/// [`crate::meta::read`], for the tests.
+#[cfg(test)]
+pub fn local_meta() -> MetaOf {
+    Box::new(crate::meta::read)
+}
+
+/// [`Stat::of_disk`], for the tests.
+#[cfg(test)]
+pub fn local_stat() -> StatOf {
+    Box::new(Stat::of_disk)
+}
+
 /// Context beyond what [`FileEntry`] holds: location, Git status, duplicate
-/// group, and a lazy reader for the file's type.
+/// group, and lazy readers for the file's type and its [`Stat`].
 #[derive(Default)]
 pub struct QueryContext<'a> {
     pub place: Option<Place<'a>>,
     pub git: Option<&'a str>,
     pub dup: Option<i64>,
     pub lazy_type: Option<&'a dyn Fn() -> Option<String>>,
+    pub lazy_stat: Option<&'a dyn Fn() -> Stat>,
+    pub lazy_meta: Option<&'a dyn Fn() -> crate::meta::Meta>,
 }
 
 impl FileQuery {
@@ -235,7 +569,7 @@ impl FileQuery {
     /// says what is wrong, or which columns there are.
     pub fn parse(text: &str, tagged: bool) -> Result<Self, String> {
         let text = text.trim();
-        let expr = SqlFilter::parse_with_calls(text)?;
+        let expr = content_calls(SqlFilter::parse_with_calls(text)?)?;
         let mut used = Vec::new();
         columns_in(&expr, &mut used);
         if let Some(unknown) = used
@@ -243,7 +577,7 @@ impl FileQuery {
             .find(|c| !COLUMNS.contains(&c.to_ascii_lowercase().as_str()))
         {
             return Err(format!(
-                "No column \"{unknown}\": there are {}",
+                "No column \"{unknown}\": there are {} and content",
                 COLUMNS.join(", ")
             ));
         }
@@ -252,8 +586,16 @@ impl FileQuery {
         let places = used.iter().any(|c| {
             matches!(
                 c.to_ascii_lowercase().as_str(),
-                "path" | "dir" | "depth" | "git" | "type" | "dup"
-            )
+                "path"
+                    | "dir"
+                    | "depth"
+                    | "git"
+                    | "type"
+                    | "dup"
+                    | "created"
+                    | "owner"
+                    | "group_name"
+            ) || crate::meta::COLUMNS.contains(&c.to_ascii_lowercase().as_str())
         });
         Ok(FileQuery {
             text: text.to_string(),
@@ -269,11 +611,32 @@ impl FileQuery {
         &self.text
     }
 
+    /// The condition with the files found by reading them elsewhere (the
+    /// walk of a whole disk): what the list then shows.
+    pub fn with_hits(self, hits: HashSet<PathBuf>) -> FileQuery {
+        FileQuery {
+            hits: Some(Arc::new(hits)),
+            ..self
+        }
+    }
+
     /// Whether the condition asks for the Git status.
     pub fn uses_git(&self) -> bool {
         let mut used = Vec::new();
         columns_in(&self.expr, &mut used);
         used.iter().any(|c| c.eq_ignore_ascii_case("git"))
+    }
+
+    /// Whether the condition asks for a column of [`Stat`]: `created`,
+    /// `owner` or `group_name`.
+    pub fn uses_stat(&self) -> bool {
+        let mut used = Vec::new();
+        columns_in(&self.expr, &mut used);
+        used.iter().any(|c| {
+            ["created", "owner", "group_name"]
+                .iter()
+                .any(|s| c.eq_ignore_ascii_case(s))
+        })
     }
 
     /// Only the tagged files are looked at.
@@ -317,6 +680,10 @@ impl FileQuery {
             git: ctx.git,
             dup: ctx.dup,
             lazy_type: ctx.lazy_type,
+            lazy_stat: ctx.lazy_stat,
+            stat: std::cell::OnceCell::new(),
+            lazy_meta: ctx.lazy_meta,
+            meta: std::cell::OnceCell::new(),
         };
         eval_expr(&self.expr, &row).is_ok_and(|v| v.is_truthy())
     }
@@ -342,6 +709,10 @@ impl FileQuery {
             git: ctx.git,
             dup: ctx.dup,
             lazy_type: ctx.lazy_type,
+            lazy_stat: ctx.lazy_stat,
+            stat: std::cell::OnceCell::new(),
+            lazy_meta: ctx.lazy_meta,
+            meta: std::cell::OnceCell::new(),
         };
         decide(&self.expr, &row)
     }
@@ -407,6 +778,10 @@ pub fn file_value(
         git,
         dup,
         lazy_type: None,
+        lazy_stat: None,
+        stat: std::cell::OnceCell::new(),
+        lazy_meta: None,
+        meta: std::cell::OnceCell::new(),
     }
     .get_value(column)
 }
@@ -421,6 +796,49 @@ struct Row<'a> {
     git: Option<&'a str>,
     dup: Option<i64>,
     lazy_type: Option<&'a dyn Fn() -> Option<String>>,
+    lazy_stat: Option<&'a dyn Fn() -> Stat>,
+    /// Asked once per row, whichever of its columns comes first.
+    stat: std::cell::OnceCell<Stat>,
+    lazy_meta: Option<&'a dyn Fn() -> crate::meta::Meta>,
+    meta: std::cell::OnceCell<crate::meta::Meta>,
+}
+
+impl Row<'_> {
+    /// The [`Stat`] of the file: from the window's reader, or else from this
+    /// machine's disk where the place is known.
+    fn stat(&self) -> &Stat {
+        self.stat
+            .get_or_init(|| match (self.lazy_stat, self.place) {
+                (Some(f), _) => f(),
+                (None, Some(place)) => Stat::of_disk(&place.dir.join(&self.file.name)),
+                (None, None) => Stat::default(),
+            })
+    }
+
+    /// What the file says of itself: from the window's reader, or else
+    /// from this machine's disk where the place is known.
+    fn meta(&self) -> &crate::meta::Meta {
+        self.meta
+            .get_or_init(|| match (self.lazy_meta, self.place) {
+                (Some(f), _) => f(),
+                (None, Some(place)) => crate::meta::read(&place.dir.join(&self.file.name)),
+                (None, None) => crate::meta::Meta::default(),
+            })
+    }
+
+    /// `user` or `group` of the owner.
+    fn owner(&self, group: bool) -> Option<Value> {
+        let both = self.stat().owner.as_deref()?;
+        let (user, of_group) = both.split_once(':').unwrap_or((both, ""));
+        let name = if group { of_group } else { user };
+        (!name.is_empty()).then(|| Value::Text(name.to_string()))
+    }
+}
+
+/// A time as the columns write it: local, `2026-11-15 09:30:00`.
+fn local_text(t: SystemTime) -> Value {
+    let local: chrono::DateTime<chrono::Local> = t.into();
+    Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
 impl RowContext for Row<'_> {
@@ -441,10 +859,11 @@ impl RowContext for Row<'_> {
             "disk" => Some(Value::Int(f.disk as i64)),
             // Local time, written so that it compares as text:
             // `modified >= '2026-01-01'`.
-            "modified" => {
-                let local: chrono::DateTime<chrono::Local> = f.modified?.into();
-                Some(Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string()))
-            }
+            "modified" => Some(local_text(f.modified?)),
+            "created" => Some(local_text(self.stat().created?)),
+            "owner" => self.owner(false),
+            "group_name" => self.owner(true),
+            c if crate::meta::COLUMNS.contains(&c) => self.meta().value(c),
             // Days since it was changed; negative for a date in the future.
             "age_days" => {
                 let modified = f.modified?;
@@ -597,9 +1016,9 @@ pub fn read_for(
 ) -> std::io::Result<Option<bool>> {
     // An entry of an archive, or a file of another machine, may have nothing
     // to give yet.
-    let start = loop {
+    loop {
         match reader.fill_buf() {
-            Ok(_) => break reader.fill_buf()?,
+            Ok(_) => break,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if stop() {
@@ -608,10 +1027,11 @@ pub fn read_for(
             }
             Err(e) => return Err(e),
         }
-    };
-    if start[..start.len().min(BINARY_PROBE)].contains(&0) {
-        return Ok(None);
     }
+    let Some(mut text) = text_reader(reader)? else {
+        return Ok(None);
+    };
+    let reader: &mut dyn BufRead = &mut text;
     let pattern = match &term.words {
         Some(_) => None,
         None => Some(Pattern::new(&SearchSpec::new(&term.text)).map_err(std::io::Error::other)?),
@@ -683,6 +1103,14 @@ pub struct Skipped {
 }
 
 impl Skipped {
+    /// Adds what another reading left out.
+    pub fn add(&mut self, other: Skipped) {
+        self.binary += other.binary;
+        self.links += other.links;
+        self.too_big += other.too_big;
+        self.unreadable += other.unreadable;
+    }
+
     fn total(&self) -> usize {
         self.binary + self.links + self.too_big + self.unreadable
     }
@@ -723,8 +1151,8 @@ pub type IndexAnswer<'a> = &'a dyn Fn(&Candidate) -> Option<Known>;
 pub struct ContentJob {
     query: FileQuery,
     open: Opener,
-    /// For the `type` column.
-    type_of: TypeOf,
+    /// For the columns the listing does not answer.
+    probes: Probes,
     /// The files to read, and how many of them are done.
     items: Vec<Item>,
     next: usize,
@@ -745,7 +1173,7 @@ impl ContentJob {
         query: FileQuery,
         candidates: Vec<Candidate>,
         open: Opener,
-        type_of: TypeOf,
+        probes: Probes,
         now: SystemTime,
         index: IndexAnswer<'_>,
     ) -> Self {
@@ -760,12 +1188,17 @@ impl ContentJob {
                 depth: c.depth,
             };
             let mut found = vec![None; terms];
-            let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&c.path, &c.file));
+            let lazy_type: &dyn Fn() -> Option<String> =
+                &|| Some((probes.type_of)(&c.path, &c.file));
+            let lazy_stat: &dyn Fn() -> Stat = &|| (probes.stat_of)(&c.path);
+            let lazy_meta: &dyn Fn() -> crate::meta::Meta = &|| (probes.meta_of)(&c.path);
             let ctx = QueryContext {
                 place: Some(place),
                 git: c.git.as_deref(),
                 dup: c.dup,
                 lazy_type: Some(lazy_type),
+                lazy_stat: Some(lazy_stat),
+                lazy_meta: Some(lazy_meta),
             };
             let mut decided = query.decide(&c.file, &ctx, now, &found);
             if decided.is_none() {
@@ -799,7 +1232,7 @@ impl ContentJob {
         ContentJob {
             query,
             open,
-            type_of,
+            probes,
             items,
             next: 0,
             reading: None,
@@ -852,18 +1285,22 @@ impl ContentJob {
     /// it: false when it is done with (decided, or left out).
     fn open_next(&mut self) -> bool {
         let item = &self.items[self.next];
-        let first = item.found.iter().all(Option::is_none);
         let place = Place {
             dir: &item.c.dir,
             depth: item.c.depth,
         };
-        let type_of = &self.type_of;
-        let lazy_type: &dyn Fn() -> Option<String> = &|| Some(type_of(&item.c.path, &item.c.file));
+        let probes = &self.probes;
+        let lazy_type: &dyn Fn() -> Option<String> =
+            &|| Some((probes.type_of)(&item.c.path, &item.c.file));
+        let lazy_stat: &dyn Fn() -> Stat = &|| (probes.stat_of)(&item.c.path);
+        let lazy_meta: &dyn Fn() -> crate::meta::Meta = &|| (probes.meta_of)(&item.c.path);
         let ctx = QueryContext {
             place: Some(place),
             git: item.c.git.as_deref(),
             dup: item.c.dup,
             lazy_type: Some(lazy_type),
+            lazy_stat: Some(lazy_stat),
+            lazy_meta: Some(lazy_meta),
         };
         let decided = self
             .query
@@ -877,13 +1314,12 @@ impl ContentJob {
             self.next += 1;
             return false;
         };
-        let opened = (self.open)(&item.c.path).and_then(|mut reader| {
-            // The first reading looks whether it is text.
-            let binary = first && {
-                let start = reader.fill_buf()?;
-                start[..start.len().min(BINARY_PROBE)].contains(&0)
-            };
-            Ok((binary, reader))
+        // Each reading looks whether it is text, and in which encoding.
+        let opened = (self.open)(&item.c.path).and_then(|reader| {
+            Ok(match text_reader(reader)? {
+                Some(text) => (false, Box::new(text) as Box<dyn BufRead>),
+                None => (true, Box::new(std::io::empty()) as Box<dyn BufRead>),
+            })
         });
         let scan = match &self.query.terms[term].words {
             None => Scan::Text(Vec::new()),
@@ -942,6 +1378,11 @@ impl ContentJob {
                 break;
             }
         }
+    }
+
+    /// What the reading has left out so far.
+    pub fn skipped(&self) -> Skipped {
+        self.skipped
     }
 
     /// The condition, with the files found so far: what the list then shows.
@@ -1040,6 +1481,90 @@ mod tests {
     }
 
     #[test]
+    fn created_and_owner_are_asked_once_and_only_when_needed() {
+        let f = file("a.txt", 0);
+        let place = Place {
+            dir: Path::new("/data"),
+            depth: 0,
+        };
+        let count = std::cell::Cell::new(0);
+        let asked = &count;
+        let day = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 * 86_400);
+        let stat = |owner: &'static str| {
+            move || {
+                asked.set(asked.get() + 1);
+                Stat {
+                    created: Some(day),
+                    owner: Some(owner.to_string()),
+                }
+            }
+        };
+        let takes = |query: &str, lazy: &dyn Fn() -> Stat| {
+            let ctx = QueryContext {
+                place: Some(place),
+                lazy_stat: Some(lazy),
+                ..Default::default()
+            };
+            FileQuery::parse(query, false)
+                .unwrap()
+                .matches(&f, &ctx, SystemTime::now())
+        };
+        let ana = stat("ana:staff");
+        assert!(takes("owner = 'ana' AND group_name = 'staff'", &ana));
+        assert_eq!(asked.get(), 1, "one question for both columns");
+        assert!(takes(
+            "created < '1973-01-01' AND created > '1972-01-01'",
+            &ana
+        ));
+        assert!(!takes("owner <> 'ana'", &ana));
+        // The other side of AND decides first: the disk is not asked.
+        asked.set(0);
+        assert!(!takes("size > 0 AND owner = 'ana'", &ana));
+        assert_eq!(asked.get(), 0);
+        // An owner with no group: group_name is NULL.
+        assert!(takes("group_name IS NULL", &stat("ana")));
+        // Nothing known (inside an archive): NULL, and no file is taken.
+        let none = || Stat::default();
+        assert!(takes("owner IS NULL AND created IS NULL", &none));
+        assert!(!takes("owner = 'ana'", &none));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_disk_says_who_owns_a_file() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a");
+        std::fs::write(&path, "x").unwrap();
+        let stat = Stat::of_disk(&path);
+        let owner = stat.owner.expect("an owner on Unix");
+        assert!(owner.contains(':'), "{owner}");
+        assert_eq!(Stat::of_disk(&tmp.path().join("gone")), Stat::default());
+    }
+
+    #[test]
+    fn content_like_looks_for_a_piece_of_the_text() {
+        let q = FileQuery::parse("ext = 'md' AND content LIKE '%Tax invoice%'", false).unwrap();
+        assert_eq!(q.terms().len(), 1);
+        assert_eq!(q.terms()[0].text, "Tax invoice");
+        assert!(q.terms()[0].words.is_none());
+        // The % at the ends may go; one inside is anything on the line.
+        let q = FileQuery::parse("content ILIKE 'error%disk'", false).unwrap();
+        assert_eq!(q.terms()[0].text, "error*disk");
+        let q = FileQuery::parse("content NOT LIKE '%draft%'", false).unwrap();
+        assert!(q.reads_contents());
+        for wrong in [
+            "content = 'x'",
+            "content LIKE '%%'",
+            "content REGEXP 'x'",
+            "content",
+        ] {
+            assert!(FileQuery::parse(wrong, false).is_err(), "{wrong}");
+        }
+        let why = FileQuery::parse("contents LIKE 'x'", false).err().unwrap();
+        assert!(why.ends_with("and content"), "{why}");
+    }
+
+    #[test]
     fn a_condition_takes_files_by_name_size_and_place() {
         let f = file("Beach.JPG", 20_000_000);
         assert!(takes("ext = 'jpg'", &f));
@@ -1072,6 +1597,8 @@ mod tests {
             git,
             dup,
             lazy_type: None,
+            lazy_stat: None,
+            lazy_meta: None,
         };
 
         // git column
@@ -1109,6 +1636,8 @@ mod tests {
             git: None,
             dup: None,
             lazy_type: Some(lazy),
+            lazy_stat: None,
+            lazy_meta: None,
         };
 
         // When left condition is false, right condition (type) should not be evaluated
@@ -1216,7 +1745,7 @@ mod tests {
             q,
             list,
             Box::new(crate::search::open_file),
-            local_type(),
+            local_probes(),
             SystemTime::now(),
             &|_| None,
         );
@@ -1294,6 +1823,87 @@ mod tests {
         let said = job.summary(false);
         assert!(said.contains("left out: 1 binary, 1 links"), "{said}");
         assert_eq!(names(job), ["text"]);
+    }
+
+    /// `text` in UTF-16, little or big endian, with or without a BOM.
+    fn utf16(text: &str, big: bool, bom: bool) -> Vec<u8> {
+        let units = bom.then_some(0xFEFF).into_iter().chain(text.encode_utf16());
+        units
+            .flat_map(|u| {
+                if big {
+                    u.to_be_bytes()
+                } else {
+                    u.to_le_bytes()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn utf16_is_told_by_its_mark_or_its_zeros() {
+        assert_eq!(utf16_order(&utf16("ação", false, true)), Some(false));
+        assert_eq!(utf16_order(&utf16("ação", true, true)), Some(true));
+        assert_eq!(utf16_order(&utf16("invoice", false, false)), Some(false));
+        assert_eq!(utf16_order(&utf16("invoice", true, false)), Some(true));
+        // Zeros on both sides of the pairs, or too few: binary.
+        assert_eq!(utf16_order(b"MZ\x90\0\x03\0\0\0\x04\0\0\0"), None);
+        assert_eq!(utf16_order(b"key\0here\n"), None);
+        assert_eq!(utf16_order(b"x\0"), None);
+        assert_eq!(utf16_order(b"plain text"), None);
+    }
+
+    #[test]
+    fn utf16_is_read_as_utf8_across_pieces() {
+        let read = |bytes: &[u8], piece: usize| {
+            let inner = std::io::BufReader::with_capacity(piece, std::io::Cursor::new(bytes));
+            let mut out = String::new();
+            let mut text = text_reader(inner).unwrap().expect("text");
+            std::io::Read::read_to_string(&mut text, &mut out).unwrap();
+            out
+        };
+        let text = "Fatura de março 🧾\r\nação";
+        for piece in [1, 3, 4, 7, 4096] {
+            for big in [false, true] {
+                for bom in [false, true] {
+                    assert_eq!(
+                        read(&utf16(text, big, bom), piece),
+                        text,
+                        "{piece} {big} {bom}"
+                    );
+                }
+            }
+        }
+        // A lone surrogate and a last odd byte are U+FFFD.
+        assert_eq!(
+            read(&[0xFF, 0xFE, b'a', 0, 0x00, 0xD8, b'b', 0, b'c'], 4),
+            "a\u{FFFD}b\u{FFFD}"
+        );
+        // Plain text and Windows-1252 pass as they are.
+        let inner = std::io::BufReader::with_capacity(3, &b"caf\xe9 au lait"[..]);
+        let mut out = Vec::new();
+        std::io::Read::read_to_end(&mut text_reader(inner).unwrap().unwrap(), &mut out).unwrap();
+        assert_eq!(out, b"caf\xe9 au lait");
+    }
+
+    #[test]
+    fn utf16_files_are_read_not_left_out_as_binary() {
+        let le = utf16("A Fatura de Março\r\n", false, true);
+        let be = utf16("a fatura de março\n", true, false);
+        let (_tmp, list) = candidates(&[
+            ("le.txt", &le),
+            ("be.txt", &be),
+            ("bin", b"MZ\x90\0\x03\0\0\0"),
+        ]);
+        let job = run("contains('março')", list);
+        assert_eq!(job.skipped.binary, 1);
+        assert_eq!(names(job), ["be.txt", "le.txt"]);
+        let (_tmp, list) = candidates(&[("le.txt", &le), ("be.txt", &be)]);
+        assert_eq!(
+            names(run("words('fatura marco')", list)),
+            ["be.txt", "le.txt"]
+        );
+        let (_tmp, list) = candidates(&[("le.txt", &le)]);
+        assert_eq!(names(run("content LIKE '%de Mar%'", list)), ["le.txt"]);
     }
 
     #[test]
@@ -1398,7 +2008,7 @@ mod tests {
             q,
             list,
             Box::new(crate::search::open_file),
-            local_type(),
+            local_probes(),
             SystemTime::now(),
             &index,
         );
@@ -1480,7 +2090,14 @@ mod tests {
                 })
                 .collect();
             let w = FileQuery::parse(&cond.write(&terms, true), false).unwrap();
-            let mut job = ContentJob::new(w, list, opener(), local_type(), SystemTime::now(), &|_| None);
+            let mut job = ContentJob::new(
+                w,
+                list,
+                opener(),
+                local_probes(),
+                SystemTime::now(),
+                &|_| None,
+            );
             while !job.is_done() {
                 job.step(Duration::from_millis(50));
             }

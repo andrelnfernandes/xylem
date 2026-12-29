@@ -12,6 +12,10 @@ Un directorio (relativo al directorio bajo el cursor del árbol, absoluto o con
 un árbol para [elegir la carpeta](picker.md); **↑** abre los destinos
 anteriores como una [lista](execute.md#historial).
 
+**Tab** completa el nombre de una carpeta a partir de lo escrito (sin
+distinguir mayúsculas), y cada Tab siguiente pasa a la carpeta siguiente del
+mismo nivel (Shift+Tab, a la anterior); Log hace lo mismo.
+
 Sin la pantalla dividida, el prompt se abre vacío, como en [Log](treespec.md), y
 la lista de **↑** tiene los mismos lugares: las carpetas a las que se copió o
 movió y las registradas con Log, con el último abajo. Enter con el prompt vacío no hace

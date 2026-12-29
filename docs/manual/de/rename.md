@@ -2,11 +2,15 @@
 
 `R` benennt die Datei (im Baum das Verzeichnis) unter dem Cursor um: Geben Sie
 den neuen Namen ein. Ein bereits vergebener Name wird abgelehnt.
+Der Cursor steht vor der Erweiterung, sodass eine Eingabe den Namen ändert und
+`.txt` behält; Ende springt dahinter.
 
 **Tab** setzt an dieser Eingabe den bisher getippten Namen in die nächste
 Schreibweise: Kleinbuchstaben, GROSSBUCHSTABEN, Title Case, und wieder von
-vorn (`my file.txt`, `MY FILE.TXT`, `My File.Txt`). Der ganze Name ändert
-sich, die Erweiterung eingeschlossen, und eine Schreibweise, die den Namen
+vorn (`my file.txt`, `MY FILE.txt`, `My File.txt`). Es ändert den Teil, in dem der
+Cursor steht: im Namen den Namen, und die Erweiterung bleibt, wie sie ist;
+nach dem Punkt nur die Erweiterung (`photo.jpg`, `photo.JPG`). Die Erweiterung
+ist, was nach dem letzten Punkt kommt; ein Verzeichnis ändert sich ganz. Eine Schreibweise, die den Namen
 unverändert ließe, wird übersprungen. Ein neuer Name, der sich vom alten nur
 in der Groß- und Kleinschreibung unterscheidet, wird auf einem Datenträger
 angenommen, der die beiden nicht unterscheidet (macOS, Windows): Dort ist er

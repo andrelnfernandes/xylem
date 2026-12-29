@@ -11,8 +11,7 @@ lista e olhar dentro dos arquivos.
 | Um caminho que você conhece, nível por nível | `\` ou `/` | o cursor da árvore segue o que você digita ([Treespec](treespec.md)) |
 | O próximo nome que começa com uma letra | Shift+letra | o cursor vai até ele ([A janela da árvore](tree.md)) |
 | Os arquivos com este nome, data ou tamanho | `F` | a lista mostra só eles, até ser mudada ([Filespec](filespec.md)) |
-| Os arquivos que atendem a uma condição | `W` | a lista mostra só eles, até ser mudada ([SQL](sql.md)) |
-| Os arquivos com estas palavras | `P` | uma lista de resultados, o melhor primeiro ([A caixa de busca](sql.md#a-caixa-de-busca-p)) |
+| Os arquivos com estas palavras no nome ou no texto, ou que atendem a uma condição | `K` | os resultados enquanto você digita; Enter os torna a lista ([seeK](sql.md)) |
 | Os arquivos marcados com este texto | Ctrl+S | os outros são desmarcados ([Busca nos arquivos marcados](search.md)) |
 
 ## Ir a um lugar
@@ -24,30 +23,39 @@ pular dentro da pasta em que está.
 
 ## Filtrar a lista
 
-O **Filespec** (`F`) e o **W** decidem quais arquivos a janela de arquivos
-mostra, e o filtro fica até você mudá-lo: o título da janela o mostra. `F` é
-para nomes, datas e tamanhos; `W` para tudo o que o Xylem sabe de um arquivo,
-inclusive o conteúdo (`contains`, `words`). Eles valem juntos, e o Ctrl+T
-então marca todos os arquivos que passaram.
+O **Filespec** (`F`) e o **seeK** (`K`) decidem quais arquivos a janela de
+arquivos mostra, e o filtro fica até você mudá-lo: o título da janela o
+mostra. `F` é para nomes, datas e tamanhos; o seeK para palavras no nome ou
+no texto, ou uma condição SQL sobre tudo o que o Xylem sabe de um arquivo.
+Eles valem juntos, e o Ctrl+T então marca todos os arquivos que passaram.
 
-Para olhar a árvore inteira, abra antes o Branch (`B`) ou o Showall (`S`): os
-filtros, e o `|`, então trabalham sobre todos os arquivos lidos dele.
+O seeK olha na pasta e nas subpastas, lendo do disco as que ainda não foram
+lidas; Tab na caixa dele muda isso para esta pasta, a lista, os arquivos
+marcados ou o disco todo. Enter torna os resultados a lista. Um catálogo do
+disco (Alt+N) faz o disco todo responder em segundos.
 
 ## Olhar dentro dos arquivos
 
-A **caixa de busca** (`P`) encontra arquivos pelas palavras que contêm,
-enquanto você digita, e é instantânea num ramo indexado com Alt+N. O
-**Ctrl+S** procura um trecho de texto nos arquivos marcados e desmarca os que
-não o têm, e o Ctrl+V depois mostra cada ocorrência. No `W`,
-`contains('texto')` e `words('a b')` fazem o mesmo como parte de uma condição.
+O **seeK** (`K`) lê por conta própria o texto dos arquivos, e é instantâneo
+num ramo indexado com Alt+N: palavras encontram arquivos pelo nome ou pelo
+texto, e `content LIKE '%texto%'` é parte de uma condição. O **Ctrl+S**
+procura um trecho de texto nos arquivos marcados e desmarca os que não o
+têm, e o Ctrl+V depois mostra cada ocorrência.
+
+Os dois leem UTF-8, UTF-16 e Windows-1252. A diferença está no que deixam:
+o seeK faz dos arquivos encontrados a lista e não marca nada; o Ctrl+S fica
+na lista que você tem, tira a marca dos arquivos sem o texto e guarda o texto
+para o **Espaço** no Ctrl+V. O Ctrl+S também procura bytes (hex).
 
 ## Marcar o que foi encontrado
 
 Cada uma dessas formas termina em marcas quando você quer agir sobre muitos
 arquivos:
 
-- `|` e `P`: Ctrl+T marca o resultado escolhido; no `|`, Alt+T marca a lista.
-- `F` e `W`: Ctrl+T na árvore marca todos os arquivos que passaram.
+- `|`: Ctrl+T marca o resultado escolhido; Alt+T marca a lista.
+- `K`: Ctrl+T na caixa marca o resultado escolhido; depois do Enter, Ctrl+T
+  marca a lista toda.
+- `F`: Ctrl+T marca todos os arquivos que passaram.
 - O Ctrl+S deixa marcados só os arquivos que têm o texto.
 
 Depois, Ctrl+C, Ctrl+M, Ctrl+D e Batch agem sobre os arquivos marcados. Veja

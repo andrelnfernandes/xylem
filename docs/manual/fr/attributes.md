@@ -34,4 +34,8 @@ format ; elle accepte aussi `now` et `today`. Avec seulement la date (sans
 `HH:MM`), chaque fichier conserve son heure. Les liens symboliques sont ignorés
 (la date modifierait celle du fichier vers lequel ils pointent).
 
+La date proposée est celle de l'horloge, affichée sélectionnée : ce que vous
+tapez la remplace et Backspace l'efface, et une flèche, Début ou Fin permet
+de la modifier.
+
 Le format de date se règle à la page 1 de la [configuration](configuration.md).

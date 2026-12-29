@@ -3,6 +3,7 @@
 `V` opens the file in the viewer (Autoview, F7, shows it next to the list).
 From the shell, `xy --view FILE` opens the viewer on one file, and `COMMAND | xy --view -` on what a command writes, with no frame around the text; both go back to the shell when the viewer closes (see [The command line](cli.md#one-file-in-the-viewer)).
 Binary files open in hex. A big file on disk is not read whole: the viewer reads what the screen shows as it moves (see [Big files](#big-files)). What cannot be read that way shows only its beginning, up to the size limit.
+On a link to a folder (a junction, on Windows), `V` goes to that folder.
 Spreadsheets, CSV, DBF, SQLite and Parquet open as a table (see [Tables](tables.md)).
 A PNG, JPEG, GIF, WebP or BMP image opens as a picture (see [Images](#images)).
 Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
@@ -26,6 +27,8 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | Ctrl+D | with Git on: what changed since the last commit, and back ([Git](git.md)) |
 | `T` | table or text, in a file that opened as a table; rendered or source, in a Markdown file. From hex or dump, back to the table, the tree, the document or the picture; in a file with none of these, to its text |
 | `U` | in the view of the tagged files (Ctrl+V): untag the file |
+| `P` | in an audio file or a video, play it inside Xylem's frame ([Playing audio and video](files.md#playing-audio-and-video)); in the view of the tagged files (Ctrl+V), the previous file |
+| Alt+P | in a video, play it with the whole terminal |
 | `m` | mark this place; `'` goes to the mark and marks where you were, so `'` again comes back: two places of a text, one key apart. Not in a table or a picture |
 | `y` or Ctrl+Insert | copy the file's path to the clipboard |
 | Esc or `Q` | close |

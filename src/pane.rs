@@ -410,8 +410,75 @@ impl Pane {
             FileView::Branch(id) => self.tree.visible_subtree(id),
             FileView::Showall => self.tree.visible_subtree(ROOT),
         };
+        self.candidates_in(&dirs, tagged || self.tags_only)
+    }
+
+    /// The folders seeK looks in for `universe`, from the folder `origin`,
+    /// and whether only the tagged files count.
+    pub fn seek_dirs(
+        &self,
+        universe: crate::seek::Universe,
+        origin: NodeId,
+    ) -> (Vec<NodeId>, bool) {
+        use crate::seek::Universe;
+        match universe {
+            Universe::Folder => (vec![origin], false),
+            Universe::Branch => (self.tree.visible_subtree(origin), false),
+            // Walked from the disk, not from the tree (`crate::disk_walk`).
+            Universe::Disk => (Vec::new(), false),
+            Universe::Tagged => (self.tree.visible_subtree(ROOT), true),
+            Universe::Visible => {
+                let dirs = match self.view {
+                    FileView::Dir => vec![self.current()],
+                    FileView::Branch(id) => self.tree.visible_subtree(id),
+                    FileView::Showall => self.tree.visible_subtree(ROOT),
+                };
+                (dirs, self.tags_only)
+            }
+        }
+    }
+
+    /// What of the files of `dirs` the list leaves out before any condition:
+    /// for seeK to say why it found nothing.
+    pub fn census(&self, dirs: &[NodeId]) -> crate::seek::Census {
+        let mut census = crate::seek::Census::default();
+        for &dir in dirs {
+            for f in &self.tree.node(dir).files {
+                census.files += 1;
+                if !self.tree.show_hidden && f.is_hidden() {
+                    census.hidden += 1;
+                } else if !self.filespec.matches_entry(f) {
+                    census.filespec += 1;
+                } else if f.tagged {
+                    census.tagged += 1;
+                }
+            }
+        }
+        census.subfolders = dirs
+            .first()
+            .is_some_and(|&d| self.tree.visible_subtree(d).len() > 1);
+        census
+    }
+
+    /// How many files a whole query (SELECT) runs on: those of the list,
+    /// or only its tagged ones (`App::list_snapshot`).
+    pub fn list_count(&self, tagged: bool) -> usize {
+        if !tagged {
+            return self.files.len();
+        }
+        self.files.iter().filter(|&&f| self.file(f).tagged).count()
+    }
+
+    /// The files of `dirs` the list shows (hidden ones and the filespec
+    /// count), with what a condition needs of each; `tagged` keeps only the
+    /// tagged ones.
+    pub fn candidates_in(
+        &self,
+        dirs: &[NodeId],
+        tagged: bool,
+    ) -> Vec<crate::model::query::Candidate> {
         let mut out = Vec::new();
-        for dir in dirs {
+        for &dir in dirs {
             let path = self.tree.path(dir);
             let mut depth = 0;
             let mut at = dir;
@@ -421,7 +488,7 @@ impl Pane {
             }
             for f in &self.tree.node(dir).files {
                 let shown = self.tree.show_hidden || !f.is_hidden();
-                let wanted = !(tagged || self.tags_only) || f.tagged;
+                let wanted = !tagged || f.tagged;
                 if shown && wanted && self.filespec.matches_entry(f) {
                     let full = path.join(&f.name);
                     let git = self.file_git(&full);
@@ -471,6 +538,44 @@ impl Pane {
         }
         let read = self.archive.is_none();
         Box::new(move |path, f| crate::filetype::describe(path, f.kind, f.size, read))
+    }
+
+    /// When each file was created and who owns it, from where the window
+    /// reads its files: this machine's disk, a remote machine (the owner as
+    /// `uid:gid`, as SFTP sends it; no date of creation), or nothing inside
+    /// an archive.
+    pub fn stat_of(&self) -> crate::model::query::StatOf {
+        use crate::model::query::Stat;
+        if let Some(remote) = self.remote.clone() {
+            return Box::new(move |path| Stat {
+                created: None,
+                owner: remote.owner(path),
+            });
+        }
+        if self.archive.is_some() {
+            return Box::new(|_| Stat::default());
+        }
+        Box::new(Stat::of_disk)
+    }
+
+    /// The type, [`crate::model::query::Stat`] and [`crate::meta::Meta`] of
+    /// the files, from where the window reads them.
+    pub fn probes(&self) -> crate::model::query::Probes {
+        crate::model::query::Probes {
+            type_of: self.type_of(),
+            stat_of: self.stat_of(),
+            meta_of: self.meta_of(),
+        }
+    }
+
+    /// What each file says of itself ([`crate::meta`]): read from this
+    /// machine's disk only; on a remote machine or inside an archive,
+    /// nothing, as the file would have to be fetched.
+    pub fn meta_of(&self) -> crate::model::query::MetaOf {
+        if self.remote.is_some() || self.archive.is_some() {
+            return Box::new(|_| crate::meta::Meta::default());
+        }
+        Box::new(crate::meta::read)
     }
 
     /// Git status of `path` (`" M"`, `"  "`, etc.), or `None` if outside a repo
@@ -553,11 +658,19 @@ impl Pane {
                 let p = path.as_ref()?;
                 Some(self.describe_file(p, f))
             };
+            let meta_of = self.meta_of();
+            let lazy_meta: &dyn Fn() -> crate::meta::Meta =
+                &|| path.as_ref().map(|p| meta_of(p)).unwrap_or_default();
+            let stat_of = self.stat_of();
+            let lazy_stat: &dyn Fn() -> crate::model::query::Stat =
+                &|| path.as_ref().map(|p| stat_of(p)).unwrap_or_default();
             let ctx = QueryContext {
                 place: place_obj,
                 git: git.as_deref(),
                 dup,
                 lazy_type: Some(lazy_type),
+                lazy_stat: Some(lazy_stat),
+                lazy_meta: Some(lazy_meta),
             };
             q.matches(f, &ctx, now)
         })
@@ -702,6 +815,16 @@ impl Pane {
     /// the path is outside the tree. Without `wait`, a directory not read yet on a
     /// slow mount is asked for in the background: the walk stops there, and the
     /// one it reaches has no names until it arrives.
+    /// Logs the folder `path` and the folders above it, inside the tree,
+    /// without moving the cursor: for files found where the tree was not
+    /// read. `None` when it is outside the tree or no longer there.
+    pub fn log_dir(&mut self, path: &Path) -> Option<NodeId> {
+        match self.walk(path, true) {
+            Some((id, true)) => Some(id),
+            _ => None,
+        }
+    }
+
     fn walk(&mut self, path: &Path, wait: bool) -> Option<(NodeId, bool)> {
         let rel = path.strip_prefix(self.tree.path(ROOT)).ok()?;
         let mut cur = ROOT;

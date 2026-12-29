@@ -28,6 +28,7 @@ Liste** (des Verzeichnisses oder der geöffneten Branch- bzw. Showall-Ansicht).
 | Ctrl+F5 | in ein [Archiv](archives.md) packen |
 | Ctrl+S / Ctrl+V | [nach Text durchsuchen / betrachten](search.md) |
 | Ctrl+O | im Standardprogramm öffnen |
+| Ctrl+P | die Lieder und Videos darunter nacheinander [abspielen](files.md#audio-und-video-abspielen) |
 | Ctrl+Y | ihre Pfade in die Zwischenablage kopieren |
 | Alt+O | in das [integrierte Terminal](terminal.md) einfügen |
 

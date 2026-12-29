@@ -12,6 +12,10 @@ ou avec `~`) ou, pour un seul fichier, un nouveau nom. Avec l'écran
 une arborescence pour [choisir le dossier](picker.md) ; **↑** ouvre les
 destinations précédentes dans une [liste](execute.md#historique).
 
+**Tab** complète le nom d'un dossier à partir de ce qui est tapé (insensible
+à la casse), et chaque Tab suivant passe au dossier suivant du même niveau
+(Shift+Tab, au précédent) ; Log fait de même.
+
 Sans écran partagé, l'invite s'ouvre vide, comme pour [Log](treespec.md), et la
 liste de **↑** contient les mêmes lieux : les dossiers où l'on a copié ou déplacé
 et ceux ouverts avec Log, le dernier en bas. Enter sur une invite vide ne fait rien.

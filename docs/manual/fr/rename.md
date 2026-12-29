@@ -1,12 +1,17 @@
 # Renommer et renommage par lot
 
 `R` renomme le fichier (dans l'arborescence, le répertoire) sous le curseur :
-tapez le nouveau nom. Un nom qui existe déjà est refusé.
+tapez le nouveau nom. Un nom qui existe déjà est refusé. Le curseur
+commence avant l'extension, donc taper change le nom et garde le `.txt` ; Fin
+va après elle.
 
 **Tab**, à cette invite, met le nom tapé jusque-là dans la casse suivante :
 minuscules, MAJUSCULES, Title Case, puis de nouveau (`my file.txt`,
-`MY FILE.TXT`, `My File.Txt`). Le nom entier change, extension comprise, et
-une casse qui laisserait le nom tel quel est sautée. Un nouveau nom qui ne
+`MY FILE.txt`, `My File.txt`). Il change la partie où se trouve le curseur :
+dans le nom, le nom, et l'extension reste telle quelle ; après le point,
+seulement l'extension (`photo.jpg`, `photo.JPG`). L'extension est ce qui suit
+le dernier point ; un répertoire change en entier. Une
+casse qui laisserait le nom tel quel est sautée. Un nouveau nom qui ne
 diffère de l'ancien que par la casse est accepté sur un disque qui ne
 distingue pas les deux (macOS, Windows), où il est le nom du fichier lui-même.
 

@@ -6,6 +6,13 @@ Searches all the tagged files of the list and **untags those that do not
 match**, with progress and `Esc` to stop. It also works inside
 [archives](archives.md).
 
+**Ctrl+S or seeK?** Ctrl+K (seeK on the tagged files) with
+`content LIKE '%text%'` finds the same files, but makes them the list and
+leaves the tags as they were. Ctrl+S keeps the list and narrows the tags, so
+the next Ctrl+C or Ctrl+M acts only on the files with the text, and Ctrl+V
+then walks its matches. It also searches for bytes (hex), which seeK does
+not.
+
 At the prompt, **F2** toggles case sensitivity (ignoring case, accents count
 too: `AÇÃO` finds `ação`) and **F4** cycles through three modes:
 
@@ -13,12 +20,12 @@ too: `AÇÃO` finds `ação`) and **F4** cycles through three modes:
   UTF-16 (little and big endian, with or without a BOM) and Windows-1252, in
   one reading of each file. A file saved by Notepad in UTF-16 is found by
   typing the word as usual.
-- **text**: UTF-8 only, line by line, as W's `contains()` reads it.
+- **text**: UTF-8 only, line by line, as seeK's `contains()` reads it.
 - **hex**: byte pairs such as `4d 5a`.
 
 ### Terms, AND, OR and NOT
 
-Several terms can be joined, as in the `contains()` of [W](sql.md):
+Several terms can be joined, as in the `contains()` of [seeK](sql.md):
 
 | Typed | Keeps the files that have |
 |---|---|
@@ -30,7 +37,7 @@ Several terms can be joined, as in the `contains()` of [W](sql.md):
 | `x'4D5A' AND x'504B'` | those bytes, as SQL's binary literals |
 
 `invoice AND 2026` here keeps the same files as
-`contains('invoice') AND contains('2026')` in W. NOT goes before AND, and AND
+`contains('invoice') AND contains('2026')` in seeK. NOT goes before AND, and AND
 before OR. The operators are written in capitals: `salt and pepper` is one
 term, the three words as typed, so a search from before keeps its meaning.
 Words with nothing between them are one term; a term with parentheses or a

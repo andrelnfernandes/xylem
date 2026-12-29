@@ -24,8 +24,9 @@ uniquement).
 
 Avant les noms longs viennent deux autres modes :
 
-- **propriétaire** : taille, `utilisateur:groupe` et permissions (non affiché
-  sous Windows ou dans les archives) ;
+- **propriétaire** : taille, `utilisateur:groupe` et permissions (sous Windows, le
+  propriétaire et le groupe principal du fichier ; non affiché dans les
+  archives) ;
 - **type** : la nature de chaque fichier, dans l'esprit de la commande `file`
   (« PNG image, 800 x 600 », « ELF 64-bit executable », « python3 script »,
   « Rust, UTF-8 text »...), d'après les premiers octets des fichiers visibles.
@@ -53,7 +54,68 @@ ligne ; F7, Esc ou Enter quittent. Il affiche le premier 1 Mio de chaque fichier
   arrière-plan. Ctrl+O ouvre tous les fichiers marqués. Dans une archive,
   l'entrée est d'abord extraite vers un dossier temporaire, supprimé à la
   fermeture de Xylem. Un autre programme peut être défini dans `opener`.
+- `P` : lire un fichier audio ou une vidéo à l'intérieur du cadre de Xylem ;
+  Alt+P, une vidéo avec tout le terminal
+  ([Lecture audio et vidéo](#lecture-audio-et-vidéo)).
 - Alt+F5 : ouvrir une [archive](archives.md) comme un répertoire.
+
+## Lecture audio et vidéo
+
+Xylem n'a pas de lecteur propre. `P` confie le fichier à un lecteur, qui
+s'exécute à l'intérieur du cadre de Xylem comme un éditeur : son écran au
+milieu, ses touches, et retour à la liste ou à la visionneuse quand il se
+termine.
+
+- Un fichier audio (`.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.wav`, `.wma`,
+  `.aac`, `.ape`, `.wv`, `.aiff`, `.mka`) va à `mpv --no-video` quand mpv est
+  installé. Avec mpv, Espace met en pause, ← et → reculent et avancent, `9`
+  et `0` règlent le volume, et `q` revient à Xylem.
+- Une vidéo (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`, `.wmv`, `.flv`,
+  `.mpg`, `.mpeg`, `.ts`, `.ogv`, `.3gp`) va à mpv avec `--vo=tct` : l'image
+  dessinée dans le cadre en demi-blocs colorés, deux pixels par cellule,
+  assez pour voir ce qu'est une vidéo. La ligne d'état de mpv est coupée
+  (`--really-quiet`), car elle s'écrirait par-dessus l'image ; l'image montre
+  le temps quand vous avancez, reculez ou mettez en pause.
+- **Alt+P** lit une vidéo avec tout le terminal : Xylem laisse l'écran à mpv
+  et revient quand il se termine. Dans un terminal qui dessine des images
+  avec le protocole de Kitty (Kitty, Ghostty, WezTerm, avec `pictures`
+  activé), mpv dessine la vraie image (`--vo=kitty`) ; dans les autres, les
+  demi-blocs, plus grands. Alt+P utilise toujours mpv.
+- **Ctrl+P** lit les fichiers audio et les vidéos marqués l'un après
+  l'autre, dans l'ordre de la liste, avec mpv dans le cadre : sans image quand
+  tous sont des morceaux, en demi-blocs quand l'un est une vidéo. `<` et `>`
+  passent au fichier précédent et au suivant. Les autres fichiers marqués
+  sont laissés de côté, et le message dit combien. Ctrl+P utilise toujours
+  mpv, et prend jusqu'à 256 KB de chemins à la fois (30 000 octets sous
+  Windows, dont la ligne de commande est plus courte).
+- `[players]` dans le [fichier de configuration](configuration.md) donne à
+  d'autres fichiers, ou aux mêmes, un autre lecteur pour `P` : des motifs de
+  nom et une commande, le premier qui correspond l'emportant, comme dans
+  `[editors]`. Le fichier est ajouté à la fin.
+
+  ```toml
+  [players]
+  "*.mid *.midi" = "timidity"
+  "*.mp3" = "mpg123 -C"
+  ```
+
+- Sans mpv et sans motif, `P` le dit ; `O` ouvre le fichier dans le programme
+  du système.
+- Seuls les fichiers du disque de cette machine sont lus : dans une archive ou
+  par SSH, faites d'abord Copy.
+- La commande s'exécute sans shell, et le fichier est donné par son chemin
+  complet, si bien qu'un nom qui commence par `-` n'est pas lu comme une
+  option. mpv reçoit aussi `--ytdl=no` et `--load-unsafe-playlists=no` après
+  les options de la commande, et `--` avant le fichier : une liste de lecture
+  ou un nom qui ressemble à une adresse ne lui fait rien télécharger.
+- Dans la visionneuse, un fichier audio ou une vidéo s'ouvre comme une page de
+  ce qu'il dit de lui-même : titre, artiste, album, année et durée (d'après
+  les étiquettes des MP3, FLAC, Ogg, Opus et M4A), la taille de l'image et la
+  durée d'une vidéo (d'après les MP4, M4V et MOV) et la taille du fichier.
+  `P` y lance la lecture, Alt+P lit une vidéo avec tout le terminal, et `H`
+  montre ses octets. Dans la vue des fichiers marqués (Ctrl+V), `P` va au
+  fichier précédent, comme avant.
+- Le menu du clic droit d'un fichier audio ou d'une vidéo a **Play**.
 
 ## Caractères de direction cachés
 
@@ -134,9 +196,8 @@ sur le disque de cette machine, pas sur une autre machine ni dans une archive ; 
 | `C` / `M` | [copier / déplacer](copy-move.md) le fichier |
 | `D` ou Del | le [supprimer](delete.md) (Shift+Del : définitivement) |
 | `R` | le [renommer](rename.md) ; Ctrl+R renomme les fichiers marqués avec un masque |
-| `W` / `Ctrl+W` | filtrer par [condition SQL](sql.md#une-condition-sql-w) (liste / marqués) |
-| `P` / `Ctrl+P` | [boîte de recherche](sql.md#la-boîte-de-recherche-p) : trouver des fichiers par mots au fil de la frappe |
-| `Alt+N` | [indexer](sql.md#mots-entiers-et-un-index--words) cette branche, pour words() dans W et dans la boîte de recherche |
+| `K` / `Ctrl+K` | [seeK](sql.md) : trouver des fichiers par des mots ou une condition SQL (dossier et sous-dossiers / marqués) |
+| `Alt+N` | [indexer](sql.md#un-index) les mots de cette branche, ou faire le [catalogue du disque](sql.md#un-catalogue-du-disque), pour que seeK réponde instantanément |
 | `A` | [permissions](attributes.md) |
 | `N` | [modifier la date](attributes.md) |
 | Alt+S | [trier](sort.md) |

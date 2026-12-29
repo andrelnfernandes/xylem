@@ -50,7 +50,7 @@ desatualizado, abra uma issue.
 **O que diferencia o Xylem.** A árvore é lida para a memória, e uma tecla
 mostra numa lista só os arquivos de um ramo inteiro, ou de tudo o que foi lido
 (Branch, Showall), filtrados por nome, data e tamanho (Filespec) ou por uma
-condição SQL (`W`), com os bytes que combinam e os marcados contados enquanto
+condição SQL (seeK, `K`), com os bytes que combinam e os marcados contados enquanto
 você trabalha. Marque ali o que quiser e copie, mova, renomeie ou exclua tudo
 de uma vez. Vários dos programas acima também juntam numa lista arquivos de
 muitas pastas (o panelize do mc, as visões personalizadas do vifm, os
@@ -139,7 +139,7 @@ deixa para outros programas", mais abaixo.
 | Histórico | janela de histórico com favoritos | ↑ no prompt abre uma lista (digitar filtra, Del esquece), um histórico por tipo, salvo entre sessões |
 | Configuração | 7 páginas, editor de cores por elemento (F4), Alt-Export | 4 páginas com as opções que fazem sentido no Linux; F4 escolhe entre 12 temas prontos; cores individuais em `config.toml` |
 | Tela dividida | painéis opcionais de estatísticas por lado | sem painel de estatísticas |
-| Menus | menu Ctrl/Alt ao segurar a tecla | igual em terminais com o protocolo do kitty; F4 em qualquer terminal |
+| Menus | menu Ctrl/Alt ao segurar a tecla | igual em terminais com o protocolo do kitty e no Windows; F4 em qualquer terminal |
 
 Opções de configuração do ZTreeWin que não foram trazidas por serem específicas
 do Windows: atributos RSH, junções (*junctions*), OEM/ANSI, EBCDIC, tamanho da
@@ -157,7 +157,7 @@ Coisas para as quais o manual do ZTreeWin v2.2 não tem equivalente:
   visualizador, o Copiar, o Edit e o eXecute funcionam em outra máquina, que também tem seu
   próprio terminal. Veja [máquinas remotas](remote.md).
 - **Armazenamento na nuvem:** Google Drive, S3 e os outros serviços que o rclone suporta, montados e mostrados como uma árvore. Veja [armazenamento na nuvem](cloud.md).
-- **SQL na lista de arquivos** (`W`): `ext = 'jpg' AND size > 10000000` mantém os arquivos que atendem à condição, e `contains()` e `words()` olham dentro deles; a caixa de busca (`P`) encontra arquivos pelas palavras que contêm. Veja [encontrar arquivos](sql.md).
+- **SQL na lista de arquivos** (seeK, `K`): `ext = 'jpg' AND size > 10000000` encontra os arquivos que atendem à condição, `content LIKE '%x%'` olha dentro deles, e palavras sozinhas encontram arquivos pelo nome ou pelo texto, na pasta e nas subpastas; os resultados viram a lista. Veja [encontrar arquivos](sql.md).
 - **JFC** (J): dois arquivos lado a lado, o mais antigo à esquerda, com as
   linhas que mudaram e as palavras nelas destacadas, `}` e `{` para ir de uma
   diferença à seguinte, e busca, com limites de tempo, de linhas e de memória.

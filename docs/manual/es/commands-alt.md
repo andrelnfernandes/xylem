@@ -26,13 +26,14 @@ En el orden del menú. "Árbol" y "Archivos" indican dónde funciona la tecla.
 | Alt+L | Log | sí | sí | Convierte el directorio bajo el cursor en la raíz del árbol. Lo registrado y las marcas se descartan. [Treespec y Log](treespec.md) |
 | Alt+M | Move | | sí | Mueve los archivos marcados recreando la ruta de cada uno bajo el destino. [Copiar y mover](copy-move.md) |
 | Alt+P | Prune | sí | | Elimina el directorio junto con todo su contenido, definitivamente, tras confirmar escribiendo la palabra solicitada. [Eliminar](delete.md) |
+| Alt+P | Play whole | | sí | Reproduce un vídeo con el terminal entero: en imágenes donde el terminal las dibuja con el protocolo de Kitty, si no en bloques de colores. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo) |
 | Alt+Q | Quit here | sí | sí | Sale del programa y deja la shell en el directorio actual. Requiere la función de shell descrita en [Salir y cambiar el directorio de la shell](quit.md). |
 | Alt+R | Release | sí | | Libera la rama de la memoria, como hace `-`. Las marcas se pierden. |
 | Alt+S | Sort | sí | sí | Ordena la ventana de archivos por nombre, extensión, fecha o tamaño. [Ordenar](sort.md) |
 | Alt+U | Usage | sí | sí | Lista las carpetas y archivos de la rama según el espacio que ocupan, de mayor a menor. [Uso de disco](usage.md) |
 | Alt+V | Views | sí | sí | Abre las vistas de la lista: el Escaneo, que señala lo que merece una mirada, la Línea de tiempo, por fecha, y la Tabla, la lista en el visor de tablas. [Vistas](views.md) |
 | Alt+Y | Yank | sí | sí | Abre las formas en que se puede copiar la ruta: entera, el nombre, la carpeta, desde la carpeta actual, entre comillas para un shell, como dirección `file://`; y lo mismo para los archivos marcados. |
-| Alt+N | iNdex | sí | sí | Indexa las palabras de los archivos registrados de la rama para que `words()` en una condición SQL responda al instante. [El índice](sql.md#palabras-enteras-y-un-índice-words) |
+| Alt+N | iNdex | sí | sí | Indexa las palabras de los archivos registrados de la rama, o hace el catálogo de su disco, para que seeK responda al instante. [El índice](sql.md#un-índice) |
 
 ## Otras teclas
 

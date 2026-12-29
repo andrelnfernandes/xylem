@@ -45,6 +45,7 @@ use crate::viewer::{self, Action as ViewerAction, SearchFrom, Viewer};
 mod actions;
 mod batch_cmd;
 pub use batch_cmd::{BatchGuide, BatchPreview, TemplateReading};
+mod choose_cmd;
 mod commands;
 mod compare_cmd;
 pub use compare_cmd::{CompareState, CompareView};
@@ -101,6 +102,8 @@ pub struct EditorPty {
     pub program: String,
     pub term: Terminal,
     pub theme_dir: Option<PathBuf>,
+    /// A player (P), not an editor.
+    pub player: bool,
 }
 
 impl Drop for EditorPty {
@@ -182,6 +185,8 @@ pub(crate) enum AfterLog {
     Usage(NodeId),
     /// Looks for duplicates in this branch.
     Duplicates(NodeId),
+    /// The seeK box looks in the branch, now read.
+    Seek,
 }
 
 /// Which menu the footer shows: the normal one or the Ctrl/Alt commands one.
@@ -208,7 +213,7 @@ pub struct App {
     /// Ongoing Ctrl+S.
     pub search_job: Option<SearchJob<FileRef>>,
     /// P / Ctrl+P: floating search box by words.
-    pub search_box: Option<crate::search_box::SearchBox>,
+    pub seek: Option<crate::seek::Seek>,
     /// W with `contains`: the files being read, in the window `.1`; `.2` once
     /// the user said yes to reading them.
     pub content_job: Option<(crate::model::query::ContentJob, usize, bool)>,
@@ -218,6 +223,8 @@ pub struct App {
     pub hash_job: Option<hash_cmd::HashJob>,
     /// Alt+N: a branch being indexed, in another thread.
     pub index_job: Option<crate::index::IndexJob>,
+    /// Alt+N, Files of the disk: its catalog being made, in another thread.
+    pub catalog_job: Option<crate::catalog::CatalogJob>,
     /// Last search term (Ctrl+S and the viewer share it, so that
     /// Space in Ctrl+V continues the search done with Ctrl+S).
     pub search: Option<SearchSpec>,
@@ -328,6 +335,8 @@ pub struct App {
     pub keymap: Keymap,
     /// The `[editors]` table: which editor E uses for each file.
     pub editors: Editors,
+    /// The `[players]` table: which program P plays each file with.
+    pub players: crate::players::Players,
     pub should_quit: bool,
     /// Until when the start screen with the name stays up (the option `splash`).
     pub splash: Option<Instant>,
@@ -342,6 +351,12 @@ pub struct App {
     pub update_state: Option<PathBuf>,
     /// Alt+Q: the directory for the shell to go to on exit.
     pub quit_dir: Option<PathBuf>,
+    /// `xy --chooser-file`: Xylem picks files for another program.
+    pub chooser: Option<crate::chooser::Chooser>,
+    /// What Enter chose, written by `main` on the way out. Any command but
+    /// Choose empties it, so that a quit declined at its question and a Q
+    /// later never hand over that old choice.
+    pub chosen: Option<Vec<PathBuf>>,
     /// Ctrl/Alt currently pressed (only on terminals that report it).
     pub held: Option<MenuMode>,
     /// Menu chosen with F4 (or F9); the next letter receives that modifier.
@@ -376,6 +391,11 @@ pub struct App {
     terminal_remote: Option<std::sync::Arc<crate::remote::Remote>>,
     /// Editor running inside Xylem's frame (`editor_in_frame = true`).
     pub editor_pty: Option<EditorPty>,
+    /// The program in `external` is a player (P): framed, it says so and
+    /// changes no file.
+    pub playing: bool,
+    /// The player has the whole terminal (Alt+P), not the frame.
+    pub playing_whole: bool,
     /// What each part of the last frame drawn is, for the mouse.
     pub hits: crate::mouse::HitMap,
     /// The last click, for a double click.
@@ -424,9 +444,10 @@ impl App {
             job: None,
             cloud_log: None,
             search_job: None,
-            search_box: None,
+            seek: None,
             content_job: None,
             index_job: None,
+            catalog_job: None,
             select_job: None,
             hash_job: None,
             search: None,
@@ -482,6 +503,7 @@ impl App {
             last_trashed: Vec::new(),
             keymap: Keymap::default(),
             editors: Editors::default(),
+            players: Default::default(),
             should_quit: false,
             splash: None,
             update: None,
@@ -489,6 +511,8 @@ impl App {
             update_fetch: crate::update::fetch_with_curl,
             update_state: None,
             quit_dir: None,
+            chooser: None,
+            chosen: None,
             held: None,
             sticky: MenuMode::Normal,
             git_status,
@@ -503,6 +527,8 @@ impl App {
             parked_terminals: Vec::new(),
             terminal_remote: None,
             editor_pty: None,
+            playing: false,
+            playing_whole: false,
             hits: crate::mouse::HitMap::default(),
             last_click: None,
             drag: None,
@@ -522,11 +548,16 @@ impl App {
     /// Applies the configuration: options, keys, formats and theme. Used at
     /// startup and when the config screen saves.
     pub fn apply_config(&mut self, config: &Config) -> Result<(), String> {
-        let keymap = Keymap::from_config(&config.keys, &config.options)?;
+        let mut keymap = Keymap::from_config(&config.keys, &config.options)?;
+        if let Some(chooser) = &self.chooser {
+            keymap.bind_choose(chooser.dir);
+        }
         let theme = Theme::from_config(config)?;
         let editors = Editors::from_config(&config.editors)?;
+        let players = crate::players::Players::from_config(&config.players)?;
         self.keymap = keymap;
         self.editors = editors;
+        self.players = players;
         highlight::set_xt_theme(&config.theme, theme.background);
         highlight::set_enabled(config.options.syntax_highlight);
         config::set_theme(theme);
@@ -738,6 +769,7 @@ impl App {
             || self.search_job.is_some()
             || self.content_job.as_ref().is_some_and(|(_, _, go)| *go)
             || self.index_job.is_some()
+            || self.catalog_job.is_some()
             || self.select_job.is_some()
             || self.hash_job.is_some()
             || self.archive_job.is_some()
@@ -756,9 +788,22 @@ impl App {
             || self.scan.as_ref().is_some_and(ScanView::running)
             || self.fuzzy_running()
             || self
-                .search_box
+                .seek
                 .as_ref()
-                .is_some_and(crate::search_box::SearchBox::wants_tick)
+                .is_some_and(crate::seek::Seek::wants_tick)
+    }
+
+    /// The menu that shows while a key is held, from which of Ctrl and Alt
+    /// are down (where the terminal cannot say, as on Windows). Both down is
+    /// AltGr on many keyboards, sent as Ctrl+Alt: no menu, so typing with it
+    /// does not flash one.
+    #[cfg_attr(all(not(windows), not(test)), expect(dead_code))]
+    pub fn held_menu(ctrl: bool, alt: bool) -> Option<MenuMode> {
+        match (ctrl, alt) {
+            (true, false) => Some(MenuMode::Ctrl),
+            (false, true) => Some(MenuMode::Alt),
+            _ => None,
+        }
     }
 
     /// Menu to show in the footer.
@@ -781,34 +826,48 @@ impl App {
         // takes most of the budget, and what goes on behind it goes on too.
         if let Some(wait) = self.fuzzy_tick(budget * 4 / 5)
             && !self.busy_without_box()
-            && self.search_box.is_none()
+            && self.seek.is_none()
         {
             std::thread::sleep(wait.min(budget));
             return;
         }
-        // The search box first, and without returning: a log or a copy going
+        // The seeK box first, and without returning: a log or a copy going
         // on behind it goes on too.
-        if let Some(sb) = &mut self.search_box {
+        if let Some(seek) = &mut self.seek {
             #[cfg(not(test))]
             const DEBOUNCE: Duration = Duration::from_millis(150);
             #[cfg(test)]
             const DEBOUNCE: Duration = Duration::ZERO;
 
-            if sb.last_searched != sb.input.text {
-                let waited = sb.last_edit.elapsed();
-                if waited >= DEBOUNCE {
-                    let pane = &self.panes[self.active];
-                    sb.update_search(pane);
+            if seek.stale() && self.job.is_none() && self.cloud_log.is_none() {
+                let waited = seek.last_edit.elapsed();
+                // The whole disk is walked again for each search: a longer
+                // pause in the typing first.
+                let pause = if seek.universe == crate::seek::Universe::Disk {
+                    DEBOUNCE * 4
+                } else {
+                    DEBOUNCE
+                };
+                if waited >= pause {
+                    self.seek_search();
                 } else if !self.busy_without_box() {
                     // Nothing else to do: wait for the pause in the typing
                     // instead of spinning.
-                    std::thread::sleep((DEBOUNCE - waited).min(budget));
+                    std::thread::sleep((pause - waited).min(budget));
                     return;
                 }
             }
-            if let Some(sb) = &mut self.search_box {
-                let pane = &self.panes[self.active];
-                sb.step_unindexed(budget, pane);
+            let mut apply = false;
+            if let Some(seek) = &mut self.seek {
+                seek.step(budget, &self.panes[self.active]);
+                if seek.apply_when_done && seek.done() {
+                    // Nothing found: the box stays, saying why.
+                    seek.apply_when_done = false;
+                    apply = !seek.results.is_empty();
+                }
+            }
+            if apply {
+                self.apply_seek();
             }
         }
         // The Scan's thread works by itself, and nothing else waits on it.
@@ -837,7 +896,8 @@ impl App {
                         if let Some(dir) = dest.parent() {
                             self.rescan_everywhere(&[dir]);
                         }
-                        let mut m = format!("Archived {count} files into {}", dest.display());
+                        let files = if count == 1 { "file" } else { "files" };
+                        let mut m = format!("Archived {count} {files} into {}", dest.display());
                         if let Some(e) = errors.first() {
                             m.push_str(&format!(". {} errors, first: {e}", errors.len()));
                         }
@@ -868,6 +928,13 @@ impl App {
             match job.poll() {
                 Some(result) => self.finish_index(result),
                 // The thread works by itself: only a little wait here.
+                None => std::thread::sleep(budget.min(Duration::from_millis(20))),
+            }
+            return;
+        }
+        if let Some(job) = &self.catalog_job {
+            match job.poll() {
+                Some(result) => self.finish_catalog(result),
                 None => std::thread::sleep(budget.min(Duration::from_millis(20))),
             }
             return;
@@ -923,6 +990,13 @@ impl App {
             AfterLog::Refresh => window.refresh_files(),
             AfterLog::Usage(id) => window.usage = Some(crate::usage::UsageView::new(id)),
             AfterLog::Duplicates(id) => self.duplicates_logged(id),
+            AfterLog::Seek => {
+                window.refresh_files();
+                if let Some(seek) = &mut self.seek {
+                    seek.loading = false;
+                    seek.invalidate();
+                }
+            }
         }
     }
 

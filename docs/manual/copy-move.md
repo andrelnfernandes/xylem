@@ -12,6 +12,10 @@ A directory (relative to the directory under the tree cursor, absolute, or with
 tree to [pick the folder](picker.md); **↑** opens the earlier destinations
 as a [list](execute.md#history).
 
+**Tab** completes the name of a folder from what is typed (case ignored), and
+each Tab after it goes to the next folder at that level (Shift+Tab, the one
+before); Log does the same.
+
 Without a split, the prompt opens empty, as in [Log](treespec.md), and the
 list of **↑** has the same places: the folders copied or moved to and those
 logged, the last one at the bottom. Enter on an empty prompt does nothing.

@@ -30,7 +30,19 @@ impl App {
         let base = self.outer.as_deref().unwrap_or(self).current_path();
         let file = prompt.picks_file();
         let base = if file { self.disk_dir() } else { base };
-        let typed = ops::resolve_path(&prompt.input.text, &base);
+        let mut typed = ops::resolve_path(&prompt.input.text, &base);
+        // A name half typed (`Pasta`): the folder it starts, else the
+        // nearest folder above that exists, not the root of the tree.
+        if !file && !typed.exists() {
+            typed = complete_folder(&base, &prompt.input.text, true)
+                .map(|t| ops::resolve_path(&t, &base))
+                .unwrap_or_else(|| {
+                    typed
+                        .ancestors()
+                        .find(|a| a.is_dir())
+                        .map_or(base.clone(), Path::to_path_buf)
+                });
+        }
         let start = match prompt.kind.folder() {
             Some(true) => typed.parent().map_or(base, Path::to_path_buf),
             _ if file && !typed.is_dir() => typed.parent().map_or(base, Path::to_path_buf),
@@ -206,13 +218,58 @@ impl App {
             }
             return;
         }
-        let mut text = self.current_path().to_string_lossy().into_owned();
-        if !text.ends_with(std::path::is_separator) {
-            text.push(std::path::MAIN_SEPARATOR);
-        }
+        // Empty: what is typed goes from here, with nothing to delete first.
+        // F2 puts this path in the line, ↑ the earlier ones.
         let origin = self.current();
         self.treespec_back.clear();
-        self.open_prompt(PromptKind::Treespec { origin }, "TREESPEC: ".into(), &text);
+        self.open_prompt(PromptKind::Treespec { origin }, "TREESPEC: ".into(), "");
+    }
+
+    /// The directory the Treespec was opened in, ending in a separator.
+    fn treespec_base(&self, origin: NodeId) -> String {
+        let mut base = self.tree.path(origin).to_string_lossy().into_owned();
+        if !base.ends_with(std::path::is_separator) {
+            base.push(std::path::MAIN_SEPARATOR);
+        }
+        base
+    }
+
+    /// A path of its own: from the root, a drive (`C:`) or home (`~`). Anything
+    /// else in the Treespec goes from the directory it was opened in.
+    fn treespec_whole(text: &str) -> bool {
+        let path = Path::new(text);
+        text.starts_with('~')
+            || path.has_root()
+            || matches!(
+                path.components().next(),
+                Some(std::path::Component::Prefix(_))
+            )
+    }
+
+    /// The whole path the Treespec's text stands for.
+    fn treespec_abs(base: &str, text: &str) -> String {
+        if Self::treespec_whole(text) {
+            text.to_string()
+        } else {
+            format!("{base}{text}")
+        }
+    }
+
+    /// A whole path as the line shows it: still relative to `base` if what
+    /// was typed was, as long as it stays under `base`.
+    fn treespec_shown(base: &str, relative: bool, abs: String) -> String {
+        match abs.strip_prefix(base) {
+            Some(rest) if relative => rest.to_string(),
+            _ => abs,
+        }
+    }
+
+    /// The origin of the Treespec open, if one is.
+    fn treespec_origin(&self) -> Option<NodeId> {
+        match self.prompt.as_ref()?.kind {
+            PromptKind::Treespec { origin } => Some(origin),
+            _ => None,
+        }
     }
 
     /// Ctrl+← in the Treespec: the path one folder up, ending in a separator
@@ -235,15 +292,35 @@ impl App {
         let text = prompt.input.text.clone();
         let before = text.clone();
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let base = self.treespec_base(origin);
+        let relative = !Self::treespec_whole(&text);
+        let abs = Self::treespec_abs(&base, &text);
+        let Some(prompt) = &mut self.prompt else {
+            return;
+        };
         // Ctrl+← takes a folder off the path, Ctrl+→ brings it back; any
         // other change starts a new path, with nothing to bring back.
+        // Backspace on an empty line or right after a separator goes up a
+        // folder too: inside a name it still takes off a letter.
+        let up_key = (key.code == KeyCode::Left && ctrl)
+            || (key.code == KeyCode::Backspace
+                && !ctrl
+                && (text.is_empty() || text.ends_with(std::path::is_separator)));
         match key.code {
-            KeyCode::Left if ctrl => {
-                if let Some(up) = Self::treespec_up(&text) {
+            _ if up_key => {
+                if let Some(up) = Self::treespec_up(&abs) {
+                    let up = Self::treespec_shown(&base, relative, up);
                     self.treespec_back.push(text);
                     prompt.input.set_text(up.clone());
                     self.treespec_follow(&up);
                 }
+                return;
+            }
+            // The directory it was opened in, as a whole path.
+            KeyCode::F(2) => {
+                self.treespec_back.clear();
+                prompt.input.set_text(base.clone());
+                self.treespec_follow(&base);
                 return;
             }
             KeyCode::Right if ctrl => {
@@ -256,19 +333,24 @@ impl App {
             _ => {}
         }
         let new_text = match key.code {
+            // First: a path from the root.
+            KeyCode::Char('/' | '\\') if text.is_empty() => {
+                Some(std::path::MAIN_SEPARATOR.to_string())
+            }
             KeyCode::Char('/' | '\\') => {
-                let mut t = self.treespec_complete(&text).unwrap_or(text.clone());
+                let mut t = self.treespec_complete(&abs).unwrap_or(abs.clone());
                 if !t.ends_with(std::path::is_separator) {
                     t.push(std::path::MAIN_SEPARATOR);
                 }
-                Some(t)
+                Some(Self::treespec_shown(&base, relative, t))
             }
             KeyCode::Tab | KeyCode::BackTab => {
                 let forward = key.code == KeyCode::Tab;
-                match self.treespec_complete(&text) {
-                    Some(t) if t != text => Some(t),
-                    _ => self.treespec_sibling(&text, forward),
+                match self.treespec_complete(&abs) {
+                    Some(t) if t != abs => Some(t),
+                    _ => self.treespec_sibling(&abs, forward),
                 }
+                .map(|t| Self::treespec_shown(&base, relative, t))
             }
             _ => None,
         };
@@ -283,7 +365,15 @@ impl App {
             None => match prompt.input.handle_key(key) {
                 LineEvent::Submit => {
                     let prompt = self.prompt.take().unwrap();
-                    self.submit(prompt.kind, prompt.input.text);
+                    let text = prompt.input.text;
+                    // Nothing typed: stays where it was.
+                    if text.trim().is_empty() {
+                        self.show_node(origin);
+                        return;
+                    }
+                    // The history keeps the whole path: a relative one would
+                    // mean another place next time.
+                    self.submit(prompt.kind, Self::treespec_abs(&base, &text));
                     return;
                 }
                 LineEvent::Cancel => {
@@ -303,7 +393,11 @@ impl App {
     /// Puts the tree cursor on what the Treespec says so far, without waiting
     /// for a slow directory: [`App::apply_reads`] calls it again when it arrives.
     pub(crate) fn treespec_follow(&mut self, text: &str) {
-        if let Some(id) = self.treespec_target(text, false) {
+        let text = match self.treespec_origin() {
+            Some(origin) => Self::treespec_abs(&self.treespec_base(origin), text),
+            None => text.to_string(),
+        };
+        if let Some(id) = self.treespec_target(&text, false) {
             self.show_node(id);
         }
     }
@@ -427,7 +521,7 @@ impl App {
         let n = self.files.len();
         let files = if n == 1 { "file meets" } else { "files meet" };
         self.message = Some(format!(
-            "{n} {files} the condition: Ctrl+T tags them, W with no text shows all again"
+            "{n} {files} the condition: Ctrl+T tags them; K, then Enter with nothing typed, shows all again"
         ));
         Ok(())
     }
@@ -456,7 +550,7 @@ impl App {
             query,
             candidates,
             self.content_opener(),
-            self.type_of(),
+            self.probes(),
             std::time::SystemTime::now(),
             &|c| lookup.answer(c),
         );
@@ -496,46 +590,130 @@ impl App {
         Ok(())
     }
 
-    /// Alt+N: asks to index the branch under the cursor (the folder of the
-    /// file, in the file window), or what to do with its index.
+    /// Alt+N: asks whether to index the words of the branch under the cursor
+    /// (the folder of the file, in the file window) or to make the catalog
+    /// of its disk, or which of them to delete.
     pub(crate) fn ask_index(&mut self) {
-        if !crate::index::available() {
-            self.message = Some("This Xylem was built without the index".into());
-            return;
-        }
         if self.remote.is_some() || self.archive.is_some() {
             self.message = Some("The index is only for folders of this machine".into());
             return;
         }
-        let id = match self.focus {
-            Focus::Tree => self.current(),
-            Focus::Files => self.header_dir(),
-        };
+        let id = self.index_node();
         let root = self.tree.path(id);
         if self.tree.reads_slowly(&root) {
             self.message = Some("No index on a cloud mount: each file would be downloaded".into());
             return;
         }
-        let files = self.index_files(id);
-        let bytes: u64 = files.iter().map(|f| f.stamp.size).sum();
-        let what = format!(
-            "{} logged files of {} ({})",
-            info::group(files.len() as u64),
-            root.display(),
-            crate::usage::size(bytes)
-        );
-        if crate::index::roots().contains(&root) {
-            self.ask_options(
-                crate::app::prompts::ConfirmKind::IndexBranch { id, exists: true },
-                format!("This branch has an index. Index the {what} again?"),
-                crate::app::prompts::INDEX_OPTIONS,
-            );
+        let top = crate::disk_walk::top_of(&root);
+        let has_words = crate::index::roots().contains(&root);
+        let words = if crate::index::available() {
+            let files = self.index_files(id);
+            let bytes: u64 = files.iter().map(|f| f.stamp.size).sum();
+            format!(
+                "the words of {} {} of {} ({}){}",
+                info::group(files.len() as u64),
+                if files.len() == 1 { "file" } else { "files" },
+                root.display(),
+                crate::usage::size(bytes),
+                if has_words { ", again" } else { "" }
+            )
         } else {
-            self.ask(
-                crate::app::prompts::ConfirmKind::IndexBranch { id, exists: false },
-                format!("Index the {what}? It is a copy of their words, kept in your cache"),
-            );
+            format!("the words of {} (not in this Xylem)", root.display())
+        };
+        let catalog = crate::catalog::about(&top);
+        let disk = match &catalog {
+            Some(Ok(a)) => format!(
+                "the files of the disk {} again (catalog of {})",
+                top.display(),
+                crate::catalog::date(a.made)
+            ),
+            Some(Err(_)) => format!(
+                "the files of the disk {} again (its catalog is damaged)",
+                top.display()
+            ),
+            None => format!("the files of the disk {}", top.display()),
+        };
+        let options = if has_words || catalog.is_some() {
+            crate::app::prompts::INDEX_KEPT_OPTIONS
+        } else {
+            crate::app::prompts::INDEX_OPTIONS
+        };
+        self.ask_options(
+            crate::app::prompts::ConfirmKind::IndexBranch { id },
+            format!("Index {words}, or {disk}?"),
+            options,
+        );
+    }
+
+    /// The branch Alt+N is about.
+    fn index_node(&self) -> NodeId {
+        match self.focus {
+            Focus::Tree => self.current(),
+            Focus::Files => self.header_dir(),
         }
+    }
+
+    /// Alt+N, Delete one: which.
+    pub(crate) fn ask_delete_index(&mut self, id: NodeId) {
+        let root = self.tree.path(id);
+        let top = crate::disk_walk::top_of(&root);
+        let has = |yes: bool| if yes { "" } else { " (none)" };
+        self.ask_options(
+            crate::app::prompts::ConfirmKind::DeleteIndex { id },
+            format!(
+                "Delete the index of the words of {}{}, or the catalog of the disk {}{}?",
+                root.display(),
+                has(crate::index::roots().contains(&root)),
+                top.display(),
+                has(crate::catalog::about(&top).is_some())
+            ),
+            crate::app::prompts::INDEX_OPTIONS,
+        );
+    }
+
+    /// Alt+N, Files of the disk: makes the catalog of the disk of `id`.
+    pub(crate) fn start_catalog(&mut self, id: NodeId) {
+        let top = crate::disk_walk::top_of(&self.tree.path(id));
+        self.catalog_job = Some(crate::catalog::CatalogJob::start(top));
+    }
+
+    pub(crate) fn delete_catalog(&mut self, id: NodeId) {
+        let top = crate::disk_walk::top_of(&self.tree.path(id));
+        self.message = Some(match crate::catalog::delete(&top) {
+            Ok(true) => format!("The catalog of {} was deleted", top.display()),
+            Ok(false) => format!("{} has no catalog", top.display()),
+            Err(e) => format!("Cannot delete the catalog of {}: {e}", top.display()),
+        });
+    }
+
+    /// The catalog is made, or Esc stopped it.
+    pub(crate) fn finish_catalog(&mut self, result: Result<crate::catalog::Made, String>) {
+        let Some(job) = self.catalog_job.take() else {
+            return;
+        };
+        let g = info::group;
+        self.message = Some(match result {
+            Err(e) => format!("Cannot make the catalog of {}: {e}", job.top.display()),
+            Ok(m) if m.stopped => format!(
+                "Stopped: no new catalog of {}; the one of before stays, if there was one",
+                job.top.display()
+            ),
+            Ok(m) => {
+                let mut text = format!(
+                    "The catalog of {} has {} files in {} folders: seeK on the whole disk answers from it first",
+                    job.top.display(),
+                    g(m.files),
+                    g(m.folders)
+                );
+                if m.unreadable > 0 {
+                    text.push_str(&format!(
+                        "; {} folders could not be read (no permission)",
+                        g(m.unreadable)
+                    ));
+                }
+                text
+            }
+        });
     }
 
     /// The logged files of the branch `id` the index takes.
@@ -561,6 +739,10 @@ impl App {
     }
 
     pub(crate) fn start_index(&mut self, id: NodeId) {
+        if !crate::index::available() {
+            self.message = Some("This Xylem was built without the index of words".into());
+            return;
+        }
         let root = self.tree.path(id);
         let files = self.index_files(id);
         self.index_job = Some(crate::index::IndexJob::start(root, files));
@@ -585,7 +767,7 @@ impl App {
             Err(e) => format!("Cannot index {}: {e}", job.root.display()),
             Ok(r) => {
                 let mut m = format!(
-                    "{} {}: {} files indexed, {} already up to date",
+                    "{} {}: {} {} indexed, {} already up to date",
                     if r.stopped {
                         "Stopped indexing"
                     } else {
@@ -593,6 +775,7 @@ impl App {
                     },
                     job.root.display(),
                     g(r.indexed),
+                    if r.indexed == 1 { "file" } else { "files" },
                     g(r.kept)
                 );
                 if r.removed > 0 {
@@ -723,7 +906,11 @@ impl App {
         let script = header.is_some();
         let mut data = header.unwrap_or_default().to_vec();
         for s in &sources {
-            data.extend(shell::batch_line(mask, &s.path, s.size));
+            data.extend(if script {
+                shell::batch_script_line(mask, &s.path, s.size)
+            } else {
+                shell::batch_line(mask, &s.path, s.size)
+            });
             data.extend_from_slice(shell::NEWLINE);
         }
         let mut out = fs::OpenOptions::new()
@@ -909,7 +1096,8 @@ impl App {
             return self.connect(address);
         }
         let path = ops::resolve_path(text, &self.current_path());
-        let path = dunce::canonicalize(&path).map_err(|e| format!("Cannot log {text}: {e}"))?;
+        let path =
+            crate::platform::canonicalize(&path).map_err(|e| format!("Cannot log {text}: {e}"))?;
         if !path.is_dir() {
             return Err(format!("{} is not a directory", path.display()));
         }
@@ -939,7 +1127,7 @@ impl App {
             return;
         }
         let path = self.tree.path(id);
-        let path = match dunce::canonicalize(&path) {
+        let path = match crate::platform::canonicalize(&path) {
             Ok(path) if path.is_dir() => path,
             Ok(path) => {
                 self.message = Some(format!("{} is not a directory", path.display()));
@@ -971,7 +1159,7 @@ impl App {
     /// Jumps directly to a directory path: if it is inside the current tree, moves
     /// the cursor there and expands as needed; otherwise opens it as a new root.
     pub(crate) fn jump_to_path(&mut self, path: &Path) -> Result<(), String> {
-        let path = dunce::canonicalize(path)
+        let path = crate::platform::canonicalize(path)
             .map_err(|e| format!("Cannot jump to {}: {e}", path.display()))?;
         if !path.is_dir() {
             return Err(format!("{} is not a directory", path.display()));
@@ -1491,7 +1679,8 @@ impl App {
         dirs.dedup();
         self.rescan_everywhere(&dirs);
         let what = platform::describe_mode(0).0;
-        let mut msg = format!("{what} set to {} on {changed} files", text.trim());
+        let files = if changed == 1 { "file" } else { "files" };
+        let mut msg = format!("{what} set to {} on {changed} {files}", text.trim());
         if let Some(e) = errors.first() {
             msg.push_str(&format!(". {} errors, first: {e}", errors.len()));
         }
@@ -1539,7 +1728,8 @@ impl App {
         let mut dirs: Vec<&Path> = paths.iter().filter_map(|p| p.parent()).collect();
         dirs.dedup();
         self.rescan_everywhere(&dirs);
-        let mut msg = format!("Permissions set to {} on {changed} files", text.trim());
+        let files = if changed == 1 { "file" } else { "files" };
+        let mut msg = format!("Permissions set to {} on {changed} {files}", text.trim());
         if let Some(e) = errors.first() {
             msg.push_str(&format!(". {} errors, first: {e}", errors.len()));
         }

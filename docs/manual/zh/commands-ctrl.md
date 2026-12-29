@@ -18,17 +18,17 @@ Ctrl 配合字母会在已标记的文件上执行命令。在文件窗口中，
 | Ctrl+C | Copy | 是 | 是 | 将已标记的文件复制到同一目标目录中，不保留其路径。Alt+C 则保留路径。[复制与移动](copy-move.md) |
 | Ctrl+D | Delete | 是 | 是 | 询问后删除已标记的文件。启用 `delete_to_trash` 时放入回收站。[删除](delete.md) |
 | Ctrl+G | Git | 是 | 是 | 打开 Git 菜单。仅在启用 Git 选项时显示。[Git](git.md) |
+| Ctrl+K | seeK | 是 | 是 | 在所有已载入内容中已标记的文件里 seeK。[seeK](sql.md) |
 | Ctrl+M | Move | 是 | 是 | 将已标记的文件移动到同一目标目录中。在不支持 kitty 键盘协议的终端中，请按 `F4` `M`。[复制与移动](copy-move.md) |
 | Ctrl+N | New date | | 是 | 修改已标记文件的修改日期。[权限与日期](attributes.md) |
 | Ctrl+O | Open | | 是 | 用系统默认程序逐个打开已标记的文件。[文件窗口](files.md) |
-| Ctrl+P | Phrase | 是 | 是 | 在已标记的文件上打开搜索框：列出包含所输入词语的文件。[搜索框](sql.md#搜索框-p) |
+| Ctrl+P | Play | | 是 | 在 Xylem 的界面框架内用 mpv 依次播放已标记的音频文件和视频。[播放音频和视频](files.md#播放音频和视频) |
 | Ctrl+R | Rename | 是 | 是 | 用掩码批量重命名已标记的文件。[重命名](rename.md) |
 | Ctrl+S | Showall | 是 | | 列出所有已载入的已标记文件。[目录树窗口](tree.md) |
 | Ctrl+S | Search | | 是 | 在已标记文件中搜索文本，并取消不包含该文本文件的标记。[搜索已标记的文件](search.md) |
 | Ctrl+T | Tag | 是 | 是 | 文件窗口：标记整个列表。目录树：标记所有符合 Filespec 的已载入文件。[标记](tagging.md) |
 | Ctrl+U | Untag | 是 | 是 | 文件窗口：取消标记整个列表。目录树：取消标记所有符合 Filespec 的已载入文件。 |
 | Ctrl+V | View | | 是 | 在查看器中依次打开已标记的文件；按 `N` 和 `P` 切换文件。[搜索已标记的文件](search.md) |
-| Ctrl+W | Where | 是 | 是 | 在列表中仅保留符合 SQL 条件的已标记文件。[SQL 条件](sql.md#sql-条件-w) |
 | Ctrl+Y | Yank | 是 | 是 | 将已标记文件的路径复制到剪贴板。 |
 
 ## 功能键

@@ -122,6 +122,42 @@ pub fn picture_bytes(bytes: &[u8], limits: Limits, id: &str) -> Result<Vec<u8>, 
         .map_err(|_| "This picture of the book cannot be read".to_string())
 }
 
+/// Title and author of a FictionBook (FB2, or a ZIP with one), for seeK's
+/// columns: from its `title-info`, read from the first 4 MiB of the book.
+pub(crate) fn doc_meta(path: &std::path::Path) -> Option<crate::meta::Doc> {
+    use std::io::Read;
+    let limits = Limits {
+        part: 4 << 20,
+        total: 4 << 20,
+        time: std::time::Duration::from_secs(1),
+        budget: 1 << 20,
+    };
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(64 << 20)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let (raw, _) = raw_book(&bytes, limits).ok()?;
+    let head = &raw[..raw.len().min(4 << 20)];
+    let text = decode(head, &mut Findings::default()).into_owned();
+    if !text.contains("FictionBook") {
+        return None;
+    }
+    let scan = Scan::read(&text, Instant::now() + limits.time, false);
+    let get = |labels: &[&str]| {
+        scan.meta
+            .iter()
+            .find(|(l, _)| labels.contains(&l.as_str()))
+            .map(|(_, v)| v.clone())
+    };
+    Some(crate::meta::Doc {
+        title: get(&["Title"]),
+        author: get(&["Author", "Authors"]),
+        pages: None,
+    })
+}
+
 /// The book in `bytes` (an FB2, or a ZIP with only one), laid out for
 /// `width`, or why it is not one; `reading` as in [`super::render_with`].
 ///

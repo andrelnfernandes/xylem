@@ -1470,6 +1470,44 @@ fn read_page_solid(solid: &solid::Solid, request: &Request) -> PageRead {
     }
 }
 
+/// Title, author and pages of a comic, for seeK's columns: from its
+/// `ComicInfo.xml` (the title, else the series and number; the writer; the
+/// pages it counts). A ZIP, 7z or TAR comic; a RAR one would take the
+/// outside program, and is left out.
+pub(crate) fn doc_meta(path: &Path) -> Option<crate::meta::Doc> {
+    let kind = match container(&head(path).ok()?)? {
+        Container::Zip => archive::Kind::Zip,
+        Container::SevenZ => archive::Kind::SevenZ,
+        Container::Tar => archive::Kind::Tar,
+        Container::Compressed | Container::Rar => return None,
+    };
+    let comic = crate::panic_guard::catch(|| {
+        let mut reader = archive::Reader::open_as(path, kind).ok()?;
+        let entry = info::find(&reader.list().ok()?)?;
+        let mut out = Vec::new();
+        reader.extract(&entry, &mut out, info::MAX_XML + 1).ok()?;
+        info::parse(&out).ok()
+    })
+    .flatten()?;
+    let title = comic.title.clone().or_else(|| {
+        let series = comic.series.clone()?;
+        Some(match &comic.number {
+            Some(n) => format!("{series} #{n}"),
+            None => series,
+        })
+    });
+    let pages = comic
+        .page_count
+        .as_deref()
+        .and_then(|p| p.trim().parse().ok())
+        .or((comic.pages > 0).then_some(comic.pages as i64));
+    Some(crate::meta::Doc {
+        title,
+        author: comic.writer,
+        pages,
+    })
+}
+
 /// Reads and makes sense of `ComicInfo.xml`, at `entry` of the comic.
 fn read_info(
     path: &Path,

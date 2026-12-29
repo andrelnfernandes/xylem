@@ -51,7 +51,7 @@ Issue, wenn hier etwas veraltet ist.
 **Was Xylem unterscheidet.** Der Baum wird in den Speicher eingelesen, und
 eine Taste zeigt die Dateien eines ganzen Zweigs, oder von allem Eingelesenen,
 in einer einzigen Liste (Branch, Showall), eingeschränkt nach Name, Datum und
-Größe (Filespec) oder durch eine SQL-Bedingung (`W`), wobei die passenden und
+Größe (Filespec) oder durch eine SQL-Bedingung (seeK, `K`), wobei die passenden und
 die markierten Bytes laufend gezählt werden. Markieren Sie dort, was Sie
 wollen, und kopieren, verschieben, benennen oder löschen Sie alles auf einmal.
 Mehrere der Programme oben können ebenfalls Dateien aus vielen Ordnern in eine
@@ -148,7 +148,7 @@ Xylem anderen Programmen überlässt" weiter unten.
 | Verlauf | Verlaufsfenster mit Lesezeichen | ↑ in der Eingabezeile öffnet eine Liste (Tippen filtert, Del vergisst), ein Verlauf pro Eingabetyp, bleibt zwischen Sitzungen erhalten |
 | Konfiguration | 7 Seiten, Farbeditor für einzelne Elemente (F4), Alt-Export | 4 Seiten mit den unter Linux sinnvollen Optionen; F4 wählt aus 12 fertigen Themen; Einzelfarben in `config.toml` |
 | Geteilter Bildschirm | optionale Statistikfelder je Seite | kein Statistikfeld |
-| Menüs | Ctrl-/Alt-Menü beim Gedrückthalten der Taste | ebenso in Terminals mit Kitty-Protokoll; F4 in jedem Terminal |
+| Menüs | Ctrl-/Alt-Menü beim Gedrückthalten der Taste | ebenso in Terminals mit Kitty-Protokoll und unter Windows; F4 in jedem Terminal |
 
 Konfigurationsoptionen aus ZTreeWin, die nicht übernommen wurden, da sie
 Windows-spezifisch sind: RSH-Attribute, Junctions, OEM/ANSI, EBCDIC,
@@ -166,7 +166,7 @@ Dinge, für die das ZTreeWin-v2.2-Handbuch keine Entsprechung hat:
   Betrachter, Kopieren, Edit und eXecute funktionieren auf einem anderen Rechner, der auch
   sein eigenes Terminal hat. Siehe [entfernte Rechner](remote.md).
 - **Cloud-Speicher:** Google Drive, S3 und die anderen von rclone unterstützten Dienste, eingehängt und als Baum gezeigt. Siehe [Cloud-Speicher](cloud.md).
-- **SQL auf der Dateiliste** (`W`): `ext = 'jpg' AND size > 10000000` behält die Dateien, die die Bedingung erfüllen, und `contains()` und `words()` schauen hinein; das Suchfeld (`P`) findet Dateien über die Wörter darin. Siehe [Dateien finden](sql.md).
+- **SQL auf der Dateiliste** (seeK, `K`): `ext = 'jpg' AND size > 10000000` findet die Dateien, die die Bedingung erfüllen, `content LIKE '%x%'` schaut hinein, und Wörter allein finden Dateien über Namen oder Text, im Ordner und seinen Unterordnern; die Ergebnisse werden zur Liste. Siehe [Dateien finden](sql.md).
 - **JFC** (J): zwei Dateien nebeneinander, die ältere links, mit den
   geänderten Zeilen und den darin geänderten Wörtern hervorgehoben, `}` und
   `{`, um von einem Unterschied zum nächsten zu springen, und Suche, mit

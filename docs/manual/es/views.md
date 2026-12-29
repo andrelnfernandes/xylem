@@ -12,10 +12,10 @@ responden bien. Un pequeño menú pregunta cuál, cada una con su letra:
 | `Q` | [Consultas](sql.md#consultas-listas) | ¿Qué ocupa el espacio, qué es lo más grande, qué se repite? Consultas SQL listas |
 
 Una vista trabaja sobre **la lista actual**: el directorio, el Branch o el
-Showall, con el filespec y la condición `W` que estén en vigor. Solo lee: nada
+Showall, con el filespec y la condición de seeK que estén en vigor. Solo lee: nada
 en una vista elimina, mueve ni cambia un archivo. Lo que eliges en ella vuelve
 a la lista clásica como un filtro, y desde ahí Ctrl+T, Ctrl+C o Batch actúan
-como siempre. **W sin texto** quita ese filtro, como hace con una condición.
+como siempre. **K** y luego **Enter** sin texto quita ese filtro, como hace con una condición.
 
 Cada vista puede tener también una tecla propia en `[keys]`
 ([configuración](configuration.md)), sin tecla por defecto: `view_scan`,
@@ -128,18 +128,18 @@ Los archivos sin fecha se cuentan debajo.
 | Enter | vuelve a la ventana de archivos solo con los archivos de la barra o del rango |
 | Esc | vuelve, sin cambiar nada |
 
-Enter convierte la elección en una [condición W](sql.md) sobre `modified`,
+Enter convierte la elección en una [condición seeK](sql.md) sobre `modified`,
 como `modified >= '2026-11-18 00:00:00' AND modified < '2026-11-19 00:00:00'`,
 unida con AND a la condición que ya estaba en vigor. El título de la ventana de
-archivos la muestra, y **W sin texto** la quita.
+archivos la muestra, y **K** y luego **Enter** sin texto la quita.
 
 ## Tabla
 
 La lista se abre en el [visor de tablas](tables.md), un archivo por fila, con
-las columnas de la [condición W](sql.md): `name`, `ext`, `dir`, `size`,
+las columnas de la [condición SQL](sql.md): `name`, `ext`, `dir`, `size`,
 `disk`, `modified`, `age_days`, `mode`, `kind` y `tagged`, y `git` y `dup`
 cuando algún archivo de la lista tiene estado de Git o está en un grupo de
-[duplicados](duplicates.md). Los valores son los que ve `W`, así que una
+[duplicados](duplicates.md). Los valores son los que ve seeK, así que una
 condición que funciona en uno funciona en el otro.
 
 Allí la lista tiene lo que tienen las tablas: el filtro SQL (`\` o `&`), el
@@ -152,9 +152,9 @@ archivo grande.
 |---|---|
 | `\` o `&` | el filtro SQL de la tabla |
 | `s` | ordena por la columna del cursor; `s` otra vez, al revés; el filtro sigue en vigor |
-| `W` | vuelve a la ventana de archivos, con el filtro como su condición W, unido con AND a la que estaba en vigor |
+| `W` | vuelve a la ventana de archivos, con el filtro como su condición (la que fija seeK), unido con AND a la que estaba en vigor |
 | Esc | vuelve, sin cambiar nada |
 
 La tabla es la lista tal como estaba al abrirse: un archivo marcado o cambiado
 después aparece en ella la próxima vez que se abre. `type`, que lee cada
-archivo, no es una columna aquí; `W` sigue teniéndolo.
+archivo, no es una columna aquí; seeK sigue teniéndolo.

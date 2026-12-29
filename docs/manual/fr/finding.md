@@ -11,8 +11,7 @@ liste, et regarder dans les fichiers.
 | Un chemin que vous connaissez, niveau par niveau | `\` ou `/` | le curseur de l'arborescence suit ce que vous tapez ([Treespec](treespec.md)) |
 | Le nom suivant qui commence par une lettre | Shift+lettre | le curseur y va ([La fenêtre d'arborescence](tree.md)) |
 | Les fichiers de ce nom, cette date ou cette taille | `F` | la liste ne montre qu'eux, jusqu'à ce que ce soit changé ([Filespec](filespec.md)) |
-| Les fichiers qui remplissent une condition | `W` | la liste ne montre qu'eux, jusqu'à ce que ce soit changé ([SQL](sql.md)) |
-| Les fichiers qui contiennent ces mots | `P` | une liste de résultats, le meilleur en premier ([La boîte de recherche](sql.md#la-boîte-de-recherche-p)) |
+| Les fichiers qui ont ces mots dans leur nom ou leur texte, ou qui remplissent une condition | `K` | les résultats au fil de la frappe ; Enter en fait la liste ([seeK](sql.md)) |
 | Les fichiers marqués qui contiennent ce texte | Ctrl+S | les autres sont démarqués ([Rechercher dans les fichiers marqués](search.md)) |
 
 ## Aller à un endroit
@@ -25,33 +24,42 @@ vous êtes.
 
 ## Filtrer la liste
 
-Le **Filespec** (`F`) et **W** décident des fichiers que montre la fenêtre de
-fichiers, et le filtre reste jusqu'à ce que vous le changiez : le titre de la
-fenêtre l'affiche. `F` sert aux noms, dates et tailles ; `W` à tout ce que Xylem
-sait d'un fichier, contenu compris (`contains`, `words`). Ils s'appliquent
-ensemble, et Ctrl+T marque ensuite tous les fichiers qui sont passés.
+Le **Filespec** (`F`) et **seeK** (`K`) décident des fichiers que montre la
+fenêtre de fichiers, et le filtre reste jusqu'à ce que vous le changiez : le
+titre de la fenêtre l'affiche. `F` sert aux noms, dates et tailles ; seeK aux
+mots du nom ou du texte, ou à une condition SQL sur tout ce que Xylem sait d'un
+fichier. Ils s'appliquent ensemble, et Ctrl+T marque ensuite tous les fichiers
+qui sont passés.
 
-Pour chercher dans toute l'arborescence, ouvrez d'abord Branch (`B`) ou Showall
-(`S`) : les filtres, et `|`, portent alors sur tous ses fichiers lus.
+seeK cherche dans le dossier et ses sous-dossiers, en lisant sur le disque ceux
+qui ne sont pas encore lus ; Tab dans sa boîte change cela en ce dossier, la
+liste, les fichiers marqués ou tout le disque. Enter fait des résultats la
+liste. Un catalogue du disque (Alt+N) fait répondre tout le disque en
+quelques secondes.
 
 ## Regarder dans les fichiers
 
-**La boîte de recherche** (`P`) trouve des fichiers par les mots qu'ils
-contiennent, à mesure que vous tapez, et répond instantanément sur une branche
-indexée avec Alt+N. **Ctrl+S** cherche un morceau de texte dans les fichiers
-marqués et démarque ceux qui ne l'ont pas, et Ctrl+V montre ensuite chaque
-correspondance. Dans `W`, `contains('text')` et `words('a b')` font la même
-chose dans une condition.
+**seeK** (`K`) lit lui-même le texte des fichiers, et répond instantanément sur
+une branche indexée avec Alt+N : des mots trouvent des fichiers par leur nom ou
+leur texte, et `content LIKE '%text%'` fait partie d'une condition. **Ctrl+S**
+cherche un morceau de texte dans les fichiers marqués et démarque ceux qui ne
+l'ont pas, et Ctrl+V montre ensuite chaque correspondance.
+
+Les deux lisent UTF-8, UTF-16 et Windows-1252. Ils diffèrent par ce qu'ils
+laissent : seeK fait des fichiers trouvés la liste et ne marque rien ; Ctrl+S
+reste dans la liste que vous avez, retire la marque des fichiers sans le
+texte et garde le texte pour **Espace** dans Ctrl+V. Ctrl+S cherche aussi des
+octets (hex).
 
 ## Marquer ce qui a été trouvé
 
 Chacune de ces recherches aboutit à des marques quand vous voulez agir sur
 beaucoup de fichiers :
 
-- `|` et `P` : Ctrl+T marque le résultat choisi ; dans `|`, Alt+T marque la
-  liste.
-- `F` et `W` : Ctrl+T dans l'arborescence marque tous les fichiers qui sont
-  passés.
+- `|` : Ctrl+T marque le résultat choisi ; Alt+T marque la liste.
+- `K` : Ctrl+T dans la boîte marque le résultat choisi ; après Enter, Ctrl+T
+  marque toute la liste.
+- `F` : Ctrl+T marque tous les fichiers qui sont passés.
 - Ctrl+S ne garde marqués que les fichiers qui contiennent le texte.
 
 Ensuite Ctrl+C, Ctrl+M, Ctrl+D et Batch agissent sur les fichiers marqués. Voir

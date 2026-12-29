@@ -118,9 +118,9 @@ pub fn invalid_trusted(entries: &[String]) -> Option<&str> {
 /// What deserves a word about these entries: a folder that does not exist
 /// trusts nothing, and the home or the root hold all that gets downloaded.
 pub fn trusted_warning(entries: &[String]) -> Option<String> {
-    let home = crate::platform::home_dir().and_then(|h| dunce::canonicalize(h).ok());
+    let home = crate::platform::home_dir().and_then(|h| crate::platform::canonicalize(h).ok());
     entries.iter().find_map(|entry| {
-        let Some(Ok(folder)) = trusted_folder(entry).map(dunce::canonicalize) else {
+        let Some(Ok(folder)) = trusted_folder(entry).map(crate::platform::canonicalize) else {
             return Some(format!("{entry} does not exist, so it trusts nothing"));
         };
         (folder.parent().is_none() || Some(&folder) == home.as_ref()).then(|| {
@@ -133,13 +133,13 @@ pub fn trusted_warning(entries: &[String]) -> Option<String> {
 /// a link to somewhere else does not bring that place in, and it goes by whole
 /// names: `~/work` does not trust `~/work-downloads`.
 pub fn is_trusted(root: &Path, entries: &[String]) -> bool {
-    let Ok(root) = dunce::canonicalize(root) else {
+    let Ok(root) = crate::platform::canonicalize(root) else {
         return false;
     };
     entries
         .iter()
         .filter_map(|entry| trusted_folder(entry))
-        .filter_map(|folder| dunce::canonicalize(folder).ok())
+        .filter_map(|folder| crate::platform::canonicalize(folder).ok())
         .any(|folder| root.starts_with(folder))
 }
 

@@ -9,7 +9,43 @@ completas de cada versión se encuentran en
 
 **Novedades.**
 
-- `W` acepta una consulta entera, ejecutada por SQLite sobre la lista:
+- **K** (seeK) ocupa el lugar de `W` y `P`: una sola caja para palabras,
+  que busca en el nombre o el texto de los archivos, una condición SQL, con el
+  texto como la columna `content` (`content LIKE '%factura%'`), o una consulta
+  entera. Los resultados aparecen mientras escribes y Enter los convierte en la
+  lista de archivos. Busca en la carpeta y sus subcarpetas, y Tab lo cambia
+  (esta carpeta, la lista, los archivos marcados con Ctrl+K o el disco entero,
+  leído desde su cabecera sin registrarlo). Lee el texto por sí sola, y solo
+  pregunta por encima de 2 GiB, por SSH y en el disco entero; y cuando no
+  encuentra nada dice por qué: la parte de la condición que ningún archivo cumple, las
+  extensiones que hay, los archivos no leídos, los ocultos y el filespec.
+  [seeK](sql.md)
+- Alt+N también hace un catálogo del disco: el nombre, el tamaño, las fechas,
+  el modo y el propietario de cada archivo, guardados en la caché. seeK en el
+  disco entero evalúa primero los archivos del catálogo, con resultados en
+  segundos, y luego recorre el disco para poner la respuesta al día.
+  [Un catálogo del disco](sql.md#un-catálogo-del-disco)
+- **P** reproduce un archivo de audio o un vídeo dentro del marco de Xylem,
+  con mpv o el reproductor que `[players]` indica para el archivo, ejecutado
+  sin shell: una canción con `--no-video`, un vídeo en medios bloques de
+  colores (`--vo=tct`). **Alt+P** reproduce un vídeo con el terminal entero,
+  en imágenes donde el terminal las dibuja con el protocolo de Kitty. En el
+  visor un archivo de audio o un vídeo se abre como una página de sus
+  etiquetas, su duración, el tamaño de la imagen y su tamaño, donde `P` lo
+  reproduce. **Ctrl+P** reproduce las canciones y los vídeos marcados uno
+  tras otro. [Reproducir audio y vídeo](files.md#reproducir-audio-y-vídeo)
+- Las condiciones y las consultas tienen las columnas `created`, `owner` y
+  `group_name`, preguntadas al disco solo cuando se usan. En Windows el
+  propietario y el grupo salen del descriptor de seguridad del archivo, en
+  seeK, en una consulta y en el modo de visualización de propietario (Alt+F).
+  [Una condición SQL](sql.md#una-condición-sql)
+- Las condiciones y las consultas leen lo que los archivos dicen de sí
+  mismos: `title`, `author` y `pages` de PDF, Office, EPUB, MOBI, FB2 y
+  cómics; `width` y `height` de imágenes y vídeos; `camera` y `taken` del
+  EXIF de las fotos; `artist`, `album`, `year` y `duration` de MP3, FLAC,
+  Ogg y M4A. Solo se abren los archivos del tipo adecuado, y solo cuando la
+  condición lo necesita. [Lo que los archivos dicen de sí mismos](sql.md#lo-que-los-archivos-dicen-de-sí-mismos)
+- seeK acepta una consulta entera, ejecutada por SQLite sobre la lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. El resultado se abre como
   una tabla, donde `s` ordena por la columna del cursor, Ctrl+T marca sus
   archivos en el árbol y Ctrl+S guarda la consulta con un título. Una
@@ -19,10 +55,10 @@ completas de cada versión se encuentran en
   y por SSH, donde pregunta antes), y une la lista con una tabla guardada en
   un archivo: `file('owners.csv')`. Alt+V, `Q` lista 14 consultas listas y
   hasta 20 propias. [Una consulta entera](sql.md#una-consulta-entera-select)
-- Una condición de `W`, del filtro de tablas y del Batch acepta una expresión
+- Una condición de seeK, del filtro de tablas y del Batch acepta una expresión
   regular: `name REGEXP '^log-[0-9]{4}'`. También la búsqueda del visor,
   donde F4 en el prompt pasa por texto, regex y hex.
-  [SQL](sql.md#una-condición-sql-w), [Búsqueda](viewer.md#búsqueda)
+  [SQL](sql.md#una-condición-sql), [Búsqueda](viewer.md#búsqueda)
 - `xy --view ARCHIVO` muestra un archivo en el visor y vuelve al shell, como
   un paginador: sin marco, de modo que el ratón del terminal selecciona el
   texto; desde la entrada estándar (`cmd | xy --view -`); empezando en una
@@ -71,7 +107,29 @@ completas de cada versión se encuentran en
   `a+rX`) además de los octales, también en una máquina remota.
   [Permisos](attributes.md#permisos-a)
 - Tab en el rename de un archivo o directorio cambia las mayúsculas del
-  nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula. [Rename](rename.md)
+  nombre: minúsculas, MAYÚSCULAS, Iniciales En Mayúscula, en la parte donde
+  está el cursor: el nombre o, después del punto, la extensión. [Rename](rename.md)
+- `xy --chooser-file ARCHIVO` deja que otro programa te pida archivos: un
+  editor, un script o el diálogo "abrir archivo" de los programas gráficos, a
+  través de xdg-desktop-portal-termfilechooser y del script que los paquetes
+  instalan para él, `xylem-wrapper.sh`. Enter escribe los archivos marcados,
+  o el que está bajo el cursor, una ruta por línea; `--chooser-nul`,
+  `--chooser-one` y `--chooser-dir` dan NUL tras cada ruta, un solo archivo,
+  una carpeta.
+  [Elegir archivos para otro programa](cli.md#elegir-archivos-para-otro-programa),
+  [Elegir archivos para un editor, un script o un diálogo](howto-chooser.md)
+- `xy ARCHIVO` abre la carpeta del archivo con el cursor sobre él, y la
+  entrada del menú ofrece Xylem en el "Abrir con" de una carpeta en un gestor
+  de archivos. [Qué abrir](cli.md#qué-abrir)
+- En Windows, `explorer-menu.ps1`, en el zip, añade **Open with Xylem** al
+  menú del botón derecho del Explorador, para carpetas, unidades y archivos.
+  [El menú del Explorador](windows.md#el-menú-del-explorador)
+- Tres temas: `tropical` (muchos colores cálidos sobre un verde azulado
+  oscuro), `forest` (tonos de verde) y `ocean` (tonos de azul del azul noche
+  al azur, ninguno el de XTree). [Configuración](configuration.md)
+- En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
+  Windows Terminal y en la consola clásica, como en kitty y Ghostty.
+  [Los menús](menus.md)
 
 **Más seguro.**
 
@@ -86,6 +144,14 @@ completas de cada versión se encuentran en
 
 **Cambios.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) y `Ctrl+P` desaparecen: seeK (`K`,
+  `Ctrl+K`) hace lo que hacían. Una configuración que enlaza `where` o
+  `search_box` obtiene seeK. [seeK](sql.md)
+- seeK lee los archivos de texto UTF-16, como los que guarda el Bloc de
+  notas, en lugar de dejarlos fuera como binarios, y el índice de palabras
+  (Alt+N) recibe sus palabras: un índice hecho antes se rehace en el próximo
+  Alt+N. El prompt de Ctrl+S dice que desmarca el resto.
+  [¿Ctrl+S o seeK?](search.md)
 - En un montaje de rclone o un recurso compartido SMB, F3, ir a una ruta,
   `V`, Autoview y Prune ya no detienen las teclas mientras la red responde.
   [Qué cambia allí](cloud.md#qué-cambia-allí)
@@ -105,6 +171,47 @@ completas de cada versión se encuentran en
 - La opción `pdf_sandbox` ahora es `sandbox`, puesto que encierra todos esos
   procesos; el nombre antiguo se sigue leyendo.
   [Configuración](configuration.md)
+- La entrada del menú (`xylem.desktop`) se declara para carpetas, así que
+  un escritorio puede ofrecer Xylem para abrir una carpeta, o hacerlo el
+  predeterminado; `xdg-mime default` vuelve a poner otro.
+- El Treespec (`\` o `/`) se abre vacío, para que lo que escribes no se sume a
+  una ruta que no pediste: parte del directorio actual, F2 pone la ruta actual
+  en la línea y ↑ las anteriores. Backspace con la línea vacía o justo después
+  de una `/` sube una carpeta. [Treespec](treespec.md)
+- El Filespec (`F`) también se abre vacío, así que escribir `*.txt` ya no da
+  `**.txt`; F2 trae el actual. [Filespec](filespec.md)
+- Prompts que estorbaban: New date ofrece la fecha y hora del reloj, que lo
+  escrito reemplaza y Backspace borra; Rename pone el cursor antes de la
+  extensión; Trash en la pregunta de borrado envía a la papelera al instante;
+  Tab completa la carpeta en Copy, Move y Log, y F2 abre el árbol en la
+  carpeta escrita; crear archivo comprimido (F5) se abre vacío, con F2 para
+  el nombre ofrecido; V en un enlace a una carpeta va a la carpeta.
+- En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
+  no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
+  y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no
+  encontraba el archivo cuando el Explorador oculta las extensiones, como
+  hace por defecto).
+- Un nombre con emoji o con letras chinas, japonesas o coreanas empujaba el
+  tamaño, la fecha y los atributos de su línea una columna a la derecha. En
+  una tabla (CSV, hojas de cálculo, SQLite, el resultado de una consulta) y
+  en la lista de seeK, un nombre así empujaba las barras entre las columnas a
+  la derecha.
+- En la consola clásica de Windows, cuya fuente no tiene octavos de bloque,
+  las barras van por mitades en lugar de mostrar una caja. En un archivo por
+  lotes (`.bat`), un `%` que viene de un nombre se escribe `%%`, para que
+  `cmd` no lo expanda.
+- En Windows, la pregunta de la papelera avisa cuando una ruta tiene 260
+  caracteres o más: la Papelera guarda el elemento pero no puede devolverlo,
+  y el Explorador no lo dice. [Borrar](delete.md)
+- Una carpeta abierta en una ruta de 260 caracteres o más mostraba `\\?\`
+  delante, y F1 sobre la caja de búsqueda (`P`) dejaba la caja encima de la
+  ayuda.
+- En Windows, `A` no cambiaba los atributos de un archivo cuya ruta tiene
+  260 caracteres o más, y un archivo así no se borraba cuando era de solo
+  lectura.
+- La caja de búsqueda (`P`) busca palabras dentro de los archivos: una
+  condición escrita en ella, como `ext = 'exe'`, recibe ahora una línea que
+  indica W.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
@@ -112,7 +219,7 @@ completas de cada versión se encuentran en
 - Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
   que terminaron sin eliminar la suya (no en Windows).
 
-Gracias a zoomosis, que pidió el paginador y cuatro de estos cambios,
+Gracias a zoomosis, que pidió el paginador y cinco de estos cambios,
 encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
 compilara en FreeBSD.
 
@@ -371,9 +478,9 @@ parte de la altura de la pantalla.
 - `W` conserva en la lista los archivos que cumplen una condición SQL; Ctrl+W lo
   hace entre los archivos marcados. `contains('texto')` lee el contenido de los
   archivos y `words('texto')` consulta el índice generado con Alt+N.
-  [Una condición SQL](sql.md#una-condición-sql-w)
+  [Una condición SQL](sql.md#una-condición-sql)
 - `P` abre una caja de búsqueda que lista los archivos por las palabras escritas.
-  [La caja de búsqueda](sql.md#la-caja-de-búsqueda-p)
+  [La caja de búsqueda](sql.md)
 - Las tablas CSV, TSV, JSON Lines, DBF y SQLite no tienen límite de filas en el
   visor. Las hojas de cálculo mantienen el límite de 50.000 filas.
   [Tablas](tables.md)

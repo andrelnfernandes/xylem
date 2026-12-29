@@ -76,7 +76,8 @@ En kitty, Ghostty, WezTerm, foot y versiones recientes de Alacritty, mantener
 pulsado Ctrl o Alt despliega el menú correspondiente, y soltarlo recupera DIR o
 FILE. Estas terminales informan eventos de teclas modificadoras solitarias (el
 protocolo de teclado de kitty). GNOME Terminal, Ptyxis, Terminator y Tilix no lo
-soportan, de modo que en ellas los menús solo se alternan mediante F4.
+soportan, de modo que en ellas los menús solo se alternan mediante F4. En Windows funciona en Windows Terminal y en la consola clásica:
+Xylem pregunta a Windows qué teclas están pulsadas.
 
 ## Ctrl+M
 

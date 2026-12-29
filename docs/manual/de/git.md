@@ -45,7 +45,7 @@ fertig ist, und solange ein Lesen länger als eine Sekunde dauert, zeigt der
 Titel des Dateifensters `git status...`. Ein Repository, dessen Status lange
 gedauert hat, wird von selbst seltener neu gelesen: nach dem Zehnfachen der
 Dauer des letzten Lesens, sodass eines mit zwei Minuten etwa zwanzig wartet,
-es sei denn, F3 oder eine Operation verlangt es. Eine Bedingung von `W` auf
+es sei denn, F3 oder eine Operation verlangt es. Eine Bedingung von seeK auf
 `git` wartet bis zu zwei Sekunden auf den Status und sagt, wenn er noch
 gelesen wird.
 

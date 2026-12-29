@@ -120,7 +120,7 @@ run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:
 run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
   "\024" hold:1 cover hold:3 "$(down 6)" hold:2.5
 # The file list filtered by a SQL condition, for the home page.
-run sql-filter dark b sleep:1 w "type:ext = '\''jpg'\'' AND size > 1000000" "\r" sleep:1
+run sql-filter dark sleep:1 k "type:ext = '\''jpg'\'' AND size > 1000000" sleep:1 "\r" sleep:1
 # The short videos on the website, with the demo files.
 root=/home/user/showcase
 # A database: the list of tables, a filter, a query with a join, and what it refuses.
@@ -158,10 +158,10 @@ run howto-rename-mask dark hold:1 "*" hold:.8 "step:cursor on trip  Enter" "$(do
   "step:Ctrl+R" "\022" hold:1.2 \
   "step:Ctrl+U  trip_<001>.*  Enter" "\025" hold:.8 "type:trip_<001>.*" hold:.8 "\r" hold:1 \
   "expect: trip_001.jpg" "expect:Renamed 9 of 9 files" hold:4
-# How-to: keep the files that meet a SQL condition, and tag them.
-run howto-sql-filter dark hold:1 "step:B" b hold:1.5 \
-  "step:W" w hold:1 \
-  "step:ext = 'jpg' AND size > 1000000  Enter" "type:ext = '\''jpg'\'' AND size > 1000000" hold:.8 "\r" hold:2 "expect:12 files meet the condition" \
+# How-to: list the files that meet a SQL condition (seeK), and tag them.
+run howto-sql-filter dark hold:1 "step:cursor on projects  K" k hold:1.5 \
+  "step:ext = '\''jpg'\'' AND size > 1000000" "type:ext = '\''jpg'\'' AND size > 1000000" sleep:.5 snap hold:2.5 "expect:12 found" \
+  "step:Enter" "\r" hold:2 "expect:12 files found" \
   "step:Ctrl+T" "\024" hold:1 "expect:■ " "expect:IMG_20240201.jpg" hold:4
 # How-to: use the tagged files in a command of the built-in terminal.
 run howto-terminal-tagged dark hold:1 "step:cursor on notes  →  Enter" "$D$D" hold:.6 "\033[C" hold:.6 "\r" hold:1.2 \

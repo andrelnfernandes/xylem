@@ -10,3 +10,6 @@ Navigation (Verzeichnisse werden beim Öffnen eingelesen), **Tab** wechselt bei
 übernimmt den Ordner in die Eingabezeile (Batch und Archiverstellung behalten
 den Dateinamen bei) und **Esc** kehrt ohne Änderung zurück. Erst wenn Sie die
 Eingabezeile bestätigen, wird der Vorgang ausgeführt.
+
+Ein halb getippter Name lässt ihn bei dem Ordner beginnen, mit dem dieser
+Name anfängt, sonst beim nächsten vorhandenen Ordner darüber.

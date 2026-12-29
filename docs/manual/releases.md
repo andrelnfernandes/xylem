@@ -9,7 +9,40 @@ of each version are on
 
 **New.**
 
-- `W` takes a whole query, run by SQLite over the list:
+- **K** (seeK) takes the place of `W` and `P`: one box for words, found in
+  the name or the text of the files, a SQL condition, with the text as the
+  column `content` (`content LIKE '%invoice%'`), or a whole query. The
+  results appear as you type and Enter makes them the file list. It looks in
+  the folder and its subfolders, and Tab changes that (this folder, the list,
+  the tagged files with Ctrl+K, or the whole disk, read from its top without
+  logging it). It reads the text by itself, asking only above 2 GiB, over
+  SSH and on the whole disk, and when it finds nothing it says why: the part
+  of the condition no file meets, the extensions there are, the files not
+  read, the hidden files and the filespec. [seeK](sql.md)
+- Alt+N also makes a catalog of the disk: the name, size, dates, mode and
+  owner of every file, kept in the cache. seeK on the whole disk decides the
+  files of the catalog first, with results in seconds, then walks the disk to
+  bring the answer up to date. [A catalog of the disk](sql.md#a-catalog-of-the-disk)
+- **P** plays an audio file or a video inside Xylem's frame, with mpv or
+  the player `[players]` names for the file, run without a shell: a song with
+  `--no-video`, a video in colored half blocks (`--vo=tct`). **Alt+P** plays
+  a video with the whole terminal, in pictures where the terminal draws them
+  with Kitty's protocol. In the viewer an audio file or a video opens as a
+  page of its tags, length, picture size and size, where `P` plays it.
+  **Ctrl+P** plays the tagged songs and videos one after the other.
+  [Playing audio and video](files.md#playing-audio-and-video)
+- Conditions and queries have the columns `created`, `owner` and
+  `group_name`, asked of the disk only when they are used. On Windows the
+  owner and the group come from the file's security descriptor, in seeK, in
+  a query and in the owner display mode (Alt+F).
+  [A SQL condition](sql.md#a-sql-condition)
+- Conditions and queries read what files say of themselves: `title`,
+  `author` and `pages` of PDF, Office, EPUB, MOBI, FB2 and comics; `width`
+  and `height` of pictures and videos; `camera` and `taken` from the EXIF of
+  photos; `artist`, `album`, `year` and `duration` of MP3, FLAC, Ogg and
+  M4A. Only the files of the right kind are opened, and only when the
+  condition needs it. [What files say of themselves](sql.md#what-files-say-of-themselves)
+- seeK takes a whole query, run by SQLite over the list:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. The result opens as a
   table, where `s` sorts by the column of the cursor, Ctrl+T tags its files
   in the tree and Ctrl+S keeps the query under a title. A query has the top
@@ -19,10 +52,10 @@ of each version are on
   list with a table kept in a file: `file('owners.csv')`. Alt+V, `Q` lists 14
   ready-made queries and up to 20 of your own.
   [A whole query](sql.md#a-whole-query-select)
-- A condition of `W`, of the table filter and of the Batch takes a regular
+- A condition of seeK, of the table filter and of the Batch takes a regular
   expression: `name REGEXP '^log-[0-9]{4}'`. So does the search of the
   viewer, where F4 at the prompt goes through text, regex and hex.
-  [SQL](sql.md#a-sql-condition-w), [Searching](viewer.md#searching)
+  [SQL](sql.md#a-sql-condition), [Searching](viewer.md#searching)
 - `xy --view FILE` shows a file in the viewer and goes back to the shell, as
   a pager: with no frame, so the mouse of the terminal selects text; from the
   standard input (`cmd | xy --view -`); starting at a line or at a text
@@ -66,7 +99,28 @@ of each version are on
   `a+rX`) besides the octal ones, on a remote machine too.
   [Permissions](attributes.md#permissions-a)
 - Tab in the rename of one file or directory changes the case of the name:
-  lower, UPPER, Title. [Rename](rename.md)
+  lower, UPPER, Title, on the part the cursor is in: the name, or after the
+  dot the extension. [Rename](rename.md)
+- `xy --chooser-file FILE` lets another program ask you for files: an
+  editor, a script, or the "open file" dialog of graphical programs, through
+  xdg-desktop-portal-termfilechooser and the script the packages install
+  for it, `xylem-wrapper.sh`. Enter writes the tagged files, or the one
+  under the cursor, one path per line; `--chooser-nul`, `--chooser-one` and
+  `--chooser-dir` give NUL after each path, one file, a folder.
+  [Choosing files for another program](cli.md#choosing-files-for-another-program),
+  [Pick files for an editor, a script or a dialog](howto-chooser.md)
+- `xy FILE` opens the file's folder with the cursor on it, and the menu
+  entry offers Xylem in a file manager's "Open with" for a folder.
+  [What to open](cli.md#what-to-open)
+- On Windows, `explorer-menu.ps1`, in the zip, adds **Open with Xylem** to
+  the right-click menu of Explorer, for folders, drives and files.
+  [The Explorer menu](windows.md#the-explorer-menu)
+- Three themes: `tropical` (many warm colors on a deep teal), `forest`
+  (shades of green) and `ocean` (shades of blue from midnight to azure, none
+  of them XTree's). [Configuration](configuration.md)
+- On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
+  Terminal and in the classic console, as in kitty and Ghostty.
+  [The menus](menus.md)
 
 **Safer.**
 
@@ -81,6 +135,13 @@ of each version are on
 
 **Changed.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) and `Ctrl+P` are gone: seeK (`K`,
+  `Ctrl+K`) does what they did. A configuration that binds `where` or
+  `search_box` gets seeK. [seeK](sql.md)
+- seeK reads UTF-16 text files, such as those Notepad saves, in place of
+  leaving them out as binary, and the word index (Alt+N) gets their words: an
+  index made before is made again at the next Alt+N. The Ctrl+S prompt says
+  that it untags the rest. [Ctrl+S or seeK?](search.md)
 - On an rclone mount or an SMB share, F3, going to a path, `V`, Autoview and
   Prune no longer stop the keys while the network answers.
   [What is different there](cloud.md#what-is-different-there)
@@ -97,6 +158,42 @@ of each version are on
   configuration already saved keeps what it had. [Edit](execute.md)
 - The option `pdf_sandbox` is now `sandbox`, since it shuts in every such
   process; the old name is still read. [Configuration](configuration.md)
+- The menu entry (`xylem.desktop`) declares folders, so a desktop may offer
+  Xylem to open a folder, or make it the default; `xdg-mime default` sets
+  another one back.
+- The Treespec (`\` or `/`) opens empty, so what you type is not added to a
+  path you did not ask for: it goes from the current directory, F2 puts the
+  current path in the line and ↑ the earlier ones. Backspace on an empty line
+  or right after a `/` goes up a folder. [Treespec](treespec.md)
+- The Filespec (`F`) opens empty too, so typing `*.txt` no longer gives
+  `**.txt`; F2 brings the current one. [Filespec](filespec.md)
+- Prompts that got in the way: New date offers the clock's date and time,
+  which typing replaces and Backspace clears; Rename puts the cursor before
+  the extension; Trash in the delete question goes to the trash at once;
+  Tab completes the folder in Copy, Move and Log, and F2 starts the tree on
+  the folder typed; Create archive (F5) opens empty, with F2 for the name
+  offered; V on a link to a folder goes to the folder.
+- On Windows, the built-in terminal (Alt+X) and an editor in Xylem's frame
+  showed nothing: ConPTY asks where the cursor is before it writes, and now
+  gets an answer. Oops on Windows restores from the Recycle Bin (it did not
+  find the file when Explorer hides extensions, as it does by default).
+- A name with an emoji or with Chinese, Japanese or Korean letters pushed
+  the size, date and attributes of its line one column to the right. In a
+  table (CSV, spreadsheets, SQLite, the result of a query) and in seeK's
+  list, such a name pushed the bars between the columns to the right.
+- In the classic Windows console, whose font has no eighths of a block, the
+  bars go by halves instead of showing a box. In a Batch file (`.bat`), a
+  `%` from a file name is written `%%`, so `cmd` does not expand it.
+- On Windows, the trash question warns when a path has 260 characters or
+  more: the Recycle Bin keeps such an item but cannot put it back, and
+  Explorer does not say so. [Delete](delete.md)
+- A folder opened on a path of 260 characters or more showed `\\?\` before
+  it, and F1 over the Search Box (`P`) left the box on top of the help.
+- On Windows, `A` did not change the attributes of a file whose path has
+  260 characters or more, and such a file could not be deleted when it was
+  read-only.
+- The Search Box (`P`) finds words inside the files: a condition typed there,
+  such as `ext = 'exe'`, now gets a line that points to W.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now
@@ -104,7 +201,7 @@ of each version are on
 - A start removes from the cache the temporary folders of runs that ended
   without removing theirs (not on Windows).
 
-Thanks to zoomosis, who asked for the pager and for four of these changes,
+Thanks to zoomosis, who asked for the pager and for five of these changes,
 found and fixed its hang on macOS, and made the PDF reader build on FreeBSD.
 
 ## 0.11.0
@@ -346,9 +443,9 @@ height.
 
 - `W` keeps in the list the files that meet a SQL condition, Ctrl+W among
   the tagged files. `contains('text')` reads the files, and `words('text')`
-  uses an index built with Alt+N. [A SQL condition](sql.md#a-sql-condition-w)
+  uses an index built with Alt+N. [A SQL condition](sql.md#a-sql-condition)
 - `P` opens a search box that lists files by the words typed.
-  [The search box](sql.md#the-search-box-p)
+  [The search box](sql.md)
 - CSV, TSV, JSON Lines, DBF and SQLite tables have no limit of rows in the
   viewer. Spreadsheets keep the limit of 50,000 rows. [Tables](tables.md)
 - In a table, Enter shows the record as a form, and `c` copies it; `c` also

@@ -31,11 +31,11 @@ Ein Ausdruck läuft in einer Zeit proportional zum Namen, wie er auch lautet,
 und einer, der zu groß zum Kompilieren ist, wird abgelehnt; ein ungültiger wird
 mit der Spalte abgelehnt, an der er fehlschlägt.
 
-`*` (oder eine leere Eingabezeile) zeigt alles an. **↑** listet frühere Filespecs
+Die Eingabezeile öffnet leer, damit Ihre Eingabe nicht an den aktuellen Filespec angehängt wird; **F2** holt den aktuellen in die Zeile, um ihn zu ändern. `*` (oder eine leere Eingabezeile) zeigt alles an. **↑** listet frühere Filespecs
 auf ([Verlauf](execute.md#verlauf)). Der Verlauf behält, was Sie eingegeben
 haben.
 
-Um Dateien über eine SQL-Bedingung (**W**) oder über die Wörter darin (**P**) zu wählen, siehe [Dateien finden](sql.md). Alle Wege, Dateien und Ordner zu finden, beschreibt [Dateien und Ordner finden](finding.md).
+Um Dateien über eine SQL-Bedingung oder über die Wörter in ihrem Namen oder Text zu finden, siehe [seeK](sql.md) (**K**). Alle Wege, Dateien und Ordner zu finden, beschreibt [Dateien und Ordner finden](finding.md).
 
 Siehe auch: [das Dateifenster](files.md), [Markierungen](tagging.md) (Ctrl+T im
 Baum markiert alles, was zum Filespec passt).

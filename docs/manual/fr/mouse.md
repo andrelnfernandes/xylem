@@ -23,7 +23,7 @@ ici est toujours refusée.
 | L'arborescence au-dessus du terminal intégré | revient à Xylem, comme Alt+X | | |
 | Le bas de l'écran | la touche de l'entrée : `Copy` est C, `Esc cancel` est Esc, `Yes` répond à la question | | |
 | F12 | une option change, comme avec sa lettre (rien n'est enregistré avant F3) ; un thème de la liste (F4) est prévisualisé | le thème est choisi | déplace la sélection |
-| Les signets, la boîte de recherche, Usage, Duplicates | choisit la ligne | son Enter | 3 lignes |
+| Les signets, seeK, Usage, Duplicates | choisit la ligne | son Enter | 3 lignes |
 | L'historique d'une saisie (↑) | met cette entrée dans la saisie | | 3 lignes |
 | Le texte d'une saisie | le curseur y va | | |
 | Un tableau dans la visionneuse | choisit la cellule | son Enter : l'enregistrement | 3 lignes ; Shift+molette, une colonne |

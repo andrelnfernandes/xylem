@@ -80,7 +80,7 @@ native speakers. Corrections: `https://github.com/andrelnfernandes/xylem/issues`
 - [The built-in terminal](terminal.md)
 - [Remote machines (SSH)](remote.md): another machine or a container as a tree
 - [Cloud storage (rclone)](cloud.md): Google Drive, S3 and others
-- [Finding files with SQL](sql.md): a condition on the files and their contents (W), and the words in them (P)
+- [Finding files: seeK](sql.md): words, or a SQL condition on the files and their text (K)
 - [Tables](tables.md): spreadsheets, CSV, dBase, SQLite and Parquet as a grid, with a SQL filter and each record as a form
 - [Bookmarks](bookmarks.md)
 
@@ -95,6 +95,7 @@ native speakers. Corrections: `https://github.com/andrelnfernandes/xylem/issues`
 - [Copy files from another machine over SSH](howto-ssh-copy.md)
 - [Edit a config file on a server](howto-ssh-edit.md)
 - [Use the tagged files in a shell command](howto-terminal-tagged.md)
+- [Pick files for an editor, a script or a dialog](howto-chooser.md)
 
 ## Reference
 

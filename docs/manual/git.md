@@ -41,7 +41,7 @@ and while a reading takes more than a second the title of the file window
 says `git status...`. A repository whose status took long is read again
 less often on its own: ten times what the last reading took, so one of two
 minutes waits some twenty, unless F3 or an operation asks for it. A
-condition of `W` on `git` waits up to two seconds for the status, and says
+condition of seeK on `git` waits up to two seconds for the status, and says
 when it is still being read.
 
 ## Diff in the viewer

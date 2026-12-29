@@ -38,5 +38,9 @@ angegeben (ohne `HH:MM`), behält jede Datei ihre eigene Uhrzeit bei.
 Symbolische Links werden übersprungen (das Datum würde sonst das der Zieldatei
 ändern).
 
+Das angebotene Datum ist das der Uhr und erscheint markiert: Eine Eingabe
+ersetzt es, Backspace löscht es, und eine Pfeiltaste, Pos1 oder Ende lässt es
+bearbeiten.
+
 Das Datumsformat wird auf Seite 1 der [Konfiguration](configuration.md)
 eingestellt.

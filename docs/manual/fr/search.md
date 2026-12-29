@@ -6,6 +6,13 @@ Recherche dans tous les fichiers marqués de la liste et **démarque ceux qui ne
 correspondent pas**, avec progression et `Esc` pour arrêter. Cela fonctionne
 aussi à l'intérieur des [archives](archives.md).
 
+**Ctrl+S ou seeK ?** Ctrl+K (seeK sur les fichiers marqués) avec
+`content LIKE '%texte%'` trouve les mêmes fichiers, mais en fait la liste et
+laisse les marques comme elles étaient. Ctrl+S garde la liste et resserre les
+marques, pour que le prochain Ctrl+C ou Ctrl+M n'agisse que sur les fichiers
+qui ont le texte, et Ctrl+V parcourt ensuite leurs correspondances. Il cherche
+aussi des octets (hex), ce que seeK ne fait pas.
+
 À l'invite, **F2** active ou désactive la sensibilité à la casse (en ignorant la
 casse, cela vaut aussi pour les lettres accentuées : `AÇÃO` trouve `ação`) et
 **F4** passe d'un mode à l'autre parmi trois :
@@ -14,12 +21,12 @@ casse, cela vaut aussi pour les lettres accentuées : `AÇÃO` trouve `ação`) 
   en UTF-16 (petit et grand boutiste, avec ou sans BOM) et en Windows-1252, en
   une seule lecture de chaque fichier. Un fichier enregistré en UTF-16 par le
   Bloc-notes se trouve en tapant le mot comme d'habitude.
-- **text** : UTF-8 seulement, ligne par ligne, comme le lit le `contains()` de W.
+- **text** : UTF-8 seulement, ligne par ligne, comme le lit le `contains()` de seeK.
 - **hex** : des paires d'octets telles que `4d 5a`.
 
 ### Termes, AND, OR et NOT
 
-Plusieurs termes peuvent être combinés, comme dans le `contains()` de [W](sql.md) :
+Plusieurs termes peuvent être combinés, comme dans le `contains()` de [seeK](sql.md) :
 
 | Saisie | Garde les fichiers qui ont |
 |---|---|
@@ -31,7 +38,7 @@ Plusieurs termes peuvent être combinés, comme dans le `contains()` de [W](sql.
 | `x'4D5A' AND x'504B'` | ces octets, comme les littéraux binaires de SQL |
 
 `invoice AND 2026` garde ici les mêmes fichiers que
-`contains('invoice') AND contains('2026')` dans W. NOT passe avant AND, et AND
+`contains('invoice') AND contains('2026')` dans seeK. NOT passe avant AND, et AND
 avant OR. Les opérateurs s'écrivent en majuscules : `salt and pepper` est un
 seul terme, les trois mots tels que tapés, de sorte qu'une recherche d'avant
 garde son sens. Des mots sans rien entre eux forment un seul terme ; un terme

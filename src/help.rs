@@ -245,6 +245,10 @@ pub const TOPICS: &[(&str, &str)] = &[
         "howto-terminal-tagged",
         include_str!("../docs/manual/howto-terminal-tagged.md"),
     ),
+    (
+        "howto-chooser",
+        include_str!("../docs/manual/howto-chooser.md"),
+    ),
     ("cli", include_str!("../docs/manual/cli.md")),
     ("terminals", include_str!("../docs/manual/terminals.md")),
     ("security", include_str!("../docs/manual/security.md")),
@@ -1211,6 +1215,19 @@ mod tests {
             .iter()
             .map(|l| l.iter().map(|p| p.text.as_str()).collect::<String>())
             .collect()
+    }
+
+    #[test]
+    fn the_manuals_in_xy_end_their_lines_with_lf() {
+        // A checkout that turns line ends into CRLF (Git on Windows) would
+        // put a CR on every line of F1; .gitattributes keeps them LF.
+        let english = TOPICS.iter().map(|(n, md)| ("en", *n, *md));
+        let translated = EMBEDDED_TRANSLATIONS
+            .iter()
+            .flat_map(|(lang, topics)| topics.iter().map(move |(n, md)| (*lang, *n, *md)));
+        for (lang, name, md) in english.chain(translated) {
+            assert!(!md.contains('\r'), "{lang}/{name}.md has a CR");
+        }
     }
 
     #[test]

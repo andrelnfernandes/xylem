@@ -27,13 +27,14 @@ funktioniert.
 | Alt+L | Log | ja | ja | Macht das Verzeichnis unter dem Cursor zur Wurzel des Baums. Eingelesenes und Markierungen werden verworfen. [Treespec und Log](treespec.md) |
 | Alt+M | Move | | ja | Verschiebt die markierten Dateien und baut den Pfad jeder Datei unter dem Ziel neu auf. [Kopieren und Verschieben](copy-move.md) |
 | Alt+P | Prune | ja | | Löscht das Verzeichnis samt Inhalt endgültig, nachdem ein Bestätigungswort eingetippt wurde. [Löschen](delete.md) |
+| Alt+P | Play whole | | ja | Spielt ein Video mit dem ganzen Terminal ab: in Bildern, wo das Terminal sie mit dem Kitty-Protokoll zeichnet, sonst in farbigen Blöcken. [Audio und Video abspielen](files.md#audio-und-video-abspielen) |
 | Alt+Q | Quit here | ja | ja | Beendet und belässt die Shell im aktuellen Verzeichnis. Erfordert die Shell-Funktion aus [Beenden und Verzeichnis der Shell wechseln](quit.md). |
 | Alt+R | Release | ja | | Gibt den Zweig aus dem Speicher frei, wie `-`. Markierungen gehen verloren. |
 | Alt+S | Sort | ja | ja | Sortiert das Dateifenster nach Name, Erweiterung, Datum oder Größe. [Sortieren](sort.md) |
 | Alt+U | Usage | ja | ja | Listet Ordner und Dateien des Zweigs nach belegtem Speicherplatz auf, größte zuerst. [Speicherplatzbelegung](usage.md) |
 | Alt+V | Views | ja | ja | Öffnet die Ansichten der Liste: den Scan, der zeigt, was einen Blick verdient, die Zeitleiste, nach Datum, und die Tabelle, die Liste im Tabellenbetrachter. [Ansichten](views.md) |
 | Alt+Y | Yank | ja | ja | Öffnet die Formen, in denen der Pfad kopiert werden kann: ganz, der Name, der Ordner, ab dem aktuellen Ordner, in Anführungszeichen für eine Shell, als `file://`-Adresse; und dasselbe für die markierten Dateien. |
-| Alt+N | iNdex | ja | ja | Indiziert die Wörter der eingelesenen Dateien des Zweigs, damit `words()` in einer SQL-Bedingung sofort antwortet. [Der Index](sql.md#ganze-wörter-und-ein-index-words) |
+| Alt+N | iNdex | ja | ja | Indiziert die Wörter der eingelesenen Dateien des Zweigs oder erstellt den Katalog seiner Platte, damit seeK sofort antwortet. [Der Index](sql.md#ein-index) |
 
 ## Weitere Tasten
 

@@ -927,6 +927,28 @@ fn assemble(
     }
 }
 
+/// Title and author of an EPUB, for seeK's columns: from its package file
+/// (OPF) only, with small limits.
+pub(crate) fn doc_meta(path: &std::path::Path) -> Option<crate::meta::Doc> {
+    let limits = Limits {
+        part: 1 << 20,
+        total: 4 << 20,
+        time: std::time::Duration::from_secs(1),
+        budget: 1 << 20,
+    };
+    let file = std::fs::File::open(path).ok()?;
+    let mut pkg = Package::open(std::io::BufReader::new(file), limits).ok()?;
+    let container = pkg.text("META-INF/container.xml")?;
+    let opf_path = rootfile(&container, pkg.deadline)?;
+    let opf_text = pkg.text(&opf_path)?;
+    let opf = Opf::read(&opf_text, &opf_path, pkg.deadline);
+    Some(crate::meta::Doc {
+        title: meta_of(&opf, &["Title"]),
+        author: meta_of(&opf, &["Author", "Authors"]),
+        pages: None,
+    })
+}
+
 /// The first of the metadata under one of `labels`.
 fn meta_of(opf: &Opf, labels: &[&str]) -> Option<String> {
     labels.iter().find_map(|label| {

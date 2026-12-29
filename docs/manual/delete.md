@@ -11,6 +11,15 @@ Recycle Bin on Windows) instead of being removed. At the question, **T** sends
 them to the trash and **P** deletes permanently, whatever the setting.
 **Shift+Del** always deletes permanently.
 
+**T** in the question for a permanent delete sends to the trash at once, with
+no second question, since Oops brings it back. **P** in the trash question
+still asks again: it cannot be undone.
+
+On Windows, the Recycle Bin keeps no original place for a path of 260
+characters or more: the item stays there and neither Oops nor Explorer can put
+it back. Explorer does not warn about it; the trash question of Xylem does, and
+then **T** asks instead of going at once.
+
 ## Oops
 
 **Oops** (`O` in the tree, or Ctrl+Z in both windows) restores what was last

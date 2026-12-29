@@ -105,6 +105,74 @@ fn rels<R: Read + Seek>(pkg: &mut Package<R>, part: &str) -> HashMap<String, Rel
     out
 }
 
+/// How much of a document seeK's columns read: its metadata parts only.
+const META_LIMITS: Limits = Limits {
+    part: 1 << 20,
+    total: 4 << 20,
+    time: std::time::Duration::from_secs(1),
+    budget: 1 << 20,
+};
+
+/// Title, author and pages of an Office document (Word, PowerPoint, Excel,
+/// OpenDocument), for seeK's columns: from `docProps/core.xml` and
+/// `docProps/app.xml`, or `meta.xml`, and nothing else of the package.
+pub(crate) fn doc_meta(path: &std::path::Path) -> Option<crate::meta::Doc> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    let odf = match ext.as_str() {
+        "docx" | "docm" | "dotx" | "dotm" | "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "xlsx"
+        | "xlsm" | "xltx" | "xltm" => false,
+        "odt" | "ott" | "odp" | "otp" | "ods" | "ots" => true,
+        _ => return None,
+    };
+    let file = std::fs::File::open(path).ok()?;
+    let mut pkg = Package::open(std::io::BufReader::new(file), META_LIMITS).ok()?;
+    let meta = metadata(&mut pkg, odf);
+    let get = |label: &str| {
+        meta.iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, v)| v.clone())
+    };
+    Some(crate::meta::Doc {
+        title: get("Title"),
+        author: get("Author"),
+        pages: pages(&mut pkg, odf),
+    })
+}
+
+/// The pages (Word, Writer) or slides (PowerPoint, Impress) the document
+/// says it has: `<Pages>` or `<Slides>` of `app.xml`, or the `page-count`
+/// of `meta:document-statistic`. What the program that saved it counted.
+fn pages<R: Read + Seek>(pkg: &mut Package<R>, odf: bool) -> Option<i64> {
+    let part = if odf { "meta.xml" } else { "docProps/app.xml" };
+    let text = pkg.text(part)?;
+    let mut xml = Xml::new(&text, pkg.deadline);
+    let mut inside = false;
+    let mut value = String::new();
+    while let Ok(Some(ev)) = xml.next() {
+        match ev {
+            Ev::Start(n, a) | Ev::Empty(n, a) if odf && n == "document-statistic" => {
+                let count = attr(&a, "page-count").or_else(|| attr(&a, "object-count"));
+                return count.and_then(|c| c.trim().parse().ok());
+            }
+            Ev::Start(n, _) if !odf && (n == "Pages" || n == "Slides") => {
+                inside = true;
+                value.clear();
+            }
+            Ev::Text(t) if inside && value.len() < 32 => value.push_str(&t),
+            Ev::End(_) if inside => {
+                if let Ok(n) = value.trim().parse::<i64>()
+                    && n > 0
+                {
+                    return Some(n);
+                }
+                inside = false;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The metadata worth knowing: who wrote it, who saved it last, when.
 fn metadata<R: Read + Seek>(pkg: &mut Package<R>, odf: bool) -> Vec<(String, String)> {
     let parts: &[&str] = if odf {

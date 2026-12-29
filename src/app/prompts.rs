@@ -10,11 +10,6 @@ pub struct Prompt {
 
 pub(crate) enum PromptKind {
     Filespec,
-    /// W: a SQL condition over the files of the list (the tagged ones with
-    /// Ctrl+W).
-    Where {
-        tagged: bool,
-    },
     /// Duplicates: where to write the list.
     ExportDuplicates,
     /// H: the hash to check the file at this path against.
@@ -71,7 +66,8 @@ pub(crate) enum PromptKind {
         file: PathBuf,
     },
     /// F5: name of the archive to create from these files.
-    CreateArchive(Vec<ArchiveItem>),
+    /// What to put in it, and the name offered (F2 on the empty line).
+    CreateArchive(Vec<ArchiveItem>, String),
     /// Confirmation of a Prune: the typed text must be `word`.
     Prune {
         root: PathBuf,
@@ -118,7 +114,6 @@ impl PromptKind {
     fn history_key(&self) -> Option<&'static str> {
         Some(match self {
             PromptKind::Filespec => "filespec",
-            PromptKind::Where { .. } => "where",
             PromptKind::ExportDuplicates => "export",
             // One list of places: those logged and those copied or moved to.
             PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => PLACES,
@@ -127,7 +122,7 @@ impl PromptKind {
             PromptKind::NewDate(_) => "date",
             PromptKind::BatchFile | PromptKind::ViewerBatchFile => "batch_file",
             PromptKind::BatchMask { .. } | PromptKind::ViewerBatchMask { .. } => "batch_mask",
-            PromptKind::CreateArchive(_) => "archive",
+            PromptKind::CreateArchive(..) => "archive",
             PromptKind::Execute => "execute",
             PromptKind::MakeDir(_) => "mkdir",
             PromptKind::RenameTagged { .. } => "rename_mask",
@@ -165,7 +160,10 @@ impl PromptKind {
     pub(crate) fn search_label(&self) -> Option<String> {
         Some(match self {
             PromptKind::SearchTagged { spec } => {
-                format!("SEARCH tagged files ({}): ", spec.tagged_mode_label())
+                format!(
+                    "SEARCH tagged, untag the rest ({}): ",
+                    spec.tagged_mode_label()
+                )
             }
             PromptKind::ViewerSearch { spec, forward, .. } => {
                 let dir = if *forward { "FIND" } else { "FIND backward" };
@@ -193,7 +191,7 @@ impl PromptKind {
     pub(crate) fn folder(&self) -> Option<bool> {
         match self {
             PromptKind::Transfer { .. } | PromptKind::Log | PromptKind::Graft(_) => Some(false),
-            PromptKind::BatchFile | PromptKind::CreateArchive(_) => Some(true),
+            PromptKind::BatchFile | PromptKind::CreateArchive(..) => Some(true),
             _ => None,
         }
     }
@@ -264,6 +262,19 @@ impl Prompt {
     /// F11 brings a bookmark into it: Log, Copy and Move.
     pub fn picks_bookmark(&self) -> bool {
         matches!(self.kind, PromptKind::Log | PromptKind::Transfer { .. })
+    }
+
+    /// The Filespec: F2 brings the current one into the line.
+    pub fn is_filespec(&self) -> bool {
+        matches!(self.kind, PromptKind::Filespec)
+    }
+
+    /// Create archive with nothing typed yet: the name F2 puts in the line.
+    pub fn offered_name(&self) -> Option<&str> {
+        match &self.kind {
+            PromptKind::CreateArchive(_, name) if self.input.text.is_empty() => Some(name),
+            _ => None,
+        }
     }
 
     /// A password: shown masked.
@@ -379,8 +390,16 @@ pub struct Confirm {
 }
 
 const YES_NO: &[&str] = &["Yes", "No"];
-/// Alt+N on a branch that has an index.
-pub(crate) const INDEX_OPTIONS: &[&str] = &["Index again", "Delete the index", "No"];
+/// Alt+N: the words of the branch, or the files of the disk (also which of
+/// them to delete).
+pub(crate) const INDEX_OPTIONS: &[&str] = &["Words of the branch", "Files of the disk", "No"];
+/// Alt+N when the branch has an index or the disk a catalog.
+pub(crate) const INDEX_KEPT_OPTIONS: &[&str] = &[
+    "Words of the branch",
+    "Files of the disk",
+    "Delete one",
+    "No",
+];
 const COMPARE_OPTIONS: &[&str] = &[
     "Unique",
     "Newer",
@@ -428,10 +447,14 @@ pub(crate) enum ConfirmKind {
     KeepListing,
     /// W with `contains`: read the contents of the files, with no index?
     ReadContents,
-    /// Alt+N: index this branch (or, with an index, do it again or delete it).
+    /// Alt+N: index the words of this branch, or make the catalog of its
+    /// disk (or delete one of them).
     IndexBranch {
         id: NodeId,
-        exists: bool,
+    },
+    /// Alt+N, Delete one: the index of the branch, or the catalog of the disk?
+    DeleteIndex {
+        id: NodeId,
     },
     DeleteDir {
         id: NodeId,
@@ -658,12 +681,10 @@ impl App {
             _ => fit_name(&base),
         };
         let default = self.current_path().join(format!("{stem}.tar.gz"));
+        let default = default.to_string_lossy().into_owned();
         let label = format!("ARCHIVE {} to (.zip, .tar, .tar.gz): ", describe(&sources));
-        self.open_prompt(
-            PromptKind::CreateArchive(items),
-            label,
-            &default.to_string_lossy(),
-        );
+        // Empty: F2 brings the name offered, and on a typed name the tree.
+        self.open_prompt(PromptKind::CreateArchive(items, default), label, "");
     }
 
     /// N: asks for the new date, prefilled with the current one (of the file or directory).
@@ -676,24 +697,19 @@ impl App {
                 None => return,
             }
         };
-        let modified = match &self.remote {
-            Some(r) => r.lstat(&paths[0]).ok().and_then(|f| f.modified),
-            None => fs::metadata(&paths[0]).and_then(|m| m.modified()).ok(),
-        };
+        // The clock's date and time, as XTree and ZTree offer it: what is
+        // typed replaces it, and Backspace takes it all.
         let pattern = self.options.date_format.pattern();
-        let current = modified
-            .map(|t| {
-                chrono::DateTime::<chrono::Local>::from(t)
-                    .format(pattern)
-                    .to_string()
-            })
-            .unwrap_or_default();
+        let now = chrono::Local::now().format(pattern).to_string();
         let what = match paths.as_slice() {
             [one] => fit_name(one),
             many => format!("{} tagged files", many.len()),
         };
         let label = format!("NEW DATE for {what} (date [HH:MM], now, today): ");
-        self.open_prompt(PromptKind::NewDate(paths), label, &current);
+        self.open_prompt(PromptKind::NewDate(paths), label, &now);
+        if let Some(prompt) = &mut self.prompt {
+            prompt.input.offer();
+        }
     }
 
     pub(crate) fn open_prompt(&mut self, kind: PromptKind, label: String, text: &str) {
@@ -738,7 +754,7 @@ impl App {
         self.remember_in(PLACES, place);
     }
 
-    fn remember_in(&mut self, key: &str, text: &str) {
+    pub(crate) fn remember_in(&mut self, key: &str, text: &str) {
         if text.trim().is_empty() {
             return;
         }
@@ -812,7 +828,6 @@ impl App {
                 self.filespec = spec;
                 self.refresh_files();
             }),
-            PromptKind::Where { tagged } => self.set_query(&text, tagged),
             PromptKind::QueryTitle { sql } => self.save_query(sql, &text),
             PromptKind::Log => self.log(&text),
             PromptKind::CompareWith { left } => {
@@ -845,7 +860,7 @@ impl App {
                 }
             }
             PromptKind::BatchMask { file } => self.write_batch(&file, &text),
-            PromptKind::CreateArchive(items) => {
+            PromptKind::CreateArchive(items, _) => {
                 let dest = ops::resolve_path(&text, &self.current_path());
                 if fs::symlink_metadata(&dest).is_ok() {
                     Err(format!("{} already exists", dest.display()))
@@ -1302,13 +1317,17 @@ impl App {
                     self.message = Some("Nothing read: the list did not change".into());
                 }
             },
-            ConfirmKind::IndexBranch { id, exists } => {
-                if exists && choice == 'd' {
-                    self.delete_index(id);
-                } else if (exists && choice == 'i') || (!exists && yes) {
-                    self.start_index(id);
-                }
-            }
+            ConfirmKind::IndexBranch { id } => match choice {
+                'w' => self.start_index(id),
+                'f' => self.start_catalog(id),
+                'd' => self.ask_delete_index(id),
+                _ => {}
+            },
+            ConfirmKind::DeleteIndex { id } => match choice {
+                'w' => self.delete_index(id),
+                'f' => self.delete_catalog(id),
+                _ => {}
+            },
             ConfirmKind::QueryOverSsh { sql, tagged } => {
                 if !yes {
                     self.message = Some("The query was not run".into());
@@ -1391,9 +1410,22 @@ impl App {
                 self.quit_dir = Some(dir);
                 self.should_quit = true;
             }
-            ConfirmKind::DeleteFiles { sources, to_trash } => {
-                if choice == 't' && !to_trash {
+            ConfirmKind::DeleteFiles {
+                sources,
+                mut to_trash,
+            } => {
+                // Trash in the first question goes there at once: Oops brings
+                // it back, so a second question would only be in the way. Not
+                // a path the Recycle Bin cannot put back: that one is said.
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning(sources.iter().map(|s| s.path.as_path())).is_some()
+                {
                     return self.ask_delete_files(sources, true);
+                }
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_files(sources, false);
@@ -1405,9 +1437,16 @@ impl App {
                     }
                 }
             }
-            ConfirmKind::DeleteFolders { dirs, to_trash } => {
-                if choice == 't' && !to_trash {
+            ConfirmKind::DeleteFolders { dirs, mut to_trash } => {
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning(dirs.iter().map(PathBuf::as_path)).is_some()
+                {
                     return self.ask_delete_folders(dirs, true);
+                }
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_folders(dirs, false);
@@ -1421,9 +1460,16 @@ impl App {
                     self.duplicates_compare(id);
                 }
             }
-            ConfirmKind::DeleteDir { id, to_trash } => {
-                if choice == 't' && !to_trash {
+            ConfirmKind::DeleteDir { id, mut to_trash } => {
+                if choice == 't'
+                    && !to_trash
+                    && platform::trash_warning([self.tree.path(id).as_path()]).is_some()
+                {
                     return self.ask_delete_dir_with(id, true);
+                }
+                let yes = yes || (choice == 't' && !to_trash);
+                if choice == 't' {
+                    to_trash = true;
                 }
                 if choice == 'p' && to_trash {
                     return self.ask_delete_dir_with(id, false);
@@ -1554,7 +1600,11 @@ impl App {
                 "DELETE {label} on {}? There is no trash there: this cannot be undone.",
                 r.address.destination()
             ),
-            None if to_trash => format!("MOVE {label} to trash?"),
+            None if to_trash => format!(
+                "MOVE {label} to trash?{}",
+                platform::trash_warning(sources.iter().map(|s| s.path.as_path()))
+                    .unwrap_or_default()
+            ),
             None => format!("DELETE {label}? This cannot be undone."),
         };
         let options: &'static [&'static str] = match (&self.remote, to_trash) {
@@ -1591,7 +1641,10 @@ impl App {
         let to_trash = to_trash && self.remote.is_none();
         let q = match &self.remote {
             Some(r) => format!("DELETE directory {name} on {}?", r.address.destination()),
-            None if to_trash => format!("MOVE directory {name} to trash?"),
+            None if to_trash => format!(
+                "MOVE directory {name} to trash?{}",
+                platform::trash_warning([self.tree.path(id).as_path()]).unwrap_or_default()
+            ),
             None => format!("DELETE directory {name}?"),
         };
         let options: &'static [&'static str] = match (&self.remote, to_trash) {
@@ -1649,4 +1702,48 @@ enum Disk {
 fn needs_new_dir(side: &Side, dest: &Path, sources: usize, paths: bool) -> bool {
     let new_name = !paths && sources == 1 && dest.parent().is_some_and(|p| side.is_dir(p));
     !side.exists(dest) && !new_name
+}
+
+/// Tab in Copy, Move and Log: the folder whose name starts with the last
+/// piece of `text` (case ignored), from `base` when the text is relative;
+/// on a name already complete, the next folder at that level (the one
+/// before, with `forward` false), round. The text keeps its form: what was
+/// relative stays relative. None when there is no folder to offer.
+pub(crate) fn complete_folder(base: &Path, text: &str, forward: bool) -> Option<String> {
+    let (dir, partial) = match text.rfind(std::path::is_separator) {
+        Some(i) => (&text[..=i], &text[i + 1..]),
+        None => ("", text),
+    };
+    let parent = ops::resolve_path(if dir.is_empty() { "." } else { dir }, base);
+    let mut names: Vec<String> = fs::read_dir(&parent)
+        .ok()?
+        .filter_map(Result::ok)
+        // `metadata` follows a link: a link to a folder is offered too.
+        .filter(|e| fs::metadata(e.path()).is_ok_and(|m| m.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    let lower = partial.to_lowercase();
+    let chosen = match names.iter().position(|n| n.to_lowercase() == lower) {
+        Some(i) if !partial.is_empty() => {
+            let len = names.len();
+            let next = if forward {
+                (i + 1) % len
+            } else {
+                (i + len - 1) % len
+            };
+            names.get(next)
+        }
+        _ => {
+            let mut starting = names
+                .iter()
+                .filter(|n| n.to_lowercase().starts_with(&lower));
+            if forward {
+                starting.next()
+            } else {
+                starting.next_back()
+            }
+        }
+    }?;
+    Some(format!("{dir}{chosen}"))
 }

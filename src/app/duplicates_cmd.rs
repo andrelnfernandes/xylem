@@ -384,7 +384,10 @@ impl App {
                 "DELETE {what} on {}? There is no trash there: this cannot be undone.",
                 r.address.destination()
             ),
-            None if to_trash => format!("MOVE {what} to trash?"),
+            None if to_trash => format!(
+                "MOVE {what} to trash?{}",
+                platform::trash_warning(dirs.iter().map(PathBuf::as_path)).unwrap_or_default()
+            ),
             None => format!("DELETE {what}? This cannot be undone."),
         };
         let options: &'static [&'static str] = match (&self.remote, to_trash) {

@@ -82,21 +82,23 @@ pub const BINARY_EDITORS: &[&str] = &["heh", "hexedit", "bvi"];
 
 /// Finds the first installed terminal hex editor on `PATH`.
 pub fn detect_binary_editor() -> Option<&'static str> {
-    let paths = std::env::var_os("PATH")?;
-    for &cand in BINARY_EDITORS {
-        let found = std::env::split_paths(&paths).any(|dir| {
-            let full = dir.join(cand);
-            #[cfg(windows)]
-            if !full.is_file() {
-                return dir.join(format!("{cand}.exe")).is_file();
-            }
-            full.is_file()
-        });
-        if found {
-            return Some(cand);
+    BINARY_EDITORS.iter().copied().find(|cand| in_path(cand))
+}
+
+/// Whether a program named `name` is in one of the folders of `PATH`
+/// (`name.exe` too, on Windows).
+pub fn in_path(name: &str) -> bool {
+    let Some(paths) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&paths).any(|dir| {
+        let full = dir.join(name);
+        #[cfg(windows)]
+        if !full.is_file() {
+            return dir.join(format!("{name}.exe")).is_file();
         }
-    }
-    None
+        full.is_file()
+    })
 }
 
 /// Whether the command line starts with `vi`, `vim` or `nvim` (including
@@ -386,6 +388,17 @@ fn expand_with(
 /// lowercase they come out quoted (for scripts); in uppercase, as plain
 /// text (for lists). `%%` is a `%`.
 pub fn batch_line(mask: &str, file: &Path, size: u64) -> Vec<u8> {
+    batch_line_in(mask, file, size, false)
+}
+
+/// `batch_line` for a script file (`.bat` or `.cmd` on Windows): there `cmd`
+/// expands `%NAME%` even inside quotes, so a `%` that comes from a name is
+/// written `%%`, which a script reads as one `%`. Elsewhere, the same line.
+pub fn batch_script_line(mask: &str, file: &Path, size: u64) -> Vec<u8> {
+    batch_line_in(mask, file, size, cfg!(windows))
+}
+
+fn batch_line_in(mask: &str, file: &Path, size: u64, double_percent: bool) -> Vec<u8> {
     let name = file.file_name().unwrap_or_default();
     let (base, ext) = split_ext(name.as_encoded_bytes());
     let dir = file.parent().unwrap_or(Path::new(""));
@@ -420,6 +433,16 @@ pub fn batch_line(mask: &str, file: &Path, size: u64) -> Vec<u8> {
             }
         };
         chars.next();
+        let doubled;
+        let value = if double_percent && value.contains(&b'%') {
+            doubled = value
+                .iter()
+                .flat_map(|&b| if b == b'%' { vec![b'%', b'%'] } else { vec![b] })
+                .collect::<Vec<u8>>();
+            &doubled[..]
+        } else {
+            value
+        };
         if k.is_ascii_lowercase() {
             out.extend(quote(value));
         } else {
@@ -477,12 +500,6 @@ fn shell(line: &OsStr) -> Command {
 #[cfg(unix)]
 fn quote(s: &[u8]) -> Vec<u8> {
     sh_quote(s)
-}
-
-#[cfg(unix)]
-fn in_path(name: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
 /// Default file for Ctrl+B.
@@ -580,6 +597,17 @@ mod tests {
         assert_eq!(line("100%% %x"), "100% %x");
         assert_eq!(split_ext(b".bashrc"), (&b".bashrc"[..], &b""[..]));
         assert_eq!(split_ext(b"a.tar.gz"), (&b"a.tar"[..], &b"gz"[..]));
+    }
+
+    #[test]
+    fn a_percent_from_a_name_is_doubled_for_a_windows_script() {
+        let f = Path::new("/t/a %PATH% b.txt");
+        let line = |m| String::from_utf8(batch_line_in(m, f, 7, true)).unwrap();
+        assert_eq!(line("echo %N"), "echo a %%PATH%% b.txt");
+        // The mask's own `%%` is still one `%`, as typed.
+        assert_eq!(line("echo 100%% %S"), "echo 100% 7");
+        // On this system the script line is the plain one.
+        assert_eq!(batch_script_line("%N", f, 7), batch_line("%N", f, 7));
     }
 
     #[test]

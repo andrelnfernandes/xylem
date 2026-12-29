@@ -34,5 +34,8 @@ formato; también acepta `now` y `today`. Si solo se indica la fecha (sin
 `HH:MM`), cada archivo conserva su propia hora del día. Los enlaces simbólicos
 se omiten (cambiar la fecha cambiaría la del archivo al que apuntan).
 
+La fecha ofrecida es la del reloj y aparece seleccionada: lo que escribes la
+reemplaza y Backspace la borra, y una flecha, Inicio o Fin permite editarla.
+
 El formato de fecha se configura en la página 1 de la
 [configuración](configuration.md).

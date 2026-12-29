@@ -5,17 +5,17 @@ et les marque, prêts pour Copier, Déplacer ou Supprimer.
 
 ## Étapes
 
-1. Dans l'arborescence, placez le curseur sur `projects` et appuyez sur `B`. La
-   fenêtre de fichiers liste les fichiers de toute la branche.
-2. Appuyez sur `W`. L'invite demande une condition.
-3. Saisissez `ext = 'jpg' AND size > 1000000` et appuyez sur Enter. La liste
-   conserve les fichiers répondant à la condition et le pied indique leur nombre.
+1. Dans l'arborescence, placez le curseur sur `projects` et appuyez sur `K`. La
+   boîte seeK s'ouvre, cherchant dans le dossier et ses sous-dossiers.
+2. Saisissez `ext = 'jpg' AND size > 1000000`. Les fichiers qui y répondent
+   apparaissent au fil de la frappe.
+3. Appuyez sur Enter. La fenêtre de fichiers les liste, dans Branch.
 4. Appuyez sur Ctrl+T. Les fichiers de la liste sont marqués.
 
-![Les quatre étapes : Branch sur projects, W, la condition saisie et les 12 fichiers retenus marqués avec Ctrl+T](../../screenshots/howto-sql-filter.gif)
+![Les quatre étapes : K sur projects, la condition saisie avec les 12 fichiers qu'elle trouve, Entrée, et les 12 fichiers marqués avec Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
 Le titre de la fenêtre de fichiers affiche la condition : `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. Appuyer sur `W` avec une invite vide réaffiche
+'jpg' AND size > 1000000 (12)`. `K`, puis Enter sans rien saisir, réaffiche
 la liste complète ; les marques sont conservées.
 
 ## Écrire la condition
@@ -30,21 +30,21 @@ place entre guillemets simples et les nombres s'écrivent entiers.
 | noms commençant par `report` | `name LIKE 'report%'` |
 | noms tels que `log-2026.txt`, par une expression régulière | `name REGEXP '^log-[0-9]{4}'` |
 | fichiers pas encore marqués | `NOT tagged` |
-| fichiers contenant un texte | `contains('invoice')` |
+| fichiers contenant un texte | `content LIKE '%invoice%'` |
 
-[Une condition SQL](sql.md#une-condition-sql-w) liste toutes les colonnes.
+[Une condition SQL](sql.md#une-condition-sql) liste toutes les colonnes.
 
 ## Quand le résultat diffère de vos attentes
 
 - **`No column "jpg"`.** Le texte a été saisi sans guillemets. `ext = jpg`
   compare deux colonnes entre elles ; `ext = 'jpg'` compare avec la chaîne.
-- **Des fichiers attendus manquent.** `W` n'examine que les fichiers lus en
-  mémoire. Ouvrez d'abord le Branch ou lisez d'autres dossiers avec `*` et ouvrez
-  le Showall (`S`).
-- **Rien ne change.** Aucun fichier ne répond à la condition et la liste reste
-  telle quelle.
-- **`contains` demande confirmation avant exécution.** Il lit chaque fichier à
-  vérifier et la question précise le nombre de fichiers et d'octets concernés.
+- **Rien n'est trouvé.** La boîte dit quelle partie de la condition aucun
+  fichier ne remplit, et ce que la liste écarte (fichiers cachés, filespec).
+- **Des fichiers attendus manquent.** Regardez la ligne `In:` : Tab change
+  l'endroit où la boîte cherche (marqués, la liste, ce dossier, dossier et
+  sous-dossiers).
+- **`content` demande confirmation avant exécution.** Elle ne le fait que si
+  les fichiers à lire dépassent 2 Gio au total, ou sont sur une autre machine.
 
 Voir aussi : [Filespec](filespec.md),
 [Marquage et opérations groupées](tagging.md),

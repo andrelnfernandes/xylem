@@ -14,7 +14,10 @@ expect rough edges. What changes:
   `xy-batch.bat` (starting with `@echo off`).
 - Deleting a read-only file deletes it, as `rm` does on Linux.
 - Copying symbolic links needs Developer Mode or administrator rights.
-- The owner display mode (Alt+F) shows `-`.
+- The owner display mode (Alt+F), and `owner` and `group_name` in seeK, give
+  the owner and the primary group of the file's security descriptor, by
+  account name without the domain (`Administrators:None`). An account deleted
+  since shows as its SID, as in Explorer (`S-1-5-21-…-1001`).
 - Configuration in `%APPDATA%\xylem\config.toml`, history in
   `%LOCALAPPDATA%\xylem\`.
 - The built-in terminal (Alt+X) runs `cmd` (`%COMSPEC%`). Entering it still
@@ -22,3 +25,20 @@ expect rough edges. What changes:
   shell's `cd`s, and there is no `$XY_TAGGED`.
 
 For Alt+Q in PowerShell, see [quitting](quit.md).
+
+## The Explorer menu
+
+`explorer-menu.ps1`, beside `xy.exe` in the zip of the release, adds **Open
+with Xylem** to the right-click menu of Explorer. On a folder, on the empty
+space of a folder and on a drive it opens that folder as the root of the
+tree; on a file, its folder with the cursor on the file. It changes only your
+part of the registry (`HKCU\Software\Classes`), so it needs no administrator:
+
+```
+powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
+```
+
+On Windows 11 the entry is under **Show more options**. `-Uninstall` removes
+it, and `-Path` names an `xy.exe` that is elsewhere; without it, the script
+takes the one beside it, else the one on `PATH`. Run it again after moving
+`xy.exe`.

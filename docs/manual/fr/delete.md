@@ -13,6 +13,15 @@ confirmation, **T** les envoie à la corbeille et **P** les supprime
 définitivement, quel que soit le réglage. **Shift+Del** supprime toujours
 définitivement.
 
+**T** dans la question de suppression définitive envoie aussitôt à la
+corbeille, sans seconde question, puisque Oops le ramène. **P** dans la
+question de la corbeille redemande : ce n'est pas réversible.
+
+Sous Windows, la Corbeille ne garde pas l'emplacement d'origine d'un chemin de
+260 caractères ou plus : l'élément y reste, et ni Oops ni l'Explorateur ne
+peuvent le remettre en place. L'Explorateur ne prévient pas ; la question de la
+corbeille de Xylem le fait, et **T** demande alors au lieu d'agir aussitôt.
+
 ## Oops
 
 **Oops** (`O` dans l'arborescence, ou Ctrl+Z dans les deux fenêtres) restaure à

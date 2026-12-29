@@ -25,13 +25,14 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Alt+L | Log | sim | sim | Torna o diretório sob o cursor a raiz da árvore. O que foi lido e as marcas são descartados. [Log](treespec.md) |
 | Alt+M | Move | | sim | Move os arquivos marcados recriando o caminho de cada arquivo sob o destino. [Copiar e Mover](copy-move.md) |
 | Alt+P | Prune | sim | | Exclui o diretório com tudo dentro dele, permanentemente, após você digitar uma confirmação. [Excluir](delete.md) |
+| Alt+P | Play whole | | sim | Toca um vídeo com o terminal inteiro: em imagens onde o terminal as desenha com o protocolo do Kitty, senão em blocos coloridos. [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo) |
 | Alt+Q | Quit here | sim | sim | Sai e deixa o shell no diretório atual. Requer a função do shell de [Sair](quit.md). |
 | Alt+R | Release | sim | | Libera o ramo da memória, como faz `-`. Suas marcas são perdidas. |
 | Alt+S | Sort | sim | sim | Ordena a janela de arquivos por nome, extensão, data ou tamanho. [Ordenar](sort.md) |
 | Alt+U | Usage | sim | sim | Lista as pastas e arquivos do ramo pelo espaço que ocupam, do maior para o menor. [Uso do disco](usage.md) |
 | Alt+V | Views | sim | sim | Abre as visões da lista: a Varredura, que aponta o que merece um olhar, a Linha do tempo, por data, e a Tabela, a lista no visualizador de tabelas. [Visões](views.md) |
 | Alt+Y | Yank | sim | sim | Abre as formas em que o caminho pode ser copiado: inteiro, o nome, a pasta, a partir da pasta atual, entre aspas para um shell, como endereço `file://`; e o mesmo para os arquivos marcados. |
-| Alt+N | iNdex | sim | sim | Indexa as palavras dos arquivos lidos do ramo, para que `words()` em uma condição SQL responda na hora. [O índice](sql.md#palavras-inteiras-prefixos-e-índice-words) |
+| Alt+N | iNdex | sim | sim | Indexa as palavras dos arquivos lidos do ramo, ou faz o catálogo do disco dele, para que o seeK responda na hora. [O índice](sql.md#um-índice) |
 
 ## Outras teclas
 

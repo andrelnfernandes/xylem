@@ -20,7 +20,7 @@ Ce que cherche `|` dépend de la fenêtre où elle est ouverte :
   ce qu'ils contiennent, ne sont cherchés que tant que l'arborescence les
   montre.
 - **Dans la fenêtre de fichiers :** les fichiers de la liste telle qu'elle est,
-  avec le [filespec](filespec.md) et la [condition SQL](sql.md) (`W`) en
+  avec le [filespec](filespec.md) et la condition de [seeK](sql.md) en
   vigueur. Dans le répertoire, par le nom ; dans Branch et Showall, aussi par le
   chemin (`src fzrs` trouve `src/fuzzy.rs`).
 
@@ -89,7 +89,7 @@ clic y va.
 ## Marquer depuis les résultats
 
 **Ctrl+T** sur un fichier le marque ; sur un dossier, il marque les fichiers de
-ce dossier que la fenêtre de fichiers montrerait (avec le filespec et `W` en
+ce dossier que la fenêtre de fichiers montrerait (avec le filespec et la condition de seeK en
 vigueur). S'ils sont déjà tous marqués, il les démarque. Le choix passe ensuite
 au résultat suivant, de sorte que Ctrl+T, Ctrl+T, Ctrl+T marque les résultats
 l'un après l'autre.

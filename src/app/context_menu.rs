@@ -114,15 +114,19 @@ impl App {
                 } else {
                     ("Tag", Command::Tag)
                 };
-                groups.push((
-                    None,
-                    vec![
-                        ("View", Command::View),
-                        ("Edit", Command::Edit),
-                        ("Open with the system", Command::OpenWith { tagged: false }),
-                        ("Info", Command::Info),
-                    ],
-                ));
+                let mut first: Vec<Entry> = vec![("View", Command::View), ("Edit", Command::Edit)];
+                let plays = self.selected_file().is_some_and(|f| {
+                    let file = self.file(f);
+                    self.players.plays(file.name.as_os_str())
+                });
+                if plays {
+                    first.push(("Play", Command::Play));
+                }
+                first.extend([
+                    ("Open with the system", Command::OpenWith { tagged: false }),
+                    ("Info", Command::Info),
+                ]);
+                groups.push((None, first));
                 groups.push((None, vec![tag]));
                 groups.push((
                     None,
@@ -500,11 +504,12 @@ impl App {
             return;
         };
         self.message = None;
-        self.open_prompt(
-            PromptKind::Where { tagged: false },
-            "WHERE (files of the list): ".into(),
-            &sql,
-        );
+        self.open_seek(false);
+        if let Some(seek) = &mut self.seek {
+            seek.input = crate::input::LineInput::new(&sql);
+            seek.invalidate();
+        }
+        self.seek_search();
     }
 
     /// The SQL of a line of the menu of queries.

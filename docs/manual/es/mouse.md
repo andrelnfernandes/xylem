@@ -23,7 +23,7 @@ rechazado.
 | El árbol encima de la terminal integrada | vuelve a Xylem, como Alt+X | | |
 | El pie de página | la tecla de la entrada: `Copy` es C, `Esc cancel` es Esc, `Yes` responde la pregunta | | |
 | F12 | una opción cambia, como con su letra (nada se guarda antes de F3); un tema de la lista (F4) se previsualiza | se elige el tema | mueve la selección |
-| Marcadores, la caja de búsqueda, Usage, Duplicates | elige la fila | su Enter | 3 filas |
+| Marcadores, seeK, Usage, Duplicates | elige la fila | su Enter | 3 filas |
 | El historial de un campo de entrada (↑) | pone esa entrada en el campo | | 3 filas |
 | El texto de un campo de entrada | el cursor va allí | | |
 | Una tabla en el visor | elige la celda | su Enter: el registro | 3 filas; Shift+rueda, una columna |

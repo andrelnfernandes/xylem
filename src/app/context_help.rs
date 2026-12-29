@@ -36,6 +36,7 @@ impl App {
                 ConfirmKind::RemoveQuery(_) => "sql#ready-made-queries",
                 ConfirmKind::ReadContents
                 | ConfirmKind::IndexBranch { .. }
+                | ConfirmKind::DeleteIndex { .. }
                 | ConfirmKind::QueryOverSsh { .. } => "sql",
                 ConfirmKind::DeleteFolders { .. } | ConfirmKind::ReadThroughNetwork(_) => {
                     "duplicates"
@@ -95,7 +96,6 @@ impl App {
             return match prompt.kind {
                 PromptKind::Transfer { .. } => "copy-move",
                 PromptKind::Filespec => "filespec",
-                PromptKind::Where { .. } => "sql",
                 PromptKind::QueryTitle { .. } => "sql#ready-made-queries",
                 PromptKind::ExportDuplicates => "duplicates",
                 PromptKind::Hash(_) => "files#checking-a-hash",
@@ -120,7 +120,7 @@ impl App {
                 PromptKind::ViewerBatchFile | PromptKind::ViewerBatchMask { .. } => {
                     "execute#batch-in-the-viewer"
                 }
-                PromptKind::CreateArchive(_) => "archives",
+                PromptKind::CreateArchive(..) => "archives",
                 PromptKind::BookmarkJump
                 | PromptKind::BookmarkSet
                 | PromptKind::BookmarkName(_) => "bookmarks",
@@ -140,7 +140,7 @@ impl App {
                 "viewer"
             };
         }
-        if self.search_box.is_some() {
+        if self.seek.is_some() {
             return "sql";
         }
         // A menu chosen with F4 (or F9): its own page. Not while Ctrl or Alt is held,
@@ -159,6 +159,10 @@ impl App {
         }
         if self.remote.is_some() || self.connecting.is_some() {
             return "remote";
+        }
+        // xy --chooser-file: Enter does not do what the window's page says.
+        if self.chooser.is_some() {
+            return "cli#choosing-files-for-another-program";
         }
         match self.focus {
             Focus::Tree => "tree",

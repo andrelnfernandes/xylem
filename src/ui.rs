@@ -95,11 +95,19 @@ fn draw_frame(frame: &mut Frame, app: &mut App) {
     {
         draw_history_list(frame, &prompt.input, list, row);
     }
-    if let Some(sb) = &mut app.search_box {
-        draw_search_box(frame, sb, frame.area());
-    }
-    if let Some(menu) = &app.context_menu {
-        draw_context_menu(frame, menu);
+    // F1 over the search box or a context menu: the help takes the screen,
+    // and they wait under it for Esc.
+    if app.help.is_none() {
+        let root = app
+            .seek
+            .as_ref()
+            .map(|s| app.tree.path(s.origin).display().to_string());
+        if let (Some(sb), Some(root)) = (&mut app.seek, root) {
+            draw_seek(frame, sb, &root, frame.area());
+        }
+        if let Some(menu) = &app.context_menu {
+            draw_context_menu(frame, menu);
+        }
     }
     if app.splash.is_some() {
         draw_splash(frame, &theme());
@@ -985,6 +993,12 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     // Root and SSH first: they are about the session, not the path, and the
     // clock gives way to them.
     let mut spans = session_spans(&app.session);
+    // Picking for another program (xy --chooser-file): said before all else,
+    // since Enter does not do what it usually does.
+    if app.chooser.is_some() {
+        spans.push(session_badge("CHOOSING", theme().key));
+        spans.push(Span::raw(" "));
+    }
     let lead: usize = spans.iter().map(|s| s.content.chars().count()).sum();
     let mut width: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
     if lead > 0 && (area.width as usize) < lead + width + 1 {
@@ -1469,10 +1483,11 @@ fn position(selected: Option<usize>, len: usize) -> Line<'static> {
 /// F2 in a prompt: the tree to pick a folder from, with the prompt's question
 /// in the footer. Picking a file (J), the files of the folder below it.
 fn draw_picker(frame: &mut Frame, app: &mut App, main: Rect, menu: Rect) {
+    // The prompt as it is, with what was typed: Esc goes back to it.
     let question = app
         .prompt
         .as_ref()
-        .map(|p| p.label.clone())
+        .map(|p| format!("{}{}", p.label, p.input.text))
         .unwrap_or_default();
     let Some(picker) = &mut app.picker else {
         return;
@@ -2274,6 +2289,9 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
         keys.push(("Shift+PgUp/PgDn", "scroll back"));
         let about = if remote {
             "a shell on the remote machine; the tree follows its cd if the shell reports it (OSC 7); exit ends the session"
+        } else if cfg!(windows) {
+            // cmd reports no directory and has no arrays (windows.md).
+            "entering it takes the shell to the tree's directory; exit closes the shell"
         } else {
             "the tree follows the shell's cd; $XY_TAGGED has the tagged files; exit closes the shell"
         };
@@ -2460,6 +2478,21 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ]),
             menu_line("", &[("Esc", "stop: what was indexed stays")]),
         ]
+    } else if let Some(job) = &app.catalog_job {
+        vec![
+            Line::from(vec![
+                Span::styled(
+                    format!(
+                        "Cataloging {} folders, {} files: ",
+                        fmt_num(job.folders() as u64),
+                        fmt_num(job.files() as u64)
+                    ),
+                    bold,
+                ),
+                Span::raw(job.top.to_string_lossy().into_owned()),
+            ]),
+            menu_line("", &[("Esc", "stop: the catalog of before stays")]),
+        ]
     } else if let Some(job) = &app.hash_job {
         let read = job.read.load(std::sync::atomic::Ordering::Relaxed);
         let percent = (read * 100).checked_div(job.size).unwrap_or(100).min(100);
@@ -2645,16 +2678,15 @@ const DIR_WORDS: &[&str] = &[
     "Delete",
     "Filespec",
     "Invert",
+    "seeK",
     "Log",
     "Makedir",
     "New date",
     "Oops",
-    "Phrase",
     "Rename",
     "Showall",
     "Tag",
     "Untag",
-    "Where",
     "eXecute",
     "Yank",
     "Quit",
@@ -2669,16 +2701,16 @@ const FILE_WORDS: &[&str] = &[
     "Hash",
     "Invert",
     "Jfc",
+    "seeK",
     "Move",
     "New date",
     "Open",
-    "Phrase",
+    "Play",
     "Rename",
     "Showall",
     "Tag",
     "Untag",
     "View",
-    "Where",
     "eXecute",
     "Yank",
     "Quit",
@@ -2689,13 +2721,12 @@ const CTRL_TREE_WORDS: &[&str] = &[
     "Copy",
     "Delete",
     "Git",
+    "seeK",
     "Move",
-    "Phrase",
     "Rename",
     "Showall",
     "Tag",
     "Untag",
-    "Where",
     "Yank",
 ];
 const CTRL_FILE_WORDS: &[&str] = &[
@@ -2704,16 +2735,16 @@ const CTRL_FILE_WORDS: &[&str] = &[
     "Copy",
     "Delete",
     "Git",
+    "seeK",
     "Move",
     "New date",
     "Open",
-    "Phrase",
+    "Play",
     "Rename",
     "Search",
     "Tag",
     "Untag",
     "View",
-    "Where",
     "Yank",
 ];
 const ALT_TREE_WORDS: &[&str] = &[
@@ -2744,6 +2775,7 @@ const ALT_FILE_WORDS: &[&str] = &[
     "Info",
     "Log",
     "Move",
+    "Play whole",
     "Quit here",
     "Sort",
     "Usage",
@@ -2793,6 +2825,23 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
                 "FILE"
             };
             let mut keys = vec![key(&help_key, "help", &[help_bind])];
+            // xy --chooser-file: Enter chooses where it is bound to, the
+            // footer drops the keys of the menu that refuses it (an archive,
+            // a remote machine).
+            if let Some(chooser) = &app.chooser {
+                let chooses = app.keymap.lookup_text("enter", focus) == Some(Command::Choose);
+                let what = match (chooser.dir, chooser.one) {
+                    (true, _) => "choose this folder",
+                    (false, true) => "choose this file",
+                    (false, false) => "choose (tagged or this)",
+                };
+                if chooses {
+                    keys.push(key("Enter", what, &["enter"]));
+                }
+                if tree && app.archive.is_none() {
+                    keys.push(key("Esc", "cancel", &[]));
+                }
+            }
             if tree {
                 keys.push(key("*", "log branch", &["*"]));
             } else {
@@ -2805,9 +2854,9 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
             keys.push(key("\\", "treespec", &["\\"]));
             keys.push(key("|", "fuzzy", &["|"]));
             keys.push(key("F3", "relog", &["f3"]));
-            if tree {
+            if tree && app.chooser.as_ref().is_none_or(|c| !c.dir) {
                 keys.push(key("Enter", "files", &["enter"]));
-            } else {
+            } else if !tree {
                 keys.push(key("F5", "archive", &["f5"]));
                 keys.push(key("F7", "autoview", &["f7"]));
             }
@@ -2879,13 +2928,13 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
                 vec![
                     "Compare/Duplicates/Prune/Release/Usage: the whole branch",
                     "Log: this directory as the root",
-                    "iNdex: the branch, for words() in W",
+                    "iNdex: the branch, so that seeK finds words at once",
                 ]
             } else {
                 vec![
                     "Copy/Move: the tagged files, with their paths",
                     "Log: this directory as the root",
-                    "iNdex: this folder's branch, for words() in W",
+                    "iNdex: this folder's branch, so that seeK finds words at once",
                 ]
             };
             MenuSpec {
@@ -3019,12 +3068,20 @@ fn prompt_lines(
     lead: Vec<Span<'static>>,
 ) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let before = lead
-        .iter()
-        .map(|s| s.content.chars().count())
-        .sum::<usize>()
-        + prompt.label.chars().count();
-    let col = area.x + (before + prompt.input.cursor) as u16;
+    use unicode_width::UnicodeWidthStr;
+    // Columns, not characters: a wide letter before the cursor moves it two.
+    let before = lead.iter().map(|s| s.content.width()).sum::<usize>() + prompt.label.width();
+    let typed: String = if prompt.is_secret() {
+        "•".repeat(prompt.input.cursor)
+    } else {
+        prompt
+            .input
+            .text
+            .chars()
+            .take(prompt.input.cursor)
+            .collect()
+    };
+    let col = area.x + (before + typed.width()) as u16;
     frame.set_cursor_position((col.min(area.right().saturating_sub(1)), area.y));
     let start = area.x + before as u16;
     hit(
@@ -3102,10 +3159,13 @@ fn prompt_lines(
         if prompt.input.has_history() {
             help.push(("↑", "history"));
         }
-        if prompt.picks_folder() {
+        if prompt.offered_name().is_some() {
+            help.push(("F2", "offered name"));
+        } else if prompt.picks_folder() {
             help.push(("F2", "tree"));
         }
         if prompt.is_treespec() {
+            help.push(("F2", "this folder"));
             help.push(("Ctrl+←→", "folder up/back"));
         }
         if prompt.picks_bookmark() {
@@ -3135,18 +3195,25 @@ fn prompt_lines(
             help.push(("F3", "invert"));
             help.push(("F4", "text/regex"));
         }
-        if prompt.label.starts_with("FILESPEC") {
+        if prompt.is_filespec() {
+            help.push(("F2", "current"));
             help.push(("e.g.", "*.rs -*.bak >TODAY-7 >s1M"));
         }
         help
     };
     let mut first = lead;
     first.push(Span::styled(prompt.label.clone(), bold));
-    first.push(Span::raw(if prompt.is_secret() {
+    let text = if prompt.is_secret() {
         "•".repeat(prompt.input.text.chars().count())
     } else {
         prompt.input.text.clone()
-    }));
+    };
+    // A suggestion that typing replaces looks selected.
+    first.push(if prompt.input.is_offered() {
+        Span::styled(text, Style::new().add_modifier(Modifier::REVERSED))
+    } else {
+        Span::raw(text)
+    });
     vec![Line::from(first), menu_line("", &help)]
 }
 
@@ -3300,11 +3367,13 @@ fn draw_context_menu(frame: &mut Frame, menu: &app::ContextMenu) {
     hit(Block::bordered().inner(area), spot);
 }
 
-/// Floating modal for the search box (P / Ctrl+P).
-fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, screen: Rect) {
+/// The seeK box (K / Ctrl+K): the results, or what to type, or why nothing
+/// was found; where it looks; and the line typed.
+fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: Rect) {
+    use crate::seek::{Mode, Universe};
     let t = theme();
     let width = (screen.width * 85 / 100).clamp(50, 120).min(screen.width);
-    let height = (screen.height * 75 / 100).clamp(10, 30).min(screen.height);
+    let height = (screen.height * 75 / 100).clamp(12, 30).min(screen.height);
     let x = screen.x + (screen.width.saturating_sub(width)) / 2;
     let y = screen.y + (screen.height.saturating_sub(height)) / 2;
     let area = Rect {
@@ -3315,19 +3384,18 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
     };
 
     frame.render_widget(Clear, area);
-
-    let title = if sb.tagged {
-        " Search Box (tagged files) "
+    let count_text = if sb.input.text.trim().is_empty() {
+        String::new()
     } else {
-        " Search Box "
+        format!(" {} found ", fmt_num(sb.found() as u64))
     };
-    let count_text = format!(" {} results ", fmt_num(sb.results.len() as u64));
-    let block = panel(title, true).title_top(Line::from(count_text));
+    let block = panel(" seeK ", true).title_top(Line::from(count_text).right_aligned());
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let [results_area, status_area, input_area] = Layout::vertical([
+    let [results_area, universe_area, status_area, input_area] = Layout::vertical([
         Constraint::Min(3),
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
     ])
@@ -3343,16 +3411,81 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
     sb.keep_visible();
     sb.ensure_snippets();
 
+    let dim = Style::new().fg(t.dim);
+    let said = Style::new().fg(t.message).add_modifier(Modifier::BOLD);
+    let plain = Style::new().fg(t.text);
     let mut lines = Vec::new();
-    if sb.results.is_empty() {
-        let msg = if sb.input.text.trim().is_empty() {
-            "  Type words to search files in the branch... "
-        } else if sb.unindexed_count > 0 && !sb.reading_unindexed {
-            "  No indexed results. Press Alt+R or Enter to read unindexed files. "
+    let typed = sb.input.text.trim();
+    if typed.is_empty() {
+        for (text, style) in [
+            (
+                "  Words find files by their name or by the text inside them:",
+                plain,
+            ),
+            ("      invoice march", said),
+            (
+                "  A condition in SQL finds them by what is known of each one:",
+                plain,
+            ),
+            ("      ext = 'pdf' AND size > 1000000", said),
+            (
+                "      modified >= '2026-01-01' AND name LIKE 'report%'",
+                said,
+            ),
+            (
+                "      ext IN ('md', 'txt') AND content LIKE '%invoice%'",
+                said,
+            ),
+            (
+                "  Columns: name ext path dir depth size disk modified created age_days",
+                dim,
+            ),
+            (
+                "           mode kind tagged owner group_name git type dup content",
+                dim,
+            ),
+            (
+                "           title author pages width height camera taken artist album",
+                dim,
+            ),
+            ("           year duration", dim),
+            (
+                "  Enter shows what was found in the file list, to copy, move,",
+                plain,
+            ),
+            ("  delete or rename. Tab: where to look. F1: help.", plain),
+        ] {
+            lines.push(Line::styled(text, style));
+        }
+    } else if let Some(error) = &sb.error {
+        lines.push(Line::styled(format!("  {error}"), said));
+        if sb.mode == Mode::Condition {
+            lines.push(Line::styled(
+                "  Read as a SQL condition. Words alone (no = < > or quotes) look in names and texts.",
+                dim,
+            ));
+        }
+    } else if sb.mode == Mode::Select {
+        lines.push(Line::styled(
+            "  A whole query: Enter runs it and shows its table.",
+            plain,
+        ));
+    } else if sb.results.is_empty() {
+        if sb.stale() {
+            let text = if sb.loading {
+                "  Reading the folders from the disk..."
+            } else {
+                "  Looking..."
+            };
+            lines.push(Line::styled(text, dim));
+        } else if sb.reading || sb.confirming {
+            lines.push(Line::styled("  Nothing found yet.", dim));
         } else {
-            "  No files match the query. "
-        };
-        lines.push(Line::styled(msg, Style::new().fg(t.dim)));
+            lines.push(Line::styled("  Nothing found.", said));
+            for e in &sb.explanation {
+                lines.push(Line::styled(format!("  {e}"), plain));
+            }
+        }
     } else {
         let start = sb.scroll;
         let end = (sb.scroll + sb.page).min(sb.results.len());
@@ -3369,21 +3502,20 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
                 Span::raw("  ")
             };
 
+            // `fit` pads to the width in screen columns; `format!` would pad
+            // again by characters, two too many for each CJK letter.
             let name_fitted = fit(&res.name.to_string_lossy(), name_col_width);
             let name_span = Span::styled(
-                format!("{:<width$} ", name_fitted, width = name_col_width),
+                format!("{name_fitted} "),
                 Style::new().fg(t.text).add_modifier(Modifier::BOLD),
             );
 
             let dir_str = res.dir.to_string_lossy();
             let dir_fitted = fit_tail(&dir_str, dir_col_width);
-            let dir_span = Span::styled(
-                format!("{:<width$} ", dir_fitted, width = dir_col_width),
-                Style::new().fg(t.dim),
-            );
+            let dir_span = Span::styled(format!("{} ", pad(&dir_fitted, dir_col_width)), dim);
 
             let date_str = res.modified.map_or(String::new(), fmt_time);
-            let date_span = Span::styled(format!("{:<16} ", date_str), Style::new().fg(t.dim));
+            let date_span = Span::styled(format!("{:<16} ", date_str), dim);
 
             let divider_span = Span::styled("│ ", Style::new().fg(t.border));
 
@@ -3393,9 +3525,9 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
                 && !snip.is_empty()
             {
                 if let Some(line) = res.line {
-                    spans.push(Span::styled(format!("L{line}: "), Style::new().fg(t.dim)));
+                    spans.push(Span::styled(format!("L{line}: "), dim));
                 }
-                spans.push(Span::styled(snip.clone(), Style::new().fg(t.text)));
+                spans.push(Span::styled(snip.clone(), plain));
             }
 
             let line = Line::from(spans);
@@ -3406,54 +3538,150 @@ fn draw_search_box(frame: &mut Frame, sb: &mut crate::search_box::SearchBox, scr
             }
         }
     }
+    // The lines that explain are wrapped; the results are cut.
+    let paragraph = if sb.results.is_empty() {
+        Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false })
+    } else {
+        Paragraph::new(lines)
+    };
+    frame.render_widget(paragraph, results_area);
 
-    frame.render_widget(Paragraph::new(lines), results_area);
+    // Where it looks, how many files that is, and where Tab goes next: the
+    // five places do not fit a narrow terminal side by side.
+    // A whole query runs on the list, or its tagged files, wherever Tab is.
+    let select = sb.mode == Mode::Select;
+    let label = match sb.universe {
+        Universe::Tagged => Universe::Tagged.label(),
+        _ if select => Universe::Visible.label(),
+        u => u.label(),
+    };
+    let mut spans = vec![
+        Span::styled(" In: ", Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
+        Span::styled(label, Style::new().fg(t.text).add_modifier(Modifier::BOLD)),
+    ];
+    let files = if sb.candidates == 1 { "file" } else { "files" };
+    let count = format!(", {} {files}", fmt_num(sb.candidates as u64));
+    let tab = format!(" · Tab: {}", sb.universe.next(true).label());
+    let used: usize = spans.iter().map(|s| s.width()).sum::<usize>()
+        + count.chars().count()
+        + tab.chars().count();
+    // The folder, cut on the left to what is left of the line.
+    let room = usize::from(universe_area.width).saturating_sub(used + " of ".len());
+    let top = sb.disk.as_ref().map(|d| d.top.display().to_string());
+    let place = match (sb.universe, &top) {
+        _ if select => String::new(),
+        (Universe::Disk, Some(top)) if room > 3 => format!(" of {}", fit_tail(top, room)),
+        (Universe::Folder | Universe::Branch, _) if room > 3 => {
+            format!(" of {}", fit_tail(root, room))
+        }
+        _ => String::new(),
+    };
+    spans.push(Span::styled(format!("{count}{place}"), dim));
+    spans.push(Span::styled(tab, dim));
+    frame.render_widget(Line::from(spans), universe_area);
 
-    let status_line = if sb.confirming_unindexed {
+    let disk_top = top.unwrap_or_default();
+    let status_line = if sb.confirm_reroot {
         Line::styled(
             format!(
-                " No index: read {} unindexed files ({})? (y/n) ",
-                fmt_num(sb.unindexed_count as u64),
-                crate::usage::size(sb.unindexed_bytes)
+                " Enter: {disk_top} becomes the tree of this window, to list the results; its tags are lost. Esc: no "
             ),
             Style::new().fg(t.key).add_modifier(Modifier::BOLD),
         )
-    } else if sb.reading_unindexed {
-        Line::styled(
-            " Reading unindexed files... (Esc to stop) ",
-            Style::new().fg(t.dim),
-        )
-    } else if sb.unindexed_count > 0 {
+    } else if sb.confirming && sb.disk.is_some() {
         Line::styled(
             format!(
-                " {} unindexed files ({}) · Alt+R to read ",
-                fmt_num(sb.unindexed_count as u64),
-                crate::usage::size(sb.unindexed_bytes)
+                " Enter reads the text of every file of the whole disk {disk_top}; Esc does not "
             ),
-            Style::new().fg(t.dim),
+            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
         )
-    } else if !sb.results.is_empty() {
+    } else if sb.reading
+        && let Some(d) = &sb.disk
+    {
+        let folders = d
+            .walk
+            .as_ref()
+            .map_or(0, crate::disk_walk::DiskWalk::folders);
+        let then = if sb.apply_when_done {
+            ", then the list"
+        } else {
+            ""
+        };
+        let text = match (&d.catalog, d.made) {
+            (Some(_), Some(made)) => format!(
+                " From the catalog of {}: {} files{then} (Esc stops) ",
+                crate::catalog::date(made),
+                fmt_num(sb.candidates as u64)
+            ),
+            (None, Some(made)) if d.catalog_broken.is_none() => format!(
+                " Checking the disk since the catalog of {}: {} folders, {} new files{then} (Esc stops) ",
+                crate::catalog::date(made),
+                fmt_num(folders as u64),
+                fmt_num(sb.candidates.saturating_sub(d.from_catalog) as u64)
+            ),
+            _ => format!(
+                " Reading the disk: {} folders, {} files{then} (Esc stops) ",
+                fmt_num(folders as u64),
+                fmt_num(sb.candidates as u64)
+            ),
+        };
+        Line::styled(text, dim)
+    } else if sb.confirming {
+        let n = sb.job.as_ref().map_or(0, |j| j.total());
         Line::styled(
-            " Enter: jump to file · Ctrl+V: viewer · Ctrl+T: tag · Esc: close ",
-            Style::new().fg(t.dim),
+            format!(
+                " Enter reads the text of {} files ({}); Esc does not ",
+                fmt_num(n as u64),
+                crate::usage::size(sb.bytes_left())
+            ),
+            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
+        )
+    } else if sb.reading {
+        let (done, total) = sb.job.as_ref().map_or((0, 0), |j| (j.done(), j.total()));
+        let then = if sb.apply_when_done {
+            ", then the list"
+        } else {
+            ""
+        };
+        Line::styled(
+            format!(
+                " Reading the text of the files: {} of {}{then} (Esc stops) ",
+                fmt_num(done as u64),
+                fmt_num(total as u64)
+            ),
+            dim,
         )
     } else {
-        Line::raw("")
+        let how = match (typed.is_empty(), sb.mode) {
+            (true, _) => {
+                " Enter with nothing typed: the list shows everything again · F2: searches of before"
+            }
+            (false, Mode::Words) => {
+                " Words: in the name or the text · Enter: in the list · Ctrl+V: view · F2: before"
+            }
+            (false, Mode::Condition) => {
+                " SQL condition · Enter: in the list · Ctrl+V: view · F2: before"
+            }
+            (false, Mode::Select) => " SELECT · Enter: the table · F2: before",
+        };
+        Line::styled(how, dim)
     };
     frame.render_widget(status_line, status_area);
 
+    let label = " seeK: ";
     let input_line = Line::from(vec![
-        Span::styled(
-            " Search: ",
-            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(&sb.input.text, Style::new().fg(t.text)),
+        Span::styled(label, Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
+        Span::styled(&sb.input.text, plain),
     ]);
     frame.render_widget(input_line, input_area);
 
-    let cursor_x = input_area.x + 9 + (sb.input.cursor as u16);
-    let cursor_y = input_area.y;
-    frame.set_cursor_position((cursor_x.min(input_area.right().saturating_sub(1)), cursor_y));
+    let before: String = sb.input.text.chars().take(sb.input.cursor).collect();
+    let cursor_x =
+        input_area.x + label.len() as u16 + before.chars().map(char_width).sum::<usize>() as u16;
+    frame.set_cursor_position((
+        cursor_x.min(input_area.right().saturating_sub(1)),
+        input_area.y,
+    ));
 }
 
 /// Footer during Copy/Move/Delete: current file and progress bar,
@@ -4007,7 +4235,7 @@ fn draw_scan(frame: &mut Frame, app: &App, view: &app::ScanView) {
             let why_w = room.saturating_sub(path_w + 4);
             let line = Line::from(vec![
                 Span::raw(cursor),
-                Span::raw(format!("{:<path_w$}", fit_tail(&path, path_w))),
+                Span::raw(pad(&fit_tail(&path, path_w), path_w)),
                 Span::raw("  "),
                 Span::styled(fit(&hit.why, why_w), Style::new().fg(t.message)),
             ]);
@@ -4166,7 +4394,14 @@ fn draw_timeline(frame: &mut Frame, app: &App, view: &app::TimelineView) {
         )),
     ]));
     lines.push(Line::default());
+    // The classic Windows console's font has only the half (`usage::fine_blocks`).
     const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    const HALVES: [char; 9] = [' ', ' ', ' ', ' ', '▄', '▄', '▄', '▄', '█'];
+    let blocks = if crate::usage::fine_blocks() {
+        EIGHTHS
+    } else {
+        HALVES
+    };
     for row in (0..chart_h).rev() {
         let mut spans = vec![Span::raw(" ")];
         for &i in &shown {
@@ -4176,7 +4411,7 @@ fn draw_timeline(frame: &mut Frame, app: &App, view: &app::TimelineView) {
                 eighths = eighths.max(1);
             }
             let fill = eighths.saturating_sub(row * 8).min(8);
-            let cell: String = std::iter::repeat_n(EIGHTHS[fill], bar_w.saturating_sub(1).max(1))
+            let cell: String = std::iter::repeat_n(blocks[fill], bar_w.saturating_sub(1).max(1))
                 .chain((bar_w > 1).then_some(' '))
                 .collect();
             let edge = line.bars[i].span != crate::timeline::Span::Older
@@ -4949,9 +5184,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 None => format!("{NO_KEY}{}", o.word.to_lowercase()),
             })
             .collect();
-        // Nor does a picture have lines to find, color, wrap or number.
+        // Nor does a picture have lines to find, color, wrap or number, nor
+        // the page of a song.
         let picture = v.mode == ViewMode::Image;
-        let mut words: Vec<&str> = if table || picture {
+        let song = v.media().is_some() && v.mode == ViewMode::Rendered;
+        let mut words: Vec<&str> = if table || picture || song {
             vec![]
         } else {
             vec!["Find"]
@@ -4959,13 +5196,16 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         words.extend(views.iter().map(String::as_str));
         if table {
             words.extend(["Goto", "Edit"]);
-        } else if picture {
+        } else if picture || song {
             words.push("Edit");
         } else {
             words.extend(["Colors", "Wrap", "#Num", "Goto", "Edit", "cOdepage"]);
         }
+        // P plays a song, out of Ctrl+V, where it goes to the previous file.
         if tagged.is_some() {
             words.extend(["Next", "Prev", "Untag"]);
+        } else if v.media().is_some() {
+            words.push("Play");
         }
         let mut first = menu_words("VIEW", &words);
         let mut keys = if (v.mode == ViewMode::Table
@@ -6337,8 +6577,13 @@ fn draw_editor(frame: &mut Frame, app: &mut App) {
     ])
     .areas(frame.area());
 
+    let (word, label) = if ed.player {
+        ("Play: ", "PLAY")
+    } else {
+        ("Edit: ", "EDIT")
+    };
     let title = vec![
-        Span::styled("Edit: ", Style::new().fg(theme().key)),
+        Span::styled(word, Style::new().fg(theme().key)),
         Span::raw(ed.path.to_string_lossy().into_owned()),
     ];
     frame.render_widget(Line::from(title), header);
@@ -6348,7 +6593,7 @@ fn draw_editor(frame: &mut Frame, app: &mut App) {
 
     let first = Line::from(vec![
         Span::styled(
-            format!("{:<9}", "EDIT"),
+            format!("{label:<9}"),
             Style::new().add_modifier(Modifier::BOLD),
         ),
         Span::styled(
@@ -6375,6 +6620,7 @@ fn quit_keys(program: &str) -> &'static str {
         }
         "vi" | "vim" | "nvim" | "view" | "bvi" => "Esc, then :q (:q! quits without saving)",
         "nano" => "Ctrl+X",
+        "mpv" => "q (Space pauses, ← → go back and on, < > the files, 9 0 the volume)",
         "micro" => "Ctrl+Q",
         "emacs" => "Ctrl+X, then Ctrl+C",
         _ => "quit this program",
@@ -6751,10 +6997,7 @@ fn draw_table_grid(
         } else {
             Style::new().fg(t.dim)
         };
-        header_spans.push(Span::styled(
-            format!("{:<width$} ", header_name, width = w),
-            style,
-        ));
+        header_spans.push(Span::styled(format!("{} ", fit(header_name, w)), style));
         header_spans.push(Span::styled("│ ", Style::new().fg(t.border)));
         current_width += w + 2;
     }
@@ -6813,7 +7056,7 @@ fn draw_table_grid(
                 Style::new().fg(t.dim)
             };
 
-            let formatted_cell = format!("{:<width$} ", fit(cell_text, w), width = w);
+            let formatted_cell = format!("{} ", fit(cell_text, w));
             row_spans.push(Span::styled(formatted_cell, cell_style));
             row_spans.push(Span::styled("│ ", Style::new().fg(t.border)));
             let cell = Rect::new(
@@ -7077,24 +7320,63 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 
 /// Cuts or pads with spaces to fit `width` columns.
 fn fit(s: &str, width: usize) -> String {
-    let len = s.chars().count();
+    use unicode_width::UnicodeWidthStr;
+    // Columns on the screen, not characters: an emoji or a CJK letter takes
+    // two, and counting it as one pushed the rest of the line out.
+    let len = s.width();
     if len <= width {
-        format!("{s:<width$}")
-    } else {
-        let mut out: String = s.chars().take(width.saturating_sub(1)).collect();
-        out.push('…');
-        out
+        return format!("{s}{}", " ".repeat(width - len));
     }
+    let mut out = String::new();
+    let mut used = 0;
+    for c in s.chars() {
+        let w = char_width(c);
+        if used + w > width.saturating_sub(1) {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    used += 1;
+    // A wide letter that did not fit leaves a column: a space keeps the width.
+    out.push_str(&" ".repeat(width.saturating_sub(used)));
+    out
+}
+
+/// Pads with spaces to `width` columns on the screen, which `format!`'s
+/// `{:<width$}` does not do: it counts characters, and a CJK letter or an
+/// emoji takes two columns.
+fn pad(s: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    format!("{s}{}", " ".repeat(width.saturating_sub(s.width())))
 }
 
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".
 fn fit_tail(s: &str, width: usize) -> String {
-    let len = s.chars().count();
-    if len <= width {
+    use unicode_width::UnicodeWidthStr;
+    if s.width() <= width {
         return s.to_string();
     }
-    let tail: String = s.chars().skip(len + 1 - width.max(1)).collect();
+    let room = width.saturating_sub(1);
+    let mut tail = Vec::new();
+    let mut used = 0;
+    for c in s.chars().rev() {
+        let w = char_width(c);
+        if used + w > room {
+            break;
+        }
+        tail.push(c);
+        used += w;
+    }
+    let tail: String = tail.into_iter().rev().collect();
     format!("…{tail}")
+}
+
+/// Columns a character takes: none for a control character, as ratatui
+/// draws it.
+fn char_width(c: char) -> usize {
+    unicode_width::UnicodeWidthChar::width(c).unwrap_or(0)
 }
 
 /// Number with the configured thousands separator.
@@ -7197,6 +7479,19 @@ mod tests {
     fn fits_tails() {
         assert_eq!(fit_tail("/a/b", 10), "/a/b");
         assert_eq!(fit_tail("/home/andre/xt", 6), "…re/xt");
+        assert_eq!(fit_tail("/fotos/日本語", 6), "…本語");
+    }
+
+    #[test]
+    fn wide_letters_take_two_columns() {
+        use unicode_width::UnicodeWidthStr;
+        // The rest of the line stays where it is (size, date, attributes).
+        assert_eq!(fit("emoji 🎉.txt", 14), "emoji 🎉.txt  ");
+        assert_eq!(fit("emoji 🎉.txt", 14).width(), 14);
+        assert_eq!(fit("日本語.txt", 6), "日本… ");
+        // A wide letter that does not fit leaves a space in its place.
+        assert_eq!(fit("a日本語", 5), "a日… ");
+        assert_eq!(fit("a日本語", 5).width(), 5);
     }
 
     #[test]
@@ -7266,6 +7561,110 @@ mod tests {
         assert!(small.content().iter().all(|c| c.symbol() == " "));
         let low = screen(80, 12);
         assert!(low.content().iter().all(|c| c.symbol() == " "));
+    }
+
+    #[test]
+    fn the_help_is_drawn_over_the_seek_box() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let screen = |app: &mut App| {
+            let mut term = Terminal::new(TestBackend::new(100, 30)).unwrap();
+            term.draw(|f| draw(f, app)).unwrap();
+            let buf = term.backend().buffer().clone();
+            buf.content().iter().map(|c| c.symbol()).collect::<String>()
+        };
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.seek.is_some());
+        assert!(screen(&mut app).contains("Tab: where to look"));
+        press(&mut app, KeyCode::F(1));
+        assert!(app.help.is_some());
+        assert!(
+            !screen(&mut app).contains("Tab: where to look"),
+            "the help is on top"
+        );
+        press(&mut app, KeyCode::Esc);
+        assert!(
+            screen(&mut app).contains("Tab: where to look"),
+            "and it comes back"
+        );
+    }
+
+    #[test]
+    fn the_seek_box_shows_what_to_type_where_it_looks_and_why_nothing() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.txt"), "x").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let screen = |app: &mut App| {
+            while app.busy() {
+                app.tick(std::time::Duration::from_millis(20));
+            }
+            let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+            term.draw(|f| draw(f, app)).unwrap();
+            let buf = term.backend().buffer().clone();
+            buf.content().iter().map(|c| c.symbol()).collect::<String>()
+        };
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        let empty = screen(&mut app);
+        assert!(empty.contains("Words find files by their name or by the text inside them"));
+        assert!(empty.contains("ext = 'pdf' AND size > 1000000"));
+        assert!(
+            empty.contains("In: folder and subfolders, 1 file of "),
+            "{empty}"
+        );
+        assert!(empty.contains("· Tab: the whole disk"));
+        for c in "ext = 'exe'".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        let none = screen(&mut app);
+        assert!(none.contains("Nothing found."), "{none}");
+        assert!(none.contains("No file here meets: ext = 'exe'"));
+        assert!(none.contains("The extensions here: txt (1)"));
+        assert!(none.contains("SQL condition"));
+        // A whole query runs on the list: its files, not the folder's.
+        for _ in 0.."ext = 'exe'".len() {
+            press(&mut app, KeyCode::Backspace);
+        }
+        for c in "SELECT name FROM files".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        let select = screen(&mut app);
+        assert!(select.contains("In: the list, 1 file · Tab:"), "{select}");
+    }
+
+    #[test]
+    fn a_cjk_name_in_the_seek_list_keeps_the_divider_in_line() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("中文.txt"), "x").unwrap();
+        std::fs::write(tmp.path().join("a.txt"), "x").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        for c in "ext = 'txt'".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        while app.busy() {
+            app.tick(std::time::Duration::from_millis(20));
+        }
+        let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let buf = term.backend().buffer();
+        let line = |y: u16| (0..120).map(|x| buf[(x, y)].symbol()).collect::<String>();
+        // The screen column of the divider after the date, on each result
+        // line of the box (the file list behind it has its own bars).
+        let dividers: Vec<u16> = (0..30)
+            .filter(|&y| line(y).contains(".txt"))
+            .filter_map(|y| (40..100).find(|&x| buf[(x, y)].symbol() == "│"))
+            .collect();
+        assert_eq!(dividers.len(), 2, "{dividers:?}");
+        assert_eq!(dividers[0], dividers[1]);
     }
 
     #[test]
@@ -7462,6 +7861,36 @@ mod tests {
     }
 
     /// The footer's rows on a screen `width` columns wide and 20 high.
+    #[test]
+    fn the_chooser_says_so_in_the_header_and_its_keys_in_the_footer() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.txt"), "a").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.chooser = Some(crate::chooser::Chooser {
+            file: std::path::PathBuf::from("unused"),
+            nul: false,
+            one: false,
+            dir: false,
+        });
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        assert!(header_row(&mut app, 100).0.starts_with(" CHOOSING  Path: "));
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Esc cancel"), "{tree}");
+        assert!(tree.contains("Enter files"), "{tree}");
+        assert!(!tree.contains("choose"), "{tree}");
+        app.focus = Focus::Files;
+        let files = footer_rows(&mut app, 160).join("\n");
+        assert!(files.contains("Enter choose (tagged or this)"), "{files}");
+
+        // A folder: Enter chooses it in the tree, and no longer goes to the files.
+        app.chooser.as_mut().unwrap().dir = true;
+        app.apply_config(&crate::config::Config::default()).unwrap();
+        app.focus = Focus::Tree;
+        let tree = footer_rows(&mut app, 160).join("\n");
+        assert!(tree.contains("Enter choose this folder"), "{tree}");
+        assert!(!tree.contains("Enter files"), "{tree}");
+    }
+
     fn footer_rows(app: &mut App, width: u16) -> Vec<String> {
         use ratatui::{Terminal, backend::TestBackend};
         let mut term = Terminal::new(TestBackend::new(width, 20)).unwrap();
@@ -8502,11 +8931,13 @@ mod tests {
                 .unwrap_or_default()
         };
         assert!(line("big").contains("████████   75%"), "{}", line("big"));
-        assert!(
-            line("small").contains("██▋░░░░░   25%"),
-            "{}",
-            line("small")
-        );
+        // The classic Windows console draws the bar by halves.
+        let small = if crate::usage::fine_blocks() {
+            "██▋░░░░░   25%"
+        } else {
+            "██▌░░░░░   25%"
+        };
+        assert!(line("small").contains(small), "{}", line("small"));
         assert!(line("% of parent").contains("Tree"));
     }
 
@@ -8663,6 +9094,26 @@ mod tests {
     }
 
     #[test]
+    fn a_player_in_the_frame_says_play_and_how_to_leave() {
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let file = tmp.path().join("a.mp3");
+        std::fs::write(&file, [0u8, 1]).unwrap();
+        let ext = crate::shell::editor_command("cat", &file, tmp.path());
+        app.start_framed(ext, true).unwrap();
+        app.editor_pty.as_mut().unwrap().program = "mpv".into();
+        let text = draw_text(&mut app);
+        assert!(text.contains("Play: "), "{text}");
+        assert!(text.contains("PLAY"), "{text}");
+        assert!(!text.contains("EDIT"), "{text}");
+        assert!(text.contains("mpv (external program)"), "{text}");
+        assert!(
+            text.contains("To return to Xylem: q (Space pauses"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_list_of_sheets_scrolls_through_hundreds_of_them() {
         use crate::viewer::{LoadOptions, Viewer};
         use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -8743,6 +9194,37 @@ mod tests {
                 "{header}"
             );
         }
+    }
+
+    #[test]
+    fn a_cjk_name_keeps_the_column_bars_in_line() {
+        use crate::viewer::table::TableRow;
+        use ratatui::{Terminal, backend::TestBackend};
+        let rows = ["中文.txt", "a.txt"].map(|name| TableRow {
+            cells: vec![name.into(), "3".into()],
+        });
+        let headers = vec!["名前".into(), "size".into()];
+        let t = TableGrid::new("t".into(), headers, rows.to_vec());
+        let mut term = Terminal::new(TestBackend::new(40, 8)).unwrap();
+        term.draw(|f| draw_table_grid(f, &t, String::new(), f.area()))
+            .unwrap();
+        let buf = term.backend().buffer();
+        // The screen columns of the bars on a line, the border's excluded:
+        // the header and both rows have them at the same places.
+        let bars =
+            |y: u16| -> Vec<u16> { (1..39).filter(|&x| buf[(x, y)].symbol() == "│").collect() };
+        assert_eq!(bars(1).len(), 3, "{:?}", bars(1));
+        assert_eq!(bars(2), bars(1));
+        assert_eq!(bars(3), bars(1));
+    }
+
+    #[test]
+    fn pad_counts_screen_columns() {
+        use unicode_width::UnicodeWidthStr;
+        assert_eq!(pad("中文", 6), "中文  ");
+        assert_eq!(pad("a", 3), "a  ");
+        assert_eq!(pad("long", 2), "long");
+        assert_eq!(pad(&fit_tail("/fotos/日本語", 6), 6).width(), 6);
     }
 
     #[test]

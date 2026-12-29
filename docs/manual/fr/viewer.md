@@ -2,6 +2,7 @@
 
 `V` ouvre le fichier dans la visionneuse (Autoview, F7, l'affiche à côté de la
 liste). Depuis le shell, `xy --view FICHIER` ouvre la visionneuse sur un seul fichier, et `COMMANDE | xy --view -` sur ce qu'écrit une commande, sans cadre autour du texte ; les deux reviennent au shell quand la visionneuse se ferme (voir [La ligne de commande](cli.md#un-fichier-dans-la-visionneuse)). Les fichiers binaires s'ouvrent en hexadécimal. Un gros fichier sur disque n'est pas lu en entier : la visionneuse lit ce que l'écran montre à mesure qu'il avance (voir [Gros fichiers](#gros-fichiers)). Ce qui ne peut pas être lu ainsi n'affiche que son début, jusqu'à la limite de taille.
+Sur un lien vers un dossier (une jonction, sous Windows), `V` va dans ce dossier.
 Les feuilles de calcul, CSV, DBF, SQLite et Parquet s'ouvrent en tableau (voir [Tableaux](tables.md)).
 Une image PNG, JPEG, GIF, WebP ou BMP s'ouvre comme une image (voir [Images](#images)).
 Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinées](#bandes-dessinées) et [PDF](#pdf)).
@@ -25,6 +26,8 @@ Les bandes dessinées et les PDF s'ouvrent page par page (voir [Bandes dessinée
 | Ctrl+D | avec Git activé : ce qui a changé depuis le dernier commit, et retour ([Git](git.md)) |
 | `T` | tableau ou texte, dans un fichier ouvert en tableau ; rendu ou source, dans un fichier Markdown. Depuis l'hexadécimal ou le dump, retour au tableau, à l'arbre, au document ou à l'image ; dans un fichier sans aucun d'eux, au texte |
 | `U` | dans la vue des fichiers marqués (Ctrl+V) : démarquer le fichier |
+| `P` | dans un fichier audio ou une vidéo : le lire à l'intérieur du cadre de Xylem ([Lecture audio et vidéo](files.md#lecture-audio-et-vidéo)) ; dans la vue des fichiers marqués (Ctrl+V) : le fichier précédent |
+| Alt+P | dans une vidéo : la lire avec tout le terminal |
 | `m` | marquer cet endroit ; `'` va à la marque et marque l'endroit où vous étiez, si bien que `'` de nouveau y revient : deux endroits d'un texte, à une touche l'un de l'autre. Pas dans un tableau ni dans une image |
 | `y` ou Ctrl+Insert | copier le chemin du fichier dans le presse-papiers |
 | Esc ou `Q` | fermer |

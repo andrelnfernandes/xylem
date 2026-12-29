@@ -17,7 +17,11 @@ cabe esperar detalles por pulir. Qué cambia:
 - Eliminar un archivo de solo lectura lo elimina, igual que hace `rm` en Linux.
 - Copiar enlaces simbólicos requiere el Modo para desarrolladores o permisos de
   administrador.
-- El modo de visualización de propietario (Alt+F) muestra `-`.
+- El modo de visualización de propietario (Alt+F), y `owner` y `group_name` en
+  seeK, dan el propietario y el grupo primario del descriptor de seguridad del
+  archivo, por el nombre de la cuenta sin el dominio (`Administrators:None`).
+  Una cuenta borrada después aparece como su SID, como en el Explorador
+  (`S-1-5-21-…-1001`).
 - Configuración en `%APPDATA%\xylem\config.toml`, historial en
   `%LOCALAPPDATA%\xylem\`.
 - La terminal integrada (Alt+X) ejecuta `cmd` (`%COMSPEC%`). Entrar en ella
@@ -25,3 +29,21 @@ cabe esperar detalles por pulir. Qué cambia:
   `cd` de la shell y no existe `$XY_TAGGED`.
 
 Para Alt+Q en PowerShell, véase [salir](quit.md).
+
+## El menú del Explorador
+
+`explorer-menu.ps1`, junto a `xy.exe` en el zip de la versión, añade **Open
+with Xylem** al menú del botón derecho del Explorador. En una carpeta, en el
+espacio vacío de una carpeta y en una unidad abre esa carpeta como la raíz del
+árbol; en un archivo, su carpeta con el cursor sobre el archivo. Solo cambia
+tu parte del registro (`HKCU\Software\Classes`), así que no necesita
+administrador:
+
+```
+powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
+```
+
+En Windows 11 la entrada está en **Mostrar más opciones**. `-Uninstall` la
+quita, y `-Path` indica un `xy.exe` que está en otro lugar; sin él, el script
+usa el que tiene al lado, si no el del `PATH`. Ejecútalo de nuevo después de
+mover `xy.exe`.

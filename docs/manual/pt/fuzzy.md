@@ -18,7 +18,7 @@ O que o `|` procura depende da janela em que ele é aberto:
   (`docs plan` encontra `docs/plans`). Pastas ocultas, e o que há dentro
   delas, só são procuradas enquanto a árvore as mostra.
 - **Na janela de arquivos:** os arquivos da lista como ela está, com o
-  [filespec](filespec.md) e a [condição SQL](sql.md) (`W`) em vigor. No
+  [filespec](filespec.md) e a condição do [seeK](sql.md) em vigor. No
   diretório, pelo nome; no Branch e no Showall, também pelo caminho
   (`src fzrs` encontra `src/fuzzy.rs`).
 
@@ -87,7 +87,7 @@ clique vai até ele.
 ## Marcar a partir dos resultados
 
 **Ctrl+T** num arquivo o marca; numa pasta, marca os arquivos dela que a
-janela de arquivos mostraria (com o filespec e o `W` em vigor). Se todos já
+janela de arquivos mostraria (com o filespec e a condição do seeK em vigor). Se todos já
 estão marcados, ele os desmarca. A escolha então passa para o próximo
 resultado, de modo que Ctrl+T, Ctrl+T, Ctrl+T marca os resultados um depois
 do outro.

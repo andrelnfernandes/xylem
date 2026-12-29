@@ -23,7 +23,7 @@ recusado.
 | A árvore acima do terminal integrado | volta ao Xylem, como Alt+X | | |
 | O rodapé | a tecla da entrada: `Copy` é C, `Esc cancel` é Esc, `Yes` responde à pergunta | | |
 | F12 | uma opção muda, como com a sua letra (nada é salvo antes de F3); um tema da lista (F4) é pré-visualizado | o tema é escolhido | move a seleção |
-| Favoritos, a caixa de busca, Usage, Duplicates | escolhe a linha | o seu Enter | 3 linhas |
+| Favoritos, o seeK, Usage, Duplicates | escolhe a linha | o seu Enter | 3 linhas |
 | O histórico de um campo de digitação (↑) | põe essa entrada no campo | | 3 linhas |
 | O texto de um campo de digitação | o cursor vai para lá | | |
 | Uma tabela no visualizador | escolhe a célula | o seu Enter: o registro | 3 linhas; Shift+roda, uma coluna |

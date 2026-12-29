@@ -12,10 +12,10 @@ beantworten. Ein kleines Menü fragt, welche, jede mit ihrem Buchstaben:
 | `Q` | [Abfragen](sql.md#fertige-abfragen) | Was belegt den Platz, was ist am größten, was wiederholt sich? Fertige SQL-Abfragen |
 
 Eine Ansicht arbeitet auf **der aktuellen Liste**: dem Verzeichnis, dem Branch
-oder dem Showall, mit der Filespec und der `W`-Bedingung, die gelten. Sie
+oder dem Showall, mit der Filespec und der seeK-Bedingung, die gelten. Sie
 liest nur: Nichts in einer Ansicht löscht, verschiebt oder ändert eine Datei.
 Was Sie darin wählen, geht als Filter zurück in die klassische Liste, und von
-dort wirken Ctrl+T, Ctrl+C oder Batch wie immer. **W ohne Text** entfernt
+dort wirken Ctrl+T, Ctrl+C oder Batch wie immer. **K**, dann **Enter** ohne Text, entfernt
 diesen Filter, wie bei einer Bedingung.
 
 Jede Ansicht kann auch eine eigene Taste in `[keys]` haben
@@ -131,18 +131,18 @@ Grafik sonst plattdrücken. Dateien ohne Datum werden darunter gezählt.
 | Enter | zurück ins Dateifenster mit nur den Dateien des Balkens oder Bereichs |
 | Esc | zurück, ohne etwas zu ändern |
 
-Enter macht aus der Wahl eine [W-Bedingung](sql.md) auf `modified`, etwa
+Enter macht aus der Wahl eine [seeK-Bedingung](sql.md) auf `modified`, etwa
 `modified >= '2026-11-18 00:00:00' AND modified < '2026-11-19 00:00:00'`, mit
 AND an die Bedingung angehängt, die schon galt. Der Titel des Dateifensters
-zeigt sie, und **W ohne Text** entfernt sie.
+zeigt sie, und **K**, dann **Enter** ohne Text, entfernt sie.
 
 ## Tabelle
 
 Die Liste öffnet sich im [Tabellenbetrachter](tables.md), eine Datei pro
-Zeile, mit den Spalten der [W-Bedingung](sql.md): `name`, `ext`, `dir`,
+Zeile, mit den Spalten der [seeK-Bedingung](sql.md): `name`, `ext`, `dir`,
 `size`, `disk`, `modified`, `age_days`, `mode`, `kind` und `tagged`, sowie
 `git` und `dup`, wenn eine Datei der Liste einen Git-Status hat oder zu einer
-Gruppe von [Duplikaten](duplicates.md) gehört. Die Werte sind die, die `W`
+Gruppe von [Duplikaten](duplicates.md) gehört. Die Werte sind die, die seeK
 sieht, sodass eine Bedingung, die in einem funktioniert, auch im anderen
 funktioniert.
 
@@ -156,9 +156,9 @@ gelesen, wie eine große Datei.
 |---|---|
 | `\` oder `&` | der SQL-Filter der Tabelle |
 | `s` | sortiert nach der Spalte unter dem Cursor; `s` noch einmal, andersherum; der Filter bleibt |
-| `W` | zurück ins Dateifenster, mit dem Filter als seiner W-Bedingung, mit AND an die angehängt, die galt |
+| `W` | zurück ins Dateifenster, mit dem Filter als ihrer Bedingung (der, die seeK setzt), mit AND an die angehängt, die galt |
 | Esc | zurück, ohne etwas zu ändern |
 
 Die Tabelle ist die Liste, wie sie beim Öffnen war: Eine Datei, die danach
 markiert oder geändert wurde, erscheint darin beim nächsten Öffnen. `type`,
-das jede Datei liest, ist hier keine Spalte; `W` hat es weiterhin.
+das jede Datei liest, ist hier keine Spalte; seeK hat es weiterhin.

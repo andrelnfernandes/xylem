@@ -590,7 +590,7 @@ impl App {
         }
         self.focus = Focus::Files;
         self.message = Some(format!(
-            "{files} file{} from the Scan: Ctrl+T tags them, W with no text shows all again",
+            "{files} file{} from the Scan: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
             if files == 1 { "" } else { "s" }
         ));
     }

@@ -323,8 +323,24 @@ pub fn percent(part: u64, whole: u64) -> String {
 /// The filled part of a bar of `width` cells for `part` against `largest`
 /// (which fills it all), in eighths of a cell; the rest is the track, drawn
 /// by the caller.
+/// Whether the screen's font draws the eighths of a block (`▏`…`▉`,
+/// `▁`…`▇`). The classic Windows console's font (Consolas) has only the
+/// halves, `▌` and `▄`: there the bars go by halves. Windows Terminal says so
+/// with `WT_SESSION`.
+pub fn fine_blocks() -> bool {
+    static FINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FINE.get_or_init(|| !cfg!(windows) || std::env::var_os("WT_SESSION").is_some())
+}
+
 pub fn bar(part: u64, largest: u64, width: usize) -> String {
-    const PARTS: [&str; 8] = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+    bar_in(part, largest, width, fine_blocks())
+}
+
+/// `bar`, in eighths of a character or, without `fine`, in halves.
+fn bar_in(part: u64, largest: u64, width: usize, fine: bool) -> String {
+    const EIGHTHS: [&str; 8] = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+    const HALVES: [&str; 8] = ["", "", "", "", "▌", "▌", "▌", "▌"];
+    let parts = if fine { EIGHTHS } else { HALVES };
     let eighths = if largest == 0 {
         0
     } else {
@@ -332,7 +348,7 @@ pub fn bar(part: u64, largest: u64, width: usize) -> String {
     }
     .min(width * 8);
     let mut out = "█".repeat(eighths / 8);
-    out.push_str(PARTS[eighths % 8]);
+    out.push_str(parts[eighths % 8]);
     out
 }
 
@@ -372,16 +388,27 @@ mod tests {
     }
 
     #[test]
+    fn without_fine_blocks_bars_go_by_halves() {
+        // 45% of 10 cells: 4.5 cells, the half drawn with `▌`.
+        assert_eq!(bar_in(45, 100, 10, false), "████▌");
+        assert_eq!(bar_in(45, 100, 10, true), "████▌");
+        // 43%: an eighth the classic console's font lacks is left out.
+        assert_eq!(bar_in(43, 100, 10, true), "████▎");
+        assert_eq!(bar_in(43, 100, 10, false), "████");
+    }
+
+    #[test]
     fn shares_and_bars() {
         assert_eq!(percent(1, 4), "25%");
         assert_eq!(percent(58, 1000), "5.8%");
         assert_eq!(percent(1, 100_000), "<0.1%");
         assert_eq!(percent(0, 10), "0%");
         assert_eq!(percent(3, 0), "-");
-        assert_eq!(bar(10, 10, 4), "████");
-        assert_eq!(bar(5, 10, 4), "██");
-        assert_eq!(bar(1, 16, 2), "▏");
-        assert_eq!(bar(0, 16, 2), "");
+        // In eighths, as everywhere but the classic Windows console.
+        assert_eq!(bar_in(10, 10, 4, true), "████");
+        assert_eq!(bar_in(5, 10, 4, true), "██");
+        assert_eq!(bar_in(1, 16, 2, true), "▏");
+        assert_eq!(bar_in(0, 16, 2, true), "");
         assert_eq!(weight(5, 100), Weight::Light);
         assert_eq!(weight(30, 100), Weight::Medium);
         assert_eq!(weight(41, 100), Weight::Heavy);

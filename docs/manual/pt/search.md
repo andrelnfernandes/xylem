@@ -6,6 +6,13 @@ Busca em todos os arquivos marcados da lista e **desmarca os que não
 combinam**, com barra de progresso e `Esc` para interromper. Também funciona
 dentro de [arquivos compactados](archives.md).
 
+**Ctrl+S ou seeK?** O Ctrl+K (seeK nos marcados) com
+`content LIKE '%texto%'` acha os mesmos arquivos, mas faz deles a lista e
+deixa as marcas como estavam. O Ctrl+S mantém a lista e estreita as marcas,
+para que o próximo Ctrl+C ou Ctrl+M aja só nos arquivos com o texto, e o
+Ctrl+V depois percorre as ocorrências. Ele também procura bytes (hex), o que
+o seeK não faz.
+
 No prompt, **F2** alterna a diferenciação de maiúsculas e minúsculas (ao
 ignorar maiúsculas/minúsculas, isso vale também para letras acentuadas: `AÇÃO`
 encontra `ação`) e **F4** percorre três modos:
@@ -14,12 +21,12 @@ encontra `ação`) e **F4** percorre três modos:
   UTF-16 (little e big endian, com ou sem BOM) e Windows-1252, numa única
   leitura de cada arquivo. Um arquivo salvo pelo Bloco de Notas em UTF-16 é
   encontrado digitando a palavra normalmente.
-- **text**: só UTF-8, linha a linha, como o `contains()` do W lê.
+- **text**: só UTF-8, linha a linha, como o `contains()` do seeK lê.
 - **hex**: pares de bytes como `4d 5a`.
 
 ### Termos, AND, OR e NOT
 
-Vários termos podem ser combinados, como no `contains()` do [W](sql.md):
+Vários termos podem ser combinados, como no `contains()` do [seeK](sql.md):
 
 | Digitado | Mantém os arquivos que têm |
 |---|---|
@@ -31,7 +38,7 @@ Vários termos podem ser combinados, como no `contains()` do [W](sql.md):
 | `x'4D5A' AND x'504B'` | esses bytes, como os literais binários do SQL |
 
 `fatura AND 2026` aqui mantém os mesmos arquivos que
-`contains('fatura') AND contains('2026')` no W. NOT vem antes de AND, e AND
+`contains('fatura') AND contains('2026')` no seeK. NOT vem antes de AND, e AND
 antes de OR. Os operadores são escritos em maiúsculas: `sal and pimenta` é um
 termo só, as três palavras como digitadas, então uma busca de antes mantém o
 seu sentido. Palavras sem nada entre elas são um termo só; um termo com

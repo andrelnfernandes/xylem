@@ -2,20 +2,26 @@
 
 ## Treespec (`\` oder `/`)
 
-Öffnet eine Eingabezeile mit dem aktuellen Pfad. Während Sie tippen, springt
-der Baum-Cursor zum ersten Verzeichnis, das mit Ihrer Eingabe beginnt (ohne
-Beachtung der Groß-/Kleinschreibung):
+Öffnet eine leere Eingabezeile. Die Eingabe gilt ab dem aktuellen Verzeichnis,
+außer es ist ein ganzer Pfad (beginnend mit `/`, `\`, einem Laufwerk wie `C:`
+oder `~`). Während Sie tippen, springt der Baum-Cursor zum ersten Verzeichnis,
+das mit Ihrer Eingabe beginnt (ohne Beachtung der Groß-/Kleinschreibung):
 
 - `/` oder `\` vervollständigen den Namen und gehen eine Ebene tiefer;
 - Tab und Shift+Tab vervollständigen und wechseln zum nächsten bzw. vorherigen
   Verzeichnis auf derselben Ebene;
-- Backspace geht Ebenen nach oben zurück;
+- Backspace bei leerer Zeile oder direkt nach einem `/` geht einen Ordner nach
+  oben (bei leerer Zeile über das aktuelle Verzeichnis hinaus, als ganzer Pfad);
+  innerhalb eines Namens löscht es einen Buchstaben;
+- F2 setzt das aktuelle Verzeichnis als ganzen Pfad in die Zeile;
 - Ctrl+← nimmt den letzten Ordner vom Pfad (`~/projects/xylem/docs/` wird zu
   `~/projects/xylem/`, mit dem Cursor auf `xylem`), und Ctrl+→ bringt die
   entfernten Ordner einzeln zurück; etwas anderes zu tippen beginnt einen neuen
   Pfad;
-- Enter bestätigt und Esc kehrt zum Ausgangspunkt zurück;
-- ↑ öffnet die früheren Pfade als [Liste](execute.md#verlauf) (bleiben zwischen Programmstarts erhalten).
+- Enter bestätigt (ohne Eingabe bleibt der Cursor, wo er war) und Esc kehrt
+  zum Ausgangspunkt zurück;
+- ↑ öffnet die früheren Pfade als [Liste](execute.md#verlauf) (bleiben zwischen
+  Programmstarts erhalten, als ganze Pfade).
 
 Ein Pfad außerhalb des Baums wird beim Bestätigen wie ein Log geöffnet. In
 Branch und Showall springt `\` direkt zum Verzeichnis der ausgewählten Datei

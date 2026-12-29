@@ -25,17 +25,17 @@ fonctionne.
 | Ctrl+C | Copy | oui | oui | Copie les fichiers marqués dans un dossier de destination, sans leurs chemins. Alt+C conserve les chemins. [Copier et Déplacer](copy-move.md) |
 | Ctrl+D | Delete | oui | oui | Supprime les fichiers marqués, après confirmation. Ils vont à la corbeille si `delete_to_trash` est actif. [Supprimer](delete.md) |
 | Ctrl+G | Git | oui | oui | Ouvre le menu Git. Affiché seulement si l'option Git est activée. [Git](git.md) |
+| Ctrl+K | seeK | oui | oui | seeK parmi les fichiers marqués de tout ce qui est lu. [seeK](sql.md) |
 | Ctrl+M | Move | oui | oui | Déplace les fichiers marqués dans un dossier de destination. Sur les terminaux sans protocole clavier kitty, appuyez sur `F4` `M`. [Copier et Déplacer](copy-move.md) |
 | Ctrl+N | New date | | oui | Modifie la date de modification des fichiers marqués. [Permissions et dates](attributes.md) |
 | Ctrl+O | Open | | oui | Ouvre chaque fichier marqué dans le programme par défaut du système. [La fenêtre de fichiers](files.md) |
-| Ctrl+P | Phrase | oui | oui | Ouvre la boîte de recherche sur les fichiers marqués : liste ceux contenant les mots saisis. [La boîte de recherche](sql.md#la-boîte-de-recherche-p) |
+| Ctrl+P | Play | | oui | Lit les fichiers audio et les vidéos marqués l'un après l'autre, dans mpv à l'intérieur du cadre de Xylem. [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo) |
 | Ctrl+R | Rename | oui | oui | Renomme les fichiers marqués avec un masque. [Renommer](rename.md) |
 | Ctrl+S | Showall | oui | | Liste les fichiers marqués de tout ce qui a été lu. [La fenêtre d'arborescence](tree.md) |
 | Ctrl+S | Search | | oui | Cherche un texte dans les fichiers marqués et démarque ceux qui ne le contiennent pas. [Rechercher dans les fichiers marqués](search.md) |
 | Ctrl+T | Tag | oui | oui | Fichiers : marque toute la liste. Arborescence : marque tout ce qui est lu et correspond au Filespec. [Marquage et opérations groupées](tagging.md) |
 | Ctrl+U | Untag | oui | oui | Fichiers : démarque toute la liste. Arborescence : démarque tout ce qui est lu et correspond au Filespec. |
 | Ctrl+V | View | | oui | Ouvre les fichiers marqués dans la visionneuse, l'un après l'autre ; `N` et `P` font défiler les fichiers. [Rechercher dans les fichiers marqués](search.md) |
-| Ctrl+W | Where | oui | oui | Conserve dans la liste les fichiers marqués répondant à une condition SQL. [Une condition SQL](sql.md#une-condition-sql-w) |
 | Ctrl+Y | Yank | oui | oui | Copie les chemins des fichiers marqués dans le presse-papiers. |
 
 ## Touches de fonction

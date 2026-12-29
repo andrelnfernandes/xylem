@@ -26,7 +26,9 @@ Xylem continua respondendo; a janela muda quando termina. Um arquivo compactado 
 ## Criar um arquivo compactado (F5 / Ctrl+F5)
 
 Cria um `.zip`, `.tar`, `.tar.gz` ou `.tgz` (conforme o nome que você digitar)
-com o arquivo atual ou os arquivos marcados; F2 [escolhe a pasta](picker.md).
+com o arquivo atual ou os arquivos marcados; O prompt abre vazio: F2 põe o nome
+oferecido (o arquivo ou a pasta com `.tar.gz`), e com um nome digitado F2
+[escolhe a pasta](picker.md).
 Os caminhos internos são relativos à raiz da lista, como no Alt+C: em um
 Branch, as subpastas são mantidas. Mostra o progresso e `Esc` cancela; o
 arquivo é gravado em um arquivo temporário e só recebe seu nome final ao

@@ -44,8 +44,8 @@ use crate::model::query::{Candidate, Known, MAX_READ, Term, read_for, read_whole
 use crate::model::tree::FileKind;
 
 /// The columns of `files`: those of `W`, and `top` (the folder of the first
-/// level each file is under), `owner` and `group_name`. `type`, `owner` and
-/// `group_name` ask the disk about each file, and only when a query uses
+/// level each file is under), `owner`, `group_name` and `created`. `type`,
+/// `owner`, `group_name` and `created` ask the disk about each file, and only when a query uses
 /// them: SQLite asks for a column of a row only where the query needs it.
 /// The group is not `group`, a word of SQL that would need quotes.
 pub const COLUMNS: &[&str] = &[
@@ -67,6 +67,18 @@ pub const COLUMNS: &[&str] = &[
     "type",
     "owner",
     "group_name",
+    "created",
+    "title",
+    "author",
+    "pages",
+    "width",
+    "height",
+    "camera",
+    "taken",
+    "artist",
+    "album",
+    "year",
+    "duration",
 ];
 
 /// What SQLite is told the table is. The order is that of [`COLUMNS`].
@@ -74,6 +86,8 @@ const SCHEMA: &CStr =
     c"CREATE TABLE x(name TEXT, ext TEXT, path TEXT, dir TEXT, top TEXT, depth INTEGER, \
     size INTEGER, disk INTEGER, modified TEXT, age_days REAL, mode INTEGER, kind TEXT, \
     tagged INTEGER, git TEXT, dup INTEGER, type TEXT, owner TEXT, group_name TEXT, \
+    created TEXT, title TEXT, author TEXT, pages INTEGER, width INTEGER, height INTEGER, \
+    camera TEXT, taken TEXT, artist TEXT, album TEXT, year INTEGER, duration REAL, \
     file_id INTEGER HIDDEN)";
 
 /// The column after those of [`COLUMNS`], which `SELECT *` does not show:
@@ -275,6 +289,7 @@ unsafe impl<'vtab> VTab<'vtab> for FilesTab {
             list: self.list.clone(),
             at: 0,
             owner: RefCell::new(None),
+            meta: RefCell::new(None),
             phantom: PhantomData,
         })
     }
@@ -288,6 +303,8 @@ struct FilesCursor<'vtab> {
     /// The row whose owner was last asked, and the answer (`user:group`):
     /// a query that wants both asks the disk once.
     owner: RefCell<Option<(usize, Option<String>)>>,
+    /// The row whose [`crate::meta::Meta`] was last read, and what it said.
+    meta: RefCell<Option<(usize, crate::meta::Meta)>>,
     phantom: PhantomData<&'vtab FilesTab>,
 }
 
@@ -303,6 +320,39 @@ impl FilesCursor<'_> {
             entry.size,
             self.list.is_on_disk(),
         ))
+    }
+
+    /// What the file of this row says of itself ([`crate::meta`]), asked
+    /// once per row. `None` off this machine's disk.
+    fn meta(&self, column: &str) -> Option<Value> {
+        if !self.list.is_on_disk() {
+            return None;
+        }
+        let mut last = self.meta.borrow_mut();
+        if last.as_ref().is_none_or(|(row, _)| *row != self.at) {
+            let meta = self
+                .list
+                .path(self.at)
+                .map(|path| crate::meta::read(&path))
+                .unwrap_or_default();
+            *last = Some((self.at, meta));
+        }
+        last.as_ref()?.1.value(column)
+    }
+
+    /// When the file of this row was created, as `modified` is written.
+    /// `None` off this machine's disk, and where the file system does not
+    /// keep it.
+    fn created(&self) -> Option<Value> {
+        if !self.list.is_on_disk() {
+            return None;
+        }
+        let path = self.list.path(self.at)?;
+        let created = std::fs::symlink_metadata(&path)
+            .and_then(|m| m.created())
+            .ok()?;
+        let local: chrono::DateTime<chrono::Local> = created.into();
+        Some(Value::Text(local.format("%Y-%m-%d %H:%M:%S").to_string()))
     }
 
     /// The owner of the file of this row, or its group. `None` where there
@@ -357,6 +407,8 @@ unsafe impl VTabCursor for FilesCursor<'_> {
             Some(&"type") => self.file_type().map(Value::Text),
             Some(&"owner") => self.owner(false).map(Value::Text),
             Some(&"group_name") => self.owner(true).map(Value::Text),
+            Some(&"created") => self.created(),
+            Some(c) if crate::meta::COLUMNS.contains(c) => self.meta(c),
             Some(c) => self.list.value(self.at, c),
             None => None,
         };

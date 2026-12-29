@@ -2,19 +2,25 @@
 
 ## Treespec (`\` o `/`)
 
-Abre un prompt con la ruta actual. A medida que escribes, el cursor del árbol
-va al primer directorio que empieza por lo que has escrito (sin distinguir
-mayúsculas de minúsculas):
+Abre un prompt vacío. Lo que escribes parte del directorio actual, salvo que
+sea una ruta completa (que empiece por `/`, `\`, una unidad como `C:` o `~`). A
+medida que escribes, el cursor del árbol va al primer directorio que empieza por
+lo que has escrito (sin distinguir mayúsculas de minúsculas):
 
 - `/` o `\` completan el nombre y bajan un nivel;
 - Tab y Shift+Tab completan y pasan al directorio siguiente o anterior del mismo
   nivel;
-- Backspace sube niveles;
+- Backspace con la línea vacía o justo después de una `/` sube una carpeta (con
+  la línea vacía, por encima del directorio actual, como ruta completa); dentro
+  de un nombre, borra una letra;
+- F2 pone el directorio actual en la línea, como ruta completa;
 - Ctrl+← quita la última carpeta de la ruta (`~/projects/xylem/docs/` pasa a
   ser `~/projects/xylem/`, con el cursor en `xylem`), y Ctrl+→ devuelve, una a
   una, las carpetas quitadas; escribir otra cosa empieza una ruta nueva;
-- Enter confirma y Esc vuelve adonde estabas;
-- ↑ abre las rutas anteriores como una [lista](execute.md#historial) (guardadas entre sesiones).
+- Enter confirma (sin nada escrito, se queda donde estaba) y Esc vuelve adonde
+  estabas;
+- ↑ abre las rutas anteriores como una [lista](execute.md#historial) (guardadas entre sesiones,
+  como rutas completas).
 
 Una ruta fuera del árbol se convierte en un Log al confirmarla. En Branch y
 Showall, `\` va directamente al directorio del archivo seleccionado, dejándolo

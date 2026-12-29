@@ -45,7 +45,7 @@ finie, et tant qu'une lecture prend plus d'une seconde, le titre de la fenêtre
 de fichiers indique `git status...`. Un dépôt dont l'état a été long à lire est
 relu moins souvent de lui-même : dix fois la durée de la dernière lecture, donc
 une lecture de deux minutes attend une vingtaine de minutes, sauf si F3 ou une
-opération la demande. Une condition de `W` sur `git` attend l'état jusqu'à deux
+opération la demande. Une condition de seeK sur `git` attend l'état jusqu'à deux
 secondes, et indique quand il est encore en cours de lecture.
 
 ## Diff dans la visionneuse

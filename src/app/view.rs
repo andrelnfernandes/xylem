@@ -352,6 +352,18 @@ impl App {
         };
         self.tagged_view = None;
         let path = self.file_path(f);
+        // A link to a folder (a junction on Windows) has nothing to show as a
+        // file: V goes to the folder, as following the link.
+        if self.remote.is_none()
+            && self.archive.is_none()
+            && self.file(f).kind == crate::model::tree::FileKind::Symlink
+            && fs::metadata(&path).is_ok_and(|m| m.is_dir())
+        {
+            if let Err(e) = self.log(&path.to_string_lossy()) {
+                self.message = Some(e);
+            }
+            return;
+        }
         if self.views_in_background(&path) {
             self.view_in_background(path, None);
             return;
@@ -579,6 +591,28 @@ impl App {
         }
     }
 
+    /// P (Alt+P: `whole`) in the viewer: plays the file it shows (in a
+    /// diff, the file).
+    fn viewer_play(&mut self, whole: bool) {
+        let current = self.current_path();
+        let Some(v) = &self.viewer else {
+            return;
+        };
+        let v = v.behind.as_deref().unwrap_or(v);
+        let path = v.path.clone();
+        let result = if !v.on_disk || self.view_label.is_some() {
+            Err("P plays files on the disk".to_string())
+        } else {
+            let cwd = path.parent().map_or(current, Path::to_path_buf);
+            self.play(&path, &cwd, whole)
+        };
+        if let Err(e) = result
+            && let Some(v) = &mut self.viewer
+        {
+            v.note = Some(e);
+        }
+    }
+
     pub(crate) fn viewer_action(&mut self, action: ViewerAction) {
         if self.view_only && action.in_view_only() == viewer::InViewOnly::Refused {
             if let Some(v) = &mut self.viewer {
@@ -640,6 +674,7 @@ impl App {
                 }
             }
             ViewerAction::Diff => self.toggle_diff(),
+            ViewerAction::PlayWhole => self.viewer_play(true),
             ViewerAction::Edit => {
                 let current = self.current_path();
                 let remote = self.remote.is_some();
@@ -681,6 +716,10 @@ impl App {
                         && let Some(v) = &mut self.viewer
                     {
                         v.toggle_line_numbers();
+                    }
+                    // P, out of Ctrl+V: plays the file.
+                    if action == ViewerAction::Prev {
+                        self.viewer_play(false);
                     }
                     return;
                 };

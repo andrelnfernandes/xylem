@@ -28,6 +28,7 @@ directorio, o la vista Branch o Showall abierta).
 | Ctrl+F5 | meterlos en un [archivo comprimido](archives.md) |
 | Ctrl+S / Ctrl+V | [buscar texto en ellos / verlos](search.md) |
 | Ctrl+O | abrirlos en el programa predeterminado |
+| Ctrl+P | [reproducir](files.md#reproducir-audio-y-vídeo) las canciones y los vídeos entre ellos, uno tras otro |
 | Ctrl+Y | copiar sus rutas al portapapeles |
 | Alt+O | escribirlos en la [terminal integrada](terminal.md) |
 

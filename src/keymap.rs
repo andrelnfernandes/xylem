@@ -49,29 +49,19 @@ const COMMANDS: &[(&str, Command, &str)] = &[
     ("back", Command::Back, "back to tree / close archive"),
     ("filespec", Command::Filespec, "filespec: filter files"),
     (
-        "where",
-        Command::Where { tagged: false },
-        "keep the files of the list that meet a SQL condition",
+        "seek",
+        Command::Seek { tagged: false },
+        "seeK: find files by words or by a SQL condition",
+    ),
+    (
+        "seek_tagged",
+        Command::Seek { tagged: true },
+        "seeK among the tagged files",
     ),
     (
         "index_branch",
         Command::IndexBranch,
-        "index the contents of this branch, for words() in W",
-    ),
-    (
-        "where_tagged",
-        Command::Where { tagged: true },
-        "keep the tagged files that meet a SQL condition",
-    ),
-    (
-        "search_box",
-        Command::SearchBox { tagged: false },
-        "search box: find files by words as you type",
-    ),
-    (
-        "search_box_tagged",
-        Command::SearchBox { tagged: true },
-        "search box on tagged files",
+        "index the words of this branch, so that seeK finds them at once",
     ),
     ("showall", Command::Showall, "show all logged files"),
     (
@@ -262,6 +252,21 @@ const COMMANDS: &[(&str, Command, &str)] = &[
     ),
     ("parent", Command::Parent, "go to the parent directory"),
     ("edit", Command::Edit, "edit file"),
+    (
+        "play",
+        Command::Play,
+        "play an audio or video file (with mpv, or the player of [players])",
+    ),
+    (
+        "play_whole",
+        Command::PlayWhole,
+        "play a video with the whole terminal",
+    ),
+    (
+        "play_tagged",
+        Command::PlayTagged,
+        "play the tagged audio and video files, one after the other (mpv)",
+    ),
     ("execute", Command::Execute, "execute a shell command"),
     (
         "terminal",
@@ -438,6 +443,11 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         "quit leaving the shell in the current directory (see README)",
     ),
     (
+        "choose",
+        Command::Choose,
+        "with --chooser-file: choose the files (or the folder) and quit",
+    ),
+    (
         "bookmarks",
         Command::Bookmarks,
         "directory bookmarks list / manager",
@@ -503,10 +513,8 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("shift+del", Any, "delete_permanent"),
     ("shift+delete", Any, "delete_permanent"),
     ("f", Any, "filespec"),
-    ("w", Any, "where"),
-    ("ctrl+w", Any, "where_tagged"),
-    ("p", Any, "search_box"),
-    ("ctrl+p", Any, "search_box_tagged"),
+    ("k", Any, "seek"),
+    ("ctrl+k", Any, "seek_tagged"),
     ("alt+n", Any, "index_branch"),
     ("i", Any, "invert"),
     ("q", Any, "quit"),
@@ -581,6 +589,9 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("h", Files, "hash"),
     ("m", Files, "move"),
     ("o", Files, "open"),
+    ("p", Files, "play"),
+    ("alt+p", Files, "play_whole"),
+    ("ctrl+p", Files, "play_tagged"),
     ("v", Files, "view"),
     ("f11", Any, "bookmarks"),
     ("alt+b", Any, "bookmarks"),
@@ -725,6 +736,12 @@ fn command_by_name(name: &str) -> Result<Option<Command>, String> {
     if name == "none" {
         return Ok(None);
     }
+    // The names before seeK took the place of W and P.
+    let name = match name {
+        "where" | "search_box" => "seek",
+        "where_tagged" | "search_box_tagged" => "seek_tagged",
+        other => other,
+    };
     COMMANDS
         .iter()
         .find(|(n, ..)| *n == name)
@@ -796,6 +813,18 @@ impl Keymap {
             keymap.drop_git();
         }
         Ok(keymap)
+    }
+
+    /// `xy --chooser-file`: Enter chooses, in the file window, or in the
+    /// tree with `--chooser-dir` (docs/plans/chooser-file.md). Over what the
+    /// config file put on Enter: that is what the mode is for.
+    pub fn bind_choose(&mut self, dir: bool) {
+        let enter = KeySpec::parse("enter").expect("valid key");
+        let scope = if dir { Tree } else { Files };
+        self.maps
+            .entry(scope)
+            .or_default()
+            .insert(enter, Some(Command::Choose));
     }
 
     /// Git is off: no key opens its menu (and the help does not list it).
@@ -1316,6 +1345,13 @@ mod tests {
                     | Command::ViewTable
                     | Command::ViewQueries
             ) {
+                continue;
+            }
+            // Choose takes Enter only with --chooser-file (`bind_choose`).
+            if *cmd == Command::Choose {
+                let mut km = Keymap::from_config(&Keys::default(), &options).unwrap();
+                km.bind_choose(false);
+                assert_eq!(km.lookup_text("enter", Focus::Files), Some(Command::Choose));
                 continue;
             }
             let bound = km

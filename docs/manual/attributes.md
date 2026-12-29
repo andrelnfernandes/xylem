@@ -33,4 +33,7 @@ it also accepts `now` and `today`. With only the date (no `HH:MM`), each file
 keeps its own time of day. Symbolic links are skipped (the date would change
 that of the file they point to).
 
+The date offered is the clock's, shown as selected: what you type replaces
+it and Backspace clears it, and an arrow, Home or End lets you edit it.
+
 The date format is set on page 1 of the [configuration](configuration.md).

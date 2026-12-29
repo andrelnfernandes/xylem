@@ -31,9 +31,9 @@ Uma expressão roda em tempo proporcional ao nome, seja ela qual for, e uma
 grande demais para compilar é recusada; uma inválida é recusada com a coluna
 onde ela dá errado.
 
-`*` (ou um prompt vazio) mostra tudo. **↑** lista os filespecs anteriores ([histórico](execute.md#histórico)). O histórico guarda o que você digitou.
+O prompt abre vazio, para o que você digita não se somar ao filespec atual; **F2** traz o atual para a linha, para mudá-lo. `*` (ou um prompt vazio) mostra tudo. **↑** lista os filespecs anteriores ([histórico](execute.md#histórico)). O histórico guarda o que você digitou.
 
-Para escolher arquivos por uma condição SQL (**W**) ou pelas palavras que contêm (**P**), veja [Encontrar arquivos](sql.md). Para todas as formas de encontrar arquivos e pastas, veja [Encontrar arquivos e pastas](finding.md).
+Para encontrar arquivos por uma condição SQL ou pelas palavras no nome ou no texto deles, veja o [seeK](sql.md) (**K**). Para todas as formas de encontrar arquivos e pastas, veja [Encontrar arquivos e pastas](finding.md).
 
 Veja também: [a janela de arquivos](files.md), [marcações](tagging.md) (Ctrl+T
 na árvore marca o que corresponde ao filespec).

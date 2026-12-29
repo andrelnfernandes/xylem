@@ -399,6 +399,134 @@ pub fn trash_file(path: &std::path::Path) -> std::io::Result<()> {
     system_trash_file(path)
 }
 
+/// `dunce::canonicalize`, also without the `\\?\` prefix on a path too long
+/// for the plain form (`plain_path`): what people read and type.
+pub fn canonicalize(path: impl AsRef<std::path::Path>) -> std::io::Result<std::path::PathBuf> {
+    dunce::canonicalize(path).map(plain_path)
+}
+
+/// `\\?\C:\a` → `C:\a` and `\\?\UNC\srv\share\a` → `\\srv\share\a`, on Windows.
+/// `dunce` keeps the verbatim form for a path of `MAX_PATH` or more; Rust's
+/// standard library adds it back by itself when it hands a long path to
+/// Windows, so the plain form still opens. Kept when the prefix is needed
+/// for another reason: a name ending in a dot or a space, or a device name
+/// (`CON`, `NUL`, `COM1`...), would mean another file without it.
+pub fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    if !cfg!(windows) {
+        return path;
+    }
+    match path.to_str().and_then(plain_text) {
+        Some(plain) => std::path::PathBuf::from(plain),
+        None => path,
+    }
+}
+
+/// `plain_path` on text: `None` when it is not a verbatim path that can go
+/// without its prefix.
+fn plain_text(text: &str) -> Option<String> {
+    let (plain, rest) = if let Some(rest) = text.strip_prefix("\\\\?\\UNC\\") {
+        (format!("\\\\{rest}"), rest)
+    } else {
+        let rest = text.strip_prefix("\\\\?\\")?;
+        let drive = rest.as_bytes();
+        if !(drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':')
+            || drive.get(2).is_some_and(|&b| b != b'\\')
+        {
+            return None;
+        }
+        (rest.to_string(), &rest[2..])
+    };
+    let ordinary = |name: &str| {
+        let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+        let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.len() == 4
+                && stem.as_bytes()[3].is_ascii_digit());
+        !name.is_empty()
+            && name != "."
+            && name != ".."
+            && !name.ends_with('.')
+            && !name.ends_with(' ')
+            && !name.contains('/')
+            && !device
+    };
+    rest.split('\\')
+        .filter(|n| !n.is_empty())
+        .all(ordinary)
+        .then_some(plain)
+}
+
+/// The undoing of `plain_path`, for a Win32 call that is handed a path
+/// directly, as UTF-16 without the final zero: `C:\a` → `\\?\C:\a` and
+/// `\\srv\share\a` → `\\?\UNC\srv\share\a`, when the path is too long for
+/// the plain form. Rust's standard library does this for its own calls;
+/// GetNamedSecurityInfoW and the like fail on such a path without it.
+/// `full` must already be absolute and normalized (GetFullPathNameW): the
+/// prefix turns off Windows' own clean-up of `.`, `..` and `/`. Short
+/// paths, paths that already have a prefix and relative ones stay as they
+/// are. 248 is where std starts adding it: `MAX_PATH` less room for the 8.3
+/// name a directory must leave for its files.
+#[cfg(any(windows, test))]
+fn verbatim_wide(full: &[u16]) -> Vec<u16> {
+    let back = u16::from(b'\\');
+    let unit = |i: usize| full.get(i).copied();
+    if full.len() < 248 {
+        return full.to_vec();
+    }
+    let drive = unit(0).is_some_and(|c| c < 128 && (c as u8).is_ascii_alphabetic())
+        && unit(1) == Some(u16::from(b':'))
+        && unit(2) == Some(back);
+    let unc = unit(0) == Some(back) && unit(1) == Some(back);
+    let prefixed = unc
+        && matches!(unit(2), Some(c) if c == u16::from(b'?') || c == u16::from(b'.'))
+        && unit(3) == Some(back);
+    let head: &str = if drive {
+        "\\\\?\\"
+    } else if unc && !prefixed {
+        "\\\\?\\UNC"
+    } else {
+        return full.to_vec();
+    };
+    // For UNC the path's own `\\` loses one backslash: `\\?\UNC` + `\srv...`.
+    let rest = if drive { full } else { &full[1..] };
+    head.encode_utf16().chain(rest.iter().copied()).collect()
+}
+
+/// Whether the system trash would lose where `path` came from. The Windows
+/// Recycle Bin keeps no original place for a path of `MAX_PATH` (260)
+/// characters or more: the item stays there, and neither Oops nor Explorer
+/// can put it back. Explorer does not say so; Xylem does, before.
+pub fn trash_forgets_place(path: &std::path::Path) -> bool {
+    cfg!(windows) && too_long_for_recycle_bin(path)
+}
+
+/// 260 UTF-16 units or more, as Windows counts a path.
+fn too_long_for_recycle_bin(path: &std::path::Path) -> bool {
+    path.to_string_lossy().encode_utf16().count() >= 260
+}
+
+/// The warning a trash question carries when some of `paths` would lose
+/// their place in the trash (`trash_forgets_place`), or `None`.
+pub fn trash_warning<'a>(paths: impl IntoIterator<Item = &'a std::path::Path>) -> Option<String> {
+    let long = paths.into_iter().filter(|p| trash_forgets_place(p)).count();
+    trash_warning_for(long)
+}
+
+fn trash_warning_for(long: usize) -> Option<String> {
+    match long {
+        0 => None,
+        1 => Some(
+            " The path has 260 characters or more: the Recycle Bin keeps it but \
+             cannot put it back, nor can Oops."
+                .into(),
+        ),
+        n => Some(format!(
+            " {n} paths have 260 characters or more: the Recycle Bin keeps them but \
+             cannot put them back, nor can Oops."
+        )),
+    }
+}
+
 /// Returns the most recently deleted item from the trash, if any.
 pub fn latest_trash_item() -> Result<Option<TrashEntry>, String> {
     #[cfg(test)]
@@ -863,5 +991,83 @@ mod tests {
             Ok(1)
         );
         assert!(file.exists());
+    }
+}
+
+#[cfg(test)]
+mod recycle_bin_tests {
+    use super::*;
+
+    #[test]
+    fn a_long_path_gets_the_prefix_for_a_direct_win32_call() {
+        let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+        let text = |v: Vec<u16>| String::from_utf16(&v).unwrap();
+        let long = "p".repeat(300);
+        assert_eq!(
+            text(verbatim_wide(&w(&format!("C:\\T\\{long}")))),
+            format!("\\\\?\\C:\\T\\{long}")
+        );
+        assert_eq!(
+            text(verbatim_wide(&w(&format!("\\\\srv\\share\\{long}")))),
+            format!("\\\\?\\UNC\\srv\\share\\{long}")
+        );
+        // Already prefixed, short, or not absolute: as it is.
+        for kept in [
+            format!("\\\\?\\C:\\T\\{long}"),
+            format!("\\\\.\\C:\\T\\{long}"),
+            format!("\\\\?\\UNC\\srv\\share\\{long}"),
+            format!("T\\{long}"),
+            format!("C:T\\{long}"),
+            "C:\\T\\short.txt".to_string(),
+            "\\\\srv\\share\\a".to_string(),
+        ] {
+            assert_eq!(text(verbatim_wide(&w(&kept))), kept);
+        }
+        // From 248 units on, as std does.
+        let at = |n: usize| format!("C:\\{}", "q".repeat(n - 3));
+        assert_eq!(text(verbatim_wide(&w(&at(247)))), at(247));
+        assert_eq!(
+            text(verbatim_wide(&w(&at(248)))),
+            format!("\\\\?\\{}", at(248))
+        );
+    }
+
+    #[test]
+    fn a_long_verbatim_path_loses_its_prefix_when_nothing_needs_it() {
+        let long = "p".repeat(300);
+        assert_eq!(
+            plain_text(&format!("\\\\?\\C:\\T\\{long}")),
+            Some(format!("C:\\T\\{long}"))
+        );
+        assert_eq!(
+            plain_text("\\\\?\\UNC\\srv\\share\\a"),
+            Some("\\\\srv\\share\\a".into())
+        );
+        assert_eq!(plain_text("\\\\?\\C:\\"), Some("C:\\".into()));
+        // The prefix is needed: without it these are other files.
+        assert_eq!(plain_text("\\\\?\\C:\\T\\name."), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\name "), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\con.txt"), None);
+        assert_eq!(plain_text("\\\\?\\C:\\T\\COM1"), None);
+        assert_eq!(plain_text("\\\\?\\Volume{1234}\\a"), None);
+        assert_eq!(plain_text("C:\\T"), None);
+        // `COMMON` and `console` are ordinary names.
+        assert_eq!(
+            plain_text("\\\\?\\C:\\COMMON\\console"),
+            Some("C:\\COMMON\\console".into())
+        );
+    }
+
+    #[test]
+    fn a_path_of_260_characters_loses_its_place_in_the_recycle_bin() {
+        let short = std::path::PathBuf::from(format!("C:\\T\\{}", "a".repeat(200)));
+        let long = std::path::PathBuf::from(format!("C:\\T\\{}", "a".repeat(260)));
+        assert!(!too_long_for_recycle_bin(&short));
+        assert!(too_long_for_recycle_bin(&long));
+        // Only Windows has that Recycle Bin.
+        assert_eq!(trash_forgets_place(&long), cfg!(windows));
+        assert_eq!(trash_warning_for(0), None);
+        assert!(trash_warning_for(1).unwrap().contains("The path has 260"));
+        assert!(trash_warning_for(3).unwrap().contains("3 paths have 260"));
     }
 }

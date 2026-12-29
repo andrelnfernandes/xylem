@@ -159,7 +159,7 @@ pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
         0 => FILE_ATTRIBUTE_NORMAL,
         a => a,
     };
-    let wide = wide(path);
+    let wide = file_wide(path);
     // SAFETY: `wide` is NUL-terminated.
     if unsafe { SetFileAttributesW(wide.as_ptr(), attrs) } == 0 {
         return Err(io::Error::last_os_error());
@@ -274,7 +274,7 @@ pub fn hard_link(_meta: &Metadata) -> Option<u64> {
 }
 
 pub fn disk_space(path: &Path) -> Option<DiskSpace> {
-    let wide = wide(path);
+    let wide = file_wide(path);
     let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
     // SAFETY: `wide` is NUL-terminated and the pointers are to local u64s.
     let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, &mut total, &mut free) };
@@ -309,9 +309,105 @@ pub fn mounts() -> Vec<Mount> {
         .collect()
 }
 
-/// Owners on Windows would take the security APIs: not shown.
-pub fn owner(_path: &Path) -> Option<String> {
-    None
+/// "user:group" of `path`, from the owner and the primary group of its
+/// security descriptor, as account names without their domain
+/// (`Administrators:None`); a SID no account has any more, as text
+/// (`S-1-5-21-…-1001`), as Explorer shows it. `None` when the descriptor
+/// cannot be read. The names are looked up once per SID and remembered: a
+/// domain account's lookup may ask the network.
+pub fn owner(path: &Path) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        GROUP_SECURITY_INFORMATION, GetLengthSid, LookupAccountSidW, OWNER_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID,
+    };
+
+    static NAMES: Mutex<Option<HashMap<Vec<u8>, Option<String>>>> = Mutex::new(None);
+    let wide = file_wide(path);
+    let mut owner: PSID = std::ptr::null_mut();
+    let mut group: PSID = std::ptr::null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `wide` ends in a zero; the out pointers are valid, and the SIDs
+    // point inside `descriptor`, freed below once they are read.
+    let error = unsafe {
+        GetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION,
+            &mut owner,
+            &mut group,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut descriptor,
+        )
+    };
+    if error != 0 {
+        return None;
+    }
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let names = names.get_or_insert_with(HashMap::new);
+    let mut name = |sid: PSID| -> Option<String> {
+        if sid.is_null() {
+            return None;
+        }
+        // SAFETY: `sid` is a valid SID inside the descriptor.
+        let len = unsafe { GetLengthSid(sid) } as usize;
+        // SAFETY: the SID is `len` bytes long.
+        let key = unsafe { std::slice::from_raw_parts(sid as *const u8, len) }.to_vec();
+        names
+            .entry(key)
+            .or_insert_with(|| {
+                let mut account = [0u16; 256];
+                let mut account_len = account.len() as u32;
+                let mut domain = [0u16; 256];
+                let mut domain_len = domain.len() as u32;
+                let mut kind = 0;
+                // SAFETY: the buffers and their lengths match.
+                let ok = unsafe {
+                    LookupAccountSidW(
+                        std::ptr::null(),
+                        sid,
+                        account.as_mut_ptr(),
+                        &mut account_len,
+                        domain.as_mut_ptr(),
+                        &mut domain_len,
+                        &mut kind,
+                    )
+                };
+                if ok != 0 {
+                    return Some(String::from_utf16_lossy(&account[..account_len as usize]));
+                }
+                // No account has this SID any more (deleted, or of a domain
+                // out of reach): its text, `S-1-5-21-…-1001`, as Explorer and
+                // Get-Acl show it.
+                let mut text: windows_sys::core::PWSTR = std::ptr::null_mut();
+                // SAFETY: `sid` is valid; `text` receives a LocalAlloc'd
+                // string, freed below once copied.
+                if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 || text.is_null() {
+                    return None;
+                }
+                // SAFETY: `text` ends in a zero.
+                let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+                // SAFETY: `len` units are there, before the zero.
+                let sid_text =
+                    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) });
+                // SAFETY: allocated by ConvertSidToStringSidW for LocalFree.
+                unsafe { LocalFree(text.cast()) };
+                Some(sid_text)
+            })
+            .clone()
+    };
+    let user = name(owner);
+    let of_group = name(group);
+    // SAFETY: the descriptor was given by GetNamedSecurityInfoW, to be freed
+    // with LocalFree; the SIDs are not used after this.
+    unsafe { LocalFree(descriptor) };
+    Some(format!("{}:{}", user?, of_group.unwrap_or_default()))
 }
 
 pub fn home_dir() -> Option<PathBuf> {
@@ -584,6 +680,53 @@ fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain([0]).collect()
 }
 
+/// `path` for a Win32 call on a file, ending in a zero: with the `\\?\`
+/// prefix when it is too long for the plain form (`super::verbatim_wide`),
+/// made absolute and normalized first by GetFullPathNameW, as Rust's
+/// standard library does for its own calls. A path GetFullPathNameW refuses
+/// goes as it is, and the call fails as it would have.
+fn file_wide(path: &Path) -> Vec<u16> {
+    use windows_sys::Win32::Storage::FileSystem::GetFullPathNameW;
+    let plain = wide(path);
+    if plain.len() <= 248 {
+        return plain;
+    }
+    let mut full = vec![0u16; plain.len() + 16];
+    loop {
+        // SAFETY: `plain` ends in a zero; `full` is as long as told.
+        let n = unsafe {
+            GetFullPathNameW(
+                plain.as_ptr(),
+                full.len() as u32,
+                full.as_mut_ptr(),
+                std::ptr::null_mut(),
+            )
+        } as usize;
+        if n == 0 {
+            return plain;
+        }
+        // Too small: `n` is the length needed, the zero included.
+        if n >= full.len() {
+            full.resize(n, 0);
+            continue;
+        }
+        full.truncate(n);
+        let mut out = super::verbatim_wide(&full);
+        out.push(0);
+        return out;
+    }
+}
+
+/// Whether Ctrl and Alt are down now (left or right), from the keyboard's
+/// own state. The console reports them pressed and released, but crossterm
+/// drops both, so the menu that shows while one is held asks here.
+pub fn ctrl_alt_down() -> (bool, bool) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU};
+    // The high bit (a negative value) is "down now".
+    let down = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
+    (down(VK_CONTROL), down(VK_MENU))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +759,31 @@ mod tests {
         let m = mode(&fs::metadata(&f).unwrap());
         assert_eq!(format_mode(m), "rh--");
         assert!(is_hidden(OsStr::new("a.txt"), m));
+        remove_file(&f).unwrap();
+        assert!(!f.exists());
+    }
+
+    #[test]
+    fn a_path_past_max_path_has_an_owner_and_takes_attributes() {
+        let tmp = crate::testing::tempdir();
+        let dir = tmp.path().join("p".repeat(150));
+        fs::create_dir(&dir).unwrap();
+        let f = dir.join(format!("{}.txt", "q".repeat(150)));
+        fs::write(&f, "x").unwrap();
+        assert!(f.as_os_str().len() > 300);
+        assert_eq!(owner(&f), owner(tmp.path()));
+        assert!(owner(&f).is_some());
+        set_mode(&f, FILE_ATTRIBUTE_HIDDEN).unwrap();
+        assert_eq!(format_mode(mode(&fs::metadata(&f).unwrap())), "-h--");
+        assert!(disk_space(&dir).is_some());
+        // `..` in a long path is resolved before the prefix turns that off.
+        let round = dir
+            .join("..")
+            .join(dir.file_name().unwrap())
+            .join(f.file_name().unwrap());
+        assert_eq!(owner(&round), owner(&f));
+        // A read-only file there is deleted too.
+        set_mode(&f, FILE_ATTRIBUTE_READONLY).unwrap();
         remove_file(&f).unwrap();
         assert!(!f.exists());
     }

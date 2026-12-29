@@ -25,7 +25,8 @@ archive with more than 1,000,000 entries is refused.
 ## Creating an archive (F5 / Ctrl+F5)
 
 Creates a `.zip`, `.tar`, `.tar.gz` or `.tgz` (according to the name you type)
-with the current file or the tagged files; F2 [picks the folder](picker.md).
+with the current file or the tagged files; The prompt opens empty: F2 puts in the name offered
+(the file or folder with `.tar.gz`), and on a typed name F2 [picks the folder](picker.md).
 The paths inside are relative to the list's root, as with Alt+C: in a Branch,
 subfolders are kept. It shows progress and `Esc` cancels; the file is written
 to a temporary file and only gets its name at the end. Symbolic links are

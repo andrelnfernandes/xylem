@@ -34,4 +34,7 @@ aceita `now` e `today`. Com apenas a data (sem `HH:MM`), cada arquivo mantém
 seu próprio horário. Links simbólicos são ignorados (a data alteraria a do
 arquivo para o qual apontam).
 
+A data oferecida é a do relógio, mostrada como selecionada: o que você digita
+a substitui e Backspace a apaga, e uma seta, Home ou End deixa editá-la.
+
 O formato de data é definido na página 1 da [configuração](configuration.md).

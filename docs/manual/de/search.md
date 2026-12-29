@@ -6,6 +6,13 @@ Durchsucht alle markierten Dateien der Liste und **hebt die Markierung bei
 jenen auf, die nicht passen**, mit Fortschrittsanzeige und `Esc` zum
 Abbrechen. Dies funktioniert auch innerhalb von [Archiven](archives.md).
 
+**Ctrl+S oder seeK?** Ctrl+K (seeK auf den markierten Dateien) mit
+`content LIKE '%text%'` findet dieselben Dateien, macht sie aber zur Liste
+und lässt die Markierungen, wie sie waren. Ctrl+S behält die Liste und
+verengt die Markierungen, sodass das nächste Ctrl+C oder Ctrl+M nur auf die
+Dateien mit dem Text wirkt, und Ctrl+V geht dann ihre Treffer durch. Es sucht
+auch nach Bytes (Hex), was seeK nicht tut.
+
 In der Eingabezeile schaltet **F2** die Beachtung der Groß-/Kleinschreibung um
 (wird sie ignoriert, gilt das auch für Buchstaben mit Akzent: `AÇÃO` findet
 `ação`), und **F4** wechselt reihum zwischen drei Modi:
@@ -14,12 +21,12 @@ In der Eingabezeile schaltet **F2** die Beachtung der Groß-/Kleinschreibung um
   (Little und Big Endian, mit oder ohne BOM) und Windows-1252 gesucht, in einem
   einzigen Durchgang durch jede Datei. Eine von Notepad in UTF-16
   gespeicherte Datei wird gefunden, indem man das Wort wie gewohnt eingibt.
-- **text**: nur UTF-8, Zeile für Zeile, so wie `contains()` von W liest.
+- **text**: nur UTF-8, Zeile für Zeile, so wie `contains()` von seeK liest.
 - **hex**: Byte-Paare wie `4d 5a`.
 
 ### Begriffe, AND, OR und NOT
 
-Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [W](sql.md):
+Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [seeK](sql.md):
 
 | Eingabe | Behält die Dateien, die enthalten |
 |---|---|
@@ -31,7 +38,7 @@ Mehrere Begriffe lassen sich verknüpfen, wie in `contains()` von [W](sql.md):
 | `x'4D5A' AND x'504B'` | diese Bytes, wie die Binärliterale von SQL |
 
 `invoice AND 2026` behält hier dieselben Dateien wie
-`contains('invoice') AND contains('2026')` in W. NOT bindet vor AND und AND
+`contains('invoice') AND contains('2026')` in seeK. NOT bindet vor AND und AND
 vor OR. Die Operatoren werden großgeschrieben: `salt and pepper` ist ein
 einziger Begriff, die drei Wörter wie eingegeben, sodass eine frühere Suche
 ihre Bedeutung behält. Wörter ohne etwas dazwischen sind ein Begriff; ein

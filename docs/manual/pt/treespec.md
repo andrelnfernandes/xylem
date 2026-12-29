@@ -2,19 +2,25 @@
 
 ## Treespec (`\` ou `/`)
 
-Abre um prompt com o caminho atual. Conforme você digita, o cursor da árvore
-vai para o primeiro diretório que começa com o que foi digitado (sem
-diferenciar maiúsculas e minúsculas):
+Abre um prompt vazio. O que você digita parte do diretório atual, a menos que
+seja um caminho inteiro (começando com `/`, `\`, um drive como `C:` ou `~`).
+Conforme você digita, o cursor da árvore vai para o primeiro diretório que
+começa com o que foi digitado (sem diferenciar maiúsculas e minúsculas):
 
 - `/` ou `\` completam o nome e descem um nível;
 - Tab e Shift+Tab completam e movem para o próximo diretório ou para o anterior
   no mesmo nível;
-- Backspace sobe níveis;
+- Backspace com a linha vazia ou logo depois de uma `/` sobe uma pasta (com a
+  linha vazia, para acima do diretório atual, como caminho inteiro); no meio de
+  um nome, apaga uma letra;
+- F2 põe o diretório atual na linha, como caminho inteiro;
 - Ctrl+← tira a última pasta do caminho (`~/projects/xylem/docs/` vira
   `~/projects/xylem/`, com o cursor em `xylem`), e Ctrl+→ traz de volta, uma por
   vez, as pastas tiradas; digitar outra coisa começa um caminho novo;
-- Enter confirma e Esc retorna para onde você estava;
-- ↑ abre os caminhos anteriores em uma [lista](execute.md#histórico) (salvos entre sessões).
+- Enter confirma (sem nada digitado, fica onde estava) e Esc retorna para onde
+  você estava;
+- ↑ abre os caminhos anteriores em uma [lista](execute.md#histórico) (salvos entre sessões,
+  como caminhos inteiros).
 
 Um caminho fora da árvore se torna um Log ao ser confirmado. Em Branch e
 Showall, `\` vai direto para o diretório do arquivo selecionado, com ele

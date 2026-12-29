@@ -63,8 +63,8 @@ impl App {
             return;
         }
 
-        if self.search_box.is_some() {
-            self.search_box_key(key);
+        if self.seek.is_some() {
+            self.seek_key(key);
             return;
         }
 
@@ -203,6 +203,14 @@ impl App {
             }
             return;
         }
+        if let Some(job) = &self.catalog_job {
+            if key.code == KeyCode::Esc {
+                job.stop();
+                let result = job.wait();
+                self.finish_catalog(result);
+            }
+            return;
+        }
         if self.select_job.is_some() {
             if key.code == KeyCode::Esc {
                 self.stop_select();
@@ -254,6 +262,35 @@ impl App {
                 self.treespec_back.clear();
                 self.treespec_follow(&text);
             }
+            return;
+        }
+        // Tab in Copy, Move and Log completes the folder, and the next Tab
+        // goes to the next one at that level (Shift+Tab, the one before).
+        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
+            && self.remote.is_none()
+            && self.prompt.as_ref().is_some_and(Prompt::picks_bookmark)
+        {
+            let base = self.outer.as_deref().unwrap_or(self).current_path();
+            if let Some(prompt) = &mut self.prompt
+                && let Some(done) =
+                    complete_folder(&base, &prompt.input.text, key.code == KeyCode::Tab)
+            {
+                prompt.input.set_text(done);
+            }
+            return;
+        }
+        if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::is_filespec) {
+            let current = self.filespec.text().to_string();
+            if let Some(prompt) = &mut self.prompt {
+                prompt.input.set_text(current);
+            }
+            return;
+        }
+        if key.code == KeyCode::F(2)
+            && let Some(prompt) = &mut self.prompt
+            && let Some(name) = prompt.offered_name().map(str::to_string)
+        {
+            prompt.input.set_text(name);
             return;
         }
         if key.code == KeyCode::F(2) && self.prompt.as_ref().is_some_and(Prompt::picks_folder) {
@@ -325,12 +362,12 @@ impl App {
                 && let PromptKind::RenameTagged { case_mode, sources } = &mut prompt.kind
             {
                 *case_mode = case_mode.next();
-                let count = sources.len();
+                let what = describe(sources);
                 let case_suffix = match *case_mode {
                     CaseMode::None => String::new(),
                     other => format!(" [{}]", other.label()),
                 };
-                prompt.label = format!("RENAME {count} tagged files (mask{case_suffix}): ");
+                prompt.label = format!("RENAME {what} (mask{case_suffix}): ");
                 return;
             }
             // Tab in the rename of one file or directory: the name typed so
@@ -342,8 +379,16 @@ impl App {
                     PromptKind::RenameFile(_) | PromptKind::RenameDir(_)
                 )
             {
-                let name = crate::model::rename_mask::next_case(&prompt.input.text);
+                // A file: the part the cursor is in, the name or the
+                // extension, and the cursor stays. A directory changes whole.
+                let cursor = prompt.input.cursor;
+                let name = if matches!(prompt.kind, PromptKind::RenameFile(_)) {
+                    crate::model::rename_mask::next_case_of_file(&prompt.input.text, cursor)
+                } else {
+                    crate::model::rename_mask::next_case(&prompt.input.text)
+                };
                 prompt.input = LineInput::new(&name).with_history(prompt.input.history());
+                prompt.input.set_cursor(cursor);
                 return;
             }
             if key.code == KeyCode::F(3)
@@ -522,6 +567,9 @@ impl App {
     /// Why `cmd` cannot run here (inside an archive, on a remote machine),
     /// or `None`. The menus leave out what this refuses.
     pub(crate) fn refusal(&self, cmd: Command) -> Option<String> {
+        if cmd == Command::Choose {
+            return self.choose_refusal();
+        }
         let writes = matches!(
             cmd,
             Command::Move { .. }
@@ -576,6 +624,9 @@ impl App {
 
     pub fn apply(&mut self, cmd: Command) {
         let in_files = self.focus == Focus::Files;
+        if cmd != Command::Choose {
+            self.chosen = None;
+        }
         if let Some(why) = self.refusal(cmd) {
             self.message = Some(why);
             return;
@@ -672,7 +723,13 @@ impl App {
             Command::LogHere => self.log_here(),
             Command::IndexBranch => self.ask_index(),
             Command::Back if in_files => self.back_to_tree(),
+            // Choosing for another program: Esc in the tree, with nothing
+            // to close, gives up as Q does.
+            Command::Back if self.chooser.is_some() && self.outer.is_none() => {
+                self.apply(Command::Quit)
+            }
             Command::Back => self.close_archive(),
+            Command::Choose => self.choose(),
             Command::OpenArchive => self.open_archive(),
             Command::SearchTagged => {
                 if self.sources_or_warn(true).is_some() {
@@ -708,6 +765,10 @@ impl App {
                     let default = default.to_string_lossy().into_owned();
                     let label = "BATCH: write to file: ".to_string();
                     self.open_prompt(PromptKind::BatchFile, label, &default);
+                    // Offered: Enter takes it, a name typed replaces it.
+                    if let Some(prompt) = &mut self.prompt {
+                        prompt.input.offer();
+                    }
                 }
             }
             Command::Autoview => {
@@ -771,6 +832,21 @@ impl App {
                     }
                 }
             }
+            Command::Play | Command::PlayWhole => {
+                if let Some(f) = self.selected_file() {
+                    let file = self.file_path(f);
+                    let cwd = self.current_path();
+                    let whole = cmd == Command::PlayWhole;
+                    if let Err(e) = self.play(&file, &cwd, whole) {
+                        self.message = Some(e);
+                    }
+                }
+            }
+            Command::PlayTagged => {
+                if let Err(e) = self.play_tagged() {
+                    self.message = Some(e);
+                }
+            }
             Command::Terminal => self.show_terminal(None),
             Command::TerminalFull => self.show_terminal(Some(true)),
             Command::TerminalTagged => {
@@ -783,30 +859,12 @@ impl App {
                 let label = format!("EXECUTE in {}: ", fit_name(&self.current_path()));
                 self.open_prompt(PromptKind::Execute, label, "");
             }
+            // Empty, so typing is not added to the current one (`**.txt`):
+            // Enter alone is `*`, F2 brings the current one, ↑ the earlier.
             Command::Filespec => {
-                let text = self.filespec.text().to_string();
-                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), &text);
+                self.open_prompt(PromptKind::Filespec, "FILESPEC: ".into(), "");
             }
-            Command::Where { tagged } => {
-                // The first time, examples to copy and change.
-                let history = self.history.entry("where".into()).or_default();
-                if history.is_empty() {
-                    history.extend(crate::model::query::EXAMPLES.iter().map(|s| s.to_string()));
-                }
-                let text = match &self.query {
-                    Some(q) if q.tagged() == tagged => q.text().to_string(),
-                    _ => String::new(),
-                };
-                let label = if tagged {
-                    "WHERE (tagged files): "
-                } else {
-                    "WHERE (files of the list): "
-                };
-                self.open_prompt(PromptKind::Where { tagged }, label.into(), &text);
-            }
-            Command::SearchBox { tagged } => {
-                self.open_search_box(tagged);
-            }
+            Command::Seek { tagged } => self.open_seek(tagged),
             Command::Showall => self.set_view(FileView::Showall),
             Command::ShowallTagged => {
                 let refs = self.logged_matching_files();
@@ -898,14 +956,18 @@ impl App {
             Command::Attributes { tagged } => self.prompt_chmod(tagged),
             Command::Rename { tagged: true } => {
                 if let Some(sources) = self.sources_or_warn(true) {
-                    let count = sources.len();
                     let case_mode = CaseMode::None;
-                    let label = format!("RENAME {count} tagged files (mask): ");
+                    // One file is named, not "1 tagged files".
+                    let label = format!("RENAME {} (mask): ", describe(&sources));
                     self.open_prompt(
                         PromptKind::RenameTagged { sources, case_mode },
                         label,
                         "*.*",
                     );
+                    // `*.*` offered: a mask typed replaces it.
+                    if let Some(prompt) = &mut self.prompt {
+                        prompt.input.offer();
+                    }
                 }
             }
             Command::Rename { tagged: false } if in_files => {
@@ -919,6 +981,17 @@ impl App {
                     };
                     let label = format!("RENAME {name}{hint} to: ");
                     self.open_prompt(PromptKind::RenameFile(self.file_path(f)), label, &name);
+                    // The cursor before the extension, as Explorer selects only
+                    // the name: typing changes the name and keeps `.txt`.
+                    let path = Path::new(&name);
+                    if path.extension().is_some()
+                        && let Some(stem) = path.file_stem()
+                        && let Some(prompt) = &mut self.prompt
+                    {
+                        prompt
+                            .input
+                            .set_cursor(stem.to_string_lossy().chars().count());
+                    }
                 }
             }
             Command::Rename { tagged: false } => {
@@ -995,82 +1068,231 @@ impl App {
         }
     }
 
-    pub(crate) fn open_search_box(&mut self, tagged: bool) {
-        let mut sb = crate::search_box::SearchBox::new(tagged);
-        sb.update_search(&self.panes[self.active]);
-        self.search_box = Some(sb);
+    /// P (Alt+P: `whole`) on `file`: asks for its player
+    /// (docs/plans/players.md), in the frame or with the whole terminal.
+    /// Only a file on this machine's disk, out of any archive.
+    pub(crate) fn play(&mut self, file: &Path, cwd: &Path, whole: bool) -> Result<(), String> {
+        if self.remote.is_some() {
+            return Err("P plays files of this machine: Copy brings this one here".into());
+        }
+        if self.archive.is_some() {
+            return Err("P plays files on the disk: Copy takes this one out of the archive".into());
+        }
+        let name = file.file_name().unwrap_or(file.as_os_str());
+        let mpv = || shell::in_path("mpv");
+        let command = if whole {
+            crate::players::whole_command(name, mpv, crate::graphics::on())?
+        } else {
+            self.players.command_for(name, mpv)?
+        };
+        self.external = Some(crate::players::external(command, file, cwd)?);
+        self.playing = true;
+        self.playing_whole = whole;
+        Ok(())
     }
 
-    pub(crate) fn search_box_key(&mut self, key: KeyEvent) {
-        let Some(sb) = &mut self.search_box else {
+    /// Ctrl+P: the tagged songs and videos, one after the other, in mpv in
+    /// the frame. The other tagged files are left out, and the message says
+    /// how many.
+    pub(crate) fn play_tagged(&mut self) -> Result<(), String> {
+        if self.remote.is_some() {
+            return Err("Ctrl+P plays files of this machine: Copy brings them here".into());
+        }
+        if self.archive.is_some() {
+            return Err(
+                "Ctrl+P plays files on the disk: Copy takes them out of the archive".into(),
+            );
+        }
+        let items = self.tagged_items();
+        if items.is_empty() {
+            return Err("No tagged files".into());
+        }
+        let cwd = self.current_path();
+        let (external, left_out) =
+            crate::players::playlist(items.iter().map(|(_, path)| path.as_path()), &cwd, || {
+                shell::in_path("mpv")
+            })?;
+        self.external = Some(external);
+        self.playing = true;
+        self.playing_whole = false;
+        if left_out > 0 {
+            let s = if left_out == 1 { "" } else { "s" };
+            self.message = Some(format!(
+                "Ctrl+P left out {left_out} tagged file{s}: no song or video"
+            ));
+        }
+        Ok(())
+    }
+
+    /// K (Ctrl+K: among the tagged files): opens the seeK box, looking in
+    /// the folder and its subfolders (in Branch, from where it started).
+    pub(crate) fn open_seek(&mut self, tagged: bool) {
+        use crate::seek::{Seek, Universe};
+        let origin = match self.view {
+            FileView::Branch(id) => id,
+            _ => self.current(),
+        };
+        let universe = if tagged {
+            Universe::Tagged
+        } else {
+            Universe::Branch
+        };
+        self.seek = Some(Seek::new(universe, origin));
+        self.seek_search();
+    }
+
+    /// Runs the box's search, after reading the branch from the disk when
+    /// the box looks in the subfolders and they are not all logged.
+    pub(crate) fn seek_search(&mut self) {
+        let Some(seek) = &mut self.seek else {
             return;
         };
+        let origin = seek.origin;
+        let branch = seek.universe == crate::seek::Universe::Branch;
+        if branch && !seek.logged && !self.panes[self.active].tree.branch_read(origin) {
+            seek.logged = true;
+            seek.loading = true;
+            seek.invalidate();
+            self.log_for_view(
+                origin,
+                crate::model::tree::LogJob::new(origin, false),
+                crate::app::AfterLog::Seek,
+            );
+            return;
+        }
+        if self.job.is_some() || self.cloud_log.is_some() {
+            // The branch is still being read: the search waits for it.
+            return;
+        }
+        // The Git status is read in the background: a condition on it waits
+        // for it a little, as W did.
+        let text = self
+            .seek
+            .as_ref()
+            .map(|s| s.input.text.clone())
+            .unwrap_or_default();
+        let git = crate::seek::condition(&text)
+            .and_then(|c| crate::model::query::FileQuery::parse(&c, false).ok())
+            .is_some_and(|q| q.uses_git());
+        let mut unknown = false;
+        if git {
+            self.refresh_git();
+            let dir = self.current_path();
+            unknown = !self
+                .git_status
+                .borrow_mut()
+                .known(&dir, std::time::Duration::from_secs(2));
+        }
+        let pane = &self.panes[self.active];
+        if let Some(seek) = &mut self.seek {
+            seek.update_search(pane);
+            if unknown && seek.error.is_none() {
+                seek.error =
+                    Some("The Git status is still being read: type a space to look again".into());
+            }
+        }
+    }
 
-        if sb.confirming_unindexed {
+    /// Stops the reading of the branch begun for the seeK box, if it goes
+    /// on; true when it did.
+    fn stop_seek_log(&mut self) -> bool {
+        let mut stopped = false;
+        if let Some(job) = &self.job
+            && matches!(job.then, crate::app::AfterLog::Seek)
+        {
+            let pane = &mut self.panes[job.pane];
+            pane.refresh_rows(pane.current());
+            self.job = None;
+            stopped = true;
+        }
+        if self
+            .cloud_log
+            .as_ref()
+            .is_some_and(|log| matches!(log.then, crate::app::AfterLog::Seek))
+        {
+            self.cloud_log = None;
+            stopped = true;
+        }
+        if stopped && let Some(seek) = &mut self.seek {
+            seek.loading = false;
+        }
+        stopped
+    }
+
+    pub(crate) fn seek_key(&mut self, key: KeyEvent) {
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        // The questions of the box take Enter and Esc only: a letter goes on
+        // editing what is typed (and asks again, if it must).
+        if seek.confirm_reroot {
             match key.code {
-                KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
-                    sb.start_reading_unindexed();
-                }
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => {
-                    sb.confirming_unindexed = false;
-                }
+                KeyCode::Enter => self.apply_disk(true),
+                KeyCode::Esc => seek.confirm_reroot = false,
                 _ => {}
             }
             return;
         }
-
+        if seek.confirming && key.code == KeyCode::Esc {
+            seek.stop_reading();
+            return;
+        }
         match key.code {
             KeyCode::Esc => {
-                if sb.reading_unindexed {
-                    sb.reading_unindexed = false;
+                if seek.reading {
+                    seek.stop_reading();
+                } else if self.stop_seek_log() {
+                    // As the footer says: Esc stops the reading of the
+                    // branch, and the box looks in what was read.
+                    self.message = Some("Logging cancelled".into());
+                    self.seek_search();
                 } else {
-                    self.search_box = None;
+                    self.seek = None;
                 }
             }
-            KeyCode::Enter => {
-                if sb.results.is_empty() && sb.unindexed_count > 0 {
-                    sb.confirming_unindexed = true;
-                } else if let Some(res) = sb.results.get(sb.selected) {
-                    let dir = res.dir.clone();
-                    let name = res.name.clone();
-                    self.search_box = None;
-                    self.goto(&dir);
-                    self.focus = Focus::Files;
-                    if let Some(i) = self.files.iter().position(|&f| self.file(f).name == name) {
-                        self.file_state.select(Some(i));
-                    }
+            KeyCode::Enter => self.seek_enter(),
+            KeyCode::Tab | KeyCode::BackTab => {
+                seek.universe = seek.universe.next(key.code == KeyCode::Tab);
+                // The branch being read was for the universe left (at /, the
+                // whole disk): it stops, and is read again if Tab comes back.
+                if self.stop_seek_log()
+                    && let Some(seek) = &mut self.seek
+                {
+                    seek.logged = false;
                 }
+                self.seek_search();
             }
-            KeyCode::Up => {
-                sb.move_cursor(-1);
+            KeyCode::Up => seek.move_cursor(-1),
+            KeyCode::Down => seek.move_cursor(1),
+            KeyCode::PageUp => seek.move_cursor(-(seek.page.max(5) as isize)),
+            KeyCode::PageDown => seek.move_cursor(seek.page.max(5) as isize),
+            KeyCode::Home if ctrl => {
+                seek.selected = 0;
+                seek.keep_visible();
+                seek.ensure_snippets();
             }
-            KeyCode::Down => {
-                sb.move_cursor(1);
+            KeyCode::End if ctrl => {
+                seek.selected = seek.results.len().saturating_sub(1);
+                seek.keep_visible();
+                seek.ensure_snippets();
             }
-            KeyCode::PageUp => {
-                let page = sb.page.max(5) as isize;
-                sb.move_cursor(-page);
+            // F2: the conditions of before, the last first.
+            KeyCode::F(2) => {
+                let history = self.history.get("where").cloned().unwrap_or_default();
+                if history.is_empty() {
+                    self.message = Some("No search of before yet".into());
+                    return;
+                }
+                let at = seek.history_at % history.len();
+                seek.history_at = at + 1;
+                seek.input = LineInput::new(&history[history.len() - 1 - at]);
+                seek.last_edit = Instant::now();
             }
-            KeyCode::PageDown => {
-                let page = sb.page.max(5) as isize;
-                sb.move_cursor(page);
-            }
-            KeyCode::Home if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                sb.selected = 0;
-                sb.keep_visible();
-                sb.ensure_snippets();
-            }
-            KeyCode::End if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                sb.selected = sb.results.len().saturating_sub(1);
-                sb.keep_visible();
-                sb.ensure_snippets();
-            }
-            KeyCode::Char('v') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(res) = sb.results.get(sb.selected) {
-                    let path = res.path.clone();
-                    let size = res.size;
-                    let line = res.line;
-                    self.search_box = None;
+            KeyCode::Char('v') if ctrl => {
+                if let Some(res) = seek.results.get(seek.selected) {
+                    let (path, size, line) = (res.path.clone(), res.size, res.line);
+                    self.seek = None;
                     match self.load_viewer(path, size) {
                         Ok(mut v) => {
                             if let Some(line) = line {
@@ -1078,34 +1300,199 @@ impl App {
                             }
                             self.viewer = Some(v);
                         }
-                        Err(e) => {
-                            self.message = Some(format!("Cannot view file: {e}"));
-                        }
+                        Err(e) => self.message = Some(format!("Cannot view file: {e}")),
                     }
                 }
             }
-            KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(res) = sb.results.get_mut(sb.selected) {
+            KeyCode::Char('t') if ctrl => {
+                if let Some(res) = seek.results.get_mut(seek.selected) {
                     let path = res.path.clone();
-                    let active = self.active;
-                    if let Some(t) = self.panes[active].toggle_tag_path(&path) {
+                    if let Some(t) = self.panes[self.active].toggle_tag_path(&path) {
                         res.tagged = t;
                     }
                 }
             }
-            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::ALT) => {
-                if sb.unindexed_count > 0 && !sb.reading_unindexed {
-                    sb.confirming_unindexed = true;
-                }
-            }
             _ => {
-                let old_text = sb.input.text.clone();
-                sb.input.handle_key(key);
+                let old = seek.input.text.clone();
+                seek.input.handle_key(key);
                 // The search runs in `tick`, once the typing pauses.
-                if sb.input.text != old_text {
-                    sb.last_edit = Instant::now();
+                if seek.input.text != old {
+                    seek.last_edit = Instant::now();
+                    seek.history_at = 0;
                 }
             }
         }
+    }
+
+    /// Enter in the box: what was found becomes the list. With nothing typed
+    /// the list shows everything again; a SELECT opens its table; a reading
+    /// still going on is waited for.
+    fn seek_enter(&mut self) {
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let text = seek.input.text.trim().to_string();
+        if text.is_empty() {
+            self.seek = None;
+            if self.query.is_some() {
+                let _ = self.set_query("", false);
+            }
+            return;
+        }
+        if crate::seek::mode_of(&text) == crate::seek::Mode::Select {
+            let tagged = seek.universe == crate::seek::Universe::Tagged;
+            self.seek = None;
+            self.remember_in("where", &text);
+            if let Err(e) = self.start_select(&text, tagged) {
+                self.message = Some(e);
+            }
+            return;
+        }
+        if seek.stale() {
+            self.seek_search();
+        }
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        if seek.error.is_some() || seek.stale() {
+            return;
+        }
+        if seek.stopped && seek.job.as_ref().is_some_and(|j| !j.is_done()) {
+            seek.start_reading();
+        }
+        if seek.reading || seek.confirming {
+            if seek.confirming {
+                seek.start_reading();
+            }
+            seek.apply_when_done = true;
+            return;
+        }
+        if seek.results.is_empty() {
+            return;
+        }
+        self.apply_seek();
+    }
+
+    /// The results become the list, in the view of the universe; nothing is
+    /// tagged.
+    pub(crate) fn apply_seek(&mut self) {
+        use crate::seek::Universe;
+        if self
+            .seek
+            .as_ref()
+            .is_some_and(|s| s.universe == Universe::Disk)
+        {
+            self.apply_disk(false);
+            return;
+        }
+        let Some(mut seek) = self.seek.take() else {
+            return;
+        };
+        let Some(job) = seek.job.take() else {
+            return;
+        };
+        let found = job.found();
+        let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
+        let where_ = match seek.universe {
+            Universe::Tagged => "the tagged files".to_string(),
+            Universe::Visible => "the list".to_string(),
+            Universe::Folder => self.tree.path(seek.origin).display().to_string(),
+            Universe::Branch => format!(
+                "{} and its subfolders",
+                self.tree.path(seek.origin).display()
+            ),
+            Universe::Disk => unreachable!("the whole disk goes to apply_disk"),
+        };
+        self.remember_in("where", seek.input.text.trim());
+        let pane = &mut self.panes[self.active];
+        pane.query = Some(job.finish());
+        match seek.universe {
+            Universe::Folder => {
+                if pane.current() != seek.origin {
+                    pane.select_node(seek.origin);
+                }
+                pane.set_view(FileView::Dir);
+            }
+            Universe::Branch => pane.set_view(FileView::Branch(seek.origin)),
+            Universe::Tagged | Universe::Disk => pane.set_view(FileView::Showall),
+            Universe::Visible => {
+                pane.refresh_files();
+                pane.focus = Focus::Files;
+            }
+        }
+        if let Some(path) = selected
+            && let Some(i) = pane
+                .files
+                .iter()
+                .position(|&f| pane.tree.path(f.dir).join(&pane.file(f).name) == path)
+        {
+            pane.file_state.select(Some(i));
+        }
+        let files = if found == 1 { "file" } else { "files" };
+        self.message = Some(format!(
+            "{} {files} found in {where_}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
+            crate::info::group(found as u64)
+        ));
+    }
+
+    /// Enter on the whole disk: the folders of the results are logged and
+    /// the list shows the results, in Showall. When some are outside the
+    /// tree, the top of the disk becomes the tree of the window, after
+    /// asking (`reroot`: it was agreed to), as Log does with a path outside
+    /// the tree.
+    pub(crate) fn apply_disk(&mut self, reroot: bool) {
+        let root = self.tree.path(ROOT);
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        let Some(disk) = &seek.disk else {
+            return;
+        };
+        let outside = disk.hits.iter().any(|p| !p.starts_with(&root));
+        if outside && !reroot {
+            seek.confirm_reroot = true;
+            return;
+        }
+        let Some(mut seek) = self.seek.take() else {
+            return;
+        };
+        let Some(disk) = seek.disk.take() else {
+            return;
+        };
+        let top = disk.top.clone();
+        let found = disk.hits.len();
+        let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
+        self.remember_in("where", seek.input.text.trim());
+        if outside {
+            let (sort, display) = (self.sort, self.display);
+            *self.deref_mut() = self.new_pane(top.clone());
+            self.display = display;
+            self.set_sort(sort);
+        }
+        let dirs: std::collections::BTreeSet<PathBuf> = disk
+            .hits
+            .iter()
+            .filter_map(|p| p.parent().map(Path::to_path_buf))
+            .collect();
+        let pane = &mut self.panes[self.active];
+        for dir in &dirs {
+            pane.log_dir(dir);
+        }
+        pane.query = Some(disk.finish());
+        pane.set_view(FileView::Showall);
+        if let Some(path) = selected
+            && let Some(i) = pane
+                .files
+                .iter()
+                .position(|&f| pane.tree.path(f.dir).join(&pane.file(f).name) == path)
+        {
+            pane.file_state.select(Some(i));
+        }
+        let files = if found == 1 { "file" } else { "files" };
+        self.message = Some(format!(
+            "{} {files} found on the whole disk {}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
+            crate::info::group(found as u64),
+            top.display()
+        ));
     }
 }

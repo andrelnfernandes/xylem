@@ -17,7 +17,7 @@ What `|` searches depends on the window it is opened in:
   (`docs plan` finds `docs/plans`). Hidden folders, and what is inside them,
   are searched only while the tree shows them.
 - **In the file window:** the files of the list as it is, with the
-  [filespec](filespec.md) and the [SQL condition](sql.md) (`W`) in effect. In
+  [filespec](filespec.md) and the [seeK](sql.md) condition in effect. In
   the directory, by the name; in Branch and Showall, also by the path
   (`src fzrs` finds `src/fuzzy.rs`).
 
@@ -82,7 +82,7 @@ goes there.
 ## Tagging from the results
 
 **Ctrl+T** on a file tags it; on a folder, it tags the files of that folder
-that the file window would show (with the filespec and `W` in effect). If they
+that the file window would show (with the filespec and the seeK condition in effect). If they
 are all tagged already, it untags them. The choice then moves to the next
 result, so that Ctrl+T, Ctrl+T, Ctrl+T tags the results one after another.
 

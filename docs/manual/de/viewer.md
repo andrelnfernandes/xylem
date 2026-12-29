@@ -2,6 +2,7 @@
 
 `V` öffnet die Datei im Betrachter (Autoview, F7, zeigt sie neben der Liste
 an). Aus der Shell öffnet `xy --view DATEI` den Betrachter mit einer einzigen Datei und `BEFEHL | xy --view -` mit dem, was ein Befehl schreibt, ohne Rahmen um den Text; beide kehren zur Shell zurück, wenn der Betrachter geschlossen wird (siehe [Die Befehlszeile](cli.md#eine-datei-im-betrachter)). Binärdateien werden im Hex-Modus geöffnet. Eine große Datei auf der Festplatte wird nicht ganz gelesen: Der Betrachter liest, was der Bildschirm zeigt, während er weiterläuft (siehe [Große Dateien](#große-dateien)). Was sich so nicht lesen lässt, zeigt nur seinen Anfang, bis zum Größenlimit.
+Auf einem Link zu einem Ordner (unter Windows einer Junction) geht `V` zu diesem Ordner.
 Tabellenkalkulationen, CSV, DBF, SQLite und Parquet öffnen sich als Tabelle (siehe [Tabellen](tables.md)).
 Ein PNG-, JPEG-, GIF-, WebP- oder BMP-Bild öffnet sich als Bild (siehe [Bilder](#bilder)).
 Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF](#pdf)).
@@ -25,6 +26,8 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | Ctrl+D | bei aktiviertem Git: Änderungen seit dem letzten Commit und zurück ([Git](git.md)) |
 | `T` | Tabelle oder Text, bei einer Datei, die sich als Tabelle geöffnet hat; gerendert oder Quelltext, bei einer Markdown-Datei. Aus Hex oder Dump zurück zur Tabelle, zum Baum, zum Dokument oder zum Bild; bei einer Datei ohne diese zum Text |
 | `U` | in der Ansicht der markierten Dateien (Ctrl+V): Markierung der Datei aufheben |
+| `P` | in einer Audiodatei oder einem Video: es innerhalb des Xylem-Rahmens abspielen ([Audio und Video abspielen](files.md#audio-und-video-abspielen)); in der Ansicht der markierten Dateien (Ctrl+V): die vorherige Datei |
+| Alt+P | in einem Video: es mit dem ganzen Terminal abspielen |
 | `m` | diese Stelle markieren; `'` geht zur Marke und markiert, wo Sie waren, sodass `'` noch einmal zurückführt: zwei Stellen eines Textes, eine Taste voneinander entfernt. Nicht in einer Tabelle oder einem Bild |
 | `y` oder Ctrl+Insert | Dateipfad in die Zwischenablage kopieren |
 | Esc oder `Q` | schließen |

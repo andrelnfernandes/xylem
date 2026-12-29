@@ -11,8 +11,7 @@ den Dateien suchen.
 | Einen Pfad, den Sie kennen, Ebene für Ebene | `\` oder `/` | der Baum-Cursor folgt dem, was Sie tippen ([Treespec](treespec.md)) |
 | Den nächsten Namen, der mit einem Buchstaben beginnt | Shift+Buchstabe | der Cursor geht dorthin ([Das Baumfenster](tree.md)) |
 | Die Dateien mit diesem Namen, Datum oder dieser Größe | `F` | die Liste zeigt nur sie, bis zur nächsten Änderung ([Filespec](filespec.md)) |
-| Die Dateien, die eine Bedingung erfüllen | `W` | die Liste zeigt nur sie, bis zur nächsten Änderung ([SQL](sql.md)) |
-| Die Dateien mit diesen Wörtern darin | `P` | eine Liste von Ergebnissen, die besten zuerst ([Das Suchfeld](sql.md#das-suchfeld-p)) |
+| Die Dateien mit diesen Wörtern in Name oder Text, oder die eine Bedingung erfüllen | `K` | die Ergebnisse beim Tippen; Enter macht sie zur Liste ([seeK](sql.md)) |
 | Die markierten Dateien mit diesem Text darin | Ctrl+S | die anderen verlieren ihre Markierung ([Markierte Dateien durchsuchen](search.md)) |
 
 ## An einen Ort gehen
@@ -24,33 +23,42 @@ den Pfad kennen; Shift+Buchstabe, um im aktuellen Ordner zu springen.
 
 ## Die Liste filtern
 
-**Filespec** (`F`) und **W** bestimmen, welche Dateien das Dateifenster
-zeigt, und der Filter bleibt, bis Sie ihn ändern: Der Titel des Fensters
-zeigt ihn. `F` ist für Namen, Daten und Größen; `W` für alles, was Xylem von
-einer Datei weiß, einschließlich ihres Inhalts (`contains`, `words`). Sie
-gelten zusammen, und Ctrl+T markiert dann alle Dateien, die durchgekommen
-sind.
+**Filespec** (`F`) und **seeK** (`K`) bestimmen, welche Dateien das
+Dateifenster zeigt, und der Filter bleibt, bis Sie ihn ändern: Der Titel des
+Fensters zeigt ihn. `F` ist für Namen, Daten und Größen; seeK für Wörter im
+Namen oder im Text oder eine SQL-Bedingung auf alles, was Xylem von einer
+Datei weiß. Sie gelten zusammen, und Ctrl+T markiert dann alle Dateien, die
+durchgekommen sind.
 
-Um im ganzen Baum zu suchen, öffnen Sie zuerst Branch (`B`) oder Showall
-(`S`): Die Filter, und `|`, wirken dann auf jede eingelesene Datei davon.
+seeK sucht im Ordner und seinen Unterordnern und liest die noch nicht
+eingelesenen von der Platte; mit Tab im Feld ändert sich das auf diesen
+Ordner, die Liste, die markierten Dateien oder die ganze Platte. Enter macht
+die Ergebnisse zur Liste. Ein Katalog der Platte (Alt+N) lässt die ganze
+Platte in Sekunden antworten.
 
 ## In den Dateien suchen
 
-**Das Suchfeld** (`P`) findet Dateien über die Wörter darin, während Sie
-tippen, und ist sofort fertig bei einem mit Alt+N indizierten Zweig.
-**Ctrl+S** durchsucht die markierten Dateien nach einem Stück Text und hebt
-die Markierung derer ohne ihn auf, und Ctrl+V zeigt dann jeden Treffer. In
-`W` tun `contains('text')` und `words('a b')` dasselbe als Teil einer
-Bedingung.
+**seeK** (`K`) liest den Text der Dateien von selbst und ist sofort fertig bei
+einem mit Alt+N indizierten Zweig: Wörter finden Dateien über Name oder Text,
+und `content LIKE '%text%'` ist Teil einer Bedingung. **Ctrl+S** durchsucht
+die markierten Dateien nach einem Stück Text und hebt die Markierung derer
+ohne ihn auf, und Ctrl+V zeigt dann jeden Treffer.
+
+Beide lesen UTF-8, UTF-16 und Windows-1252. Sie unterscheiden sich darin, was
+sie hinterlassen: seeK macht die gefundenen Dateien zur Liste und markiert
+nichts; Ctrl+S bleibt in der Liste, die Sie haben, hebt die Markierung der
+Dateien ohne den Text auf und behält den Text für **Leertaste** in Ctrl+V.
+Ctrl+S sucht auch nach Bytes (Hex).
 
 ## Markieren, was gefunden wurde
 
 Jeder dieser Wege endet in Markierungen, wenn Sie auf viele Dateien wirken
 wollen:
 
-- `|` und `P`: Ctrl+T markiert das gewählte Ergebnis; in `|` markiert Alt+T
-  die Liste.
-- `F` und `W`: Ctrl+T im Baum markiert jede Datei, die durchgekommen ist.
+- `|`: Ctrl+T markiert das gewählte Ergebnis; Alt+T markiert die Liste.
+- `K`: Ctrl+T im Feld markiert das gewählte Ergebnis; nach Enter markiert
+  Ctrl+T die ganze Liste.
+- `F`: Ctrl+T markiert jede Datei, die durchgekommen ist.
 - Ctrl+S lässt nur die Dateien markiert, die den Text enthalten.
 
 Dann wirken Ctrl+C, Ctrl+M, Ctrl+D und Batch auf die markierten Dateien.

@@ -1,15 +1,90 @@
-# Encontrar arquivos: SQL e a caixa de busca
+# Encontrar arquivos: seeK
 
-O [filespec](filespec.md) escolhe arquivos pelo nome, pela data e pelo tamanho. O Xylem também os encontra por uma condição escrita em SQL, sobre o que sabe de cada arquivo e sobre o conteúdo dele (**W**), e pelas palavras que contêm (**P**). Para ir a um arquivo ou a uma pasta por pedaços do nome, veja [Busca aproximada](fuzzy.md); para todas as formas de encontrar coisas, [Encontrar arquivos e pastas](finding.md).
+**K** (seeK) encontra arquivos pelo que o Xylem sabe de cada um (nome, extensão, tamanho, datas, permissões, tipo) e pelo texto dentro deles, e os mostra na lista de arquivos, onde todo comando funciona sobre eles: copiar, mover, excluir, renomear, Batch. **Ctrl+K** olha entre os arquivos marcados. O [filespec](filespec.md) (**F**) continua sendo o filtro rápido por nome, data e tamanho. Para ir a um arquivo ou a uma pasta por pedaços do nome, veja [Busca aproximada](fuzzy.md); para todas as formas de encontrar coisas, [Encontrar arquivos e pastas](finding.md).
 
-## Uma condição SQL (W)
+## A caixa
 
-**W** recebe uma condição escrita como o `WHERE` de uma consulta SQL, e a lista passa a mostrar apenas os arquivos que a satisfazem, além do filespec. **Ctrl+W** olha apenas para os arquivos marcados. Funciona no diretório, em Branch e em Showall, e somente sobre o que já foi lido (*logged*): um arquivo que o Xylem não está mostrando nunca é resultado.
+**K** abre uma caixa sobre a tela. O que se digita é lido de uma de três maneiras, e a linha de baixo diz qual:
+
+| Digitado | Lido como | O que encontra |
+|---|---|---|
+| `fatura marco` | palavras | os arquivos que têm cada palavra no nome, ou no começo de uma palavra do texto |
+| `ext = 'pdf' AND size > 1000000` | uma condição SQL | os arquivos que a satisfazem: veja [as colunas](#uma-condição-sql) |
+| `SELECT ext, count(*) FROM files GROUP BY ext` | uma consulta inteira | uma tabela, no visualizador: veja [abaixo](#uma-consulta-inteira-select) |
+
+Um texto é uma condição quando tem `=`, `<`, `>`, `!`, um parêntese ou um texto entre aspas, ou quando é feito só de nomes de colunas e palavras do SQL (`NOT tagged`). Qualquer outra coisa são palavras, então `o'brien` e `name` são palavras.
+
+Os resultados aparecem enquanto você digita, com a pasta, a data e, quando o texto foi lido, a primeira linha onde estão as palavras. **Enter** os mostra na lista de arquivos, na visão do lugar onde se procurou (veja abaixo), com o cursor no resultado escolhido; nada é marcado. **Ctrl+T** na lista então marca todos. O título da janela de arquivos mostra a condição, e **K**, depois **Enter** sem digitar nada, mostra de novo toda a lista.
+
+### Onde ele procura
+
+A linha `In:` diz onde a caixa procura, quantos arquivos são e para onde o **Tab** vai em seguida (Shift+Tab volta):
+
+| Lugar | Os arquivos olhados | Enter os mostra em |
+|---|---|---|
+| marcados | os arquivos marcados de tudo o que foi lido (o lugar do **Ctrl+K**) | Showall |
+| a lista | os arquivos da lista como a janela os mostra: pasta, Branch ou Showall | a mesma visão |
+| esta pasta | os arquivos da pasta, sem as subpastas | a pasta |
+| pasta e subpastas | a pasta e todas as subpastas abaixo dela (o lugar do **K**) | Branch |
+| o disco todo | todas as pastas do disco em que a pasta está, a partir do topo, lidas ou não | Showall |
+
+A pasta é a que está sob o cursor da árvore, ou o topo do Branch quando a janela mostra um. As subpastas ainda não lidas são lidas do disco quando a caixa olha nelas pela primeira vez, como o **B** as lê. Os arquivos ocultos e o filespec contam como na lista: um arquivo que a lista não mostraria não é olhado.
+
+### O disco todo
+
+O topo é `C:\` no Windows, e nos outros sistemas a pasta onde o sistema de arquivos da pasta está montado (`/`, ou `/home` quando é um disco à parte). A caixa lê todas as pastas dali, em segundo plano, sem registrá-las na árvore, e não entra em outro disco montado dentro dele, nem em pastas ocultas enquanto os arquivos ocultos não são mostrados; não segue nenhum link simbólico. A linha do rodapé conta as pastas e os arquivos lidos, e **Esc** a para, guardando o que foi achado. As pastas que não podem ser lidas (sem permissão) são contadas, e ditas quando nada é achado.
+
+Uma condição sobre o texto, e palavras, leem os arquivos do disco todo: a caixa pergunta antes. **Enter** com os resultados registra só as pastas em que eles estão e os mostra em Showall. Quando algumas estão fora da árvore da janela, ela pergunta antes, e o topo do disco passa a ser a árvore da janela, como faz o **L** com um caminho fora da árvore: o que foi lido é descartado, as marcas inclusive.
+
+O disco todo vale só para as pastas desta máquina: não em outra máquina, dentro de um arquivo compactado nem em montagem de nuvem.
+
+Com um [catálogo do disco](#um-catálogo-do-disco) feito com Alt+N, a caixa procura primeiro no catálogo, e seus resultados vêm em segundos; depois ela percorre o disco como acima e atualiza a resposta. A linha do rodapé diz qual das duas coisas ela está fazendo.
+
+### Palavras
+
+Cada palavra deve estar no nome do arquivo, em qualquer ponto dele, ou no começo de uma palavra do texto: `fatura` encontra `Fatura-03.pdf` e um arquivo que diz `faturas`, mas não um que diz só `refatura`. Maiúsculas e acentos não contam: `acao` encontra `Ação`. Todas as palavras devem ser encontradas, cada uma no nome ou no texto, em qualquer ordem.
+
+### Leitura dos arquivos
+
+A caixa lê o texto dos arquivos quando o que foi digitado precisa disso, por conta própria, quando a digitação para: a linha de baixo mostra quantos arquivos ela já leu, e **Esc** a interrompe, mantendo o que foi encontrado. **Enter** durante a leitura mostra os resultados na lista quando ela termina. Só são lidos os arquivos que o resto da condição deixa em aberto: com `ext = 'md' AND content LIKE '%x%'`, apenas os arquivos `.md`. Um ramo com [índice](#um-índice) responde pelas palavras sem ler.
+
+Ela pergunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quando os arquivos a ler somam mais de 2 GiB, em outra máquina, onde são baixados por SSH, e no disco todo. A digitação continua enquanto ela pergunta. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
+
+Alguns arquivos não são lidos: arquivos binários (um byte zero nos primeiros 8 KiB, a menos que o arquivo seja texto UTF-16), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo não lido nunca é resultado, nem de `NOT`.
+
+### Quando nada é encontrado
+
+A caixa continua aberta e diz o que pode ter deixado os arquivos de fora:
+
+- qual parte de uma condição nenhum arquivo satisfaz (`No file here meets: ext = 'exe'`) e, para uma sobre `ext`, as extensões que existem, as mais comuns primeiro;
+- quantos arquivos não foram lidos, e por quê (binário, acima de 256 MiB, links, ilegíveis);
+- para palavras, como elas são procuradas;
+- os arquivos ocultos e os que o filespec deixa fora da lista;
+- que a busca foi só nesta pasta, na lista ou entre os marcados, quando **Tab** olharia em mais lugares;
+- uma condição que ela não consegue ler, com o que está errado, ou as colunas que existem.
+
+### Teclas na caixa
+
+| Tecla | |
+|---|---|
+| Enter | mostra os resultados na lista; sem nada digitado, toda a lista de novo; um `SELECT` abre a sua tabela |
+| Tab, Shift+Tab | o próximo lugar onde procurar, ou o anterior |
+| ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | movem entre os resultados |
+| Ctrl+V | abre o resultado no visualizador, na linha encontrada |
+| Ctrl+T | marca ou desmarca o resultado |
+| F2 | as buscas de antes, a última primeiro; de novo, a anterior a ela |
+| Esc | interrompe a leitura; fora isso, fecha a caixa |
+| F1 | esta página |
+
+## Uma condição SQL
+
+Uma condição é escrita como o `WHERE` de uma consulta SQL. Algumas para alterar:
 
 ```sql
 ext = 'jpg' AND size > 10000000
 ext IN ('md', 'txt') AND age_days < 7
 name LIKE 'relatorio%' AND depth >= 2
+ext IN ('md', 'txt') AND content LIKE '%fatura%'
 ```
 
 Cada arquivo é uma linha com estas colunas:
@@ -22,63 +97,110 @@ Cada arquivo é uma linha com estas colunas:
 | `depth` | quantas pastas abaixo da raiz da árvore fica a pasta do arquivo |
 | `size`, `disk` | o tamanho em bytes e o espaço que ocupa no disco |
 | `modified` | a data da última alteração, na hora local, como `2026-11-15 09:30:00`: `modified >= '2026-01-01'` |
+| `created` | a data de criação do arquivo, escrita como `modified`: `created >= '2026-12-01'`. `NULL` onde o sistema de arquivos não a guarda, em outra máquina e dentro de um arquivo compactado |
 | `age_days` | dias desde essa alteração (`age_days < 7`: a última semana) |
 | `mode` | as permissões como são escritas: `mode = 644` |
 | `kind` | `file`, `link` ou `other` |
 | `tagged` | se o arquivo está marcado: `NOT tagged` |
+| `owner`, `group_name` | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `owner <> 'root'`. No Windows, o dono e o grupo primário do descritor de segurança do arquivo (`Administrators`), ou o SID de uma conta apagada depois (`S-1-5-21-…-1001`). Em outra máquina, os números que o SFTP envia (`1000`); `NULL` dentro de um arquivo compactado. O grupo é `group_name` porque `group` é uma palavra do SQL |
 | `git` | o status do Git em duas letras (`' M'`, `'M '`, `'??'`, `'  '` se limpo); `NULL` fora de repositório ou com Git desligado |
 | `type` | o tipo do arquivo, como no Alt+F (`'PNG image, 800 x 600'`, `'Rust source'`, `'empty'`); lido só quando a condição precisa |
 | `dup` | número do grupo de duplicados (1, 2...), se o Alt+D já calculou; `NULL` se não for duplicado |
+| `content` | o texto dentro do arquivo, só com `LIKE` ou `ILIKE`: veja [abaixo](#o-texto-de-dentro-content) |
+| `title`, `author`, `pages` | o que um documento diz de si: veja [O que os arquivos dizem de si](#o-que-os-arquivos-dizem-de-si) |
+| `width`, `height`, `camera`, `taken` | o tamanho de uma imagem, e a câmera e a data no EXIF de uma foto |
+| `artist`, `album`, `year`, `duration` | as tags de uma música, e a duração dela em segundos |
 
-Os operadores são os do [filtro de tabelas](tables.md#o-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` e parênteses. Números são escritos inteiros (`10000000`, não `10e6`). Um nome de coluna inexistente é recusado mostrando a lista das colunas válidas, e uma condição que nenhum arquivo satisfaz não altera a lista.
+Os operadores são os do [filtro de tabelas](tables.md#o-filtro-sql): `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `ILIKE`, `REGEXP`, `IN`, `IS NULL`, `AND`, `OR`, `NOT` e parênteses. Números são escritos inteiros (`10000000`, não `10e6`). Um nome de coluna inexistente é recusado mostrando a lista das colunas válidas.
 
-O título da janela de arquivos mostra a condição após o filespec, e a mensagem informa quantos arquivos casaram. **Ctrl+T** marca todos eles, e a partir daí podem ser copiados, movidos, excluídos ou enviados para um [Batch](execute.md). **W** com o prompt vazio volta a mostrar toda a lista. Na primeira vez, **↑** traz alguns exemplos prontos para editar.
+### O texto de dentro: content
 
-### Dentro dos arquivos: contains()
-
-`contains('texto')` é verdadeiro para um arquivo que contenha o texto, sem diferenciar maiúsculas e minúsculas, assim como a [busca](search.md) do Ctrl+S o encontra (`*` dentro do texto vale por qualquer trecho na mesma linha):
-
-```sql
-ext IN ('md', 'txt') AND contains('fatura')
-contains('TODO') AND NOT contains('DONE')
-```
-
-`contains` sempre lê os arquivos quando a condição roda, o que leva tempo: um índice guarda palavras, não pedaços no meio delas (para usar o índice, veja `words` abaixo). Antes de ler, o Xylem pergunta, informando quantos arquivos e quantos bytes serão lidos: `No index: read the contents of 1,234 files (2.3 GB)?` (em máquina remota, avisa também que serão baixados via SSH). Apenas os arquivos cuja resposta depende do conteúdo são lidos: com `ext = 'md' AND contains('x')`, somente os arquivos `.md`. O rodapé mostra o andamento da leitura e **Esc** a interrompe: a lista passa a mostrar o que foi encontrado até ali, e a mensagem informa que parou.
-
-Alguns arquivos ficam de fora da leitura, e a mensagem ao final informa quantos de cada tipo foram ignorados: arquivos binários (um byte zero nos primeiros 8 KiB), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo deixado de fora nunca entra no resultado, nem mesmo em `NOT contains(...)`.
-
-Em montagem de nuvem, `contains` é recusado: cada arquivo precisaria ser baixado. A lista mantém o que foi encontrado no momento da leitura: um arquivo alterado ou criado depois só aparece rodando **W** novamente.
-
-`contains` entra sozinho como condição própria ligada por `AND`, `OR` e `NOT` (`contains('a') = 1` é recusado), e recebe um texto entre aspas.
-
-### Palavras inteiras, prefixos e índice: words()
-
-`words('fatura marco')` é verdadeiro para um arquivo que contenha todas essas palavras, em qualquer ordem e em qualquer posição. Uma palavra é uma sequência de letras e dígitos, comparada sem diferenciar maiúsculas de minúsculas nem acentos: `words('acao')` encontra `Ação`. Ao contrário de `contains`, ela busca palavras inteiras (`words('fatura')` não encontra `faturas`), a menos que você termine a palavra com `*` para buscar por prefixo: `words('fatur*')` (ou `words('andre*')`) encontra qualquer palavra que comece por `fatur` (ou `andre`).
+`content LIKE '%fatura%'` é verdadeiro para um arquivo que tenha `fatura` no texto, em qualquer caso: `ILIKE` e `LIKE` são iguais aqui. O `%` das pontas pode ser omitido, já que ela sempre procura um pedaço do texto; um `%` dentro vale por qualquer trecho na mesma linha (`content LIKE 'erro%disco'`), e `_` é um caractere comum. `content NOT LIKE '%rascunho%'` pega os arquivos que não o têm.
 
 ```sql
-words('fatura 2024') AND ext IN ('txt', 'md', 'csv')
-words('andre*')
+ext IN ('md', 'txt') AND content LIKE '%fatura%'
+content LIKE '%TODO%' AND content NOT LIKE '%DONE%'
 ```
 
-`words` pode ser respondido por um **índice** do ramo, sem precisar ler os arquivos na hora. **Alt+N** na árvore (ou na janela de arquivos, para a pasta do arquivo) indexa os arquivos lidos do ramo, após confirmação: ele os lê uma vez, em segundo plano, podendo parar com **Esc** e mantendo o que já foi feito. Indexar novamente lê apenas os arquivos que mudaram e remove os que saíram. Em um ramo que já possui índice, Alt+N oferece atualizar o índice ou apagá-lo.
+Cada texto é procurado em UTF-8, UTF-16 e Windows-1252 de uma vez, como o **Ctrl+S** o procura ([Buscar nos arquivos marcados](search.md)). Um arquivo UTF-16, como um `.txt` salvo pelo Bloco de Notas, é lido como texto e não fica de fora como binário: ele é reconhecido pela marca de ordem de bytes ou, sem ela, pelos bytes zero que o texto latino em UTF-16 tem de um lado de cada par. `words` e o índice também acham as palavras dele. `content` aceita só `LIKE` e `ILIKE`, e um texto entre aspas.
+
+As funções das versões anteriores continuam valendo: `contains('fatura')` é `content LIKE '%fatura%'`, e `words('fatura marco')` é verdadeiro para um arquivo que tenha todas essas palavras, inteiras, em qualquer ordem (`words('fatur*')` pega as palavras que começam por isso).
+
+### O que os arquivos dizem de si
+
+Alguns arquivos trazem fatos sobre si mesmos, e estas colunas os leem:
+
+```sql
+author LIKE '%Machado%' AND ext IN ('epub', 'pdf')
+camera LIKE 'Canon%' AND taken >= '2024-01-01'
+width >= 3000 AND height >= 2000
+artist = 'Tom Jobim' AND duration > 300
+```
+
+| Coluna | Lida de |
+|---|---|
+| `title`, `author` | PDF (o dicionário Info), Word, PowerPoint, Excel e OpenDocument (`core.xml`, `meta.xml`), EPUB (o OPF), MOBI e AZW, FB2, e quadrinhos com um `ComicInfo.xml` (o título, ou a série e o número; o roteirista). `title` é também a tag de título de uma música ou de um vídeo |
+| `pages` | PDF, Word e Writer (as páginas que o programa que salvou contou), PowerPoint e Impress (os slides), quadrinhos |
+| `width`, `height` | PNG, JPEG, GIF, WebP e BMP, pelo cabeçalho; vídeos MP4 e MOV |
+| `camera` | a marca e o modelo no EXIF de um JPEG, TIFF, PNG, WebP ou de um arquivo raw baseado em TIFF (`.dng`, `.nef`, `.cr2`...): `Canon EOS 80D` |
+| `taken` | a data em que a foto foi tirada (`DateTimeOriginal`), escrita como `modified`: `taken >= '2024-06-01'` |
+| `artist`, `album`, `year` | as tags de MP3 (ID3), FLAC, Ogg Vorbis e Opus, e M4A |
+| `duration` | a duração desses, e dos vídeos MP4 e MOV, em segundos: `duration > 600` |
+
+O leitor é escolhido pela extensão, então uma coluna não custa nada num arquivo de outro tipo, e é `NULL` nele. Cada um lê só o que precisa (o cabeçalho de uma imagem, as partes de metadados de um documento, as tags de uma música), com limites de bytes e de tempo, e só quando a condição chega à coluna: com `ext = 'pdf' AND author = 'x'`, só os PDFs são abertos. Um PDF é aberto pelo mesmo processo isolado que o visualizador usa. Eles são lidos só no disco desta máquina: `NULL` em outra máquina e dentro de um arquivo compactado. Um quadrinho em RAR fica de fora, pois lê-lo exige o programa externo.
+
+### Um índice
+
+**Alt+N** na árvore (ou na janela de arquivos, para a pasta do arquivo) oferece duas coisas:
+
+- **W** (Words of the branch): um índice do texto dos arquivos lidos do ramo, para palavras e `words()` (esta seção).
+- **F** (Files of the disk): um [catálogo do disco](#um-catálogo-do-disco) em que o ramo está, para o seeK no disco todo.
+
+Quando um deles existe, **D** (Delete one) pergunta qual apagar.
+
+As palavras, e `words()`, podem ser respondidas por um **índice** do ramo, e então nada é lido. O índice lê os arquivos lidos do ramo uma vez, em segundo plano, podendo parar com **Esc** e mantendo o que já foi feito. Indexar novamente lê apenas os arquivos que mudaram e remove os que saíram.
 
 |  | Sem índice | Com índice |
 |---|---|---|
-| Resposta | lê cada arquivo quando W roda | imediata |
+| Resposta | cada arquivo é lido quando o seeK roda | imediata |
 | Custo | tempo a cada condição | tempo e espaço ao indexar |
-| Procura | trecho de texto (`contains`) ou palavras/prefixos (`words`) | palavras e prefixos (`words`) |
-| Arquivo alterado depois | o conteúdo atual | lido novamente na hora, como sem índice |
+| Procura | palavras, e pedaços de texto (`content LIKE`) | palavras e começos de palavras |
+| Arquivo alterado depois | o conteúdo atual | lido novamente, como sem índice |
 | Onde | qualquer lugar lido (*logged*) | apenas nos ramos indexados com Alt+N |
 
-Antes de ler, a confirmação informa ambos: `Index: 3,120 files up to date. No index: read the contents of 12 files (1.2 MiB)?`. Quando o índice responde por todos os arquivos, não há pergunta, e a mensagem informa `answered by the index`. O índice nunca produz resposta desatualizada: um arquivo alterado após ter sido indexado (outro tamanho ou data) é lido novamente na hora.
+A caixa lê por conta própria só os arquivos que o índice não responde. O índice nunca torna uma condição errada: um arquivo alterado após ter sido indexado (outro tamanho ou data) é lido novamente. Um índice ilegível é informado na caixa.
 
-O que fica fora do índice: arquivos binários, arquivos acima de 64 MiB (W os lê quando necessário), links simbólicos, e pastas e arquivos configurados em `index_ignore` no `config.toml` (ou em F12, página 4, opção E; por padrão: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Remover os padrões de segredos copia senhas e chaves privadas para o índice. Arquivos em máquina remota, dentro de arquivo compactado ou em montagem de nuvem não são indexados.
+O que fica fora do índice: arquivos binários, arquivos acima de 64 MiB (o seeK os lê), links simbólicos, e estas pastas e arquivos, que são grandes e mudam o tempo todo ou guardam segredos: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. A lista de padrões ignorados pode ser configurada com `index_ignore` no `config.toml` ou na tela de configuração (F12, página 4, E). Remover os padrões de segredos copia senhas e chaves privadas para o índice. Arquivos em máquina remota, dentro de arquivo compactado ou em montagem de nuvem não são indexados.
 
-O índice é uma cópia das palavras dos arquivos, mantida no cache do Xylem (`~/.cache/xylem/index`, em uma pasta que só o seu usuário pode ler; `%LOCALAPPDATA%\xylem\cache\index` no Windows) até que você o apague com Alt+N ou exclua essa pasta. Um índice ilegível (corrompido ou de outra versão do Xylem) é informado na confirmação, seus arquivos são lidos normalmente, e Alt+N o reconstrói.
+O índice é uma cópia das palavras dos arquivos, mantida no cache do Xylem (`~/.cache/xylem/index`, em uma pasta que só o seu usuário pode ler; `%LOCALAPPDATA%\xylem\cache\index` no Windows) até que você o apague com Alt+N ou exclua essa pasta. Um índice ilegível (corrompido ou de outra versão do Xylem) é informado na caixa, seus arquivos são lidos no lugar dele, e Alt+N o reconstrói.
+
+### Um catálogo do disco
+
+O seeK no [disco todo](#o-disco-todo) percorre todas as pastas do disco a cada busca, o que leva mais ou menos o tempo de um `find /`. Um **catálogo** guarda o que essa varredura lê, para que as buscas seguintes respondam primeiro a partir dele. **Alt+N**, **F** (Files of the disk), o faz: percorre o disco a partir do topo como o seeK faz, pastas ocultas inclusive, e guarda o nome, o tamanho, as datas, o modo, o dono e o grupo de cada arquivo. O rodapé conta as pastas e os arquivos, e **Esc** o para, mantendo o catálogo de antes.
+
+Com um catálogo, o seeK no disco todo trabalha em duas partes:
+
+1. Ele avalia os arquivos do catálogo e mostra o que eles encontram. Um arquivo encontrado ali é conferido no disco antes (ainda existe, mesmo tamanho e data); um apagado ou alterado desde então não é mostrado.
+2. Ele percorre o disco, como sem catálogo, e avalia só os arquivos que o catálogo não tinha como estão agora: novos, alterados ou com outro modo. Um arquivo achado no catálogo que a varredura não vê mais sai dos resultados quando a varredura termina.
+
+Quando a varredura termina, a resposta é a mesma que sem catálogo. Uma condição sobre `owner`, `group_name` ou `created` avalia de novo todos os arquivos na varredura, pois uma troca de dono não muda o tamanho nem a data. O texto dos arquivos (`content`, palavras) é lido uma vez, na primeira parte, para os arquivos que o catálogo tinha.
+
+**Enter** espera a varredura, como sem catálogo. **Esc** durante a varredura a para e mantém o que foi achado; Enter então mostra isso.
+
+|  | Sem catálogo | Com catálogo |
+|---|---|---|
+| Primeiros resultados | à medida que a varredura os acha | em segundos |
+| Resposta inteira | quando a varredura termina | quando a varredura termina, um pouco depois |
+| Custo | a varredura, a cada busca | o catálogo: uma varredura e cerca de 60 bytes por arquivo no cache |
+| Mantido atualizado | (nada é guardado) | por você, com Alt+N; o seeK confere o disco de todo modo |
+
+Medido num disco Linux de 1,8 milhão de arquivos: o catálogo levou cerca de 20 segundos para ser feito e ocupou 110 MB, e o seeK avaliou todos os seus arquivos em menos de 3 segundos.
+
+As colunas de metadados (`title`, `camera`, `artist`...) não estão no catálogo: são lidas dos arquivos quando uma condição as usa. O catálogo é uma lista dos nomes de todos os arquivos do disco, mantida no cache do Xylem (`~/.cache/xylem/catalog`, em uma pasta que só o seu usuário pode ler; `%LOCALAPPDATA%\xylem\cache\catalog` no Windows) até que você o apague com Alt+N ou exclua essa pasta. Um catálogo ilegível (corrompido ou de outra versão do Xylem) é informado na caixa, e o disco é percorrido como sem catálogo.
 
 ### Uma consulta inteira: SELECT
 
-Quando o que se digita no **W** começa com `SELECT` (ou `WITH`), é uma consulta inteira e não uma condição: a lista fica como está, e a resposta abre como uma [tabela](tables.md) no viewer. Os arquivos da lista são a tabela `files`, com as colunas acima. **Ctrl+W** entrega à consulta apenas os arquivos marcados.
+Quando o que se digita no **K** começa com `SELECT` (ou `WITH`), é uma consulta inteira e não uma condição: a lista fica como está, e a resposta abre como uma [tabela](tables.md) no viewer. Os arquivos da lista são a tabela `files`, com as colunas acima. Com o lugar `marcados`, a consulta tem apenas os arquivos marcados.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average
@@ -101,14 +223,14 @@ Quem roda a consulta é o SQLite, então a linguagem é a dele: `GROUP BY`, `HAV
 |---|---|---|
 | `LIKE` | maiúsculas e minúsculas são diferentes; `ILIKE` ignora a diferença | ignora maiúsculas e minúsculas nas letras de A a Z; não existe `ILIKE` |
 | `REGEXP` | igual | `name REGEXP '^log-[0-9]{4}'`: uma expressão regular achada em qualquer ponto do texto; diferencia maiúsculas, e `(?i)` no começo ignora a diferença |
-| `contains()`, `words()` | uma condição por si; pergunta antes de ler; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
+| `contains()`, `words()` | uma condição por si (`content LIKE`); lido pela caixa; um arquivo deixado de fora não é resultado | um valor, em qualquer lugar da consulta: 1, 0, ou `NULL` para um arquivo deixado de fora; lê sem perguntar, exceto em outra máquina (veja abaixo) |
 | `lines()`, `sha256()` | | o número de linhas de um arquivo de texto e o SHA-256 de qualquer arquivo: veja abaixo. Cada uma lê o seu arquivo inteiro |
 | `type` | lido quando a condição precisa dele | igual: cada arquivo só é aberto se a consulta usa a coluna. Fora do disco desta máquina (dentro de um arquivo compactado, em outra máquina, numa montagem de nuvem) nenhum arquivo é aberto, e o tipo é o que o nome diz sozinho |
-| `owner`, `group_name` | | o usuário e o grupo donos do arquivo, como o `ls -l` mostra: `GROUP BY owner`, `owner <> 'root'`. Perguntados ao disco para cada arquivo, só se a consulta os usa. `NULL` fora do disco desta máquina, e no Windows. O grupo é `group_name` porque `group` é uma palavra do SQL |
+| `owner`, `group_name`, `created`, e as de [o que os arquivos dizem de si](#o-que-os-arquivos-dizem-de-si) | igual, perguntados ao disco só quando a condição os usa | igual, perguntados só se a consulta os usa: `GROUP BY owner`, `GROUP BY camera`. `NULL` fora do disco desta máquina |
 | `tagged` | `NOT tagged` | igual; mostrado como 1 ou 0 |
 | `top` | | a pasta de cima: o nome da pasta logo abaixo de onde a lista começa (a pasta, o ramo do Branch, ou a raiz da árvore em Showall) sob a qual o arquivo está, em qualquer profundidade; `.` para um arquivo da própria pasta de partida. `GROUP BY top` soma cada pasta de primeiro nível com todas as subpastas |
 
-[`contains('text')`](#dentro-dos-arquivos-contains) e [`words('a b')`](#palavras-inteiras-prefixos-e-índice-words) olham dentro dos arquivos como numa condição, e podem ir em qualquer lugar de uma consulta:
+[`contains('text')`](#o-texto-de-dentro-content) e [`words('a b')`](#o-texto-de-dentro-content) olham dentro dos arquivos como numa condição, e podem ir em qualquer lugar de uma consulta:
 
 ```sql
 SELECT ext, count(*) AS files FROM files WHERE contains('TODO') GROUP BY ext
@@ -138,14 +260,14 @@ A primeira conta as linhas de código de cada extensão; a segunda acha o arquiv
 
 Cada chamada lê o seu arquivo do começo ao fim, então restrinja a consulta antes dela: com `WHERE size > 1000000 AND sha256() = '...'`, só os arquivos acima desse tamanho são lidos. Um arquivo é lido uma vez, por mais vezes que a consulta nomeie a chamada. Como com `contains()`, não há pergunta antes, **Esc** para a consulta, dentro de um arquivo compactado as entradas são lidas, em outra máquina a consulta pergunta antes de baixar, e numa montagem de nuvem elas são recusadas. Com `files` duas vezes na consulta: `lines(a.file_id)`.
 
-Um arquivo de somas de verificação é uma tabela para `file()`, com as colunas `hash`, `name` e `algo`, de modo que uma pasta inteira é conferida contra ele numa consulta só:
+Um arquivo de somas de verificação é uma tabela para [`file()`](#uma-consulta-inteira-select), com as colunas `hash`, `name` e `algo`, de modo que uma pasta inteira é conferida contra ele numa consulta só:
 
 ```sql
 SELECT s.name, CASE WHEN f.name IS NULL THEN 'missing' WHEN sha256(f.file_id) = s.hash THEN 'equal' ELSE 'different' END AS state
 FROM file('SHA256SUMS') s LEFT JOIN files f ON f.name = s.name
 ```
 
-`sha256()` é o único hash que uma consulta calcula, então isto serve a um arquivo de SHA-256. Para conferir um arquivo contra qualquer um dos hashes, há o `H`.
+`sha256()` é o único hash que uma consulta calcula, então isto serve a um arquivo de SHA-256. Para conferir um arquivo contra qualquer um dos hashes, há o [`H`](files.md#conferir-um-hash).
 
 Na tabela do resultado, `\` filtra as linhas e **Ctrl+B** as grava num arquivo com o [Batch](execute.md), como em qualquer tabela. A nota abaixo diz quantas linhas vieram de quantos arquivos, e quanto tempo levou.
 
@@ -187,7 +309,7 @@ Uma consulta só lê. O SQLite trabalha na memória, sobre uma cópia da lista t
 
 ### Consultas prontas
 
-Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista as consultas prontas pelo que cada uma responde. **Enter**, ou a tecla ao lado, roda a consulta sobre a lista. **E** põe o SQL dela no prompt do W, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
+Para as perguntas que quase todo mundo faz não é preciso escrever SQL: **Alt+V**, depois **Q**, lista as consultas prontas pelo que cada uma responde. **Enter**, ou a tecla ao lado, roda a consulta sobre a lista. **E** põe o SQL dela na caixa do seeK, para alterar antes de rodar: `LIMIT 20` por `LIMIT 50`, ou `365` dias por `90`.
 
 | | Consulta | O que mostra |
 |---|---|---|
@@ -214,21 +336,4 @@ São guardadas até 20 consultas, com títulos de até 60 caracteres, em `~/.loc
 
 ### De onde vem a ideia
 
-Fazer perguntas a um disco em SQL é uma ideia antiga. No começo dos anos 2000 a Microsoft planejou o WinFS, um armazenamento relacional sobre o NTFS construído com o motor do SQL Server, para a versão do Windows então chamada Longhorn; ele foi tirado dessa versão em 2004 e cancelado em 2006. O interesse do autor pelo assunto vem daí. O Xylem fica com a parte da ideia que não pede um sistema de arquivos novo: os arquivos ficam onde estão, e uma condição SQL escolhe entre os que já foram lidos.
-
-## A caixa de busca (P)
-
-**P** abre uma caixa de busca sobre a tela, e **Ctrl+P** abre sobre os arquivos marcados. Ela localiza arquivos pelas palavras neles contidas, sem uma condição SQL.
-
-À medida que você digita palavras, os arquivos correspondentes aparecem na hora:
-- A correspondência é por palavras inteiras, e a última palavra usa busca por prefixo enquanto se digita (`fatura mar` procura `fatura mar*`).
-- Quando um ramo possui índice (**Alt+N**), os resultados dos arquivos indexados aparecem imediatamente.
-- Se houver arquivos sem índice, a linha de status informa quantos arquivos e bytes não indexados existem. Eles só são lidos mediante confirmação explícita (pressione **Alt+R**, ou **Enter** quando ainda não houver resultados indexados).
-- Cada resultado exibe indicador de marcação (`*`), nome do arquivo, diretório, data de modificação e um trecho limpo (~80 caracteres, livre de controles e de overrides bidirecionais) da primeira linha que contém as palavras.
-- Teclas na caixa de busca:
-  - **↑ / ↓**, **PgUp / PgDn**, **Ctrl+Home / Ctrl+End**: navegam na lista de resultados.
-  - **Enter**: vai direto ao arquivo selecionado na janela de arquivos e fecha a caixa de busca.
-  - **Ctrl+V**: abre o arquivo no visualizador posicionado diretamente na linha do trecho.
-  - **Ctrl+T**: alterna a marcação (tag) do arquivo selecionado diretamente na caixa.
-  - **Alt+R**: solicita e inicia a leitura dos arquivos não indexados.
-  - **Esc**: cancela a leitura dos arquivos não indexados, ou fecha a caixa de busca.
+Fazer perguntas a um disco em SQL é uma ideia antiga. No começo dos anos 2000 a Microsoft planejou o WinFS, um armazenamento relacional sobre o NTFS construído com o motor do SQL Server, para a versão do Windows então chamada Longhorn; ele foi tirado dessa versão em 2004 e cancelado em 2006. O interesse do autor pelo assunto vem daí. O Xylem fica com a parte da ideia que não pede um sistema de arquivos novo: os arquivos ficam onde estão, e uma condição SQL escolhe entre eles.

@@ -348,10 +348,11 @@ mod imp {
     };
     use tantivy::{DocAddress, Index, IndexWriter, TantivyDocument, Term as Word, doc};
 
-    use crate::model::query::WordSplitter;
+    use crate::model::query::{WordSplitter, text_reader};
 
     /// The version of what is kept: another one is made again from nothing.
-    const VERSION: &str = "2";
+    /// 3: UTF-16 files have words, no longer kept as binary.
+    const VERSION: &str = "3";
     const VERSION_FILE: &str = "version";
     /// The memory the writer of the index may take.
     const WRITER_MEMORY: usize = 50 << 20;
@@ -493,22 +494,21 @@ mod imp {
 
     /// The words of a file, joined by spaces; `None` for a binary file.
     fn words(path: &Path) -> std::io::Result<Option<String>> {
-        let mut file = std::fs::File::open(path)?.take(MAX_INDEXED);
+        let file = std::fs::File::open(path)?.take(MAX_INDEXED);
+        let Some(mut text) = text_reader(std::io::BufReader::with_capacity(256 << 10, file))?
+        else {
+            return Ok(None);
+        };
         let mut block = vec![0u8; 256 << 10];
         let mut splitter = WordSplitter::default();
         let mut body = String::new();
-        let mut first = true;
         loop {
-            let n = match file.read(&mut block) {
+            let n = match text.read(&mut block) {
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(e) => return Err(e),
             };
-            if first && block[..n.min(8 << 10)].contains(&0) {
-                return Ok(None);
-            }
-            first = false;
             splitter.feed(&block[..n], |w| {
                 body.push_str(&w);
                 body.push(' ');

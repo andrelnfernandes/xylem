@@ -8,7 +8,42 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
 **Novidades.**
 
-- `W` aceita uma consulta inteira, executada pelo SQLite sobre a lista:
+- **K** (seeK) toma o lugar de `W` e `P`: uma caixa para palavras, encontradas
+  no nome ou no texto dos arquivos, uma condição SQL, com o texto como a
+  coluna `content` (`content LIKE '%invoice%'`), ou uma consulta inteira. Os
+  resultados aparecem enquanto você digita e Enter os torna a lista de
+  arquivos. Ele procura na pasta e nas subpastas, e Tab muda isso (esta pasta,
+  a lista, os arquivos marcados com Ctrl+K ou o disco todo, lido a partir do
+  topo sem registrá-lo). Lê o texto por conta própria, perguntando só acima de
+  2 GiB, por SSH e no disco todo, e quando não encontra nada diz por quê: a parte da condição que nenhum arquivo atende, as extensões que
+  existem, os arquivos não lidos, os arquivos ocultos e o filespec.
+  [seeK](sql.md)
+- Alt+N também faz um catálogo do disco: o nome, o tamanho, as datas, o modo
+  e o dono de cada arquivo, mantidos no cache. O seeK no disco todo avalia
+  primeiro os arquivos do catálogo, com resultados em segundos, e depois
+  percorre o disco para atualizar a resposta.
+  [Um catálogo do disco](sql.md#um-catálogo-do-disco)
+- **P** toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com
+  o mpv ou o player que `[players]` indica para o arquivo, executado sem shell:
+  uma música com `--no-video`, um vídeo em meios blocos coloridos
+  (`--vo=tct`). **Alt+P** toca um vídeo com o terminal inteiro, em imagens
+  onde o terminal as desenha com o protocolo do Kitty. No visualizador um
+  arquivo de áudio ou um vídeo abre como uma página das tags, da duração, do
+  tamanho da imagem e do tamanho, onde `P` o toca.
+  **Ctrl+P** toca as músicas e os vídeos marcados um após o outro.
+  [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo)
+- Condições e consultas têm as colunas `created`, `owner` e `group_name`,
+  perguntadas ao disco só quando são usadas. No Windows o dono e o grupo vêm
+  do descritor de segurança do arquivo, no seeK, numa consulta e no modo de
+  exibição de dono (Alt+F).
+  [Uma condição SQL](sql.md#uma-condição-sql)
+- Condições e consultas leem o que os arquivos dizem de si: `title`,
+  `author` e `pages` de PDF, Office, EPUB, MOBI, FB2 e quadrinhos; `width`
+  e `height` de imagens e vídeos; `camera` e `taken` do EXIF das fotos;
+  `artist`, `album`, `year` e `duration` de MP3, FLAC, Ogg e M4A. Só os
+  arquivos do tipo certo são abertos, e só quando a condição precisa.
+  [O que os arquivos dizem de si](sql.md#o-que-os-arquivos-dizem-de-si)
+- O seeK aceita uma consulta inteira, executada pelo SQLite sobre a lista:
   `SELECT ext, sum(size) FROM files GROUP BY ext`. O resultado abre como uma
   tabela, em que `s` ordena pela coluna do cursor, Ctrl+T marca os arquivos
   dele na árvore e Ctrl+S guarda a consulta com um título. Uma consulta tem a
@@ -18,10 +53,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   lista com uma tabela guardada num arquivo: `file('owners.csv')`. Alt+V, `Q`
   lista 14 consultas prontas e até 20 suas.
   [Uma consulta inteira](sql.md#uma-consulta-inteira-select)
-- Uma condição do `W`, do filtro de tabelas e do Batch aceita uma expressão
+- Uma condição do seeK, do filtro de tabelas e do Batch aceita uma expressão
   regular: `name REGEXP '^log-[0-9]{4}'`. A busca do visualizador também: F4
   no prompt passa por texto, regex e hex.
-  [SQL](sql.md#uma-condição-sql-w), [Busca](viewer.md#busca)
+  [SQL](sql.md#uma-condição-sql), [Busca](viewer.md#busca)
 - `xy --view ARQUIVO` mostra um arquivo no visualizador e volta ao shell,
   como um pager: sem moldura, de modo que o mouse do terminal seleciona o
   texto; da entrada padrão (`cmd | xy --view -`); começando numa linha ou num
@@ -69,7 +104,29 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   `a+rX`) além dos octais, numa máquina remota também.
   [Permissões](attributes.md#permissões-a)
 - Tab no rename de um arquivo ou diretório muda a caixa do nome: minúsculas,
-  MAIÚSCULAS, Iniciais Maiúsculas. [Rename](rename.md)
+  MAIÚSCULAS, Iniciais Maiúsculas, na parte onde está o cursor: o nome, ou
+  depois do ponto a extensão.
+  [Rename](rename.md)
+- `xy --chooser-file ARQUIVO` deixa outro programa pedir arquivos a você: um
+  editor, um script ou o diálogo "abrir arquivo" dos programas gráficos, pelo
+  xdg-desktop-portal-termfilechooser e pelo script que os pacotes instalam
+  para ele, `xylem-wrapper.sh`. O Enter grava os arquivos marcados, ou o que
+  está sob o cursor, um caminho por linha; `--chooser-nul`, `--chooser-one` e
+  `--chooser-dir` dão NUL depois de cada caminho, um arquivo só, uma pasta.
+  [Escolher arquivos para outro programa](cli.md#escolher-arquivos-para-outro-programa),
+  [Escolher arquivos para um editor, um script ou um diálogo](howto-chooser.md)
+- `xy ARQUIVO` abre a pasta do arquivo com o cursor nele, e o atalho do menu
+  oferece o Xylem no "Abrir com" de uma pasta num gerenciador de arquivos.
+  [O que abrir](cli.md#o-que-abrir)
+- No Windows, o `explorer-menu.ps1`, no zip, acrescenta **Open with Xylem**
+  ao menu do botão direito do Explorer, para pastas, unidades e arquivos.
+  [O menu do Explorer](windows.md#o-menu-do-explorer)
+- Três temas: `tropical` (muitas cores quentes sobre um verde-azulado
+  escuro), `forest` (tons de verde) e `ocean` (tons de azul do azul-noite ao
+  azul-celeste, nenhum deles o do XTree). [Configuração](configuration.md)
+- No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
+  Terminal e no console clássico, como no kitty e no Ghostty.
+  [Os menus](menus.md)
 
 **Mais seguro.**
 
@@ -84,6 +141,13 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
 **Mudou.**
 
+- `W` (Where), `Ctrl+W`, `P` (Phrase) e `Ctrl+P` acabaram: o seeK (`K`,
+  `Ctrl+K`) faz o que faziam. Uma configuração que associa `where` ou
+  `search_box` passa a ter o seeK. [seeK](sql.md)
+- O seeK lê arquivos de texto UTF-16, como os que o Bloco de Notas salva, em
+  vez de deixá-los de fora como binários, e o índice de palavras (Alt+N)
+  recebe as palavras deles: um índice feito antes é refeito no próximo Alt+N.
+  O prompt do Ctrl+S diz que ele desmarca o resto. [Ctrl+S ou seeK?](search.md)
 - Numa montagem do rclone ou num compartilhamento SMB, F3, ir a um caminho,
   `V`, o Autoview e o Prune não param mais as teclas enquanto a rede
   responde. [O que muda lá](cloud.md#o-que-muda-lá)
@@ -100,6 +164,46 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   e uma configuração já gravada continua como estava. [Edit](execute.md)
 - A opção `pdf_sandbox` agora é `sandbox`, pois fecha todos esses processos;
   o nome antigo ainda é lido. [Configuração](configuration.md)
+- O atalho do menu (`xylem.desktop`) se declara para pastas, e assim um
+  desktop pode oferecer o Xylem para abrir uma pasta, ou torná-lo o padrão;
+  `xdg-mime default` volta a outro.
+- O Treespec (`\` ou `/`) abre vazio, para o que você digita não se somar a
+  um caminho que você não pediu: parte do diretório atual, F2 põe o caminho
+  atual na linha e ↑ os anteriores. Backspace com a linha vazia ou logo depois
+  de uma `/` sobe uma pasta. [Treespec](treespec.md)
+- O Filespec (`F`) também abre vazio, então digitar `*.txt` não dá mais
+  `**.txt`; F2 traz o atual. [Filespec](filespec.md)
+- Prompts que atrapalhavam: New date oferece a data e hora do relógio, que a
+  digitação substitui e o Backspace apaga; Rename põe o cursor antes da
+  extensão; Trash na pergunta de exclusão manda para a lixeira na hora; Tab
+  completa a pasta em Copy, Move e Log, e F2 abre a árvore na pasta
+  digitada; criar compactado (F5) abre vazio, com F2 para o nome oferecido;
+  V num link para pasta vai até a pasta.
+- No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
+  mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
+  agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não
+  achava o arquivo quando o Explorer oculta as extensões, como faz por
+  padrão).
+- Um nome com emoji ou com letras chinesas, japonesas ou coreanas empurrava
+  o tamanho, a data e os atributos da sua linha uma coluna para a direita.
+  Numa tabela (CSV, planilhas, SQLite, o resultado de uma consulta) e na
+  lista do seeK, um nome assim empurrava as barras entre as colunas para a
+  direita.
+- No console clássico do Windows, cuja fonte não tem os oitavos de bloco, as
+  barras vão por metades em vez de mostrar uma caixa. Num arquivo de lote
+  (`.bat`), um `%` vindo de um nome é escrito `%%`, para o `cmd` não o
+  expandir.
+- No Windows, a pergunta da lixeira avisa quando um caminho tem 260
+  caracteres ou mais: a Lixeira guarda o item mas não consegue devolvê-lo, e
+  o Explorer não avisa. [Excluir](delete.md)
+- Uma pasta aberta num caminho de 260 caracteres ou mais aparecia com `\\?\`
+  na frente, e o F1 sobre a caixa de busca (`P`) deixava a caixa por cima da
+  ajuda.
+- No Windows, o `A` não mudava os atributos de um arquivo cujo caminho tem
+  260 caracteres ou mais, e um arquivo assim não era apagado quando era só de
+  leitura.
+- A caixa de busca (`P`) procura palavras dentro dos arquivos: uma condição
+  digitada nela, como `ext = 'exe'`, agora recebe uma linha que indica o W.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,
@@ -107,7 +211,7 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Ao iniciar, o Xylem remove do cache as pastas temporárias de execuções que
   terminaram sem remover a sua (não no Windows).
 
-Obrigado ao zoomosis, que pediu o pager e quatro dessas mudanças, achou e
+Obrigado ao zoomosis, que pediu o pager e cinco dessas mudanças, achou e
 corrigiu o travamento dele no macOS, e fez o leitor de PDF compilar no
 FreeBSD.
 
@@ -362,9 +466,9 @@ altura da tela.
 - `W` mantém na lista os arquivos que atendem a uma condição SQL; Ctrl+W filtra
   dentre os arquivos marcados. `contains('texto')` lê o conteúdo dos arquivos e
   `words('texto')` consulta o índice construído com Alt+N.
-  [Uma condição SQL](sql.md#uma-condição-sql-w)
+  [Uma condição SQL](sql.md#uma-condição-sql)
 - `P` abre uma caixa de busca que lista os arquivos pelas palavras digitadas.
-  [A caixa de busca](sql.md#a-caixa-de-busca-p)
+  [A caixa de busca](sql.md)
 - Tabelas CSV, TSV, JSON Lines, DBF e SQLite não têm mais limite de linhas no
   visualizador. Planilhas mantêm o limite de 50.000 linhas.
   [Tabelas](tables.md)

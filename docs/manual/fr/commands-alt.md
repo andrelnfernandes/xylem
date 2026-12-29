@@ -27,13 +27,14 @@ fonctionne.
 | Alt+L | Log | oui | oui | Fait du répertoire sous le curseur la racine de l'arborescence. Ce qui avait été lu et les marques sont oubliés. [Treespec et Log](treespec.md) |
 | Alt+M | Move | | oui | Déplace les fichiers marqués en recréant le chemin de chacun sous la destination. [Copier et Déplacer](copy-move.md) |
 | Alt+P | Prune | oui | | Supprime le répertoire avec tout son contenu, définitivement, après confirmation par saisie d'un mot. [Supprimer](delete.md) |
+| Alt+P | Play whole | | oui | Lit une vidéo avec tout le terminal : en images là où le terminal les dessine avec le protocole de Kitty, sinon en blocs colorés. [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo) |
 | Alt+Q | Quit here | oui | oui | Quitte et laisse le shell dans le répertoire courant. Nécessite la fonction shell décrite dans [Quitter et changer le répertoire du shell](quit.md). |
 | Alt+R | Release | oui | | Libère la branche de la mémoire, comme `-`. Les marques sont perdues. |
 | Alt+S | Sort | oui | oui | Trie la fenêtre de fichiers par nom, extension, date ou taille. [Trier](sort.md) |
 | Alt+U | Usage | oui | oui | Liste les dossiers et fichiers de la branche selon l'espace occupé, les plus volumineux en premier. [Utilisation du disque](usage.md) |
 | Alt+V | Views | oui | oui | Ouvre les vues de la liste : le Scan, qui montre ce qui mérite un coup d'œil, la Timeline, par date, et la Table, la liste dans la visionneuse de tableaux. [Vues](views.md) |
 | Alt+Y | Yank | oui | oui | Ouvre les formes sous lesquelles le chemin peut être copié : entier, le nom, le dossier, depuis le dossier courant, entre guillemets pour un shell, comme adresse `file://` ; et de même pour les fichiers marqués. |
-| Alt+N | iNdex | oui | oui | Indexe les mots des fichiers lus de la branche, pour que `words()` dans une condition SQL réponde instantanément. [L'index](sql.md#mots-entiers-et-un-index--words) |
+| Alt+N | iNdex | oui | oui | Indexe les mots des fichiers lus de la branche, ou fait le catalogue de son disque, pour que seeK réponde instantanément. [L'index](sql.md#un-index) |
 
 ## Autres touches
 

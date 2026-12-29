@@ -23,7 +23,7 @@ kann, wird weiterhin abgelehnt.
 | Der Baum über dem integrierten Terminal | kehrt zu Xylem zurück, wie Alt+X | | |
 | Die Fußzeile | die Taste des Eintrags: `Copy` ist C, `Esc cancel` ist Esc, `Yes` beantwortet die Frage | | |
 | F12 | eine Option ändert sich, wie mit ihrem Buchstaben (nichts wird vor F3 gespeichert); ein Thema der Liste (F4) wird in der Vorschau gezeigt | das Thema wird gewählt | bewegt die Auswahl |
-| Lesezeichen, das Suchfeld, Usage, Duplicates | wählt die Zeile | ihr Enter | 3 Zeilen |
+| Lesezeichen, seeK, Usage, Duplicates | wählt die Zeile | ihr Enter | 3 Zeilen |
 | Der Verlauf einer Eingabe (↑) | setzt diesen Eintrag in die Eingabe | | 3 Zeilen |
 | Der Text einer Eingabe | der Cursor geht dorthin | | |
 | Eine Tabelle im Betrachter | wählt die Zelle | ihr Enter: der Datensatz | 3 Zeilen; Shift+Mausrad, eine Spalte |
