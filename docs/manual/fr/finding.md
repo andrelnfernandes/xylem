@@ -34,13 +34,13 @@ qui sont passés.
 seeK cherche dans le dossier et ses sous-dossiers, en lisant sur le disque ceux
 qui ne sont pas encore lus ; Tab dans sa boîte change cela en ce dossier, la
 liste, les fichiers marqués ou tout le disque. Enter fait des résultats la
-liste. Un catalogue du disque (Alt+N) fait répondre tout le disque en
+liste. Un catalogue du disque (Alt+N dans la boîte) fait répondre tout le disque en
 quelques secondes.
 
 ## Regarder dans les fichiers
 
 **seeK** (`K`) lit lui-même le texte des fichiers, et répond instantanément sur
-une branche indexée avec Alt+N : des mots trouvent des fichiers par leur nom ou
+une branche indexée avec Alt+N dans sa boîte : des mots trouvent des fichiers par leur nom ou
 leur texte, et `content LIKE '%text%'` fait partie d'une condition. **Ctrl+S**
 cherche un morceau de texte dans les fichiers marqués et démarque ceux qui ne
 l'ont pas, et Ctrl+V montre ensuite chaque correspondance.

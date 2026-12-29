@@ -58,6 +58,7 @@ pub use fuzzy_cmd::Fuzzy;
 mod git_cmd;
 mod graft_cmd;
 mod hash_cmd;
+mod indexes_cmd;
 mod mouse;
 mod prompts;
 mod remote_cmd;
@@ -221,10 +222,12 @@ pub struct App {
     pub select_job: Option<views_cmd::SelectJob>,
     /// H: a file being hashed, in another thread.
     pub hash_job: Option<hash_cmd::HashJob>,
-    /// Alt+N: a branch being indexed, in another thread.
+    /// Alt+N in seeK, W: a branch being indexed, in another thread.
     pub index_job: Option<crate::index::IndexJob>,
-    /// Alt+N, Files of the disk: its catalog being made, in another thread.
+    /// Alt+N in seeK, F: a catalog of a disk being made, in another thread.
     pub catalog_job: Option<crate::catalog::CatalogJob>,
+    /// Alt+N in seeK: the indexes and catalogs there are.
+    pub indexes: Option<crate::indexes::Indexes>,
     /// Last search term (Ctrl+S and the viewer share it, so that
     /// Space in Ctrl+V continues the search done with Ctrl+S).
     pub search: Option<SearchSpec>,
@@ -448,6 +451,7 @@ impl App {
             content_job: None,
             index_job: None,
             catalog_job: None,
+            indexes: None,
             select_job: None,
             hash_job: None,
             search: None,

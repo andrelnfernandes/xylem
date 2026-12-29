@@ -16,7 +16,7 @@ REMOTE. Ambos deixam de fora os comandos que não funcionam ali.
 ## Como ler um menu
 
 Cada palavra é um comando, e sua letra maiúscula é a tecla: `Copy` é `C`,
-`eXecute` é `X`, `iNdex` é `N`. Nos menus CTRL e ALT a tecla é essa letra com
+`eXecute` é `X`, `seeK` é `K`. Nos menus CTRL e ALT a tecla é essa letra com
 Ctrl ou Alt.
 
 As palavras estão em ordem alfabética pela sua tecla, com Quit por último.

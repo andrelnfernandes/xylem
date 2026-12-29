@@ -2276,6 +2276,31 @@ fn f1_opens_the_help_of_the_window() {
 }
 
 #[test]
+fn f1_in_the_indexes_opens_the_section_of_the_index() {
+    let (tmp, mut app) = sample();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".ix")));
+    crate::catalog::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".cat")));
+    open_indexes(&mut app);
+    // F1 opens the seeK page at "An index", where the indexes are told.
+    assert_eq!(app.help_topic(), "sql#an-index");
+    let f1 = KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE);
+    assert_eq!(help_topic_after(&mut app, f1), "sql");
+    assert!(app.indexes.is_some(), "the indexes are still there");
+}
+
+#[test]
+fn alt_n_in_the_windows_says_it_is_in_seek_now() {
+    let (_tmp, mut app) = sample();
+    alt(&mut app, 'n');
+    assert!(app.indexes.is_none() && app.confirm.is_none());
+    let said = app.message.clone().unwrap_or_default();
+    assert!(
+        said.starts_with("Alt+N is in seeK now: K, then Alt+N"),
+        "{said}"
+    );
+}
+
+#[test]
 fn help_in_a_prompt_returns_to_it_as_it_was() {
     let (_tmp, mut app) = sample();
     let alt_h = KeyEvent::new(KeyCode::Char('h'), KeyModifiers::ALT);
@@ -6613,6 +6638,28 @@ fn seek_looks_in_the_whole_disk_and_opens_its_top_for_the_results() {
     crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
 }
 
+/// K, then Alt+N: the indexes, over the box.
+fn open_indexes(app: &mut App) {
+    press(app, KeyCode::Char('k'));
+    alt(app, 'n');
+    assert!(
+        app.seek.is_none() && app.indexes.is_some(),
+        "the indexes open"
+    );
+}
+
+/// Esc twice: back to the box, then the box closes.
+fn close_indexes(app: &mut App) {
+    press(app, KeyCode::Esc);
+    assert!(
+        app.indexes.is_none() && app.seek.is_some(),
+        "the box comes back"
+    );
+    settle(app);
+    press(app, KeyCode::Esc);
+    assert!(app.seek.is_none());
+}
+
 #[test]
 fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
     use crate::seek::Universe;
@@ -6628,15 +6675,18 @@ fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
     crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(disk.clone()));
     let mut app = App::new(disk.join("tree"));
 
-    alt(&mut app, 'n');
-    let question = &app.confirm.as_ref().expect("it asks").question;
-    assert!(question.contains("or the files of the disk"), "{question}");
+    open_indexes(&mut app);
+    assert!(app.indexes.as_ref().unwrap().entries.is_empty());
     press(&mut app, KeyCode::Char('f'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
+    settle(&mut app);
     let said = app.message.take().unwrap();
     assert!(said.contains("has 3 files"), "{said}");
+    // The new catalog is a line of the screen.
+    let entry = app.indexes.as_ref().unwrap().selected().cloned().unwrap();
+    assert_eq!(entry.what, crate::indexes::What::Disk);
+    assert_eq!(entry.path, disk);
+    assert_eq!(entry.detail, crate::indexes::Detail::Files(3));
+    close_indexes(&mut app);
 
     // After the catalog: one file gone, one new.
     std::fs::remove_file(disk.join("other/y.txt")).unwrap();
@@ -6667,11 +6717,18 @@ fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
     assert_eq!(app.seek.as_ref().unwrap().candidates, 4);
     press(&mut app, KeyCode::Esc);
 
-    alt(&mut app, 'n');
-    press(&mut app, KeyCode::Char('d'));
-    press(&mut app, KeyCode::Char('f'));
+    // Del on its line asks, and Yes deletes it.
+    open_indexes(&mut app);
+    press(&mut app, KeyCode::Delete);
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert!(
+        question.starts_with("Delete the catalog of the disk"),
+        "{question}"
+    );
+    press(&mut app, KeyCode::Char('y'));
     assert!(app.message.take().unwrap().contains("was deleted"));
     assert!(crate::catalog::about(&disk).is_none());
+    assert!(app.indexes.as_ref().unwrap().entries.is_empty());
     crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
 }
 
@@ -6883,22 +6940,21 @@ fn alt_n_indexes_the_branch_and_seek_uses_it() {
     app.apply(Command::Branch);
     app.apply(Command::Back);
 
-    // Indexing asks first, saying what it is.
-    alt(&mut app, 'n');
-    let question = &app.confirm.as_ref().expect("it asks").question;
-    assert!(
-        question.starts_with("Index the words of 4 files of"),
-        "{question}"
-    );
+    // W indexes the words of the folder the box started at, read from the
+    // disk (the index's own folder left out).
+    open_indexes(&mut app);
+    assert_eq!(app.indexes.as_ref().unwrap().origin, tmp.path());
     press(&mut app, KeyCode::Char('w'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
+    settle(&mut app);
     let said = app.message.take().unwrap();
     assert!(
         said.contains("4 files indexed, 0 already up to date"),
         "{said}"
     );
+    let entry = app.indexes.as_ref().unwrap().selected().cloned().unwrap();
+    assert_eq!(entry.what, crate::indexes::What::Words);
+    assert_eq!(entry.path, tmp.path());
+    close_indexes(&mut app);
 
     // words() is answered by the index: nothing to read.
     app.apply(Command::Branch);
@@ -6922,13 +6978,47 @@ fn alt_n_indexes_the_branch_and_seek_uses_it() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["a.rs", "b.txt"]);
 
-    // Again on an index: the choice to delete it.
+    // Enter on its line updates it: only what changed is read.
     app.apply(Command::Back);
-    alt(&mut app, 'n');
+    open_indexes(&mut app);
+    press(&mut app, KeyCode::Enter);
+    settle(&mut app);
+    let said = app.message.take().unwrap();
+    assert!(
+        said.contains("1 file indexed, 3 already up to date"),
+        "{said}"
+    );
+
+    // D asks, and No keeps it.
     press(&mut app, KeyCode::Char('d'));
-    press(&mut app, KeyCode::Char('w'));
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(crate::index::roots().len(), 1);
+    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('y'));
     assert!(app.message.take().unwrap().contains("was deleted"));
     assert!(crate::index::roots().is_empty());
+}
+
+#[cfg(feature = "index")]
+#[test]
+fn f2_in_the_indexes_picks_a_folder_and_indexes_its_words() {
+    let (tmp, mut app) = sample();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes3")));
+    open_indexes(&mut app);
+    press(&mut app, KeyCode::F(2));
+    assert!(app.picker.is_some(), "F2 opens the tree");
+    assert_eq!(app.help_topic(), "picker");
+    // In the tree: down to sub, and Enter chooses it.
+    let picker = app.picker.as_mut().unwrap();
+    assert!(picker.panes[picker.active].goto(&tmp.path().join("sub")));
+    press(&mut app, KeyCode::Enter);
+    assert!(app.picker.is_none());
+    settle(&mut app);
+    let said = app.message.take().unwrap();
+    assert!(said.contains("2 files indexed"), "{said}");
+    let ix = app.indexes.as_ref().unwrap();
+    assert_eq!(ix.selected().unwrap().path, tmp.path().join("sub"));
+    assert_eq!(crate::index::roots(), [tmp.path().join("sub")]);
 }
 
 #[cfg(feature = "index")]
@@ -6937,19 +7027,10 @@ fn index_ignore_configured_leaves_matching_files_out() {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes2")));
     app.options.index_ignore = vec!["sub".into(), "*.txt".into()];
-    app.apply(Command::Branch);
-    app.apply(Command::Back);
 
-    alt(&mut app, 'n');
-    let question = &app.confirm.as_ref().expect("it asks").question;
-    assert!(
-        question.starts_with("Index the words of 1 file of"),
-        "{question}"
-    );
+    open_indexes(&mut app);
     press(&mut app, KeyCode::Char('w'));
-    while app.busy() {
-        app.tick(Duration::from_millis(20));
-    }
+    settle(&mut app);
     let said = app.message.take().unwrap();
     assert!(
         said.contains("1 file indexed, 0 already up to date"),
@@ -7037,16 +7118,15 @@ fn seek_filters_by_git_type_and_dup_columns() {
     assert_eq!(names(&app), ["b.txt"]);
 }
 
-/// Indexes the branch of the sample with Alt+N, and opens Branch.
+/// Indexes the branch of the sample with Alt+N in seeK, and opens Branch.
 #[cfg(feature = "index")]
 fn indexed_sample() -> (tempfile::TempDir, App) {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
-    app.apply(Command::Branch);
-    app.apply(Command::Back);
-    alt(&mut app, 'n');
+    open_indexes(&mut app);
     press(&mut app, KeyCode::Char('w'));
     settle(&mut app);
+    close_indexes(&mut app);
     app.apply(Command::Branch);
     (tmp, app)
 }

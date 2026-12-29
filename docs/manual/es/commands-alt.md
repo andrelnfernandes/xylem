@@ -33,7 +33,6 @@ En el orden del menú. "Árbol" y "Archivos" indican dónde funciona la tecla.
 | Alt+U | Usage | sí | sí | Lista las carpetas y archivos de la rama según el espacio que ocupan, de mayor a menor. [Uso de disco](usage.md) |
 | Alt+V | Views | sí | sí | Abre las vistas de la lista: el Escaneo, que señala lo que merece una mirada, la Línea de tiempo, por fecha, y la Tabla, la lista en el visor de tablas. [Vistas](views.md) |
 | Alt+Y | Yank | sí | sí | Abre las formas en que se puede copiar la ruta: entera, el nombre, la carpeta, desde la carpeta actual, entre comillas para un shell, como dirección `file://`; y lo mismo para los archivos marcados. |
-| Alt+N | iNdex | sí | sí | Indexa las palabras de los archivos registrados de la rama, o hace el catálogo de su disco, para que seeK responda al instante. [El índice](sql.md#un-índice) |
 
 ## Otras teclas
 

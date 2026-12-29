@@ -20,11 +20,19 @@ vollständigen Versionshinweise finden sich unter
   wenn es nichts findet, sagt es warum: den Teil der Bedingung, den keine Datei erfüllt, die
   vorhandenen Endungen, die nicht gelesenen Dateien, die versteckten Dateien
   und die Filespec. [seeK](sql.md)
-- Alt+N erstellt auch einen Katalog der Platte: Name, Größe, Daten, Modus
-  und Eigentümer jeder Datei, im Cache behalten. seeK auf der ganzen Platte
+- Ein Katalog der Platte (F in den Indizes, Alt+N in seeK): Name, Größe,
+  Daten, Modus und Eigentümer jeder Datei, im Cache behalten. seeK auf der ganzen Platte
   prüft zuerst die Dateien des Katalogs, mit Ergebnissen in Sekunden, und
   durchläuft dann die Platte, um die Antwort auf den neuesten Stand zu
   bringen. [Ein Katalog der Platte](sql.md#ein-katalog-der-platte)
+- Alt+N ist in das seeK-Feld gewandert, wo es die Indizes öffnet: eine Zeile
+  für jeden Wortindex und jeden Katalog, mit seiner Größe oder seinen Dateien
+  und seinem Datum. W indiziert den Ordner, in dem das Feld begonnen hat, F
+  katalogisiert seine Platte, F2 wählt einen anderen Ordner, Enter
+  aktualisiert eine Zeile und Del löscht sie nach Rückfrage. Die Fußzeile
+  nennt, worauf W und F wirken. Der Wortindex durchläuft den Zweig auf der
+  Platte, eingelesen oder nicht. Im Baum und im Dateifenster sagt Alt+N,
+  wohin es gewandert ist. [Ein Index](sql.md#ein-index)
 - **P** spielt eine Audiodatei oder ein Video innerhalb des Xylem-Rahmens
   ab, mit mpv oder dem Player, den `[players]` für die Datei nennt, ausgeführt
   ohne Shell: ein Lied mit `--no-video`, ein Video in farbigen Halbblöcken

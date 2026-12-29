@@ -32,7 +32,6 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 | Alt+U | Usage | yes | yes | Lists the folders and files of the branch by the space they take, largest first. [Disk usage](usage.md) |
 | Alt+V | Views | yes | yes | Opens the views of the list: the Scan, which points at what deserves a look, the Timeline, by date, and the Table, the list in the table viewer. [Views](views.md) |
 | Alt+Y | Yank | yes | yes | Opens the forms the path can be copied in: whole, the name, the folder, from the current folder, in quotes for a shell, as a `file://` address; and the same for the tagged files. [The clipboard](files.md#the-clipboard) |
-| Alt+N | iNdex | yes | yes | Indexes the words of the branch's logged files, or makes the catalog of its disk, so that seeK answers at once. [The index](sql.md#an-index) |
 
 ## Other keys
 

@@ -1,6 +1,8 @@
 //! The index of the contents for W (`words()`), one per branch, kept by
-//! `tantivy` in the user's cache. Only when the user asks for it (Alt+N on
-//! the branch), never in the background, and never with Xylem closed.
+//! `tantivy` in the user's cache. Only when the user asks for it (Alt+N in
+//! seeK, the indexes), never in the background, and never with Xylem
+//! closed. The branch is read from the disk, not from the tree: any folder
+//! can be indexed, logged or not.
 //!
 //! A file is indexed by the words [`words_of`] gives, the same that reading
 //! the file gives, so that a condition answers the same with the index or
@@ -160,6 +162,66 @@ pub fn touching(path: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// An index that exists, for the list of the indexes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    pub root: PathBuf,
+    /// The bytes of its folder in the cache.
+    pub bytes: u64,
+    /// When it was last written.
+    pub modified: Option<SystemTime>,
+}
+
+/// The indexes there are, by their branch.
+pub fn kept() -> Vec<Kept> {
+    let Some(base) = base() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Kept> = entries
+        .flatten()
+        .filter_map(|e| {
+            let dir = e.path();
+            let root = std::fs::read_to_string(dir.join(ROOT_FILE)).ok()?;
+            let (bytes, modified) = folder_size(&dir);
+            Some(Kept {
+                root: PathBuf::from(root),
+                bytes,
+                modified,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.root.cmp(&b.root));
+    out
+}
+
+/// The bytes of the files of `dir` and below it, and the latest of their
+/// dates. An index's folder is flat and small: no link is followed.
+fn folder_size(dir: &Path) -> (u64, Option<SystemTime>) {
+    let mut bytes = 0;
+    let mut latest: Option<SystemTime> = None;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.is_dir() {
+                stack.push(e.path());
+            } else if meta.is_file() {
+                bytes += meta.len();
+                if let Ok(m) = meta.modified() {
+                    latest = Some(latest.map_or(m, |l| l.max(m)));
+                }
+            }
+        }
+    }
+    (bytes, latest)
+}
+
 /// Deletes the index of `root`. False if there was none.
 pub fn delete(root: &Path) -> std::io::Result<bool> {
     let Some(dir) = folder(root) else {
@@ -274,31 +336,59 @@ pub struct Report {
 /// The indexing of a branch, in another thread: the screen stays free.
 pub struct IndexJob {
     pub root: PathBuf,
-    pub total: usize,
+    /// The files found so far; final once the walk of the branch ends.
+    total: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     done: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     rx: std::sync::mpsc::Receiver<Result<Report, String>>,
 }
 
 impl IndexJob {
-    /// Indexes `files` (the logged files of the branch `root`, those the
-    /// index takes) in another thread.
-    pub fn start(root: PathBuf, files: Vec<ToIndex>) -> Self {
+    /// Indexes the branch `root` in another thread: walks it on the disk
+    /// (hidden folders too, no link followed, not into another file system),
+    /// leaving out what `ignore` names and Xylem's own cache, then reads the
+    /// files that changed since the last time.
+    pub fn start(root: PathBuf, ignore: Vec<String>) -> Self {
+        let cache = [base(), crate::catalog::base()];
+        let branch = root.clone();
+        Self::launch(root, move |found, halt| {
+            walk(&branch, &ignore, &cache, found, halt)
+        })
+    }
+
+    /// The same with the files given, not walked (for the tests).
+    #[cfg(all(test, feature = "index"))]
+    pub fn start_files(root: PathBuf, files: Vec<ToIndex>) -> Self {
+        Self::launch(root, move |found, _| {
+            found.store(files.len(), std::sync::atomic::Ordering::Relaxed);
+            files
+        })
+    }
+
+    /// Runs `files` (what to index, counting it in its first argument) and
+    /// then the indexing, in another thread.
+    fn launch<F>(root: PathBuf, files: F) -> Self
+    where
+        F: FnOnce(&std::sync::atomic::AtomicUsize, &std::sync::atomic::AtomicBool) -> Vec<ToIndex>
+            + Send
+            + 'static,
+    {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, AtomicUsize};
+        let total = Arc::new(AtomicUsize::new(0));
         let done = Arc::new(AtomicUsize::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
-        let total = files.len();
-        // The folder is found here: the thread does not see a test's own.
+        // Found here: the thread does not see a test's own folders.
         let dir = folder(&root);
-        let (at, halt, branch) = (done.clone(), stop.clone(), root.clone());
+        let (found, at, halt, branch) = (total.clone(), done.clone(), stop.clone(), root.clone());
         std::thread::spawn(move || {
             let result = match dir {
-                Some(dir) => {
-                    crate::panic_guard::catch(|| imp::index(&dir, &branch, files, &at, &halt))
-                        .unwrap_or_else(|| Err("the indexing failed".into()))
-                }
+                Some(dir) => crate::panic_guard::catch(|| {
+                    let files = files(&found, &halt);
+                    imp::index(&dir, &branch, files, &at, &halt)
+                })
+                .unwrap_or_else(|| Err("the indexing failed".into())),
                 None => Err("no cache folder".into()),
             };
             let _ = tx.send(result);
@@ -310,6 +400,11 @@ impl IndexJob {
             stop,
             rx,
         }
+    }
+
+    /// The files of the branch found so far.
+    pub fn total(&self) -> usize {
+        self.total.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn done(&self) -> usize {
@@ -614,6 +709,46 @@ mod imp {
     }
 }
 
+/// The files of the branch `root` the index takes, read from the disk;
+/// `found` counts them as they come. Esc (`stop`) ends the walk with what
+/// was found.
+fn walk(
+    root: &Path,
+    ignore: &[String],
+    cache: &[Option<PathBuf>],
+    found: &std::sync::atomic::AtomicUsize,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Vec<ToIndex> {
+    use std::sync::atomic::Ordering;
+    let mut out = Vec::new();
+    let mut disk = crate::disk_walk::DiskWalk::start(root.to_path_buf(), true);
+    while let Some(folder) = disk.next() {
+        if stop.load(Ordering::Relaxed) {
+            disk.halt();
+            break;
+        }
+        if cache.iter().flatten().any(|c| folder.dir.starts_with(c)) {
+            continue;
+        }
+        for f in &folder.files {
+            if f.kind != crate::model::tree::FileKind::File {
+                continue;
+            }
+            let path = folder.dir.join(&f.name);
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            if left_out(relative, ignore) {
+                continue;
+            }
+            out.push(ToIndex {
+                path,
+                stamp: Stamp::of(f.size, f.modified),
+            });
+        }
+        found.store(out.len(), Ordering::Relaxed);
+    }
+    out
+}
+
 #[cfg(not(feature = "index"))]
 mod imp {
     use super::*;
@@ -691,7 +826,9 @@ mod tests {
                 }
             })
             .collect();
-        IndexJob::start(root.to_path_buf(), files).wait().unwrap()
+        IndexJob::start_files(root.to_path_buf(), files)
+            .wait()
+            .unwrap()
     }
 
     #[test]

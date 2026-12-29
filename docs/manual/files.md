@@ -185,7 +185,6 @@ not on another machine nor inside an archive; there, `sha256()` in a
 | `D` or Del | [delete](delete.md) it (Shift+Del: permanently) |
 | `R` | [rename](rename.md) it; Ctrl+R renames the tagged files with a mask |
 | `K` / `Ctrl+K` | [seeK](sql.md): find files by words or a SQL condition (folder and subfolders / tagged) |
-| `Alt+N` | [index](sql.md#an-index) the words of this branch, or make the [catalog of the disk](sql.md#a-catalog-of-the-disk), so that seeK answers at once |
 | `A` | [permissions](attributes.md) |
 | `N` | [change the date](attributes.md) |
 | Alt+S | [sort](sort.md) |

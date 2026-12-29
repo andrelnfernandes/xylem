@@ -17,7 +17,7 @@ Beide lassen die Befehle weg, die dort nicht funktionieren.
 ## Ein Menü lesen
 
 Jedes Wort ist ein Befehl, und sein Großbuchstabe ist die Taste: `Copy` ist `C`,
-`eXecute` ist `X`, `iNdex` ist `N`. In den Menüs CTRL und ALT ist die Taste
+`eXecute` ist `X`, `seeK` ist `K`. In den Menüs CTRL und ALT ist die Taste
 dieser Buchstabe mit Ctrl oder Alt.
 
 Die Befehle sind alphabetisch nach ihrer Taste geordnet, mit Quit am Ende.

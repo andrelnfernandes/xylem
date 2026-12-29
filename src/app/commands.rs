@@ -244,6 +244,11 @@ impl App {
             self.picker_key(key);
             return;
         }
+        // Alt+N in seeK: the indexes take the keys (Del asks first).
+        if self.indexes.is_some() && self.prompt.is_none() {
+            self.indexes_key(key);
+            return;
+        }
         // The history list (↑) takes every key while it is open: the prompt's
         // own (F2, F11, Tab...) come back when it closes.
         if let Some(prompt) = &mut self.prompt
@@ -721,7 +726,12 @@ impl App {
             // F2 picks one in the tree, from the current directory.
             Command::Log => self.open_prompt(PromptKind::Log, "LOG directory: ".into(), ""),
             Command::LogHere => self.log_here(),
-            Command::IndexBranch => self.ask_index(),
+            // Alt+N moved into seeK in 0.12.0: the key says where.
+            Command::IndexBranch => {
+                self.message = Some(
+                    "Alt+N is in seeK now: K, then Alt+N (the indexes of words and disks)".into(),
+                );
+            }
             Command::Back if in_files => self.back_to_tree(),
             // Choosing for another program: Esc in the tree, with nothing
             // to close, gives up as Q does.
@@ -1303,6 +1313,10 @@ impl App {
                         Err(e) => self.message = Some(format!("Cannot view file: {e}")),
                     }
                 }
+            }
+            // Alt+N: the indexes, which make seeK answer at once.
+            KeyCode::Char('n' | 'N') if key.modifiers.contains(KeyModifiers::ALT) => {
+                self.open_indexes();
             }
             KeyCode::Char('t') if ctrl => {
                 if let Some(res) = seek.results.get_mut(seek.selected) {

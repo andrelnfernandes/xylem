@@ -103,7 +103,6 @@ MD5 会被拒绝，SHA-1 匹配时会附带警告：可以故意制作出与另�
 | `D` 或 Del | [删除](delete.md) 文件（Shift+Del：永久删除） |
 | `R` | [重命名](rename.md) 文件；Ctrl+R 使用掩码批量重命名已标记文件 |
 | `K` / `Ctrl+K` | [seeK](sql.md)：按单词或 SQL 条件查找文件（文件夹及其子文件夹 / 已标记文件） |
-| `Alt+N` | 为此分支的单词建立[索引](sql.md#索引)，或建立[磁盘编目](sql.md#磁盘编目)，使 seeK 能即时回答 |
 | `A` | [权限](attributes.md) |
 | `N` | [修改日期](attributes.md) |
 | Alt+S | [排序](sort.md) |

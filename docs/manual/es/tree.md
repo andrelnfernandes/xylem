@@ -45,7 +45,6 @@ demás directorios siguen necesitando F3.
   se vuelve a leer (F3); sin ninguna marca, vuelven todos los archivos.
 - `F` ([Filespec](filespec.md)): qué archivos se muestran, por nombre, fecha y tamaño.
 - `K` ([seeK](sql.md)): encuentra archivos por palabras de su nombre o su texto, o por una condición SQL, en la carpeta y sus subcarpetas, y los muestra en la lista; `Ctrl+K` entre los marcados.
-- `Alt+N` ([índice](sql.md#un-índice)): indexa las palabras de los archivos registrados de la rama, o hace el [catálogo del disco](sql.md#un-catálogo-del-disco) en que está la rama, para que seeK responda al instante.
 
 En Branch y Showall, `\` va al directorio del archivo seleccionado. `B` de nuevo vuelve
 a la lista del propio directorio.

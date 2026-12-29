@@ -33,13 +33,13 @@ durchgekommen sind.
 seeK sucht im Ordner und seinen Unterordnern und liest die noch nicht
 eingelesenen von der Platte; mit Tab im Feld ändert sich das auf diesen
 Ordner, die Liste, die markierten Dateien oder die ganze Platte. Enter macht
-die Ergebnisse zur Liste. Ein Katalog der Platte (Alt+N) lässt die ganze
-Platte in Sekunden antworten.
+die Ergebnisse zur Liste. Ein Katalog der Platte (Alt+N im Feld) lässt die
+ganze Platte in Sekunden antworten.
 
 ## In den Dateien suchen
 
 **seeK** (`K`) liest den Text der Dateien von selbst und ist sofort fertig bei
-einem mit Alt+N indizierten Zweig: Wörter finden Dateien über Name oder Text,
+einem mit Alt+N in seinem Feld indizierten Zweig: Wörter finden Dateien über Name oder Text,
 und `content LIKE '%text%'` ist Teil einer Bedingung. **Ctrl+S** durchsucht
 die markierten Dateien nach einem Stück Text und hebt die Markierung derer
 ohne ihn auf, und Ctrl+V zeigt dann jeden Treffer.

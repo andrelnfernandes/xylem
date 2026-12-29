@@ -679,7 +679,7 @@ impl Seek {
         };
         self.broken_index = lookup.broken.first().map(|(root, why)| {
             format!(
-                "The index of {} could not be read ({why}): Alt+N there makes it again",
+                "The index of {} could not be read ({why}): Alt+N, Enter on it, makes it again",
                 root.display()
             )
         });
@@ -1265,7 +1265,7 @@ fn explanation(seek: &Seek) -> Vec<String> {
         ));
         if d.made.is_none() {
             lines.push(
-                "Alt+N, Files of the disk, makes a catalog of it: then seeK answers before the walk ends"
+                "Alt+N, then F, makes a catalog of the disk: then seeK answers before the walk ends"
                     .to_string(),
             );
         }

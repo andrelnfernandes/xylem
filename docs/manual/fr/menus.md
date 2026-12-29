@@ -16,7 +16,7 @@ Tous deux masquent les commandes qui n'y fonctionnent pas.
 ## Lire un menu
 
 Chaque mot désigne une commande et sa lettre majuscule indique la touche :
-`Copy` est `C`, `eXecute` est `X`, `iNdex` est `N`. Dans les menus CTRL et ALT,
+`Copy` est `C`, `eXecute` est `X`, `seeK` est `K`. Dans les menus CTRL et ALT,
 la touche correspond à cette lettre combinée avec Ctrl ou Alt.
 
 Les commandes sont rangées par ordre alphabétique de touche, avec Quit à la fin.

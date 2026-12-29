@@ -32,13 +32,13 @@ Eles valem juntos, e o Ctrl+T então marca todos os arquivos que passaram.
 O seeK olha na pasta e nas subpastas, lendo do disco as que ainda não foram
 lidas; Tab na caixa dele muda isso para esta pasta, a lista, os arquivos
 marcados ou o disco todo. Enter torna os resultados a lista. Um catálogo do
-disco (Alt+N) faz o disco todo responder em segundos.
+disco (Alt+N na caixa) faz o disco todo responder em segundos.
 
 ## Olhar dentro dos arquivos
 
 O **seeK** (`K`) lê por conta própria o texto dos arquivos, e é instantâneo
-num ramo indexado com Alt+N: palavras encontram arquivos pelo nome ou pelo
-texto, e `content LIKE '%texto%'` é parte de uma condição. O **Ctrl+S**
+num ramo indexado com Alt+N na sua caixa: palavras encontram arquivos pelo
+nome ou pelo texto, e `content LIKE '%texto%'` é parte de uma condição. O **Ctrl+S**
 procura um trecho de texto nos arquivos marcados e desmarca os que não o
 têm, e o Ctrl+V depois mostra cada ocorrência.
 

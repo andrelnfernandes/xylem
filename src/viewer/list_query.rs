@@ -2465,7 +2465,7 @@ mod tests {
                 stamp: stamp(f),
             })
             .collect();
-        crate::index::IndexJob::start(root.clone(), to_index)
+        crate::index::IndexJob::start_files(root.clone(), to_index)
             .wait()
             .unwrap();
         // Other words, with the size and the date the index knows: an answer
