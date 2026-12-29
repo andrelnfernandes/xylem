@@ -832,18 +832,60 @@ pub struct ArchiveItem {
     pub size: u64,
 }
 
+/// What an entry written to the archive must read back as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Wrote {
+    File {
+        size: u64,
+        sha: [u8; 32],
+    },
+    /// A symbolic link, with its target as stored.
+    Link(Vec<u8>),
+    /// Anything else (a FIFO in a TAR): only its name is checked.
+    Other,
+}
+
+/// Where an [`ArchiveJob`] is.
+enum Phase {
+    Writing,
+    /// The archive is closed and being read back in another thread.
+    Checking {
+        rx: Receiver<Result<(), String>>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    },
+    /// Done: the archive may get its name, or must go, and why.
+    Checked(Result<(), String>),
+}
+
 /// Creation of a ZIP/TAR (F5), one file at a time, in a temporary file that only
 /// gets its final name at the end: cancelling or failing does not leave a
 /// half-written archive.
+///
+/// Each file is hashed as it goes in. Once all are in, the temporary file is
+/// read back from the disk, in another thread, and must hold exactly the
+/// entries written, with the same names, sizes and SHA-256, before it gets its
+/// name: what is created always opens, and holds what was read.
 pub struct ArchiveJob {
     writer: Option<Writer>,
+    kind: Kind,
     items: Vec<ArchiveItem>,
     next: usize,
     pub dest: PathBuf,
     tmp: PathBuf,
     pub done_bytes: u64,
     pub total_bytes: u64,
+    /// Files left out, with the reason.
     pub errors: Vec<String>,
+    /// Files that changed while they were read: the archive holds what was read.
+    pub changed: Vec<String>,
+    wrote: Vec<(String, Wrote)>,
+    phase: Phase,
+    /// The check's progress, and its stop.
+    watch: Arc<Watch>,
+    check_total: u64,
+    /// Tests: changes the closed archive before it is read back.
+    #[cfg(test)]
+    tamper: Option<fn(&Path)>,
 }
 
 impl ArchiveJob {
@@ -867,6 +909,7 @@ impl ArchiveJob {
         };
         Ok(ArchiveJob {
             writer: Some(writer),
+            kind,
             total_bytes: items.iter().map(|i| i.size).sum(),
             items,
             next: 0,
@@ -874,6 +917,13 @@ impl ArchiveJob {
             tmp,
             done_bytes: 0,
             errors: Vec::new(),
+            changed: Vec::new(),
+            wrote: Vec::new(),
+            phase: Phase::Writing,
+            watch: Arc::default(),
+            check_total: 0,
+            #[cfg(test)]
+            tamper: None,
         })
     }
 
@@ -889,35 +939,112 @@ impl ArchiveJob {
         self.items.get(self.next).map(|i| i.name.as_str())
     }
 
-    pub fn is_done(&self) -> bool {
-        self.next >= self.items.len()
+    /// Whether the files are in and the archive is being read back.
+    pub fn checking(&self) -> bool {
+        matches!(self.phase, Phase::Checking { .. })
     }
 
-    /// Adds files until `budget` is exceeded.
+    /// Bytes read back so far, and how many there are to read.
+    pub fn check_progress(&self) -> (u64, u64) {
+        (self.watch.bytes.load(Ordering::Relaxed), self.check_total)
+    }
+
+    /// Whether [`finish`](Self::finish) can be called.
+    pub fn is_done(&self) -> bool {
+        matches!(self.phase, Phase::Checked(_))
+    }
+
+    /// Adds files until `budget` is exceeded; once all are in, closes the
+    /// archive and starts reading it back; then waits for that.
     pub fn step(&mut self, budget: std::time::Duration) {
         let start = std::time::Instant::now();
-        while !self.is_done() {
-            let item = &self.items[self.next];
-            let writer = self.writer.as_mut().expect("writer open until finish");
-            if let Err(e) = add(writer, item) {
-                self.errors.push(format!("{}: {e}", item.path.display()));
+        if matches!(self.phase, Phase::Writing) {
+            while self.next < self.items.len() {
+                let item = &self.items[self.next];
+                let writer = self.writer.as_mut().expect("writer open until checked");
+                match add(writer, item) {
+                    Ok((wrote, changed)) => {
+                        if changed {
+                            self.changed.push(item.name.clone());
+                        }
+                        self.wrote.push((item.name.clone(), wrote));
+                    }
+                    Err(Failed::Skipped(e)) => {
+                        self.errors.push(format!("{}: {e}", item.path.display()));
+                    }
+                    Err(Failed::Broken(e)) => {
+                        let why = format!("{}: {e}", item.path.display());
+                        self.phase = Phase::Checked(Err(why));
+                        return;
+                    }
+                }
+                self.done_bytes += item.size;
+                self.next += 1;
+                if start.elapsed() >= budget {
+                    return;
+                }
             }
-            self.done_bytes += item.size;
-            self.next += 1;
-            if start.elapsed() >= budget {
-                break;
-            }
+            self.start_check();
+        }
+        if let Phase::Checking { rx, .. } = &self.phase {
+            let result = match rx.try_recv() {
+                Ok(result) => result,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Err("the check stopped".into()),
+            };
+            self.phase = Phase::Checked(result);
         }
     }
 
-    /// Closes the archive and puts it in place.
-    pub fn finish(mut self) -> io::Result<PathBuf> {
-        let result = match self.writer.take().expect("not finished yet") {
+    /// Closes the archive and reads it back in another thread.
+    fn start_check(&mut self) {
+        let closed = match self.writer.take().expect("writer open until checked") {
             Writer::Zip(z) => z.finish().map(drop).map_err(io::Error::other),
             Writer::Tar(t) => t.into_inner().map(drop),
-            Writer::TarGz(t) => t.into_inner()?.finish().map(drop),
+            Writer::TarGz(t) => t.into_inner().and_then(|gz| gz.finish()).map(drop),
         };
-        match result.and_then(|()| std::fs::rename(&self.tmp, &self.dest)) {
+        if let Err(e) = closed {
+            self.phase = Phase::Checked(Err(e.to_string()));
+            return;
+        }
+        #[cfg(test)]
+        if let Some(tamper) = self.tamper {
+            tamper(&self.tmp);
+        }
+        let wrote = std::mem::take(&mut self.wrote);
+        self.check_total = wrote
+            .iter()
+            .map(|(_, w)| match w {
+                Wrote::File { size, .. } => *size,
+                _ => 0,
+            })
+            .sum();
+        let (tx, rx) = mpsc::channel();
+        let (path, kind, watch) = (self.tmp.clone(), self.kind, self.watch.clone());
+        let thread = std::thread::spawn(move || {
+            let result = crate::panic_guard::catch(|| check_archive(&path, kind, &wrote, &watch))
+                .unwrap_or_else(|| Err("the archive cannot be read back".into()));
+            let _ = tx.send(result);
+        });
+        self.phase = Phase::Checking {
+            rx,
+            thread: Some(thread),
+        };
+    }
+
+    /// Puts the archive in place if the check found it right; otherwise
+    /// deletes it and says why.
+    pub fn finish(mut self) -> io::Result<PathBuf> {
+        let result = match std::mem::replace(&mut self.phase, Phase::Writing) {
+            Phase::Checked(result) => result,
+            _ => Err("not finished yet".into()),
+        };
+        // Still open only when a file broke the writing.
+        self.writer = None;
+        match result
+            .map_err(io::Error::other)
+            .and_then(|()| std::fs::rename(&self.tmp, &self.dest))
+        {
             Ok(()) => Ok(self.dest.clone()),
             Err(e) => {
                 let _ = std::fs::remove_file(&self.tmp);
@@ -926,8 +1053,16 @@ impl ArchiveJob {
         }
     }
 
-    /// Gives up: deletes the temporary file.
+    /// Gives up: stops the check, if it is running, and deletes the temporary
+    /// file.
     pub fn cancel(mut self) {
+        self.watch.cancelled.store(true, Ordering::Relaxed);
+        if let Phase::Checking { thread, .. } = &mut self.phase
+            && let Some(thread) = thread.take()
+        {
+            // It stops at its next read; on Windows an open file cannot be deleted.
+            let _ = thread.join();
+        }
         self.writer = None;
         let _ = std::fs::remove_file(&self.tmp);
     }
@@ -939,12 +1074,45 @@ fn no_follow<W: Write>(mut b: tar::Builder<W>) -> tar::Builder<W> {
     b
 }
 
-fn add(writer: &mut Writer, item: &ArchiveItem) -> io::Result<()> {
+/// Why a file did not go into the archive.
+enum Failed {
+    /// Left out, and the archive is still sound.
+    Skipped(io::Error),
+    /// Half written into a TAR, which cannot take an entry back: the archive
+    /// is lost.
+    Broken(io::Error),
+}
+
+/// The target of a link as an archive stores it.
+fn link_bytes(target: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        target.as_os_str().as_bytes().to_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        target.to_string_lossy().into_owned().into_bytes()
+    }
+}
+
+/// Whether the file is no longer as `before` said: another size or another
+/// modification time.
+fn changed_since(path: &Path, before: &std::fs::Metadata, read: u64) -> bool {
+    read != before.len()
+        || std::fs::symlink_metadata(path).is_ok_and(|now| {
+            now.len() != before.len() || now.modified().ok() != before.modified().ok()
+        })
+}
+
+/// Adds one file: what it must read back as, and whether it changed while it
+/// was read.
+fn add(writer: &mut Writer, item: &ArchiveItem) -> Result<(Wrote, bool), Failed> {
+    let meta = std::fs::symlink_metadata(&item.path).map_err(Failed::Skipped)?;
     match writer {
-        Writer::Tar(t) => t.append_path_with_name(&item.path, &item.name),
-        Writer::TarGz(t) => t.append_path_with_name(&item.path, &item.name),
+        Writer::Tar(t) => add_tar(t, item, &meta),
+        Writer::TarGz(t) => add_tar(t, item, &meta),
         Writer::Zip(z) => {
-            let meta = std::fs::symlink_metadata(&item.path)?;
             let mut opts = zip::write::SimpleFileOptions::default()
                 .unix_permissions(crate::platform::unix_mode(&meta) & 0o7777);
             if let Ok(t) = meta.modified() {
@@ -962,15 +1130,267 @@ fn add(writer: &mut Writer, item: &ArchiveItem) -> io::Result<()> {
                 }
             }
             if meta.is_symlink() {
-                let target = std::fs::read_link(&item.path)?;
-                z.add_symlink(&item.name, target.to_string_lossy(), opts)
-                    .map_err(io::Error::other)
-            } else {
-                z.start_file(&item.name, opts).map_err(io::Error::other)?;
-                io::copy(&mut File::open(&item.path)?, z).map(drop)
+                let target = std::fs::read_link(&item.path).map_err(Failed::Skipped)?;
+                let target = target.to_string_lossy();
+                z.add_symlink(&item.name, &*target, opts)
+                    .map_err(|e| Failed::Skipped(io::Error::other(e)))?;
+                return Ok((Wrote::Link(target.as_bytes().to_vec()), false));
+            }
+            if !meta.is_file() {
+                // Opening a FIFO would wait for a writer that may never come.
+                return Err(Failed::Skipped(io::Error::other("not a regular file")));
+            }
+            let mut file = File::open(&item.path).map_err(Failed::Skipped)?;
+            z.start_file(&item.name, opts)
+                .map_err(|e| Failed::Skipped(io::Error::other(e)))?;
+            let mut hashed = Hashed::new(&mut file);
+            match io::copy(&mut hashed, z.as_mut()) {
+                Ok(size) => {
+                    let sha = hashed.sha();
+                    let changed = changed_since(&item.path, &meta, size);
+                    Ok((Wrote::File { size, sha }, changed))
+                }
+                Err(e) => match z.abort_file() {
+                    Ok(()) => Err(Failed::Skipped(e)),
+                    Err(_) => Err(Failed::Broken(e)),
+                },
             }
         }
     }
+}
+
+fn add_tar<W: Write>(
+    t: &mut tar::Builder<W>,
+    item: &ArchiveItem,
+    meta: &std::fs::Metadata,
+) -> Result<(Wrote, bool), Failed> {
+    if !meta.is_file() {
+        let wrote = if meta.is_symlink() {
+            Wrote::Link(link_bytes(
+                &std::fs::read_link(&item.path).map_err(Failed::Skipped)?,
+            ))
+        } else {
+            Wrote::Other
+        };
+        // Only a header: an error comes before anything is written.
+        t.append_path_with_name(&item.path, &item.name)
+            .map_err(Failed::Skipped)?;
+        return Ok((wrote, false));
+    }
+    let file = File::open(&item.path).map_err(Failed::Skipped)?;
+    let mut header = tar::Header::new_gnu();
+    header.set_metadata_in_mode(meta, tar::HeaderMode::Complete);
+    // The header says the size before the data: exactly that much goes in,
+    // whatever the file does meanwhile (the crate copies all there is).
+    let mut data = Exact {
+        hashed: Hashed::new(file),
+        left: meta.len(),
+        short: false,
+        touched: false,
+    };
+    if let Err(e) = t.append_data(&mut header, &item.name, &mut data) {
+        return Err(if data.touched {
+            Failed::Broken(e)
+        } else {
+            Failed::Skipped(e)
+        });
+    }
+    let longer = data.hashed.inner.read(&mut [0]).is_ok_and(|n| n > 0);
+    let changed = data.short || longer || changed_since(&item.path, meta, meta.len());
+    let sha = data.hashed.sha();
+    Ok((
+        Wrote::File {
+            size: meta.len(),
+            sha,
+        },
+        changed,
+    ))
+}
+
+/// A reader that hashes what goes through it.
+struct Hashed<R> {
+    inner: R,
+    hash: sha2::Sha256,
+}
+
+impl<R> Hashed<R> {
+    fn new(inner: R) -> Self {
+        use sha2::Digest;
+        Hashed {
+            inner,
+            hash: sha2::Sha256::new(),
+        }
+    }
+
+    fn sha(&mut self) -> [u8; 32] {
+        use sha2::Digest;
+        std::mem::take(&mut self.hash).finalize().into()
+    }
+}
+
+impl<R: Read> Read for Hashed<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use sha2::Digest;
+        let n = self.inner.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+/// Exactly `left` bytes of a file for a TAR entry: zeros after an early end
+/// (the file shrank), and nothing past it (it grew).
+struct Exact {
+    hashed: Hashed<File>,
+    left: u64,
+    short: bool,
+    touched: bool,
+}
+
+impl Read for Exact {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use sha2::Digest;
+        if self.left == 0 || buf.is_empty() {
+            return Ok(0);
+        }
+        self.touched = true;
+        let want = buf
+            .len()
+            .min(usize::try_from(self.left).unwrap_or(usize::MAX));
+        let mut n = if self.short {
+            0
+        } else {
+            self.hashed.read(&mut buf[..want])?
+        };
+        if n == 0 {
+            self.short = true;
+            buf[..want].fill(0);
+            self.hashed.hash.update(&buf[..want]);
+            n = want;
+        }
+        self.left -= n as u64;
+        Ok(n)
+    }
+}
+
+/// Reads the archive at `path` back and compares it with what was written,
+/// entry by entry and in order.
+fn check_archive(
+    path: &Path,
+    kind: Kind,
+    wrote: &[(String, Wrote)],
+    watch: &Watch,
+) -> Result<(), String> {
+    let cannot = |e: &dyn std::fmt::Display| format!("cannot read it back: {e}");
+    let differs = |name: &str, what: &str| format!("the check found {name} {what}");
+    let file = File::open(path).map_err(|e| cannot(&e))?;
+    match kind {
+        Kind::Zip => {
+            let mut zip = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| cannot(&e))?;
+            if zip.len() != wrote.len() {
+                return Err(format!(
+                    "the check found {} entries, {} were written",
+                    zip.len(),
+                    wrote.len()
+                ));
+            }
+            for (i, (name, w)) in wrote.iter().enumerate() {
+                let mut entry = zip.by_index(i).map_err(|e| cannot(&e))?;
+                if entry.name_raw() != name.as_bytes() {
+                    return Err(differs(name, "missing"));
+                }
+                let link = entry.is_symlink();
+                match w {
+                    Wrote::File { size, sha } => {
+                        if link || entry.size() != *size {
+                            return Err(differs(name, "with another size"));
+                        }
+                        let read = hash_back(&mut entry, *size, watch).map_err(|e| cannot(&e))?;
+                        if read != Some(*sha) {
+                            return Err(differs(name, "with other contents"));
+                        }
+                    }
+                    Wrote::Link(target) => {
+                        let mut stored = Vec::new();
+                        let limit = target.len() as u64 + 1;
+                        entry
+                            .by_ref()
+                            .take(limit)
+                            .read_to_end(&mut stored)
+                            .map_err(|e| cannot(&e))?;
+                        if !link || stored != *target {
+                            return Err(differs(name, "not the link written"));
+                        }
+                    }
+                    Wrote::Other => {}
+                }
+            }
+            Ok(())
+        }
+        Kind::Tar | Kind::TarGz => {
+            let input: Box<dyn Read> = match kind {
+                Kind::Tar => Box::new(BufReader::new(file)),
+                _ => Box::new(flate2::read::GzDecoder::new(BufReader::new(file))),
+            };
+            let mut archive = tar::Archive::new(input);
+            let mut entries = archive.entries().map_err(|e| cannot(&e))?;
+            for (name, w) in wrote {
+                let mut entry = match entries.next() {
+                    Some(entry) => entry.map_err(|e| cannot(&e))?,
+                    None => return Err(differs(name, "missing")),
+                };
+                if *entry.path_bytes() != *name.as_bytes() {
+                    return Err(differs(name, "missing"));
+                }
+                let kind = entry.header().entry_type();
+                match w {
+                    Wrote::File { size, sha } => {
+                        if !kind.is_file() || entry.size() != *size {
+                            return Err(differs(name, "with another size"));
+                        }
+                        let read = hash_back(&mut entry, *size, watch).map_err(|e| cannot(&e))?;
+                        if read != Some(*sha) {
+                            return Err(differs(name, "with other contents"));
+                        }
+                    }
+                    Wrote::Link(target) => {
+                        let stored = entry.link_name_bytes();
+                        if !kind.is_symlink() || stored.as_deref() != Some(target.as_slice()) {
+                            return Err(differs(name, "not the link written"));
+                        }
+                    }
+                    Wrote::Other => {}
+                }
+            }
+            match entries.next() {
+                None => Ok(()),
+                Some(_) => Err(format!(
+                    "the check found more than the {} entries written",
+                    wrote.len()
+                )),
+            }
+        }
+        _ => Err(format!("cannot check a {kind:?} archive")),
+    }
+}
+
+/// The SHA-256 of an entry read back, if it has `size` bytes; stops once
+/// `watch` is cancelled.
+fn hash_back(entry: &mut dyn Read, size: u64, watch: &Watch) -> io::Result<Option<[u8; 32]>> {
+    let mut hashed = Hashed::new(entry.take(size.saturating_add(1)));
+    let mut buf = vec![0; BLOCK];
+    let mut read = 0;
+    loop {
+        if watch.cancelled.load(Ordering::Relaxed) {
+            return Err(io::Error::other("cancelled"));
+        }
+        let n = hashed.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        read += n as u64;
+        watch.bytes.fetch_add(n as u64, Ordering::Relaxed);
+    }
+    Ok((read == size).then(|| hashed.sha()))
 }
 
 /// Normal components only: no `..`, leading `/` or `C:`.
@@ -1542,6 +1962,190 @@ pub mod tests {
             "{left:?}"
         );
         assert!(ArchiveJob::new(&tmp.path().join("x.rar"), items()).is_err());
+    }
+
+    fn run(mut job: ArchiveJob) -> io::Result<PathBuf> {
+        while !job.is_done() {
+            job.step(std::time::Duration::ZERO);
+        }
+        job.finish()
+    }
+
+    fn item(path: PathBuf, name: &str) -> ArchiveItem {
+        let size = std::fs::symlink_metadata(&path).map_or(0, |m| m.len());
+        ArchiveItem {
+            path,
+            name: name.into(),
+            size,
+        }
+    }
+
+    fn leftovers(dir: &Path, name: &str) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(name))
+            .collect()
+    }
+
+    #[test]
+    fn an_archive_changed_before_the_check_is_not_created() {
+        let tmp = crate::testing::tempdir();
+        let src = tmp.path().join("a.txt");
+        // Bytes that do not compress, so the middle of any archive is data.
+        let mut state = 1u32;
+        let noise: Vec<u8> = (0..10_000)
+            .map(|_| {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                (state >> 16) as u8
+            })
+            .collect();
+        std::fs::write(&src, noise).unwrap();
+        // Flips one byte in the middle of the closed archive.
+        fn flip(path: &Path) {
+            let mut bytes = std::fs::read(path).unwrap();
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 0xff;
+            std::fs::write(path, bytes).unwrap();
+        }
+        for name in ["bad.zip", "bad.tar", "bad.tar.gz"] {
+            let dest = tmp.path().join(name);
+            let mut job = ArchiveJob::new(&dest, vec![item(src.clone(), "a.txt")]).unwrap();
+            job.tamper = Some(flip);
+            let err = run(job).unwrap_err().to_string();
+            assert!(
+                err.contains("check") || err.contains("read it back"),
+                "{name}: {err}"
+            );
+            assert!(!dest.exists(), "{name}");
+            assert!(leftovers(tmp.path(), name).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_check_compares_names_sizes_contents_and_links() {
+        let tmp = crate::testing::tempdir();
+        let src = tmp.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), "alpha").unwrap();
+        std::os::unix::fs::symlink("a.txt", src.join("link")).unwrap();
+        for name in ["c.zip", "c.tar", "c.tar.gz"] {
+            let dest = tmp.path().join(name);
+            let items = vec![
+                item(src.join("a.txt"), "a.txt"),
+                item(src.join("link"), "link"),
+            ];
+            let kind = Kind::detect(&dest).unwrap();
+            run(ArchiveJob::new(&dest, items).unwrap()).unwrap();
+            let sha = |data: &[u8]| {
+                use sha2::Digest;
+                <[u8; 32]>::from(sha2::Sha256::digest(data))
+            };
+            let file = |size, data: &[u8]| Wrote::File {
+                size,
+                sha: sha(data),
+            };
+            let good = vec![
+                ("a.txt".to_string(), file(5, b"alpha")),
+                ("link".to_string(), Wrote::Link(b"a.txt".to_vec())),
+            ];
+            let watch = Watch::default();
+            assert_eq!(check_archive(&dest, kind, &good, &watch), Ok(()), "{name}");
+            let mut cases: Vec<(Vec<(String, Wrote)>, &str)> = Vec::new();
+            let mut other = good.clone();
+            other[0].1 = file(5, b"alphA");
+            cases.push((other, "other contents"));
+            let mut other = good.clone();
+            other[0].1 = file(4, b"alph");
+            cases.push((other, "another size"));
+            let mut other = good.clone();
+            other[0].0 = "b.txt".into();
+            cases.push((other, "missing"));
+            let mut other = good.clone();
+            other[1].1 = Wrote::Link(b"elsewhere".to_vec());
+            cases.push((other, "not the link"));
+            cases.push((good[..1].to_vec(), "entries"));
+            let mut other = good.clone();
+            other.push(("more".into(), file(0, b"")));
+            cases.push((other, ""));
+            for (wrote, says) in cases {
+                let err = check_archive(&dest, kind, &wrote, &watch).unwrap_err();
+                assert!(err.contains(says), "{name}: {err}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_changes_while_read_keeps_a_sound_tar() {
+        let tmp = crate::testing::tempdir();
+        let grows = tmp.path().join("grows");
+        let shrinks = tmp.path().join("shrinks");
+        std::fs::write(&grows, "12345").unwrap();
+        std::fs::write(&shrinks, "12345").unwrap();
+        let dest = tmp.path().join("t.tar");
+        let (file, tmp_path) = crate::platform::create_tmp(&dest).unwrap();
+        let mut builder = no_follow(tar::Builder::new(file));
+        // The size is taken before reading; then the files change.
+        let (before_g, before_s) = (
+            std::fs::metadata(&grows).unwrap(),
+            std::fs::metadata(&shrinks).unwrap(),
+        );
+        std::fs::write(&grows, "1234567890").unwrap();
+        std::fs::write(&shrinks, "12").unwrap();
+        let (wg, changed_g) = add_tar(&mut builder, &item(grows, "grows"), &before_g)
+            .unwrap_or_else(|_| panic!("grows"));
+        let (ws, changed_s) = add_tar(&mut builder, &item(shrinks, "shrinks"), &before_s)
+            .unwrap_or_else(|_| panic!("shrinks"));
+        assert!(changed_g && changed_s);
+        builder.into_inner().unwrap();
+        let wrote = vec![("grows".to_string(), wg), ("shrinks".to_string(), ws)];
+        // The header said 5 bytes, and 5 went in: the archive reads back.
+        assert_eq!(
+            check_archive(&tmp_path, Kind::Tar, &wrote, &Watch::default()),
+            Ok(())
+        );
+        let mut r = Reader::open_as(&tmp_path, Kind::Tar).unwrap();
+        let mut out = Vec::new();
+        r.extract(Path::new("grows"), &mut out, u64::MAX).unwrap();
+        assert_eq!(out, b"12345");
+        out.clear();
+        r.extract(Path::new("shrinks"), &mut out, u64::MAX).unwrap();
+        assert_eq!(out, b"12\0\0\0");
+    }
+
+    #[test]
+    fn a_fifo_is_left_out_of_a_zip_without_waiting() {
+        let tmp = crate::testing::tempdir();
+        let fifo = tmp.path().join("pipe");
+        nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+        let ok = tmp.path().join("ok.txt");
+        std::fs::write(&ok, "ok").unwrap();
+        let dest = tmp.path().join("f.zip");
+        let items = vec![item(fifo, "pipe"), item(ok, "ok.txt")];
+        let mut job = ArchiveJob::new(&dest, items).unwrap();
+        while !job.is_done() {
+            job.step(std::time::Duration::ZERO);
+        }
+        assert_eq!(job.errors.len(), 1, "{:?}", job.errors);
+        assert!(job.errors[0].contains("not a regular file"));
+        job.finish().unwrap();
+        let entries = Reader::open(&dest).unwrap().list().unwrap();
+        assert_eq!(paths(&entries), ["ok.txt"]);
+    }
+
+    #[test]
+    fn cancelling_during_the_check_leaves_nothing() {
+        let tmp = crate::testing::tempdir();
+        let src = tmp.path().join("big");
+        std::fs::write(&src, vec![7u8; 4 << 20]).unwrap();
+        let dest = tmp.path().join("big.tar.gz");
+        let mut job = ArchiveJob::new(&dest, vec![item(src, "big")]).unwrap();
+        while !job.checking() && !job.is_done() {
+            job.step(std::time::Duration::ZERO);
+        }
+        job.cancel();
+        assert!(!dest.exists());
+        assert!(leftovers(tmp.path(), "big.tar.gz").is_empty());
     }
 
     #[test]

@@ -907,6 +907,7 @@ impl App {
             if job.is_done() {
                 let job = self.archive_job.take().unwrap();
                 let (count, errors) = (job.total() - job.errors.len(), job.errors.clone());
+                let changed = job.changed.clone();
                 self.message = Some(match job.finish() {
                     Ok(dest) => {
                         if let Some(dir) = dest.parent() {
@@ -916,6 +917,12 @@ impl App {
                         let mut m = format!("Archived {count} {files} into {}", dest.display());
                         if let Some(e) = errors.first() {
                             m.push_str(&format!(". {} errors, first: {e}", errors.len()));
+                        }
+                        if let Some(name) = changed.first() {
+                            m.push_str(&format!(
+                                ". {} changed while being read, first: {name}",
+                                changed.len()
+                            ));
                         }
                         m
                     }

@@ -2449,28 +2449,42 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ),
         ]
     } else if let Some(job) = &app.archive_job {
-        vec![
-            Line::from(vec![
-                Span::styled(
-                    format!(
-                        "Archiving {} of {}: ",
-                        (job.done() + 1).min(job.total()),
-                        job.total()
+        let (first, done, total) = if job.checking() {
+            let (done, total) = job.check_progress();
+            let name = job.dest.file_name().unwrap_or_default().to_string_lossy();
+            (
+                Line::from(vec![
+                    Span::styled("Checking the archive: ", bold),
+                    Span::raw(name.into_owned()),
+                ]),
+                done,
+                total,
+            )
+        } else {
+            (
+                Line::from(vec![
+                    Span::styled(
+                        format!(
+                            "Archiving {} of {}: ",
+                            (job.done() + 1).min(job.total()),
+                            job.total()
+                        ),
+                        bold,
                     ),
-                    bold,
-                ),
-                Span::raw(job.current().unwrap_or("").to_string()),
-            ]),
+                    Span::raw(job.current().unwrap_or("").to_string()),
+                ]),
+                job.done_bytes,
+                job.total_bytes,
+            )
+        };
+        vec![
+            first,
             menu_line(
                 "",
                 &[
                     (
                         "",
-                        &format!(
-                            "{} of {} bytes",
-                            fmt_num(job.done_bytes),
-                            fmt_num(job.total_bytes)
-                        ),
+                        &format!("{} of {} bytes", fmt_num(done), fmt_num(total)),
                     ),
                     ("Esc", "cancel"),
                 ],

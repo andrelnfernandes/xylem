@@ -31,3 +31,18 @@ The paths inside are relative to the list's root, as with Alt+C: in a Branch,
 subfolders are kept. It shows progress and `Esc` cancels; the file is written
 to a temporary file and only gets its name at the end. Symbolic links are
 stored as links. An existing file is not overwritten.
+
+Before the archive gets its name, Xylem reads it back from the disk and
+compares each entry with what went in: the same names in the same order, the
+same sizes, the same SHA-256 of the contents (computed as each file was read)
+and the same link targets. If anything differs, the archive is deleted and the
+message says which entry did not match. The footer shows this as "Checking the
+archive"; `Esc` cancels it too. On 760 MB it took about 1 second, against about
+20 seconds to write a `.zip` or `.tar.gz`.
+
+A file that changes while it is read goes in as it was read, and the message
+counts it ("changed while being read"). In a TAR, whose header gives the size
+before the data, exactly that many bytes go in: a file that grew is cut at the
+size it had, and one that shrank is filled with zeros, so the archive stays
+readable. A FIFO or other special file is left out of a ZIP, with an error,
+instead of waiting for a writer.
