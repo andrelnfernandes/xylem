@@ -8931,11 +8931,13 @@ mod tests {
                 .unwrap_or_default()
         };
         assert!(line("big").contains("████████   75%"), "{}", line("big"));
-        assert!(
-            line("small").contains("██▋░░░░░   25%"),
-            "{}",
-            line("small")
-        );
+        // The classic Windows console draws the bar by halves.
+        let small = if crate::usage::fine_blocks() {
+            "██▋░░░░░   25%"
+        } else {
+            "██▌░░░░░   25%"
+        };
+        assert!(line("small").contains(small), "{}", line("small"));
         assert!(line("% of parent").contains("Tree"));
     }
 

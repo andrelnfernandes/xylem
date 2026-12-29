@@ -102,23 +102,39 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// `path` made absolute on every system: on Windows `/a` has no drive
+    /// and is relative to the current one, so it gets `C:` in front.
+    fn abs(path: &str) -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            format!("C:{path}")
+        } else {
+            path.to_string()
+        })
+    }
+
+    /// The bytes [`encode`] writes for `path`.
+    fn bytes(path: &Path) -> &[u8] {
+        path.as_os_str().as_encoded_bytes()
+    }
+
     #[test]
     fn one_path_per_line_each_ended() {
-        let paths = [PathBuf::from("/a/b.txt"), PathBuf::from("/c d/e")];
-        assert_eq!(encode(&paths, false).unwrap(), b"/a/b.txt\n/c d/e\n");
-        assert_eq!(encode(&paths, true).unwrap(), b"/a/b.txt\0/c d/e\0");
+        let paths = [abs("/a/b.txt"), abs("/c d/e")];
+        let joined = |end: u8| [bytes(&paths[0]), &[end], bytes(&paths[1]), &[end]].concat();
+        assert_eq!(encode(&paths, false).unwrap(), joined(b'\n'));
+        assert_eq!(encode(&paths, true).unwrap(), joined(b'\0'));
         assert_eq!(encode(&[], false).unwrap(), b"");
     }
 
     #[test]
     fn a_line_break_in_a_name_needs_nul() {
         for name in ["/x/a\nb", "/x/a\rb"] {
-            let path = PathBuf::from(name);
+            let path = abs(name);
             let why = refusal(&path, false).unwrap();
             assert!(why.contains("--chooser-nul"), "{why}");
             assert!(encode(std::slice::from_ref(&path), false).is_err());
             assert_eq!(refusal(&path, true), None);
-            let mut expected = name.as_bytes().to_vec();
+            let mut expected = bytes(&path).to_vec();
             expected.push(0);
             assert_eq!(encode(&[path], true).unwrap(), expected);
         }
@@ -193,8 +209,9 @@ mod tests {
         let tmp = crate::testing::tempdir();
         let file = tmp.path().join("out");
         std::fs::write(&file, "/old/choice/that/was/longer\n").unwrap();
-        write(&file, &[PathBuf::from("/new")], false).unwrap();
-        assert_eq!(std::fs::read(&file).unwrap(), b"/new\n");
+        let new = abs("/new");
+        write(&file, std::slice::from_ref(&new), false).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), [bytes(&new), b"\n"].concat());
     }
 
     #[test]
@@ -202,7 +219,7 @@ mod tests {
         let tmp = crate::testing::tempdir();
         let file = tmp.path().join("out");
         std::fs::write(&file, "before").unwrap();
-        let paths = [PathBuf::from("/good"), PathBuf::from("/bad\nname")];
+        let paths = [abs("/good"), abs("/bad\nname")];
         assert!(write(&file, &paths, false).is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"before");
     }
@@ -222,16 +239,18 @@ mod tests {
     fn a_folder_that_does_not_exist_is_an_error() {
         let tmp = crate::testing::tempdir();
         let file = tmp.path().join("missing").join("out");
-        assert!(write(&file, &[PathBuf::from("/a")], false).is_err());
+        assert!(write(&file, &[abs("/a")], false).is_err());
     }
 
     proptest! {
         /// With NUL, splitting the output at each NUL gives back the paths.
         #[test]
         fn nul_output_splits_back_into_the_paths(
-            names in prop::collection::vec("[^\u{0}/]{1,12}", 0..6)
+            // No `\` or `:` either: on Windows they would make a name a
+            // path of its own, which `join` puts in place of `/r`.
+            names in prop::collection::vec("[^\u{0}/\\\\:]{1,12}", 0..6)
         ) {
-            let paths: Vec<PathBuf> = names.iter().map(|n| Path::new("/r").join(n)).collect();
+            let paths: Vec<PathBuf> = names.iter().map(|n| abs("/r").join(n)).collect();
             let out = encode(&paths, true).unwrap();
             let back: Vec<PathBuf> = out
                 .split(|&b| b == 0)

@@ -9565,8 +9565,9 @@ fn a_query_tells_the_type_of_the_files_from_their_bytes() {
     assert_eq!(rows[0][0], "a.rs");
     assert!(rows[0][1].starts_with("Rust"), "{rows:?}");
     assert_eq!(rows[1][..2], ["b.txt", "ASCII text"]);
-    // The owner is known on Unix; Windows has none to tell.
-    assert_eq!(rows[0][2], if cfg!(unix) { "1" } else { "0" });
+    // The owner is known on Unix and, from the security descriptor, on
+    // Windows.
+    assert_eq!(rows[0][2], "1");
 }
 
 #[test]
@@ -10037,7 +10038,11 @@ fn f1_in_the_chooser_opens_its_section() {
     assert_eq!(topic, "cli#choosing-files-for-another-program");
     let (page, section) = topic.split_once('#').unwrap();
     let text = crate::help::topic(page).unwrap();
-    assert!(text.contains("\n## Choosing files for another program\n"));
+    // By lines: a checkout on Windows may end them with CRLF.
+    assert!(
+        text.lines()
+            .any(|l| l.trim_end() == "## Choosing files for another program")
+    );
     assert_eq!(section, "choosing-files-for-another-program");
     // A prompt in front still has its own page.
     press(&mut app, KeyCode::Char('f'));

@@ -404,10 +404,11 @@ mod tests {
         assert_eq!(percent(1, 100_000), "<0.1%");
         assert_eq!(percent(0, 10), "0%");
         assert_eq!(percent(3, 0), "-");
-        assert_eq!(bar(10, 10, 4), "████");
-        assert_eq!(bar(5, 10, 4), "██");
-        assert_eq!(bar(1, 16, 2), "▏");
-        assert_eq!(bar(0, 16, 2), "");
+        // In eighths, as everywhere but the classic Windows console.
+        assert_eq!(bar_in(10, 10, 4, true), "████");
+        assert_eq!(bar_in(5, 10, 4, true), "██");
+        assert_eq!(bar_in(1, 16, 2, true), "▏");
+        assert_eq!(bar_in(0, 16, 2, true), "");
         assert_eq!(weight(5, 100), Weight::Light);
         assert_eq!(weight(30, 100), Weight::Medium);
         assert_eq!(weight(41, 100), Weight::Heavy);
