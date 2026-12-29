@@ -99,6 +99,10 @@ completas de cada versión se encuentran en
   secuencias de texto que hay entre sus bytes, con sus desplazamientos, como
   hace `strings`. [El inspector de datos](viewer.md#el-inspector-de-datos),
   [El texto dentro de un archivo binario](viewer.md#el-texto-dentro-de-un-archivo-binario)
+- `g` en el visor acepta una parte del archivo además de una línea o un
+  desplazamiento: `40%` va al 40 % del camino, en un texto, un árbol, el
+  hexadecimal, el volcado y las secuencias de texto, como ya hacía en un
+  libro. [El visor](viewer.md)
 - Info (Alt+I) cuenta las líneas, palabras y caracteres de un archivo de
   texto y lista los atributos extendidos de un archivo, y un `.torrent` se
   abre como un informe de lo que descargaría. [Información](info.md),
@@ -204,24 +208,23 @@ completas de cada versión se encuentran en
   caracteres o más: la Papelera guarda el elemento pero no puede devolverlo,
   y el Explorador no lo dice. [Borrar](delete.md)
 - Una carpeta abierta en una ruta de 260 caracteres o más mostraba `\\?\`
-  delante, y F1 sobre la caja de búsqueda (`P`) dejaba la caja encima de la
-  ayuda.
+  delante.
 - En Windows, `A` no cambiaba los atributos de un archivo cuya ruta tiene
   260 caracteres o más, y un archivo así no se borraba cuando era de solo
   lectura.
-- La caja de búsqueda (`P`) busca palabras dentro de los archivos: una
-  condición escrita en ella, como `ext = 'exe'`, recibe ahora una línea que
-  indica W.
 - Con `sort` definido en la configuración, Xylem empieza con el cursor en el
   primer archivo de ese orden.
 - Un EPUB con más de 10.000 archivos dentro se abre; el límite es ahora
   100.000, y pasado ese límite el visor lo dice.
 - Al iniciar se eliminan de la caché las carpetas temporales de ejecuciones
   que terminaron sin eliminar la suya (no en Windows).
+- Esc no detenía una lectura (`*` en el árbol), aunque el pie dice
+  `Esc cancel`, y lo que se escribía en una caja aparecía solo al terminar el
+  trabajo. Le pasaba en todo terminal Unix.
 
 Gracias a zoomosis, que pidió el paginador y cinco de estos cambios,
-encontró y corrigió su bloqueo en macOS, e hizo que el lector de PDF
-compilara en FreeBSD.
+encontró y corrigió su bloqueo en macOS, hizo que el lector de PDF
+compilara en FreeBSD y escribió las partes (`40%`) de `g` en el visor.
 
 ## 0.11.0
 

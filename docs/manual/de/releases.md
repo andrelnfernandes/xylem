@@ -105,6 +105,10 @@ vollständigen Versionshinweise finden sich unter
   Textfolgen zwischen ihren Bytes mit ihren Offsets, wie `strings`.
   [Der Dateninspektor](viewer.md#der-dateninspektor),
   [Der Text in einer Binärdatei](viewer.md#der-text-in-einer-binärdatei)
+- `g` im Betrachter nimmt neben einer Zeile oder einem Offset auch einen
+  Anteil der Datei: `40%` geht 40 % weit hinein, in einem Text, einem Baum,
+  in Hex, im Dump und in den Textfolgen, wie schon in einem Buch.
+  [Der Betrachter](viewer.md)
 - Info (Alt+I) zählt die Zeilen, Wörter und Zeichen einer Textdatei und
   listet die erweiterten Attribute einer Datei, und eine `.torrent`-Datei
   öffnet sich als Bericht darüber, was sie herunterladen würde.
@@ -214,23 +218,23 @@ vollständigen Versionshinweise finden sich unter
   Zeichen hat: Der Papierkorb behält ein solches Element, kann es aber nicht
   zurücklegen, und der Explorer sagt es nicht. [Löschen](delete.md)
 - Ein Ordner, der über einen Pfad mit 260 oder mehr Zeichen geöffnet wurde,
-  zeigte `\\?\` davor, und F1 über der Suchbox (`P`) ließ die Box über der
-  Hilfe stehen.
+  zeigte `\\?\` davor.
 - Unter Windows änderte `A` die Attribute einer Datei nicht, deren Pfad 260
   Zeichen oder mehr hat, und eine solche Datei ließ sich nicht löschen, wenn
   sie schreibgeschützt war.
-- Das Suchfeld (`P`) sucht Wörter in den Dateien: Eine dort getippte
-  Bedingung wie `ext = 'exe'` bekommt jetzt eine Zeile, die auf W verweist.
 - Ist `sort` in der Konfiguration gesetzt, startet Xylem mit dem Cursor auf
   der ersten Datei dieser Reihenfolge.
 - Ein EPUB mit mehr als 10.000 Dateien öffnet sich; die Grenze liegt jetzt
   bei 100.000, und darüber sagt es der Betrachter.
 - Ein Start entfernt aus dem Cache die temporären Ordner von Läufen, die
   endeten, ohne ihren zu entfernen (nicht unter Windows).
+- Esc hielt ein Einlesen (`*` im Baum) nicht an, obwohl die Fußzeile
+  `Esc cancel` sagt, und was in einem Feld getippt wurde, erschien erst am
+  Ende der Arbeit. Jedes Unix-Terminal hatte das.
 
 Dank an zoomosis, der den Pager und fünf dieser Änderungen angeregt, dessen
-Hänger unter macOS gefunden und behoben und den PDF-Leser unter FreeBSD zum
-Bauen gebracht hat.
+Hänger unter macOS gefunden und behoben, den PDF-Leser unter FreeBSD zum
+Bauen gebracht und die Anteile (`40%`) von `g` im Betrachter geschrieben hat.
 
 ## 0.11.0
 

@@ -18,7 +18,7 @@ Comic books and PDFs open page by page (see [Comics](#comics) and [PDF](#pdf)).
 | `W` | soft wrap on or off |
 | `#` or `L` | line numbers on or off (in text mode) |
 | `2` `4` `8` | in a text, a tab stop every that many columns; `0` goes back to the one Xylem started with (8, or the `-tN` of [`xy --view`](cli.md)). It stays for the next texts, until Xylem ends |
-| `g` or `:` | jump to a line (a byte offset in hex, a row in table mode) |
+| `g` or `:` | jump to a line (a byte offset in hex, a row in table mode), or to a part of the file: `40%` goes 40% of the way in |
 | `I` | in hex, the [data inspector](#the-data-inspector): the bytes at a cursor as numbers and dates |
 | `&` | show only the lines that match, plain text or regex ([filtering lines](filter.md)); in table mode, the SQL filter |
 | Ctrl+B | a line of output per record or line shown ([Batch in the viewer](execute.md)) |
