@@ -45,7 +45,6 @@ half second, after any operation in progress); other directories still need F3.
   all the files show again.
 - `F` ([Filespec](filespec.md)): which files show, by name, date and size.
 - `K` ([seeK](sql.md)): finds files by words in their name or text, or by a SQL condition, in the folder and its subfolders, and shows them in the list; `Ctrl+K` among the tagged ones.
-- `Alt+N` ([index](sql.md#an-index)): indexes the words of the branch's logged files, or makes the [catalog of the disk](sql.md#a-catalog-of-the-disk) the branch is on, so that seeK answers at once.
 
 In Branch and Showall, `\` goes to the directory of the selected file. `B` again goes back to the
 directory's own list.

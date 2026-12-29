@@ -16,7 +16,7 @@ es REMOTE. Ambos omiten los comandos que no funcionan en ese contexto.
 ## Cómo leer un menú
 
 Cada palabra representa un comando y su letra mayúscula indica la tecla: `Copy`
-es `C`, `eXecute` es `X`, `iNdex` es `N`. En los menús CTRL y ALT, la tecla es
+es `C`, `eXecute` es `X`, `seeK` es `K`. En los menús CTRL y ALT, la tecla es
 dicha letra combinada con Ctrl o Alt.
 
 Las palabras siguen orden alfabético por su tecla asignada, con Quit al final.

@@ -640,7 +640,11 @@ impl App {
                 }
             }
             Own::History => {
-                let Some(list) = self.prompt.as_mut().and_then(|p| p.input.list_mut()) else {
+                let list = match &mut self.prompt {
+                    Some(p) => p.input.list_mut(),
+                    None => self.seek.as_mut().and_then(|s| s.input.list_mut()),
+                };
+                let Some(list) = list else {
                     return;
                 };
                 list.cursor = i;

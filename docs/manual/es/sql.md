@@ -38,7 +38,7 @@ Una condición sobre el texto, y palabras, leen los archivos del disco entero: l
 
 El disco entero es solo para las carpetas de esta máquina: no en otra máquina, dentro de un archivo comprimido ni en un montaje en la nube.
 
-Con un [catálogo del disco](#un-catálogo-del-disco) hecho con Alt+N, la caja busca primero en el catálogo, y sus resultados llegan en segundos; luego recorre el disco como arriba y pone la respuesta al día. La línea de abajo dice cuál de las dos cosas está haciendo.
+Con un [catálogo del disco](#un-catálogo-del-disco) hecho con Alt+N en la caja, la caja busca primero en el catálogo, y sus resultados llegan en segundos; luego recorre el disco como arriba y pone la respuesta al día. La línea de abajo dice cuál de las dos cosas está haciendo.
 
 ### Palabras
 
@@ -70,8 +70,10 @@ La caja queda abierta y dice qué puede haber dejado fuera a los archivos:
 | Enter | muestra los resultados en la lista; sin nada escrito, la lista completa otra vez; un `SELECT` abre su tabla |
 | Tab, Shift+Tab | el lugar siguiente donde buscar, o el anterior |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | se mueven entre los resultados |
+| ↑ en el primer resultado | las búsquedas de antes, en una lista: ↑ ↓ eligen, escribir filtra, Enter pone una en la línea, Supr la olvida, Esc cierra la lista |
 | Ctrl+V | abre el resultado en el visor, en la línea encontrada |
 | Ctrl+T | marca o desmarca el resultado |
+| Alt+N | los [índices](#un-índice): crearlos, actualizarlos o eliminarlos |
 | F2 | las búsquedas de antes, la última primero; otra vez, la anterior |
 | Esc | detiene la lectura; si no, cierra la caja |
 | F1 | esta página |
@@ -151,14 +153,20 @@ El lector se elige por la extensión, así que una columna no cuesta nada en un 
 
 ### Un índice
 
-**Alt+N** en el árbol (o en la ventana de archivos, para la carpeta del archivo) ofrece dos cosas:
+**Alt+N** en la caja de seeK abre los **índices**: una línea por cada índice de palabras y cada catálogo de un disco que haya, con su tamaño o su número de archivos y su fecha. Esc vuelve a la caja tal como estaba, y busca otra vez.
 
-- **W** (Words of the branch): un índice del texto de los archivos registrados de la rama, para palabras y `words()` (esta sección).
-- **F** (Files of the disk): un [catálogo del disco](#un-catálogo-del-disco) en que está la rama, para seeK en el disco entero.
+| Tecla | |
+|---|---|
+| W | indexa las palabras de la carpeta en que empezó la caja (esta sección) |
+| F | hace el [catálogo del disco](#un-catálogo-del-disco) en que está esa carpeta |
+| F2 | elige otra carpeta en un árbol, e indexa sus palabras |
+| Enter, U | actualiza el índice de la línea: para palabras, solo los archivos que cambiaron; un catálogo se hace de nuevo |
+| Del, D | elimina el índice de la línea, después de preguntar |
+| Esc | detiene lo que se está haciendo; si no, vuelve a la caja |
 
-Cuando existe uno de ellos, **D** (Delete one) pregunta cuál eliminar.
+El pie escribe la carpeta sobre la que actúa W y el disco sobre el que actúa F antes de pulsar cualquiera de las dos teclas. Desde la 0.12.0, Alt+N en el árbol y en la ventana de archivos solo dice que los índices están en seeK.
 
-Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama, y entonces no se lee ningún archivo. El índice lee una vez los archivos registrados de la rama, en segundo plano, pudiendo detenerse con **Esc** conservando lo realizado. Ejecutarlo de nuevo lee únicamente los archivos que cambiaron y elimina los que desaparecieron.
+Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama, y entonces no se lee ningún archivo. El índice recorre una vez la rama en el disco, registrada o no, en segundo plano, pudiendo detenerse con **Esc** conservando lo realizado: también las carpetas ocultas, sin seguir enlaces simbólicos, sin entrar en otro sistema de archivos montado dentro ni en la propia caché de Xylem. Ejecutarlo de nuevo lee únicamente los archivos que cambiaron y elimina los que desaparecieron.
 
 |  | Sin índice | Con índice |
 |---|---|---|
@@ -168,15 +176,15 @@ Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama
 | Archivo modificado después | su contenido actual | leído de nuevo, como sin índice |
 | Dónde | en cualquier lugar registrado | solo en las ramas indexadas con Alt+N |
 
-La caja lee por sí sola solo los archivos por los que el índice no responde. El índice nunca genera una respuesta incorrecta: un archivo modificado después de indexarse (otro tamaño o fecha) se vuelve a leer al momento. Un índice ilegible se avisa en la caja.
+La caja lee por sí sola solo los archivos por los que el índice no responde. El índice se consulta en segundo plano, y se puede seguir escribiendo mientras tanto: en un índice de un disco entero la primera búsqueda tarda unos segundos, las siguientes menos, y solo cuentan los archivos bajo la rama buscada. El índice nunca genera una respuesta incorrecta: un archivo modificado después de indexarse (otro tamaño o fecha) se vuelve a leer al momento. Un índice ilegible se avisa en la caja.
 
 Lo que el índice deja fuera: archivos binarios, archivos de más de 64 MiB (seeK los lee), enlaces simbólicos y estas carpetas y archivos configurados en `index_ignore` en `config.toml` (o en F12, página 4, opción E; por defecto: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Quitar los patrones de secretos copia contraseñas y claves privadas al índice. Los archivos en máquinas remotas, dentro de archivos comprimidos o en montajes en la nube no se indexan.
 
-El índice es una copia de las palabras de los archivos guardada en la caché de Xylem (`~/.cache/xylem/index`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\index` en Windows) hasta que se elimine con Alt+N o se borre esa carpeta. Un índice ilegible (dañado o de otra versión de Xylem) se avisa en la caja, sus archivos se leen directamente y Alt+N lo reconstruye.
+El índice es una copia de las palabras de los archivos guardada en la caché de Xylem (`~/.cache/xylem/index`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\index` en Windows) hasta que se elimine en los índices o se borre esa carpeta. Un índice ilegible (dañado o de otra versión de Xylem) se avisa en la caja, sus archivos se leen directamente y Enter en su línea de los índices lo reconstruye.
 
 ### Un catálogo del disco
 
-seeK en [el disco entero](#el-disco-entero) recorre todas las carpetas del disco en cada búsqueda, lo que tarda más o menos lo que `find /`. Un **catálogo** guarda lo que lee ese recorrido, para que las búsquedas siguientes respondan primero a partir de él. **Alt+N**, **F** (Files of the disk), lo hace: recorre el disco desde su cabecera como lo hace seeK, carpetas ocultas incluidas, y guarda el nombre, el tamaño, las fechas, el modo, el propietario y el grupo de cada archivo. El pie cuenta las carpetas y los archivos, y **Esc** lo detiene, conservando el catálogo de antes.
+seeK en [el disco entero](#el-disco-entero) recorre todas las carpetas del disco en cada búsqueda, lo que tarda más o menos lo que `find /`. Un **catálogo** guarda lo que lee ese recorrido, para que las búsquedas siguientes respondan primero a partir de él. **F** en los índices (Alt+N en la caja) lo hace: recorre el disco desde su cabecera como lo hace seeK, carpetas ocultas incluidas, y guarda el nombre, el tamaño, las fechas, el modo, el propietario y el grupo de cada archivo. El pie cuenta las carpetas y los archivos, y **Esc** lo detiene, conservando el catálogo de antes.
 
 Con un catálogo, seeK en el disco entero trabaja en dos partes:
 
@@ -192,15 +200,27 @@ Cuando el recorrido termina, la respuesta es la misma que sin catálogo. Una con
 | Primeros resultados | a medida que el recorrido los encuentra | en segundos |
 | Respuesta entera | cuando el recorrido termina | cuando el recorrido termina, un poco más tarde |
 | Coste | el recorrido, en cada búsqueda | el catálogo: un recorrido y unos 60 bytes por archivo en la caché |
-| Puesto al día | (no se guarda nada) | por ti, con Alt+N; seeK comprueba el disco de todos modos |
+| Puesto al día | (no se guarda nada) | por ti, con Enter en los índices; seeK comprueba el disco de todos modos |
 
 Medido en un disco Linux de 1,8 millones de archivos: el catálogo tardó unos 20 segundos en hacerse y ocupó 110 MB, y seeK evaluó todos sus archivos en menos de 3 segundos.
 
-Las columnas de metadatos (`title`, `camera`, `artist`...) no están en el catálogo: se leen de los archivos cuando una condición las usa. El catálogo es una lista de los nombres de todos los archivos del disco, guardada en la caché de Xylem (`~/.cache/xylem/catalog`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\catalog` en Windows) hasta que se elimine con Alt+N o se borre esa carpeta. Un catálogo ilegible (dañado o de otra versión de Xylem) se avisa en la caja, y el disco se recorre como sin catálogo.
+Las columnas de metadatos (`title`, `camera`, `artist`...) no están en el catálogo: se leen de los archivos cuando una condición las usa. El catálogo es una lista de los nombres de todos los archivos del disco, guardada en la caché de Xylem (`~/.cache/xylem/catalog`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\catalog` en Windows) hasta que se elimine en los índices o se borre esa carpeta. Un catálogo ilegible (dañado o de otra versión de Xylem) se avisa en la caja, y el disco se recorre como sin catálogo.
 
 ### Una consulta entera: SELECT
 
-Cuando lo que se escribe en **K** empieza por `SELECT` (o `WITH`), es una consulta entera y no una condición: la lista queda como está, y **Enter** abre la respuesta como una [tabla](tables.md) en el visor. Los archivos de la lista son la tabla `files`, con las columnas de arriba. Con el lugar `tagged`, la consulta tiene solo los archivos marcados.
+Cuando lo que se escribe en **K** empieza por `SELECT` (o `WITH`), es una consulta entera y no una condición: la lista queda como está, y **Enter** abre la respuesta como una [tabla](tables.md) en el visor. La tabla `files`, con las columnas de arriba, tiene los archivos del lugar elegido con Tab:
+
+| Lugar | La tabla `files` |
+|---|---|
+| tagged | los archivos marcados de la lista |
+| the list | los archivos de la lista, tal como los muestra la ventana de archivos |
+| this folder | los archivos de la carpeta donde empezó seeK, leídos del disco |
+| folder and subfolders | esa carpeta y cada carpeta bajo ella, leídas del disco |
+| the whole disk | todas las carpetas desde la cabecera del disco, leídas del disco |
+
+Los tres últimos se leen cuando **Enter** ejecuta la consulta, como seeK lee [el disco entero](#el-disco-entero): sin seguir ningún enlace simbólico, sin entrar en otro disco montado dentro, y sin los archivos y carpetas ocultos mientras no se muestran. El árbol no cambia, y no se registra ninguna carpeta. El pie cuenta las carpetas y los archivos leídos, y luego los segundos de la consulta; **Esc** detiene cualquiera de las dos cosas. El catálogo del disco no se usa: una consulta necesita una sola respuesta, y el recorrido la da. Una consulta lee hasta 5 000 000 de archivos (cada uno ocupa unos 130 bytes de memoria mientras corre); con más, lo dice. En otra máquina, dentro de un archivo comprimido y en un montaje en la nube, una consulta corre solo sobre la lista o sus archivos marcados. Las columnas `git` y `dup` quedan vacías para los archivos leídos del disco. Medido en un disco Linux de 1,8 millones de archivos: `SELECT ext, count(*) FROM files GROUP BY ext` sobre el disco entero tardó cerca de medio minuto.
+
+**Esc** en la tabla devuelve la caja con la consulta y su lugar, para corregirla; una consulta con un error, o sin filas, también la devuelve.
 
 ```sql
 SELECT ext, count(*) AS quantity, sum(size) AS total_size, avg(size) AS average

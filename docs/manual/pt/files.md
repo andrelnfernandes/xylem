@@ -187,7 +187,6 @@ máquina nem dentro de um arquivo compactado; ali, `sha256()` numa
 | `D` ou Del | [exclui](delete.md) o arquivo (Shift+Del: permanentemente) |
 | `R` | [renomeia](rename.md) o arquivo; Ctrl+R renomeia os marcados com máscara |
 | `K` / `Ctrl+K` | [seeK](sql.md): encontra arquivos por palavras ou por uma condição SQL (pasta e subpastas / marcados) |
-| `Alt+N` | [indexa](sql.md#um-índice) as palavras deste ramo, ou faz o [catálogo do disco](sql.md#um-catálogo-do-disco), para que o seeK responda na hora |
 | `A` | [permissões](attributes.md) |
 | `N` | [altera a data](attributes.md) |
 | Alt+S | [ordena](sort.md) |

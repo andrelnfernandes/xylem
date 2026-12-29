@@ -84,17 +84,18 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 fn draw_frame(frame: &mut Frame, app: &mut App) {
-    let list = || app.prompt.as_ref().and_then(|p| p.input.list());
-    if let Some(list) = list() {
+    // The line whose history list (↑) is open: a prompt's or seeK's.
+    fn input(app: &App) -> Option<&LineInput> {
+        app.prompt
+            .as_ref()
+            .map(|p| &p.input)
+            .or(app.seek.as_ref().map(|s| &s.input))
+            .filter(|i| i.list_open())
+    }
+    if let Some(list) = input(app).and_then(LineInput::list) {
         list.anchor.set(None);
     }
     draw_screen(frame, app);
-    if let Some(prompt) = &app.prompt
-        && let Some(list) = prompt.input.list()
-        && let Some(row) = list.anchor.get()
-    {
-        draw_history_list(frame, &prompt.input, list, row);
-    }
     // F1 over the search box or a context menu: the help takes the screen,
     // and they wait under it for Esc.
     if app.help.is_none() {
@@ -108,6 +109,13 @@ fn draw_frame(frame: &mut Frame, app: &mut App) {
         if let Some(menu) = &app.context_menu {
             draw_context_menu(frame, menu);
         }
+    }
+    // Over the prompt or the seeK box it belongs to, drawn before it.
+    if let Some(input) = input(app)
+        && let Some(list) = input.list()
+        && let Some(row) = list.anchor.get()
+    {
+        draw_history_list(frame, input, list, row);
     }
     if app.splash.is_some() {
         draw_splash(frame, &theme());
@@ -146,6 +154,11 @@ fn draw_screen(frame: &mut Frame, app: &mut App) {
     }
     if let Some(settings) = &app.settings {
         draw_settings(frame, settings);
+        return;
+    }
+    // The picker of F2 over the indexes draws itself as the windows do.
+    if let Some(ix) = app.indexes.as_ref().filter(|_| app.picker.is_none()) {
+        draw_indexes(frame, app, ix);
         return;
     }
     if let Some(view) = &app.bookmarks_view {
@@ -2466,14 +2479,7 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
     } else if let Some(job) = &app.index_job {
         vec![
             Line::from(vec![
-                Span::styled(
-                    format!(
-                        "Indexing {} of {}: ",
-                        fmt_num(job.done() as u64),
-                        fmt_num(job.total as u64)
-                    ),
-                    bold,
-                ),
+                Span::styled(format!("{}: ", index_progress(job)), bold),
                 Span::raw(job.root.to_string_lossy().into_owned()),
             ]),
             menu_line("", &[("Esc", "stop: what was indexed stays")]),
@@ -2509,19 +2515,23 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             menu_line("", &[("Esc", "stop")]),
         ]
     } else if let Some(job) = &app.select_job {
-        let of = if job.tagged { "tagged files" } else { "files" };
+        let head = if job.reading() {
+            format!(
+                "Reading the disk for the query: {} folders, {} files, {} s: ",
+                fmt_num(job.folders() as u64),
+                fmt_num(job.files() as u64),
+                job.started.elapsed().as_secs()
+            )
+        } else {
+            format!(
+                "Query over {} {}, {} s: ",
+                fmt_num(job.files() as u64),
+                job.of,
+                job.started.elapsed().as_secs()
+            )
+        };
         vec![
-            Line::from(vec![
-                Span::styled(
-                    format!(
-                        "Query over {} {of}, {} s: ",
-                        fmt_num(job.files as u64),
-                        job.started.elapsed().as_secs()
-                    ),
-                    bold,
-                ),
-                Span::raw(job.sql.clone()),
-            ]),
+            Line::from(vec![Span::styled(head, bold), Span::raw(job.sql.clone())]),
             menu_line("", &[("Esc", "stop the query")]),
         ]
     } else if let Some((job, _, true)) = &app.content_job {
@@ -2764,7 +2774,6 @@ const ALT_TREE_WORDS: &[&str] = &[
     "Usage",
     "Views",
     "Yank",
-    "iNdex",
 ];
 const ALT_FILE_WORDS: &[&str] = &[
     "Bookmarks",
@@ -2781,7 +2790,6 @@ const ALT_FILE_WORDS: &[&str] = &[
     "Usage",
     "Views",
     "Yank",
-    "iNdex",
 ];
 
 /// Footer menu when nothing is in progress: the normal one or the Ctrl/Alt
@@ -3453,7 +3461,10 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
                 "  Enter shows what was found in the file list, to copy, move,",
                 plain,
             ),
-            ("  delete or rename. Tab: where to look. F1: help.", plain),
+            (
+                "  delete or rename. Tab: where to look. Alt+N: indexes. F1: help.",
+                plain,
+            ),
         ] {
             lines.push(Line::styled(text, style));
         }
@@ -3548,40 +3559,68 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
 
     // Where it looks, how many files that is, and where Tab goes next: the
     // five places do not fit a narrow terminal side by side.
-    // A whole query runs on the list, or its tagged files, wherever Tab is.
+    // A whole query on a place read from the disk counts its files only
+    // when Enter runs it.
     let select = sb.mode == Mode::Select;
-    let label = match sb.universe {
-        Universe::Tagged => Universe::Tagged.label(),
-        _ if select => Universe::Visible.label(),
-        u => u.label(),
-    };
+    let later = select && !matches!(sb.universe, Universe::Tagged | Universe::Visible);
+    let label = sb.universe.label();
     let mut spans = vec![
         Span::styled(" In: ", Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
         Span::styled(label, Style::new().fg(t.text).add_modifier(Modifier::BOLD)),
     ];
     let files = if sb.candidates == 1 { "file" } else { "files" };
-    let count = format!(", {} {files}", fmt_num(sb.candidates as u64));
+    let count = if later {
+        ", files counted when Enter runs it".to_string()
+    } else {
+        format!(", {} {files}", fmt_num(sb.candidates as u64))
+    };
     let tab = format!(" · Tab: {}", sb.universe.next(true).label());
     let used: usize = spans.iter().map(|s| s.width()).sum::<usize>()
         + count.chars().count()
         + tab.chars().count();
     // The folder, cut on the left to what is left of the line.
     let room = usize::from(universe_area.width).saturating_sub(used + " of ".len());
-    let top = sb.disk.as_ref().map(|d| d.top.display().to_string());
+    // A whole query on the disk has not walked it yet: its top, from here.
+    let top = sb
+        .disk
+        .as_ref()
+        .map(|d| d.top.display().to_string())
+        .or_else(|| {
+            (later && sb.universe == Universe::Disk).then(|| {
+                crate::disk_walk::top_of(std::path::Path::new(root))
+                    .display()
+                    .to_string()
+            })
+        });
     let place = match (sb.universe, &top) {
-        _ if select => String::new(),
+        _ if select && !later => String::new(),
         (Universe::Disk, Some(top)) if room > 3 => format!(" of {}", fit_tail(top, room)),
         (Universe::Folder | Universe::Branch, _) if room > 3 => {
             format!(" of {}", fit_tail(root, room))
         }
         _ => String::new(),
     };
-    spans.push(Span::styled(format!("{count}{place}"), dim));
+    // Read when Enter runs it: where comes first, then that it is counted.
+    let said = if later {
+        format!("{place}{count}")
+    } else {
+        format!("{count}{place}")
+    };
+    spans.push(Span::styled(said, dim));
     spans.push(Span::styled(tab, dim));
     frame.render_widget(Line::from(spans), universe_area);
 
     let disk_top = top.unwrap_or_default();
-    let status_line = if sb.confirm_reroot {
+    let status_line = if let Some(list) = sb.input.list() {
+        // Drawn at the end, over everything: see [`draw_frame`].
+        list.anchor.set(Some(input_area.y));
+        Line::styled(
+            " Searches of before: ↑↓ choose · Enter: in the line · Del: forget · Esc: close · type: filter",
+            dim,
+        )
+    } else if sb.index_wait.is_some() {
+        Line::styled(" Looking up the words in the index… (typing goes on)", dim)
+    } else if sb.confirm_reroot {
         Line::styled(
             format!(
                 " Enter: {disk_top} becomes the tree of this window, to list the results; its tags are lost. Esc: no "
@@ -3654,15 +3693,15 @@ fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: 
     } else {
         let how = match (typed.is_empty(), sb.mode) {
             (true, _) => {
-                " Enter with nothing typed: the list shows everything again · F2: searches of before"
+                " Enter with nothing typed: the list shows everything again · ↑: searches of before"
             }
             (false, Mode::Words) => {
-                " Words: in the name or the text · Enter: in the list · Ctrl+V: view · F2: before"
+                " Words: in the name or the text · Enter: in the list · Ctrl+V: view · ↑: before · Alt+N: indexes"
             }
             (false, Mode::Condition) => {
-                " SQL condition · Enter: in the list · Ctrl+V: view · F2: before"
+                " SQL condition · Enter: in the list · Ctrl+V: view · ↑: before · Alt+N: indexes"
             }
-            (false, Mode::Select) => " SELECT · Enter: the table · F2: before",
+            (false, Mode::Select) => " SELECT · Enter: the table · ↑: before",
         };
         Line::styled(how, dim)
     };
@@ -4174,6 +4213,176 @@ fn draw_bookmarks(frame: &mut Frame, app: &App, view: &BookmarksView) {
     };
     let line = fit_menu(menu_line("", keys), menu.width as usize);
     render_footer(frame, vec![line], menu, KeyModifiers::NONE);
+}
+
+/// Alt+N in seeK: the indexes of words and the catalogs of disks, one line
+/// each, and what W, F and F2 will act on.
+fn draw_indexes(frame: &mut Frame, app: &App, ix: &crate::indexes::Indexes) {
+    use crate::indexes::{Detail, What};
+    let [header, body, menu] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(3),
+        Constraint::Length(3),
+    ])
+    .areas(frame.area());
+    let t = theme();
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let dim = Style::new().fg(t.dim);
+    let home = platform::home_dir();
+    let show = |p: &std::path::Path| -> String {
+        let text = match &home {
+            Some(h) if p != h.as_path() && p.starts_with(h) => {
+                format!("~/{}", p.strip_prefix(h).unwrap_or(p).display())
+            }
+            _ => p.display().to_string(),
+        };
+        crate::bidi::escape(&text)
+    };
+    frame.render_widget(
+        Line::from(vec![
+            Span::styled("seeK indexes", bold),
+            Span::raw(match ix.entries.len() {
+                0 => "   no index kept in Xylem's cache".to_string(),
+                1 => "   1 index kept in Xylem's cache".to_string(),
+                n => format!("   {n} indexes kept in Xylem's cache"),
+            }),
+        ]),
+        header,
+    );
+    let block = panel(" Indexes (Alt+N) ", true);
+    let inner = block.inner(body);
+    frame.render_widget(block, body);
+    let width = inner.width as usize;
+
+    let mut lines: Vec<Line> = vec![
+        Line::styled(
+            "  An index of words makes words and words() answer at once; a catalog of a disk",
+            dim,
+        ),
+        Line::styled(
+            "  makes seeK on the whole disk answer in seconds. seeK checks the disk either way.",
+            dim,
+        ),
+        Line::default(),
+    ];
+    // A job going on shows on its line, or on a line of its own when the
+    // index is new.
+    let words_job = app
+        .index_job
+        .as_ref()
+        .map(|j| (j.root.clone(), index_progress(j)));
+    let disk_job = app.catalog_job.as_ref().map(|j| {
+        (
+            j.top.clone(),
+            format!(
+                "Cataloging: {} folders, {} files",
+                fmt_num(j.folders() as u64),
+                fmt_num(j.files() as u64)
+            ),
+        )
+    });
+    let mut rows: Vec<(What, std::path::PathBuf, String, String)> = ix
+        .entries
+        .iter()
+        .map(|e| {
+            let busy = match e.what {
+                What::Words => words_job.as_ref(),
+                What::Disk => disk_job.as_ref(),
+            }
+            .filter(|(p, _)| *p == e.path)
+            .map(|(_, text)| text.clone());
+            let detail = busy.unwrap_or_else(|| match &e.detail {
+                Detail::Bytes(b) => crate::usage::size(*b),
+                Detail::Files(n) => format!("{} files", fmt_num(*n)),
+                Detail::Damaged(_) => "damaged: Enter makes it again".into(),
+            });
+            let made = e.made.map(crate::catalog::date).unwrap_or_default();
+            (e.what, e.path.clone(), detail, made)
+        })
+        .collect();
+    for (what, job) in [(What::Words, &words_job), (What::Disk, &disk_job)] {
+        if let Some((path, text)) = job
+            && ix.position(what, path).is_none()
+        {
+            rows.push((what, path.clone(), text.clone(), String::new()));
+        }
+    }
+    if rows.is_empty() {
+        lines.push(Line::styled("  No index yet: W, F or F2 makes one.", bold));
+    }
+    for (i, (what, path, detail, made)) in rows.iter().enumerate() {
+        let label = match what {
+            What::Words => "Words of the files",
+            What::Disk => "Files of the disk ",
+        };
+        let selected = i == ix.selected && i < ix.entries.len();
+        let cursor = if selected { "▶ " } else { "  " };
+        let right = format!("  {detail:>18}  {made:<16}");
+        let room = width.saturating_sub(2 + label.len() + 2 + right.chars().count());
+        let line = Line::from(vec![
+            Span::raw(cursor),
+            Span::styled(label, bold),
+            Span::raw("  "),
+            Span::raw(format!("{:<room$}", fit_tail(&show(path), room))),
+            Span::raw(right),
+        ]);
+        lines.push(if selected {
+            line.style(highlight(true))
+        } else {
+            line
+        });
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+
+    // The footer: a question, else what each key acts on, written out.
+    let footer = if let Some(confirm) = &app.confirm {
+        vec![
+            Line::styled(confirm.question.clone(), bold),
+            menu_words("", confirm.options),
+        ]
+    } else if app.index_job.is_some() || app.catalog_job.is_some() {
+        vec![
+            Line::styled(
+                app.message.clone().unwrap_or_default(),
+                Style::new().fg(t.message),
+            ),
+            menu_line("", &[("Esc", "stop: what was done stays")]),
+        ]
+    } else {
+        // The two paths share what the words around them leave.
+        let fixed = "  W words of    F files of the disk  ".len();
+        let room = ((menu.width as usize).saturating_sub(fixed) / 2).max(10);
+        let origin = fit_tail(&show(&ix.origin), room);
+        let top = fit_tail(&show(&crate::disk_walk::top_of(&ix.origin)), room);
+        let make = format!("words of {origin}");
+        let disk = format!("files of the disk {top}");
+        let first = fit_menu(
+            menu_line("", &[("W", make.as_str()), ("F", disk.as_str())]),
+            menu.width as usize,
+        );
+        let second = fit_menu(
+            menu_line(
+                "",
+                &[
+                    ("F2", "words of another folder"),
+                    ("Enter", "update"),
+                    ("Del", "delete"),
+                    ("Esc", "back to seeK"),
+                    ("F1", "help"),
+                ],
+            ),
+            menu.width as usize,
+        );
+        vec![
+            Line::styled(
+                app.message.clone().unwrap_or_default(),
+                Style::new().fg(t.message),
+            ),
+            first,
+            second,
+        ]
+    };
+    render_footer(frame, footer, menu, KeyModifiers::NONE);
 }
 
 /// Alt+V, S: the Scan, its categories with their counts, or the hits of one.
@@ -5321,6 +5530,15 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             keys.insert(keys.len() - 1, ("s", "sort"));
             keys.insert(keys.len() - 1, ("Ctrl+T", "tag files"));
             keys.insert(keys.len() - 1, ("Ctrl+S", "keep query"));
+            // A whole query of seeK: Esc gives its box back, to correct it.
+            if app
+                .select_back
+                .as_ref()
+                .is_some_and(|b| v.path == std::path::Path::new(&b.sql))
+                && let Some(last) = keys.last_mut()
+            {
+                *last = ("Esc", "back to seeK");
+            }
         }
         // Ctrl+D: D is Dump, so the diff key is spelled out.
         if diff {
@@ -6611,6 +6829,20 @@ fn draw_editor(frame: &mut Frame, app: &mut App) {
     frame.render_widget(Paragraph::new(vec![first, second]), menu);
 }
 
+/// How far the indexing of words is: the walk of the branch counts what it
+/// finds, then the reading counts what it read.
+fn index_progress(job: &crate::index::IndexJob) -> String {
+    if job.done() == 0 {
+        format!("Indexing: {} files found", fmt_num(job.total() as u64))
+    } else {
+        format!(
+            "Indexing {} of {}",
+            fmt_num(job.done() as u64),
+            fmt_num(job.total() as u64)
+        )
+    }
+}
+
 /// How to leave the usual editors. Xylem cannot close them for you, as a key
 /// could lose what was being edited.
 fn quit_keys(program: &str) -> &'static str {
@@ -7634,7 +7866,56 @@ mod tests {
             press(&mut app, KeyCode::Char(c));
         }
         let select = screen(&mut app);
-        assert!(select.contains("In: the list, 1 file · Tab:"), "{select}");
+        // In folder and subfolders, the files are read when Enter runs it.
+        assert!(select.contains("In: folder and subfolders of "), "{select}");
+        press(&mut app, KeyCode::Tab);
+        let disk = screen(&mut app);
+        assert!(disk.contains("In: the whole disk of "), "{disk}");
+        assert!(disk.contains(", files counted when Enter runs it · Tab: tagged"));
+        press(&mut app, KeyCode::Tab);
+        press(&mut app, KeyCode::Tab);
+        assert!(screen(&mut app).contains("In: the list, 1 file · Tab: this folder"));
+    }
+
+    #[test]
+    fn the_indexes_show_each_index_and_what_each_key_acts_on() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        crate::catalog::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".cat")));
+        crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".ix")));
+        crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(tmp.path().to_path_buf()));
+        let folder = tmp.path().join("work");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("a.txt"), "x").unwrap();
+        let mut app = App::new(folder.clone());
+        let screen = |app: &mut App| {
+            while app.busy() {
+                app.tick(std::time::Duration::from_millis(20));
+            }
+            let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+            term.draw(|f| draw(f, app)).unwrap();
+            let buf = term.backend().buffer().clone();
+            buf.content().iter().map(|c| c.symbol()).collect::<String>()
+        };
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        assert!(screen(&mut app).contains("Alt+N: indexes"));
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT));
+        let empty = screen(&mut app);
+        assert!(empty.contains("Indexes (Alt+N)"), "{empty}");
+        assert!(empty.contains("No index yet: W, F or F2 makes one."));
+        // The paths are written out (under the home folder, with ~).
+        assert!(empty.contains("W words of "), "{empty}");
+        assert!(empty.contains("/work   F files of the disk "), "{empty}");
+        assert!(empty.contains("F2 words of another folder"));
+        assert!(empty.contains("Esc back to seeK"));
+        press(&mut app, KeyCode::Char('f'));
+        let made = screen(&mut app);
+        assert!(made.contains("Files of the disk"), "{made}");
+        assert!(made.contains("2 files"), "{made}");
+        assert!(made.contains("1 index kept"), "{made}");
+        crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
     }
 
     #[test]
@@ -8096,6 +8377,8 @@ mod tests {
             C::Back,
             C::TerminalFull,
             C::BookmarkJump,
+            // Alt+N moved into seeK: in the windows it only says so.
+            C::IndexBranch,
             C::Delete {
                 tagged: false,
                 permanent: true,
@@ -8467,6 +8750,36 @@ mod tests {
         assert_eq!(v.note.as_deref(), Some("The whole picture shows already"));
         assert_eq!(v.picture_zoom(), None);
         picture_cells_hold_together(&frame(&mut app), w, h);
+    }
+
+    #[test]
+    fn up_in_seek_draws_the_searches_of_before_over_the_box() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.history
+            .insert("where".into(), vec!["size > 100".into(), "readme".into()]);
+        for code in [KeyCode::Char('k'), KeyCode::Up] {
+            app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        }
+        let (w, h) = (100, 30);
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let buf = term.backend().buffer();
+        let rows: Vec<String> = (0..h)
+            .map(|y| (0..w).map(|x| buf[(x, y)].symbol()).collect())
+            .collect();
+        let line = rows
+            .iter()
+            .position(|r| r.contains(" seeK: "))
+            .expect("the line of the box");
+        let title = rows
+            .iter()
+            .position(|r| r.contains("History: 2 of 2"))
+            .expect("the list is drawn");
+        let newest = rows.iter().position(|r| r.contains("readme")).unwrap();
+        assert!(title < newest && newest < line, "{rows:#?}");
     }
 
     #[test]

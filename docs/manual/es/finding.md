@@ -33,13 +33,13 @@ archivos que pasaron.
 seeK busca en la carpeta y sus subcarpetas, leyendo del disco las que aún no
 están registradas; Tab en su caja lo cambia a esta carpeta, la lista, los
 archivos marcados o el disco entero. Enter convierte los resultados en la
-lista. Un catálogo del disco (Alt+N) hace que el disco entero responda en
+lista. Un catálogo del disco (Alt+N en la caja) hace que el disco entero responda en
 segundos.
 
 ## Mirar dentro de los archivos
 
 **seeK** (`K`) lee por sí solo el texto de los archivos, y es instantáneo en
-una rama indexada con Alt+N: las palabras encuentran archivos por su nombre o
+una rama indexada con Alt+N en su caja: las palabras encuentran archivos por su nombre o
 su texto, y `content LIKE '%texto%'` es parte de una condición. **Ctrl+S**
 busca un trozo de texto en los archivos marcados y desmarca los que no lo
 tienen, y Ctrl+V muestra después cada coincidencia.

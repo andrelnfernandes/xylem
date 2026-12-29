@@ -19,10 +19,27 @@ of each version are on
   SSH and on the whole disk, and when it finds nothing it says why: the part
   of the condition no file meets, the extensions there are, the files not
   read, the hidden files and the filespec. [seeK](sql.md)
-- Alt+N also makes a catalog of the disk: the name, size, dates, mode and
-  owner of every file, kept in the cache. seeK on the whole disk decides the
+- A catalog of the disk (F in the indexes, Alt+N in seeK): the name, size,
+  dates, mode and owner of every file, kept in the cache. seeK on the whole disk decides the
   files of the catalog first, with results in seconds, then walks the disk to
   bring the answer up to date. [A catalog of the disk](sql.md#a-catalog-of-the-disk)
+- Alt+N moved into the seeK box, where it opens the indexes: one line for
+  each index of words and each catalog, with its size or files and its date.
+  W indexes the folder the box started at, F catalogs its disk, F2 picks
+  another folder, Enter updates a line and Del deletes it, after asking. The
+  footer writes out what W and F act on. The index of words walks the branch
+  on the disk, logged or not. In the tree and the file window, Alt+N says
+  where it went. [An index](sql.md#an-index)
+- A whole query (`SELECT` in seeK) runs on the place Tab chose: this folder,
+  folder and subfolders, and the whole disk are read from the disk when Enter
+  runs it, without logging them, as well as the list and its tagged files.
+  `SELECT ext, count(*) FROM files GROUP BY ext` over a disk of 1.8 million
+  files took about half a minute. [A whole query](sql.md#a-whole-query-select)
+- ↑ in seeK, on the first result, opens the searches of before as a list,
+  as in the boxes of Copy, Move and Log. [Keys in the box](sql.md#keys-in-the-box)
+- Typing in seeK no longer waits for an index of a whole disk: the index is
+  looked up in the background, and only for the files under the branch
+  searched. [An index](sql.md#an-index)
 - **P** plays an audio file or a video inside Xylem's frame, with mpv or
   the player `[players]` names for the file, run without a shell: a song with
   `--no-video`, a video in colored half blocks (`--vo=tct`). **Alt+P** plays

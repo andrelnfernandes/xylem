@@ -244,6 +244,11 @@ impl App {
             self.picker_key(key);
             return;
         }
+        // Alt+N in seeK: the indexes take the keys (Del asks first).
+        if self.indexes.is_some() && self.prompt.is_none() {
+            self.indexes_key(key);
+            return;
+        }
         // The history list (↑) takes every key while it is open: the prompt's
         // own (F2, F11, Tab...) come back when it closes.
         if let Some(prompt) = &mut self.prompt
@@ -721,7 +726,12 @@ impl App {
             // F2 picks one in the tree, from the current directory.
             Command::Log => self.open_prompt(PromptKind::Log, "LOG directory: ".into(), ""),
             Command::LogHere => self.log_here(),
-            Command::IndexBranch => self.ask_index(),
+            // Alt+N moved into seeK in 0.12.0: the key says where.
+            Command::IndexBranch => {
+                self.message = Some(
+                    "Alt+N is in seeK now: K, then Alt+N (the indexes of words and disks)".into(),
+                );
+            }
             Command::Back if in_files => self.back_to_tree(),
             // Choosing for another program: Esc in the tree, with nothing
             // to close, gives up as Q does.
@@ -1137,8 +1147,16 @@ impl App {
         } else {
             Universe::Branch
         };
-        self.seek = Some(Seek::new(universe, origin));
+        let mut seek = Seek::new(universe, origin);
+        seek.input = self.seek_input("");
+        self.seek = Some(seek);
         self.seek_search();
+    }
+
+    /// The line of the box, with the searches of before for ↑.
+    pub(crate) fn seek_input(&self, text: &str) -> LineInput {
+        let history = self.history.get("where").cloned().unwrap_or_default();
+        LineInput::new(text).with_history(history)
     }
 
     /// Runs the box's search, after reading the branch from the disk when
@@ -1148,7 +1166,9 @@ impl App {
             return;
         };
         let origin = seek.origin;
-        let branch = seek.universe == crate::seek::Universe::Branch;
+        // A whole query reads the disk itself when Enter runs it.
+        let select = crate::seek::mode_of(&seek.input.text) == crate::seek::Mode::Select;
+        let branch = seek.universe == crate::seek::Universe::Branch && !select;
         if branch && !seek.logged && !self.panes[self.active].tree.branch_read(origin) {
             seek.logged = true;
             seek.loading = true;
@@ -1238,6 +1258,23 @@ impl App {
             seek.stop_reading();
             return;
         }
+        // The searches of before (↑) take every key while the list is open.
+        if seek.input.list_open() {
+            let old = seek.input.text.clone();
+            seek.input.handle_key(key);
+            if seek.input.text != old {
+                seek.last_edit = Instant::now();
+                seek.history_at = 0;
+            }
+            let gone = seek.input.take_forgotten();
+            if !gone.is_empty() {
+                if let Some(list) = self.history.get_mut("where") {
+                    list.retain(|t| !gone.contains(t));
+                }
+                self.save_history();
+            }
+            return;
+        }
         match key.code {
             KeyCode::Esc => {
                 if seek.reading {
@@ -1263,6 +1300,11 @@ impl App {
                 }
                 self.seek_search();
             }
+            // ↑ on the first line (or with nothing found): the searches of
+            // before, as in the other boxes.
+            KeyCode::Up if seek.selected == 0 && seek.input.has_history() => {
+                seek.input.handle_key(key);
+            }
             KeyCode::Up => seek.move_cursor(-1),
             KeyCode::Down => seek.move_cursor(1),
             KeyCode::PageUp => seek.move_cursor(-(seek.page.max(5) as isize)),
@@ -1286,7 +1328,7 @@ impl App {
                 }
                 let at = seek.history_at % history.len();
                 seek.history_at = at + 1;
-                seek.input = LineInput::new(&history[history.len() - 1 - at]);
+                seek.input.set_text(history[history.len() - 1 - at].clone());
                 seek.last_edit = Instant::now();
             }
             KeyCode::Char('v') if ctrl => {
@@ -1303,6 +1345,10 @@ impl App {
                         Err(e) => self.message = Some(format!("Cannot view file: {e}")),
                     }
                 }
+            }
+            // Alt+N: the indexes, which make seeK answer at once.
+            KeyCode::Char('n' | 'N') if key.modifiers.contains(KeyModifiers::ALT) => {
+                self.open_indexes();
             }
             KeyCode::Char('t') if ctrl => {
                 if let Some(res) = seek.results.get_mut(seek.selected) {
@@ -1340,11 +1386,19 @@ impl App {
             return;
         }
         if crate::seek::mode_of(&text) == crate::seek::Mode::Select {
-            let tagged = seek.universe == crate::seek::Universe::Tagged;
+            let (universe, origin) = (seek.universe, seek.origin);
             self.seek = None;
+            // Esc in its table, an error or no rows bring the box back.
+            let path = self.tree.path(origin);
+            self.select_back = Some(SelectBack {
+                sql: text.clone(),
+                universe,
+                origin: path.clone(),
+            });
             self.remember_in("where", &text);
-            if let Err(e) = self.start_select(&text, tagged) {
+            if let Err(e) = self.start_select_in(&text, universe, &path) {
                 self.message = Some(e);
+                self.reopen_select_box();
             }
             return;
         }
@@ -1360,7 +1414,7 @@ impl App {
         if seek.stopped && seek.job.as_ref().is_some_and(|j| !j.is_done()) {
             seek.start_reading();
         }
-        if seek.reading || seek.confirming {
+        if seek.reading || seek.confirming || seek.index_wait.is_some() {
             if seek.confirming {
                 seek.start_reading();
             }

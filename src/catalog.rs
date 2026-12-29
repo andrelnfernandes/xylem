@@ -1,7 +1,7 @@
 //! The catalog of a disk for seeK: every folder and file from the top of a
 //! disk, as [`crate::disk_walk`] reads them (hidden folders included), with
 //! the size, dates, mode and owner of each file, kept in the user's cache.
-//! It is made only when the user asks for it (Alt+N, "Files of the disk"),
+//! It is made only when the user asks for it (Alt+N in seeK, F),
 //! never in the background.
 //!
 //! seeK on the whole disk decides the files of the catalog first, so that
@@ -61,7 +61,7 @@ thread_local! {
 }
 
 /// Where the catalogs are: `~/.cache/xylem/catalog`.
-fn base() -> Option<PathBuf> {
+pub fn base() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(base) = TEST_BASE.with_borrow(Clone::clone) {
         return Some(base);
@@ -101,6 +101,24 @@ pub fn about(top: &Path) -> Option<Result<About, String>> {
             .map_err(|e| e.to_string())
             .and_then(|f| header(&mut BufReader::new(f))),
     )
+}
+
+/// The disks with a catalog (their tops), and what each says of itself.
+pub fn kept() -> Vec<(PathBuf, Result<About, String>)> {
+    let Some(base) = base() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return Vec::new();
+    };
+    let mut out: Vec<_> = entries
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join(TOP_FILE)).ok())
+        .map(PathBuf::from)
+        .filter_map(|top| Some((top.clone(), about(&top)?)))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 /// Deletes the catalog of `top`. False if there was none.

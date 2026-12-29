@@ -75,6 +75,10 @@ impl App {
             PickerOutcome::Chosen(dir) => {
                 self.picker = None;
                 let Some(prompt) = &mut self.prompt else {
+                    // F2 in the indexes: the words of the folder picked.
+                    if self.indexes.is_some() {
+                        self.index_words(dir);
+                    }
                     return;
                 };
                 // Ctrl+B and F5 keep the typed file name.
@@ -558,7 +562,7 @@ impl App {
         self.content_job = Some((job, self.active, false));
         let broken = lookup.broken.first().map(|(root, why)| {
             format!(
-                " The index of {} could not be read ({why}): Alt+N there makes it again.",
+                " The index of {} could not be read ({why}): Alt+N in seeK, Enter on it, makes it again.",
                 root.display()
             )
         });
@@ -590,102 +594,6 @@ impl App {
         Ok(())
     }
 
-    /// Alt+N: asks whether to index the words of the branch under the cursor
-    /// (the folder of the file, in the file window) or to make the catalog
-    /// of its disk, or which of them to delete.
-    pub(crate) fn ask_index(&mut self) {
-        if self.remote.is_some() || self.archive.is_some() {
-            self.message = Some("The index is only for folders of this machine".into());
-            return;
-        }
-        let id = self.index_node();
-        let root = self.tree.path(id);
-        if self.tree.reads_slowly(&root) {
-            self.message = Some("No index on a cloud mount: each file would be downloaded".into());
-            return;
-        }
-        let top = crate::disk_walk::top_of(&root);
-        let has_words = crate::index::roots().contains(&root);
-        let words = if crate::index::available() {
-            let files = self.index_files(id);
-            let bytes: u64 = files.iter().map(|f| f.stamp.size).sum();
-            format!(
-                "the words of {} {} of {} ({}){}",
-                info::group(files.len() as u64),
-                if files.len() == 1 { "file" } else { "files" },
-                root.display(),
-                crate::usage::size(bytes),
-                if has_words { ", again" } else { "" }
-            )
-        } else {
-            format!("the words of {} (not in this Xylem)", root.display())
-        };
-        let catalog = crate::catalog::about(&top);
-        let disk = match &catalog {
-            Some(Ok(a)) => format!(
-                "the files of the disk {} again (catalog of {})",
-                top.display(),
-                crate::catalog::date(a.made)
-            ),
-            Some(Err(_)) => format!(
-                "the files of the disk {} again (its catalog is damaged)",
-                top.display()
-            ),
-            None => format!("the files of the disk {}", top.display()),
-        };
-        let options = if has_words || catalog.is_some() {
-            crate::app::prompts::INDEX_KEPT_OPTIONS
-        } else {
-            crate::app::prompts::INDEX_OPTIONS
-        };
-        self.ask_options(
-            crate::app::prompts::ConfirmKind::IndexBranch { id },
-            format!("Index {words}, or {disk}?"),
-            options,
-        );
-    }
-
-    /// The branch Alt+N is about.
-    fn index_node(&self) -> NodeId {
-        match self.focus {
-            Focus::Tree => self.current(),
-            Focus::Files => self.header_dir(),
-        }
-    }
-
-    /// Alt+N, Delete one: which.
-    pub(crate) fn ask_delete_index(&mut self, id: NodeId) {
-        let root = self.tree.path(id);
-        let top = crate::disk_walk::top_of(&root);
-        let has = |yes: bool| if yes { "" } else { " (none)" };
-        self.ask_options(
-            crate::app::prompts::ConfirmKind::DeleteIndex { id },
-            format!(
-                "Delete the index of the words of {}{}, or the catalog of the disk {}{}?",
-                root.display(),
-                has(crate::index::roots().contains(&root)),
-                top.display(),
-                has(crate::catalog::about(&top).is_some())
-            ),
-            crate::app::prompts::INDEX_OPTIONS,
-        );
-    }
-
-    /// Alt+N, Files of the disk: makes the catalog of the disk of `id`.
-    pub(crate) fn start_catalog(&mut self, id: NodeId) {
-        let top = crate::disk_walk::top_of(&self.tree.path(id));
-        self.catalog_job = Some(crate::catalog::CatalogJob::start(top));
-    }
-
-    pub(crate) fn delete_catalog(&mut self, id: NodeId) {
-        let top = crate::disk_walk::top_of(&self.tree.path(id));
-        self.message = Some(match crate::catalog::delete(&top) {
-            Ok(true) => format!("The catalog of {} was deleted", top.display()),
-            Ok(false) => format!("{} has no catalog", top.display()),
-            Err(e) => format!("Cannot delete the catalog of {}: {e}", top.display()),
-        });
-    }
-
     /// The catalog is made, or Esc stopped it.
     pub(crate) fn finish_catalog(&mut self, result: Result<crate::catalog::Made, String>) {
         let Some(job) = self.catalog_job.take() else {
@@ -714,47 +622,10 @@ impl App {
                 text
             }
         });
-    }
-
-    /// The logged files of the branch `id` the index takes.
-    fn index_files(&self, id: NodeId) -> Vec<crate::index::ToIndex> {
-        let root = self.tree.path(id);
-        let mut out = Vec::new();
-        for dir in self.tree.subtree(id) {
-            let path = self.tree.path(dir);
-            for f in &self.tree.node(dir).files {
-                let file = path.join(&f.name);
-                let relative = file.strip_prefix(&root).unwrap_or(&file);
-                if f.kind == crate::model::tree::FileKind::File
-                    && !crate::index::left_out(relative, &self.options.index_ignore)
-                {
-                    out.push(crate::index::ToIndex {
-                        path: file,
-                        stamp: crate::index::Stamp::of(f.size, f.modified),
-                    });
-                }
-            }
+        if let Some(ix) = &mut self.indexes {
+            ix.reload();
+            ix.select(crate::indexes::What::Disk, &job.top);
         }
-        out
-    }
-
-    pub(crate) fn start_index(&mut self, id: NodeId) {
-        if !crate::index::available() {
-            self.message = Some("This Xylem was built without the index of words".into());
-            return;
-        }
-        let root = self.tree.path(id);
-        let files = self.index_files(id);
-        self.index_job = Some(crate::index::IndexJob::start(root, files));
-    }
-
-    pub(crate) fn delete_index(&mut self, id: NodeId) {
-        let root = self.tree.path(id);
-        self.message = Some(match crate::index::delete(&root) {
-            Ok(true) => format!("The index of {} was deleted", root.display()),
-            Ok(false) => format!("{} has no index", root.display()),
-            Err(e) => format!("Cannot delete the index of {}: {e}", root.display()),
-        });
     }
 
     /// The indexing is over, or Esc stopped it.
@@ -799,6 +670,10 @@ impl App {
                 m
             }
         });
+        if let Some(ix) = &mut self.indexes {
+            ix.reload();
+            ix.select(crate::indexes::What::Words, &job.root);
+        }
     }
 
     /// Reads more of the contents for W.

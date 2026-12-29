@@ -390,16 +390,6 @@ pub struct Confirm {
 }
 
 const YES_NO: &[&str] = &["Yes", "No"];
-/// Alt+N: the words of the branch, or the files of the disk (also which of
-/// them to delete).
-pub(crate) const INDEX_OPTIONS: &[&str] = &["Words of the branch", "Files of the disk", "No"];
-/// Alt+N when the branch has an index or the disk a catalog.
-pub(crate) const INDEX_KEPT_OPTIONS: &[&str] = &[
-    "Words of the branch",
-    "Files of the disk",
-    "Delete one",
-    "No",
-];
 const COMPARE_OPTIONS: &[&str] = &[
     "Unique",
     "Newer",
@@ -447,14 +437,10 @@ pub(crate) enum ConfirmKind {
     KeepListing,
     /// W with `contains`: read the contents of the files, with no index?
     ReadContents,
-    /// Alt+N: index the words of this branch, or make the catalog of its
-    /// disk (or delete one of them).
-    IndexBranch {
-        id: NodeId,
-    },
-    /// Alt+N, Delete one: the index of the branch, or the catalog of the disk?
+    /// Del in the indexes (Alt+N in seeK): delete this index or catalog?
     DeleteIndex {
-        id: NodeId,
+        what: crate::indexes::What,
+        path: PathBuf,
     },
     DeleteDir {
         id: NodeId,
@@ -771,7 +757,7 @@ impl App {
         self.save_history();
     }
 
-    fn save_history(&mut self) {
+    pub(crate) fn save_history(&mut self) {
         if let Some(path) = &self.history_file
             && let Err(e) = state::save_history(path, &self.history)
         {
@@ -1317,17 +1303,11 @@ impl App {
                     self.message = Some("Nothing read: the list did not change".into());
                 }
             },
-            ConfirmKind::IndexBranch { id } => match choice {
-                'w' => self.start_index(id),
-                'f' => self.start_catalog(id),
-                'd' => self.ask_delete_index(id),
-                _ => {}
-            },
-            ConfirmKind::DeleteIndex { id } => match choice {
-                'w' => self.delete_index(id),
-                'f' => self.delete_catalog(id),
-                _ => {}
-            },
+            ConfirmKind::DeleteIndex { what, path } => {
+                if yes {
+                    self.delete_index_entry(what, &path);
+                }
+            }
             ConfirmKind::QueryOverSsh { sql, tagged } => {
                 if !yes {
                     self.message = Some("The query was not run".into());

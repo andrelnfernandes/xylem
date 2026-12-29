@@ -34,10 +34,9 @@ impl App {
                 ConfirmKind::DeleteReadingTime(_) => "configuration#reading-time",
                 ConfirmKind::CheckUpdates => "configuration#new-versions",
                 ConfirmKind::RemoveQuery(_) => "sql#ready-made-queries",
-                ConfirmKind::ReadContents
-                | ConfirmKind::IndexBranch { .. }
-                | ConfirmKind::DeleteIndex { .. }
-                | ConfirmKind::QueryOverSsh { .. } => "sql",
+                // Del in the indexes (Alt+N in seeK).
+                ConfirmKind::DeleteIndex { .. } => "sql#an-index",
+                ConfirmKind::ReadContents | ConfirmKind::QueryOverSsh { .. } => "sql",
                 ConfirmKind::DeleteFolders { .. } | ConfirmKind::ReadThroughNetwork(_) => {
                     "duplicates"
                 }
@@ -66,6 +65,13 @@ impl App {
             } else {
                 "configuration"
             };
+        }
+        if self.picker.is_some() && self.prompt.is_none() && self.indexes.is_some() {
+            return "picker";
+        }
+        // Alt+N in seeK: the section that tells what the indexes are.
+        if self.indexes.is_some() {
+            return "sql#an-index";
         }
         if self.bookmarks_view.is_some() {
             return "bookmarks";

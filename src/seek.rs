@@ -473,6 +473,27 @@ fn still_as(path: &std::path::Path, size: u64, modified: Option<SystemTime>) -> 
 const MAX_SHOWN: usize = 100_000;
 
 /// The state of the seeK box.
+/// A search waiting for its indexes: what it found out before, to go on
+/// with when the thread answers.
+pub struct IndexWait {
+    rx: std::sync::mpsc::Receiver<crate::index::Lookup>,
+    _stop: StopOnDrop,
+    text: String,
+    query: FileQuery,
+    candidates: Vec<Candidate>,
+    dirs: Vec<NodeId>,
+    tagged: bool,
+}
+
+/// Tells the thread of a search typed over to give up.
+struct StopOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub struct Seek {
     pub input: LineInput,
     pub universe: Universe,
@@ -527,6 +548,9 @@ pub struct Seek {
     remote: bool,
     /// The search of the whole disk, when that is the universe.
     pub disk: Option<DiskSearch>,
+    /// The indexes being looked up for the words typed, in a thread: the
+    /// box goes on taking keys meanwhile.
+    pub index_wait: Option<IndexWait>,
     /// Enter found results outside the tree: asked whether the top of the
     /// disk may become the tree of the window (y/n).
     pub confirm_reroot: bool,
@@ -565,6 +589,7 @@ impl Seek {
             open: None,
             remote: false,
             disk: None,
+            index_wait: None,
             confirm_reroot: false,
         }
     }
@@ -582,12 +607,12 @@ impl Seek {
     /// The box has work for `tick`: a search waiting for the pause in the
     /// typing, or files being read.
     pub fn wants_tick(&self) -> bool {
-        self.stale() || self.reading
+        self.stale() || self.reading || self.index_wait.is_some()
     }
 
     /// Nothing more to read: the results are all there are.
     pub fn done(&self) -> bool {
-        !self.stale() && !self.reading && !self.confirming
+        !self.stale() && !self.reading && !self.confirming && self.index_wait.is_none()
     }
 
     /// What the reading left out.
@@ -620,6 +645,7 @@ impl Seek {
         self.exts.clear();
         self.broken_index = None;
         self.disk = None;
+        self.index_wait = None;
         self.confirm_reroot = false;
         self.selected = 0;
         self.scroll = 0;
@@ -633,11 +659,17 @@ impl Seek {
         self.searched = Some((text.clone(), self.universe));
         self.clear();
         self.mode = mode_of(&text);
-        // A whole query runs on the files of the list, not on the universe
-        // (`App::start_select`): those are the ones counted.
+        // A whole query runs when Enter is pressed: on the list or its
+        // tagged files, counted here, or on files read from the disk then
+        // (`App::start_select_in`).
         if self.mode == Mode::Select {
             self.census = Census::default();
-            self.candidates = pane.list_count(self.universe == Universe::Tagged);
+            self.candidates = match self.universe {
+                Universe::Tagged | Universe::Visible => {
+                    pane.list_count(self.universe == Universe::Tagged)
+                }
+                _ => 0,
+            };
             return;
         }
         if self.universe == Universe::Disk {
@@ -672,14 +704,83 @@ impl Seek {
         }
         self.terms = query.terms().to_vec();
         let uses_index = self.terms.iter().any(|t| t.words.is_some()) && local;
-        let lookup = if uses_index {
-            crate::index::lookup(&crate::index::touching(&root), query.terms())
+        let roots = if uses_index {
+            crate::index::located(&crate::index::touching(&root))
         } else {
-            crate::index::Lookup::default()
+            Vec::new()
         };
+        if roots.is_empty() {
+            let lookup = crate::index::Lookup::default();
+            self.found_in_index(pane, &text, query, candidates, &dirs, tagged, lookup);
+            return;
+        }
+        // An index of a whole disk takes seconds to look up the first time:
+        // in a thread, so that typing goes on.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (terms, flag) = (self.terms.clone(), stop.clone());
+        let spawned = std::thread::Builder::new()
+            .name("seek-index".into())
+            .spawn(move || {
+                let lookup = crate::index::lookup_under(&roots, &terms, Some(&root), &flag);
+                let _ = tx.send(lookup);
+            });
+        if spawned.is_err() {
+            let lookup = crate::index::Lookup::default();
+            self.found_in_index(pane, &text, query, candidates, &dirs, tagged, lookup);
+            return;
+        }
+        self.index_wait = Some(IndexWait {
+            rx,
+            _stop: StopOnDrop(stop),
+            text,
+            query,
+            candidates,
+            dirs,
+            tagged,
+        });
+    }
+
+    /// Whether the indexes answered the search waiting for them: then it
+    /// goes on with what they said.
+    fn poll_index(&mut self, pane: &Pane) {
+        let Some(wait) = &self.index_wait else {
+            return;
+        };
+        let lookup = match wait.rx.try_recv() {
+            Ok(lookup) => lookup,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => crate::index::Lookup::default(),
+        };
+        let Some(wait) = self.index_wait.take() else {
+            return;
+        };
+        let IndexWait {
+            text,
+            query,
+            candidates,
+            dirs,
+            tagged,
+            ..
+        } = wait;
+        self.found_in_index(pane, &text, query, candidates, &dirs, tagged, lookup);
+    }
+
+    /// The rest of [`Seek::update_search`], once the indexes answered.
+    #[allow(clippy::too_many_arguments)]
+    fn found_in_index(
+        &mut self,
+        pane: &Pane,
+        text: &str,
+        query: FileQuery,
+        candidates: Vec<Candidate>,
+        dirs: &[NodeId],
+        tagged: bool,
+        lookup: crate::index::Lookup,
+    ) {
         self.broken_index = lookup.broken.first().map(|(root, why)| {
             format!(
-                "The index of {} could not be read ({why}): Alt+N there makes it again",
+                "The index of {} could not be read ({why}): Alt+N, Enter on it, makes it again",
                 root.display()
             )
         });
@@ -702,7 +803,7 @@ impl Seek {
         // What no file meets, part by part, when the names, dates and sizes
         // already say that nothing is found.
         let parts: Vec<String> = if self.mode == Mode::Condition {
-            and_parts(&text)
+            and_parts(text)
         } else {
             Vec::new()
         };
@@ -720,7 +821,7 @@ impl Seek {
         let nothing = job.found() == 0 && job.total() == 0;
         // Taken again only when nothing was found: it is rarely needed.
         let candidates = if nothing {
-            pane.candidates_in(&dirs, tagged)
+            pane.candidates_in(dirs, tagged)
         } else {
             Vec::new()
         };
@@ -738,7 +839,7 @@ impl Seek {
                 }
                 let one = ContentJob::new(
                     q,
-                    pane.candidates_in(&dirs, tagged),
+                    pane.candidates_in(dirs, tagged),
                     pane.content_opener(),
                     pane.probes(),
                     now,
@@ -751,7 +852,7 @@ impl Seek {
         }
         if nothing
             && (self.zero_parts.iter().any(|p| mentions_ext(p))
-                || (self.zero_parts.is_empty() && mentions_ext(&text)))
+                || (self.zero_parts.is_empty() && mentions_ext(text)))
         {
             let mut counts: HashMap<String, usize> = HashMap::new();
             for c in &candidates {
@@ -1140,6 +1241,7 @@ impl Seek {
 
     /// Reads the files for at most `budget`.
     pub fn step(&mut self, budget: Duration, pane: &Pane) {
+        self.poll_index(pane);
         if !self.reading {
             return;
         }
@@ -1265,7 +1367,7 @@ fn explanation(seek: &Seek) -> Vec<String> {
         ));
         if d.made.is_none() {
             lines.push(
-                "Alt+N, Files of the disk, makes a catalog of it: then seeK answers before the walk ends"
+                "Alt+N, then F, makes a catalog of the disk: then seeK answers before the walk ends"
                     .to_string(),
             );
         }

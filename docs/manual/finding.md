@@ -32,12 +32,12 @@ together, and Ctrl+T then tags all the files that passed.
 seeK looks in the folder and its subfolders, reading from the disk those not
 logged yet; Tab in its box changes that to this folder, the list, the tagged
 files or the whole disk. Enter makes the results the list. A catalog of the
-disk (Alt+N) makes the whole disk answer in seconds.
+disk (Alt+N in the box) makes the whole disk answer in seconds.
 
 ## Looking inside the files
 
 **seeK** (`K`) reads the text of the files by itself, and is instant on a
-branch indexed with Alt+N: words find files by name or text, and
+branch indexed with Alt+N in its box: words find files by name or text, and
 `content LIKE '%text%'` is part of a condition. **Ctrl+S** searches the
 tagged files for a piece of text and untags those without it, and Ctrl+V then
 shows each match.

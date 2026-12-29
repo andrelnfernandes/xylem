@@ -27,7 +27,7 @@ pub enum Command {
     Log,
     /// Alt+L: the directory under the cursor becomes the root of the window.
     LogHere,
-    /// Alt+N: index the contents of the branch, for `words()` in W.
+    /// Alt+N in the windows: says that the indexes are in seeK now.
     IndexBranch,
     /// Compares with the other window's directory and tags files.
     Compare,

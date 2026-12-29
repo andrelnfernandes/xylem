@@ -16,7 +16,7 @@ leave out the commands that do not work there.
 ## Reading a menu
 
 Each word is a command, and its capital letter is the key: `Copy` is `C`,
-`eXecute` is `X`, `iNdex` is `N`. In the CTRL and ALT menus the key is that
+`eXecute` is `X`, `seeK` is `K`. In the CTRL and ALT menus the key is that
 letter with Ctrl or Alt.
 
 The words are in alphabetical order by their key, with Quit last. Below them

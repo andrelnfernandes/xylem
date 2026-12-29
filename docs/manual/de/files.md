@@ -196,7 +196,6 @@ Archiv; dort liest `sha256()` in einer [Abfrage](sql.md) die Dateien.
 | `D` oder Del | Datei [löschen](delete.md) (Shift+Del: endgültig) |
 | `R` | Datei [umbenennen](rename.md); Ctrl+R benennt markierte Dateien mit einer Maske um |
 | `K` / `Ctrl+K` | [seeK](sql.md): Dateien über Wörter oder eine SQL-Bedingung finden (Ordner und Unterordner / markierte) |
-| `Alt+N` | die Wörter dieses Zweigs [indizieren](sql.md#ein-index) oder den [Katalog der Platte](sql.md#ein-katalog-der-platte) erstellen, damit seeK sofort antwortet |
 | `A` | [Berechtigungen](attributes.md) |
 | `N` | [Datum ändern](attributes.md) |
 | Alt+S | [Sortieren](sort.md) |
