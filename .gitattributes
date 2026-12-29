@@ -1,0 +1,4 @@
+# The manuals are compiled into xy (src/help.rs, build.rs) and shown by F1.
+# LF on every checkout, so that xy built on Windows (where Git may turn line
+# ends into CRLF) does not carry a CR at the end of each line of help.
+docs/manual/**/*.md text eol=lf
