@@ -5,7 +5,7 @@ autor perguntou o que valia trazer. Destes dois itens a beta de 24/12 trouxe a v
 dela: no Ctrl-F5, *Move* apaga os originais só depois de reler e testar o arquivo novo, e
 *Update* acrescenta a um arquivo existente em vez de recriá-lo.
 
-**Estado: proposta, ainda não aprovada pelo autor.** As marcas **(?)** são decisões em
+**Estado: etapas 1 a 3 feitas; 4 e 5 por fazer.** As marcas **(?)** são decisões em
 aberto, cada uma com a recomendação.
 
 ## O que existe hoje
@@ -353,6 +353,40 @@ recomendada:** manter a conferência em toda criação, como está.
 O custo do hash na gravação não foi medido à parte. Pelo SHA-256 com instruções da CPU,
 deve ficar abaixo de 1 s nesses 761 MB, perto dos 19–20 s de compressão.
 
+## Resultado da etapa 3 (2026-12-29)
+
+Decisões tomadas pela recomendação de cada **(?)** da Parte 1: o modo não fica
+lembrado; o apagar segue `delete_to_trash`; pastas que ficam vazias ficam; a
+conferência é pelo hash da gravação (etapa 2).
+
+- **`src/archive.rs`**: cada arquivo que entra guarda um retrato (`Snap`: tamanho,
+  data de modificação, tipo e, no Unix, dispositivo e inode), tirado do
+  `symlink_metadata` lido antes da leitura. `ArchiveJob::unchanged()`, depois da
+  conferência, devolve os que ainda batem com o retrato e não mudaram durante a
+  leitura (estes podem ser apagados) e os nomes dos outros. `ArchiveJob::check_name`
+  valida a extensão antes da pergunta, para não criar temporário que a resposta
+  "não" deixaria para trás.
+- **`src/app/prompts.rs`**: `PromptKind::CreateArchive` ganhou o `bool` do modo;
+  `ConfirmKind::ArchiveMove` pergunta `ARCHIVE 3 files (1.2 KiB) into x.zip, check
+  it, and delete the originals?` (ou `move the originals to trash`). Como root, o
+  prompt no modo mover e a pergunta levam o aviso.
+- **`src/app/commands.rs`**: F4 no prompt alterna o modo e o rótulo (`ARCHIVE` /
+  `ARCHIVE and DELETE`); o rodapé mostra `F4 copy/move`. Esc durante a gravação ou a
+  conferência diz `…was not created, and nothing was deleted`.
+- **`src/app/mod.rs`**: ao fim do `ArchiveJob`, com o modo mover, o que passou vai
+  para `Operation::delete`, e a mensagem do arquivo compactado vem antes do resumo
+  do apagar (`Archived 3 files into x.zip. Deleted 3 of 3 files`), por um campo
+  novo, `op_note`. Uma conferência que falha diz `; nothing was deleted`.
+- **Manual em inglês**: seção `Moving files into an archive (F4)` em `archives.md`,
+  a linha do F5 em `commands-keys.md`, e uma entrada em **New** nas notas da 0.12.0.
+  As traduções e `.github/release-notes/v0.12.0.md` ficam para o fim.
+
+Testes novos: `only_files_as_they_were_read_may_be_deleted_by_a_move` (arquivo que
+cresce, que muda de data, que some, e no Unix que é trocado por outro de mesmo
+tamanho e data); no app, mover com link simbólico (o link some, o alvo fica), F4 que
+não fica lembrado, "não" na pergunta, nome com extensão errada, lixeira com Oops,
+conferência que falha e Esc.
+
 ## Desenho
 
 - **`src/archive.rs`**
@@ -384,7 +418,7 @@ deve ficar abaixo de 1 s nesses 761 MB, perto dos 19–20 s de compressão.
    tar, é preciso um copiador de blocos próprio.
 2. **Feita em 2026-12-28** (resultado abaixo): a conferência ligada em toda criação,
    com hash durante a gravação e releitura antes do `rename`.
-3. **Parte 1, mover**: F4, pergunta, retrato, apagar.
+3. **Feita em 2026-12-29** (resultado abaixo): F4, pergunta, retrato, apagar.
 4. **Parte 2, Replace**: o caso simples da pergunta nova.
 5. **Parte 2, Add**: primeiro o `.zip`. Depois o copiador de blocos do tar, com seu
    alvo de fuzzing, e então `.tar` e `.tar.gz`.

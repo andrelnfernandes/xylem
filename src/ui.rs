@@ -3217,6 +3217,9 @@ fn prompt_lines(
             help.push(("F3", "invert"));
             help.push(("F4", "text/regex"));
         }
+        if prompt.is_create_archive() {
+            help.push(("F4", "copy/move"));
+        }
         if prompt.is_filespec() {
             help.push(("F2", "current"));
             help.push(("e.g.", "*.rs -*.bak >TODAY-7 >s1M"));

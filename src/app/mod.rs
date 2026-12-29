@@ -341,6 +341,12 @@ pub struct App {
     pruning: Option<PathBuf>,
     /// A Graft to another disk going on: a copy, then a delete.
     grafting: Option<graft_cmd::Grafting>,
+    /// Create archive with F4: once checked, delete what went in (to trash
+    /// or not).
+    pub(crate) archive_delete: Option<bool>,
+    /// What came before the operation going on, said before its summary
+    /// (the archive that a move into it created).
+    op_note: Option<String>,
     /// Tests only: Graft takes every destination as another disk.
     #[cfg(test)]
     pub(crate) graft_other_disk: bool,
@@ -514,6 +520,8 @@ impl App {
             settings: None,
             pruning: None,
             grafting: None,
+            archive_delete: None,
+            op_note: None,
             #[cfg(test)]
             graft_other_disk: false,
             last_trashed: Vec::new(),
@@ -906,28 +914,51 @@ impl App {
             job.step(budget);
             if job.is_done() {
                 let job = self.archive_job.take().unwrap();
+                let delete = self.archive_delete.take();
                 let (count, errors) = (job.total() - job.errors.len(), job.errors.clone());
-                let changed = job.changed.clone();
-                self.message = Some(match job.finish() {
-                    Ok(dest) => {
-                        if let Some(dir) = dest.parent() {
-                            self.rescan_everywhere(&[dir]);
-                        }
-                        let files = if count == 1 { "file" } else { "files" };
-                        let mut m = format!("Archived {count} {files} into {}", dest.display());
-                        if let Some(e) = errors.first() {
-                            m.push_str(&format!(". {} errors, first: {e}", errors.len()));
-                        }
-                        if let Some(name) = changed.first() {
-                            m.push_str(&format!(
-                                ". {} changed while being read, first: {name}",
-                                changed.len()
-                            ));
-                        }
-                        m
+                // A move deletes only what is still as it was read.
+                let (same, changed) = match delete {
+                    Some(_) => job.unchanged(),
+                    None => (Vec::new(), job.changed.clone()),
+                };
+                let dest = match job.finish() {
+                    Ok(dest) => dest,
+                    Err(e) => {
+                        let kept = if delete.is_some() {
+                            "; nothing was deleted"
+                        } else {
+                            ""
+                        };
+                        self.message = Some(format!("Cannot create archive: {e}{kept}"));
+                        return;
                     }
-                    Err(e) => format!("Cannot create archive: {e}"),
-                });
+                };
+                if let Some(dir) = dest.parent() {
+                    self.rescan_everywhere(&[dir]);
+                }
+                let files = if count == 1 { "file" } else { "files" };
+                let mut m = format!("Archived {count} {files} into {}", dest.display());
+                if let Some(e) = errors.first() {
+                    m.push_str(&format!(". {} errors, first: {e}", errors.len()));
+                }
+                if let Some(name) = changed.first() {
+                    let why = match delete {
+                        Some(_) => "kept, changed while archiving",
+                        None => "changed while being read",
+                    };
+                    m.push_str(&format!(". {} {why}, first: {name}", changed.len()));
+                }
+                match delete {
+                    Some(to_trash) if !same.is_empty() => {
+                        let sources = same
+                            .into_iter()
+                            .map(|(path, size)| ops::Source { path, size })
+                            .collect();
+                        self.op_note = Some(m);
+                        self.start_op(Operation::delete(sources, to_trash));
+                    }
+                    _ => self.message = Some(m),
+                }
             }
             return;
         }
@@ -1199,7 +1230,8 @@ impl App {
         {
             self.goto(parent);
         }
-        self.message = Some(format!("{prefix}{}", op.summary()));
+        let note = self.op_note.take().map(|n| n + ". ").unwrap_or_default();
+        self.message = Some(format!("{prefix}{note}{}", op.summary()));
         if let Some(note) = self.duplicates.as_ref().and_then(|v| v.after_delete())
             && let Some(m) = &mut self.message
         {

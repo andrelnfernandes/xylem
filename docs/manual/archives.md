@@ -46,3 +46,25 @@ before the data, exactly that many bytes go in: a file that grew is cut at the
 size it had, and one that shrank is filled with zeros, so the archive stays
 readable. A FIFO or other special file is left out of a ZIP, with an error,
 instead of waiting for a writer.
+
+### Moving files into an archive (F4)
+
+`F4` in the prompt switches between copying the files into the archive and
+moving them: the prompt then reads `ARCHIVE and DELETE`. The choice is not
+kept, so each F5 starts by copying. Enter asks first, with the number of files
+and their size.
+
+The originals are deleted only after the archive has passed the check above
+and got its name. A file is then looked at again, and is deleted only if it
+still has the size, modification time and type (on Unix, also the inode) that
+it had before it was read. A file that changed, meanwhile or since, stays,
+and the message counts it ("kept, changed while archiving"). A file that could
+not be read is not in the archive, so it is not deleted either. A symbolic
+link is deleted as a link; what it points to stays. Folders left empty stay;
+Prune removes them.
+
+The files go to the trash when the "delete to trash" option (F12) is on, as
+with Delete, and Oops brings them back. Until the check ends, `Esc` or a
+failed check leaves every original in place and no archive; once the deleting
+has started, `Esc` stops it and the archive is complete. Nothing stops another
+program from writing to a file between that last look and its deletion.

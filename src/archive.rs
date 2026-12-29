@@ -879,25 +879,38 @@ pub struct ArchiveJob {
     /// Files that changed while they were read: the archive holds what was read.
     pub changed: Vec<String>,
     wrote: Vec<(String, Wrote)>,
+    /// The items that went in (by index), what each was before it was read,
+    /// and whether it changed while read: what a move may delete.
+    went_in: Vec<(usize, Snap, bool)>,
     phase: Phase,
     /// The check's progress, and its stop.
     watch: Arc<Watch>,
     check_total: u64,
     /// Tests: changes the closed archive before it is read back.
     #[cfg(test)]
-    tamper: Option<fn(&Path)>,
+    pub(crate) tamper: Option<fn(&Path)>,
 }
 
 impl ArchiveJob {
-    pub fn new(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
+    /// The format of an archive named `dest`, or why it cannot be created.
+    fn kind_of(dest: &Path) -> io::Result<Kind> {
         // Reads more formats than it creates.
         let creatable = |k: &Kind| matches!(k, Kind::Zip | Kind::Tar | Kind::TarGz);
-        let kind = Kind::detect(dest).filter(creatable).ok_or_else(|| {
+        Kind::detect(dest).filter(creatable).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "use a name ending in .zip, .tar, .tar.gz or .tgz",
             )
-        })?;
+        })
+    }
+
+    /// Whether an archive can be named `dest`, before anything is written.
+    pub fn check_name(dest: &Path) -> io::Result<()> {
+        Self::kind_of(dest).map(drop)
+    }
+
+    pub fn new(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
+        let kind = Self::kind_of(dest)?;
         let (file, tmp) = crate::platform::create_tmp(dest)?;
         let writer = match kind {
             Kind::Zip => Writer::Zip(Box::new(zip::ZipWriter::new(file))),
@@ -919,6 +932,7 @@ impl ArchiveJob {
             errors: Vec::new(),
             changed: Vec::new(),
             wrote: Vec::new(),
+            went_in: Vec::new(),
             phase: Phase::Writing,
             watch: Arc::default(),
             check_total: 0,
@@ -963,11 +977,12 @@ impl ArchiveJob {
                 let item = &self.items[self.next];
                 let writer = self.writer.as_mut().expect("writer open until checked");
                 match add(writer, item) {
-                    Ok((wrote, changed)) => {
+                    Ok((wrote, changed, snap)) => {
                         if changed {
                             self.changed.push(item.name.clone());
                         }
                         self.wrote.push((item.name.clone(), wrote));
+                        self.went_in.push((self.next, snap, changed));
                     }
                     Err(Failed::Skipped(e)) => {
                         self.errors.push(format!("{}: {e}", item.path.display()));
@@ -1030,6 +1045,24 @@ impl ArchiveJob {
             rx,
             thread: Some(thread),
         };
+    }
+
+    /// Once checked, for a move: the files that went in and are still as
+    /// they were before being read (path and size), and the names of those
+    /// that changed, meanwhile or since. The archive holds what was read, so
+    /// only the first may be deleted.
+    pub fn unchanged(&self) -> (Vec<(PathBuf, u64)>, Vec<String>) {
+        let (mut same, mut kept) = (Vec::new(), Vec::new());
+        for (i, snap, changed) in &self.went_in {
+            let item = &self.items[*i];
+            let now = std::fs::symlink_metadata(&item.path).ok();
+            if !changed && now.is_some_and(|m| Snap::of(&m) == *snap) {
+                same.push((item.path.clone(), item.size));
+            } else {
+                kept.push(item.name.clone());
+            }
+        }
+        (same, kept)
     }
 
     /// Puts the archive in place if the check found it right; otherwise
@@ -1105,16 +1138,51 @@ fn changed_since(path: &Path, before: &std::fs::Metadata, read: u64) -> bool {
         })
 }
 
-/// Adds one file: what it must read back as, and whether it changed while it
-/// was read.
-fn add(writer: &mut Writer, item: &ArchiveItem) -> Result<(Wrote, bool), Failed> {
+/// What a file was before it was read: one that is no longer so (another
+/// size, date, type or, on Unix, inode) is not deleted by a move.
+#[derive(Debug, Clone, PartialEq)]
+struct Snap {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    file_type: std::fs::FileType,
+    #[cfg(unix)]
+    inode: (u64, u64),
+}
+
+impl Snap {
+    fn of(meta: &std::fs::Metadata) -> Self {
+        Snap {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+            file_type: meta.file_type(),
+            #[cfg(unix)]
+            inode: {
+                use std::os::unix::fs::MetadataExt;
+                (meta.dev(), meta.ino())
+            },
+        }
+    }
+}
+
+/// Adds one file: what it must read back as, whether it changed while it
+/// was read, and what it was before.
+fn add(writer: &mut Writer, item: &ArchiveItem) -> Result<(Wrote, bool, Snap), Failed> {
     let meta = std::fs::symlink_metadata(&item.path).map_err(Failed::Skipped)?;
+    let snap = Snap::of(&meta);
+    add_with(writer, item, &meta).map(|(wrote, changed)| (wrote, changed, snap))
+}
+
+fn add_with(
+    writer: &mut Writer,
+    item: &ArchiveItem,
+    meta: &std::fs::Metadata,
+) -> Result<(Wrote, bool), Failed> {
     match writer {
-        Writer::Tar(t) => add_tar(t, item, &meta),
-        Writer::TarGz(t) => add_tar(t, item, &meta),
+        Writer::Tar(t) => add_tar(t, item, meta),
+        Writer::TarGz(t) => add_tar(t, item, meta),
         Writer::Zip(z) => {
             let mut opts = zip::write::SimpleFileOptions::default()
-                .unix_permissions(crate::platform::unix_mode(&meta) & 0o7777);
+                .unix_permissions(crate::platform::unix_mode(meta) & 0o7777);
             if let Ok(t) = meta.modified() {
                 use chrono::{Datelike, Timelike};
                 let t = chrono::DateTime::<Local>::from(t);
@@ -1147,7 +1215,7 @@ fn add(writer: &mut Writer, item: &ArchiveItem) -> Result<(Wrote, bool), Failed>
             match io::copy(&mut hashed, z.as_mut()) {
                 Ok(size) => {
                     let sha = hashed.sha();
-                    let changed = changed_since(&item.path, &meta, size);
+                    let changed = changed_since(&item.path, meta, size);
                     Ok((Wrote::File { size, sha }, changed))
                 }
                 Err(e) => match z.abort_file() {
@@ -1986,6 +2054,58 @@ pub mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|n| n.contains(name))
             .collect()
+    }
+
+    #[test]
+    fn only_files_as_they_were_read_may_be_deleted_by_a_move() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        for name in ["same", "grown", "touched", "gone", "swapped"] {
+            std::fs::write(p.join(name), "12345").unwrap();
+        }
+        let items = ["same", "grown", "touched", "gone", "swapped", "missing"]
+            .iter()
+            .map(|n| item(p.join(n), n))
+            .collect();
+        let mut job = ArchiveJob::new(&p.join("out.tar"), items).unwrap();
+        while !job.is_done() {
+            job.step(std::time::Duration::ZERO);
+        }
+        // After they were read: one grows, one gets another date, one is
+        // deleted, one is replaced by another file of the same size.
+        std::fs::write(p.join("grown"), "123456").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(86_400);
+        File::options()
+            .write(true)
+            .open(p.join("touched"))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        std::fs::remove_file(p.join("gone")).unwrap();
+        let date = std::fs::metadata(p.join("swapped"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        std::fs::write(p.join("other"), "12345").unwrap();
+        File::options()
+            .write(true)
+            .open(p.join("other"))
+            .unwrap()
+            .set_modified(date)
+            .unwrap();
+        std::fs::rename(p.join("other"), p.join("swapped")).unwrap();
+
+        let (same, kept) = job.unchanged();
+        assert_eq!(same, vec![(p.join("same"), 5)]);
+        // `missing` never went in: an error, neither deleted nor kept here.
+        let mut want = vec!["grown", "touched", "gone"];
+        if cfg!(unix) {
+            // Another inode: only Unix tells.
+            want.push("swapped");
+        }
+        assert_eq!(kept, want);
+        assert_eq!(job.errors.len(), 1, "{:?}", job.errors);
+        job.finish().unwrap();
     }
 
     #[test]
