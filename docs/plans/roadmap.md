@@ -81,14 +81,20 @@ programa; [viewer-comics.md](viewer-comics.md)), o leitor de PDF em Rust
 ([viewer-pdf.md](viewer-pdf.md)) num processo preso pelo kernel no Linux
 ([sandbox-pdf.md](sandbox-pdf.md)), e o `c` que copia o valor de um nó da árvore.
 
-A **0.12.0** (2026-12-25) traz a consulta inteira no `W` (SQLite sobre a lista;
-[query.md](query.md)) e as expressões regulares nas condições e na busca do viewer, o
-`xy --view` como pager ([cli-view.md](cli-view.md)), o Graft ([graft.md](graft.md)), a
-velocidade e o tempo restante do Copy e do Move ([copy-eta.md](copy-eta.md)), os livros
-em páginas e os Mobipocket, as ferramentas pequenas ([swiss-knife.md](swiss-knife.md)),
-os leitores de imagens, certificados, executáveis e tabelas em processos à parte
-([table-worker.md](table-worker.md), [autoview-worker.md](autoview-worker.md)), e as
-montagens de nuvem sem travar as teclas ([network-off-ui.md](network-off-ui.md)).
+A **0.12.0** troca o `W` e o `P` pelo seeK (`K`): uma caixa só para palavras, uma
+condição SQL ou uma consulta inteira (SQLite sobre a lista; [query.md](query.md)), com
+os resultados enquanto se digita, na pasta, na lista, nos marcados ou no disco inteiro,
+um catálogo do disco, as colunas `created`, `owner` e `group_name` e o que os arquivos
+dizem de si ([query-metadata.md](query-metadata.md)). Traz também as expressões
+regulares nas condições e na busca do viewer, o `xy --view` como pager
+([cli-view.md](cli-view.md)), o Xylem como escolhedor de arquivos de outro programa
+([chooser-file.md](chooser-file.md)), o `P` que toca áudio e vídeo, três temas, o Graft
+([graft.md](graft.md)), a velocidade e o tempo restante do Copy e do Move
+([copy-eta.md](copy-eta.md)), os livros em páginas e os Mobipocket, as ferramentas
+pequenas ([swiss-knife.md](swiss-knife.md)), os leitores de imagens, certificados,
+executáveis e tabelas em processos à parte ([table-worker.md](table-worker.md),
+[autoview-worker.md](autoview-worker.md)), as montagens de nuvem sem travar as teclas
+([network-off-ui.md](network-off-ui.md)) e duas rodadas de correções no Windows.
 
 Decisões já tomadas:
 

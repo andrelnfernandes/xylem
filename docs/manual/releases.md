@@ -92,6 +92,9 @@ of each version are on
   after the dump shows the runs of text among its bytes, with their offsets,
   as `strings` does. [The data inspector](viewer.md#the-data-inspector),
   [The text inside a binary file](viewer.md#the-text-inside-a-binary-file)
+- `g` in the viewer takes a part of the file as well as a line or an offset:
+  `40%` goes 40% of the way in, in a text, a tree, hex, the dump and the runs
+  of text, as it already did in a book. [The viewer](viewer.md)
 - Info (Alt+I) counts the lines, words and characters of a text file and
   lists the extended attributes of a file, and a `.torrent` opens as a report
   of what it would download. [Information](info.md), [Torrents](viewer.md#torrents)
@@ -188,21 +191,23 @@ of each version are on
   more: the Recycle Bin keeps such an item but cannot put it back, and
   Explorer does not say so. [Delete](delete.md)
 - A folder opened on a path of 260 characters or more showed `\\?\` before
-  it, and F1 over the Search Box (`P`) left the box on top of the help.
+  it.
 - On Windows, `A` did not change the attributes of a file whose path has
   260 characters or more, and such a file could not be deleted when it was
   read-only.
-- The Search Box (`P`) finds words inside the files: a condition typed there,
-  such as `ext = 'exe'`, now gets a line that points to W.
 - With `sort` set in the configuration, Xylem starts with the cursor on the
   first file of that order.
 - An EPUB with more than 10,000 files inside opens; the limit is now
   100,000, and past it the viewer says so.
 - A start removes from the cache the temporary folders of runs that ended
   without removing theirs (not on Windows).
+- Esc did not stop a log (`*` in the tree), though the footer says
+  `Esc cancel`, and what was typed in a box showed only when the work ended.
+  Every Unix terminal had it.
 
 Thanks to zoomosis, who asked for the pager and for five of these changes,
-found and fixed its hang on macOS, and made the PDF reader build on FreeBSD.
+found and fixed its hang on macOS, made the PDF reader build on FreeBSD, and
+wrote the parts (`40%`) of `g` in the viewer.
 
 ## 0.11.0
 

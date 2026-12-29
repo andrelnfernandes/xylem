@@ -96,6 +96,10 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   texto que há entre os bytes, com os offsets, como o `strings`.
   [O inspetor de dados](viewer.md#o-inspetor-de-dados),
   [O texto dentro de um arquivo binário](viewer.md#o-texto-dentro-de-um-arquivo-binário)
+- O `g` do viewer aceita uma parte do arquivo, além de uma linha ou de um
+  deslocamento: `40%` vai a 40% do caminho, num texto, numa árvore, no hex,
+  no dump e nas sequências de texto, como já fazia num livro.
+  [O viewer](viewer.md)
 - Info (Alt+I) conta as linhas, palavras e caracteres de um arquivo de texto
   e lista os atributos estendidos de um arquivo, e um `.torrent` abre como um
   relatório do que ele baixaria. [Informações](info.md),
@@ -197,23 +201,23 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   caracteres ou mais: a Lixeira guarda o item mas não consegue devolvê-lo, e
   o Explorer não avisa. [Excluir](delete.md)
 - Uma pasta aberta num caminho de 260 caracteres ou mais aparecia com `\\?\`
-  na frente, e o F1 sobre a caixa de busca (`P`) deixava a caixa por cima da
-  ajuda.
+  na frente.
 - No Windows, o `A` não mudava os atributos de um arquivo cujo caminho tem
   260 caracteres ou mais, e um arquivo assim não era apagado quando era só de
   leitura.
-- A caixa de busca (`P`) procura palavras dentro dos arquivos: uma condição
-  digitada nela, como `ext = 'exe'`, agora recebe uma linha que indica o W.
 - Com `sort` definido na configuração, o Xylem começa com o cursor no
   primeiro arquivo dessa ordem.
 - Um EPUB com mais de 10.000 arquivos dentro abre; o limite agora é 100.000,
   e acima dele o visualizador avisa.
 - Ao iniciar, o Xylem remove do cache as pastas temporárias de execuções que
   terminaram sem remover a sua (não no Windows).
+- O Esc não parava um log (`*` na árvore), embora o rodapé diga
+  `Esc cancel`, e o que se digitava numa caixa só aparecia no fim do
+  trabalho. Todo terminal Unix tinha isso.
 
 Obrigado ao zoomosis, que pediu o pager e cinco dessas mudanças, achou e
-corrigiu o travamento dele no macOS, e fez o leitor de PDF compilar no
-FreeBSD.
+corrigiu o travamento dele no macOS, fez o leitor de PDF compilar no
+FreeBSD e escreveu as partes (`40%`) do `g` no viewer.
 
 ## 0.11.0
 

@@ -17,7 +17,7 @@ Comics und PDFs öffnen sich Seite für Seite (siehe [Comics](#comics) und [PDF]
 | `W` | Zeilenumbruch ein oder aus |
 | `#` oder `L` | Zeilennummern ein oder aus (im Textmodus) |
 | `2` `4` `8` | in einem Text ein Tabstopp alle so viele Spalten; `0` kehrt zu dem zurück, mit dem Xylem gestartet ist (8 oder das `-tN` von [`xy --view`](cli.md)). Er gilt auch für die nächsten Texte, bis Xylem endet |
-| `g` oder `:` | zu einer Zeile springen (Byte-Offset im Hex-Modus, Tabellenzeile im Tabellenmodus) |
+| `g` oder `:` | zu einer Zeile springen (Byte-Offset im Hex-Modus, Tabellenzeile im Tabellenmodus) oder zu einem Anteil der Datei: `40%` geht 40 % weit hinein |
 | `I` | im Hex-Modus der [Dateninspektor](#der-dateninspektor): die Bytes an einem Cursor als Zahlen und Datumsangaben |
 | `&` | zeigt nur passende Zeilen, einfacher Text oder Regex ([Zeilen filtern](filter.md)); im Tabellenmodus der SQL-Filter |
 | Ctrl+B | eine Ausgabezeile pro angezeigtem Datensatz oder Zeile ([Batch im Betrachter](execute.md)) |

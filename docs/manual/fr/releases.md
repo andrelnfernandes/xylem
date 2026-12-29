@@ -105,6 +105,10 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   suites de texte trouvées parmi ses octets, avec leurs décalages, comme
   `strings`. [L'inspecteur de données](viewer.md#linspecteur-de-données),
   [Le texte dans un fichier binaire](viewer.md#le-texte-dans-un-fichier-binaire)
+- `g` dans la visionneuse prend une partie du fichier en plus d'une ligne ou
+  d'un décalage : `40%` va à 40 % du chemin, dans un texte, un arbre, en
+  hexadécimal, dans le dump et dans les suites de texte, comme il le faisait
+  déjà dans un livre. [La visionneuse](viewer.md)
 - Info (Alt+I) compte les lignes, les mots et les caractères d'un fichier
   texte et liste les attributs étendus d'un fichier, et un `.torrent` s'ouvre
   comme un rapport de ce qu'il téléchargerait. [Informations](info.md),
@@ -212,24 +216,23 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   caractères ou plus : la Corbeille garde l'élément mais ne peut pas le
   remettre en place, et l'Explorateur ne le dit pas. [Supprimer](delete.md)
 - Un dossier ouvert sur un chemin de 260 caractères ou plus affichait `\\?\`
-  devant, et F1 sur la boîte de recherche (`P`) laissait la boîte par-dessus
-  l'aide.
+  devant.
 - Sous Windows, `A` ne changeait pas les attributs d'un fichier dont le
   chemin a 260 caractères ou plus, et un tel fichier ne se supprimait pas
   quand il était en lecture seule.
-- La boîte de recherche (`P`) cherche des mots dans les fichiers : une
-  condition tapée dedans, comme `ext = 'exe'`, reçoit maintenant une ligne qui
-  renvoie à W.
 - Avec `sort` défini dans la configuration, Xylem démarre avec le curseur sur
   le premier fichier de cet ordre.
 - Un EPUB de plus de 10 000 fichiers s'ouvre ; la limite est maintenant de
   100 000, et au-delà la visionneuse le dit.
 - Un démarrage supprime du cache les dossiers temporaires des exécutions qui
   se sont terminées sans supprimer le leur (pas sous Windows).
+- Échap n'arrêtait pas une lecture (`*` dans l'arbre), bien que le bas de
+  l'écran dise `Esc cancel`, et ce qu'on tapait dans une boîte n'apparaissait
+  qu'à la fin du travail. Tout terminal Unix l'avait.
 
 Merci à zoomosis, qui a demandé le pager et cinq de ces changements, a
-trouvé et corrigé son blocage sous macOS, et a fait compiler le lecteur de
-PDF sous FreeBSD.
+trouvé et corrigé son blocage sous macOS, a fait compiler le lecteur de PDF
+sous FreeBSD, et a écrit les parties (`40%`) de `g` dans la visionneuse.
 
 ## 0.11.0
 
