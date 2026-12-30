@@ -20,6 +20,8 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{Local, NaiveDate, TimeZone};
 
+pub(crate) mod tar_records;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Zip,
@@ -843,7 +845,47 @@ enum Wrote {
     Link(Vec<u8>),
     /// Anything else (a FIFO in a TAR): only its name is checked.
     Other,
+    /// Add: an entry of the old ZIP, copied without decompressing it. Its
+    /// size, CRC-32 and compressed size are checked, and its compressed
+    /// bytes read back to the end.
+    ZipCopied {
+        name: Vec<u8>,
+        size: u64,
+        crc: u32,
+        packed: u64,
+    },
+    /// Add: a record of the old TAR, copied as bytes: the SHA-256 of all of
+    /// them (headers, data and padding) is checked.
+    TarCopied {
+        name: Vec<u8>,
+        sha: [u8; 32],
+    },
 }
+
+/// Add: the archive already at the destination, whose entries go into the
+/// new one after the new files.
+enum Old {
+    Zip {
+        zip: Box<zip::ZipArchive<BufReader<File>>>,
+        next: usize,
+    },
+    Tar {
+        records: tar_records::Records<Box<dyn Read>>,
+        /// The record being copied, whose data is not all in yet: its
+        /// name, the hash of its bytes so far, and whether it is an entry.
+        open: Option<(Vec<u8>, sha2::Sha256, bool)>,
+        /// The data of a record left out is being passed over.
+        skipping: bool,
+    },
+}
+
+/// How much of one TAR record's data is copied before looking at the
+/// time: a hostile `.tar.gz` may decompress to terabytes in one entry.
+const COPY_SLICE: u64 = if cfg!(test) {
+    64 * 1024
+} else {
+    4 * 1024 * 1024
+};
 
 /// Where an [`ArchiveJob`] is.
 enum Phase {
@@ -885,6 +927,17 @@ pub struct ArchiveJob {
     /// Replace: the archive already at `dest`, as it was when this began.
     /// It gives way only to a checked archive, and only if still so.
     replaces: Option<Snap>,
+    /// Add: the entries of the old archive still to copy.
+    old: Option<Old>,
+    /// Add: whether this adds to the archive at `dest`.
+    adds: bool,
+    /// The ZIP comment, kept from the old archive.
+    comment: Vec<u8>,
+    /// Add: old entries copied, left out for a new entry of the same name,
+    /// and copied with a name Xylem does not list (`..`, absolute).
+    pub copied: usize,
+    pub replaced: usize,
+    pub unlisted: usize,
     phase: Phase,
     /// The check's progress, and its stop.
     watch: Arc<Watch>,
@@ -957,6 +1010,219 @@ impl ArchiveJob {
         self.replaces.is_some()
     }
 
+    /// Whether this adds to the archive at `dest`.
+    pub fn adds(&self) -> bool {
+        self.adds
+    }
+
+    /// Add: a new archive with the new files and then the entries of the
+    /// archive at `dest`, copied as they are (an entry with the name of a
+    /// new file is left out), that takes its place once checked. The old
+    /// archive must be what its name says, by its contents, and is never
+    /// written to.
+    pub fn adding(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
+        let old_meta = Self::replaceable(dest)?;
+        let kind = Self::kind_of(dest)?;
+        let new_bytes: u64 = items.iter().map(|i| i.size).sum();
+        let needs = old_meta.len().saturating_add(new_bytes);
+        if let Some(space) = dest.parent().and_then(|d| {
+            crate::platform::disk_space(if d.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                d
+            })
+        }) && space.available < needs
+        {
+            return Err(io::Error::other(format!(
+                "it needs {} free for the new archive, and there are {}",
+                crate::info::human(needs),
+                crate::info::human(space.available)
+            )));
+        }
+        let not = |what: &str, e: &dyn std::fmt::Display| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("it is not a {what} archive ({e})"),
+            )
+        };
+        let open = || crate::platform::open_no_follow(dest);
+        let (old, comment) = match kind {
+            Kind::Zip => {
+                let zip =
+                    zip::ZipArchive::new(BufReader::new(open()?)).map_err(|e| not("ZIP", &e))?;
+                if zip.len() > MAX_ENTRIES {
+                    return Err(io::Error::other(format!(
+                        "it holds more than {MAX_ENTRIES} entries"
+                    )));
+                }
+                // The crate keeps only one of two entries of the same name:
+                // copying would lose the other without a word.
+                if zip.has_duplicate_names() {
+                    return Err(io::Error::other(
+                        "it holds two entries of the same name, and one would be lost",
+                    ));
+                }
+                let comment = zip.comment().to_vec();
+                let zip = Box::new(zip);
+                (Old::Zip { zip, next: 0 }, comment)
+            }
+            _ => {
+                let input = |file: File| -> Box<dyn Read> {
+                    let file = BufReader::new(file);
+                    match kind {
+                        Kind::Tar => Box::new(file),
+                        _ => Box::new(flate2::read::MultiGzDecoder::new(file)),
+                    }
+                };
+                // The first record must read: a ZIP named .tar is not one.
+                tar_records::Records::new(input(open()?))
+                    .next()
+                    .map_err(|e| not("TAR", &e))?;
+                let records = tar_records::Records::new(input(open()?));
+                (
+                    Old::Tar {
+                        records,
+                        open: None,
+                        skipping: false,
+                    },
+                    Vec::new(),
+                )
+            }
+        };
+        let mut job = Self::new(dest, items)?;
+        if let Err(e) = std::fs::set_permissions(&job.tmp, old_meta.permissions()) {
+            let _ = std::fs::remove_file(&job.tmp);
+            return Err(e);
+        }
+        if let Some(Writer::Zip(z)) = &mut job.writer
+            && !comment.is_empty()
+            && let Err(e) = z.set_raw_comment(comment.clone().into_boxed_slice())
+        {
+            job.cancel();
+            return Err(io::Error::other(e));
+        }
+        job.replaces = Some(Snap::of(&old_meta));
+        job.old = Some(old);
+        job.adds = true;
+        job.comment = comment;
+        Ok(job)
+    }
+
+    /// Add: copies old entries until `budget` is exceeded; true once all
+    /// are in. An error loses the new archive (never the old one).
+    fn copy_old(&mut self, start: std::time::Instant, budget: Duration) -> Result<bool, String> {
+        let new: std::collections::HashSet<Vec<u8>> = self
+            .wrote
+            .iter()
+            .filter(|(_, w)| !matches!(w, Wrote::ZipCopied { .. } | Wrote::TarCopied { .. }))
+            .map(|(name, _)| name.as_bytes().to_vec())
+            .collect();
+        let writer = self.writer.as_mut().expect("writer open until checked");
+        let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", self.dest.display());
+        let Some(old) = &mut self.old else {
+            return Ok(true);
+        };
+        loop {
+            if self.copied + self.replaced > MAX_ENTRIES {
+                return Err(failed(&format!("more than {MAX_ENTRIES} entries")));
+            }
+            match (&mut *old, &mut *writer) {
+                (Old::Zip { zip, next }, Writer::Zip(z)) => {
+                    if *next >= zip.len() {
+                        return Ok(true);
+                    }
+                    let entry = zip.by_index_raw(*next).map_err(|e| failed(&e))?;
+                    *next += 1;
+                    let name = entry.name_raw().to_vec();
+                    if new.contains(&name) {
+                        self.replaced += 1;
+                    } else {
+                        if unlisted(&String::from_utf8_lossy(&name)) {
+                            self.unlisted += 1;
+                        }
+                        let wrote = Wrote::ZipCopied {
+                            name: name.clone(),
+                            size: entry.size(),
+                            crc: entry.crc32(),
+                            packed: entry.compressed_size(),
+                        };
+                        z.raw_copy_file(entry).map_err(|e| failed(&e))?;
+                        let lossy = String::from_utf8_lossy(&name).into_owned();
+                        self.wrote.push((lossy, wrote));
+                        self.copied += 1;
+                    }
+                }
+                (
+                    Old::Tar {
+                        records,
+                        open,
+                        skipping,
+                    },
+                    w @ (Writer::Tar(_) | Writer::TarGz(_)),
+                ) => {
+                    use sha2::Digest;
+                    if *skipping {
+                        *skipping = !records
+                            .copy_some(&mut io::sink(), &mut |_| {}, COPY_SLICE)
+                            .map_err(|e| failed(&e))?;
+                        if start.elapsed() >= budget {
+                            return Ok(false);
+                        }
+                        continue;
+                    }
+                    let out: &mut dyn Write = match w {
+                        Writer::Tar(t) => t.get_mut(),
+                        Writer::TarGz(t) => t.get_mut(),
+                        Writer::Zip(_) => unreachable!(),
+                    };
+                    if open.is_none() {
+                        let Some(head) = records.next().map_err(|e| failed(&e))? else {
+                            return Ok(true);
+                        };
+                        let name = String::from_utf8_lossy(&head.name).into_owned();
+                        let link = String::from_utf8_lossy(&head.link).into_owned();
+                        if head.flag == b'1' && new.contains(&head.link) {
+                            return Err(format!(
+                                "{name} in {} is a hard link to {link}, which the new {link} would change; nothing was added",
+                                self.dest.display(),
+                            ));
+                        }
+                        let entry = head.flag != b'g';
+                        if entry && new.contains(&head.name) {
+                            self.replaced += 1;
+                            *skipping = true;
+                            continue;
+                        }
+                        if entry && unlisted(&name) {
+                            self.unlisted += 1;
+                        }
+                        let mut sha = sha2::Sha256::new();
+                        sha.update(&head.bytes);
+                        out.write_all(&head.bytes).map_err(|e| failed(&e))?;
+                        *open = Some((head.name, sha, entry));
+                    }
+                    let (_, sha, _) = open.as_mut().expect("opened above");
+                    let all = records
+                        .copy_some(out, &mut |b| sha.update(b), COPY_SLICE)
+                        .map_err(|e| failed(&e))?;
+                    if all {
+                        let (name, sha, entry) = open.take().expect("opened above");
+                        if entry {
+                            self.copied += 1;
+                        }
+                        let lossy = String::from_utf8_lossy(&name).into_owned();
+                        let sha = sha.finalize().into();
+                        self.wrote.push((lossy, Wrote::TarCopied { name, sha }));
+                    }
+                }
+                _ => unreachable!("the old archive is of the new one's kind"),
+            }
+            if start.elapsed() >= budget {
+                return Ok(false);
+            }
+        }
+    }
+
     pub fn new(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
         let kind = Self::kind_of(dest)?;
         let (file, tmp) = crate::platform::create_tmp(dest)?;
@@ -982,6 +1248,12 @@ impl ArchiveJob {
             wrote: Vec::new(),
             went_in: Vec::new(),
             replaces: None,
+            old: None,
+            adds: false,
+            comment: Vec::new(),
+            copied: 0,
+            replaced: 0,
+            unlisted: 0,
             phase: Phase::Writing,
             watch: Arc::default(),
             check_total: 0,
@@ -1048,6 +1320,14 @@ impl ArchiveJob {
                     return;
                 }
             }
+            match self.copy_old(start, budget) {
+                Ok(true) => self.old = None,
+                Ok(false) => return,
+                Err(why) => {
+                    self.phase = Phase::Checked(Err(why));
+                    return;
+                }
+            }
             self.start_check();
         }
         if let Phase::Checking { rx, .. } = &self.phase {
@@ -1085,8 +1365,16 @@ impl ArchiveJob {
             .sum();
         let (tx, rx) = mpsc::channel();
         let (path, kind, watch) = (self.tmp.clone(), self.kind, self.watch.clone());
+        let (adds, comment) = (self.adds, self.comment.clone());
         let thread = std::thread::spawn(move || {
-            let result = crate::panic_guard::catch(|| check_archive(&path, kind, &wrote, &watch))
+            let check = || {
+                if adds && matches!(kind, Kind::Tar | Kind::TarGz) {
+                    check_tar_records(&path, kind, &wrote, &watch)
+                } else {
+                    check_archive(&path, kind, &wrote, &comment, &watch)
+                }
+            };
+            let result = crate::panic_guard::catch(check)
                 .unwrap_or_else(|| Err("the archive cannot be read back".into()));
             let _ = tx.send(result);
         });
@@ -1409,6 +1697,7 @@ fn check_archive(
     path: &Path,
     kind: Kind,
     wrote: &[(String, Wrote)],
+    comment: &[u8],
     watch: &Watch,
 ) -> Result<(), String> {
     let cannot = |e: &dyn std::fmt::Display| format!("cannot read it back: {e}");
@@ -1424,7 +1713,37 @@ fn check_archive(
                     wrote.len()
                 ));
             }
+            if zip.comment() != comment {
+                return Err("the check found another archive comment".into());
+            }
             for (i, (name, w)) in wrote.iter().enumerate() {
+                if let Wrote::ZipCopied {
+                    name: raw,
+                    size,
+                    crc,
+                    packed,
+                } = w
+                {
+                    let mut entry = zip.by_index_raw(i).map_err(|e| cannot(&e))?;
+                    let same = entry.name_raw() == raw.as_slice()
+                        && entry.size() == *size
+                        && entry.crc32() == *crc
+                        && entry.compressed_size() == *packed;
+                    if !same {
+                        return Err(differs(name, "not as copied"));
+                    }
+                    let mut counted = Counted(0);
+                    io::copy(
+                        &mut entry.by_ref().take(packed.saturating_add(1)),
+                        &mut counted,
+                    )
+                    .map_err(|e| cannot(&e))?;
+                    watch.bytes.fetch_add(counted.0, Ordering::Relaxed);
+                    if counted.0 != *packed {
+                        return Err(differs(name, "not as copied"));
+                    }
+                    continue;
+                }
                 let mut entry = zip.by_index(i).map_err(|e| cannot(&e))?;
                 if entry.name_raw() != name.as_bytes() {
                     return Err(differs(name, "missing"));
@@ -1453,6 +1772,8 @@ fn check_archive(
                         }
                     }
                     Wrote::Other => {}
+                    Wrote::ZipCopied { .. } => unreachable!("checked above"),
+                    Wrote::TarCopied { .. } => return Err(differs(name, "in a ZIP")),
                 }
             }
             Ok(())
@@ -1490,6 +1811,9 @@ fn check_archive(
                         }
                     }
                     Wrote::Other => {}
+                    Wrote::ZipCopied { .. } | Wrote::TarCopied { .. } => {
+                        return Err(differs(name, "copied, in a new archive"));
+                    }
                 }
             }
             match entries.next() {
@@ -1501,6 +1825,99 @@ fn check_archive(
             }
         }
         _ => Err(format!("cannot check a {kind:?} archive")),
+    }
+}
+
+/// A writer that only counts.
+struct Counted(u64);
+
+impl Write for Counted {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 += buf.len() as u64;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Add to a TAR: reads the new archive back record by record, with the
+/// same reader that copied the old records, and compares each with what was
+/// written: new files by name, size and contents, links by target, and the
+/// old records by the SHA-256 of all their bytes.
+fn check_tar_records(
+    path: &Path,
+    kind: Kind,
+    wrote: &[(String, Wrote)],
+    watch: &Watch,
+) -> Result<(), String> {
+    use sha2::Digest;
+    let cannot = |e: &dyn std::fmt::Display| format!("cannot read it back: {e}");
+    let differs = |name: &str, what: &str| format!("the check found {name} {what}");
+    let file = BufReader::new(File::open(path).map_err(|e| cannot(&e))?);
+    let input: Box<dyn Read> = match kind {
+        Kind::Tar => Box::new(file),
+        _ => Box::new(flate2::read::MultiGzDecoder::new(file)),
+    };
+    let mut records = tar_records::Records::new(input);
+    for (name, w) in wrote {
+        if watch.cancelled.load(Ordering::Relaxed) {
+            return Err(cannot(&"cancelled"));
+        }
+        let Some(head) = records.next().map_err(|e| cannot(&e))? else {
+            return Err(differs(name, "missing"));
+        };
+        let mut sha = sha2::Sha256::new();
+        let mut data = sha2::Sha256::new();
+        let mut at = 0u64;
+        let size = head.size;
+        sha.update(&head.bytes);
+        let mut seen = |b: &[u8]| {
+            sha.update(b);
+            let real = usize::try_from(size.saturating_sub(at)).unwrap_or(usize::MAX);
+            data.update(&b[..b.len().min(real)]);
+            at += b.len() as u64;
+            watch.bytes.fetch_add(b.len() as u64, Ordering::Relaxed);
+        };
+        records
+            .copy_data(&mut io::sink(), &mut seen)
+            .map_err(|e| cannot(&e))?;
+        let sha: [u8; 32] = sha.finalize().into();
+        let data: [u8; 32] = data.finalize().into();
+        match w {
+            Wrote::TarCopied {
+                name: raw,
+                sha: want,
+            } => {
+                if head.name != *raw || sha != *want {
+                    return Err(differs(name, "not as copied"));
+                }
+            }
+            _ if head.name != name.as_bytes() => return Err(differs(name, "missing")),
+            Wrote::File { size, sha } => {
+                if !head.is_file() || head.size != *size {
+                    return Err(differs(name, "with another size"));
+                }
+                if data != *sha {
+                    return Err(differs(name, "with other contents"));
+                }
+            }
+            Wrote::Link(target) => {
+                if head.flag != b'2' || head.link != *target {
+                    return Err(differs(name, "not the link written"));
+                }
+            }
+            Wrote::Other => {}
+            Wrote::ZipCopied { .. } => return Err(differs(name, "in a TAR")),
+        }
+    }
+    match records.next().map_err(|e| cannot(&e))? {
+        None => Ok(()),
+        Some(_) => Err(format!(
+            "the check found more than the {} entries written",
+            wrote.len()
+        )),
     }
 }
 
@@ -1522,6 +1939,17 @@ fn hash_back(entry: &mut dyn Read, size: u64, watch: &Watch) -> io::Result<Optio
         watch.bytes.fetch_add(n as u64, Ordering::Relaxed);
     }
     Ok((read == size).then(|| hashed.sha()))
+}
+
+/// Add: whether an old entry's name is one Xylem does not list: with `..`,
+/// or absolute. `./a.txt`, as GNU tar writes it, is listed.
+fn unlisted(name: &str) -> bool {
+    Path::new(name).components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    })
 }
 
 /// Normal components only: no `..`, leading `/` or `C:`.
@@ -2157,6 +2585,319 @@ pub mod tests {
         assert_eq!(leftovers(p, "old.tar"), vec!["old.tar"]);
     }
 
+    /// Names and contents of an archive, as Alt+F5 reads it, plus the
+    /// entries it does not list.
+    fn zip_entries(path: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut zip = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
+        (0..zip.len())
+            .map(|i| {
+                let mut e = zip.by_index(i).unwrap();
+                let mut data = Vec::new();
+                e.read_to_end(&mut data).unwrap();
+                (e.name().unwrap().into_owned(), data)
+            })
+            .collect()
+    }
+
+    fn tar_entries(path: &Path, gz: bool) -> Vec<(String, Vec<u8>)> {
+        let file = File::open(path).unwrap();
+        let input: Box<dyn Read> = if gz {
+            Box::new(flate2::read::GzDecoder::new(file))
+        } else {
+            Box::new(file)
+        };
+        let mut archive = tar::Archive::new(input);
+        archive
+            .entries()
+            .unwrap()
+            .map(|e| {
+                let mut e = e.unwrap();
+                let name = String::from_utf8_lossy(&e.path_bytes()).into_owned();
+                let mut data = Vec::new();
+                e.read_to_end(&mut data).unwrap();
+                (name, data)
+            })
+            .collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, Vec<u8>)> {
+        list.iter()
+            .map(|(n, d)| (n.to_string(), d.as_bytes().to_vec()))
+            .collect()
+    }
+
+    #[test]
+    fn add_to_a_zip_copies_the_old_entries_as_they_are() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        let dest = p.join("old.zip");
+        {
+            let mut zip = zip::ZipWriter::new(File::create(&dest).unwrap());
+            let opts = zip::write::SimpleFileOptions::default();
+            for (name, data) in [("a.txt", "old a"), ("b.txt", "old b"), ("../evil", "x")] {
+                zip.start_file(name, opts).unwrap();
+                zip.write_all(data.as_bytes()).unwrap();
+            }
+            let stored = opts.compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("c.bin", stored).unwrap();
+            zip.write_all(b"stored").unwrap();
+            zip.set_comment("the comment").unwrap();
+            zip.finish().unwrap();
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let before = std::fs::read(&dest).unwrap();
+        std::fs::write(p.join("a.txt"), "new a").unwrap();
+        std::fs::write(p.join("n.txt"), "new n").unwrap();
+        let items = || {
+            vec![
+                item(p.join("a.txt"), "a.txt"),
+                item(p.join("n.txt"), "n.txt"),
+            ]
+        };
+
+        // Esc, and a check that fails, leave the old one byte for byte.
+        let mut job = ArchiveJob::adding(&dest, items()).unwrap();
+        job.step(Duration::ZERO);
+        job.cancel();
+        assert_eq!(std::fs::read(&dest).unwrap(), before);
+        let mut job = ArchiveJob::adding(&dest, items()).unwrap();
+        job.tamper = Some(|path| {
+            let f = File::options().write(true).open(path).unwrap();
+            f.set_len(f.metadata().unwrap().len() - 30).unwrap();
+        });
+        assert!(run(job).is_err());
+        assert_eq!(std::fs::read(&dest).unwrap(), before);
+        assert_eq!(leftovers(p, "old.zip"), vec!["old.zip"]);
+
+        let job = ArchiveJob::adding(&dest, items()).unwrap();
+        assert!(job.adds() && job.replaces());
+        let mut job = job;
+        while !job.is_done() {
+            job.step(Duration::ZERO);
+        }
+        assert_eq!((job.copied, job.replaced, job.unlisted), (3, 1, 1));
+        assert_eq!(job.finish().unwrap(), dest);
+        assert_eq!(
+            zip_entries(&dest),
+            pairs(&[
+                ("a.txt", "new a"),
+                ("n.txt", "new n"),
+                ("b.txt", "old b"),
+                ("../evil", "x"),
+                ("c.bin", "stored")
+            ])
+        );
+        let zip = zip::ZipArchive::new(File::open(&dest).unwrap()).unwrap();
+        assert_eq!(zip.comment(), b"the comment");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dest).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o640);
+        }
+        assert_eq!(leftovers(p, "old.zip"), vec!["old.zip"]);
+    }
+
+    #[test]
+    fn add_refuses_what_is_not_what_its_name_says_and_a_name_twice() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        std::fs::write(p.join("n.txt"), "new").unwrap();
+        let items = || vec![item(p.join("n.txt"), "n.txt")];
+        let tar = p.join("really-a-tar.zip");
+        make_tar(&tar, false);
+        let e = ArchiveJob::adding(&tar, items()).err().unwrap();
+        assert!(e.to_string().starts_with("it is not a ZIP archive"), "{e}");
+        let zip = p.join("really-a-zip.tar");
+        make_zip(&zip);
+        let e = ArchiveJob::adding(&zip, items()).err().unwrap();
+        assert!(e.to_string().starts_with("it is not a TAR archive"), "{e}");
+        let e = ArchiveJob::adding(&p.join("old.tar.gz"), items())
+            .err()
+            .unwrap();
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
+
+        // Two entries of the same name: the writer would stop half way.
+        let twice = p.join("twice.zip");
+        {
+            let mut zip = zip::ZipWriter::new(File::create(&twice).unwrap());
+            for name in ["a.txt", "b.txt"] {
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(b"x").unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let mut bytes = std::fs::read(&twice).unwrap();
+        for i in 0..bytes.len() - 5 {
+            if &bytes[i..i + 5] == b"b.txt" {
+                bytes[i] = b'a';
+            }
+        }
+        std::fs::write(&twice, &bytes).unwrap();
+        let e = ArchiveJob::adding(&twice, items()).err().unwrap();
+        assert_eq!(
+            e.to_string(),
+            "it holds two entries of the same name, and one would be lost"
+        );
+        assert_eq!(leftovers(p, ".zip").len(), 2);
+    }
+
+    #[test]
+    fn add_to_a_tar_copies_the_old_records_as_bytes() {
+        for gz in [false, true] {
+            let tmp = crate::testing::tempdir();
+            let p = tmp.path();
+            let dest = p.join(if gz { "old.tgz" } else { "old.tar" });
+            let long = format!("{}/long.txt", "d".repeat(120));
+            {
+                let file = File::create(&dest).unwrap();
+                let out: Box<dyn Write> = if gz {
+                    Box::new(flate2::write::GzEncoder::new(
+                        file,
+                        flate2::Compression::default(),
+                    ))
+                } else {
+                    Box::new(file)
+                };
+                let mut b = tar::Builder::new(out);
+                let big = "0123456789".repeat(30_000);
+                for (name, data) in [
+                    ("a.txt", "old a"),
+                    ("b.txt", "old b"),
+                    (&*long, "long"),
+                    ("big.bin", &*big),
+                ] {
+                    let mut h = tar::Header::new_gnu();
+                    h.set_size(data.len() as u64);
+                    h.set_mode(0o644);
+                    b.append_data(&mut h, name, data.as_bytes()).unwrap();
+                }
+                let mut h = tar::Header::new_gnu();
+                h.set_entry_type(tar::EntryType::Symlink);
+                h.set_size(0);
+                b.append_link(&mut h, "link", "b.txt").unwrap();
+                b.into_inner().unwrap().flush().unwrap();
+            }
+            let before = std::fs::read(&dest).unwrap();
+            std::fs::write(p.join("a.txt"), "new a").unwrap();
+            std::fs::write(p.join("n.txt"), "new n").unwrap();
+            let items = || {
+                vec![
+                    item(p.join("a.txt"), "a.txt"),
+                    item(p.join("n.txt"), "n.txt"),
+                ]
+            };
+            let mut job = ArchiveJob::adding(&dest, items()).unwrap();
+            job.tamper = Some(|path| {
+                let f = File::options().write(true).open(path).unwrap();
+                f.set_len(f.metadata().unwrap().len() / 2).unwrap();
+            });
+            assert!(run(job).is_err());
+            assert_eq!(std::fs::read(&dest).unwrap(), before);
+
+            let mut job = ArchiveJob::adding(&dest, items()).unwrap();
+            while !job.is_done() {
+                job.step(Duration::ZERO);
+            }
+            assert_eq!((job.copied, job.replaced, job.unlisted), (4, 1, 0));
+            assert_eq!(job.finish().unwrap(), dest);
+            assert_eq!(
+                tar_entries(&dest, gz),
+                pairs(&[
+                    ("a.txt", "new a"),
+                    ("n.txt", "new n"),
+                    ("b.txt", "old b"),
+                    (&long, "long"),
+                    ("big.bin", &"0123456789".repeat(30_000)),
+                    ("link", "")
+                ])
+            );
+            assert_eq!(
+                leftovers(p, "old."),
+                vec![dest.file_name().unwrap().to_str().unwrap()]
+            );
+        }
+    }
+
+    #[test]
+    fn add_to_a_tar_does_not_change_what_a_hard_link_points_to() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        let dest = p.join("old.tar");
+        {
+            let mut b = tar::Builder::new(File::create(&dest).unwrap());
+            let mut h = tar::Header::new_gnu();
+            h.set_size(3);
+            b.append_data(&mut h, "a.txt", &b"old"[..]).unwrap();
+            let mut h = tar::Header::new_gnu();
+            h.set_entry_type(tar::EntryType::Link);
+            h.set_size(0);
+            b.append_link(&mut h, "same", "a.txt").unwrap();
+            b.finish().unwrap();
+        }
+        let before = std::fs::read(&dest).unwrap();
+        std::fs::write(p.join("a.txt"), "new").unwrap();
+        let job = ArchiveJob::adding(&dest, vec![item(p.join("a.txt"), "a.txt")]).unwrap();
+        let e = run(job).unwrap_err().to_string();
+        assert!(
+            e.starts_with("same in ")
+                && e.ends_with(
+                    "is a hard link to a.txt, which the new a.txt would change; nothing was added"
+                ),
+            "{e}"
+        );
+        assert_eq!(std::fs::read(&dest).unwrap(), before);
+        assert_eq!(leftovers(p, "old.tar"), vec!["old.tar"]);
+        // Another name is added, and the link goes along.
+        std::fs::write(p.join("n.txt"), "n").unwrap();
+        let job = ArchiveJob::adding(&dest, vec![item(p.join("n.txt"), "n.txt")]).unwrap();
+        run(job).unwrap();
+        let names: Vec<_> = tar_entries(&dest, false)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(names, ["n.txt", "a.txt", "same"]);
+    }
+
+    #[test]
+    fn only_dot_dot_and_absolute_names_are_counted_as_not_listed() {
+        for name in ["a.txt", "./a.txt", "./", "d/./e"] {
+            assert!(!unlisted(name), "{name}");
+        }
+        for name in ["../evil", "d/../../e", "/etc/passwd"] {
+            assert!(unlisted(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn add_stops_at_an_archive_of_too_many_entries() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        let dest = p.join("many.tar");
+        {
+            let mut b = tar::Builder::new(File::create(&dest).unwrap());
+            for i in 0..=MAX_ENTRIES + 1 {
+                let mut h = tar::Header::new_gnu();
+                h.set_size(0);
+                b.append_data(&mut h, format!("{i}"), io::empty()).unwrap();
+            }
+            b.finish().unwrap();
+        }
+        std::fs::write(p.join("n.txt"), "n").unwrap();
+        let job = ArchiveJob::adding(&dest, vec![item(p.join("n.txt"), "n.txt")]).unwrap();
+        let e = run(job).unwrap_err().to_string();
+        assert!(
+            e.ends_with(&format!("more than {MAX_ENTRIES} entries")),
+            "{e}"
+        );
+        assert_eq!(leftovers(p, "many.tar"), vec!["many.tar"]);
+    }
+
     #[test]
     fn the_name_must_still_be_as_it_was_when_the_archive_is_done() {
         let tmp = crate::testing::tempdir();
@@ -2330,7 +3071,11 @@ pub mod tests {
                 ("link".to_string(), Wrote::Link(b"a.txt".to_vec())),
             ];
             let watch = Watch::default();
-            assert_eq!(check_archive(&dest, kind, &good, &watch), Ok(()), "{name}");
+            assert_eq!(
+                check_archive(&dest, kind, &good, &[], &watch),
+                Ok(()),
+                "{name}"
+            );
             let mut cases: Vec<(Vec<(String, Wrote)>, &str)> = Vec::new();
             let mut other = good.clone();
             other[0].1 = file(5, b"alphA");
@@ -2349,7 +3094,7 @@ pub mod tests {
             other.push(("more".into(), file(0, b"")));
             cases.push((other, ""));
             for (wrote, says) in cases {
-                let err = check_archive(&dest, kind, &wrote, &watch).unwrap_err();
+                let err = check_archive(&dest, kind, &wrote, &[], &watch).unwrap_err();
                 assert!(err.contains(says), "{name}: {err}");
             }
         }
@@ -2381,7 +3126,7 @@ pub mod tests {
         let wrote = vec![("grows".to_string(), wg), ("shrinks".to_string(), ws)];
         // The header said 5 bytes, and 5 went in: the archive reads back.
         assert_eq!(
-            check_archive(&tmp_path, Kind::Tar, &wrote, &Watch::default()),
+            check_archive(&tmp_path, Kind::Tar, &wrote, &[], &Watch::default()),
             Ok(())
         );
         let mut r = Reader::open_as(&tmp_path, Kind::Tar).unwrap();

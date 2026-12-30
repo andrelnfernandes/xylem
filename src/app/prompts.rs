@@ -396,7 +396,20 @@ pub struct Confirm {
 }
 
 const YES_NO: &[&str] = &["Yes", "No"];
-const REPLACE_NO: &[&str] = &["Replace", "No"];
+/// Why Add cannot start, as the message says it.
+fn add_error(dest: &Path, e: std::io::Error) -> String {
+    format!("Cannot add to {}: {e}", dest.display())
+}
+
+/// What a new archive does with a file already at its name.
+#[derive(Clone, Copy)]
+enum Onto {
+    Nothing,
+    Replace,
+    Add,
+}
+
+const ADD_REPLACE_NO: &[&str] = &["Add", "Replace", "No"];
 const COMPARE_OPTIONS: &[&str] = &[
     "Unique",
     "Newer",
@@ -707,10 +720,10 @@ impl App {
         };
         let (q, options) = if exists {
             let q = format!(
-                "{} exists: REPLACE it with an archive of {what}, once checked{then}?",
+                "{} exists: ADD {what} to it, or REPLACE it, once checked{then}?",
                 fit_name(&dest)
             );
-            (q, REPLACE_NO)
+            (q, ADD_REPLACE_NO)
         } else {
             let q = format!("ARCHIVE {what} into {}, check it{then}?", fit_name(&dest));
             (q, YES_NO)
@@ -724,20 +737,20 @@ impl App {
         self.ask_options(kind, q, options);
     }
 
-    /// Starts writing the archive, in place of the file at `dest` with
-    /// `replace`; `delete` (to trash or not) deletes the files that went in
-    /// once it is checked.
+    /// Starts writing the archive: new, in place of the file at `dest`, or
+    /// with the entries of the archive there; `delete` (to trash or not)
+    /// deletes the files that went in once it is checked.
     fn start_archive(
         &mut self,
         dest: &Path,
         items: Vec<ArchiveItem>,
-        replace: bool,
+        onto: Onto,
         delete: Option<bool>,
     ) -> Result<(), String> {
-        let job = if replace {
-            ArchiveJob::replacing(dest, items)
-        } else {
-            ArchiveJob::new(dest, items)
+        let job = match onto {
+            Onto::Nothing => ArchiveJob::new(dest, items),
+            Onto::Replace => ArchiveJob::replacing(dest, items),
+            Onto::Add => Ok(ArchiveJob::adding(dest, items).map_err(|e| add_error(dest, e))?),
         }
         .map_err(|e| format!("Cannot create archive: {e}"))?;
         self.archive_job = Some(job);
@@ -933,7 +946,7 @@ impl App {
                     self.ask_archive(dest, items, exists, delete);
                     Ok(())
                 } else {
-                    self.start_archive(&dest, items, false, None)
+                    self.start_archive(&dest, items, Onto::Nothing, None)
                 }
             }
             PromptKind::ExportDuplicates => self.export_duplicates(&text),
@@ -1311,8 +1324,13 @@ impl App {
                 replace,
                 delete,
             } => {
-                let go = if replace { choice == 'r' } else { yes };
-                if go && let Err(e) = self.start_archive(&dest, items, replace, delete) {
+                let onto = match (replace, choice) {
+                    (true, 'a') => Onto::Add,
+                    (true, 'r') => Onto::Replace,
+                    (false, 'y') => Onto::Nothing,
+                    _ => return,
+                };
+                if let Err(e) = self.start_archive(&dest, items, onto, delete) {
                     self.message = Some(e);
                 }
             }
