@@ -216,7 +216,7 @@ Las palabras, y `words()`, pueden responderse mediante un **índice** de la rama
 |  | Sin índice | Con índice |
 |---|---|---|
 | Respuesta | cada archivo se lee al ejecutar seeK | al instante |
-| Coste | tiempo en cada consulta | tiempo y espacio al indexar |
+| Coste | tiempo en cada consulta | tiempo al indexar, y [espacio en la caché](#el-espacio-que-ocupa-un-índice) |
 | Qué busca | palabras y fragmentos de texto (`content LIKE`) | palabras y comienzos de palabras |
 | Archivo modificado después | su contenido actual | leído de nuevo, como sin índice |
 | Dónde | en cualquier lugar registrado | solo en las ramas indexadas con Alt+N |
@@ -226,6 +226,17 @@ La caja lee por sí sola solo los archivos por los que el índice no responde. E
 Lo que el índice deja fuera: archivos binarios, archivos de más de 64 MiB (seeK los lee), enlaces simbólicos y estas carpetas y archivos configurados en `index_ignore` en `config.toml` (o en F12, página 4, opción E; por defecto: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Quitar los patrones de secretos copia contraseñas y claves privadas al índice. Los archivos en máquinas remotas, dentro de archivos comprimidos o en montajes en la nube no se indexan.
 
 El índice es una copia de las palabras de los archivos guardada en la caché de Xylem (`~/.cache/xylem/index`, en una carpeta que solo tú puedes leer; `%LOCALAPPDATA%\xylem\cache\index` en Windows) hasta que se elimine en los índices o se borre esa carpeta. Un índice ilegible (dañado o de otra versión de Xylem) se avisa en la caja, sus archivos se leen directamente y Enter en su línea de los índices lo reconstruye.
+
+### El espacio que ocupa un índice
+
+Un índice guarda las palabras de los archivos de texto de la rama: los archivos binarios (entre ellos los PDF y los archivos de Office) solo se marcan como binarios, y casi no ocupan nada. Su tamaño sigue a la cantidad de texto, no al tamaño de la rama. Medido en Linux, con el `index_ignore` por defecto:
+
+| Rama | Archivos | Índice | Hecho en | Hecho de nuevo, sin cambios |
+|---|---|---|---|---|
+| el código fuente de Xylem (148 MB, unos 9,3 MB de ellos texto) | 19 810, de ellos 3505 de texto | 3,9 MB | 1,1 s | 0,3 s |
+| un directorio personal | 949 174, de ellos 447 112 de texto | cerca de 1 GB | 6 min 21 s | 12 s (habían cambiado 27 archivos) |
+
+En estas dos, el índice ocupó cerca del 40% del texto indexado, o unos 2,4 KB por archivo de texto. Una rama de código, notas o registros tiene un índice grande; una de fotos, vídeos y archivos comprimidos, uno pequeño. Los índices (Alt+N) muestran el tamaño de cada uno, y Del elimina uno: véase [cómo](howto-seek-space.md).
 
 ### Un catálogo del disco
 

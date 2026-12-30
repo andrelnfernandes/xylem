@@ -6828,6 +6828,24 @@ fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
         // The catalog's three, and the new one the walk found.
         assert_eq!(seek.candidates, 4);
     }
+    // The walk is over, and the line under the places says so.
+    {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut term = Terminal::new(TestBackend::new(160, 40)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        let text: String = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            text.contains("checked the disk since the catalog of"),
+            "{text}"
+        );
+        assert!(!text.contains("checking the disk"));
+    }
     press(&mut app, KeyCode::Esc);
 
     // The text of what the catalog had is read once, not again by the walk.

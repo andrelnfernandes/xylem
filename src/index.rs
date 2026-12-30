@@ -1045,6 +1045,38 @@ mod tests {
         assert!(victim.join(ROOT_FILE).exists());
     }
 
+    /// What an index costs, for the manual: `XY_INDEX_ROOT=~/projetos
+    /// XDG_CACHE_HOME=~/.cache/xt-dev/measure cargo test --release
+    /// index_measure -- --ignored --nocapture`. Indexes the folder as W does
+    /// (the default `index_ignore`), then again with nothing changed, and
+    /// says the time, the files and the size of the index in the cache.
+    #[test]
+    #[ignore = "a measurement, on a real folder"]
+    fn index_measure() {
+        let root = PathBuf::from(std::env::var_os("XY_INDEX_ROOT").expect("XY_INDEX_ROOT"));
+        let ignore: Vec<String> = DEFAULT_INDEX_IGNORE.iter().map(|s| s.to_string()).collect();
+        for pass in ["first", "again"] {
+            let start = std::time::Instant::now();
+            let report = IndexJob::start(root.clone(), ignore.clone())
+                .wait()
+                .unwrap();
+            let took = start.elapsed();
+            let bytes = kept()
+                .into_iter()
+                .find(|k| k.root == root)
+                .map_or(0, |k| k.bytes);
+            println!(
+                "{pass}: {:.1} s, {} indexed ({} binary), {} kept, {} removed, index {} MiB",
+                took.as_secs_f64(),
+                report.indexed,
+                report.binary,
+                report.kept,
+                report.removed,
+                bytes >> 20
+            );
+        }
+    }
+
     #[test]
     fn a_broken_index_is_said_and_made_again() {
         let (_tmp, root) = branch(&[("a.txt", "palavra")]);
