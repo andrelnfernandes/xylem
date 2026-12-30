@@ -86,8 +86,8 @@ ailleurs. Un système de plugins et les plugins déjà écrits pour lui (yazi, n
 ranger, lf, far2l) : Xylem n'en a pas, seulement eXecute et Batch. Les touches
 vi dès le départ (ranger, lf, yazi, vifm), là où Xylem a ses propres commandes
 d'une lettre. Des années d'usage par beaucoup de monde, et des versions macOS
-et Windows testées, là où Xylem est nouveau, non testé sur Mac et
-expérimental sous Windows.
+et Windows testées, là où Xylem est nouveau, essayé sur deux Mac seulement (un
+Intel, un Apple silicon) et expérimental sous Windows.
 
 ## ZTreeWin
 
