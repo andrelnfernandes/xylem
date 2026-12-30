@@ -2134,6 +2134,87 @@ fn copies_out_of_archives() {
     assert!(out.join("README").exists());
 }
 
+/// A window on a sample folder with `name`, written by `make`, selected.
+fn renamed_archive_setup(name: &str, make: fn(&Path)) -> (tempfile::TempDir, App) {
+    let (tmp, _) = sample();
+    make(&tmp.path().join(name));
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == name).unwrap();
+    app.file_state.select(Some(i));
+    (tmp, app)
+}
+
+#[test]
+fn alt_f5_opens_a_zip_by_its_first_bytes_and_copies_out_of_it() {
+    for name in ["report.xlsx", "letter.docx"] {
+        let (tmp, mut app) = renamed_archive_setup(name, crate::archive::tests::make_zip);
+        alt_f5(&mut app);
+        assert_eq!(
+            app.archive,
+            Some(tmp.path().join(name)),
+            "{:?}",
+            app.message
+        );
+        app.apply(Command::Branch);
+        ctrl(&mut app, 't');
+        alt(&mut app, 'c');
+        let out = tmp.path().join("out");
+        fs::create_dir(&out).unwrap();
+        answer_prompt(&mut app, out.to_str().unwrap());
+        assert!(
+            app.message.as_deref().unwrap().starts_with("Copied 2 of 2"),
+            "{:?}",
+            app.message
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("src/a.rs")).unwrap(),
+            "fn a() {}"
+        );
+    }
+}
+
+#[test]
+fn alt_f5_opens_a_renamed_7z_and_copies_out_of_it() {
+    let (tmp, mut app) = renamed_archive_setup("backup.bin", crate::archive::tests::make_7z);
+    alt_f5(&mut app);
+    assert_eq!(
+        app.archive,
+        Some(tmp.path().join("backup.bin")),
+        "{:?}",
+        app.message
+    );
+    app.apply(Command::Branch);
+    ctrl(&mut app, 't');
+    alt(&mut app, 'c');
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).unwrap();
+    answer_prompt(&mut app, out.to_str().unwrap());
+    assert_eq!(
+        fs::read_to_string(out.join("docs/guide.txt")).unwrap(),
+        "guide"
+    );
+}
+
+#[test]
+fn alt_f5_refuses_text_and_random_bytes() {
+    let noise = |path: &Path| fs::write(path, [0x9d, 0x13, 0xfe, 0x42, 0x00, 0x7a]).unwrap();
+    let text = |path: &Path| fs::write(path, "PK, but further on\n").unwrap();
+    for (name, make) in [("noise.bin", noise as fn(&Path)), ("notes.docx", text)] {
+        let (_tmp, mut app) = renamed_archive_setup(name, make);
+        alt_f5(&mut app);
+        assert!(app.archive.is_none());
+        assert!(
+            app.message
+                .as_deref()
+                .unwrap()
+                .starts_with("Not an archive"),
+            "{:?}",
+            app.message
+        );
+    }
+}
+
 #[test]
 fn open_rejects_non_archives() {
     let (_tmp, mut app) = sample();

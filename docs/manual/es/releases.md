@@ -167,6 +167,11 @@ completas de cada versión se encuentran en
 - En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
   Windows Terminal y en la consola clásica, como en kitty y Ghostty.
   [Los menús](menus.md)
+- Alt+F5 abre por sus primeros bytes un archivo cuyo nombre no indica un
+  archivo comprimido: un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` o `.whl`
+  es un ZIP, y un 7z o un TAR sin comprimir renombrado también se abre. Enter
+  sigue mostrando una hoja de cálculo como tabla.
+  [Abrir un archivo comprimido](archives.md#abrir-un-archivo-comprimido-altf5)
 
 **Más seguro.**
 

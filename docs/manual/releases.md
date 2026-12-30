@@ -158,6 +158,10 @@ of each version are on
   been read back and checked, the originals are deleted (to the trash with
   the option on), except those that changed since they were read.
   [Moving files into an archive](archives.md#moving-files-into-an-archive-f4)
+- Alt+F5 opens a file whose name says no archive by its first bytes: an
+  `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` or `.whl` is a ZIP, and a renamed
+  7z or plain TAR opens too. Enter still shows a spreadsheet as a table.
+  [Opening an archive](archives.md#opening-an-archive-altf5)
 
 **Safer.**
 
