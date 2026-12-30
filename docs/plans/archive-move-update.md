@@ -5,7 +5,7 @@ autor perguntou o que valia trazer. Destes dois itens a beta de 24/12 trouxe a v
 dela: no Ctrl-F5, *Move* apaga os originais só depois de reler e testar o arquivo novo, e
 *Update* acrescenta a um arquivo existente em vez de recriá-lo.
 
-**Estado: etapas 1 a 3 feitas; 4 e 5 por fazer.** As marcas **(?)** são decisões em
+**Estado: etapas 1 a 4 feitas; 5 por fazer.** As marcas **(?)** são decisões em
 aberto, cada uma com a recomendação.
 
 ## O que existe hoje
@@ -387,6 +387,26 @@ tamanho e data); no app, mover com link simbólico (o link some, o alvo fica), F
 não fica lembrado, "não" na pergunta, nome com extensão errada, lixeira com Oops,
 conferência que falha e Esc.
 
+## Resultado da etapa 4 (2026-12-29)
+
+- Enter com um nome que já existe pergunta `old.zip exists: REPLACE it with an archive
+  of 3 files (1.2 KiB), once checked?`, com as opções `Replace` / `No`. Com o F4, a
+  mesma pergunta acrescenta `, and delete the originals`. A opção `Add` entra na
+  etapa 5.
+- Decisão 3 da Parte 2 pela recomendação: link simbólico, pasta ou arquivo com mais de
+  um hard link são recusados antes da pergunta (`… already exists, and it is a symbolic
+  link`).
+- `ArchiveJob::replacing` dá ao temporário as permissões do antigo e guarda o retrato
+  dele (`Snap`). No `finish`, o nome tem de estar como no começo: o antigo igual ao
+  retrato, ou, sem Replace, ainda livre. Senão o temporário é apagado: `old.zip changed
+  meanwhile, and was kept` ou `new.zip appeared meanwhile`. Isso fecha um buraco que
+  existia: antes, um arquivo criado com o mesmo nome durante a compactação era
+  sobrescrito pelo `rename`. Resta a janela entre essa conferência e o `rename`.
+- A mensagem final diz `…, in place of the old one`.
+- A conferência de formato pelo conteúdo não se aplica ao Replace: o antigo não é lido.
+  Um `.jar` que existe vira um zip comum, como já acontecia ao criar um `.jar`.
+- Não conferido: um arquivo compactado aberto no Alt+F5 que é substituído (decisão 4).
+
 ## Desenho
 
 - **`src/archive.rs`**
@@ -419,7 +439,7 @@ conferência que falha e Esc.
 2. **Feita em 2026-12-28** (resultado abaixo): a conferência ligada em toda criação,
    com hash durante a gravação e releitura antes do `rename`.
 3. **Feita em 2026-12-29** (resultado abaixo): F4, pergunta, retrato, apagar.
-4. **Parte 2, Replace**: o caso simples da pergunta nova.
+4. **Feita em 2026-12-29** (resultado abaixo): Replace, o caso simples da pergunta nova.
 5. **Parte 2, Add**: primeiro o `.zip`. Depois o copiador de blocos do tar, com seu
    alvo de fuzzing, e então `.tar` e `.tar.gz`.
 6. **Manual em inglês** (`archives.md`, `commands-keys.md`), a ajuda de contexto, o

@@ -915,6 +915,11 @@ impl App {
             if job.is_done() {
                 let job = self.archive_job.take().unwrap();
                 let delete = self.archive_delete.take();
+                let replaced = if job.replaces() {
+                    ", in place of the old one"
+                } else {
+                    ""
+                };
                 let (count, errors) = (job.total() - job.errors.len(), job.errors.clone());
                 // A move deletes only what is still as it was read.
                 let (same, changed) = match delete {
@@ -937,7 +942,7 @@ impl App {
                     self.rescan_everywhere(&[dir]);
                 }
                 let files = if count == 1 { "file" } else { "files" };
-                let mut m = format!("Archived {count} {files} into {}", dest.display());
+                let mut m = format!("Archived {count} {files} into {}{replaced}", dest.display());
                 if let Some(e) = errors.first() {
                     m.push_str(&format!(". {} errors, first: {e}", errors.len()));
                 }

@@ -30,7 +30,16 @@ with the current file or the tagged files; The prompt opens empty: F2 puts in th
 The paths inside are relative to the list's root, as with Alt+C: in a Branch,
 subfolders are kept. It shows progress and `Esc` cancels; the file is written
 to a temporary file and only gets its name at the end. Symbolic links are
-stored as links. An existing file is not overwritten.
+stored as links.
+
+When a file with that name exists, Xylem asks whether to replace it
+(`Replace` / `No`). The old file stays until the new archive has been checked,
+and is then replaced in one step, keeping its permissions. If the old file
+changes while the new one is written, it is kept and the new one is dropped.
+A folder, a symbolic link, or a file with other hard links is not replaced:
+the link would become a plain file, and the other names would keep the old
+contents. The same check guards a free name: if a file appears there
+meanwhile, it is not overwritten.
 
 Before the archive gets its name, Xylem reads it back from the disk and
 compares each entry with what went in: the same names in the same order, the

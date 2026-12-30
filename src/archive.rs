@@ -882,6 +882,9 @@ pub struct ArchiveJob {
     /// The items that went in (by index), what each was before it was read,
     /// and whether it changed while read: what a move may delete.
     went_in: Vec<(usize, Snap, bool)>,
+    /// Replace: the archive already at `dest`, as it was when this began.
+    /// It gives way only to a checked archive, and only if still so.
+    replaces: Option<Snap>,
     phase: Phase,
     /// The check's progress, and its stop.
     watch: Arc<Watch>,
@@ -909,6 +912,51 @@ impl ArchiveJob {
         Self::kind_of(dest).map(drop)
     }
 
+    /// Whether the file at `dest` may be replaced by a new archive: a
+    /// regular file with one name. A link would become a file, and a file
+    /// with other hard links would leave them with the old contents.
+    pub fn check_replace(dest: &Path) -> io::Result<()> {
+        Self::replaceable(dest).map(drop)
+    }
+
+    fn replaceable(dest: &Path) -> io::Result<std::fs::Metadata> {
+        let meta = std::fs::symlink_metadata(dest)?;
+        let refuse = |why: &str| Err(io::Error::other(why.to_string()));
+        if meta.is_symlink() {
+            return refuse("it is a symbolic link");
+        }
+        if !meta.is_file() {
+            return refuse("it is not a file");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.nlink() > 1 {
+                return refuse("it has other hard links");
+            }
+        }
+        Ok(meta)
+    }
+
+    /// A new archive that takes the place of the file at `dest` once it is
+    /// checked, with that file's permissions. If the file changes meanwhile,
+    /// it stays and the new archive is dropped.
+    pub fn replacing(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
+        let old = Self::replaceable(dest)?;
+        let mut job = Self::new(dest, items)?;
+        if let Err(e) = std::fs::set_permissions(&job.tmp, old.permissions()) {
+            let _ = std::fs::remove_file(&job.tmp);
+            return Err(e);
+        }
+        job.replaces = Some(Snap::of(&old));
+        Ok(job)
+    }
+
+    /// Whether the archive takes the place of a file already there.
+    pub fn replaces(&self) -> bool {
+        self.replaces.is_some()
+    }
+
     pub fn new(dest: &Path, items: Vec<ArchiveItem>) -> io::Result<Self> {
         let kind = Self::kind_of(dest)?;
         let (file, tmp) = crate::platform::create_tmp(dest)?;
@@ -933,6 +981,7 @@ impl ArchiveJob {
             changed: Vec::new(),
             wrote: Vec::new(),
             went_in: Vec::new(),
+            replaces: None,
             phase: Phase::Writing,
             watch: Arc::default(),
             check_total: 0,
@@ -1074,7 +1123,21 @@ impl ArchiveJob {
         };
         // Still open only when a file broke the writing.
         self.writer = None;
+        // The name must still be free, or still hold the file to replace.
+        let place = |dest: &Path, replaces: &Option<Snap>| {
+            let now = std::fs::symlink_metadata(dest).ok().map(|m| Snap::of(&m));
+            match (replaces, now) {
+                (None, None) => Ok(()),
+                (Some(old), Some(now)) if *old == now => Ok(()),
+                (None, Some(_)) => Err(format!("{} appeared meanwhile", dest.display())),
+                (Some(_), _) => Err(format!(
+                    "{} changed meanwhile, and was kept",
+                    dest.display()
+                )),
+            }
+        };
         match result
+            .and_then(|()| place(&self.dest, &self.replaces))
             .map_err(io::Error::other)
             .and_then(|()| std::fs::rename(&self.tmp, &self.dest))
         {
@@ -2054,6 +2117,103 @@ pub mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|n| n.contains(name))
             .collect()
+    }
+
+    #[test]
+    fn a_replacing_archive_takes_the_place_only_once_checked() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        std::fs::write(p.join("a.txt"), "new contents").unwrap();
+        let dest = p.join("old.tar");
+        std::fs::write(&dest, "the old archive").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o640);
+            std::fs::set_permissions(&dest, mode).unwrap();
+        }
+        // A check that fails leaves the old one as it was.
+        let mut job = ArchiveJob::replacing(&dest, vec![item(p.join("a.txt"), "a.txt")]).unwrap();
+        assert!(job.replaces());
+        job.tamper = Some(|path| {
+            let f = File::options().write(true).open(path).unwrap();
+            f.set_len(600).unwrap();
+        });
+        assert!(run(job).is_err());
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "the old archive");
+        assert_eq!(leftovers(p, "old.tar"), vec!["old.tar"]);
+        // Checked, it takes the place, with the old permissions.
+        let job = ArchiveJob::replacing(&dest, vec![item(p.join("a.txt"), "a.txt")]).unwrap();
+        assert_eq!(run(job).unwrap(), dest);
+        let entries = Reader::open(&dest).unwrap().list().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, Path::new("a.txt"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dest).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o640);
+        }
+        assert_eq!(leftovers(p, "old.tar"), vec!["old.tar"]);
+    }
+
+    #[test]
+    fn the_name_must_still_be_as_it_was_when_the_archive_is_done() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        std::fs::write(p.join("a.txt"), "a").unwrap();
+        let done = |job: &mut ArchiveJob| {
+            while !job.is_done() {
+                job.step(std::time::Duration::ZERO);
+            }
+        };
+        // The file to replace changes meanwhile: it stays.
+        let dest = p.join("old.zip");
+        std::fs::write(&dest, "old").unwrap();
+        let mut job = ArchiveJob::replacing(&dest, vec![item(p.join("a.txt"), "a.txt")]).unwrap();
+        done(&mut job);
+        std::fs::write(&dest, "written meanwhile").unwrap();
+        let e = job.finish().unwrap_err().to_string();
+        assert!(
+            e.ends_with("old.zip changed meanwhile, and was kept"),
+            "{e}"
+        );
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "written meanwhile");
+        assert_eq!(leftovers(p, "old.zip"), vec!["old.zip"]);
+        // A free name taken meanwhile: not overwritten.
+        let dest = p.join("new.zip");
+        let mut job = ArchiveJob::new(&dest, vec![item(p.join("a.txt"), "a.txt")]).unwrap();
+        done(&mut job);
+        std::fs::write(&dest, "came first").unwrap();
+        let e = job.finish().unwrap_err().to_string();
+        assert!(e.ends_with("new.zip appeared meanwhile"), "{e}");
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "came first");
+        assert_eq!(leftovers(p, "new.zip"), vec!["new.zip"]);
+    }
+
+    #[test]
+    fn only_a_file_with_one_name_is_replaced() {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        std::fs::write(p.join("a.zip"), "a").unwrap();
+        std::fs::create_dir(p.join("dir.zip")).unwrap();
+        assert!(ArchiveJob::check_replace(&p.join("a.zip")).is_ok());
+        let why = |name: &str| {
+            ArchiveJob::check_replace(&p.join(name))
+                .unwrap_err()
+                .to_string()
+        };
+        assert_eq!(why("dir.zip"), "it is not a file");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(p.join("a.zip"), p.join("link.zip")).unwrap();
+            assert_eq!(why("link.zip"), "it is a symbolic link");
+            std::fs::hard_link(p.join("a.zip"), p.join("twin.zip")).unwrap();
+            assert_eq!(why("a.zip"), "it has other hard links");
+        }
+        // Refused before anything is written.
+        assert!(ArchiveJob::replacing(&p.join("dir.zip"), vec![]).is_err());
+        assert_eq!(leftovers(p, "dir.zip"), vec!["dir.zip"]);
     }
 
     #[test]
