@@ -7226,6 +7226,85 @@ fn f2_in_the_indexes_picks_a_folder_and_indexes_its_words() {
 
 #[cfg(feature = "index")]
 #[test]
+fn del_in_the_indexes_deletes_only_the_index_of_its_line() {
+    use crate::indexes::What;
+    let tmp = crate::testing::tempdir();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("indexes")));
+    crate::catalog::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("catalogs")));
+    let disk = tmp.path().join("disk");
+    let (a, b) = (disk.join("a"), disk.join("b"));
+    create_dir_all(&a).unwrap();
+    create_dir_all(&b).unwrap();
+    write(a.join("one.txt"), "fatura").unwrap();
+    write(a.join("two.txt"), "recibo").unwrap();
+    write(b.join("three.txt"), "nota").unwrap();
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(disk.clone()));
+    let mut app = App::new(a.clone());
+
+    // With no index, Del has no line to ask about.
+    open_indexes(&mut app);
+    press(&mut app, KeyCode::Delete);
+    assert!(app.confirm.is_none());
+
+    // The words of a and of b, and the catalog of the disk: three lines.
+    press(&mut app, KeyCode::Char('w'));
+    settle(&mut app);
+    app.index_words(b.clone());
+    settle(&mut app);
+    press(&mut app, KeyCode::Char('f'));
+    settle(&mut app);
+    app.message = None;
+    let ix = app.indexes.as_mut().unwrap();
+    assert_eq!(ix.entries.len(), 3);
+    ix.selected = ix
+        .entries
+        .iter()
+        .position(|e| e.what == What::Words && e.path == a)
+        .unwrap();
+
+    // Esc on the question deletes nothing.
+    press(&mut app, KeyCode::Delete);
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert!(
+        question.starts_with("Delete the index of the words of")
+            && question.contains(&a.display().to_string()),
+        "{question}"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert!(app.confirm.is_none() && app.indexes.is_some());
+    assert_eq!(crate::index::roots().len(), 2);
+
+    // Yes: the index of a goes; b's, the catalog and the files of a stay.
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('y'));
+    let said = app.message.take().unwrap();
+    assert!(said.contains("was deleted"), "{said}");
+    assert_eq!(crate::index::roots(), std::slice::from_ref(&b));
+    assert!(crate::catalog::about(&disk).is_some());
+    assert_eq!(
+        std::fs::read_to_string(a.join("one.txt")).unwrap(),
+        "fatura"
+    );
+    assert_eq!(
+        std::fs::read_to_string(a.join("two.txt")).unwrap(),
+        "recibo"
+    );
+    let ix = app.indexes.as_ref().unwrap();
+    assert_eq!(ix.entries.len(), 2);
+    assert!(!ix.entries.iter().any(|e| e.path == a));
+    assert!(ix.selected < ix.entries.len());
+
+    // Gone between the question and Yes (another Xylem deleted it): said,
+    // and nothing else is touched.
+    app.delete_index_entry(What::Words, &a);
+    let said = app.message.take().unwrap();
+    assert!(said.contains("has no index"), "{said}");
+    assert_eq!(crate::index::roots(), [b]);
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
+}
+
+#[cfg(feature = "index")]
+#[test]
 fn index_ignore_configured_leaves_matching_files_out() {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes2")));

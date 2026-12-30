@@ -1021,6 +1021,30 @@ mod tests {
         assert!(!delete(&root).unwrap());
     }
 
+    /// A link put in the cache where the folder of an index goes, pointing
+    /// at a folder of the user: deleting the index takes the link, never
+    /// what it points to.
+    #[cfg(unix)]
+    #[test]
+    fn delete_takes_a_link_in_place_of_the_folder_not_what_it_points_to() {
+        let (tmp, root) = branch(&[("a.txt", "palavra")]);
+        let victim = tmp.path().join("victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        std::fs::write(victim.join(ROOT_FILE), root.as_os_str().as_encoded_bytes()).unwrap();
+        std::fs::write(victim.join("keep.txt"), "mine").unwrap();
+        let dir = folder(&root).unwrap();
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&victim, &dir).unwrap();
+
+        assert!(delete(&root).unwrap());
+        assert!(std::fs::symlink_metadata(&dir).is_err(), "the link is gone");
+        assert_eq!(
+            std::fs::read_to_string(victim.join("keep.txt")).unwrap(),
+            "mine"
+        );
+        assert!(victim.join(ROOT_FILE).exists());
+    }
+
     #[test]
     fn a_broken_index_is_said_and_made_again() {
         let (_tmp, root) = branch(&[("a.txt", "palavra")]);
