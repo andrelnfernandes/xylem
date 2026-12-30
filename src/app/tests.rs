@@ -6488,7 +6488,7 @@ fn seek_keeps_the_files_that_meet_a_sql_condition() {
     assert_eq!(app.view, FileView::Branch(ROOT));
     assert_eq!(names(&app), ["a.rs", "c.rs"]);
     let said = app.message.take().unwrap();
-    assert!(said.starts_with("2 files found in "), "{said}");
+    assert!(said.starts_with("2 files found: Esc goes back"), "{said}");
     assert!(tagged(&app).is_empty());
 
     // Ctrl+T tags what the list shows.
@@ -6539,11 +6539,51 @@ fn seek_keeps_the_files_that_meet_a_sql_condition() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["c.rs"]);
 
-    // K, then Enter with nothing typed: everything again.
+    // K on what was found brings the search back, as if selected:
+    // Backspace takes it away, and Enter with nothing typed shows
+    // everything again.
     press(&mut app, KeyCode::Char('k'));
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek.input.text, "size < 2");
+    assert_eq!(seek.universe, Universe::Tagged);
+    assert!(seek.selected_text);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "");
     press(&mut app, KeyCode::Enter);
     assert!(app.query.is_none());
     assert_eq!(names(&app).len(), 4);
+}
+
+#[test]
+fn esc_on_what_seek_found_goes_back_to_the_folder() {
+    let tmp = crate::testing::tempdir();
+    create_dir_all(tmp.path().join("src")).unwrap();
+    write(tmp.path().join("src/a.rs"), "x").unwrap();
+    write(tmp.path().join("b.txt"), "x").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    let shown = app
+        .query
+        .as_ref()
+        .and_then(|q| q.seek.clone())
+        .expect("from seeK");
+    assert_eq!(shown.typed, "ext = 'rs'");
+    assert!(shown.place.ends_with(" and subfolders"), "{}", shown.place);
+    assert_eq!(names(&app), ["a.rs"]);
+    // A letter typed replaces the search brought back by K.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "b");
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "b");
+    press(&mut app, KeyCode::Esc);
+    // Esc: no search, the tree at the folder of the file it was on.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.query.is_none());
+    assert_eq!(app.focus, Focus::Tree);
+    assert_eq!(app.current_path(), tmp.path().join("src"));
+    assert!(app.message.as_deref().unwrap_or("").contains("ext = 'rs'"));
 }
 
 /// `owner`, `group_name` and `created` are asked of the disk, in a
@@ -7311,6 +7351,104 @@ fn k_finds_files_by_words_and_enter_shows_them_in_the_list() {
     assert_eq!(app.file(a_ref).name, "a.rs");
     press(&mut app, KeyCode::Char('t'));
     assert!(app.file(a_ref).tagged);
+}
+
+#[test]
+#[cfg(feature = "index")]
+fn seek_says_whether_the_index_answered_for_the_text() {
+    let (tmp, mut app) = indexed_sample();
+    press(&mut app, KeyCode::Char('k'));
+    settle(&mut app);
+    // Before anything is typed: the index that covers the folder.
+    assert_eq!(
+        app.seek.as_ref().unwrap().index_roots,
+        [tmp.path().to_path_buf()]
+    );
+    type_text(&mut app, "main");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert!(seek.reads_text);
+    assert!(seek.from_index > 0);
+    assert_eq!(seek.job.as_ref().unwrap().total(), 0, "nothing read");
+}
+
+#[test]
+#[cfg(feature = "index")]
+fn alt_w_in_seek_indexes_the_folder_and_comes_back() {
+    let (tmp, mut app) = sample();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
+    press(&mut app, KeyCode::Char('k'));
+    settle(&mut app);
+    assert!(app.seek.as_ref().unwrap().index_roots.is_empty());
+    alt(&mut app, 'w');
+    assert!(app.indexes.is_some(), "on the indexes screen");
+    settle(&mut app);
+    // Esc: the box again.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.indexes.is_none() && app.seek.is_some());
+    type_text(&mut app, "main");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek.index_roots, [tmp.path().to_path_buf()]);
+    assert!(seek.from_index > 0);
+}
+
+#[test]
+fn ctrl_f_in_seek_opens_a_form_that_writes_the_condition() {
+    use crate::seek_form::Field;
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    ctrl(&mut app, 'f');
+    let form = app.seek.as_ref().unwrap().form.as_ref().expect("the form");
+    // What was typed is in its field, and the cursor on it.
+    assert_eq!(form.value(Field::Type), "rs");
+    assert_eq!(form.at, 3);
+    // Size, the next field: the line of the box is written from both.
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "< 3");
+    assert_eq!(
+        app.seek.as_ref().unwrap().input.text,
+        "ext = 'rs' AND size < 3"
+    );
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["c.rs"]);
+    // A size it cannot read: the field is said, and the line stays.
+    type_text(&mut app, "x");
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(
+        seek.form.as_ref().unwrap().error.as_ref().unwrap().0,
+        Field::Size
+    );
+    assert_eq!(seek.input.text, "ext = 'rs' AND size < 3");
+    press(&mut app, KeyCode::Backspace);
+    // Esc: back to the line, with what the form wrote; Enter: the list.
+    press(&mut app, KeyCode::Esc);
+    let seek = app.seek.as_ref().expect("the box stays");
+    assert!(seek.form.is_none());
+    assert_eq!(seek.input.text, "ext = 'rs' AND size < 3");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["c.rs"]);
+}
+
+#[test]
+fn f2_in_seek_looks_in_another_folder() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::F(2));
+    assert!(app.picker.is_some(), "a folder to pick");
+    assert!(app.seek.is_some(), "the box waits under it");
+    // What the picker gives when a folder is chosen.
+    app.picker = None;
+    app.seek_in(&tmp.path().join("sub"));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(app.tree.path(seek.origin), tmp.path().join("sub"));
+    let mut found = seek_names(&app);
+    found.sort();
+    assert_eq!(found, ["a.rs", "c.rs"]);
 }
 
 #[test]

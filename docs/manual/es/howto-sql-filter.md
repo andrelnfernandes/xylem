@@ -14,9 +14,10 @@ Este procedimiento lista los archivos JPG mayores de 1 MB ubicados bajo
 
 ![Los cuatro pasos: K en projects, la condición escrita con los 12 archivos que encuentra, Enter y los 12 archivos marcados con Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
-El título de la ventana de archivos muestra la condición: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. Pulsar `K` y después Enter sin escribir nada
-muestra de nuevo la lista completa; las marcas se conservan.
+El título de la ventana de archivos muestra la búsqueda: `seeK: ext = 'jpg' AND
+size > 1000000 · in ~/projects and subfolders (12)`. Esc vuelve a la carpeta,
+sin la búsqueda; las marcas se conservan. `K` abre la caja otra vez con la
+misma condición, para cambiarla.
 
 ## Escribir la condición
 
@@ -40,8 +41,9 @@ va entre comillas simples y los números se escriben enteros.
   dos columnas; `ext = 'jpg'` compara con la cadena de texto.
 - **No se encuentra nada.** La caja dice qué parte de la condición no cumple
   ningún archivo, y qué deja fuera la lista (archivos ocultos, el filespec).
-- **Faltan archivos esperados.** Mira la línea `In:`: Tab cambia dónde busca la
-  caja (marcados, la lista, esta carpeta, carpeta y subcarpetas).
+- **Faltan archivos esperados.** Mira la fila `Where`: Tab cambia dónde busca la
+  caja (marcados, la lista, esta carpeta, carpeta y subcarpetas, el disco
+  entero), y F2 elige otra carpeta.
 - **`content` pide confirmación antes de ejecutarse.** Solo pregunta cuando los
   archivos que debe leer suman más de 2 GiB, o están en otra máquina.
 

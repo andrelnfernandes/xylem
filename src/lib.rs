@@ -57,6 +57,7 @@ mod remote;
 mod scan;
 mod search;
 mod seek;
+mod seek_form;
 mod session;
 mod settings;
 mod shell;

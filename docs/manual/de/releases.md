@@ -45,6 +45,21 @@ vollständigen Versionshinweise finden sich unter
 - Das Tippen in seeK wartet nicht mehr auf einen Index einer ganzen Platte:
   Der Index wird im Hintergrund abgefragt, und nur für die Dateien unter dem
   durchsuchten Zweig. [Ein Index](sql.md#ein-index)
+- Das seeK-Feld gibt jeder Sache eine eigene Zeile: **Where** zeigt die fünf
+  Orte nebeneinander, mit F2 für einen anderen Ordner; **Text** sagt, wer für
+  den Text antwortet (● der Index für jede Datei, ◐ für einige, mit dem Ort,
+  an dem die meisten anderen liegen, ○ kein Index, mit Alt+W, um einen zu
+  erstellen); die getippte Zeile beginnt mit der Art, wie sie gelesen wird
+  (`Words ▸`, `SQL ▸`, `SELECT ▸`), mit der Lesart in einfachen Worten
+  darunter, und die Tasten bleiben dieselben. [Das Feld](sql.md#das-feld)
+- **Ctrl+F** in seeK öffnet ein Formular (Wörter, Name, Text, Typ, Größe,
+  Datum und jede Bedingung), das die Bedingung des Feldes beim Ausfüllen
+  schreibt und aus dem Getippten zu seinen Eingabefeldern zurückfindet.
+  [Das Formular](sql.md#das-formular-ctrlf)
+- Was seeK gefunden hat, sagt das Dateifenster: Der Titel beginnt mit
+  `seeK:`, dem Getippten und dem Ort der Suche, eine Spalte gibt den Ordner
+  jeder Datei an, **Esc** kehrt zum Ordner zurück, und **K** öffnet dieselbe
+  Suche, wie ausgewählt. [Das Feld](sql.md#das-feld)
 - **P** spielt eine Audiodatei oder ein Video innerhalb des Xylem-Rahmens
   ab, mit mpv oder dem Player, den `[players]` für die Datei nennt, ausgeführt
   ohne Shell: ein Lied mit `--no-video`, ein Video in farbigen Halbblöcken

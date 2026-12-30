@@ -45,6 +45,21 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - La frappe dans seeK n'attend plus un index de tout un disque : l'index est
   interrogé en arrière-plan, et seulement pour les fichiers sous la branche
   cherchée. [Un index](sql.md#un-index)
+- La boîte de seeK donne à chaque chose sa propre rangée : **Where** montre les
+  cinq endroits côte à côte, avec F2 pour un autre dossier ; **Text** dit qui
+  répond pour le texte (● l'index pour tous les fichiers, ◐ pour certains,
+  avec l'endroit où se trouvent la plupart des autres, ○ pas d'index, avec
+  Alt+W pour en créer un) ; la ligne saisie commence par la façon dont elle
+  est lue (`Words ▸`, `SQL ▸`, `SELECT ▸`), avec la lecture en mots simples
+  en dessous, et les touches restent les mêmes. [La boîte](sql.md#la-boîte)
+- **Ctrl+F** dans seeK ouvre un formulaire (mots, nom, texte, type, taille,
+  date et toute condition) qui écrit la condition de la boîte au fur et à
+  mesure qu'on le remplit, et retrouve ses champs à partir de ce qui est
+  saisi. [Le formulaire](sql.md#le-formulaire-ctrlf)
+- Ce que seeK a trouvé se lit dans la liste de fichiers : le titre commence
+  par `seeK:`, ce qui a été saisi et l'endroit où l'on a cherché, une colonne
+  donne le dossier de chaque fichier, **Esc** revient au dossier, et **K**
+  ouvre la même recherche, comme sélectionnée. [La boîte](sql.md#la-boîte)
 - **P** lit un fichier audio ou une vidéo à l'intérieur du cadre de Xylem,
   avec mpv ou le lecteur que `[players]` désigne pour le fichier, exécuté sans
   shell : un morceau avec `--no-video`, une vidéo en demi-blocs colorés
