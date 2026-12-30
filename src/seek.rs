@@ -187,6 +187,8 @@ pub fn and_parts(text: &str) -> Vec<String> {
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
+            // A quote escaped inside a text in quotes does not end it.
+            b'\\' if quoted => i += 1,
             b'\'' => quoted = !quoted,
             b'(' if !quoted => depth += 1,
             b')' if !quoted => depth -= 1,
@@ -210,6 +212,63 @@ pub fn and_parts(text: &str) -> Vec<String> {
     parts.push(text[start..].trim().to_string());
     parts.retain(|p| !p.is_empty());
     parts
+}
+
+/// The folder just below `top` that holds most of `paths` (`target`), when
+/// it holds at least half of them; `.` for the files of `top` itself.
+fn most_in<'a>(
+    top: &std::path::Path,
+    paths: impl Iterator<Item = &'a std::path::Path>,
+) -> Option<String> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut total = 0;
+    for path in paths {
+        total += 1;
+        let Ok(rel) = path.strip_prefix(top) else {
+            continue;
+        };
+        let mut parts = rel.components();
+        let first = parts.next();
+        let below = parts.next().is_some();
+        let key = match first {
+            Some(c) if below => c.as_os_str().to_string_lossy().into_owned(),
+            _ => ".".to_string(),
+        };
+        *counts.entry(key).or_default() += 1;
+    }
+    let (folder, n) = counts
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))?;
+    (n * 2 >= total && folder != ".").then_some(folder)
+}
+
+/// How the box reads `text`, in a few words: for the line under it.
+pub fn reading(text: &str) -> String {
+    let text = text.trim();
+    match mode_of(text) {
+        Mode::Select => {
+            "a whole query: Enter runs it on the place chosen and opens its table".into()
+        }
+        Mode::Condition => "a condition in SQL on what is known of each file".into(),
+        Mode::Words => {
+            let words: Vec<String> = text
+                .split_whitespace()
+                .map(|w| format!("\"{w}\""))
+                .collect();
+            match words.len() {
+                0 => String::new(),
+                1 => format!(
+                    "{}: in the name, or at the start of a word of the text",
+                    words[0]
+                ),
+                n => format!(
+                    "{} and {}: each in the name, or at the start of a word of the text, in any order",
+                    words[..n - 1].join(", "),
+                    words[n - 1]
+                ),
+            }
+        }
+    }
 }
 
 /// Bytes the box reads by itself, without asking; more asks first.
@@ -554,6 +613,23 @@ pub struct Seek {
     /// Enter found results outside the tree: asked whether the top of the
     /// disk may become the tree of the window (y/n).
     pub confirm_reroot: bool,
+    /// The condition needs the text of the files (words, `contains`).
+    pub reads_text: bool,
+    /// The indexes of words that cover the place searched, or part of it.
+    pub index_roots: Vec<PathBuf>,
+    /// The files an index answered for, with no reading.
+    pub from_index: usize,
+    /// Where most of the files left to read are, below the place searched
+    /// (`target`): what the index does not cover.
+    pub unindexed_in: Option<String>,
+    /// Ctrl+F: the form that writes the text of the box.
+    pub form: Option<crate::seek_form::SeekForm>,
+    /// The folder looked in (the top of the disk, on the whole disk): the
+    /// folders of the results are said from it.
+    pub origin_path: PathBuf,
+    /// The text came back with K on what was found: as if it were selected,
+    /// a letter typed takes its place, and an arrow keeps it to change it.
+    pub selected_text: bool,
 }
 
 impl Seek {
@@ -591,6 +667,13 @@ impl Seek {
             disk: None,
             index_wait: None,
             confirm_reroot: false,
+            reads_text: false,
+            index_roots: Vec::new(),
+            from_index: 0,
+            unindexed_in: None,
+            form: None,
+            origin_path: PathBuf::new(),
+            selected_text: false,
         }
     }
 
@@ -647,6 +730,10 @@ impl Seek {
         self.disk = None;
         self.index_wait = None;
         self.confirm_reroot = false;
+        self.reads_text = false;
+        self.index_roots.clear();
+        self.from_index = 0;
+        self.unindexed_in = None;
         self.selected = 0;
         self.scroll = 0;
     }
@@ -656,6 +743,10 @@ impl Seek {
     /// read in steps by [`Seek::step`] (or asked first, when they are many).
     pub fn update_search(&mut self, pane: &Pane) {
         let text = self.input.text.clone();
+        self.origin_path = pane.tree.path(self.origin);
+        if self.universe == Universe::Disk {
+            self.origin_path = crate::disk_walk::top_of(&self.origin_path);
+        }
         self.searched = Some((text.clone(), self.universe));
         self.clear();
         self.mode = mode_of(&text);
@@ -680,7 +771,12 @@ impl Seek {
         self.census = pane.census(&dirs);
         let candidates = pane.candidates_in(&dirs, tagged);
         self.candidates = candidates.len();
+        let local = pane.remote.is_none() && pane.archive.is_none();
         let Some(cond) = condition(&text) else {
+            // Nothing typed: which indexes would answer for words here.
+            if local {
+                self.index_roots = crate::index::touching(&pane.tree.path(self.origin));
+            }
             return;
         };
         if self.mode == Mode::Select {
@@ -694,7 +790,6 @@ impl Seek {
             }
         };
         let root = pane.tree.path(crate::model::tree::ROOT);
-        let local = pane.remote.is_none() && pane.archive.is_none();
         if query.reads_contents() && local && pane.tree.reads_slowly(&root) {
             self.error = Some(
                 "The text of the files is not read on a cloud mount: each one would be downloaded"
@@ -703,12 +798,14 @@ impl Seek {
             return;
         }
         self.terms = query.terms().to_vec();
+        self.reads_text = query.reads_contents();
         let uses_index = self.terms.iter().any(|t| t.words.is_some()) && local;
         let roots = if uses_index {
             crate::index::located(&crate::index::touching(&root))
         } else {
             Vec::new()
         };
+        self.index_roots = roots.iter().map(|(r, _)| r.clone()).collect();
         if roots.is_empty() {
             let lookup = crate::index::Lookup::default();
             self.found_in_index(pane, &text, query, candidates, &dirs, tagged, lookup);
@@ -867,6 +964,9 @@ impl Seek {
             exts.truncate(8);
             self.exts = exts;
         }
+        self.from_index = job.from_index;
+        let top = pane.tree.path(self.origin);
+        self.unindexed_in = most_in(&top, job.to_read());
         self.job = Some(job);
         self.take_hits();
         if self.job.as_ref().is_some_and(|j| j.total() > 0) {
@@ -886,6 +986,11 @@ impl Seek {
         self.census = Census::default();
         self.candidates = 0;
         let Some(cond) = condition(text) else {
+            // Nothing typed: which indexes would answer for words here.
+            if pane.remote.is_none() && pane.archive.is_none() {
+                let top = crate::disk_walk::top_of(&pane.tree.path(self.origin));
+                self.index_roots = crate::index::touching(&top);
+            }
             return;
         };
         if self.mode == Mode::Select {
@@ -911,6 +1016,10 @@ impl Seek {
             }
         };
         self.terms = query.terms().to_vec();
+        self.reads_text = query.reads_contents();
+        if self.terms.iter().any(|t| t.words.is_some()) {
+            self.index_roots = crate::index::touching(&top);
+        }
         let lookup = if self.terms.iter().any(|t| t.words.is_some()) {
             crate::index::lookup(&crate::index::touching(&top), query.terms())
         } else {
@@ -1466,6 +1575,51 @@ fn explanation(seek: &Seek) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn most_files_to_read_are_said_by_their_folder() {
+        use std::path::{Path, PathBuf};
+        let top = Path::new("/p");
+        let paths: Vec<PathBuf> = ["/p/target/a", "/p/target/b/c", "/p/src/x", "/p/y"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(
+            super::most_in(top, paths.iter().map(PathBuf::as_path)).as_deref(),
+            Some("target")
+        );
+        // No folder with half of them: nothing to say.
+        let spread: Vec<PathBuf> = ["/p/a/1", "/p/b/2", "/p/c/3"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(
+            super::most_in(top, spread.iter().map(PathBuf::as_path)),
+            None
+        );
+    }
+
+    #[test]
+    fn the_line_under_the_box_says_how_the_text_is_read() {
+        assert_eq!(
+            super::reading("invoice"),
+            "\"invoice\": in the name, or at the start of a word of the text"
+        );
+        assert!(
+            super::reading("invoice march 2026")
+                .starts_with("\"invoice\", \"march\" and \"2026\": each")
+        );
+        assert!(super::reading("size > 5").starts_with("a condition in SQL"));
+        assert!(super::reading("SELECT 1").starts_with("a whole query"));
+    }
+
+    #[test]
+    fn an_escaped_quote_does_not_end_the_text_in_quotes() {
+        assert_eq!(
+            super::and_parts("name LIKE '%o\\'brien AND x%' AND ext = 'pdf'"),
+            ["name LIKE '%o\\'brien AND x%'", "ext = 'pdf'"]
+        );
+    }
+
     use super::*;
     use std::io::Read;
 

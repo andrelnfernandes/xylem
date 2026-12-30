@@ -4,7 +4,18 @@
 
 ## Das Feld
 
-**K** öffnet ein Feld über dem Bildschirm. Was getippt wird, wird auf eine von drei Arten gelesen, und die Zeile darunter sagt, auf welche:
+**K** öffnet ein Feld über dem Bildschirm. Von oben nach unten hat jede Zeile eine Aufgabe:
+
+| Zeile | Was sie sagt |
+|---|---|
+| Where | die fünf Orte zum Suchen, der durchsuchte markiert, und darunter der Ordner und wie viele Dateien er hat |
+| Text | wer für den Text der Dateien antwortet: der Index, die von der Platte gelesenen Dateien oder niemand, wenn die Bedingung keinen Text braucht |
+| (die Mitte) | die Ergebnisse beim Tippen; ohne Eingabe Beispiele; mit Ctrl+F [das Formular](#das-formular-ctrlf) |
+| die Zeile | das Getippte, nach der Art, wie es gelesen wird: `Words ▸`, `SQL ▸` oder `SELECT ▸` |
+| ↳ | wie die Zeile gelesen wird, in einfachen Worten, oder was daran falsch ist |
+| die Tasten | jedes Mal dieselben Tasten, für das Getippte |
+
+Was getippt wird, wird auf eine von drei Arten gelesen:
 
 | Getippt | Gelesen als | Was es findet |
 |---|---|---|
@@ -14,11 +25,13 @@
 
 Ein Text ist eine Bedingung, wenn er `=`, `<`, `>`, `!`, eine Klammer oder einen Text in Anführungszeichen enthält oder nur aus Spaltennamen und Wörtern von SQL besteht (`NOT tagged`). Alles andere sind Wörter, also sind `o'brien` und `name` Wörter.
 
-Die Ergebnisse erscheinen beim Tippen, mit dem Ordner, dem Datum und, wenn der Text gelesen wurde, der ersten Zeile, in der die Wörter stehen. **Enter** zeigt sie im Dateifenster, in der Ansicht des durchsuchten Ortes (siehe unten), mit dem Cursor auf dem gewählten Ergebnis; nichts wird markiert. **Ctrl+T** in der Liste markiert dann alle. Der Titel des Dateifensters zeigt die Bedingung, und **K**, dann **Enter** ohne Eingabe, zeigt wieder die ganze Liste.
+Die Ergebnisse erscheinen beim Tippen, mit ihrem Ordner (vom durchsuchten Ordner aus), dem Datum und, wenn der Text gelesen wurde, der ersten Zeile, in der die Wörter stehen. **Enter** zeigt sie im Dateifenster, in der Ansicht des durchsuchten Ortes (siehe unten), mit dem Cursor auf dem gewählten Ergebnis; nichts wird markiert. **Ctrl+T** in der Liste markiert dann alle.
+
+Der Titel des Dateifensters beginnt dann mit `seeK:`, dem Getippten und dem Ort der Suche (`seeK: invoice · in ~/docs and subfolders (12)`), und eine Spalte gibt den Ordner jeder Datei an. Sein unterer Rand sagt, was als Nächstes kommt: **Esc** kehrt zum Ordner zurück, ohne die Suche, mit dem Baum auf dem Ordner der Datei, auf der der Cursor stand; **K** öffnet das Feld wieder mit derselben Suche, wie ausgewählt: Ein getippter Buchstabe tritt an ihre Stelle, ein Pfeil behält sie, um sie zu ändern, Backspace löscht sie (und **Enter** ohne Eingabe zeigt wieder die ganze Liste).
 
 ### Wo gesucht wird
 
-Die Zeile `In:` sagt, wo das Feld sucht, wie viele Dateien das sind und wohin **Tab** als Nächstes geht (Shift+Tab geht zurück):
+Die Zeile **Where** zeigt die fünf Orte nebeneinander, den durchsuchten markiert, und darunter den Ordner und wie viele Dateien er hat. **Tab** geht zum nächsten Ort, Shift+Tab zum vorigen; auf einem schmalen Bildschirm zeigt die Zeile nur den durchsuchten Ort und wohin Tab geht. **F2** wählt einen anderen Ordner in einem Baum, wie bei den Indizes: Das Feld sucht dann in ihm und seinen Unterordnern (oder nur in ihm, wenn es auf „this folder“ stand). Ein Ordner außerhalb des Baums des Fensters muss zuerst eingelesen werden.
 
 | Ort | Die betrachteten Dateien | Enter zeigt sie in |
 |---|---|---|
@@ -46,9 +59,21 @@ Jedes Wort muss im Namen der Datei stehen, an beliebiger Stelle, oder am Anfang 
 
 ### Die Dateien lesen
 
-Das Feld liest den Text der Dateien von selbst, wenn das Getippte es braucht, sobald das Tippen aufhört: Die Zeile unten zeigt, wie viele Dateien es gelesen hat, und **Esc** hält es an und behält, was gefunden wurde. **Enter** während des Lesens zeigt die Ergebnisse im Dateifenster, wenn es endet. Gelesen werden nur die Dateien, die der Rest der Bedingung offen lässt: bei `ext = 'md' AND content LIKE '%x%'` nur die `.md`-Dateien. Ein Zweig mit einem [Index](#ein-index) antwortet für Wörter, ohne zu lesen.
+Das Feld liest den Text der Dateien von selbst, wenn das Getippte es braucht, sobald das Tippen aufhört: Die Zeile **Text** zeigt, wie viele Dateien es gelesen hat, und **Esc** hält es an und behält, was gefunden wurde. **Enter** während des Lesens zeigt die Ergebnisse im Dateifenster, wenn es endet. Gelesen werden nur die Dateien, die der Rest der Bedingung offen lässt: bei `ext = 'md' AND content LIKE '%x%'` nur die `.md`-Dateien. Ein Zweig mit einem [Index](#ein-index) antwortet für Wörter, ohne zu lesen.
 
-Es fragt vorher (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, auf einem anderen Rechner, wo sie über SSH heruntergeladen werden, und auf der ganzen Platte. Das Tippen geht weiter, während es fragt. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
+Die Zeile **Text** sagt, wer antwortet, mit einem Zeichen davor:
+
+| Zeichen | |
+|---|---|
+| ● | der Index hat für jede Datei geantwortet, oder nichts musste gelesen werden |
+| ◐ | der Index hat für einige Dateien geantwortet; die anderen wurden gelesen, und die Zeile sagt, wo die meisten von ihnen liegen (`most in target/`, ein Ordner, den der Index auslässt) |
+| ○ | hier gibt es keinen Index: jede Datei wurde gelesen; **Alt+W** indiziert den Ordner |
+| ◷ | der Index wird abgefragt; das Tippen geht weiter |
+| ■ | das Lesen wurde mit Esc angehalten; Enter liest den Rest |
+
+Ohne Eingabe sagt sie, welcher Index für Wörter antworten würde, oder dass es keinen gibt und Alt+W einen erstellt; bei einer Bedingung, die keinen Text braucht, dass Namen, Daten und Größen sofort antworten.
+
+Es fragt vorher, in derselben Zeile (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`), wenn die zu lesenden Dateien zusammen mehr als 2 GiB ausmachen, auf einem anderen Rechner, wo sie über SSH heruntergeladen werden, und auf der ganzen Platte. Das Tippen geht weiter, während es fragt. Auf einem Cloud-Mount wird der Text nicht gelesen: Jede Datei müsste heruntergeladen werden.
 
 Manche Dateien werden nicht gelesen: Binärdateien (ein Nullbyte in den ersten 8 KiB, außer die Datei ist UTF-16-Text), symbolische Links (sie werden nicht verfolgt), Dateien über 256 MiB und solche, die nicht gelesen werden konnten. Eine nicht gelesene Datei ist nie ein Ergebnis, auch nicht von `NOT`.
 
@@ -69,14 +94,34 @@ Das Feld bleibt offen und sagt, was die Dateien ferngehalten haben kann:
 |---|---|
 | Enter | zeigt die Ergebnisse im Dateifenster; ohne Eingabe wieder die ganze Liste; ein `SELECT` öffnet seine Tabelle |
 | Tab, Shift+Tab | der nächste Ort zum Suchen oder der davor |
+| F2 | ein anderer Ordner zum Suchen, in einem Baum gewählt |
+| Ctrl+F | [das Formular](#das-formular-ctrlf), das die Bedingung schreibt; Ctrl+F noch einmal kehrt zur Zeile zurück |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | bewegen sich unter den Ergebnissen |
 | ↑ auf dem ersten Ergebnis | die Suchen von vorher als Liste: ↑ ↓ wählen, Tippen filtert, Enter setzt eine in die Zeile, Del vergisst sie, Esc schließt die Liste |
 | Ctrl+V | öffnet das Ergebnis im Betrachter, an der gefundenen Zeile |
 | Ctrl+T | markiert das Ergebnis oder hebt die Markierung auf |
 | Alt+N | die [Indizes](#ein-index): erstellen, aktualisieren oder löschen |
-| F2 | die Suchen von vorher, die letzte zuerst; noch einmal, die davor |
+| Alt+W | indiziert die Wörter des Ordners, auf dem Bildschirm der Indizes; Esc kehrt zum Feld zurück |
 | Esc | hält das Lesen an; sonst schließt es das Feld |
 | F1 | diese Seite |
+
+### Das Formular (Ctrl+F)
+
+**Ctrl+F** im Feld zeigt in seiner Mitte ein Formular, ein Eingabefeld pro Zeile, daneben, was jedes nimmt. Was ausgefüllt wird, wird sofort zur Zeile des Feldes, sodass das Feld sucht wie beim Tippen, und die Zeile zeigt, ganz, die geschriebene Bedingung: Das Formular ist auch ein Weg zu lernen, wie jedes Ding in SQL gesagt wird.
+
+| Eingabefeld | Nimmt | Schreibt |
+|---|---|---|
+| Words | Wörter, wie im Feld getippt | `(name ILIKE '%invoice%' OR words('invoice*'))` für jedes Wort |
+| Name has | einen Teil des Namens oder ein Muster mit `*` und `?` | `name ILIKE '%report%'`, `name ILIKE 'report%.pdf'` |
+| Text has | Wörter des Textes, jedes über seinen Anfang | `words('contract* 2026*')` |
+| Type | Endungen, mit oder ohne Punkt | `ext = 'pdf'`, `ext IN ('pdf', 'docx')` |
+| Size | eine Größe, nach `>`, `<`, `>=`, `<=` (`>=`, wenn keins davor steht), oder einen Bereich `1M..5M`; k, M, G und T zählen mit 1024 | `size > 1048576`, `(size >= 1048576 AND size <= 5242880)` |
+| Modified | `today`, `yesterday`, `week`, `month`, `year`, eine Zahl von Tagen, ein Jahr, einen Monat oder einen Tag (`2026`, `2026-03`, `2026-03-31`: dieser Zeitraum), nach `>=` oder `<` (seit, vor), oder einen Bereich `2026-01-01..2026-03-31` | `age_days <= 7`, `(modified >= '2026-03-01' AND modified < '2026-04-01')` |
+| More (SQL) | jede Bedingung, wie im Feld | sie selbst, in Klammern, wenn sie ein OR hat |
+
+Ist nur Words ausgefüllt, ist die Zeile diese Wörter, als Wörter gelesen. **↑ ↓** wechseln zwischen den Eingabefeldern; **Enter** zeigt die Ergebnisse im Dateifenster; **Tab** ändert weiterhin den Ort; **Esc** oder **Ctrl+F** kehrt zur Zeile zurück, mit dem, was das Formular geschrieben hat. Ein Eingabefeld, das nicht gelesen werden kann (eine Größe `big`), wird rot gemeldet, und die Zeile behält, was sie hatte.
+
+Das Formular öffnet sich mit dem Getippten: Wörter kommen in Words, und jeder Teil einer Bedingung, den das Formular hätte schreiben können, kommt in sein Eingabefeld zurück; jeder andere Teil kommt in More, sodass nichts verloren geht. Eine ganze Abfrage (`SELECT`) hat kein Formular.
 
 ## Eine SQL-Bedingung
 
@@ -153,7 +198,7 @@ Der Leser wird nach der Endung gewählt, daher kostet eine Spalte bei einer Date
 
 ### Ein Index
 
-**Alt+N** im seeK-Feld öffnet die **Indizes**: eine Zeile für jeden Wortindex und jeden Katalog einer Platte, den es gibt, mit seiner Größe oder der Zahl seiner Dateien und seinem Datum. Esc kehrt zum Feld zurück, wie es war, und sucht erneut.
+**Alt+W** im seeK-Feld indiziert die Wörter des Ordners, in dem es sucht, auf diesem Bildschirm, und Esc kehrt zum Feld zurück, das dann aus dem Index antwortet. **Alt+N** im seeK-Feld öffnet die **Indizes**: eine Zeile für jeden Wortindex und jeden Katalog einer Platte, den es gibt, mit seiner Größe oder der Zahl seiner Dateien und seinem Datum. Esc kehrt zum Feld zurück, wie es war, und sucht erneut.
 
 | Taste | |
 |---|---|

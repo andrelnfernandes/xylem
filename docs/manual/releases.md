@@ -40,6 +40,19 @@ of each version are on
 - Typing in seeK no longer waits for an index of a whole disk: the index is
   looked up in the background, and only for the files under the branch
   searched. [An index](sql.md#an-index)
+- The seeK box gives each thing a row of its own: **Where** shows the five
+  places side by side, with F2 for another folder; **Text** says who answers
+  for the text (● the index for every file, ◐ for some, with where most of
+  the others are, ○ no index, with Alt+W to make one); the line typed starts
+  with how it is read (`Words ▸`, `SQL ▸`, `SELECT ▸`), with the reading in
+  plain words under it, and the keys stay the same. [The box](sql.md#the-box)
+- **Ctrl+F** in seeK opens a form (words, name, text, type, size, date, and
+  any condition) that writes the condition of the box as you fill it in, and
+  goes back to its fields from what is typed. [The form](sql.md#the-form-ctrlf)
+- What seeK found says so in the file list: the title starts with `seeK:`,
+  what was typed and where it looked, a column gives the folder of each file,
+  **Esc** goes back to the folder, and **K** opens the same search, as if
+  selected. [The box](sql.md#the-box)
 - **P** plays an audio file or a video inside Xylem's frame, with mpv or
   the player `[players]` names for the file, run without a shell: a song with
   `--no-video`, a video in colored half blocks (`--vo=tct`). **Alt+P** plays

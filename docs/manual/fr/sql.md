@@ -4,7 +4,18 @@
 
 ## La boîte
 
-**K** ouvre une boîte au-dessus de l'écran. Ce qui est saisi est lu de l'une de trois façons, et la ligne sous la saisie dit laquelle :
+**K** ouvre une boîte au-dessus de l'écran. De haut en bas, chaque rangée a un seul rôle :
+
+| Rangée | Ce qu'elle dit |
+|---|---|
+| Where | les cinq endroits où chercher, celui où l'on cherche marqué, et en dessous le dossier et combien de fichiers il contient |
+| Text | qui répond pour le texte des fichiers : l'index, les fichiers lus sur le disque, ou personne, quand la condition n'a pas besoin de texte |
+| (le milieu) | les résultats au fil de la frappe ; sans saisie, des exemples ; avec Ctrl+F, [le formulaire](#le-formulaire-ctrlf) |
+| la ligne | ce qui est saisi, après la façon dont c'est lu : `Words ▸`, `SQL ▸` ou `SELECT ▸` |
+| ↳ | comment la ligne est lue, en mots simples, ou ce qui ne va pas |
+| les touches | les mêmes touches à chaque fois, pour ce qui est saisi |
+
+Ce qui est saisi est lu de l'une de trois façons :
 
 | Saisie | Lue comme | Ce qu'elle trouve |
 |---|---|---|
@@ -14,11 +25,13 @@
 
 Un texte est une condition quand il contient `=`, `<`, `>`, `!`, une parenthèse ou un texte entre guillemets, ou quand il n'est fait que de noms de colonnes et de mots de SQL (`NOT tagged`). Tout le reste est des mots : `o'brien` et `name` sont donc des mots.
 
-Les résultats apparaissent au fil de la frappe, avec le dossier, la date et, quand le texte a été lu, la première ligne où se trouvent les mots. **Enter** les affiche dans la liste de fichiers, dans la vue de l'endroit où l'on a cherché (voir plus bas), avec le curseur sur le résultat choisi ; rien n'est marqué. **Ctrl+T** dans la liste les marque ensuite tous. Le titre de la fenêtre de fichiers affiche la condition, et **K**, puis **Enter** sans rien saisir, réaffiche la liste complète.
+Les résultats apparaissent au fil de la frappe, avec leur dossier (à partir du dossier où l'on cherche), la date et, quand le texte a été lu, la première ligne où se trouvent les mots. **Enter** les affiche dans la liste de fichiers, dans la vue de l'endroit où l'on a cherché (voir plus bas), avec le curseur sur le résultat choisi ; rien n'est marqué. **Ctrl+T** dans la liste les marque ensuite tous.
+
+Le titre de la fenêtre de fichiers commence alors par `seeK:`, ce qui a été saisi et l'endroit où l'on a cherché (`seeK: invoice · in ~/docs and subfolders (12)`), et une colonne donne le dossier de chaque fichier. Sa bordure du bas dit la suite : **Esc** revient au dossier, sans la recherche, avec l'arborescence sur le dossier du fichier où était le curseur ; **K** rouvre la boîte avec la même recherche, comme sélectionnée : une lettre saisie prend sa place, une flèche la garde pour la modifier, Backspace l'efface (et **Enter** sans rien saisir réaffiche la liste complète).
 
 ### Où elle cherche
 
-La ligne `In:` dit où la boîte cherche, combien de fichiers cela fait et où **Tab** va ensuite (Shift+Tab revient) :
+La rangée **Where** montre les cinq endroits côte à côte, celui où l'on cherche marqué, et en dessous le dossier et combien de fichiers il contient. **Tab** passe à l'endroit suivant, Shift+Tab au précédent ; sur un écran étroit, la rangée ne montre que l'endroit où l'on cherche et celui où Tab va. **F2** choisit un autre dossier dans une arborescence, comme pour les index : la boîte cherche alors dans ce dossier et ses sous-dossiers (ou dans lui seul, quand elle était sur « this folder »). Un dossier hors de l'arborescence de la fenêtre doit d'abord être lu.
 
 | Endroit | Les fichiers regardés | Enter les affiche dans |
 |---|---|---|
@@ -46,9 +59,21 @@ Chaque mot doit se trouver dans le nom du fichier, n'importe où, ou au début d
 
 ### La lecture des fichiers
 
-La boîte lit le texte des fichiers quand ce qui a été saisi l'exige, d'elle-même, une fois la frappe terminée : la ligne du bas montre combien de fichiers elle a lus, et **Esc** l'arrête en gardant ce qui a été trouvé. **Enter** pendant la lecture affiche les résultats dans la liste quand elle se termine. Seuls sont lus les fichiers que le reste de la condition laisse ouverts : avec `ext = 'md' AND content LIKE '%x%'`, seuls les fichiers `.md`. Une branche avec un [index](#un-index) répond pour les mots sans lire.
+La boîte lit le texte des fichiers quand ce qui a été saisi l'exige, d'elle-même, une fois la frappe terminée : la rangée **Text** montre combien de fichiers elle a lus, et **Esc** l'arrête en gardant ce qui a été trouvé. **Enter** pendant la lecture affiche les résultats dans la liste quand elle se termine. Seuls sont lus les fichiers que le reste de la condition laisse ouverts : avec `ext = 'md' AND content LIKE '%x%'`, seuls les fichiers `.md`. Une branche avec un [index](#un-index) répond pour les mots sans lire.
 
-Elle demande d'abord (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quand les fichiers à lire dépassent 2 Gio au total, sur une autre machine, où ils sont téléchargés par SSH, et sur tout le disque. La frappe continue pendant qu'elle demande. Sur un montage cloud, le texte n'est pas lu : chaque fichier serait téléchargé.
+La rangée **Text** dit qui répond, avec une marque devant :
+
+| Marque | |
+|---|---|
+| ● | l'index a répondu pour tous les fichiers, ou rien n'avait à être lu |
+| ◐ | l'index a répondu pour certains fichiers ; les autres ont été lus, et la rangée dit où se trouvent la plupart d'entre eux (`most in target/`, un dossier que l'index laisse de côté) |
+| ○ | pas d'index ici : tous les fichiers ont été lus ; **Alt+W** indexe le dossier |
+| ◷ | l'index est en cours d'interrogation ; la frappe continue |
+| ■ | la lecture a été arrêtée avec Esc ; Enter lit le reste |
+
+Sans saisie, elle dit quel index répondrait pour des mots, ou qu'il n'y en a pas et qu'Alt+W en crée un ; pour une condition qui n'a pas besoin de texte, que les noms, les dates et les tailles répondent tout de suite.
+
+Elle demande d'abord, dans la même rangée (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quand les fichiers à lire dépassent 2 Gio au total, sur une autre machine, où ils sont téléchargés par SSH, et sur tout le disque. La frappe continue pendant qu'elle demande. Sur un montage cloud, le texte n'est pas lu : chaque fichier serait téléchargé.
 
 Certains fichiers ne sont pas lus : fichiers binaires (un octet zéro dans leurs 8 premiers Kio, sauf si le fichier est du texte UTF-16), liens symboliques (ils ne sont pas suivis), fichiers de plus de 256 Mio, et ceux qui n'ont pas pu être lus. Un fichier non lu n'est jamais un résultat, pas même de `NOT`.
 
@@ -69,14 +94,34 @@ La boîte reste ouverte et dit ce qui a pu écarter les fichiers :
 |---|---|
 | Enter | affiche les résultats dans la liste ; sans saisie, la liste complète à nouveau ; un `SELECT` ouvre son tableau |
 | Tab, Shift+Tab | l'endroit suivant où chercher, ou le précédent |
+| F2 | un autre dossier où chercher, choisi dans une arborescence |
+| Ctrl+F | [le formulaire](#le-formulaire-ctrlf), qui écrit la condition ; Ctrl+F à nouveau revient à la ligne |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | se déplacent parmi les résultats |
 | ↑ sur le premier résultat | les recherches d'avant, en liste : ↑ ↓ choisissent, taper filtre, Entrée en met une dans la ligne, Suppr l'oublie, Échap ferme la liste |
 | Ctrl+V | ouvre le résultat dans la visionneuse, à la ligne trouvée |
 | Ctrl+T | marque ou démarque le résultat |
 | Alt+N | les [index](#un-index) : les créer, les mettre à jour ou les supprimer |
-| F2 | les recherches d'avant, la dernière d'abord ; encore, celle d'avant |
+| Alt+W | indexe les mots du dossier, sur l'écran des index ; Esc revient à la boîte |
 | Esc | arrête la lecture ; sinon ferme la boîte |
 | F1 | cette page |
+
+### Le formulaire (Ctrl+F)
+
+**Ctrl+F** dans la boîte affiche un formulaire en son milieu, un champ par rangée, avec à côté ce que chacun accepte. Ce qui est rempli devient aussitôt la ligne de la boîte, si bien que la boîte cherche comme avec la frappe, et la ligne, entière, montre la condition écrite : le formulaire est aussi une façon d'apprendre comment chaque chose se dit en SQL.
+
+| Champ | Accepte | Écrit |
+|---|---|---|
+| Words | des mots, comme saisis dans la boîte | `(name ILIKE '%invoice%' OR words('invoice*'))` pour chaque mot |
+| Name has | une partie du nom, ou un motif avec `*` et `?` | `name ILIKE '%report%'`, `name ILIKE 'report%.pdf'` |
+| Text has | des mots du texte, chacun par son début | `words('contract* 2026*')` |
+| Type | des extensions, avec ou sans le point | `ext = 'pdf'`, `ext IN ('pdf', 'docx')` |
+| Size | une taille, après `>`, `<`, `>=`, `<=` (`>=` s'il n'y en a aucun), ou un intervalle `1M..5M` ; k, M, G et T comptent par 1024 | `size > 1048576`, `(size >= 1048576 AND size <= 5242880)` |
+| Modified | `today`, `yesterday`, `week`, `month`, `year`, un nombre de jours, une année, un mois ou un jour (`2026`, `2026-03`, `2026-03-31` : cette période), après `>=` ou `<` (depuis, avant), ou un intervalle `2026-01-01..2026-03-31` | `age_days <= 7`, `(modified >= '2026-03-01' AND modified < '2026-04-01')` |
+| More (SQL) | toute condition, comme dans la boîte | elle-même, entre parenthèses quand elle contient un OR |
+
+Avec seulement Words rempli, la ligne est ces mots, lus comme des mots. **↑ ↓** passent d'un champ à l'autre ; **Enter** affiche les résultats dans la liste ; **Tab** change toujours l'endroit ; **Esc** ou **Ctrl+F** revient à la ligne, avec ce que le formulaire a écrit. Un champ qui ne peut pas être lu (une taille `big`) est signalé en rouge, et la ligne garde ce qu'elle avait.
+
+Le formulaire s'ouvre sur ce qui est saisi : les mots vont dans Words, et chaque partie d'une condition que le formulaire aurait pu écrire retourne dans son champ ; toute autre partie va dans More, si bien que rien n'est perdu. Une requête entière (`SELECT`) n'a pas de formulaire.
 
 ## Une condition SQL
 
@@ -153,7 +198,7 @@ Le lecteur est choisi d'après l'extension : une colonne ne coûte donc rien sur
 
 ### Un index
 
-**Alt+N** dans la boîte de seeK ouvre les **index** : une ligne pour chaque index de mots et chaque catalogue d'un disque qui existe, avec sa taille ou son nombre de fichiers et sa date. Esc revient à la boîte telle qu'elle était, et cherche à nouveau.
+**Alt+W** dans la boîte de seeK indexe les mots du dossier où elle cherche, sur cet écran, et Esc revient à la boîte, qui répond alors à partir de l'index. **Alt+N** dans la boîte de seeK ouvre les **index** : une ligne pour chaque index de mots et chaque catalogue d'un disque qui existe, avec sa taille ou son nombre de fichiers et sa date. Esc revient à la boîte telle qu'elle était, et cherche à nouveau.
 
 | Touche | |
 |---|---|

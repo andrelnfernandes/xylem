@@ -75,9 +75,12 @@ impl App {
             PickerOutcome::Chosen(dir) => {
                 self.picker = None;
                 let Some(prompt) = &mut self.prompt else {
-                    // F2 in the indexes: the words of the folder picked.
+                    // F2 in the indexes: the words of the folder picked; in
+                    // seeK, the folder to look in.
                     if self.indexes.is_some() {
                         self.index_words(dir);
+                    } else if self.seek.is_some() {
+                        self.seek_in(&dir);
                     }
                     return;
                 };
