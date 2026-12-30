@@ -4,7 +4,18 @@
 
 ## La caja
 
-**K** abre una caja sobre la pantalla. Lo que se escribe se lee de una de tres maneras, y la línea de debajo dice cuál:
+**K** abre una caja sobre la pantalla. De arriba abajo, cada fila tiene una función:
+
+| Fila | Qué dice |
+|---|---|
+| Where | los cinco lugares donde buscar, con el de la búsqueda marcado, y debajo la carpeta y cuántos archivos tiene |
+| Text | quién responde por el texto de los archivos: el índice, los archivos leídos del disco, o nadie, cuando la condición no necesita el texto |
+| (el medio) | los resultados mientras escribes; sin nada escrito, ejemplos; con Ctrl+F, [el formulario](#el-formulario-ctrlf) |
+| la línea | lo que se escribe, tras cómo se lee: `Words ▸`, `SQL ▸` o `SELECT ▸` |
+| ↳ | cómo se lee la línea, en palabras sencillas, o qué tiene mal |
+| las teclas | las mismas teclas siempre, para lo que se escribe |
+
+Lo que se escribe se lee de una de tres maneras:
 
 | Escrito | Se lee como | Qué encuentra |
 |---|---|---|
@@ -14,11 +25,13 @@
 
 Un texto es una condición cuando tiene `=`, `<`, `>`, `!`, un paréntesis o un texto entre comillas, o cuando está hecho solo de nombres de columnas y palabras de SQL (`NOT tagged`). Cualquier otra cosa son palabras, así que `o'brien` y `name` son palabras.
 
-Los resultados aparecen mientras escribes, con la carpeta, la fecha y, cuando se leyó el texto, la primera línea donde están las palabras. **Enter** los muestra en la lista de archivos, en la vista del lugar donde se buscó (véase abajo), con el cursor en el resultado elegido; no se marca nada. **Ctrl+T** en la lista los marca todos. El título de la ventana de archivos muestra la condición, y **K**, y después **Enter** sin escribir nada, vuelve a mostrar la lista completa.
+Los resultados aparecen mientras escribes, con su carpeta (a partir de la carpeta donde se buscó), la fecha y, cuando se leyó el texto, la primera línea donde están las palabras. **Enter** los muestra en la lista de archivos, en la vista del lugar donde se buscó (véase abajo), con el cursor en el resultado elegido; no se marca nada. **Ctrl+T** en la lista los marca todos.
+
+El título de la ventana de archivos empieza entonces con `seeK:`, lo escrito y dónde buscó (`seeK: invoice · in ~/docs and subfolders (12)`), y una columna da la carpeta de cada archivo. Su borde de abajo dice qué viene después: **Esc** vuelve a la carpeta, sin la búsqueda, con el árbol en la carpeta del archivo donde estaba el cursor; **K** abre la caja otra vez con la misma búsqueda, como seleccionada: una letra escrita ocupa su lugar, una flecha la conserva para cambiarla, Retroceso la borra (y **Enter** sin nada escrito vuelve a mostrar la lista completa).
 
 ### Dónde busca
 
-La línea `In:` dice dónde busca la caja, cuántos archivos son y adónde va **Tab** a continuación (Shift+Tab vuelve):
+La fila **Where** muestra los cinco lugares uno al lado de otro, con el de la búsqueda marcado, y debajo la carpeta y cuántos archivos tiene. **Tab** va al lugar siguiente, Shift+Tab al anterior; en una pantalla estrecha la fila muestra solo el lugar de la búsqueda y adónde va Tab. **F2** elige otra carpeta en un árbol, como en los índices: la caja busca entonces en ella y en sus subcarpetas (o solo en ella, cuando estaba en "this folder"). Una carpeta fuera del árbol de la ventana tiene que registrarse antes.
 
 | Lugar | Los archivos que mira | Enter los muestra en |
 |---|---|---|
@@ -46,9 +59,21 @@ Cada palabra debe estar en el nombre del archivo, en cualquier lugar, o al comie
 
 ### Leer los archivos
 
-La caja lee el texto de los archivos cuando lo escrito lo necesita, por sí sola, cuando se deja de escribir: la línea de abajo muestra cuántos archivos ha leído, y **Esc** lo detiene, conservando lo encontrado. **Enter** mientras lee muestra los resultados en la lista cuando termina. Solo se leen los archivos que el resto de la condición deja abiertos: con `ext = 'md' AND content LIKE '%x%'`, solo los `.md`. Una rama con [índice](#un-índice) responde por las palabras sin leer.
+La caja lee el texto de los archivos cuando lo escrito lo necesita, por sí sola, cuando se deja de escribir: la fila **Text** muestra cuántos archivos ha leído, y **Esc** lo detiene, conservando lo encontrado. **Enter** mientras lee muestra los resultados en la lista cuando termina. Solo se leen los archivos que el resto de la condición deja abiertos: con `ext = 'md' AND content LIKE '%x%'`, solo los `.md`. Una rama con [índice](#un-índice) responde por las palabras sin leer.
 
-Pregunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) cuando los archivos que hay que leer suman más de 2 GiB, en otra máquina, donde se descargan por SSH, y en el disco entero. Se puede seguir escribiendo mientras pregunta. En un montaje en la nube el texto no se lee: habría que descargar cada archivo.
+La fila **Text** dice quién responde, con una marca delante:
+
+| Marca | |
+|---|---|
+| ● | el índice respondió por todos los archivos, o no hubo que leer nada |
+| ◐ | el índice respondió por algunos archivos; los demás se leyeron, y la fila dice dónde está la mayoría (`most in target/`, una carpeta que el índice deja fuera) |
+| ○ | aquí no hay índice: se leyeron todos los archivos; **Alt+W** indexa la carpeta |
+| ◷ | se está consultando el índice; se puede seguir escribiendo |
+| ■ | la lectura se detuvo con Esc; Enter lee el resto |
+
+Sin nada escrito dice qué índice respondería por las palabras, o que no hay ninguno y Alt+W crea uno; para una condición que no necesita el texto, que los nombres, las fechas y los tamaños responden al momento.
+
+Pregunta antes, en la misma fila (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) cuando los archivos que hay que leer suman más de 2 GiB, en otra máquina, donde se descargan por SSH, y en el disco entero. Se puede seguir escribiendo mientras pregunta. En un montaje en la nube el texto no se lee: habría que descargar cada archivo.
 
 Algunos archivos no se leen: binarios (un byte cero en los primeros 8 KiB, salvo que el archivo sea texto UTF-16), enlaces simbólicos (no se siguen), archivos de más de 256 MiB y los que no se pudieron leer. Un archivo que no se lee nunca es resultado, ni siquiera de `NOT`.
 
@@ -69,14 +94,34 @@ La caja queda abierta y dice qué puede haber dejado fuera a los archivos:
 |---|---|
 | Enter | muestra los resultados en la lista; sin nada escrito, la lista completa otra vez; un `SELECT` abre su tabla |
 | Tab, Shift+Tab | el lugar siguiente donde buscar, o el anterior |
+| F2 | otra carpeta donde buscar, elegida en un árbol |
+| Ctrl+F | [el formulario](#el-formulario-ctrlf), que escribe la condición; Ctrl+F otra vez vuelve a la línea |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | se mueven entre los resultados |
 | ↑ en el primer resultado | las búsquedas de antes, en una lista: ↑ ↓ eligen, escribir filtra, Enter pone una en la línea, Supr la olvida, Esc cierra la lista |
 | Ctrl+V | abre el resultado en el visor, en la línea encontrada |
 | Ctrl+T | marca o desmarca el resultado |
 | Alt+N | los [índices](#un-índice): crearlos, actualizarlos o eliminarlos |
-| F2 | las búsquedas de antes, la última primero; otra vez, la anterior |
+| Alt+W | indexa las palabras de la carpeta, en la pantalla de los índices; Esc vuelve a la caja |
 | Esc | detiene la lectura; si no, cierra la caja |
 | F1 | esta página |
+
+### El formulario (Ctrl+F)
+
+**Ctrl+F** en la caja muestra un formulario en medio de ella, un campo por fila, con lo que admite cada uno al lado. Lo que se rellena pasa al momento a la línea de la caja, así que la caja busca como al escribir, y la línea, entera, muestra la condición escrita: el formulario es también una forma de aprender cómo se dice cada cosa en SQL.
+
+| Campo | Admite | Escribe |
+|---|---|---|
+| Words | palabras, como se escriben en la caja | `(name ILIKE '%invoice%' OR words('invoice*'))` por cada palabra |
+| Name has | una parte del nombre, o un patrón con `*` y `?` | `name ILIKE '%report%'`, `name ILIKE 'report%.pdf'` |
+| Text has | palabras del texto, cada una por su comienzo | `words('contract* 2026*')` |
+| Type | extensiones, con o sin el punto | `ext = 'pdf'`, `ext IN ('pdf', 'docx')` |
+| Size | un tamaño, tras `>`, `<`, `>=`, `<=` (`>=` si no hay ninguno), o un intervalo `1M..5M`; k, M, G y T cuentan por 1024 | `size > 1048576`, `(size >= 1048576 AND size <= 5242880)` |
+| Modified | `today`, `yesterday`, `week`, `month`, `year`, un número de días, un año, un mes o un día (`2026`, `2026-03`, `2026-03-31`: ese periodo), tras `>=` o `<` (desde, antes de), o un intervalo `2026-01-01..2026-03-31` | `age_days <= 7`, `(modified >= '2026-03-01' AND modified < '2026-04-01')` |
+| More (SQL) | cualquier condición, como en la caja | ella misma, entre paréntesis cuando tiene un OR |
+
+Con solo Words rellenado, la línea son esas palabras, leídas como palabras. **↑ ↓** se mueven entre los campos; **Enter** muestra los resultados en la lista; **Tab** sigue cambiando el lugar; **Esc** o **Ctrl+F** vuelve a la línea, con lo que escribió el formulario. Un campo que no se puede leer (un tamaño `big`) se señala en rojo, y la línea conserva lo que tenía.
+
+El formulario se abre con lo escrito: las palabras van a Words, y cada parte de una condición que el formulario podría haber escrito vuelve a su campo; cualquier otra parte va a More, así que no se pierde nada. Una consulta entera (`SELECT`) no tiene formulario.
 
 ## Una condición SQL
 
@@ -153,7 +198,7 @@ El lector se elige por la extensión, así que una columna no cuesta nada en un 
 
 ### Un índice
 
-**Alt+N** en la caja de seeK abre los **índices**: una línea por cada índice de palabras y cada catálogo de un disco que haya, con su tamaño o su número de archivos y su fecha. Esc vuelve a la caja tal como estaba, y busca otra vez.
+**Alt+W** en la caja de seeK indexa las palabras de la carpeta donde busca, en esta pantalla, y Esc vuelve a la caja, que entonces responde desde el índice. **Alt+N** en la caja de seeK abre los **índices**: una línea por cada índice de palabras y cada catálogo de un disco que haya, con su tamaño o su número de archivos y su fecha. Esc vuelve a la caja tal como estaba, y busca otra vez.
 
 | Tecla | |
 |---|---|

@@ -4,7 +4,18 @@
 
 ## A caixa
 
-**K** abre uma caixa sobre a tela. O que se digita é lido de uma de três maneiras, e a linha de baixo diz qual:
+**K** abre uma caixa sobre a tela. De cima para baixo, cada linha tem uma função:
+
+| Linha | O que diz |
+|---|---|
+| Where | os cinco lugares onde procurar, com o da busca marcado, e embaixo a pasta e quantos arquivos ela tem |
+| Text | quem responde pelo texto dos arquivos: o índice, os arquivos lidos do disco, ou ninguém, quando a condição não precisa do texto |
+| (o meio) | os resultados enquanto você digita; sem nada digitado, exemplos; com Ctrl+F, [o formulário](#o-formulário-ctrlf) |
+| a linha | o que se digita, depois de como é lido: `Words ▸`, `SQL ▸` ou `SELECT ▸` |
+| ↳ | como a linha é lida, em palavras simples, ou o que há de errado nela |
+| as teclas | as mesmas teclas sempre, para o que se digita |
+
+O que se digita é lido de uma de três maneiras:
 
 | Digitado | Lido como | O que encontra |
 |---|---|---|
@@ -14,11 +25,13 @@
 
 Um texto é uma condição quando tem `=`, `<`, `>`, `!`, um parêntese ou um texto entre aspas, ou quando é feito só de nomes de colunas e palavras do SQL (`NOT tagged`). Qualquer outra coisa são palavras, então `o'brien` e `name` são palavras.
 
-Os resultados aparecem enquanto você digita, com a pasta, a data e, quando o texto foi lido, a primeira linha onde estão as palavras. **Enter** os mostra na lista de arquivos, na visão do lugar onde se procurou (veja abaixo), com o cursor no resultado escolhido; nada é marcado. **Ctrl+T** na lista então marca todos. O título da janela de arquivos mostra a condição, e **K**, depois **Enter** sem digitar nada, mostra de novo toda a lista.
+Os resultados aparecem enquanto você digita, com a sua pasta (a partir da pasta onde se procurou), a data e, quando o texto foi lido, a primeira linha onde estão as palavras. **Enter** os mostra na lista de arquivos, na visão do lugar onde se procurou (veja abaixo), com o cursor no resultado escolhido; nada é marcado. **Ctrl+T** na lista então marca todos.
+
+O título da janela de arquivos então começa com `seeK:`, o que foi digitado e onde se procurou (`seeK: invoice · in ~/docs and subfolders (12)`), e uma coluna dá a pasta de cada arquivo. A borda de baixo dela diz o que vem em seguida: **Esc** volta à pasta, sem a busca, com a árvore na pasta do arquivo onde estava o cursor; **K** abre a caixa de novo com a mesma busca, como selecionada: uma letra digitada toma o seu lugar, uma seta a mantém para alterá-la, Backspace a apaga (e **Enter** sem nada digitado mostra de novo toda a lista).
 
 ### Onde ele procura
 
-A linha `In:` diz onde a caixa procura, quantos arquivos são e para onde o **Tab** vai em seguida (Shift+Tab volta):
+A linha **Where** mostra os cinco lugares lado a lado, com o da busca marcado, e embaixo a pasta e quantos arquivos ela tem. **Tab** vai ao próximo lugar, Shift+Tab ao anterior; numa tela estreita a linha mostra só o lugar da busca e para onde o Tab vai. **F2** escolhe outra pasta numa árvore, como nos índices: a caixa então procura nela e nas subpastas (ou só nela, quando estava em "esta pasta"). Uma pasta fora da árvore da janela precisa ser registrada antes.
 
 | Lugar | Os arquivos olhados | Enter os mostra em |
 |---|---|---|
@@ -46,9 +59,21 @@ Cada palavra deve estar no nome do arquivo, em qualquer ponto dele, ou no começ
 
 ### Leitura dos arquivos
 
-A caixa lê o texto dos arquivos quando o que foi digitado precisa disso, por conta própria, quando a digitação para: a linha de baixo mostra quantos arquivos ela já leu, e **Esc** a interrompe, mantendo o que foi encontrado. **Enter** durante a leitura mostra os resultados na lista quando ela termina. Só são lidos os arquivos que o resto da condição deixa em aberto: com `ext = 'md' AND content LIKE '%x%'`, apenas os arquivos `.md`. Um ramo com [índice](#um-índice) responde pelas palavras sem ler.
+A caixa lê o texto dos arquivos quando o que foi digitado precisa disso, por conta própria, quando a digitação para: a linha **Text** mostra quantos arquivos ela já leu, e **Esc** a interrompe, mantendo o que foi encontrado. **Enter** durante a leitura mostra os resultados na lista quando ela termina. Só são lidos os arquivos que o resto da condição deixa em aberto: com `ext = 'md' AND content LIKE '%x%'`, apenas os arquivos `.md`. Um ramo com [índice](#um-índice) responde pelas palavras sem ler.
 
-Ela pergunta antes (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quando os arquivos a ler somam mais de 2 GiB, em outra máquina, onde são baixados por SSH, e no disco todo. A digitação continua enquanto ela pergunta. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
+A linha **Text** diz quem responde, com uma marca na frente:
+
+| Marca | |
+|---|---|
+| ● | o índice respondeu por todos os arquivos, ou nada precisou ser lido |
+| ◐ | o índice respondeu por alguns arquivos; os outros foram lidos, e a linha diz onde está a maioria deles (`most in target/`, uma pasta que o índice deixa de fora) |
+| ○ | nenhum índice aqui: todos os arquivos foram lidos; **Alt+W** indexa a pasta |
+| ◷ | o índice está sendo consultado; a digitação continua |
+| ■ | a leitura foi interrompida com Esc; Enter lê o resto |
+
+Sem nada digitado, ela diz qual índice responderia pelas palavras, ou que não há nenhum e Alt+W cria um; para uma condição que não precisa do texto, que nomes, datas e tamanhos respondem na hora.
+
+Ela pergunta antes, na mesma linha (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) quando os arquivos a ler somam mais de 2 GiB, em outra máquina, onde são baixados por SSH, e no disco todo. A digitação continua enquanto ela pergunta. Em montagem de nuvem o texto não é lido: cada arquivo precisaria ser baixado.
 
 Alguns arquivos não são lidos: arquivos binários (um byte zero nos primeiros 8 KiB, a menos que o arquivo seja texto UTF-16), links simbólicos (não são seguidos), arquivos acima de 256 MiB e os que não puderam ser lidos. Um arquivo não lido nunca é resultado, nem de `NOT`.
 
@@ -69,14 +94,34 @@ A caixa continua aberta e diz o que pode ter deixado os arquivos de fora:
 |---|---|
 | Enter | mostra os resultados na lista; sem nada digitado, toda a lista de novo; um `SELECT` abre a sua tabela |
 | Tab, Shift+Tab | o próximo lugar onde procurar, ou o anterior |
+| F2 | outra pasta onde procurar, escolhida numa árvore |
+| Ctrl+F | [o formulário](#o-formulário-ctrlf), que escreve a condição; Ctrl+F de novo volta à linha |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | movem entre os resultados |
 | ↑ no primeiro resultado | as buscas de antes, numa lista: ↑ ↓ escolhem, digitar filtra, Enter põe uma na linha, Del a esquece, Esc fecha a lista |
 | Ctrl+V | abre o resultado no visualizador, na linha encontrada |
 | Ctrl+T | marca ou desmarca o resultado |
 | Alt+N | os [índices](#um-índice): criá-los, atualizá-los ou apagá-los |
-| F2 | as buscas de antes, a última primeiro; de novo, a anterior a ela |
+| Alt+W | indexa as palavras da pasta, na tela dos índices; Esc volta à caixa |
 | Esc | interrompe a leitura; fora isso, fecha a caixa |
 | F1 | esta página |
+
+### O formulário (Ctrl+F)
+
+**Ctrl+F** na caixa mostra um formulário no meio dela, um campo por linha, com o que cada um aceita ao lado. O que se preenche vira na hora a linha da caixa, então a caixa busca como faz com a digitação, e a linha, inteira, mostra a condição escrita: o formulário é também um jeito de aprender como cada coisa se diz em SQL.
+
+| Campo | Aceita | Escreve |
+|---|---|---|
+| Words | palavras, como digitadas na caixa | `(name ILIKE '%invoice%' OR words('invoice*'))` para cada palavra |
+| Name has | uma parte do nome, ou um padrão com `*` e `?` | `name ILIKE '%report%'`, `name ILIKE 'report%.pdf'` |
+| Text has | palavras do texto, cada uma pelo começo | `words('contract* 2026*')` |
+| Type | extensões, com ou sem o ponto | `ext = 'pdf'`, `ext IN ('pdf', 'docx')` |
+| Size | um tamanho, depois de `>`, `<`, `>=`, `<=` (`>=` quando não há nenhum), ou um intervalo `1M..5M`; k, M, G e T contam por 1024 | `size > 1048576`, `(size >= 1048576 AND size <= 5242880)` |
+| Modified | `today`, `yesterday`, `week`, `month`, `year`, um número de dias, um ano, um mês ou um dia (`2026`, `2026-03`, `2026-03-31`: esse período), depois de `>=` ou `<` (desde, antes de), ou um intervalo `2026-01-01..2026-03-31` | `age_days <= 7`, `(modified >= '2026-03-01' AND modified < '2026-04-01')` |
+| More (SQL) | qualquer condição, como na caixa | ela mesma, entre parênteses quando tem um OR |
+
+Com só Words preenchido, a linha são essas palavras, lidas como palavras. **↑ ↓** movem entre os campos; **Enter** mostra os resultados na lista; **Tab** continua mudando o lugar; **Esc** ou **Ctrl+F** volta à linha, com o que o formulário escreveu. Um campo que não pode ser lido (um tamanho `big`) é apontado em vermelho, e a linha mantém o que tinha.
+
+O formulário abre com o que está digitado: palavras vão para Words, e cada parte de uma condição que o formulário poderia ter escrito volta ao seu campo; qualquer outra parte vai para More, então nada se perde. Uma consulta inteira (`SELECT`) não tem formulário.
 
 ## Uma condição SQL
 
@@ -153,7 +198,7 @@ O leitor é escolhido pela extensão, então uma coluna não custa nada num arqu
 
 ### Um índice
 
-**Alt+N** na caixa do seeK abre os **índices**: uma linha para cada índice de palavras e cada catálogo de disco que existe, com o seu tamanho ou a sua contagem de arquivos e a sua data. Esc volta à caixa como ela estava, e busca de novo.
+**Alt+W** na caixa do seeK indexa as palavras da pasta onde ela procura, nesta tela, e Esc volta à caixa, que então responde pelo índice. **Alt+N** na caixa do seeK abre os **índices**: uma linha para cada índice de palavras e cada catálogo de disco que existe, com o seu tamanho ou a sua contagem de arquivos e a sua data. Esc volta à caixa como ela estava, e busca de novo.
 
 | Tecla | |
 |---|---|
