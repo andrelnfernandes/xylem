@@ -4,7 +4,18 @@
 
 ## The box
 
-**K** opens a box over the screen. What is typed is read one of three ways, and the line under it says which:
+**K** opens a box over the screen. From the top down, each row has one job:
+
+| Row | What it says |
+|---|---|
+| Where | the five places to look in, the one searched marked, and under it the folder and how many files it has |
+| Text | who answers for the text of the files: the index, the files read from the disk, or nobody, when the condition needs no text |
+| (the middle) | the results as you type; with nothing typed, examples; with Ctrl+F, [the form](#the-form-ctrlf) |
+| the line | what is typed, after how it is read: `Words ▸`, `SQL ▸` or `SELECT ▸` |
+| ↳ | how the line is read, in plain words, or what is wrong with it |
+| the keys | the same keys every time, for what is typed |
+
+What is typed is read one of three ways:
 
 | Typed | Read as | What it finds |
 |---|---|---|
@@ -14,11 +25,13 @@
 
 A text is a condition when it has `=`, `<`, `>`, `!`, a parenthesis or a text in quotes, or when it is made only of column names and words of SQL (`NOT tagged`). Anything else is words, so `o'brien` and `name` are words.
 
-The results appear as you type, with the folder, the date and, when the text was read, the first line where the words are. **Enter** shows them in the file list, in the view of the place looked in (see below), with the cursor on the result chosen; nothing is tagged. **Ctrl+T** in the list then tags them all. The title of the file window shows the condition, and **K**, then **Enter** with nothing typed, shows the whole list again.
+The results appear as you type, with their folder (from the folder looked in), the date and, when the text was read, the first line where the words are. **Enter** shows them in the file list, in the view of the place looked in (see below), with the cursor on the result chosen; nothing is tagged. **Ctrl+T** in the list then tags them all.
+
+The title of the file window then starts with `seeK:`, what was typed and where it looked (`seeK: invoice · in ~/docs and subfolders (12)`), and a column gives the folder of each file. Its bottom border says what comes next: **Esc** goes back to the folder, without the search, with the tree on the folder of the file the cursor was on; **K** opens the box again with the same search, as if selected: a letter typed takes its place, an arrow keeps it to change it, Backspace clears it (and **Enter** with nothing typed shows the whole list again).
 
 ### Where it looks
 
-The line `In:` says where the box looks, how many files that is, and where **Tab** goes next (Shift+Tab goes back):
+The row **Where** shows the five places side by side, the one searched marked, and under it the folder and how many files it has. **Tab** goes to the next place, Shift+Tab to the one before; on a narrow screen the row shows only the place searched and where Tab goes. **F2** picks another folder in a tree, as the indexes do: the box then looks in it and its subfolders (or in it alone, when it was on "this folder"). A folder outside the tree of the window has to be logged first.
 
 | Place | The files looked at | Enter shows them in |
 |---|---|---|
@@ -46,9 +59,21 @@ Each word must be in the name of the file, anywhere in it, or at the start of a 
 
 ### Reading the files
 
-The box reads the text of the files when what was typed needs it, by itself, once the typing stops: the line at the bottom shows how many files it has read, and **Esc** stops it, keeping what was found. **Enter** while it reads shows the results in the list when it ends. Only the files the rest of the condition leaves open are read: with `ext = 'md' AND content LIKE '%x%'`, only the `.md` files. A branch with an [index](#an-index) answers for words without reading.
+The box reads the text of the files when what was typed needs it, by itself, once the typing stops: the row **Text** shows how many files it has read, and **Esc** stops it, keeping what was found. **Enter** while it reads shows the results in the list when it ends. Only the files the rest of the condition leaves open are read: with `ext = 'md' AND content LIKE '%x%'`, only the `.md` files. A branch with an [index](#an-index) answers for words without reading.
 
-It asks first (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`) when the files to read add up to more than 2 GiB, on another machine, where they are downloaded through SSH, and on the whole disk. Typing goes on while it asks. On a cloud mount the text is not read: each file would be downloaded.
+The row **Text** says who answers, with a mark in front:
+
+| Mark | |
+|---|---|
+| ● | the index answered for every file, or nothing had to be read |
+| ◐ | the index answered for some files; the others were read, and the row says where most of them are (`most in target/`, a folder the index leaves out) |
+| ○ | no index here: every file was read; **Alt+W** indexes the folder |
+| ◷ | the index is being looked up; typing goes on |
+| ■ | the reading was stopped with Esc; Enter reads the rest |
+
+With nothing typed it says which index would answer for words, or that there is none and Alt+W makes one; for a condition that needs no text, that names, dates and sizes answer at once.
+
+It asks first, in the same row (`Enter reads the text of 1,234 files (2.3 GiB); Esc does not`), when the files to read add up to more than 2 GiB, on another machine, where they are downloaded through SSH, and on the whole disk. Typing goes on while it asks. On a cloud mount the text is not read: each file would be downloaded.
 
 Some files are not read: binary files (a zero byte in their first 8 KiB, unless the file is UTF-16 text), symbolic links (they are not followed), files over 256 MiB, and those that could not be read. A file not read is never a result, not even of `NOT`.
 
@@ -69,14 +94,34 @@ The box stays open and says what may have kept the files out:
 |---|---|
 | Enter | shows the results in the list; with nothing typed, the whole list again; a `SELECT` opens its table |
 | Tab, Shift+Tab | the next place to look in, or the one before |
+| F2 | another folder to look in, picked in a tree |
+| Ctrl+F | [the form](#the-form-ctrlf), which writes the condition; Ctrl+F again goes back to the line |
 | ↑ ↓ PgUp PgDn, Ctrl+Home, Ctrl+End | move among the results |
 | ↑ on the first result | the searches of before, as a list: ↑ ↓ choose, typing filters, Enter puts one in the line, Del forgets it, Esc closes the list |
 | Ctrl+V | opens the result in the viewer, at the line found |
 | Ctrl+T | tags or untags the result |
 | Alt+N | the [indexes](#an-index): make, update or delete them |
-| F2 | the searches of before, the last first; again, the one before it |
+| Alt+W | indexes the words of the folder, on the indexes screen; Esc comes back to the box |
 | Esc | stops the reading; otherwise closes the box |
 | F1 | this page |
+
+### The form (Ctrl+F)
+
+**Ctrl+F** in the box shows a form in the middle of it, one field per row, with what each takes beside it. What is filled in becomes the line of the box at once, so the box searches as it does with typing, and the line, whole, shows the condition written: the form is also a way to learn how each thing is said in SQL.
+
+| Field | Takes | Writes |
+|---|---|---|
+| Words | words, as typed in the box | `(name ILIKE '%invoice%' OR words('invoice*'))` for each word |
+| Name has | a part of the name, or a pattern with `*` and `?` | `name ILIKE '%report%'`, `name ILIKE 'report%.pdf'` |
+| Text has | words of the text, each by its start | `words('contract* 2026*')` |
+| Type | extensions, with or without the dot | `ext = 'pdf'`, `ext IN ('pdf', 'docx')` |
+| Size | a size, after `>`, `<`, `>=`, `<=` (`>=` when none), or a range `1M..5M`; k, M, G and T count by 1024 | `size > 1048576`, `(size >= 1048576 AND size <= 5242880)` |
+| Modified | `today`, `yesterday`, `week`, `month`, `year`, a number of days, a year, a month or a day (`2026`, `2026-03`, `2026-03-31`: that period), after `>=` or `<` (since, before), or a range `2026-01-01..2026-03-31` | `age_days <= 7`, `(modified >= '2026-03-01' AND modified < '2026-04-01')` |
+| More (SQL) | any condition, as in the box | itself, in parentheses when it has an OR |
+
+With only Words filled in, the line is those words, read as words. **↑ ↓** move between the fields; **Enter** shows the results in the list; **Tab** still changes the place; **Esc** or **Ctrl+F** goes back to the line, with what the form wrote. A field that cannot be read (a size of `big`) is said in red, and the line keeps what it had.
+
+The form opens on what is typed: words go to Words, and each part of a condition the form could have written goes back to its field; any other part goes to More, so nothing is lost. A whole query (`SELECT`) has no form.
 
 ## A SQL condition
 
@@ -153,7 +198,7 @@ The reader is chosen by the extension, so a column costs nothing on a file of an
 
 ### An index
 
-**Alt+N** in the seeK box opens the **indexes**: one line for each index of words and each catalog of a disk there is, with its size or its count of files and its date. Esc goes back to the box as it was, and searches again.
+**Alt+W** in the seeK box indexes the words of the folder it looks in, on this screen, and Esc comes back to the box, which then answers from the index. **Alt+N** in the seeK box opens the **indexes**: one line for each index of words and each catalog of a disk there is, with its size or its count of files and its date. Esc goes back to the box as it was, and searches again.
 
 | Key | |
 |---|---|

@@ -2176,7 +2176,9 @@ pub mod tests {
         }
     }
 
+    // Symbolic links are made with the calls of Unix.
     #[test]
+    #[cfg(unix)]
     fn the_check_compares_names_sizes_contents_and_links() {
         let tmp = crate::testing::tempdir();
         let src = tmp.path().join("src");
@@ -2267,7 +2269,9 @@ pub mod tests {
         assert_eq!(out, b"12\0\0\0");
     }
 
+    // A FIFO exists only on Unix.
     #[test]
+    #[cfg(unix)]
     fn a_fifo_is_left_out_of_a_zip_without_waiting() {
         let tmp = crate::testing::tempdir();
         let fifo = tmp.path().join("pipe");

@@ -15,9 +15,10 @@ Excluir.
 
 ![Os quatro passos: K em projects, a condição digitada com os 12 arquivos que ela acha, Enter, e os 12 arquivos marcados com Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
-O título da janela de arquivos exibe a condição: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. Pressionar `K` e depois Enter sem digitar nada
-restaura a lista completa; as marcas são preservadas.
+O título da janela de arquivos exibe a busca: `seeK: ext = 'jpg' AND
+size > 1000000 · in ~/projects and subfolders (12)`. Esc volta à pasta, sem a
+busca; as marcas são preservadas. `K` abre a caixa de novo com a mesma
+condição, para alterá-la.
 
 ## Como escrever a condição
 
@@ -42,8 +43,9 @@ disponíveis.
   duas colunas entre si; `ext = 'jpg'` compara o valor com a sequência de texto.
 - **Nada é encontrado.** A caixa diz qual parte da condição nenhum arquivo
   atende, e o que a lista deixa de fora (arquivos ocultos, o filespec).
-- **Arquivos esperados não aparecem.** Veja a linha `In:`: Tab muda onde a
-  caixa procura (marcados, a lista, esta pasta, pasta e subpastas).
+- **Arquivos esperados não aparecem.** Veja a linha `Where`: Tab muda onde a
+  caixa procura (marcados, a lista, esta pasta, pasta e subpastas, o disco
+  todo), e F2 escolhe outra pasta.
 - **`content` solicita confirmação antes de executar.** Só pergunta quando os
   arquivos a ler somam mais de 2 GiB, ou estão em outra máquina.
 
