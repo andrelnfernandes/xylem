@@ -57,6 +57,37 @@ impl Kind {
             None
         }
     }
+
+    /// Recognizes it by the name, or failing that by the first bytes: an
+    /// `.xlsx`, a `.docx`, an `.epub` or a `.whl` is a ZIP.
+    pub fn of(path: &Path) -> Option<Kind> {
+        Self::detect(path).or_else(|| Self::sniff(path))
+    }
+
+    /// Recognizes it by its first 512 bytes: a ZIP that starts with a local
+    /// header (or is empty), a 7z, or a plain TAR (`ustar` at 257). A
+    /// compressed TAR is not guessed (a `.gz` alone is no TAR), and neither is
+    /// a self-extracting `.exe`, whose ZIP is not at the start. Only a regular
+    /// file is read: a FIFO would block the open.
+    pub fn sniff(path: &Path) -> Option<Kind> {
+        let file = crate::viewer::open_regular(path).ok()?;
+        let mut head = Vec::with_capacity(512);
+        file.take(512).read_to_end(&mut head).ok()?;
+        Self::by_head(&head)
+    }
+
+    /// The kind that `head`, the first bytes of a file, says.
+    pub fn by_head(head: &[u8]) -> Option<Kind> {
+        if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") {
+            Some(Kind::Zip)
+        } else if head.starts_with(b"7z\xBC\xAF\x27\x1C") {
+            Some(Kind::SevenZ)
+        } else if head.get(257..262) == Some(b"ustar") {
+            Some(Kind::Tar)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +126,11 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// Opens `path` as the archive its name says, or failing that its first
+    /// bytes ([`Kind::of`]): every reopening of an `.xlsx` opened with Alt+F5
+    /// (to copy, view or search an entry) finds it a ZIP again.
     pub fn open(path: &Path) -> io::Result<Self> {
-        let kind = Kind::detect(path).ok_or_else(|| {
+        let kind = Kind::of(path).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "not a supported archive")
         })?;
         Self::open_as(path, kind)
@@ -2266,6 +2300,83 @@ pub mod tests {
         job.cancel();
         assert!(!dest.exists());
         assert!(leftovers(tmp.path(), "big.tar.gz").is_empty());
+    }
+
+    #[test]
+    fn knows_an_archive_by_its_first_bytes_when_the_name_says_nothing() {
+        let tmp = crate::testing::tempdir();
+        let at = |name: &str| tmp.path().join(name);
+        make_zip(&at("report.xlsx"));
+        make_7z(&at("renamed.bin"));
+        make_tar(&at("plain.dat"), false);
+        make_tar(&at("packed.dat"), true);
+        std::fs::write(at("notes.txt"), "PK is not at the start\n").unwrap();
+        std::fs::write(at("noise.bin"), [0x9d, 0x13, 0xfe, 0x42, 0x00, 0x7a]).unwrap();
+        std::fs::write(at("short.bin"), b"PK\x03").unwrap();
+        // A self-extracting program: its ZIP comes after the code.
+        let mut exe = b"MZ\x90\x00".to_vec();
+        exe.extend(std::fs::read(at("report.xlsx")).unwrap());
+        std::fs::write(at("setup.exe"), exe).unwrap();
+        let empty = zip::ZipWriter::new(File::create(at("empty.docx")).unwrap());
+        empty.finish().unwrap();
+
+        assert_eq!(Kind::of(&at("report.xlsx")), Some(Kind::Zip));
+        assert_eq!(Kind::of(&at("empty.docx")), Some(Kind::Zip));
+        assert_eq!(Kind::of(&at("renamed.bin")), Some(Kind::SevenZ));
+        assert_eq!(Kind::of(&at("plain.dat")), Some(Kind::Tar));
+        // A compressed TAR is not guessed: a `.gz` alone is no TAR.
+        assert_eq!(Kind::of(&at("packed.dat")), None);
+        assert_eq!(Kind::of(&at("notes.txt")), None);
+        assert_eq!(Kind::of(&at("noise.bin")), None);
+        assert_eq!(Kind::of(&at("short.bin")), None);
+        assert_eq!(Kind::of(&at("setup.exe")), None);
+        assert_eq!(Kind::of(&at("missing.docx")), None);
+        // The name wins: a `.zip` that is not one is a broken ZIP.
+        std::fs::copy(at("renamed.bin"), at("liar.zip")).unwrap();
+        assert_eq!(Kind::of(&at("liar.zip")), Some(Kind::Zip));
+        assert!(Reader::open(&at("liar.zip")).is_err());
+
+        // Opened by path again (as Copy, View and a search do), it is the
+        // same archive.
+        let mut zip = Reader::open(&at("report.xlsx")).unwrap();
+        assert!(!zip.list().unwrap().is_empty());
+        let mut sevenz = Reader::open(&at("renamed.bin")).unwrap();
+        let mut out = Vec::new();
+        sevenz
+            .extract(Path::new("docs/guide.txt"), &mut out, u64::MAX)
+            .unwrap();
+        assert_eq!(out, b"guide");
+        let mut out = Vec::new();
+        Extractor::open(&at("renamed.bin"))
+            .extract(Path::new("docs/guide.txt"))
+            .read_to_end(&mut out)
+            .unwrap();
+        assert_eq!(out, b"guide");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_not_read_to_know_what_it_is() {
+        let tmp = crate::testing::tempdir();
+        let fifo = tmp.path().join("pipe");
+        nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+        // Would block here, with no writer, if it were opened to be read.
+        assert_eq!(Kind::of(&fifo), None);
+    }
+
+    #[test]
+    fn a_renamed_archive_keeps_the_limits() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("long.bin");
+        let mut tar = tar::Builder::new(File::create(&path).unwrap());
+        for i in 0..200 {
+            let mut header = tar_header(0);
+            let name = format!("{}/{i}", "d".repeat(400));
+            tar.append_data(&mut header, name, &[][..]).unwrap();
+        }
+        tar.finish().unwrap();
+        let err = Reader::open(&path).unwrap().list().unwrap_err();
+        assert!(err.to_string().contains("too many entries"), "{err}");
     }
 
     #[test]
