@@ -7707,7 +7707,8 @@ mod tests {
             while app.busy() {
                 app.tick(std::time::Duration::from_millis(20));
             }
-            let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+            // Wide: the temporary folder on Windows is a long path.
+            let mut term = Terminal::new(TestBackend::new(200, 30)).unwrap();
             term.draw(|f| draw(f, app)).unwrap();
             let buf = term.backend().buffer().clone();
             buf.content().iter().map(|c| c.symbol()).collect::<String>()
@@ -7721,7 +7722,13 @@ mod tests {
         assert!(empty.contains("No index yet: W, F or F2 makes one."));
         // The paths are written out (under the home folder, with ~).
         assert!(empty.contains("W words of "), "{empty}");
-        assert!(empty.contains("/work   F files of the disk "), "{empty}");
+        assert!(
+            empty.contains(&format!(
+                "{}work   F files of the disk ",
+                std::path::MAIN_SEPARATOR
+            )),
+            "{empty}"
+        );
         assert!(empty.contains("F2 words of another folder"));
         assert!(empty.contains("Esc back to seeK"));
         press(&mut app, KeyCode::Char('f'));
@@ -8591,7 +8598,10 @@ mod tests {
             .map(|y| (0..120).map(|x| buf[(x, y)].symbol()).collect())
             .collect();
         let all = rows.join("\n");
-        assert!(all.contains(" seeK: ext = 'rs' · in "), "{all}");
+        // The place is cut from the left when it is long (the temporary
+        // folder on Windows), so its end is what stays.
+        assert!(all.contains(" seeK: ext = 'rs' · "), "{all}");
+        assert!(all.contains(" and subfolders (1) "), "{all}");
         assert!(
             all.contains("Esc back to the folder · K change the search"),
             "{all}"
