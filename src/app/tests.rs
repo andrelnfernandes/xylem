@@ -10666,3 +10666,175 @@ fn up_in_seek_gives_the_searches_of_before_as_in_the_other_boxes() {
     press(&mut app, KeyCode::Esc);
     assert!(app.seek.is_none());
 }
+
+/// The names in the zip at `path`.
+fn zip_names(path: &Path) -> Vec<String> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+    let mut names: Vec<String> = (0..zip.len())
+        .map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn f4_in_create_archive_moves_the_files_into_it_once_checked() {
+    let (tmp, mut app) = sample();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(tmp.path().join("sub/c.rs"), tmp.path().join("link")).unwrap();
+    app.apply(Command::Relog);
+    press(&mut app, KeyCode::Enter);
+    ctrl(&mut app, 't');
+    app.apply(Command::CreateArchive { tagged: true });
+    assert!(app.prompt.as_ref().unwrap().label.starts_with("ARCHIVE "));
+    press(&mut app, KeyCode::F(4));
+    let label = &app.prompt.as_ref().unwrap().label;
+    assert!(label.starts_with("ARCHIVE and DELETE "), "{label}");
+    assert!(app.prompt_changes_local_files(&app.prompt.as_ref().unwrap().kind));
+    answer_prompt(&mut app, "moved.zip");
+    let q = &app.confirm.as_ref().expect("asks first").question;
+    let n = if cfg!(unix) { 3 } else { 2 };
+    assert!(
+        q.starts_with(&format!("ARCHIVE {n} files (")) && q.ends_with("and delete the originals?"),
+        "{q}"
+    );
+    press(&mut app, KeyCode::Char('y'));
+    while app.busy() {
+        app.tick(Duration::from_millis(30));
+    }
+    let zip = tmp.path().join("moved.zip");
+    let mut want = vec!["a.rs", "b.txt"];
+    if cfg!(unix) {
+        want.push("link");
+    }
+    assert_eq!(zip_names(&zip), want);
+    assert!(!tmp.path().join("a.rs").exists() && !tmp.path().join("b.txt").exists());
+    // The link went, not what it points to.
+    assert!(fs::symlink_metadata(tmp.path().join("link")).is_err());
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("sub/c.rs")).unwrap(),
+        "c"
+    );
+    let m = app.message.as_deref().unwrap();
+    assert!(
+        m.starts_with(&format!("Archived {n} files into "))
+            && m.ends_with(&format!("moved.zip. Deleted {n} of {n} files")),
+        "{m}"
+    );
+    assert!(names(&app).contains(&"moved.zip".to_string()));
+}
+
+#[test]
+fn f4_in_create_archive_is_not_kept_and_no_deletes_nothing() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    app.apply(Command::CreateArchive { tagged: false });
+    press(&mut app, KeyCode::F(4));
+    press(&mut app, KeyCode::F(4));
+    assert!(
+        app.prompt
+            .as_ref()
+            .unwrap()
+            .label
+            .starts_with("ARCHIVE a.rs")
+    );
+    press(&mut app, KeyCode::F(4));
+    press(&mut app, KeyCode::Esc);
+    // Next time it copies again.
+    app.apply(Command::CreateArchive { tagged: false });
+    assert!(matches!(
+        app.prompt.as_ref().unwrap().kind,
+        PromptKind::CreateArchive(_, _, false)
+    ));
+    // Moving, and No to the question.
+    press(&mut app, KeyCode::F(4));
+    answer_prompt(&mut app, "kept.tar");
+    press(&mut app, KeyCode::Char('n'));
+    assert!(!tmp.path().join("kept.tar").exists());
+    assert!(tmp.path().join("a.rs").exists());
+    // A wrong name is said before the question.
+    app.apply(Command::CreateArchive { tagged: false });
+    press(&mut app, KeyCode::F(4));
+    answer_prompt(&mut app, "kept.rar");
+    assert!(app.confirm.is_none());
+    assert!(app.message.as_deref().unwrap().contains(".tar.gz or .tgz"));
+}
+
+#[test]
+fn moving_into_an_archive_to_trash_follows_the_option() {
+    let (tmp, mut app) = sample();
+    app.options.delete_to_trash = true;
+    press(&mut app, KeyCode::Enter);
+    app.apply(Command::CreateArchive { tagged: false });
+    press(&mut app, KeyCode::F(4));
+    answer_prompt(&mut app, "a.tar.gz");
+    let q = &app.confirm.as_ref().unwrap().question;
+    assert!(q.ends_with("and move the originals to trash?"), "{q}");
+    press(&mut app, KeyCode::Char('y'));
+    while app.busy() {
+        app.tick(Duration::from_millis(30));
+    }
+    assert!(tmp.path().join("a.tar.gz").is_file());
+    assert!(!tmp.path().join("a.rs").exists());
+    let m = app.message.as_deref().unwrap();
+    assert!(m.ends_with("a.tar.gz. Trashed 1 of 1 files"), "{m}");
+    // Oops brings it back.
+    ctrl(&mut app, 'z');
+    press(&mut app, KeyCode::Char('y'));
+    assert!(tmp.path().join("a.rs").exists());
+}
+
+#[test]
+fn a_move_whose_archive_fails_the_check_deletes_nothing() {
+    let (tmp, mut app) = sample();
+    let dest = tmp.path().join("bad.tar");
+    let items = ["a.rs", "b.txt"]
+        .iter()
+        .map(|n| ArchiveItem {
+            path: tmp.path().join(n),
+            name: n.to_string(),
+            size: fs::metadata(tmp.path().join(n)).unwrap().len(),
+        })
+        .collect();
+    let mut job = ArchiveJob::new(&dest, items).unwrap();
+    // Cuts the archive short once it is closed.
+    job.tamper = Some(|path| {
+        let f = fs::File::options().write(true).open(path).unwrap();
+        f.set_len(600).unwrap();
+    });
+    app.archive_job = Some(job);
+    app.archive_delete = Some(false);
+    while app.busy() {
+        app.tick(Duration::from_millis(30));
+    }
+    let m = app.message.as_deref().unwrap();
+    assert!(
+        m.starts_with("Cannot create archive: ") && m.ends_with("; nothing was deleted"),
+        "{m}"
+    );
+    assert!(!dest.exists());
+    assert!(tmp.path().join("a.rs").exists() && tmp.path().join("b.txt").exists());
+    assert!(app.op.is_none());
+}
+
+#[test]
+fn esc_while_moving_into_an_archive_deletes_nothing() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    let dest = tmp.path().join("esc.zip");
+    let item = ArchiveItem {
+        path: tmp.path().join("a.rs"),
+        name: "a.rs".into(),
+        size: 13,
+    };
+    app.archive_job = Some(ArchiveJob::new(&dest, vec![item]).unwrap());
+    app.archive_delete = Some(false);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.archive_job.is_none() && app.archive_delete.is_none());
+    let m = app.message.as_deref().unwrap();
+    assert!(
+        m.ends_with("esc.zip was not created, and nothing was deleted"),
+        "{m}"
+    );
+    assert!(tmp.path().join("a.rs").exists() && !dest.exists());
+}

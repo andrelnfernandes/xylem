@@ -141,6 +141,10 @@ of each version are on
 - On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
   Terminal and in the classic console, as in kitty and Ghostty.
   [The menus](menus.md)
+- F4 in Create archive (F5) moves the files into the archive: once it has
+  been read back and checked, the originals are deleted (to the trash with
+  the option on), except those that changed since they were read.
+  [Moving files into an archive](archives.md#moving-files-into-an-archive-f4)
 
 **Safer.**
 
@@ -193,6 +197,12 @@ of each version are on
   Tab completes the folder in Copy, Move and Log, and F2 starts the tree on
   the folder typed; Create archive (F5) opens empty, with F2 for the name
   offered; V on a link to a folder goes to the folder.
+- Create archive (F5) reads the new archive back before giving it its name,
+  and keeps it only if each entry has the name, size, SHA-256 and link target
+  that went in. A file that grew while it went into a TAR made the archive
+  unreadable; now exactly the size in its header goes in, and the message
+  says which files changed while being read. A FIFO in a ZIP no longer waits
+  forever. [Creating an archive](archives.md#creating-an-archive-f5--ctrlf5)
 - On Windows, the built-in terminal (Alt+X) and an editor in Xylem's frame
   showed nothing: ConPTY asks where the cursor is before it writes, and now
   gets an answer. Oops on Windows restores from the Recycle Bin (it did not

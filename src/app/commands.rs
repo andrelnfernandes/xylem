@@ -191,7 +191,14 @@ impl App {
             {
                 let dest = job.dest.clone();
                 job.cancel();
-                self.message = Some(format!("Cancelled: {} was not created", dest.display()));
+                let kept = match self.archive_delete.take() {
+                    Some(_) => ", and nothing was deleted",
+                    None => "",
+                };
+                self.message = Some(format!(
+                    "Cancelled: {} was not created{kept}",
+                    dest.display()
+                ));
             }
             return;
         }
@@ -401,6 +408,19 @@ impl App {
             {
                 *forward = !*forward;
                 prompt.label = prompt.kind.search_label().unwrap_or_default();
+                return;
+            }
+            // F4 in Create archive: copy or move into it. Not kept from one
+            // time to the next, so that deleting never comes on by itself.
+            if key.code == KeyCode::F(4)
+                && let PromptKind::CreateArchive(_, _, delete) = &mut prompt.kind
+            {
+                *delete = !*delete;
+                prompt.label = if *delete {
+                    prompt.label.replacen("ARCHIVE ", "ARCHIVE and DELETE ", 1)
+                } else {
+                    prompt.label.replacen("ARCHIVE and DELETE ", "ARCHIVE ", 1)
+                };
                 return;
             }
             let tagged = matches!(prompt.kind, PromptKind::SearchTagged { .. });
