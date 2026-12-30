@@ -922,7 +922,9 @@ mod tests {
         let files = names
             .iter()
             .map(|n| {
-                let path = root.join(n);
+                // One component at a time: on Windows a walk of the disk
+                // gives `\` only, and the search by branch counts on it.
+                let path = n.split('/').fold(root.to_path_buf(), |p, c| p.join(c));
                 let e = entry(&path);
                 ToIndex {
                     path,

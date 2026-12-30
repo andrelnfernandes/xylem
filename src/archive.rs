@@ -2130,12 +2130,15 @@ pub mod tests {
         std::fs::rename(p.join("other"), p.join("swapped")).unwrap();
 
         let (same, kept) = job.unchanged();
-        assert_eq!(same, vec![(p.join("same"), 5)]);
         // `missing` never went in: an error, neither deleted nor kept here.
         let mut want = vec!["grown", "touched", "gone"];
         if cfg!(unix) {
             // Another inode: only Unix tells.
             want.push("swapped");
+            assert_eq!(same, vec![(p.join("same"), 5)]);
+        } else {
+            // Same size, same date: on Windows it looks the same.
+            assert_eq!(same, vec![(p.join("same"), 5), (p.join("swapped"), 5)]);
         }
         assert_eq!(kept, want);
         assert_eq!(job.errors.len(), 1, "{:?}", job.errors);
