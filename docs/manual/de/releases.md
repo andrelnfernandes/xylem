@@ -161,6 +161,11 @@ vollständigen Versionshinweise finden sich unter
 - Unter Windows zeigt das Halten von Ctrl oder Alt das CTRL- bzw. ALT-Menü,
   im Windows Terminal und in der klassischen Konsole, wie in kitty und
   Ghostty. [Die Menüs](menus.md)
+- Alt+F5 öffnet eine Datei, deren Name kein Archiv angibt, anhand ihrer
+  ersten Bytes: Eine `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` oder `.whl`
+  ist ein ZIP, und ein umbenanntes 7z oder unkomprimiertes TAR öffnet sich
+  auch. Enter zeigt eine Tabellenkalkulation weiterhin als Tabelle.
+  [Ein Archiv öffnen](archives.md#ein-archiv-öffnen-altf5)
 
 **Sicherer.**
 

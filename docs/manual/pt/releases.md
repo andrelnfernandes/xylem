@@ -149,6 +149,11 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
   Terminal e no console clássico, como no kitty e no Ghostty.
   [Os menus](menus.md)
+- O Alt+F5 abre pelos primeiros bytes um arquivo cujo nome não indica um
+  arquivo compactado: um `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
+  é um ZIP, e um 7z ou TAR puro renomeado também abre. Enter continua
+  mostrando uma planilha como tabela.
+  [Abrir um arquivo compactado](archives.md#abrir-um-arquivo-compactado-altf5)
 
 **Mais seguro.**
 

@@ -35,6 +35,7 @@
 - 在 Windows 上，zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**。[资源管理器的右键菜单](windows.md#资源管理器的右键菜单)
 - 三个主题：`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）和 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。[配置](configuration.md)
 - 在 Windows 上，按住 Ctrl 或 Alt 会显示 CTRL 或 ALT 菜单，Windows Terminal 和经典控制台均支持，与 kitty 和 Ghostty 相同。[菜单](menus.md)
+- 文件名不表明是归档时，Alt+F5 按前几个字节打开它：`.xlsx`、`.docx`、`.odt`、`.epub`、`.cbz` 或 `.whl` 都是 ZIP，改了名的 7z 或未压缩的 TAR 也能打开。Enter 仍把电子表格作为表格显示。[打开归档文件](archives.md#打开归档文件-altf5)
 
 **更安全。**
 

@@ -9,6 +9,16 @@ Alt+F5 na janela de arquivos abre, como uma árvore e somente leitura:
 - `.tar`, puro ou comprimido com gzip (`.tar.gz`, `.tgz`), xz (`.tar.xz`,
   `.txz`), bzip2 (`.tar.bz2`, `.tbz2`) ou zstd (`.tar.zst`).
 
+Quando o nome não diz nenhum desses, decidem os primeiros 512 bytes: um
+arquivo que começa como ZIP abre como ZIP, qualquer que seja a extensão.
+Arquivos do Office e do OpenDocument (`.xlsx`, `.docx`, `.pptx`, `.odt`,
+`.ods`), `.epub`, `.cbz`, `.whl`, `.nupkg`, `.vsix`, `.ipa` e `.kmz` são ZIPs:
+o Alt+F5 mostra o XML e as imagens de dentro, e o Copy os tira. Um 7z
+renomeado e um TAR puro (`ustar` no byte 257) abrem do mesmo jeito. Um TAR
+comprimido não é adivinhado (um `.gz` pode conter qualquer coisa), e um `.exe`
+autoextraível é recusado: o ZIP dele vem depois do programa. Enter e View
+continuam abrindo um `.xlsx` como tabela e um `.epub` como livro.
+
 Navegação, [Filespec](filespec.md), Branch, Showall, marcações,
 [Visualizador](viewer.md), [Ctrl+S](search.md) e [Comparar](compare.md)
 funcionam dentro dele, e [Copiar](copy-move.md) (Ctrl+C e Alt+C com caminhos

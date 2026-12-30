@@ -160,6 +160,11 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Sous Windows, maintenir Ctrl ou Alt affiche le menu CTRL ou ALT, dans
   Windows Terminal et dans la console classique, comme dans kitty et Ghostty.
   [Les menus](menus.md)
+- Alt+F5 ouvre d'après ses premiers octets un fichier dont le nom n'indique
+  aucune archive : un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
+  est un ZIP, et un 7z ou un TAR non compressé renommé s'ouvre aussi. Entrée
+  montre toujours un tableur comme un tableau.
+  [Ouvrir une archive](archives.md#ouvrir-une-archive-altf5)
 
 **Plus sûr.**
 
