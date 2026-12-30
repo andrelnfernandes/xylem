@@ -20,6 +20,7 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 | Ctrl+B | Batch | | yes | Writes a script or a list with one line per tagged file, from a mask. [Batch](execute.md) |
 | Ctrl+C | Copy | yes | yes | Copies the tagged files into one destination directory, without their paths. Alt+C keeps the paths. [Copy and Move](copy-move.md) |
 | Ctrl+D | Delete | yes | yes | Deletes the tagged files, after asking. They go to the trash when `delete_to_trash` is on. [Delete](delete.md) |
+| Ctrl+E | Extract | yes | yes | Inside an archive, extracts the tagged files, as Ctrl+C does there (XTreeGold and ZTreeWin's key). Shown only inside an archive. [Archives](archives.md) |
 | Ctrl+G | Git | yes | yes | Opens the Git menu. Shows only with the Git option on. [Git](git.md) |
 | Ctrl+K | seeK | yes | yes | seeK among the tagged files of everything logged. [seeK](sql.md) |
 | Ctrl+M | Move | yes | yes | Moves the tagged files into one destination directory. In terminals without the kitty keyboard protocol, press `F4` `M`. [Copy and Move](copy-move.md) |
@@ -52,5 +53,5 @@ The menu leaves out what cannot run there.
 
 | Where | Not listed |
 |---|---|
-| Archive | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Copy extracts. |
+| Archive | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Ctrl+C and Ctrl+E extract the tagged files. |
 | Remote machine | Batch, Git, Ctrl+F5. |

@@ -10666,3 +10666,92 @@ fn up_in_seek_gives_the_searches_of_before_as_in_the_other_boxes() {
     press(&mut app, KeyCode::Esc);
     assert!(app.seek.is_none());
 }
+
+/// The whole screen as text, at 160 columns.
+fn screen(app: &mut App) -> String {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut term = Terminal::new(TestBackend::new(160, 30)).unwrap();
+    term.draw(|f| crate::ui::draw(f, app)).unwrap();
+    term.backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect()
+}
+
+#[test]
+fn e_ctrl_e_and_alt_e_extract_inside_an_archive() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["README"]);
+    // E: the file, as Copy.
+    press(&mut app, KeyCode::Char('e'));
+    let prompt = app.prompt.as_ref().expect("the Copy prompt");
+    assert!(
+        matches!(
+            prompt.kind,
+            PromptKind::Transfer {
+                kind: OpKind::Copy,
+                tagged: false,
+                paths: false,
+                ..
+            }
+        ),
+        "{}",
+        prompt.label
+    );
+    let out = tmp.path().join("out");
+    create_dir_all(&out).unwrap();
+    answer_prompt(&mut app, &out.to_string_lossy());
+    assert_eq!(fs::read_to_string(out.join("README")).unwrap(), "leia-me");
+    // Ctrl+E: the tagged files; Alt+E: with their paths.
+    press(&mut app, KeyCode::Char('t'));
+    ctrl(&mut app, 'e');
+    assert!(matches!(
+        app.prompt.as_ref().unwrap().kind,
+        PromptKind::Transfer {
+            tagged: true,
+            paths: false,
+            ..
+        }
+    ));
+    press(&mut app, KeyCode::Esc);
+    alt(&mut app, 'e');
+    assert!(matches!(
+        app.prompt.as_ref().unwrap().kind,
+        PromptKind::Transfer {
+            tagged: true,
+            paths: true,
+            ..
+        }
+    ));
+    press(&mut app, KeyCode::Esc);
+    // The menus say Extract, and no Edit.
+    let text = screen(&mut app);
+    assert!(text.contains("Extract") && !text.contains("Edit"), "{text}");
+    app.sticky = MenuMode::Ctrl;
+    assert!(screen(&mut app).contains("Extract"));
+    app.sticky = MenuMode::Alt;
+    assert!(screen(&mut app).contains("Extract"));
+}
+
+#[test]
+fn extract_outside_an_archive_says_where_it_works() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    ctrl(&mut app, 'e');
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Extract is for inside an archive (Alt+F5); here, use Copy")
+    );
+    // The menus leave it out, and E is still Edit.
+    app.message = None;
+    app.sticky = MenuMode::Ctrl;
+    assert!(!screen(&mut app).contains("Extract"));
+    app.sticky = MenuMode::Normal;
+    let text = screen(&mut app);
+    assert!(text.contains("Edit") && !text.contains("Extract"), "{text}");
+}

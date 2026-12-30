@@ -17,6 +17,7 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 | Alt+C | Compare | yes | | Compares the whole branch with the other window's, by relative path, and opens a Branch with the files tagged. [Compare](compare.md) |
 | Alt+C | Copy | | yes | Copies the tagged files and recreates each file's path under the destination. F7 at the prompt sets where the path starts. [Copy and Move](copy-move.md) |
 | Alt+D | Duplicates | yes | yes | Finds files and folders with the same contents in the branch. Deletes nothing without asking. [Duplicates](duplicates.md) |
+| Alt+E | Extract | | yes | Inside an archive, extracts the tagged files with their paths, as Alt+C does there. Shown only inside an archive. [Archives](archives.md) |
 | Alt+F | File display | yes | yes | Changes what each line of the file window has: names in columns, sizes, details, owner, type, long names. [The file window](files.md) |
 | Alt+G | Graft | yes | | Moves the directory, with everything in it, to another folder, after a question. To another disk it copies the branch and then deletes the original. [Graft](tree.md#graft) |
 | Alt+H | Help | yes | yes | Opens the help, as F1 does. |
@@ -48,7 +49,7 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 
 | Where | Not listed |
 |---|---|
-| Archive | Log, Move, Prune, the terminal keys. Alt+C extracts the tagged files with their paths inside the archive. |
+| Archive | Log, Move, Prune, the terminal keys. Alt+C and Alt+E extract the tagged files with their paths inside the archive. |
 | Remote machine | Log (Alt+L), Alt+O. Alt+X opens a shell on that machine. |
 
 ## Changed in version 0.8

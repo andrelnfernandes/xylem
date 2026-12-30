@@ -141,6 +141,9 @@ of each version are on
 - On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
   Terminal and in the classic console, as in kitty and Ghostty.
   [The menus](menus.md)
+- Inside an archive (Alt+F5), `E`, `Ctrl+E` and `Alt+E` extract the file,
+  the tagged files, and the tagged files with their paths, as in XTreeGold
+  and ZTreeWin. [Archives](archives.md)
 
 **Safer.**
 

@@ -12,7 +12,11 @@ Alt+F5 in the file window opens, as a tree and read-only:
 Navigation, [Filespec](filespec.md), Branch, Showall, tags,
 [View](viewer.md), [Ctrl+S](search.md) and [Compare](compare.md) work inside
 it, and [Copy](copy-move.md) (Ctrl+C and Alt+C with paths too) extracts the
-files. `Esc` in the tree closes the archive and returns to where you were.
+files. As in XTreeGold and ZTreeWin, `E` extracts the file, `Ctrl+E` the
+tagged files and `Alt+E` the tagged files with their paths: they are the same
+as C, Ctrl+C and Alt+C, and the menu shows Extract in place of Edit. Outside an
+archive, `E` is Edit. `Esc` in the tree closes the archive and returns to
+where you were.
 
 For safety, entries with `..` or an absolute path are ignored, and symbolic
 links inside archives are never extracted.
