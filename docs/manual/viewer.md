@@ -320,7 +320,7 @@ The format is known thanks to Dave Pearson, who worked it out in the 1990s and h
 
 `V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture, whole and with its proportions, in the middle of the screen. The header says the format, the size in pixels and the kind of color: `PNG 800 x 600, RGBA`.
 
-In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you.
+In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you. On Windows, Noctty draws them as Ghostty does (see [Windows](windows.md#pictures-noctty)).
 
 In any other terminal, in tmux and in the terminal inside Xylem, the picture is drawn with half-block characters, two pixels to a cell. A screen of 200 by 60 cells then shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
 

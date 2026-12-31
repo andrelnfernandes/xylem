@@ -322,7 +322,7 @@ Das Format ist dank Dave Pearson bekannt, der es in den 1990er-Jahren entschlüs
 
 `V` auf einem PNG-, JPEG-, GIF-, WebP- oder BMP-Bild zeigt das Bild, ganz und in seinen Proportionen, in der Mitte des Bildschirms. Die Kopfzeile nennt das Format, die Größe in Pixeln und die Art der Farbe: `PNG 800 x 600, RGBA`.
 
-In Kitty und Ghostty zeichnet das Terminal selbst das Bild, mit den Pixeln des Bildschirms: Ein Diagramm oder ein Bildschirmfoto ist so scharf wie in einem Bildbetrachter, und der Text darin lässt sich lesen. Ein Bild, das größer als der Betrachter ist, wird passend verkleinert; ein kleineres erscheint in seiner eigenen Größe, nie vergrößert. Das funktioniert auch über ssh, denn es zeichnet das Terminal, das vor Ihnen steht.
+In Kitty und Ghostty zeichnet das Terminal selbst das Bild, mit den Pixeln des Bildschirms: Ein Diagramm oder ein Bildschirmfoto ist so scharf wie in einem Bildbetrachter, und der Text darin lässt sich lesen. Ein Bild, das größer als der Betrachter ist, wird passend verkleinert; ein kleineres erscheint in seiner eigenen Größe, nie vergrößert. Das funktioniert auch über ssh, denn es zeichnet das Terminal, das vor Ihnen steht. Unter Windows zeichnet Noctty sie wie Ghostty (siehe [Windows](windows.md#bilder-noctty)).
 
 In jedem anderen Terminal, in tmux und im Terminal innerhalb von Xylem wird das Bild mit Halbblockzeichen gezeichnet, zwei Pixel je Zelle. Ein Bildschirm von 200 mal 60 Zellen zeigt dann 200 mal 120 Pixel: genug, um zu erkennen, was das Bild ist, nicht für seine Einzelheiten. Ein Bild, das kleiner als der Bildschirm ist, wächst um ein ganzzahliges Vielfaches, jedes Pixel ein Quadrat.
 
