@@ -21,7 +21,7 @@ things is a vulnerability, and so is a control or bidirectional character of
 a file reaching the terminal.
 
 What Xylem does about it, and what you can turn off to expose less, is in the
-[README](README.md#security-hostile-files).
+[manual](docs/manual/security.md).
 
 Not vulnerabilities: what a program does with a file you hand it with `E`, `O`
 or `X`, and what a command typed in the built-in terminal does.

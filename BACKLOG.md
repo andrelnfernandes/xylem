@@ -1,8 +1,8 @@
 # Backlog
 
 What is known to be left to do, kept here so it does not live only on one
-machine. The user-facing summary is under "For later" in the
-[README](README.md#for-later); detailed plans are in [docs/plans/](docs/plans/)
+machine. The user-facing summary is the website's
+[Toward 1.0](https://andrelnfernandes.github.io/xylem/next.html) page; detailed plans are in [docs/plans/](docs/plans/)
 (in Portuguese). The order of the work and the rhythm of releases are in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
