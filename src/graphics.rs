@@ -3,11 +3,16 @@
 //! sent by the Kitty graphics protocol and placed by placeholder cells.
 //!
 //! Two things must hold together. The terminal is one known to understand the
-//! placeholder cells, by its `TERM`: the query of the protocol does not tell
-//! that, and a terminal with the protocol and without them would show a grid
-//! of strange characters. And it answers the query. What it answers is input
-//! from outside: read within a time and a size, and only compared with the
-//! answer expected.
+//! placeholder cells, by its `TERM` (or `TERM_PROGRAM`, see
+//! [`known_terminal`]): the query of the protocol does not tell that, and a
+//! terminal with the protocol and without them would show a grid of strange
+//! characters. And it answers the query. What it answers is input from
+//! outside: read within a time and a size, and only compared with the answer
+//! expected.
+//!
+//! The size of a cell in pixels comes from the system when it says it, else
+//! from the terminal's answer to `CSI 16 t`: on Windows only that way, since
+//! the console does not give the pixels of its window.
 
 use std::io::Write;
 use std::time::Duration;
@@ -26,6 +31,11 @@ struct Memory {
     /// The pictures go compressed (`o=z`): the terminal is one known to
     /// take them so, by its name and its version.
     compress: bool,
+    /// The size of a cell in pixels as the terminal answered it (`CSI 16 t`),
+    /// and the columns and rows of the terminal then: asked again when they
+    /// change (a font made larger changes both).
+    answered_cell: Option<(u16, u16)>,
+    cell_for: (u16, u16),
     /// The picture the terminal holds now, and how it is placed.
     shown: Option<(u64, Plan, Part)>,
     /// A picture was drawn in the frame being made.
@@ -64,6 +74,8 @@ const EMPTY: Memory = Memory {
     state: State::Unknown,
     wanted: false,
     compress: false,
+    answered_cell: None,
+    cell_for: (0, 0),
     shown: None,
     drawn: false,
     small: [NO_SMALL; SMALL],
@@ -155,6 +167,11 @@ pub fn describe(option: Pictures) -> String {
 /// The terminal this is, when it is one known to place a picture by cells,
 /// by the environment `env` reads. Not the terminal inside Xylem, which
 /// draws no graphics, nor tmux or screen, which do not pass them on.
+///
+/// A terminal made on Ghostty's core that finds no terminfo entry of its own
+/// gives `TERM=xterm-256color` with `TERM_PROGRAM=ghostty`: noctty on
+/// Windows does so when it runs portable. Taken only with that `TERM`, never
+/// `screen` or `tmux`, which keep the `TERM_PROGRAM` of the terminal outside.
 pub fn known_terminal(env: impl Fn(&str) -> Option<String>) -> Option<Terminal> {
     if env("XY_TERMINAL").is_some() || env("TMUX").is_some() {
         return None;
@@ -162,6 +179,9 @@ pub fn known_terminal(env: impl Fn(&str) -> Option<String>) -> Option<Terminal> 
     match env("TERM")?.as_str() {
         "xterm-kitty" => Some(Terminal::Kitty),
         "xterm-ghostty" => Some(Terminal::Ghostty),
+        "xterm-256color" if env("TERM_PROGRAM").as_deref() == Some("ghostty") => {
+            Some(Terminal::Ghostty)
+        }
         _ => None,
     }
 }
@@ -172,18 +192,43 @@ const QUERY_ID: u32 = 31;
 /// The most that is read of an answer, and the longest it is waited for:
 /// the wait ends as soon as the answer is in, and an answer later than it
 /// would be read as keys, so it covers the round trip of a slow ssh.
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(test, allow(dead_code))]
 const MAX_ANSWER: usize = 256;
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(test, allow(dead_code))]
 const WAIT: Duration = Duration::from_secs(1);
 
 /// The query of the protocol (an image of one pixel, sent only to be
 /// answered), the request for the terminal's name and version
-/// (`XTVERSION`), then the request for the device attributes, which every
-/// terminal answers: that answer ends the wait.
-#[cfg_attr(not(unix), allow(dead_code))]
+/// (`XTVERSION`), the size of a cell in pixels (`CSI 16 t`), then the
+/// request for the device attributes, which every terminal answers: that
+/// answer ends the wait.
 fn query() -> String {
-    format!("\x1b_Gi={QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[c")
+    format!("\x1b_Gi={QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[16t\x1b[c")
+}
+
+/// Only the size of a cell, then the device attributes: asked again when the
+/// terminal changes its columns or rows.
+const CELL_QUERY: &str = "\x1b[16t\x1b[c";
+
+/// The largest side of a cell taken from an answer, in pixels.
+const MAX_CELL: u16 = 1024;
+
+/// The size of a cell, width and height in pixels, in the answer to
+/// `CSI 16 t` (`ESC [ 6 ; height ; width t`): each from 1 to [`MAX_CELL`].
+fn answered_cell(answer: &[u8]) -> Option<(u16, u16)> {
+    const START: &[u8] = b"\x1b[6;";
+    let at = answer.windows(START.len()).position(|w| w == START)? + START.len();
+    let rest = &answer[at..];
+    let end = rest.iter().position(|b| *b == b't')?;
+    let text = std::str::from_utf8(&rest[..end]).ok()?;
+    let (height, width) = text.split_once(';')?;
+    let side = |s: &str| {
+        (!s.is_empty() && s.len() <= 5 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u16>().ok())
+            .flatten()
+            .filter(|n| (1..=MAX_CELL).contains(n))
+    };
+    Some((side(width)?, side(height)?))
 }
 
 /// The longest name and version taken from the answer.
@@ -192,7 +237,6 @@ const MAX_VERSION: usize = 64;
 /// The terminal's name and version in its answer to `XTVERSION`
 /// (`ESC P > | text ESC \`), as `ghostty 1.3.0-dev+0000000` or
 /// `kitty(0.35.2)`: only printable ASCII, at most [`MAX_VERSION`] bytes.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn version(answer: &[u8]) -> Option<&str> {
     const START: &[u8] = b"\x1bP>|";
     let at = answer.windows(START.len()).position(|w| w == START)? + START.len();
@@ -247,7 +291,6 @@ pub fn compressing() -> bool {
 
 /// The answer says the terminal has the protocol: the exact sequence, with
 /// the number sent.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn says_ok(answer: &[u8]) -> bool {
     let ok = format!("\x1b_Gi={QUERY_ID};OK\x1b\\");
     answer.windows(ok.len()).any(|w| w == ok.as_bytes())
@@ -255,7 +298,6 @@ fn says_ok(answer: &[u8]) -> bool {
 
 /// The answer to the device attributes is in: `ESC [ ?`, digits and `;`,
 /// then `c`.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn ended(answer: &[u8]) -> bool {
     answer.windows(3).enumerate().any(|(at, w)| {
         w == b"\x1b[?"
@@ -271,20 +313,56 @@ fn ended(answer: &[u8]) -> bool {
 /// in raw mode: the answer is read here, before the keys are.
 pub fn detect(option: Pictures) {
     memory(|m| m.wanted = option == Pictures::Auto);
-    if option != Pictures::Auto || state() != State::Unknown {
+    if option != Pictures::Auto {
         return;
+    }
+    match state() {
+        State::Unknown => {}
+        State::Yes(_) => return refresh_cell(),
+        State::NotKnown | State::NoAnswer => return,
     }
     let Some(terminal) = known_terminal(|name| std::env::var(name).ok()) else {
         store(State::NotKnown);
         return;
     };
-    match ask() {
+    match ask(&query()) {
         Some(answer) if says_ok(&answer) => memory(|m| {
             m.state = State::Yes(terminal);
             m.compress = compresses(version(&answer));
+            m.answered_cell = answered_cell(&answer);
+            m.cell_for = terminal_size();
         }),
         _ => memory(|m| m.state = State::NoAnswer),
     };
+}
+
+/// Asks the size of a cell again when it comes from the terminal's answer
+/// and the terminal has other columns or rows since: the font may have
+/// changed. Nothing when the system says the size, or the terminal never
+/// answered it.
+fn refresh_cell() {
+    let Some((Some(_), before)) = memory(|m| (m.answered_cell, m.cell_for)) else {
+        return;
+    };
+    let now = terminal_size();
+    if now == before || system_cell().is_some() {
+        return;
+    }
+    let cell = ask(CELL_QUERY).as_deref().and_then(answered_cell);
+    memory(|m| {
+        m.cell_for = now;
+        if cell.is_some() {
+            m.answered_cell = cell;
+        }
+    });
+}
+
+/// The columns and rows of the terminal; `(0, 0)` when not known.
+fn terminal_size() -> (u16, u16) {
+    #[cfg(not(test))]
+    return ratatui::crossterm::terminal::size().unwrap_or((0, 0));
+    #[cfg(test)]
+    (0, 0)
 }
 
 /// Pictures go to the terminal as graphics: the option wants it, and the
@@ -293,10 +371,10 @@ pub fn on() -> bool {
     memory(|m| m.wanted && matches!(m.state, State::Yes(_))).unwrap_or(false)
 }
 
-/// Sends the query and reads the answer, within [`WAIT`] and
-/// [`MAX_ANSWER`] bytes. `None` when there is no terminal to ask.
-#[cfg(unix)]
-fn ask() -> Option<Vec<u8>> {
+/// Sends `query` and reads the answer, within [`WAIT`] and [`MAX_ANSWER`]
+/// bytes. `None` when there is no terminal to ask.
+#[cfg(all(unix, not(test)))]
+fn ask(query: &str) -> Option<Vec<u8>> {
     use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
     use std::io::{IsTerminal, Write};
     use std::os::fd::AsFd;
@@ -307,7 +385,7 @@ fn ask() -> Option<Vec<u8>> {
     if !stdin.is_terminal() || !stdout.is_terminal() {
         return None;
     }
-    if stdout.write_all(query().as_bytes()).is_err() || stdout.flush().is_err() {
+    if stdout.write_all(query.as_bytes()).is_err() || stdout.flush().is_err() {
         return None;
     }
     let until = Instant::now() + WAIT;
@@ -332,8 +410,104 @@ fn ask() -> Option<Vec<u8>> {
     Some(answer)
 }
 
-#[cfg(not(unix))]
-fn ask() -> Option<Vec<u8>> {
+/// As the one for Unix, through the console: the answer comes in as key
+/// records, and whole only while the console gives the input as VT
+/// sequences (`ENABLE_VIRTUAL_TERMINAL_INPUT`); without that, noctty's
+/// ConPTY turns it into one Alt+`\` key and drops the rest. The mode is
+/// turned on for the wait alone, and the one crossterm set is put back.
+#[cfg(all(windows, not(test)))]
+fn ask(query: &str) -> Option<Vec<u8>> {
+    use std::io::{IsTerminal, Write};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Console::{
+        ENABLE_VIRTUAL_TERMINAL_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE,
+        SetConsoleMode,
+    };
+
+    let mut stdout = std::io::stdout();
+    if !std::io::stdin().is_terminal() || !stdout.is_terminal() {
+        return None;
+    }
+    // SAFETY: GetStdHandle takes a constant and returns a handle or null.
+    let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    if input.is_null() || input == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    let mut mode = 0;
+    // SAFETY: `input` is the console's input handle (stdin is a terminal),
+    // and `mode` a valid place for its mode.
+    if unsafe { GetConsoleMode(input, &mut mode) } == 0 {
+        return None;
+    }
+    // SAFETY: as above; only a flag is added to the mode read.
+    if unsafe { SetConsoleMode(input, mode | ENABLE_VIRTUAL_TERMINAL_INPUT) } == 0 {
+        return None;
+    }
+    let answer = (stdout.write_all(query.as_bytes()).is_ok() && stdout.flush().is_ok())
+        .then(|| read_console(input));
+    // SAFETY: as above; the mode read before goes back.
+    unsafe { SetConsoleMode(input, mode) };
+    answer
+}
+
+/// Reads the answer from the console's key records, within [`WAIT`] and
+/// [`MAX_ANSWER`] bytes: the character of each key pressed, ASCII only
+/// (every answer asked for is ASCII).
+#[cfg(all(windows, not(test)))]
+fn read_console(input: windows_sys::Win32::Foundation::HANDLE) -> Vec<u8> {
+    use std::time::Instant;
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::System::Console::{INPUT_RECORD, KEY_EVENT, ReadConsoleInputW};
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
+
+    let until = Instant::now() + WAIT;
+    let mut answer = Vec::new();
+    let mut records = [INPUT_RECORD::default(); 64];
+    while answer.len() < MAX_ANSWER && !ended(&answer) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        let ms = u32::try_from(left.as_millis()).unwrap_or(u32::MAX - 1);
+        // SAFETY: `input` is a valid console input handle; the wait only
+        // tells whether records are there.
+        if unsafe { WaitForSingleObject(input, ms) } != WAIT_OBJECT_0 {
+            break;
+        }
+        let mut read = 0u32;
+        // SAFETY: `records` has room for the count given, and `read` gets
+        // how many were filled. The handle is signaled, so this does not
+        // block.
+        let ok = unsafe {
+            ReadConsoleInputW(input, records.as_mut_ptr(), records.len() as u32, &mut read)
+        };
+        if ok == 0 {
+            break;
+        }
+        for record in records.iter().take(read as usize) {
+            if u32::from(record.EventType) != KEY_EVENT {
+                continue;
+            }
+            // SAFETY: the event is a key event, by its type.
+            let key = unsafe { record.Event.KeyEvent };
+            // SAFETY: both fields of the union are plain integers.
+            let c = unsafe { key.uChar.UnicodeChar };
+            if key.bKeyDown == 0 || c == 0 || c >= 0x80 {
+                continue;
+            }
+            for _ in 0..key.wRepeatCount.max(1) {
+                if answer.len() < MAX_ANSWER {
+                    answer.push(c as u8);
+                }
+            }
+        }
+    }
+    answer
+}
+
+/// A test has no terminal to ask: it says nothing.
+#[cfg(any(test, not(any(unix, windows))))]
+fn ask(_query: &str) -> Option<Vec<u8>> {
     None
 }
 
@@ -633,16 +807,29 @@ fn show_small_to(
     Some(color(place))
 }
 
-/// The size of a cell in pixels, as the system says it; `None` when it does
-/// not say, and the proportions of a picture cannot be kept then.
+/// The size of a cell in pixels, as the system says it, else as the
+/// terminal answered it; `None` when neither says, and the proportions of a
+/// picture cannot be kept then.
 #[cfg_attr(test, allow(dead_code))]
 fn cell_size() -> Option<(u16, u16)> {
-    let w = ratatui::crossterm::terminal::window_size().ok()?;
-    if w.columns == 0 || w.rows == 0 {
-        return None;
+    system_cell().or_else(|| memory(|m| m.answered_cell).flatten())
+}
+
+/// The size of a cell in pixels as the system says it (the pixels and the
+/// cells of the window): never on Windows, where crossterm does not have
+/// them.
+fn system_cell() -> Option<(u16, u16)> {
+    #[cfg(test)]
+    return None;
+    #[cfg(not(test))]
+    {
+        let w = ratatui::crossterm::terminal::window_size().ok()?;
+        if w.columns == 0 || w.rows == 0 {
+            return None;
+        }
+        let cell = (w.width / w.columns, w.height / w.rows);
+        (cell.0 > 0 && cell.1 > 0).then_some(cell)
     }
-    let cell = (w.width / w.columns, w.height / w.rows);
-    (cell.0 > 0 && cell.1 > 0).then_some(cell)
 }
 
 /// Shows `picture` with the terminal's graphics in a frame of `area` cells,
@@ -851,11 +1038,77 @@ mod tests {
     }
 
     #[test]
-    fn the_query_is_one_pixel_and_then_the_device_attributes() {
+    fn ghostty_without_its_terminfo_is_known_by_term_program() {
+        // noctty on Windows, portable: no entry for xterm-ghostty.
+        assert_eq!(
+            known_terminal(env(&[
+                ("TERM", "xterm-256color"),
+                ("TERM_PROGRAM", "ghostty")
+            ])),
+            Some(Terminal::Ghostty)
+        );
+        // screen keeps the TERM_PROGRAM of the terminal outside it.
+        assert_eq!(
+            known_terminal(env(&[
+                ("TERM", "screen-256color"),
+                ("TERM_PROGRAM", "ghostty")
+            ])),
+            None
+        );
+        assert_eq!(
+            known_terminal(env(&[
+                ("TERM", "xterm-256color"),
+                ("TERM_PROGRAM", "ghostty"),
+                ("TMUX", "/tmp/tmux-1000/default,1,0")
+            ])),
+            None
+        );
+        for program in ["WezTerm", "vscode", "Ghostty", ""] {
+            assert_eq!(
+                known_terminal(env(&[
+                    ("TERM", "xterm-256color"),
+                    ("TERM_PROGRAM", program)
+                ])),
+                None,
+                "{program}"
+            );
+        }
+        assert_eq!(known_terminal(env(&[("TERM_PROGRAM", "ghostty")])), None);
+    }
+
+    #[test]
+    fn the_query_is_one_pixel_the_cell_and_then_the_device_attributes() {
         assert_eq!(
             query(),
-            "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[c"
+            "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[>0q\x1b[16t\x1b[c"
         );
+        assert_eq!(CELL_QUERY, "\x1b[16t\x1b[c");
+    }
+
+    #[test]
+    fn the_cell_is_read_from_its_answer_and_nothing_else() {
+        assert_eq!(answered_cell(b"\x1b[6;20;10t"), Some((10, 20)));
+        // Inside the whole answer, as noctty gives it.
+        let whole = b"\x1b_Gi=31;OK\x1b\\\x1bP>|noctty 1.4.102\x1b\\\x1b[6;17;8t\x1b[?62;22;52c";
+        assert_eq!(answered_cell(whole), Some((8, 17)));
+        assert!(says_ok(whole) && ended(whole));
+        for hostile in [
+            &b""[..],
+            b"\x1b[6;20;10",
+            b"\x1b[6;0;10t",
+            b"\x1b[6;20;0t",
+            b"\x1b[6;20;1025t",
+            b"\x1b[6;99999999999;10t",
+            b"\x1b[6;-20;10t",
+            b"\x1b[6;20t",
+            b"\x1b[6;;10t",
+            b"\x1b[6;20;10;5t",
+            b"\x1b[4;600;800t",
+            b"\x1b[6;2 0;10t",
+        ] {
+            assert_eq!(answered_cell(hostile), None, "{hostile:?}");
+        }
+        assert_eq!(answered_cell(b"\x1b[6;1024;1t"), Some((1, 1024)));
     }
 
     #[test]
