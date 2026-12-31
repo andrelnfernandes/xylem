@@ -67,16 +67,23 @@ class Page(unittest.TestCase):
     def test_texts_have_the_same_keys(self):
         self.assertEqual(shape(load("en")), shape(load("pt")))
 
-    def test_every_band_has_three_points(self):
+    def test_every_band_has_one_short_line(self):
+        # The home shows; the manual explains: one sentence a feature.
         for lang in ("en", "pt"):
             bands = load(lang)["band"]
-            self.assertEqual(len(bands), 5, lang)
+            self.assertTrue(6 <= len(bands) <= 8, lang)
             for band in bands:
-                self.assertEqual(len(band["points"]), 3, band["title"])
+                self.assertLessEqual(len(band["text"].split()), 24, band["title"])
 
     def test_page_works_without_js(self):
         page = home.render(load("en"), TEMPLATE, "en")
-        self.assertIn("<code>cargo install xylem-fm</code>", page)
+        # The fast way first: the files of the latest release, then every way, with Cargo last.
+        self.assertIn('<a class="download" href="https://github.com/andrelnfernandes/xylem/releases/latest">'
+                      'Download the latest release</a>', page)
+        self.assertIn('<a class="install-more" href="#install">', page)
+        names = re.findall(r"<dt>(.*?)</dt>", page)
+        self.assertEqual(names[0], ".deb")
+        self.assertEqual(names[-1], "Cargo")
         for gif in ("demo-branch", "demo-remote", "demo-formats", "demo-sqlite", "demo-intro"):
             self.assertIn(f'href="assets/screenshots/{gif}.gif"', page)
             self.assertIn(f'src="assets/screenshots/{gif}-cover.png"', page)
@@ -84,8 +91,11 @@ class Page(unittest.TestCase):
         self.assertIn('<a class="band-shot" href="assets/screenshots/demo-bigfile.gif" '
                       'data-gif="assets/screenshots/demo-bigfile.gif">'
                       '<img src="assets/screenshots/demo-bigfile-cover.png"', page)
-        self.assertRegex(page, r'<button[^>]*class="copy"[^>]*hidden')
-        self.assertRegex(page, r'<button[^>]*class="copy"[^>]*data-copied="Copied')
+        # A how-to animation is taller, with the line of its steps under the screen.
+        self.assertIn('<img src="assets/screenshots/howto-seek-words-cover.png" width="1104" height="816"', page)
+        self.assertIn('<img src="assets/screenshots/demo-bigfile-cover.png" width="1104" height="772"', page)
+        # The ways to install it right after the first screen, before the features.
+        self.assertLess(page.index('id="install"'), page.index('class="frame band"'))
 
     def test_the_video_is_local_and_loads_nothing_until_played(self):
         page = home.render(load("pt"), TEMPLATE, "pt")

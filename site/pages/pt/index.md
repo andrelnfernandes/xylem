@@ -1,3 +1,3 @@
 # Xylem File Manager
 
-Um gerenciador de arquivos para o terminal, guiado pelo teclado. Ele lê as pastas para a memória, então uma só lista reúne arquivos de muitas delas, e um único comando age sobre todos os arquivos marcados.
+Um gerenciador de arquivos de teclado para o terminal, na linha do XTree e do ZTree: uma só lista reúne arquivos de muitas pastas, e um comando age sobre todos os marcados.

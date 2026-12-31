@@ -5,6 +5,24 @@ teclado: uma árvore de diretórios no topo, os arquivos
 do diretório sob o cursor abaixo dela, estatísticas à direita e um menu de
 comandos de uma letra no rodapé. O comando é `xy`.
 
+## A tela num relance
+
+![A tela do Xylem com as cinco partes contornadas e numeradas: 1 cabeçalho, 2 árvore, 3 arquivos, 4 estatísticas, 5 rodapé](../../screenshots/tree-parts.png)
+
+| | Parte | O que mostra |
+|---|---|---|
+| 1 | Cabeçalho | o caminho da pasta sob o cursor, a versão, a data e a hora |
+| 2 | Árvore | as pastas, como no painel lateral de um gerenciador de arquivos gráfico: ↑ ↓ movem, → abre uma pasta |
+| 3 | Arquivos | os arquivos da pasta sob o cursor; Enter vai até eles |
+| 4 | Estatísticas | o espaço no disco, e quantos arquivos foram lidos, estão à mostra e estão marcados |
+| 5 | Rodapé | as teclas que funcionam agora: a letra destacada de cada palavra é a tecla dela |
+
+Nada precisa ser decorado. O rodapé sempre mostra as teclas que funcionam
+onde você está, e segurar Ctrl ou Alt, ou apertar F4, mostra as outras. F1
+abre a ajuda do que está na tela, Esc fecha o que foi aberto, e um comando
+que apaga ou sobrescreve pergunta antes. [A tela](screen.md) descreve cada
+parte em detalhe.
+
 ## Leitura de diretórios (Log)
 
 O Xylem lê um diretório para a memória quando você solicita, e o mantém lá.

@@ -22,6 +22,7 @@
 <header class="top">
 <a class="brand" href="index.html"><span aria-hidden="true">├ </span>xylem</a>
 <nav class="links">
+<a href="#install">{{install_link}}</a>
 <a href="manual.html">{{manual}}</a>
 <a href="screenshots.html">{{screenshots}}</a>
 <a href="https://github.com/andrelnfernandes/xylem">{{github}}</a>
@@ -38,9 +39,8 @@
 <h2 class="frame-title">xylem</h2>
 <h1>{{title}}</h1>
 <p class="lead">{{lead}}</p>
-<div class="command"><code>cargo install xylem-fm</code><button type="button" class="copy" data-copy="cargo install xylem-fm" data-copied="{{copied}}" hidden>{{copy}}</button></div>
+<div class="get"><a class="download" href="https://github.com/andrelnfernandes/xylem/releases/latest">{{download}}</a><a class="install-more" href="#install">{{install_more}}</a></div>
 <p class="platforms">{{platforms}}</p>
-<p class="install-more">{{install_more}}</p>
 </section>
 <section class="frame demo">
 <h2 class="frame-title">{{demo}}</h2>
@@ -51,6 +51,13 @@
 {{tabs}}
 </div>
 </section>
+</div>
+<div class="frame install" id="install">
+<h2 class="frame-title">{{install}}</h2>
+<dl>
+{{install_items}}
+</dl>
+<p class="howto">{{install_links}}</p>
 </div>
 <div class="frame film">
 <h2 class="frame-title">{{video}}</h2>
@@ -63,16 +70,8 @@
 </div>
 {{bands}}
 <section class="frame more">
-<h2 class="frame-title">{{more_title}}</h2>
-<ul>
-{{more}}
-</ul>
-</section>
-<section class="frame install" id="install">
-<h2 class="frame-title">{{install}}</h2>
-<dl>
-{{install_items}}
-</dl>
+<h2 class="frame-title">{{closing_title}}</h2>
+<p>{{closing}}</p>
 </section>
 </main>
 <footer class="bottom"><p>{{footer}}</p></footer>

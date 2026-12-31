@@ -34,7 +34,7 @@ versão em inglês está mais completa: [Comparisons](docs/manual/comparison.md)
 ## Início rápido (30 segundos)
 
 ```bash
-cargo install xylem-fm      # exige Rust e um compilador C
+cargo install --locked xylem-fm      # exige Rust e um compilador C
 xy
 ```
 
@@ -280,15 +280,15 @@ C, para o SQLite e o zstd), a partir do
 `xylem-fm` (o nome `xylem` já era de outro projeto); o comando é `xy`:
 
 ```bash
-cargo install xylem-fm
+cargo install --locked xylem-fm
 ```
 
 Ou o código mais recente, direto do GitHub, ou a partir de um clone do
 repositório (na pasta do projeto):
 
 ```bash
-cargo install --git https://github.com/andrelnfernandes/xylem
-cargo install --path .
+cargo install --locked --git https://github.com/andrelnfernandes/xylem
+cargo install --locked --path .
 ```
 
 O binário vai para `~/.cargo/bin/xy` (que o rustup já coloca no `PATH`).

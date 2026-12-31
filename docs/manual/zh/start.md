@@ -34,10 +34,10 @@ brew install andrelnfernandes/xylem/xylem
 yay -S xylem-bin
 ```
 
-**Cargo。** 需要 Rust 和 C 编译器（用于 SQLite 和 zstd）。crate 名称为 `xylem-fm`；安装的命令为 `xy`：
+**Cargo。** 从源代码构建 Xylem：要编译几百个 crate，耗时较长，因此上面的方式更快。需要 Rust 和 C 编译器（用于 SQLite 和 zstd）。crate 名称为 `xylem-fm`；安装的命令为 `xy`：
 
 ```bash
-cargo install xylem-fm
+cargo install --locked xylem-fm
 ```
 
 ## 启动

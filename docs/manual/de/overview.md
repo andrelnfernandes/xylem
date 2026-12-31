@@ -5,6 +5,24 @@ wird: ein Verzeichnisbaum oben, die
 Dateien des Verzeichnisses unter dem Cursor darunter, Statistiken rechts und ein
 Menü mit Ein-Buchstaben-Befehlen in der Fußzeile. Der Befehl lautet `xy`.
 
+## Der Bildschirm auf einen Blick
+
+![Der Bildschirm von Xylem mit seinen fünf Teilen, umrahmt und nummeriert: 1 Kopfzeile, 2 Baum, 3 Dateien, 4 Statistiken, 5 Fußzeile](../../screenshots/tree-parts.png)
+
+| | Teil | Was er zeigt |
+|---|---|---|
+| 1 | Kopfzeile | den Pfad des Ordners unter dem Cursor, die Version, Datum und Uhrzeit |
+| 2 | Baum | die Ordner, wie in der Seitenleiste eines grafischen Dateimanagers: ↑ ↓ bewegen, → öffnet einen Ordner |
+| 3 | Dateien | die Dateien des Ordners unter dem Cursor; Enter wechselt zu ihnen |
+| 4 | Statistiken | den Platz auf dem Datenträger und wie viele Dateien eingelesen, angezeigt und markiert sind |
+| 5 | Fußzeile | die Tasten, die jetzt gehen: der hervorgehobene Buchstabe jedes Worts ist seine Taste |
+
+Auswendig lernen muss man nichts. Die Fußzeile zeigt immer die Tasten, die
+dort gehen, wo Sie sind, und Ctrl oder Alt halten, oder F4 drücken, zeigt die
+anderen. F1 öffnet die Hilfe zu dem, was auf dem Bildschirm ist, Esc schließt,
+was geöffnet wurde, und ein Befehl, der löscht oder überschreibt, fragt
+vorher. [Der Bildschirm](screen.md) beschreibt jeden Teil im Detail.
+
 ## Einlesen von Verzeichnissen (Logging)
 
 Xylem liest ein Verzeichnis in den Speicher ein, wenn Sie es anfordern, und

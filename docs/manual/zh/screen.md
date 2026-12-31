@@ -1,23 +1,6 @@
 # 屏幕
 
-![屏幕上方为目录树，下方为当前目录中的文件，右侧为统计信息，底部状态栏为菜单](../../screenshots/tree.png)
-
-```
- Path: ~/projects/xylem/src            Xylem v0.7.0  2026-11-13 00:49   1
-┌ Tree ──────────────────────────────────────┐ ┌──────────────────────┐
-│ /home/user/projects                        │ │ FILE *               │
-│ ├──notes                                   │ │                      │
-│ ├──photos                              2   │ │ DISK /home       4   │
-│ └──xylem                                   │ │ Available   286,274… │
-│    └──src                                  │ │                      │
-└────────────────────────────────────────────┘ │ DISK Statistics      │
-┌ Files: * (30) Name↑ ───────────────────────┐ │ Logged, Matching,    │
-│ archive.rs      50,321 2026-10-12 13:02    │ │ Tagged               │
-│ bidi.rs          3,593 2026-10-12 13:02  3 │ │ Current Directory    │
-└────────────────────────────────────────────┘ └──────────────────────┘
- DIR   Available Branch Compare Delete Filespec …                       5
-       F1 help   * log branch   ? stats   \ treespec …
-```
+![屏幕的五个部分加框并编号：1 顶部标题行，2 目录树，3 文件窗口，4 统计信息，5 底部状态栏](../../screenshots/tree-parts.png)
 
 | | 区域 | 说明 |
 |---|---|---|

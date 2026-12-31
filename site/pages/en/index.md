@@ -1,3 +1,3 @@
 # Xylem File Manager
 
-A file manager for the terminal, driven by the keyboard. It reads folders into memory, so one list can hold files from many of them, and one command acts on all the files you tagged.
+A keyboard file manager for the terminal, in the line of XTree and ZTree: one list holds files from many folders, and one command acts on all you tagged.

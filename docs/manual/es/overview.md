@@ -5,6 +5,24 @@ Xylem es un gestor de archivos para la terminal, manejado con el teclado: un
 directorio bajo el cursor abajo, estadísticas a la derecha y un menú de comandos
 de una letra en el pie de página. El comando es `xy`.
 
+## La pantalla de un vistazo
+
+![La pantalla de Xylem con sus cinco partes enmarcadas y numeradas: 1 encabezado, 2 árbol, 3 archivos, 4 estadísticas, 5 pie de página](../../screenshots/tree-parts.png)
+
+| | Parte | Qué muestra |
+|---|---|---|
+| 1 | Encabezado | la ruta de la carpeta bajo el cursor, la versión, la fecha y la hora |
+| 2 | Árbol | las carpetas, como en el panel lateral de un gestor de archivos gráfico: ↑ ↓ mueven, → abre una carpeta |
+| 3 | Archivos | los archivos de la carpeta bajo el cursor; Enter va a ellos |
+| 4 | Estadísticas | el espacio en el disco, y cuántos archivos están registrados, mostrados y marcados |
+| 5 | Pie de página | las teclas que funcionan ahora: la letra resaltada de cada palabra es su tecla |
+
+No hay que aprender nada de memoria. El pie de página siempre muestra las
+teclas que funcionan donde estás, y mantener Ctrl o Alt, o pulsar F4, muestra
+las demás. F1 abre la ayuda de lo que está en pantalla, Esc cierra lo que se
+abrió, y un comando que borra o sobrescribe pregunta antes.
+[La pantalla](screen.md) describe cada parte en detalle.
+
 ## Registro de directorios (Log)
 
 Xylem lee un directorio en la memoria cuando lo solicitas y lo mantiene allí.
