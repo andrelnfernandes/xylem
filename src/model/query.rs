@@ -269,6 +269,21 @@ pub struct FileQuery {
     terms: Vec<Term>,
     /// With `contains`: the files that met it when the contents were read.
     hits: Option<Arc<HashSet<PathBuf>>>,
+    /// Made by seeK: what was typed there and where it looked, for the title
+    /// of the list and for K to search again.
+    pub seek: Option<Arc<SeekShown>>,
+}
+
+/// What the list shows came from seeK.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeekShown {
+    /// As typed in the box.
+    pub typed: String,
+    /// Where it looked, in words: "folder and subfolders of ~/docs".
+    pub place: String,
+    pub universe: crate::seek::Universe,
+    /// The folder the box started at.
+    pub origin: PathBuf,
 }
 
 /// What a function of the condition looks for in a file.
@@ -604,11 +619,20 @@ impl FileQuery {
             places,
             terms,
             hits: None,
+            seek: None,
         })
     }
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// The condition, as made by seeK with `shown`.
+    pub fn with_seek(self, shown: SeekShown) -> FileQuery {
+        FileQuery {
+            seek: Some(Arc::new(shown)),
+            ..self
+        }
     }
 
     /// The condition with the files found by reading them elsewhere (the
@@ -1261,6 +1285,11 @@ impl ContentJob {
 
     pub fn current(&self) -> Option<&Path> {
         self.items.get(self.next).map(|i| i.c.path.as_path())
+    }
+
+    /// The files to be read, read or not yet.
+    pub fn to_read(&self) -> impl Iterator<Item = &Path> {
+        self.items.iter().map(|i| i.c.path.as_path())
     }
 
     pub fn found(&self) -> usize {

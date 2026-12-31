@@ -66,8 +66,9 @@ pub(crate) enum PromptKind {
         file: PathBuf,
     },
     /// F5: name of the archive to create from these files.
-    /// What to put in it, and the name offered (F2 on the empty line).
-    CreateArchive(Vec<ArchiveItem>, String),
+    /// What to put in it, the name offered (F2 on the empty line), and
+    /// whether the files are deleted once checked in the archive (F4).
+    CreateArchive(Vec<ArchiveItem>, String, bool),
     /// Confirmation of a Prune: the typed text must be `word`.
     Prune {
         root: PathBuf,
@@ -269,10 +270,15 @@ impl Prompt {
         matches!(self.kind, PromptKind::Filespec)
     }
 
+    /// Create archive, where F4 switches between copy and move.
+    pub fn is_create_archive(&self) -> bool {
+        matches!(self.kind, PromptKind::CreateArchive(..))
+    }
+
     /// Create archive with nothing typed yet: the name F2 puts in the line.
     pub fn offered_name(&self) -> Option<&str> {
         match &self.kind {
-            PromptKind::CreateArchive(_, name) if self.input.text.is_empty() => Some(name),
+            PromptKind::CreateArchive(_, name, _) if self.input.text.is_empty() => Some(name),
             _ => None,
         }
     }
@@ -456,6 +462,12 @@ pub(crate) enum ConfirmKind {
     GraftCopy {
         id: NodeId,
         dest: PathBuf,
+    },
+    /// F5 with F4: archive these files into `dest`, check it, and delete them?
+    ArchiveMove {
+        dest: PathBuf,
+        items: Vec<ArchiveItem>,
+        to_trash: bool,
     },
     /// Copy/Move to a folder that does not exist yet: create it first?
     CreateDest {
@@ -670,7 +682,47 @@ impl App {
         let default = default.to_string_lossy().into_owned();
         let label = format!("ARCHIVE {} to (.zip, .tar, .tar.gz): ", describe(&sources));
         // Empty: F2 brings the name offered, and on a typed name the tree.
-        self.open_prompt(PromptKind::CreateArchive(items, default), label, "");
+        self.open_prompt(PromptKind::CreateArchive(items, default, false), label, "");
+    }
+
+    /// F5 with F4, on Enter: says what will be archived and deleted.
+    fn ask_archive_move(&mut self, dest: PathBuf, items: Vec<ArchiveItem>) {
+        let to_trash = self.options.delete_to_trash;
+        let bytes = items.iter().map(|i| i.size).sum();
+        let files = if items.len() == 1 { "file" } else { "files" };
+        let then = if to_trash {
+            "move the originals to trash"
+        } else {
+            "delete the originals"
+        };
+        let q = format!(
+            "ARCHIVE {} {files} ({}) into {}, check it, and {then}?",
+            crate::info::group(items.len() as u64),
+            crate::info::human(bytes),
+            fit_name(&dest)
+        );
+        let kind = ConfirmKind::ArchiveMove {
+            dest,
+            items,
+            to_trash,
+        };
+        self.ask(kind, q);
+    }
+
+    /// Starts writing the archive; `delete` (to trash or not) deletes the
+    /// files that went in once it is checked.
+    fn start_archive(
+        &mut self,
+        dest: &Path,
+        items: Vec<ArchiveItem>,
+        delete: Option<bool>,
+    ) -> Result<(), String> {
+        let job =
+            ArchiveJob::new(dest, items).map_err(|e| format!("Cannot create archive: {e}"))?;
+        self.archive_job = Some(job);
+        self.archive_delete = delete;
+        self.tick(Duration::from_millis(30));
+        Ok(())
     }
 
     /// N: asks for the new date, prefilled with the current one (of the file or directory).
@@ -846,19 +898,20 @@ impl App {
                 }
             }
             PromptKind::BatchMask { file } => self.write_batch(&file, &text),
-            PromptKind::CreateArchive(items, _) => {
+            PromptKind::CreateArchive(items, _, delete) => {
                 let dest = ops::resolve_path(&text, &self.current_path());
+                // The archive itself is not included in it.
+                let items: Vec<ArchiveItem> =
+                    items.into_iter().filter(|i| i.path != dest).collect();
                 if fs::symlink_metadata(&dest).is_ok() {
                     Err(format!("{} already exists", dest.display()))
+                } else if let Err(e) = ArchiveJob::check_name(&dest) {
+                    Err(format!("Cannot create archive: {e}"))
+                } else if delete {
+                    self.ask_archive_move(dest, items);
+                    Ok(())
                 } else {
-                    // The archive itself is not included in it.
-                    let items = items.into_iter().filter(|i| i.path != dest).collect();
-                    ArchiveJob::new(&dest, items)
-                        .map(|job| {
-                            self.archive_job = Some(job);
-                            self.tick(Duration::from_millis(30));
-                        })
-                        .map_err(|e| format!("Cannot create archive: {e}"))
+                    self.start_archive(&dest, items, None)
                 }
             }
             PromptKind::ExportDuplicates => self.export_duplicates(&text),
@@ -1122,7 +1175,8 @@ impl App {
             | PromptKind::RenameTagged { .. }
             | PromptKind::Chmod(_)
             | PromptKind::NewDate(_)
-            | PromptKind::Prune { .. } => self.remote.is_none(),
+            | PromptKind::Prune { .. }
+            | PromptKind::CreateArchive(_, _, true) => self.remote.is_none(),
             _ => false,
         }
     }
@@ -1134,6 +1188,7 @@ impl App {
             | ConfirmKind::DeleteDir { .. }
             | ConfirmKind::Graft { .. }
             | ConfirmKind::GraftCopy { .. }
+            | ConfirmKind::ArchiveMove { .. }
             | ConfirmKind::DeleteFolders { .. } => self.remote.is_none(),
             // A Move from here deletes the files here once copied.
             ConfirmKind::CreateDest {
@@ -1225,6 +1280,15 @@ impl App {
             }
             ConfirmKind::GraftCopy { id, dest } => {
                 if yes && let Err(e) = self.start_graft_copy(id, &dest) {
+                    self.message = Some(e);
+                }
+            }
+            ConfirmKind::ArchiveMove {
+                dest,
+                items,
+                to_trash,
+            } => {
+                if yes && let Err(e) = self.start_archive(&dest, items, Some(to_trash)) {
                     self.message = Some(e);
                 }
             }

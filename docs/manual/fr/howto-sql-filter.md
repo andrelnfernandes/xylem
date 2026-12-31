@@ -14,9 +14,10 @@ et les marque, prêts pour Copier, Déplacer ou Supprimer.
 
 ![Les quatre étapes : K sur projects, la condition saisie avec les 12 fichiers qu'elle trouve, Entrée, et les 12 fichiers marqués avec Ctrl+T](../../screenshots/howto-sql-filter.gif)
 
-Le titre de la fenêtre de fichiers affiche la condition : `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. `K`, puis Enter sans rien saisir, réaffiche
-la liste complète ; les marques sont conservées.
+Le titre de la fenêtre de fichiers affiche la recherche : `seeK: ext = 'jpg' AND
+size > 1000000 · in ~/projects and subfolders (12)`. Esc revient au dossier,
+sans la recherche ; les marques sont conservées. `K` rouvre la boîte avec la
+même condition, pour la modifier.
 
 ## Écrire la condition
 
@@ -40,12 +41,14 @@ place entre guillemets simples et les nombres s'écrivent entiers.
   compare deux colonnes entre elles ; `ext = 'jpg'` compare avec la chaîne.
 - **Rien n'est trouvé.** La boîte dit quelle partie de la condition aucun
   fichier ne remplit, et ce que la liste écarte (fichiers cachés, filespec).
-- **Des fichiers attendus manquent.** Regardez la ligne `In:` : Tab change
+- **Des fichiers attendus manquent.** Regardez la rangée `Where` : Tab change
   l'endroit où la boîte cherche (marqués, la liste, ce dossier, dossier et
-  sous-dossiers).
+  sous-dossiers, tout le disque), et F2 choisit un autre dossier.
 - **`content` demande confirmation avant exécution.** Elle ne le fait que si
   les fichiers à lire dépassent 2 Gio au total, ou sont sur une autre machine.
 
 Voir aussi : [Filespec](filespec.md),
 [Marquage et opérations groupées](tagging.md),
-[copier des fichiers en gardant les chemins](howto-copy-with-paths.md).
+[copier des fichiers en gardant les chemins](howto-copy-with-paths.md),
+[trouver des fichiers par les mots](howto-seek-words.md),
+[utiliser les fichiers trouvés par seeK](howto-seek-use.md).

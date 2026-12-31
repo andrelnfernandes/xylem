@@ -13,6 +13,9 @@
 - 完整查询（seeK 中的 `SELECT`）在用 Tab 选定的位置上运行：除列表和其中已标记的文件外，还有此文件夹、文件夹及其子文件夹和整个磁盘，在按 Enter 执行时从磁盘读取，不载入目录树。在一个有 180 万个文件的磁盘上，`SELECT ext, count(*) FROM files GROUP BY ext` 约用半分钟。[完整查询](sql.md#完整查询select)
 - 在 seeK 中，光标位于第一个结果时按 ↑，会以列表显示此前的查找，与 Copy、Move 和 Log 的输入框相同。[输入框中的按键](sql.md#输入框中的按键)
 - 在 seeK 中输入不再等待整个磁盘的索引：索引在后台查询，并且只查所查分支下的文件。[索引](sql.md#索引)
+- seeK 输入框让每项内容各占一行：**Where** 并排显示五个位置，F2 另选文件夹；**Text** 说明由谁提供文本（● 索引覆盖所有文件，◐ 覆盖部分文件，并说明其余文件大多在哪里，○ 没有索引，可用 Alt+W 建立）；输入行以解读方式开头（`Words ▸`、`SQL ▸`、`SELECT ▸`），下方用平常的话说明如何解读，按键保持不变。[输入框](sql.md#输入框)
+- 在 seeK 中按 **Ctrl+F** 打开一个表单（单词、名称、文本、类型、大小、日期以及任意条件），随着填写写出输入框中的条件，并能根据已输入的内容回到对应的字段。[表单](sql.md#表单ctrlf)
+- seeK 找到的结果在文件列表中会标明：标题以 `seeK:` 开头，接着是输入的内容和查找的位置，有一列显示每个文件所在的文件夹，**Esc** 回到该文件夹，**K** 打开同样的查找，如同已选中。[输入框](sql.md#输入框)
 - **P** 在 Xylem 的界面框架内播放音频文件或视频，使用 mpv 或 `[players]` 为该文件指定的播放器，不经 shell 运行：歌曲使用 `--no-video`，视频以彩色半块字符显示（`--vo=tct`）。**Alt+P** 用整个终端播放视频，终端支持 Kitty 图形协议时显示真实画面。在查看器中，音频文件或视频以一页显示其标签、时长、画面尺寸和大小，在那里按 `P` 播放。**Ctrl+P** 依次播放已标记的歌曲和视频。[播放音频和视频](files.md#播放音频和视频)
 - 条件和查询有 `created`、`owner` 和 `group_name` 列，只有用到时才向磁盘查询。在 Windows 上，所有者和组来自文件的安全描述符，适用于 seeK、查询和所有者显示模式（Alt+F）。[SQL 条件](sql.md#sql-条件)
 - 条件和查询可读取文件自身记录的信息：PDF、Office、EPUB、MOBI、FB2 和漫画的 `title`、`author` 和 `pages`；图片和视频的 `width` 和 `height`；照片 EXIF 中的 `camera` 和 `taken`；MP3、FLAC、Ogg 和 M4A 的 `artist`、`album`、`year` 和 `duration`。只打开类型相符的文件，并且只在条件需要时才打开。[文件自身的信息](sql.md#文件自身的信息)
@@ -35,6 +38,8 @@
 - 在 Windows 上，zip 中的 `explorer-menu.ps1` 会在资源管理器的右键菜单中为文件夹、驱动器和文件添加 **Open with Xylem**。[资源管理器的右键菜单](windows.md#资源管理器的右键菜单)
 - 三个主题：`tropical`（深青底上的多种暖色）、`forest`（深浅不同的绿色）和 `ocean`（从午夜蓝到天蓝的各种蓝色，均非 XTree 的蓝色）。[配置](configuration.md)
 - 在 Windows 上，按住 Ctrl 或 Alt 会显示 CTRL 或 ALT 菜单，Windows Terminal 和经典控制台均支持，与 kitty 和 Ghostty 相同。[菜单](menus.md)
+- 文件名不表明是归档时，Alt+F5 按前几个字节打开它：`.xlsx`、`.docx`、`.odt`、`.epub`、`.cbz` 或 `.whl` 都是 ZIP，改了名的 7z 或未压缩的 TAR 也能打开。Enter 仍把电子表格作为表格显示。[打开归档文件](archives.md#打开归档文件-altf5)
+- 在归档文件内部（Alt+F5），`E`、`Ctrl+E` 和 `Alt+E` 分别解压当前文件、已标记的文件，以及已标记的文件并保留其路径，与 XTreeGold 和 ZTreeWin 相同。[归档文件](archives.md)
 
 **更安全。**
 

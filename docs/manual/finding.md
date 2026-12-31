@@ -42,6 +42,12 @@ branch indexed with Alt+N in its box: words find files by name or text, and
 tagged files for a piece of text and untags those without it, and Ctrl+V then
 shows each match.
 
+Step by step: [finding files by words](howto-seek-words.md),
+[indexing a folder](howto-seek-index.md) and
+[searching the whole disk](howto-seek-disk.md). An index takes space in
+Xylem's cache, about 40% of the text it covers:
+[the measures](sql.md#the-space-an-index-takes).
+
 Both read UTF-8, UTF-16 and Windows-1252. They differ in what they leave:
 seeK makes the files found the list and tags nothing; Ctrl+S stays in the
 list you have, takes the tags off the files without the text, and keeps the

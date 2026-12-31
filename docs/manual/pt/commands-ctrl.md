@@ -21,6 +21,7 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Ctrl+B | Batch | | sim | Grava um script ou uma lista com uma linha por arquivo marcado, a partir de uma máscara. [Batch](execute.md) |
 | Ctrl+C | Copy | sim | sim | Copia os arquivos marcados para um diretório de destino, sem seus caminhos. Alt+C mantém os caminhos. [Copiar e Mover](copy-move.md) |
 | Ctrl+D | Delete | sim | sim | Exclui os arquivos marcados, após confirmação. Eles vão para a lixeira quando `delete_to_trash` estiver ativo. [Excluir](delete.md) |
+| Ctrl+E | Extract | sim | sim | Dentro de um arquivo compactado, extrai os arquivos marcados, como o Ctrl+C faz ali (a tecla do XTreeGold e do ZTreeWin). Aparece apenas dentro de um arquivo compactado. [Arquivos compactados](archives.md) |
 | Ctrl+G | Git | sim | sim | Abre o menu Git. Aparece apenas com a opção Git ativada. [Git](git.md) |
 | Ctrl+K | seeK | sim | sim | seeK entre os arquivos marcados de tudo o que foi lido. [seeK](sql.md) |
 | Ctrl+M | Move | sim | sim | Move os arquivos marcados para um diretório de destino. Em terminais sem o protocolo de teclado do kitty, pressione `F4` `M`. [Copiar e Mover](copy-move.md) |
@@ -53,5 +54,5 @@ O menu omite o que não pode ser executado ali.
 
 | Onde | Não listados |
 |---|---|
-| Arquivo compactado | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Copy extrai. |
+| Arquivo compactado | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Ctrl+C e Ctrl+E extraem os arquivos marcados. |
 | Máquina remota | Batch, Git, Ctrl+F5. |

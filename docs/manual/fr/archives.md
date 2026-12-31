@@ -10,11 +10,25 @@ lecture seule :
 - `.tar`, non compressé ou compressé avec gzip (`.tar.gz`, `.tgz`), xz
   (`.tar.xz`, `.txz`), bzip2 (`.tar.bz2`, `.tbz2`) ou zstd (`.tar.zst`).
 
+Quand le nom n'indique aucun de ces formats, les 512 premiers octets
+décident : un fichier qui commence comme un ZIP s'ouvre comme un ZIP, quelle
+que soit son extension. Les fichiers Office et OpenDocument (`.xlsx`, `.docx`,
+`.pptx`, `.odt`, `.ods`), `.epub`, `.cbz`, `.whl`, `.nupkg`, `.vsix`, `.ipa`
+et `.kmz` sont des ZIP : Alt+F5 montre le XML et les images qu'ils
+contiennent, et Copy les extrait. Un 7z renommé et un TAR non compressé
+(`ustar` à l'octet 257) s'ouvrent de la même façon. Un TAR compressé n'est pas
+deviné (un `.gz` peut contenir n'importe quoi), et un `.exe` auto-extractible
+est refusé : son ZIP vient après le programme. Entrée et View ouvrent toujours
+un `.xlsx` comme un tableau et un `.epub` comme un livre.
+
 La navigation, [Filespec](filespec.md), Branch, Showall, le marquage, la
 [visionneuse](viewer.md), [Ctrl+S](search.md) et [Comparer](compare.md) y
 fonctionnent, et [Copier](copy-move.md) (Ctrl+C et Alt+C avec chemins également)
-en extrait les fichiers. `Esc` dans l'arborescence ferme l'archive et revient là
-où vous étiez.
+en extrait les fichiers. Comme dans XTreeGold et ZTreeWin, `E` extrait le
+fichier, `Ctrl+E` les fichiers marqués et `Alt+E` les fichiers marqués avec
+leurs chemins : ce sont les mêmes commandes que C, Ctrl+C et Alt+C, et le menu
+affiche Extract à la place de Edit. Hors d'une archive, `E` est Edit. `Esc`
+dans l'arborescence ferme l'archive et revient là où vous étiez.
 
 Par sécurité, les entrées contenant `..` ou un chemin absolu sont ignorées, et
 les liens symboliques présents dans les archives ne sont jamais extraits.

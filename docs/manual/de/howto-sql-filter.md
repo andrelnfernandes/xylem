@@ -14,9 +14,10 @@ und markiert sie, bereit zum Kopieren, Verschieben oder Löschen.
 
 ![Die vier Schritte: K auf projects, die eingegebene Bedingung mit den 12 gefundenen Dateien, Enter und die 12 mit Ctrl+T markierten Dateien](../../screenshots/howto-sql-filter.gif)
 
-Der Titel des Dateifensters zeigt die Bedingung an: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. `K`, dann Enter ohne Eingabe, zeigt
-wieder die gesamte Liste; die Markierungen bleiben erhalten.
+Der Titel des Dateifensters zeigt die Suche an: `seeK: ext = 'jpg' AND
+size > 1000000 · in ~/projects and subfolders (12)`. Esc kehrt zum Ordner
+zurück, ohne die Suche; die Markierungen bleiben erhalten. `K` öffnet das Feld
+wieder mit derselben Bedingung, um sie zu ändern.
 
 ## Die Bedingung formulieren
 
@@ -41,13 +42,15 @@ steht in einfachen Anführungszeichen, Zahlen werden als Ganzes geschrieben.
 - **Nichts wird gefunden.** Das Feld sagt, welchen Teil der Bedingung keine
   Datei erfüllt und was die Liste ausschließt (versteckte Dateien, die
   Filespec).
-- **Erwartete Dateien fehlen.** Sehen Sie auf die Zeile `In:`: Mit Tab ändert
+- **Erwartete Dateien fehlen.** Sehen Sie auf die Zeile `Where`: Mit Tab ändert
   sich, wo das Feld sucht (tagged, the list, this folder, folder and
-  subfolders).
+  subfolders, the whole disk), und F2 wählt einen anderen Ordner.
 - **`content` fragt vor Ausführung nach.** Es fragt nur, wenn die zu lesenden
   Dateien zusammen mehr als 2 GiB ausmachen oder auf einem anderen Rechner
   liegen.
 
 Siehe auch: [Filespec](filespec.md),
 [Markierungen und Gruppenoperationen](tagging.md),
-[Dateien mit Pfaden kopieren](howto-copy-with-paths.md).
+[Dateien mit Pfaden kopieren](howto-copy-with-paths.md),
+[Dateien nach Wörtern finden](howto-seek-words.md),
+[mit dem arbeiten, was seeK gefunden hat](howto-seek-use.md).

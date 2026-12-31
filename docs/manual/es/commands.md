@@ -64,7 +64,7 @@ allí no aparecen listados.
 
 | Contexto | No listados |
 |---|---|
-| Archivo comprimido | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrae archivos. |
+| Archivo comprimido | Delete, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy y Extract (`E`, en lugar de Edit) extraen archivos. |
 | Máquina remota | Oops. Edit funciona: descarga, edita y reescribe el archivo ([máquinas remotas](remote.md#editar-un-archivo-en-la-máquina-remota)); eXecute ejecuta la línea en el servidor ([máquinas remotas](remote.md#ejecutar-un-comando-en-la-máquina-remota)). No hay papelera en máquinas remotas. |
 
 Consulta [archivos comprimidos](archives.md) y [máquinas remotas](remote.md).

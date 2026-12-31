@@ -43,6 +43,21 @@ completas de cada versión se encuentran en
 - Escribir en seeK ya no espera a un índice de un disco entero: el índice se
   consulta en segundo plano, y solo para los archivos bajo la rama buscada.
   [Un índice](sql.md#un-índice)
+- La caja de seeK da a cada cosa una fila propia: **Where** muestra los cinco
+  lugares uno al lado de otro, con F2 para otra carpeta; **Text** dice quién
+  responde por el texto (● el índice para todos los archivos, ◐ para algunos,
+  con dónde está la mayoría de los demás, ○ sin índice, con Alt+W para crear
+  uno); la línea escrita empieza con cómo se lee (`Words ▸`, `SQL ▸`,
+  `SELECT ▸`), con la lectura en palabras sencillas debajo, y las teclas
+  siguen siendo las mismas. [La caja](sql.md#la-caja)
+- **Ctrl+F** en seeK abre un formulario (palabras, nombre, texto, tipo,
+  tamaño, fecha y cualquier condición) que escribe la condición de la caja a
+  medida que lo rellenas, y vuelve a sus campos a partir de lo escrito.
+  [El formulario](sql.md#el-formulario-ctrlf)
+- Lo que encontró seeK lo dice en la lista de archivos: el título empieza con
+  `seeK:`, lo escrito y dónde buscó, una columna da la carpeta de cada
+  archivo, **Esc** vuelve a la carpeta, y **K** abre la misma búsqueda, como
+  seleccionada. [La caja](sql.md#la-caja)
 - **P** reproduce un archivo de audio o un vídeo dentro del marco de Xylem,
   con mpv o el reproductor que `[players]` indica para el archivo, ejecutado
   sin shell: una canción con `--no-video`, un vídeo en medios bloques de
@@ -152,6 +167,14 @@ completas de cada versión se encuentran en
 - En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
   Windows Terminal y en la consola clásica, como en kitty y Ghostty.
   [Los menús](menus.md)
+- Alt+F5 abre por sus primeros bytes un archivo cuyo nombre no indica un
+  archivo comprimido: un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` o `.whl`
+  es un ZIP, y un 7z o un TAR sin comprimir renombrado también se abre. Enter
+  sigue mostrando una hoja de cálculo como tabla.
+  [Abrir un archivo comprimido](archives.md#abrir-un-archivo-comprimido-altf5)
+- Dentro de un archivo comprimido (Alt+F5), `E`, `Ctrl+E` y `Alt+E` extraen
+  el archivo, los archivos marcados y los archivos marcados con sus rutas,
+  como en XTreeGold y ZTreeWin. [Archivos comprimidos](archives.md)
 
 **Más seguro.**
 

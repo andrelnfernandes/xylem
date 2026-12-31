@@ -24,6 +24,7 @@ funktioniert.
 | Ctrl+B | Batch | | ja | Schreibt anhand einer Maske ein Skript oder eine Liste mit einer Zeile pro markierter Datei. [Batch](execute.md) |
 | Ctrl+C | Copy | ja | ja | Kopiert die markierten Dateien in ein Zielverzeichnis, ohne Pfade. Alt+C behält die Pfade bei. [Kopieren und Verschieben](copy-move.md) |
 | Ctrl+D | Delete | ja | ja | Löscht die markierten Dateien nach Bestätigung. Sie wandern in den Papierkorb, wenn `delete_to_trash` aktiv ist. [Löschen](delete.md) |
+| Ctrl+E | Extract | ja | ja | Entpackt in einem Archiv die markierten Dateien, wie Ctrl+C dort (die Taste von XTreeGold und ZTreeWin). Erscheint nur in einem Archiv. [Archive](archives.md) |
 | Ctrl+G | Git | ja | ja | Öffnet das Git-Menü. Erscheint nur bei aktivierter Git-Option. [Git](git.md) |
 | Ctrl+K | seeK | ja | ja | seeK unter den markierten Dateien von allem Eingelesenen. [seeK](sql.md) |
 | Ctrl+M | Move | ja | ja | Verschiebt die markierten Dateien in ein Zielverzeichnis. Drücken Sie in Terminals ohne Kitty-Tastaturprotokoll `F4` `M`. [Kopieren und Verschieben](copy-move.md) |
@@ -56,5 +57,5 @@ Das Menü lässt weg, was dort nicht ausgeführt werden kann.
 
 | Ort | Nicht aufgeführt |
 |---|---|
-| Archiv | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Copy entpackt. |
+| Archiv | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Ctrl+C und Ctrl+E entpacken die markierten Dateien. |
 | Entfernter Rechner | Batch, Git, Ctrl+F5. |

@@ -11,7 +11,7 @@ menus: after F4, only the next letter takes Ctrl or Alt.
 | F1 | both | Opens the help for what is on the screen. Alt+H does the same. [Terminals](terminals.md) |
 | F2 | both | Rereads the directory, as F3. In a prompt that asks for a folder, opens a tree to [pick it](picker.md). |
 | F3 | both | Rereads the directory from the disk. |
-| F5 | Files | Creates an archive with the file. Ctrl+F5: with the tagged files. Alt+F5: opens an archive. [Archives](archives.md) |
+| F5 | Files | Creates an archive with the file (F4 in the prompt: moves it into the archive). Ctrl+F5: with the tagged files. Alt+F5: opens an archive. [Archives](archives.md) |
 | F7 | Files | Autoview: shows the contents of the file under the cursor beside the list. [The file window](files.md) |
 | F8 | both | Opens a second window beside the first, and closes it. [Split screen](split.md) |
 | F4 (or F9) | both | Shows the CTRL menu, then the ALT menu, then goes back. [The menus](menus.md) |

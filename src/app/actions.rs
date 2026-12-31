@@ -75,9 +75,12 @@ impl App {
             PickerOutcome::Chosen(dir) => {
                 self.picker = None;
                 let Some(prompt) = &mut self.prompt else {
-                    // F2 in the indexes: the words of the folder picked.
+                    // F2 in the indexes: the words of the folder picked; in
+                    // seeK, the folder to look in.
                     if self.indexes.is_some() {
                         self.index_words(dir);
+                    } else if self.seek.is_some() {
+                        self.seek_in(&dir);
                     }
                     return;
                 };
@@ -131,7 +134,8 @@ impl App {
         ));
     }
 
-    /// `O`: opens the ZIP/TAR under the cursor as if it were a directory.
+    /// `O`: opens the ZIP/7z/TAR under the cursor as if it were a directory,
+    /// known by its name or its first bytes (an `.xlsx` is a ZIP).
     pub(crate) fn open_archive(&mut self) {
         let Some(f) = self.selected_file() else {
             return;
@@ -141,9 +145,10 @@ impl App {
             self.message = Some("Archives on a remote machine: copy them here first".into());
         } else if self.archive.is_some() {
             self.message = Some("Archives inside archives are not supported".into());
-        } else if archive::Kind::detect(&path).is_none() {
-            self.message =
-                Some("Not an archive (zip, jar, 7z, tar, tar.gz, tar.xz, tar.bz2, tar.zst)".into());
+        } else if archive::Kind::of(&path).is_none() {
+            self.message = Some(
+                "Not an archive: neither its name nor its first bytes say ZIP, 7z or TAR".into(),
+            );
         } else {
             self.opening = Some(Opening {
                 pane: self.active,

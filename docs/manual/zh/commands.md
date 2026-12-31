@@ -58,7 +58,7 @@
 
 | 环境 | 未列出的命令 |
 |---|---|
-| 归档文件 | Delete、Edit、Log、Makedir、Move、New date、Oops、Rename、Attributes、eXecute。Copy 执行解压操作。 |
+| 归档文件 | Delete、Log、Makedir、Move、New date、Oops、Rename、Attributes、eXecute。Copy 和 Extract（`E`，代替 Edit）执行解压操作。 |
 | 远程主机 | Oops。Edit 可用：它会下载、编辑并改写文件（[远程主机](remote.md#在远程主机上编辑文件)）；eXecute 在服务器上运行命令行（[远程主机](remote.md#在远程主机上运行命令)）。远程主机上没有回收站。 |
 
 参见[归档文件](archives.md)与[远程主机](remote.md)。

@@ -41,6 +41,21 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Digitar no seeK não espera mais um índice do disco inteiro: o índice é
   consultado em segundo plano, e só para os arquivos sob a pasta pesquisada.
   [Um índice](sql.md#um-índice)
+- A caixa do seeK dá a cada coisa uma linha própria: **Where** mostra os cinco
+  lugares lado a lado, com F2 para outra pasta; **Text** diz quem responde
+  pelo texto (● o índice para todos os arquivos, ◐ para alguns, com onde está
+  a maioria dos outros, ○ nenhum índice, com Alt+W para criar um); a linha
+  digitada começa com como é lida (`Words ▸`, `SQL ▸`, `SELECT ▸`), com a
+  leitura em palavras simples embaixo, e as teclas continuam as mesmas.
+  [A caixa](sql.md#a-caixa)
+- **Ctrl+F** no seeK abre um formulário (palavras, nome, texto, tipo, tamanho,
+  data e qualquer condição) que escreve a condição da caixa enquanto você o
+  preenche, e volta aos seus campos a partir do que está digitado.
+  [O formulário](sql.md#o-formulário-ctrlf)
+- O que o seeK achou diz isso na lista de arquivos: o título começa com
+  `seeK:`, o que foi digitado e onde se procurou, uma coluna dá a pasta de
+  cada arquivo, **Esc** volta à pasta, e **K** abre a mesma busca, como
+  selecionada. [A caixa](sql.md#a-caixa)
 - **P** toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com
   o mpv ou o player que `[players]` indica para o arquivo, executado sem shell:
   uma música com `--no-video`, um vídeo em meios blocos coloridos
@@ -149,6 +164,14 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
   Terminal e no console clássico, como no kitty e no Ghostty.
   [Os menus](menus.md)
+- O Alt+F5 abre pelos primeiros bytes um arquivo cujo nome não indica um
+  arquivo compactado: um `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
+  é um ZIP, e um 7z ou TAR puro renomeado também abre. Enter continua
+  mostrando uma planilha como tabela.
+  [Abrir um arquivo compactado](archives.md#abrir-um-arquivo-compactado-altf5)
+- Dentro de um arquivo compactado (Alt+F5), `E`, `Ctrl+E` e `Alt+E` extraem
+  o arquivo, os arquivos marcados e os arquivos marcados com seus caminhos,
+  como no XTreeGold e no ZTreeWin. [Arquivos compactados](archives.md)
 
 **Mais seguro.**
 

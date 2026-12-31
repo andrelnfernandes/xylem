@@ -17,6 +17,7 @@ Ctrl 配合字母会在已标记的文件上执行命令。在文件窗口中，
 | Ctrl+B | Batch | | 是 | 根据掩码为每个已标记的文件生成脚本或列表的一行。[批处理](execute.md) |
 | Ctrl+C | Copy | 是 | 是 | 将已标记的文件复制到同一目标目录中，不保留其路径。Alt+C 则保留路径。[复制与移动](copy-move.md) |
 | Ctrl+D | Delete | 是 | 是 | 询问后删除已标记的文件。启用 `delete_to_trash` 时放入回收站。[删除](delete.md) |
+| Ctrl+E | Extract | 是 | 是 | 在归档文件内部，解压已标记的文件，与该处的 Ctrl+C 相同（XTreeGold 和 ZTreeWin 的按键）。仅在归档文件内部显示。[归档文件](archives.md) |
 | Ctrl+G | Git | 是 | 是 | 打开 Git 菜单。仅在启用 Git 选项时显示。[Git](git.md) |
 | Ctrl+K | seeK | 是 | 是 | 在所有已载入内容中已标记的文件里 seeK。[seeK](sql.md) |
 | Ctrl+M | Move | 是 | 是 | 将已标记的文件移动到同一目标目录中。在不支持 kitty 键盘协议的终端中，请按 `F4` `M`。[复制与移动](copy-move.md) |
@@ -49,5 +50,5 @@ Ctrl 配合字母会在已标记的文件上执行命令。在文件窗口中，
 
 | 环境 | 未列出的命令 |
 |---|---|
-| 归档文件 | Attributes、Delete、Git、Move、New date、Rename、Ctrl+F5。Copy 执行解压操作。 |
+| 归档文件 | Attributes、Delete、Git、Move、New date、Rename、Ctrl+F5。Ctrl+C 和 Ctrl+E 解压已标记的文件。 |
 | 远程主机 | Batch、Git、Ctrl+F5。 |

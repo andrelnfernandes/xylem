@@ -18,6 +18,7 @@ En el orden del menú. "Árbol" y "Archivos" indican dónde funciona la tecla.
 | Alt+C | Compare | sí | | Compara toda la rama con la de la otra ventana por ruta relativa y abre un Branch con los archivos marcados. [Comparar](compare.md) |
 | Alt+C | Copy | | sí | Copia los archivos marcados recreando la ruta de cada uno bajo el destino. F7 en el prompt define dónde inicia la ruta. [Copiar y mover](copy-move.md) |
 | Alt+D | Duplicates | sí | sí | Localiza archivos y carpetas con el mismo contenido en la rama. No elimina nada sin confirmación. [Duplicados](duplicates.md) |
+| Alt+E | Extract | | sí | Dentro de un archivo comprimido, extrae los archivos marcados con sus rutas, como hace allí Alt+C. Solo se muestra dentro de un archivo comprimido. [Archivos comprimidos](archives.md) |
 | Alt+F | File display | sí | sí | Cambia el modo de visualización de la ventana de archivos: nombres en columnas, tamaños, detalles, propietario, tipo o nombres largos. [La ventana de archivos](files.md) |
 | Alt+G | Graft | sí | | Mueve el directorio, con todo su contenido, a otra carpeta, tras una pregunta. A otro disco copia la rama y después elimina el original. [Graft](tree.md#graft) |
 | Alt+H | Help | sí | sí | Abre la ayuda contextual, igual que F1. |
@@ -49,7 +50,7 @@ En el orden del menú. "Árbol" y "Archivos" indican dónde funciona la tecla.
 
 | Contexto | No listados |
 |---|---|
-| Archivo comprimido | Log, Move, Prune, las teclas de terminal. Alt+C extrae los archivos marcados con sus rutas dentro del archivo comprimido. |
+| Archivo comprimido | Log, Move, Prune, las teclas de terminal. Alt+C y Alt+E extraen los archivos marcados con sus rutas dentro del archivo comprimido. |
 | Máquina remota | Log (Alt+L), Alt+O. Alt+X abre una shell en esa máquina remota. |
 
 ## Cambios en la versión 0.8

@@ -9,11 +9,25 @@ Alt+F5 im Dateifenster öffnet als Baum und schreibgeschützt:
 - `.tar`, unkomprimiert oder komprimiert mit gzip (`.tar.gz`, `.tgz`), xz
   (`.tar.xz`, `.txz`), bzip2 (`.tar.bz2`, `.tbz2`) oder zstd (`.tar.zst`).
 
+Wenn der Name keines davon angibt, entscheiden die ersten 512 Bytes: Eine
+Datei, die wie ein ZIP beginnt, öffnet sich als ZIP, gleich welche Endung sie
+hat. Office- und OpenDocument-Dateien (`.xlsx`, `.docx`, `.pptx`, `.odt`,
+`.ods`), `.epub`, `.cbz`, `.whl`, `.nupkg`, `.vsix`, `.ipa` und `.kmz` sind
+ZIPs: Alt+F5 zeigt das XML und die Bilder darin, und Copy holt sie heraus.
+Ein umbenanntes 7z und ein unkomprimiertes TAR (`ustar` bei Byte 257) öffnen
+sich genauso. Ein komprimiertes TAR wird nicht erraten (ein `.gz` kann alles
+enthalten), und eine selbstentpackende `.exe` wird abgelehnt: Ihr ZIP folgt
+nach dem Programm. Enter und View öffnen eine `.xlsx` weiterhin als Tabelle
+und ein `.epub` als Buch.
+
 Navigation, [Filespec](filespec.md), Branch, Showall, Markierungen,
 [Betrachter](viewer.md), [Ctrl+S](search.md) und [Vergleichen](compare.md)
 funktionieren darin wie gewohnt, und [Kopieren](copy-move.md) (auch Ctrl+C und
-Alt+C mit Pfaden) entpackt die Dateien. `Esc` im Baum schließt das Archiv und
-kehrt zum Ausgangspunkt zurück.
+Alt+C mit Pfaden) entpackt die Dateien. Wie in XTreeGold und ZTreeWin
+entpackt `E` die Datei, `Ctrl+E` die markierten Dateien und `Alt+E` die
+markierten Dateien mit ihren Pfaden: Sie entsprechen C, Ctrl+C und Alt+C, und
+das Menü zeigt Extract statt Edit. Außerhalb eines Archivs ist `E` Edit. `Esc`
+im Baum schließt das Archiv und kehrt zum Ausgangspunkt zurück.
 
 Aus Sicherheitsgründen werden Einträge mit `..` oder einem absoluten Pfad
 ignoriert, und symbolische Links innerhalb von Archiven werden niemals

@@ -8,7 +8,9 @@
 - `.7z`（不支持加密的 7z 归档文件）；
 - `.tar`，包括未压缩或使用 gzip（`.tar.gz`、`.tgz`）、xz（`.tar.xz`、`.txz`）、bzip2（`.tar.bz2`、`.tbz2`）或 zstd（`.tar.zst`）压缩的归档。
 
-在归档内部，导航、[Filespec](filespec.md)、Branch、Showall、标记、[查看器](viewer.md)、[Ctrl+S](search.md) 和 [比较](compare.md) 均可正常使用，而 [复制](copy-move.md)（包括 Ctrl+C 和保留路径的 Alt+C）则用于从中解压文件。在目录树中按 `Esc` 可关闭归档文件并返回原位置。
+文件名不属于以上任何一种时，由文件的前 512 个字节决定：以 ZIP 开头的文件按 ZIP 打开，不论扩展名是什么。Office 和 OpenDocument 文件（`.xlsx`、`.docx`、`.pptx`、`.odt`、`.ods`）、`.epub`、`.cbz`、`.whl`、`.nupkg`、`.vsix`、`.ipa` 和 `.kmz` 都是 ZIP：Alt+F5 显示其中的 XML 和图片，复制可将它们取出。改了名的 7z 和未压缩的 TAR（第 257 字节处为 `ustar`）也同样能打开。压缩的 TAR 不会被猜测（`.gz` 里可以是任何内容），自解压的 `.exe` 会被拒绝：它的 ZIP 位于程序之后。Enter 和查看器仍把 `.xlsx` 作为表格、把 `.epub` 作为书打开。
+
+在归档内部，导航、[Filespec](filespec.md)、Branch、Showall、标记、[查看器](viewer.md)、[Ctrl+S](search.md) 和 [比较](compare.md) 均可正常使用，而 [复制](copy-move.md)（包括 Ctrl+C 和保留路径的 Alt+C）则用于从中解压文件。与 XTreeGold 和 ZTreeWin 相同，`E` 解压当前文件，`Ctrl+E` 解压已标记的文件，`Alt+E` 解压已标记的文件并保留其路径：它们与 C、Ctrl+C 和 Alt+C 相同，菜单中以 Extract 代替 Edit。在归档文件之外，`E` 是 Edit。在目录树中按 `Esc` 可关闭归档文件并返回原位置。
 
 出于安全考虑，包含 `..` 或绝对路径的条目会被忽略，且归档内部的符号链接绝不会被解压出来。
 

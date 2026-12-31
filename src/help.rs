@@ -222,6 +222,26 @@ pub const TOPICS: &[(&str, &str)] = &[
         include_str!("../docs/manual/howto-sql-filter.md"),
     ),
     (
+        "howto-seek-words",
+        include_str!("../docs/manual/howto-seek-words.md"),
+    ),
+    (
+        "howto-seek-index",
+        include_str!("../docs/manual/howto-seek-index.md"),
+    ),
+    (
+        "howto-seek-disk",
+        include_str!("../docs/manual/howto-seek-disk.md"),
+    ),
+    (
+        "howto-seek-space",
+        include_str!("../docs/manual/howto-seek-space.md"),
+    ),
+    (
+        "howto-seek-use",
+        include_str!("../docs/manual/howto-seek-use.md"),
+    ),
+    (
         "howto-duplicates",
         include_str!("../docs/manual/howto-duplicates.md"),
     ),

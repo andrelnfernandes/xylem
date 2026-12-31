@@ -63,7 +63,7 @@ não são listados.
 
 | Onde | Não listados |
 |---|---|
-| Arquivo compactado | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrai. |
+| Arquivo compactado | Delete, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy e Extract (`E`, no lugar de Edit) extraem. |
 | Máquina remota | Oops. O Edit funciona: baixa, edita e regrava o arquivo ([máquinas remotas](remote.md#editar-um-arquivo-na-máquina-remota)); o eXecute roda a linha no servidor ([máquinas remotas](remote.md#executar-um-comando-na-máquina-remota)). Não há lixeira em máquina remota. |
 
 Veja [arquivos compactados](archives.md) e [máquinas remotas](remote.md).

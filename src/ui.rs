@@ -98,11 +98,12 @@ fn draw_frame(frame: &mut Frame, app: &mut App) {
     draw_screen(frame, app);
     // F1 over the search box or a context menu: the help takes the screen,
     // and they wait under it for Esc.
-    if app.help.is_none() {
+    // F2 in the box picks a folder in a tree of its own, over the box.
+    if app.help.is_none() && app.picker.is_none() {
         let root = app
             .seek
             .as_ref()
-            .map(|s| app.tree.path(s.origin).display().to_string());
+            .map(|s| home_short(&app.tree.path(s.origin)));
         if let (Some(sb), Some(root)) = (&mut app.seek, root) {
             draw_seek(frame, sb, &root, frame.area());
         }
@@ -1091,8 +1092,11 @@ fn badge_style(t: &Theme, color: Color) -> Style {
     }
 }
 
+mod seek_box;
+use seek_box::draw_seek;
+
 /// `path` with the home directory as `~`.
-fn home_short(path: &Path) -> String {
+pub(crate) fn home_short(path: &Path) -> String {
     let text = path.to_string_lossy().into_owned();
     let Some(home) = platform::home_dir().filter(|h| h.parent().is_some()) else {
         return text;
@@ -1601,13 +1605,44 @@ fn draw_files(
         Some(pick) => format!("{query} [{}]", pick.label),
         None => query,
     };
-    let mut title = format!(
-        " {}{kind}: {}{query} ({}) {} ",
-        crate::icons::view_icon(pane.view, icons).unwrap_or_default(),
-        pane.filespec.text(),
-        fmt_num(pane.files.len() as u64),
-        pane.sort.label()
-    );
+    let seek = pane.query.as_ref().and_then(|q| q.seek.clone());
+    let mut title = match &seek {
+        // What seeK found: what was typed there and where it looked.
+        // A long condition is cut, so that where it looked stays.
+        // and the place on the left, so that both stay in sight.
+        Some(shown) => {
+            let tail = format!(
+                " ({}) {} ",
+                fmt_num(pane.files.len() as u64),
+                pane.sort.label()
+            );
+            let room = usize::from(area.width)
+                .saturating_sub(tail.chars().count() + " seeK: ".len() + " · ".len() + 4);
+            let place_w = shown.place.chars().count().min(room / 2);
+            let typed_w = shown
+                .typed
+                .chars()
+                .count()
+                .min(room.saturating_sub(place_w));
+            let place_w = shown
+                .place
+                .chars()
+                .count()
+                .min(room.saturating_sub(typed_w));
+            format!(
+                " seeK: {} · {}{tail}",
+                fit(&shown.typed, typed_w.max(8)).trim_end(),
+                fit_tail(&shown.place, place_w.max(8)).trim_end()
+            )
+        }
+        None => format!(
+            " {}{kind}: {}{query} ({}) {} ",
+            crate::icons::view_icon(pane.view, icons).unwrap_or_default(),
+            pane.filespec.text(),
+            fmt_num(pane.files.len() as u64),
+            pane.sort.label()
+        ),
+    };
     // Not empty: on its way, from a cloud mount.
     if pane.view == FileView::Dir && pane.tree.is_reading(pane.current()) {
         title.push_str("reading... ");
@@ -1658,16 +1693,74 @@ fn draw_files(
     } else {
         let visible = pane.files[range].to_vec();
         let details: Vec<Detail> = visible.iter().map(|&f| file_detail(pane, f)).collect();
+        // What seeK found in many folders: the folder of each, from where
+        // it looked.
+        let base = match (&seek, pane.view) {
+            (Some(_), FileView::Branch(id)) => Some(pane.tree.path(id)),
+            (Some(_), FileView::Showall) => Some(pane.tree.path(crate::model::tree::ROOT)),
+            _ => None,
+        };
+        let folders: Vec<Option<String>> = visible
+            .iter()
+            .map(|&f| {
+                base.as_ref().map(|base| {
+                    let dir = pane.tree.path(f.dir);
+                    let rel = dir.strip_prefix(base).unwrap_or(&dir);
+                    if rel.as_os_str().is_empty() {
+                        ".".to_string()
+                    } else {
+                        rel.to_string_lossy().into_owned()
+                    }
+                })
+            })
+            .collect();
+        // As wide as the longest folder shown, up to a third of the line.
+        let folder_w = folders
+            .iter()
+            .flatten()
+            .map(|f| f.chars().map(char_width).sum::<usize>())
+            .max()
+            .unwrap_or(0)
+            .clamp(1, (width / 3).max(8));
         visible
             .iter()
             .zip(details)
-            .map(|(&f, detail)| file_line(pane.file(f), width, detail, marker(pane, f), icons))
+            .zip(folders)
+            .map(|((&f, detail), folder)| {
+                file_line_in(
+                    pane.file(f),
+                    width,
+                    detail,
+                    marker(pane, f),
+                    icons,
+                    folder.as_deref().map(|d| (d, folder_w)),
+                )
+            })
             .collect()
     };
 
     let position = position(pane.file_state.selected(), pane.files.len());
+    let mut block = panel(title, active).title_bottom(position);
+    if seek.is_some() {
+        block = block.title_bottom(
+            Line::from(vec![
+                Span::raw(" "),
+                Span::styled(
+                    "Esc",
+                    Style::new().fg(theme().key).add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(" back to the folder · "),
+                Span::styled(
+                    "K",
+                    Style::new().fg(theme().key).add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(" change the search "),
+            ])
+            .left_aligned(),
+        );
+    }
     let list = List::new(items)
-        .block(panel(title, active).title_bottom(position))
+        .block(block)
         .highlight_style(highlight(active));
     frame.render_stateful_widget(list, area, &mut state);
     let offset = pane.file_state.offset();
@@ -1904,12 +1997,27 @@ fn file_detail(pane: &mut Pane, f: FileRef) -> Detail {
     }
 }
 
+#[cfg(test)]
 fn file_line(
     f: &FileEntry,
     width: usize,
     detail: Detail,
     git: Option<[u8; 2]>,
     icons: IconStyle,
+) -> ListItem<'static> {
+    file_line_in(f, width, detail, git, icons, None)
+}
+
+/// [`file_line`], with the folder of the file after its name (what seeK
+/// found in a branch), in a column of the width given, cut on the left;
+/// the permissions make room for it on a line under 110 columns.
+fn file_line_in(
+    f: &FileEntry,
+    width: usize,
+    detail: Detail,
+    git: Option<[u8; 2]>,
+    icons: IconStyle,
+    folder: Option<(&str, usize)>,
 ) -> ListItem<'static> {
     let size = fmt_num(f.size);
     let mode = fmt_mode(f.mode, f.kind);
@@ -1918,6 +2026,7 @@ fn file_line(
     let size_style = size_style(&t, f.size);
     let date_style = date_style(&t, f.modified, SystemTime::now());
     // In narrow windows (split screen), the least useful columns are dropped.
+    let standard = matches!(detail, Detail::Standard);
     let details: Vec<Span<'static>> = match detail {
         Detail::NamesOnly => Vec::new(),
         Detail::Standard => {
@@ -1959,6 +2068,17 @@ fn file_line(
             dim,
         )],
     };
+    let mut details = details;
+    if let Some((folder, room)) = folder {
+        if width < 110 && details.len() == 3 && standard {
+            details.pop();
+        }
+        let shown = fit_tail(folder, room);
+        details.insert(
+            0,
+            Span::styled(format!(" {}", pad(&shown, room)), Style::new().fg(t.dim)),
+        );
+    }
     let details_len: usize = details.iter().map(|s| s.content.chars().count()).sum();
 
     // 2 columns for the tag mark, 3 for the Git status, then the icon.
@@ -2449,28 +2569,42 @@ fn draw_menu(frame: &mut Frame, app: &App, area: Rect) {
             ),
         ]
     } else if let Some(job) = &app.archive_job {
-        vec![
-            Line::from(vec![
-                Span::styled(
-                    format!(
-                        "Archiving {} of {}: ",
-                        (job.done() + 1).min(job.total()),
-                        job.total()
+        let (first, done, total) = if job.checking() {
+            let (done, total) = job.check_progress();
+            let name = job.dest.file_name().unwrap_or_default().to_string_lossy();
+            (
+                Line::from(vec![
+                    Span::styled("Checking the archive: ", bold),
+                    Span::raw(name.into_owned()),
+                ]),
+                done,
+                total,
+            )
+        } else {
+            (
+                Line::from(vec![
+                    Span::styled(
+                        format!(
+                            "Archiving {} of {}: ",
+                            (job.done() + 1).min(job.total()),
+                            job.total()
+                        ),
+                        bold,
                     ),
-                    bold,
-                ),
-                Span::raw(job.current().unwrap_or("").to_string()),
-            ]),
+                    Span::raw(job.current().unwrap_or("").to_string()),
+                ]),
+                job.done_bytes,
+                job.total_bytes,
+            )
+        };
+        vec![
+            first,
             menu_line(
                 "",
                 &[
                     (
                         "",
-                        &format!(
-                            "{} of {} bytes",
-                            fmt_num(job.done_bytes),
-                            fmt_num(job.total_bytes)
-                        ),
+                        &format!("{} of {} bytes", fmt_num(done), fmt_num(total)),
                     ),
                     ("Esc", "cancel"),
                 ],
@@ -3213,6 +3347,9 @@ fn prompt_lines(
             help.push(("F3", "invert"));
             help.push(("F4", "text/regex"));
         }
+        if prompt.is_create_archive() {
+            help.push(("F4", "copy/move"));
+        }
         if prompt.is_filespec() {
             help.push(("F2", "current"));
             help.push(("e.g.", "*.rs -*.bak >TODAY-7 >s1M"));
@@ -3387,352 +3524,6 @@ fn draw_context_menu(frame: &mut Frame, menu: &app::ContextMenu) {
 
 /// The seeK box (K / Ctrl+K): the results, or what to type, or why nothing
 /// was found; where it looks; and the line typed.
-fn draw_seek(frame: &mut Frame, sb: &mut crate::seek::Seek, root: &str, screen: Rect) {
-    use crate::seek::{Mode, Universe};
-    let t = theme();
-    let width = (screen.width * 85 / 100).clamp(50, 120).min(screen.width);
-    let height = (screen.height * 75 / 100).clamp(12, 30).min(screen.height);
-    let x = screen.x + (screen.width.saturating_sub(width)) / 2;
-    let y = screen.y + (screen.height.saturating_sub(height)) / 2;
-    let area = Rect {
-        x,
-        y,
-        width,
-        height,
-    };
-
-    frame.render_widget(Clear, area);
-    let count_text = if sb.input.text.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" {} found ", fmt_num(sb.found() as u64))
-    };
-    let block = panel(" seeK ", true).title_top(Line::from(count_text).right_aligned());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    let [results_area, universe_area, status_area, input_area] = Layout::vertical([
-        Constraint::Min(3),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .areas(inner);
-
-    sb.page = usize::from(results_area.height);
-    let spot = Spot::Item {
-        list: mouse::Own::SearchResults,
-        offset: sb.scroll,
-        len: sb.results.len(),
-    };
-    hit(results_area, spot);
-    sb.keep_visible();
-    sb.ensure_snippets();
-
-    let dim = Style::new().fg(t.dim);
-    let said = Style::new().fg(t.message).add_modifier(Modifier::BOLD);
-    let plain = Style::new().fg(t.text);
-    let mut lines = Vec::new();
-    let typed = sb.input.text.trim();
-    if typed.is_empty() {
-        for (text, style) in [
-            (
-                "  Words find files by their name or by the text inside them:",
-                plain,
-            ),
-            ("      invoice march", said),
-            (
-                "  A condition in SQL finds them by what is known of each one:",
-                plain,
-            ),
-            ("      ext = 'pdf' AND size > 1000000", said),
-            (
-                "      modified >= '2026-01-01' AND name LIKE 'report%'",
-                said,
-            ),
-            (
-                "      ext IN ('md', 'txt') AND content LIKE '%invoice%'",
-                said,
-            ),
-            (
-                "  Columns: name ext path dir depth size disk modified created age_days",
-                dim,
-            ),
-            (
-                "           mode kind tagged owner group_name git type dup content",
-                dim,
-            ),
-            (
-                "           title author pages width height camera taken artist album",
-                dim,
-            ),
-            ("           year duration", dim),
-            (
-                "  Enter shows what was found in the file list, to copy, move,",
-                plain,
-            ),
-            (
-                "  delete or rename. Tab: where to look. Alt+N: indexes. F1: help.",
-                plain,
-            ),
-        ] {
-            lines.push(Line::styled(text, style));
-        }
-    } else if let Some(error) = &sb.error {
-        lines.push(Line::styled(format!("  {error}"), said));
-        if sb.mode == Mode::Condition {
-            lines.push(Line::styled(
-                "  Read as a SQL condition. Words alone (no = < > or quotes) look in names and texts.",
-                dim,
-            ));
-        }
-    } else if sb.mode == Mode::Select {
-        lines.push(Line::styled(
-            "  A whole query: Enter runs it and shows its table.",
-            plain,
-        ));
-    } else if sb.results.is_empty() {
-        if sb.stale() {
-            let text = if sb.loading {
-                "  Reading the folders from the disk..."
-            } else {
-                "  Looking..."
-            };
-            lines.push(Line::styled(text, dim));
-        } else if sb.reading || sb.confirming {
-            lines.push(Line::styled("  Nothing found yet.", dim));
-        } else {
-            lines.push(Line::styled("  Nothing found.", said));
-            for e in &sb.explanation {
-                lines.push(Line::styled(format!("  {e}"), plain));
-            }
-        }
-    } else {
-        let start = sb.scroll;
-        let end = (sb.scroll + sb.page).min(sb.results.len());
-        let name_col_width = 22;
-        let dir_col_width = 24;
-
-        for (row_idx, res) in sb.results[start..end].iter().enumerate() {
-            let actual_idx = start + row_idx;
-            let is_selected = actual_idx == sb.selected;
-
-            let tag_span = if res.tagged {
-                Span::styled("* ", Style::new().fg(t.tagged))
-            } else {
-                Span::raw("  ")
-            };
-
-            // `fit` pads to the width in screen columns; `format!` would pad
-            // again by characters, two too many for each CJK letter.
-            let name_fitted = fit(&res.name.to_string_lossy(), name_col_width);
-            let name_span = Span::styled(
-                format!("{name_fitted} "),
-                Style::new().fg(t.text).add_modifier(Modifier::BOLD),
-            );
-
-            let dir_str = res.dir.to_string_lossy();
-            let dir_fitted = fit_tail(&dir_str, dir_col_width);
-            let dir_span = Span::styled(format!("{} ", pad(&dir_fitted, dir_col_width)), dim);
-
-            let date_str = res.modified.map_or(String::new(), fmt_time);
-            let date_span = Span::styled(format!("{:<16} ", date_str), dim);
-
-            let divider_span = Span::styled("│ ", Style::new().fg(t.border));
-
-            let mut spans = vec![tag_span, name_span, dir_span, date_span, divider_span];
-
-            if let Some(snip) = &res.snippet
-                && !snip.is_empty()
-            {
-                if let Some(line) = res.line {
-                    spans.push(Span::styled(format!("L{line}: "), dim));
-                }
-                spans.push(Span::styled(snip.clone(), plain));
-            }
-
-            let line = Line::from(spans);
-            if is_selected {
-                lines.push(line.style(highlight(true)));
-            } else {
-                lines.push(line);
-            }
-        }
-    }
-    // The lines that explain are wrapped; the results are cut.
-    let paragraph = if sb.results.is_empty() {
-        Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false })
-    } else {
-        Paragraph::new(lines)
-    };
-    frame.render_widget(paragraph, results_area);
-
-    // Where it looks, how many files that is, and where Tab goes next: the
-    // five places do not fit a narrow terminal side by side.
-    // A whole query on a place read from the disk counts its files only
-    // when Enter runs it.
-    let select = sb.mode == Mode::Select;
-    let later = select && !matches!(sb.universe, Universe::Tagged | Universe::Visible);
-    let label = sb.universe.label();
-    let mut spans = vec![
-        Span::styled(" In: ", Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
-        Span::styled(label, Style::new().fg(t.text).add_modifier(Modifier::BOLD)),
-    ];
-    let files = if sb.candidates == 1 { "file" } else { "files" };
-    let count = if later {
-        ", files counted when Enter runs it".to_string()
-    } else {
-        format!(", {} {files}", fmt_num(sb.candidates as u64))
-    };
-    let tab = format!(" · Tab: {}", sb.universe.next(true).label());
-    let used: usize = spans.iter().map(|s| s.width()).sum::<usize>()
-        + count.chars().count()
-        + tab.chars().count();
-    // The folder, cut on the left to what is left of the line.
-    let room = usize::from(universe_area.width).saturating_sub(used + " of ".len());
-    // A whole query on the disk has not walked it yet: its top, from here.
-    let top = sb
-        .disk
-        .as_ref()
-        .map(|d| d.top.display().to_string())
-        .or_else(|| {
-            (later && sb.universe == Universe::Disk).then(|| {
-                crate::disk_walk::top_of(std::path::Path::new(root))
-                    .display()
-                    .to_string()
-            })
-        });
-    let place = match (sb.universe, &top) {
-        _ if select && !later => String::new(),
-        (Universe::Disk, Some(top)) if room > 3 => format!(" of {}", fit_tail(top, room)),
-        (Universe::Folder | Universe::Branch, _) if room > 3 => {
-            format!(" of {}", fit_tail(root, room))
-        }
-        _ => String::new(),
-    };
-    // Read when Enter runs it: where comes first, then that it is counted.
-    let said = if later {
-        format!("{place}{count}")
-    } else {
-        format!("{count}{place}")
-    };
-    spans.push(Span::styled(said, dim));
-    spans.push(Span::styled(tab, dim));
-    frame.render_widget(Line::from(spans), universe_area);
-
-    let disk_top = top.unwrap_or_default();
-    let status_line = if let Some(list) = sb.input.list() {
-        // Drawn at the end, over everything: see [`draw_frame`].
-        list.anchor.set(Some(input_area.y));
-        Line::styled(
-            " Searches of before: ↑↓ choose · Enter: in the line · Del: forget · Esc: close · type: filter",
-            dim,
-        )
-    } else if sb.index_wait.is_some() {
-        Line::styled(" Looking up the words in the index… (typing goes on)", dim)
-    } else if sb.confirm_reroot {
-        Line::styled(
-            format!(
-                " Enter: {disk_top} becomes the tree of this window, to list the results; its tags are lost. Esc: no "
-            ),
-            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
-        )
-    } else if sb.confirming && sb.disk.is_some() {
-        Line::styled(
-            format!(
-                " Enter reads the text of every file of the whole disk {disk_top}; Esc does not "
-            ),
-            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
-        )
-    } else if sb.reading
-        && let Some(d) = &sb.disk
-    {
-        let folders = d
-            .walk
-            .as_ref()
-            .map_or(0, crate::disk_walk::DiskWalk::folders);
-        let then = if sb.apply_when_done {
-            ", then the list"
-        } else {
-            ""
-        };
-        let text = match (&d.catalog, d.made) {
-            (Some(_), Some(made)) => format!(
-                " From the catalog of {}: {} files{then} (Esc stops) ",
-                crate::catalog::date(made),
-                fmt_num(sb.candidates as u64)
-            ),
-            (None, Some(made)) if d.catalog_broken.is_none() => format!(
-                " Checking the disk since the catalog of {}: {} folders, {} new files{then} (Esc stops) ",
-                crate::catalog::date(made),
-                fmt_num(folders as u64),
-                fmt_num(sb.candidates.saturating_sub(d.from_catalog) as u64)
-            ),
-            _ => format!(
-                " Reading the disk: {} folders, {} files{then} (Esc stops) ",
-                fmt_num(folders as u64),
-                fmt_num(sb.candidates as u64)
-            ),
-        };
-        Line::styled(text, dim)
-    } else if sb.confirming {
-        let n = sb.job.as_ref().map_or(0, |j| j.total());
-        Line::styled(
-            format!(
-                " Enter reads the text of {} files ({}); Esc does not ",
-                fmt_num(n as u64),
-                crate::usage::size(sb.bytes_left())
-            ),
-            Style::new().fg(t.key).add_modifier(Modifier::BOLD),
-        )
-    } else if sb.reading {
-        let (done, total) = sb.job.as_ref().map_or((0, 0), |j| (j.done(), j.total()));
-        let then = if sb.apply_when_done {
-            ", then the list"
-        } else {
-            ""
-        };
-        Line::styled(
-            format!(
-                " Reading the text of the files: {} of {}{then} (Esc stops) ",
-                fmt_num(done as u64),
-                fmt_num(total as u64)
-            ),
-            dim,
-        )
-    } else {
-        let how = match (typed.is_empty(), sb.mode) {
-            (true, _) => {
-                " Enter with nothing typed: the list shows everything again · ↑: searches of before"
-            }
-            (false, Mode::Words) => {
-                " Words: in the name or the text · Enter: in the list · Ctrl+V: view · ↑: before · Alt+N: indexes"
-            }
-            (false, Mode::Condition) => {
-                " SQL condition · Enter: in the list · Ctrl+V: view · ↑: before · Alt+N: indexes"
-            }
-            (false, Mode::Select) => " SELECT · Enter: the table · ↑: before",
-        };
-        Line::styled(how, dim)
-    };
-    frame.render_widget(status_line, status_area);
-
-    let label = " seeK: ";
-    let input_line = Line::from(vec![
-        Span::styled(label, Style::new().fg(t.key).add_modifier(Modifier::BOLD)),
-        Span::styled(&sb.input.text, plain),
-    ]);
-    frame.render_widget(input_line, input_area);
-
-    let before: String = sb.input.text.chars().take(sb.input.cursor).collect();
-    let cursor_x =
-        input_area.x + label.len() as u16 + before.chars().map(char_width).sum::<usize>() as u16;
-    frame.set_cursor_position((
-        cursor_x.min(input_area.right().saturating_sub(1)),
-        input_area.y,
-    ));
-}
-
 /// Footer during Copy/Move/Delete: current file and progress bar,
 /// or the conflict question with the size and date of both files, after
 /// `lead` (the root badge, [`root_lead`]).
@@ -7820,18 +7611,15 @@ mod tests {
         let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
         press(&mut app, KeyCode::Char('k'));
         assert!(app.seek.is_some());
-        assert!(screen(&mut app).contains("Tab: where to look"));
+        assert!(screen(&mut app).contains("Tab: where"));
         press(&mut app, KeyCode::F(1));
         assert!(app.help.is_some());
         assert!(
-            !screen(&mut app).contains("Tab: where to look"),
+            !screen(&mut app).contains("Tab: where"),
             "the help is on top"
         );
         press(&mut app, KeyCode::Esc);
-        assert!(
-            screen(&mut app).contains("Tab: where to look"),
-            "and it comes back"
-        );
+        assert!(screen(&mut app).contains("Tab: where"), "and it comes back");
     }
 
     #[test]
@@ -7839,6 +7627,8 @@ mod tests {
         use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         use ratatui::{Terminal, backend::TestBackend};
         let tmp = crate::testing::tempdir();
+        // No index of this machine answers here.
+        crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".ix")));
         std::fs::write(tmp.path().join("a.txt"), "x").unwrap();
         let mut app = App::new(tmp.path().to_path_buf());
         let screen = |app: &mut App| {
@@ -7855,11 +7645,21 @@ mod tests {
         let empty = screen(&mut app);
         assert!(empty.contains("Words find files by their name or by the text inside them"));
         assert!(empty.contains("ext = 'pdf' AND size > 1000000"));
+        // The five places side by side, and the folder with its files.
         assert!(
-            empty.contains("In: folder and subfolders, 1 file of "),
+            empty.contains(
+                "Where  tagged   the list   this folder   folder and subfolders   the whole disk"
+            ),
             "{empty}"
         );
-        assert!(empty.contains("· Tab: the whole disk"));
+        assert!(empty.contains(" · 1 file "), "{empty}");
+        // Who answers for the words: no index here, and how to make one.
+        assert!(
+            empty.contains("Text  no index here: words are looked for in the files themselves"),
+            "{empty}"
+        );
+        assert!(empty.contains("Alt+W indexes this folder"));
+        assert!(empty.contains(" seeK ▸ "));
         for c in "ext = 'exe'".chars() {
             press(&mut app, KeyCode::Char(c));
         }
@@ -7867,7 +7667,10 @@ mod tests {
         assert!(none.contains("Nothing found."), "{none}");
         assert!(none.contains("No file here meets: ext = 'exe'"));
         assert!(none.contains("The extensions here: txt (1)"));
-        assert!(none.contains("SQL condition"));
+        // How the line is read, before it.
+        assert!(none.contains(" SQL ▸ ext = 'exe'"), "{none}");
+        assert!(none.contains("↳ a condition in SQL on what is known of each file"));
+        assert!(none.contains("Text  not needed: names, dates and sizes answer at once"));
         // A whole query runs on the list: its files, not the folder's.
         for _ in 0.."ext = 'exe'".len() {
             press(&mut app, KeyCode::Backspace);
@@ -7877,14 +7680,25 @@ mod tests {
         }
         let select = screen(&mut app);
         // In folder and subfolders, the files are read when Enter runs it.
-        assert!(select.contains("In: folder and subfolders of "), "{select}");
+        assert!(select.contains(" SELECT ▸ SELECT name"), "{select}");
+        assert!(
+            select.contains(" · files counted when Enter runs it"),
+            "{select}"
+        );
         press(&mut app, KeyCode::Tab);
         let disk = screen(&mut app);
-        assert!(disk.contains("In: the whole disk of "), "{disk}");
-        assert!(disk.contains(", files counted when Enter runs it · Tab: tagged"));
+        assert!(
+            disk.contains(" · files counted when Enter runs it"),
+            "{disk}"
+        );
         press(&mut app, KeyCode::Tab);
         press(&mut app, KeyCode::Tab);
-        assert!(screen(&mut app).contains("In: the list, 1 file · Tab: this folder"));
+        let list = screen(&mut app);
+        assert!(list.contains("1 file"), "{list}");
+        assert_eq!(
+            app.seek.as_ref().unwrap().universe,
+            crate::seek::Universe::Visible
+        );
     }
 
     #[test]
@@ -7903,7 +7717,8 @@ mod tests {
             while app.busy() {
                 app.tick(std::time::Duration::from_millis(20));
             }
-            let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+            // Wide: the temporary folder on Windows is a long path.
+            let mut term = Terminal::new(TestBackend::new(200, 30)).unwrap();
             term.draw(|f| draw(f, app)).unwrap();
             let buf = term.backend().buffer().clone();
             buf.content().iter().map(|c| c.symbol()).collect::<String>()
@@ -7917,7 +7732,13 @@ mod tests {
         assert!(empty.contains("No index yet: W, F or F2 makes one."));
         // The paths are written out (under the home folder, with ~).
         assert!(empty.contains("W words of "), "{empty}");
-        assert!(empty.contains("/work   F files of the disk "), "{empty}");
+        assert!(
+            empty.contains(&format!(
+                "{}work   F files of the disk ",
+                std::path::MAIN_SEPARATOR
+            )),
+            "{empty}"
+        );
         assert!(empty.contains("F2 words of another folder"));
         assert!(empty.contains("Esc back to seeK"));
         press(&mut app, KeyCode::Char('f'));
@@ -8772,6 +8593,86 @@ mod tests {
     }
 
     #[test]
+    fn what_seek_found_says_so_in_the_list_with_the_folder_of_each_file() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        std::fs::create_dir_all(tmp.path().join("src/deep")).unwrap();
+        std::fs::write(tmp.path().join("src/deep/a.rs"), "x").unwrap();
+        std::fs::write(tmp.path().join("b.txt"), "x").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        let press = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('k'));
+        for c in "ext = 'rs'".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        while app.busy() {
+            app.tick(std::time::Duration::from_millis(20));
+        }
+        press(&mut app, KeyCode::Enter);
+        let mut term = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let buf = term.backend().buffer();
+        let rows: Vec<String> = (0..30)
+            .map(|y| (0..120).map(|x| buf[(x, y)].symbol()).collect())
+            .collect();
+        let all = rows.join("\n");
+        // The place is cut from the left when it is long (the temporary
+        // folder on Windows), so its end is what stays.
+        assert!(all.contains(" seeK: ext = 'rs' · "), "{all}");
+        assert!(all.contains(" and subfolders (1) "), "{all}");
+        assert!(
+            all.contains("Esc back to the folder · K change the search"),
+            "{all}"
+        );
+        let row = rows.iter().find(|r| r.contains("a.rs")).expect("the file");
+        assert!(
+            row.contains(&format!("src{}deep", std::path::MAIN_SEPARATOR)),
+            "{row}"
+        );
+    }
+
+    #[test]
+    fn the_form_of_seek_shows_its_fields_and_the_condition_it_writes() {
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{Terminal, backend::TestBackend};
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("a.txt"), "x").unwrap();
+        let mut app = App::new(tmp.path().to_path_buf());
+        app.handle_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL));
+        for _ in 0..3 {
+            app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        }
+        for c in "pdf".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        let mut term = Terminal::new(TestBackend::new(120, 34)).unwrap();
+        term.draw(|f| draw(f, &mut app)).unwrap();
+        let screen: String = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        for field in [
+            "Words",
+            "Name has",
+            "Text has",
+            "▸ Type",
+            "Size",
+            "Modified",
+            "More (SQL)",
+        ] {
+            assert!(screen.contains(field), "{field}: {screen}");
+        }
+        assert!(screen.contains("extensions: pdf docx"));
+        assert!(screen.contains(" SQL ▸ ext = 'pdf'"), "{screen}");
+        assert!(screen.contains("Ctrl+F: back to the line"));
+    }
+
+    #[test]
     fn up_in_seek_draws_the_searches_of_before_over_the_box() {
         use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         use ratatui::{Terminal, backend::TestBackend};
@@ -8791,7 +8692,7 @@ mod tests {
             .collect();
         let line = rows
             .iter()
-            .position(|r| r.contains(" seeK: "))
+            .position(|r| r.contains(" seeK ▸ "))
             .expect("the line of the box");
         let title = rows
             .iter()

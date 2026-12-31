@@ -45,6 +45,12 @@ leur texte, et `content LIKE '%text%'` fait partie d'une condition. **Ctrl+S**
 cherche un morceau de texte dans les fichiers marqués et démarque ceux qui ne
 l'ont pas, et Ctrl+V montre ensuite chaque correspondance.
 
+Pas à pas : [trouver des fichiers par les mots](howto-seek-words.md),
+[indexer un dossier](howto-seek-index.md) et
+[chercher dans tout le disque](howto-seek-disk.md). Un index prend de la place
+dans le cache de Xylem, environ 40 % du texte qu'il couvre :
+[les mesures](sql.md#la-place-que-prend-un-index).
+
 Les deux lisent UTF-8, UTF-16 et Windows-1252. Ils diffèrent par ce qu'ils
 laissent : seeK fait des fichiers trouvés la liste et ne marque rien ; Ctrl+S
 reste dans la liste que vous avez, retire la marque des fichiers sans le

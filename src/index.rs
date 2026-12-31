@@ -922,7 +922,9 @@ mod tests {
         let files = names
             .iter()
             .map(|n| {
-                let path = root.join(n);
+                // One component at a time: on Windows a walk of the disk
+                // gives `\` only, and the search by branch counts on it.
+                let path = n.split('/').fold(root.to_path_buf(), |p, c| p.join(c));
                 let e = entry(&path);
                 ToIndex {
                     path,
@@ -1019,6 +1021,62 @@ mod tests {
         assert!(delete(&root).unwrap());
         assert!(roots().is_empty());
         assert!(!delete(&root).unwrap());
+    }
+
+    /// A link put in the cache where the folder of an index goes, pointing
+    /// at a folder of the user: deleting the index takes the link, never
+    /// what it points to.
+    #[cfg(unix)]
+    #[test]
+    fn delete_takes_a_link_in_place_of_the_folder_not_what_it_points_to() {
+        let (tmp, root) = branch(&[("a.txt", "palavra")]);
+        let victim = tmp.path().join("victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        std::fs::write(victim.join(ROOT_FILE), root.as_os_str().as_encoded_bytes()).unwrap();
+        std::fs::write(victim.join("keep.txt"), "mine").unwrap();
+        let dir = folder(&root).unwrap();
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&victim, &dir).unwrap();
+
+        assert!(delete(&root).unwrap());
+        assert!(std::fs::symlink_metadata(&dir).is_err(), "the link is gone");
+        assert_eq!(
+            std::fs::read_to_string(victim.join("keep.txt")).unwrap(),
+            "mine"
+        );
+        assert!(victim.join(ROOT_FILE).exists());
+    }
+
+    /// What an index costs, for the manual: `XY_INDEX_ROOT=~/projetos
+    /// XDG_CACHE_HOME=~/.cache/xt-dev/measure cargo test --release
+    /// index_measure -- --ignored --nocapture`. Indexes the folder as W does
+    /// (the default `index_ignore`), then again with nothing changed, and
+    /// says the time, the files and the size of the index in the cache.
+    #[test]
+    #[ignore = "a measurement, on a real folder"]
+    fn index_measure() {
+        let root = PathBuf::from(std::env::var_os("XY_INDEX_ROOT").expect("XY_INDEX_ROOT"));
+        let ignore: Vec<String> = DEFAULT_INDEX_IGNORE.iter().map(|s| s.to_string()).collect();
+        for pass in ["first", "again"] {
+            let start = std::time::Instant::now();
+            let report = IndexJob::start(root.clone(), ignore.clone())
+                .wait()
+                .unwrap();
+            let took = start.elapsed();
+            let bytes = kept()
+                .into_iter()
+                .find(|k| k.root == root)
+                .map_or(0, |k| k.bytes);
+            println!(
+                "{pass}: {:.1} s, {} indexed ({} binary), {} kept, {} removed, index {} MiB",
+                took.as_secs_f64(),
+                report.indexed,
+                report.binary,
+                report.kept,
+                report.removed,
+                bytes >> 20
+            );
+        }
     }
 
     #[test]
