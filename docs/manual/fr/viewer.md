@@ -324,7 +324,7 @@ Le format est connu grâce à Dave Pearson, qui l'a décrypté dans les années 
 
 `V` sur une image PNG, JPEG, GIF, WebP ou BMP montre l'image, entière et dans ses proportions, au milieu de l'écran. L'en-tête indique le format, la taille en pixels et le type de couleur : `PNG 800 x 600, RGBA`.
 
-Dans Kitty et Ghostty, c'est le terminal lui-même qui dessine l'image, avec les pixels de l'écran : un diagramme ou une capture d'écran est aussi net que dans une visionneuse d'images, et le texte qu'il contient se lit. Une image plus grande que le visualiseur est réduite pour y tenir ; une plus petite s'affiche à sa propre taille, jamais agrandie. Cela fonctionne aussi par ssh, puisque le terminal qui dessine est celui que vous avez devant vous.
+Dans Kitty et Ghostty, c'est le terminal lui-même qui dessine l'image, avec les pixels de l'écran : un diagramme ou une capture d'écran est aussi net que dans une visionneuse d'images, et le texte qu'il contient se lit. Une image plus grande que le visualiseur est réduite pour y tenir ; une plus petite s'affiche à sa propre taille, jamais agrandie. Cela fonctionne aussi par ssh, puisque le terminal qui dessine est celui que vous avez devant vous. Sous Windows, Noctty les dessine comme Ghostty (voir [Windows](windows.md#images-avec-noctty)).
 
 Dans tout autre terminal, dans tmux et dans le terminal intégré à Xylem, l'image est dessinée avec des caractères demi-bloc, deux pixels par cellule. Un écran de 200 sur 60 cellules montre alors 200 sur 120 pixels : assez pour reconnaître l'image, pas pour en voir le détail. Une image plus petite que l'écran grandit d'un nombre entier de fois, chaque pixel formant un carré.
 

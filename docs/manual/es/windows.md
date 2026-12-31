@@ -47,3 +47,29 @@ En Windows 11 la entrada está en **Mostrar más opciones**. `-Uninstall` la
 quita, y `-Path` indica un `xy.exe` que está en otro lugar; sin él, el script
 usa el que tiene al lado, si no el del `PATH`. Ejecútalo de nuevo después de
 mover `xy.exe`.
+
+## Imágenes: Noctty
+
+Windows Terminal y la consola clásica no pasan a Xylem los gráficos del
+terminal, así que en ellos las imágenes, los cómics y las páginas de PDF se
+dibujan con medios bloques (ver [el visor](viewer.md#imágenes)).
+[Noctty](https://noctty.com), un terminal para Windows hecho sobre Ghostty,
+los dibuja con todos sus píxeles, como Ghostty en Linux y macOS. No hay nada
+que configurar: Xylem pregunta al terminal qué tiene, y la página de
+información (`?`) dice, en Pictures, `the terminal's graphics (Ghostty,
+compressed)`.
+
+Scoop instala Noctty sin permisos de administrador y lo pone en el `PATH`:
+
+```
+scoop bucket add noctty https://github.com/amanthanvi/scoop-noctty
+scoop install noctty/noctty
+```
+
+Su zip portátil tampoco necesita administrador; su instalador, WinGet y
+Chocolatey sí.
+
+Noctty solo dibuja imágenes con OpenGL 4.3. Por Escritorio remoto y en una
+máquina virtual sin aceleración 3D pasa a Direct3D, que dibuja el texto pero
+no las imágenes: el visor muestra entonces un marco vacío. Ahí, pon
+**Imágenes en el visor** (**S** en la página 2 de F12) en `blocks`.

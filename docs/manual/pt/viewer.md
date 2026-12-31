@@ -320,7 +320,7 @@ O formato é conhecido graças a Dave Pearson, que o decifrou nos anos 1990 e ma
 
 `V` numa imagem PNG, JPEG, GIF, WebP ou BMP mostra a figura, inteira e com as suas proporções, no meio da tela. O cabeçalho diz o formato, o tamanho em pixels e o tipo de cor: `PNG 800 x 600, RGBA`.
 
-No Kitty e no Ghostty a figura é desenhada pelo próprio terminal, com os pixels da tela: um diagrama ou uma captura de tela fica tão nítido quanto num visualizador de imagens, e o texto que está nele pode ser lido. Uma imagem maior que o visualizador é reduzida para caber; uma menor aparece no seu próprio tamanho, nunca ampliada. Funciona também por ssh, porque o terminal que desenha é o que está na sua frente.
+No Kitty e no Ghostty a figura é desenhada pelo próprio terminal, com os pixels da tela: um diagrama ou uma captura de tela fica tão nítido quanto num visualizador de imagens, e o texto que está nele pode ser lido. Uma imagem maior que o visualizador é reduzida para caber; uma menor aparece no seu próprio tamanho, nunca ampliada. Funciona também por ssh, porque o terminal que desenha é o que está na sua frente. No Windows, o Noctty as desenha como o Ghostty (veja [Windows](windows.md#figuras-o-noctty)).
 
 Em qualquer outro terminal, no tmux e no terminal de dentro do Xylem, a figura é desenhada com caracteres de meio bloco, dois pixels por célula. Uma tela de 200 por 60 células mostra então 200 por 120 pixels: o bastante para saber o que a imagem é, não para ver os detalhes. Uma figura menor que a tela cresce um número inteiro de vezes, cada pixel um quadrado.
 
