@@ -158,6 +158,12 @@ pub enum Command {
         tagged: bool,
         paths: bool,
     },
+    /// Inside an archive, Copy under the keys of XTreeGold and ZTreeWin
+    /// (E, Ctrl+E, Alt+E); outside, it says so.
+    Extract {
+        tagged: bool,
+        paths: bool,
+    },
     Move {
         tagged: bool,
         paths: bool,

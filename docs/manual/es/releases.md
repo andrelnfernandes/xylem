@@ -174,11 +174,25 @@ completas de cada versión se encuentran en
 - En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
   Windows Terminal y en la consola clásica, como en kitty y Ghostty.
   [Los menús](menus.md)
+- Crear archivo comprimido (F5) sobre un archivo que existe pregunta si
+  añadir a él o reemplazarlo. Add escribe un nuevo archivo comprimido con los
+  archivos nuevos y las entradas antiguas copiadas tal como están, sin
+  descomprimirlas; el archivo antiguo se queda hasta que el nuevo está
+  verificado.
+  [Añadir a un archivo comprimido](archives.md#añadir-a-un-archivo-comprimido)
+- F4 en crear archivo comprimido (F5) mueve los archivos al archivo
+  comprimido: una vez releído y verificado, los originales se eliminan (a la
+  papelera con la opción activada), salvo los que cambiaron desde que se
+  leyeron.
+  [Mover archivos a un archivo comprimido](archives.md#mover-archivos-a-un-archivo-comprimido-f4)
 - Alt+F5 abre por sus primeros bytes un archivo cuyo nombre no indica un
   archivo comprimido: un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` o `.whl`
   es un ZIP, y un 7z o un TAR sin comprimir renombrado también se abre. Enter
   sigue mostrando una hoja de cálculo como tabla.
   [Abrir un archivo comprimido](archives.md#abrir-un-archivo-comprimido-altf5)
+- Dentro de un archivo comprimido (Alt+F5), `E`, `Ctrl+E` y `Alt+E` extraen
+  el archivo, los archivos marcados y los archivos marcados con sus rutas,
+  como en XTreeGold y ZTreeWin. [Archivos comprimidos](archives.md)
 
 **Más seguro.**
 
@@ -235,6 +249,14 @@ completas de cada versión se encuentran en
   Tab completa la carpeta en Copy, Move y Log, y F2 abre el árbol en la
   carpeta escrita; crear archivo comprimido (F5) se abre vacío, con F2 para
   el nombre ofrecido; V en un enlace a una carpeta va a la carpeta.
+- Crear archivo comprimido (F5) vuelve a leer el nuevo archivo comprimido
+  antes de darle su nombre, y lo conserva solo si cada entrada tiene el
+  nombre, el tamaño, el SHA-256 y el destino de enlace que entraron. Un
+  archivo que crecía mientras entraba en un TAR dejaba el archivo comprimido
+  ilegible; ahora entra exactamente el tamaño de su cabecera, y el mensaje
+  dice qué archivos cambiaron mientras se leían. Un FIFO en un ZIP ya no
+  espera para siempre.
+  [Crear un archivo comprimido](archives.md#crear-un-archivo-comprimido-f5--ctrlf5)
 - En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
   no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
   y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no

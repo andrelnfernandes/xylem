@@ -171,11 +171,24 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
   Terminal e no console clássico, como no kitty e no Ghostty.
   [Os menus](menus.md)
+- Criar compactado (F5) sobre um arquivo que existe pergunta se deve
+  acrescentar a ele ou substituí-lo. Add grava um novo arquivo compactado com
+  os arquivos novos e as entradas antigas copiadas como estão, sem
+  descomprimi-las; o arquivo antigo fica até o novo ser verificado.
+  [Adicionar a um arquivo compactado](archives.md#adicionar-a-um-arquivo-compactado)
+- F4 em criar compactado (F5) move os arquivos para o arquivo compactado:
+  depois que ele é lido de volta e verificado, os originais são excluídos
+  (para a lixeira com a opção ligada), exceto os que mudaram desde que foram
+  lidos.
+  [Mover arquivos para um arquivo compactado](archives.md#mover-arquivos-para-um-arquivo-compactado-f4)
 - O Alt+F5 abre pelos primeiros bytes um arquivo cujo nome não indica um
   arquivo compactado: um `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
   é um ZIP, e um 7z ou TAR puro renomeado também abre. Enter continua
   mostrando uma planilha como tabela.
   [Abrir um arquivo compactado](archives.md#abrir-um-arquivo-compactado-altf5)
+- Dentro de um arquivo compactado (Alt+F5), `E`, `Ctrl+E` e `Alt+E` extraem
+  o arquivo, os arquivos marcados e os arquivos marcados com seus caminhos,
+  como no XTreeGold e no ZTreeWin. [Arquivos compactados](archives.md)
 
 **Mais seguro.**
 
@@ -228,6 +241,13 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   completa a pasta em Copy, Move e Log, e F2 abre a árvore na pasta
   digitada; criar compactado (F5) abre vazio, com F2 para o nome oferecido;
   V num link para pasta vai até a pasta.
+- Criar compactado (F5) lê o novo arquivo compactado de volta antes de dar a
+  ele seu nome, e só o mantém se cada entrada tiver o nome, o tamanho, o
+  SHA-256 e o destino de link que entraram. Um arquivo que crescia enquanto
+  entrava num TAR deixava o arquivo compactado ilegível; agora entra
+  exatamente o tamanho do seu cabeçalho, e a mensagem diz quais arquivos
+  mudaram enquanto eram lidos. Um FIFO num ZIP não espera mais para sempre.
+  [Criar um arquivo compactado](archives.md#criar-um-arquivo-compactado-f5--ctrlf5)
 - No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
   mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
   agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não

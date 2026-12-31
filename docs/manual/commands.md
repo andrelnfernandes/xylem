@@ -63,7 +63,7 @@ there are not listed.
 
 | Where | Not listed |
 |---|---|
-| Archive | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extracts. |
+| Archive | Delete, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy and Extract (`E`, in place of Edit) extract. |
 | Remote machine | Oops. Edit works: it downloads, edits and rewrites the file ([remote machines](remote.md#editing-a-file-on-the-remote-machine)); eXecute runs the line on the server ([remote machines](remote.md#running-a-command-on-the-remote-machine)). There is no trash on a remote machine. |
 
 See [archives](archives.md) and [remote machines](remote.md).

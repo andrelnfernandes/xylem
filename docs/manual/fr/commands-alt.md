@@ -19,6 +19,7 @@ fonctionne.
 | Alt+C | Compare | oui | | Compare toute la branche avec celle de l'autre fenêtre, par chemin relatif, et ouvre un Branch avec les fichiers marqués. [Comparer](compare.md) |
 | Alt+C | Copy | | oui | Copie les fichiers marqués en recréant le chemin de chacun sous la destination. F7 à l'invite définit le point de départ du chemin. [Copier et Déplacer](copy-move.md) |
 | Alt+D | Duplicates | oui | oui | Cherche les fichiers et dossiers au contenu identique dans la branche. Ne supprime rien sans confirmation. [Doublons](duplicates.md) |
+| Alt+E | Extract | | oui | Dans une archive, extrait les fichiers marqués avec leurs chemins, comme Alt+C le fait là. Affiché seulement dans une archive. [Archives](archives.md) |
 | Alt+F | File display | oui | oui | Modifie l'affichage de la fenêtre de fichiers : noms en colonnes, tailles, détails, propriétaire, type, noms longs. [La fenêtre de fichiers](files.md) |
 | Alt+G | Graft | oui | | Déplace le répertoire, avec tout son contenu, dans un autre dossier, après une question. Vers un autre disque, il copie la branche puis supprime l'original. [Graft](tree.md#graft) |
 | Alt+H | Help | oui | oui | Ouvre l'aide, comme F1. |
@@ -50,7 +51,7 @@ fonctionne.
 
 | Contexte | Non listées |
 |---|---|
-| Archive | Log, Move, Prune, les touches du terminal. Alt+C extrait les fichiers marqués avec leurs chemins dans l'archive. |
+| Archive | Log, Move, Prune, les touches du terminal. Alt+C et Alt+E extraient les fichiers marqués avec leurs chemins dans l'archive. |
 | Machine distante | Log (Alt+L), Alt+O. Alt+X ouvre un shell sur cette machine. |
 
 ## Modifié dans la version 0.8

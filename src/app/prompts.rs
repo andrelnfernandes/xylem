@@ -396,6 +396,20 @@ pub struct Confirm {
 }
 
 const YES_NO: &[&str] = &["Yes", "No"];
+/// Why Add cannot start, as the message says it.
+fn add_error(dest: &Path, e: std::io::Error) -> String {
+    format!("Cannot add to {}: {e}", dest.display())
+}
+
+/// What a new archive does with a file already at its name.
+#[derive(Clone, Copy)]
+enum Onto {
+    Nothing,
+    Replace,
+    Add,
+}
+
+const ADD_REPLACE_NO: &[&str] = &["Add", "Replace", "No"];
 const COMPARE_OPTIONS: &[&str] = &[
     "Unique",
     "Newer",
@@ -463,11 +477,14 @@ pub(crate) enum ConfirmKind {
         id: NodeId,
         dest: PathBuf,
     },
-    /// F5 with F4: archive these files into `dest`, check it, and delete them?
-    ArchiveMove {
+    /// F5 onto a file that exists (`replace`), or with F4 (`delete`, to
+    /// trash or not): archive these files into `dest`, and replace it or
+    /// delete them once checked?
+    Archive {
         dest: PathBuf,
         items: Vec<ArchiveItem>,
-        to_trash: bool,
+        replace: bool,
+        delete: Option<bool>,
     },
     /// Copy/Move to a folder that does not exist yet: create it first?
     CreateDest {
@@ -685,40 +702,57 @@ impl App {
         self.open_prompt(PromptKind::CreateArchive(items, default, false), label, "");
     }
 
-    /// F5 with F4, on Enter: says what will be archived and deleted.
-    fn ask_archive_move(&mut self, dest: PathBuf, items: Vec<ArchiveItem>) {
+    /// F5 on Enter, onto a file that `exists` or with F4 (`delete`): says
+    /// what will be archived, and what replaced or deleted.
+    fn ask_archive(&mut self, dest: PathBuf, items: Vec<ArchiveItem>, exists: bool, delete: bool) {
         let to_trash = self.options.delete_to_trash;
         let bytes = items.iter().map(|i| i.size).sum();
         let files = if items.len() == 1 { "file" } else { "files" };
-        let then = if to_trash {
-            "move the originals to trash"
-        } else {
-            "delete the originals"
-        };
-        let q = format!(
-            "ARCHIVE {} {files} ({}) into {}, check it, and {then}?",
+        let what = format!(
+            "{} {files} ({})",
             crate::info::group(items.len() as u64),
-            crate::info::human(bytes),
-            fit_name(&dest)
+            crate::info::human(bytes)
         );
-        let kind = ConfirmKind::ArchiveMove {
+        let then = match (delete, to_trash) {
+            (false, _) => "",
+            (true, true) => ", and move the originals to trash",
+            (true, false) => ", and delete the originals",
+        };
+        let (q, options) = if exists {
+            let q = format!(
+                "{} exists: ADD {what} to it, or REPLACE it, once checked{then}?",
+                fit_name(&dest)
+            );
+            (q, ADD_REPLACE_NO)
+        } else {
+            let q = format!("ARCHIVE {what} into {}, check it{then}?", fit_name(&dest));
+            (q, YES_NO)
+        };
+        let kind = ConfirmKind::Archive {
             dest,
             items,
-            to_trash,
+            replace: exists,
+            delete: delete.then_some(to_trash),
         };
-        self.ask(kind, q);
+        self.ask_options(kind, q, options);
     }
 
-    /// Starts writing the archive; `delete` (to trash or not) deletes the
-    /// files that went in once it is checked.
+    /// Starts writing the archive: new, in place of the file at `dest`, or
+    /// with the entries of the archive there; `delete` (to trash or not)
+    /// deletes the files that went in once it is checked.
     fn start_archive(
         &mut self,
         dest: &Path,
         items: Vec<ArchiveItem>,
+        onto: Onto,
         delete: Option<bool>,
     ) -> Result<(), String> {
-        let job =
-            ArchiveJob::new(dest, items).map_err(|e| format!("Cannot create archive: {e}"))?;
+        let job = match onto {
+            Onto::Nothing => ArchiveJob::new(dest, items),
+            Onto::Replace => ArchiveJob::replacing(dest, items),
+            Onto::Add => Ok(ArchiveJob::adding(dest, items).map_err(|e| add_error(dest, e))?),
+        }
+        .map_err(|e| format!("Cannot create archive: {e}"))?;
         self.archive_job = Some(job);
         self.archive_delete = delete;
         self.tick(Duration::from_millis(30));
@@ -903,15 +937,16 @@ impl App {
                 // The archive itself is not included in it.
                 let items: Vec<ArchiveItem> =
                     items.into_iter().filter(|i| i.path != dest).collect();
-                if fs::symlink_metadata(&dest).is_ok() {
-                    Err(format!("{} already exists", dest.display()))
-                } else if let Err(e) = ArchiveJob::check_name(&dest) {
+                let exists = fs::symlink_metadata(&dest).is_ok();
+                if let Err(e) = ArchiveJob::check_name(&dest) {
                     Err(format!("Cannot create archive: {e}"))
-                } else if delete {
-                    self.ask_archive_move(dest, items);
+                } else if exists && let Err(e) = ArchiveJob::check_replace(&dest) {
+                    Err(format!("{} already exists, and {e}", dest.display()))
+                } else if exists || delete {
+                    self.ask_archive(dest, items, exists, delete);
                     Ok(())
                 } else {
-                    self.start_archive(&dest, items, None)
+                    self.start_archive(&dest, items, Onto::Nothing, None)
                 }
             }
             PromptKind::ExportDuplicates => self.export_duplicates(&text),
@@ -1188,7 +1223,7 @@ impl App {
             | ConfirmKind::DeleteDir { .. }
             | ConfirmKind::Graft { .. }
             | ConfirmKind::GraftCopy { .. }
-            | ConfirmKind::ArchiveMove { .. }
+            | ConfirmKind::Archive { .. }
             | ConfirmKind::DeleteFolders { .. } => self.remote.is_none(),
             // A Move from here deletes the files here once copied.
             ConfirmKind::CreateDest {
@@ -1283,12 +1318,19 @@ impl App {
                     self.message = Some(e);
                 }
             }
-            ConfirmKind::ArchiveMove {
+            ConfirmKind::Archive {
                 dest,
                 items,
-                to_trash,
+                replace,
+                delete,
             } => {
-                if yes && let Err(e) = self.start_archive(&dest, items, Some(to_trash)) {
+                let onto = match (replace, choice) {
+                    (true, 'a') => Onto::Add,
+                    (true, 'r') => Onto::Replace,
+                    (false, 'y') => Onto::Nothing,
+                    _ => return,
+                };
+                if let Err(e) = self.start_archive(&dest, items, onto, delete) {
                     self.message = Some(e);
                 }
             }

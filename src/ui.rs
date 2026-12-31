@@ -2864,6 +2864,7 @@ const CTRL_TREE_WORDS: &[&str] = &[
     "Bookmark",
     "Copy",
     "Delete",
+    "Extract",
     "Git",
     "seeK",
     "Move",
@@ -2878,6 +2879,7 @@ const CTRL_FILE_WORDS: &[&str] = &[
     "Batch",
     "Copy",
     "Delete",
+    "Extract",
     "Git",
     "seeK",
     "Move",
@@ -2913,6 +2915,7 @@ const ALT_FILE_WORDS: &[&str] = &[
     "Bookmarks",
     "Copy",
     "Duplicates",
+    "Extract",
     "File display",
     "Help",
     "Info",
@@ -3008,7 +3011,14 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
                 focus,
                 title,
                 mods: "",
-                words: (if tree { DIR_WORDS } else { FILE_WORDS }).to_vec(),
+                words: (if tree { DIR_WORDS } else { FILE_WORDS })
+                    .iter()
+                    // In an archive E extracts, as in XTreeGold and ZTreeWin.
+                    .map(|&w| match w {
+                        "Edit" if app.archive.is_some() => "Extract",
+                        _ => w,
+                    })
+                    .collect(),
                 hints: vec![],
                 keys,
             }
@@ -3065,7 +3075,7 @@ fn idle_menu_spec(app: &App, focus: Focus, mode: MenuMode) -> MenuSpec {
             keys.push(key("F12", "setup", &["f12"]));
             keys.push(next);
             let hints = if app.archive.is_some() {
-                vec!["read-only archive: Copy extracts"]
+                vec!["read-only archive: Copy or Extract takes files out"]
             } else if tree {
                 vec![
                     "Compare/Duplicates/Prune/Release/Usage: the whole branch",
@@ -8214,6 +8224,15 @@ mod tests {
             C::BookmarkJump,
             // Alt+N moved into seeK: in the windows it only says so.
             C::IndexBranch,
+            // Only inside an archive, where the menus show it.
+            C::Extract {
+                tagged: true,
+                paths: false,
+            },
+            C::Extract {
+                tagged: true,
+                paths: true,
+            },
             C::Delete {
                 tagged: false,
                 permanent: true,

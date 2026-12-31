@@ -65,7 +65,7 @@ exécuter sont omises.
 
 | Contexte | Non listées |
 |---|---|
-| Archive | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy extrait. |
+| Archive | Delete, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy et Extract (`E`, à la place de Edit) extraient. |
 | Machine distante | Oops. Edit fonctionne : il télécharge, édite et réécrit le fichier ([machines distantes](remote.md#modifier-un-fichier-sur-la-machine-distante)) ; eXecute exécute la ligne sur le serveur ([machines distantes](remote.md#exécuter-une-commande-sur-la-machine-distante)). Il n'y a pas de corbeille sur une machine distante. |
 
 Voir [archives](archives.md) et [machines distantes](remote.md).

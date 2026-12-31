@@ -19,6 +19,7 @@ funktioniert.
 | Alt+C | Compare | ja | | Vergleicht den gesamten Zweig anhand relativer Pfade mit dem des anderen Fensters und öffnet einen Branch mit markierten Dateien. [Vergleichen](compare.md) |
 | Alt+C | Copy | | ja | Kopiert die markierten Dateien und baut den Pfad jeder Datei unter dem Ziel neu auf. F7 in der Eingabe legt fest, wo der Pfad beginnt. [Kopieren und Verschieben](copy-move.md) |
 | Alt+D | Duplicates | ja | ja | Findet Dateien und Ordner mit gleichem Inhalt im Zweig. Löscht nichts ohne Bestätigung. [Duplikate](duplicates.md) |
+| Alt+E | Extract | | ja | Entpackt in einem Archiv die markierten Dateien mit ihren Pfaden, wie Alt+C dort. Erscheint nur in einem Archiv. [Archive](archives.md) |
 | Alt+F | File display | ja | ja | Ändert den Anzeigemodus im Dateifenster: Namen in Spalten, Größen, Details, Besitzer, Typ, lange Namen. [Das Dateifenster](files.md) |
 | Alt+G | Graft | ja | | Verschiebt das Verzeichnis samt Inhalt in einen anderen Ordner, nach einer Rückfrage. Auf ein anderes Laufwerk kopiert es den Zweig und löscht dann das Original. [Graft](tree.md#graft) |
 | Alt+H | Help | ja | ja | Öffnet die Hilfe, wie F1. |
@@ -50,7 +51,7 @@ funktioniert.
 
 | Ort | Nicht aufgeführt |
 |---|---|
-| Archiv | Log, Move, Prune, die Terminaltasten. Alt+C entpackt die markierten Dateien mit ihren Pfaden im Archiv. |
+| Archiv | Log, Move, Prune, die Terminaltasten. Alt+C und Alt+E entpacken die markierten Dateien mit ihren Pfaden im Archiv. |
 | Entfernter Rechner | Log (Alt+L), Alt+O. Alt+X öffnet eine Shell auf diesem Rechner. |
 
 ## Geändert in Version 0.8

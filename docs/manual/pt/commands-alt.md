@@ -17,6 +17,7 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Alt+C | Compare | sim | | Compara todo o ramo com o da outra janela, por caminho relativo, e abre um Branch com os arquivos marcados. [Comparar](compare.md) |
 | Alt+C | Copy | | sim | Copia os arquivos marcados recriando o caminho de cada arquivo sob o destino. F7 no prompt define onde o caminho começa. [Copiar e Mover](copy-move.md) |
 | Alt+D | Duplicates | sim | sim | Localiza arquivos e pastas com o mesmo conteúdo no ramo. Não exclui nada sem confirmação. [Duplicados](duplicates.md) |
+| Alt+E | Extract | | sim | Dentro de um arquivo compactado, extrai os arquivos marcados com seus caminhos, como o Alt+C faz ali. Aparece apenas dentro de um arquivo compactado. [Arquivos compactados](archives.md) |
 | Alt+F | File display | sim | sim | Altera o que cada linha da janela de arquivos exibe: nomes em colunas, tamanhos, detalhes, proprietário, tipo, nomes longos. [A janela de arquivos](files.md) |
 | Alt+G | Graft | sim | | Move o diretório, com tudo dentro dele, para outra pasta, depois de uma pergunta. Para outro disco, copia o ramo e depois exclui o original. [Graft](tree.md#graft) |
 | Alt+H | Help | sim | sim | Abre a ajuda, como faz o F1. |
@@ -48,7 +49,7 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 
 | Onde | Não listados |
 |---|---|
-| Arquivo compactado | Log, Move, Prune, as teclas do terminal. Alt+C extrai os arquivos marcados com seus caminhos dentro do arquivo compactado. |
+| Arquivo compactado | Log, Move, Prune, as teclas do terminal. Alt+C e Alt+E extraem os arquivos marcados com seus caminhos dentro do arquivo compactado. |
 | Máquina remota | Log (Alt+L), Alt+O. Alt+X abre um shell naquela máquina. |
 
 ## Mudou na versão 0.8

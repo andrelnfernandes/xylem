@@ -599,11 +599,28 @@ impl App {
         self.sync_autoview();
     }
 
+    /// Inside an archive, E (Edit) and Ctrl+E / Alt+E extract, as in
+    /// XTreeGold and ZTreeWin: they are Copy, whose keys extract there too.
+    fn in_archive_terms(&self, cmd: Command) -> Command {
+        match cmd {
+            _ if self.archive.is_none() => cmd,
+            Command::Edit => Command::Copy {
+                tagged: false,
+                paths: false,
+            },
+            Command::Extract { tagged, paths } => Command::Copy { tagged, paths },
+            _ => cmd,
+        }
+    }
+
     /// Why `cmd` cannot run here (inside an archive, on a remote machine),
     /// or `None`. The menus leave out what this refuses.
     pub(crate) fn refusal(&self, cmd: Command) -> Option<String> {
         if cmd == Command::Choose {
             return self.choose_refusal();
+        }
+        if matches!(cmd, Command::Extract { .. }) && self.archive.is_none() {
+            return Some("Extract is for inside an archive (Alt+F5); here, use Copy".into());
         }
         let writes = matches!(
             cmd,
@@ -615,7 +632,6 @@ impl App {
                 | Command::MakeDir
                 | Command::Log
                 | Command::LogHere
-                | Command::Edit
                 | Command::Execute
                 | Command::Terminal
                 | Command::TerminalFull
@@ -658,6 +674,7 @@ impl App {
     }
 
     pub fn apply(&mut self, cmd: Command) {
+        let cmd = self.in_archive_terms(cmd);
         let in_files = self.focus == Focus::Files;
         if cmd != Command::Choose {
             self.chosen = None;

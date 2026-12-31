@@ -131,3 +131,10 @@ path = "fuzz_targets/mobipocket.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "tar_records"
+path = "fuzz_targets/tar_records.rs"
+test = false
+doc = false
+bench = false

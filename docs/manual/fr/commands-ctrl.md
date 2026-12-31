@@ -24,6 +24,7 @@ fonctionne.
 | Ctrl+B | Batch | | oui | Écrit un script ou une liste avec une ligne par fichier marqué, depuis un masque. [Batch](execute.md) |
 | Ctrl+C | Copy | oui | oui | Copie les fichiers marqués dans un dossier de destination, sans leurs chemins. Alt+C conserve les chemins. [Copier et Déplacer](copy-move.md) |
 | Ctrl+D | Delete | oui | oui | Supprime les fichiers marqués, après confirmation. Ils vont à la corbeille si `delete_to_trash` est actif. [Supprimer](delete.md) |
+| Ctrl+E | Extract | oui | oui | Dans une archive, extrait les fichiers marqués, comme Ctrl+C le fait là (la touche de XTreeGold et ZTreeWin). Affiché seulement dans une archive. [Archives](archives.md) |
 | Ctrl+G | Git | oui | oui | Ouvre le menu Git. Affiché seulement si l'option Git est activée. [Git](git.md) |
 | Ctrl+K | seeK | oui | oui | seeK parmi les fichiers marqués de tout ce qui est lu. [seeK](sql.md) |
 | Ctrl+M | Move | oui | oui | Déplace les fichiers marqués dans un dossier de destination. Sur les terminaux sans protocole clavier kitty, appuyez sur `F4` `M`. [Copier et Déplacer](copy-move.md) |
@@ -56,5 +57,5 @@ Le menu omet ce qui ne peut s'y exécuter.
 
 | Contexte | Non listées |
 |---|---|
-| Archive | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Copy extrait. |
+| Archive | Attributes, Delete, Git, Move, New date, Rename, Ctrl+F5. Ctrl+C et Ctrl+E extraient les fichiers marqués. |
 | Machine distante | Batch, Git, Ctrl+F5. |

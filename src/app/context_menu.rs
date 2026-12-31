@@ -114,7 +114,11 @@ impl App {
                 } else {
                     ("Tag", Command::Tag)
                 };
-                let mut first: Vec<Entry> = vec![("View", Command::View), ("Edit", Command::Edit)];
+                let mut first: Vec<Entry> = vec![("View", Command::View)];
+                // In an archive E extracts: Copy, in the menu below.
+                if self.archive.is_none() {
+                    first.push(("Edit", Command::Edit));
+                }
                 let plays = self.selected_file().is_some_and(|f| {
                     let file = self.file(f);
                     self.players.plays(file.name.as_os_str())

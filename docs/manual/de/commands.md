@@ -65,7 +65,7 @@ werden können, werden nicht aufgeführt.
 
 | Ort | Nicht aufgeführt |
 |---|---|
-| Archiv | Delete, Edit, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy entpackt. |
+| Archiv | Delete, Log, Makedir, Move, New date, Oops, Rename, Attributes, eXecute. Copy und Extract (`E`, statt Edit) entpacken. |
 | Entfernter Rechner | Oops. Edit funktioniert: Es lädt die Datei herunter, bearbeitet sie und schreibt sie zurück ([entfernte Rechner](remote.md#eine-datei-auf-dem-entfernten-rechner-bearbeiten)); eXecute führt die Zeile auf dem Server aus ([entfernte Rechner](remote.md#einen-befehl-auf-dem-entfernten-rechner-ausführen)). Auf entfernten Rechnern gibt es keinen Papierkorb. |
 
 Siehe [Archive](archives.md) und [entfernte Rechner](remote.md).

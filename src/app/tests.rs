@@ -4000,10 +4000,10 @@ fn f5_creates_archives_with_relative_paths() {
     names.sort();
     assert_eq!(names, ["a.rs", "b.txt", "sub/c.rs", "sub/deep/a.rs"]);
 
-    // Does not overwrite.
+    // Does not overwrite without asking.
     app.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL));
     answer_prompt(&mut app, "pack.zip");
-    assert!(app.message.as_deref().unwrap().ends_with("already exists"));
+    assert!(app.confirm.as_ref().unwrap().question.contains("REPLACE"));
 }
 
 #[test]
@@ -10983,6 +10983,95 @@ fn up_in_seek_gives_the_searches_of_before_as_in_the_other_boxes() {
     assert!(app.seek.is_none());
 }
 
+/// The whole screen as text, at 160 columns.
+fn screen(app: &mut App) -> String {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut term = Terminal::new(TestBackend::new(160, 30)).unwrap();
+    term.draw(|f| crate::ui::draw(f, app)).unwrap();
+    term.backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect()
+}
+
+#[test]
+fn e_ctrl_e_and_alt_e_extract_inside_an_archive() {
+    let (tmp, mut app) = archive_setup();
+    alt_f5(&mut app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["README"]);
+    // E: the file, as Copy.
+    press(&mut app, KeyCode::Char('e'));
+    let prompt = app.prompt.as_ref().expect("the Copy prompt");
+    assert!(
+        matches!(
+            prompt.kind,
+            PromptKind::Transfer {
+                kind: OpKind::Copy,
+                tagged: false,
+                paths: false,
+                ..
+            }
+        ),
+        "{}",
+        prompt.label
+    );
+    let out = tmp.path().join("out");
+    create_dir_all(&out).unwrap();
+    answer_prompt(&mut app, &out.to_string_lossy());
+    assert_eq!(fs::read_to_string(out.join("README")).unwrap(), "leia-me");
+    // Ctrl+E: the tagged files; Alt+E: with their paths.
+    press(&mut app, KeyCode::Char('t'));
+    ctrl(&mut app, 'e');
+    assert!(matches!(
+        app.prompt.as_ref().unwrap().kind,
+        PromptKind::Transfer {
+            tagged: true,
+            paths: false,
+            ..
+        }
+    ));
+    press(&mut app, KeyCode::Esc);
+    alt(&mut app, 'e');
+    assert!(matches!(
+        app.prompt.as_ref().unwrap().kind,
+        PromptKind::Transfer {
+            tagged: true,
+            paths: true,
+            ..
+        }
+    ));
+    press(&mut app, KeyCode::Esc);
+    // The menus say Extract, and no Edit.
+    let text = screen(&mut app);
+    assert!(text.contains("Extract") && !text.contains("Edit"), "{text}");
+    app.sticky = MenuMode::Ctrl;
+    assert!(screen(&mut app).contains("Extract"));
+    app.sticky = MenuMode::Alt;
+    assert!(screen(&mut app).contains("Extract"));
+}
+
+#[test]
+fn extract_outside_an_archive_says_where_it_works() {
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Enter);
+    ctrl(&mut app, 'e');
+    assert!(app.prompt.is_none());
+    assert_eq!(
+        app.message.as_deref(),
+        Some("Extract is for inside an archive (Alt+F5); here, use Copy")
+    );
+    // The menus leave it out, and E is still Edit.
+    app.message = None;
+    app.sticky = MenuMode::Ctrl;
+    assert!(!screen(&mut app).contains("Extract"));
+    app.sticky = MenuMode::Normal;
+    let text = screen(&mut app);
+    assert!(text.contains("Edit") && !text.contains("Extract"), "{text}");
+}
+
 /// The names in the zip at `path`.
 fn zip_names(path: &Path) -> Vec<String> {
     let mut zip = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
@@ -11153,4 +11242,131 @@ fn esc_while_moving_into_an_archive_deletes_nothing() {
         "{m}"
     );
     assert!(tmp.path().join("a.rs").exists() && !dest.exists());
+}
+
+#[test]
+fn create_archive_onto_a_file_that_exists_asks_to_replace_it() {
+    let (tmp, mut app) = sample();
+    let dest = tmp.path().join("old.zip");
+    fs::write(&dest, "old").unwrap();
+    press(&mut app, KeyCode::Enter);
+    app.apply(Command::CreateArchive { tagged: false });
+    answer_prompt(&mut app, "old.zip");
+    let confirm = app.confirm.as_ref().expect("asks");
+    assert!(
+        confirm.question.starts_with("old.zip exists: ADD 1 file ("),
+        "{}",
+        confirm.question
+    );
+    assert!(
+        confirm
+            .question
+            .contains("to it, or REPLACE it, once checked?")
+    );
+    assert_eq!(confirm.options, &["Add", "Replace", "No"]);
+    // Y is not an answer here: nothing happens.
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.confirm.is_none() && app.archive_job.is_none());
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "old");
+    // R replaces it.
+    app.apply(Command::CreateArchive { tagged: false });
+    answer_prompt(&mut app, "old.zip");
+    press(&mut app, KeyCode::Char('r'));
+    while app.busy() {
+        app.tick(Duration::from_millis(30));
+    }
+    assert_eq!(zip_names(&dest), vec!["a.rs"]);
+    let m = app.message.as_deref().unwrap();
+    assert!(m.ends_with("old.zip, in place of the old one"), "{m}");
+    assert!(tmp.path().join("a.rs").exists());
+    // With F4 too: the question says both.
+    app.apply(Command::CreateArchive { tagged: false });
+    press(&mut app, KeyCode::F(4));
+    answer_prompt(&mut app, "old.zip");
+    let q = &app.confirm.as_ref().unwrap().question;
+    assert!(
+        q.ends_with("once checked, and delete the originals?"),
+        "{q}"
+    );
+    press(&mut app, KeyCode::Char('n'));
+    assert!(tmp.path().join("a.rs").exists());
+}
+
+#[test]
+fn create_archive_adds_to_an_archive_that_exists() {
+    use std::io::{Read as _, Write as _};
+    let (tmp, mut app) = sample();
+    let dest = tmp.path().join("old.zip");
+    {
+        let mut zip = zip::ZipWriter::new(fs::File::create(&dest).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        for name in ["a.rs", "b.txt"] {
+            zip.start_file(name, opts).unwrap();
+            zip.write_all(b"old").unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    press(&mut app, KeyCode::Enter);
+    app.apply(Command::CreateArchive { tagged: false });
+    answer_prompt(&mut app, "old.zip");
+    press(&mut app, KeyCode::Char('a'));
+    while app.busy() {
+        app.tick(Duration::from_millis(30));
+    }
+    assert_eq!(zip_names(&dest), vec!["a.rs", "b.txt"]);
+    let m = app.message.as_deref().unwrap();
+    assert!(m.starts_with("Added 1 file to "), "{m}");
+    assert!(
+        m.ends_with("old.zip, with its 1 entry. 1 replaced by a new file of the same name"),
+        "{m}"
+    );
+    let mut zip = zip::ZipArchive::new(fs::File::open(&dest).unwrap()).unwrap();
+    let mut a = String::new();
+    zip.by_name("a.rs").unwrap().read_to_string(&mut a).unwrap();
+    assert_ne!(a, "old");
+
+    // Something that is not what its name says is not added to.
+    let fake = tmp.path().join("fake.zip");
+    fs::write(&fake, "not a zip").unwrap();
+    app.apply(Command::CreateArchive { tagged: false });
+    answer_prompt(&mut app, "fake.zip");
+    press(&mut app, KeyCode::Char('a'));
+    let m = app.message.as_deref().unwrap();
+    assert!(m.starts_with("Cannot add to "), "{m}");
+    assert!(m.contains("it is not a ZIP archive"), "{m}");
+    assert!(app.archive_job.is_none());
+    assert_eq!(fs::read_to_string(&fake).unwrap(), "not a zip");
+}
+
+#[test]
+fn create_archive_does_not_replace_a_folder_or_a_link() {
+    let (tmp, mut app) = sample();
+    fs::create_dir(tmp.path().join("dir.zip")).unwrap();
+    press(&mut app, KeyCode::Enter);
+    app.apply(Command::CreateArchive { tagged: false });
+    answer_prompt(&mut app, "dir.zip");
+    assert!(app.confirm.is_none());
+    let m = app.message.as_deref().unwrap();
+    assert!(
+        m.ends_with("dir.zip already exists, and it is not a file"),
+        "{m}"
+    );
+    #[cfg(unix)]
+    {
+        fs::write(tmp.path().join("real.zip"), "x").unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("real.zip"), tmp.path().join("link.zip"))
+            .unwrap();
+        app.apply(Command::CreateArchive { tagged: false });
+        answer_prompt(&mut app, "link.zip");
+        assert!(app.confirm.is_none());
+        let m = app.message.as_deref().unwrap();
+        assert!(
+            m.ends_with("link.zip already exists, and it is a symbolic link"),
+            "{m}"
+        );
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("real.zip")).unwrap(),
+            "x"
+        );
+    }
 }

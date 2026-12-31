@@ -122,6 +122,22 @@ const COMMANDS: &[(&str, Command, &str)] = &[
         "copy tagged files with paths",
     ),
     (
+        "extract_tagged",
+        Command::Extract {
+            tagged: true,
+            paths: false,
+        },
+        "inside an archive: extract the tagged files",
+    ),
+    (
+        "extract_tagged_paths",
+        Command::Extract {
+            tagged: true,
+            paths: true,
+        },
+        "inside an archive: extract the tagged files with paths",
+    ),
+    (
         "move",
         Command::Move {
             tagged: false,
@@ -535,6 +551,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("ctrl+a", Any, "attributes_tagged"),
     ("ctrl+c", Any, "copy_tagged"),
     ("ctrl+d", Any, "delete_tagged"),
+    ("ctrl+e", Any, "extract_tagged"),
     ("ctrl+m", Any, "move_tagged"),
     ("ctrl+t", Any, "tag_all"),
     ("ctrl+u", Any, "untag_all"),
@@ -570,6 +587,7 @@ const DEFAULT_KEYS: &[(&str, Scope, &str)] = &[
     ("right", Files, "right"),
     ("alt+f", Any, "file_display"),
     ("alt+c", Files, "copy_tagged_paths"),
+    ("alt+e", Files, "extract_tagged_paths"),
     ("alt+m", Files, "move_tagged_paths"),
     ("alt+f5", Files, "open_archive"),
     ("ctrl+o", Files, "open_tagged"),
