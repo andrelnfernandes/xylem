@@ -119,6 +119,13 @@ completas de cada versión se encuentran en
   buscada con `fc-match`. [Un libro en páginas](viewer.md#un-libro-en-páginas)
 - Los libros Mobipocket (`.mobi`, `.azw`, `.prc`) se abren como libro, en el
   texto y en páginas. [Mobipocket](viewer.md#mobipocket)
+- En un archivo Markdown renderizado, V sigue enlaces a un título del
+  archivo (`#install`) y a otro archivo Markdown a su lado
+  (`setup.md#install`): Tab y Shift+Tab eligen uno, Enter o un clic lo
+  siguen, y Backspace o un clic en `Backspace` en el pie vuelven. Un enlace
+  con esquema, con ruta absoluta o con ruta fuera de la carpeta del primer
+  archivo abierto nunca se sigue.
+  [Markdown renderizado](viewer.md#markdown-renderizado)
 - `H` en un archivo lo comprueba con un hash pegado o encontrado en un
   archivo de sumas de verificación a su lado (SHA-256, SHA-512, SHA-384,
   SHA-224, SHA-1); sin ninguno de los dos, muestra el SHA-256 y lo copia.

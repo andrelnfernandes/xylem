@@ -127,6 +127,13 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   [Un livre en pages](viewer.md#un-livre-en-pages)
 - Les livres Mobipocket (`.mobi`, `.azw`, `.prc`) s'ouvrent comme un livre,
   dans le texte et en pages. [Mobipocket](viewer.md#mobipocket)
+- Dans un fichier Markdown rendu, V suit les liens vers un titre du
+  fichier (`#install`) et vers un autre fichier Markdown à côté
+  (`setup.md#install`) : Tab et Shift+Tab en choisissent un, Entrée ou un clic
+  le suit, et Retour arrière ou un clic sur `Backspace` dans le pied de page
+  revient. Un lien avec un schéma, un chemin absolu ou un chemin hors du
+  dossier du premier fichier ouvert n'est jamais suivi.
+  [Markdown rendu](viewer.md#markdown-rendu)
 - `H` sur un fichier le vérifie contre une empreinte collée ou trouvée dans
   un fichier de sommes de contrôle à côté de lui (SHA-256, SHA-512, SHA-384,
   SHA-224, SHA-1) ; sans l'une ni l'autre, il montre le SHA-256 et le copie.

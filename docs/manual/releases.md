@@ -111,6 +111,12 @@ of each version are on
   [A book in pages](viewer.md#a-book-in-pages)
 - Mobipocket books (`.mobi`, `.azw`, `.prc`) open as a book, in the text and
   in pages. [Mobipocket](viewer.md#mobipocket)
+- In a rendered Markdown file, V follows links to a heading of the file
+  (`#install`) and to another Markdown file beside it (`setup.md#install`):
+  Tab and Shift+Tab choose one, Enter or a click follows it, and Backspace
+  or a click on `Backspace` in the footer goes back. A link with a scheme,
+  an absolute path, or a path out of the folder of the first file opened is
+  never followed. [Rendered Markdown](viewer.md#rendered-markdown)
 - `H` on a file checks it against a hash pasted or found in a checksum file
   beside it (SHA-256, SHA-512, SHA-384, SHA-224, SHA-1); with neither, it
   shows the SHA-256 and copies it. [Checking a hash](files.md#checking-a-hash)

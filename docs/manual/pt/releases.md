@@ -116,6 +116,13 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   achada pelo `fc-match`. [Um livro em páginas](viewer.md#um-livro-em-páginas)
 - Livros Mobipocket (`.mobi`, `.azw`, `.prc`) abrem como livro, no texto e em
   páginas. [Mobipocket](viewer.md#mobipocket)
+- Num arquivo Markdown renderizado, o V segue links para um título do
+  arquivo (`#install`) e para outro arquivo Markdown ao lado
+  (`setup.md#install`): Tab e Shift+Tab escolhem um, Enter ou um clique o
+  seguem, e Backspace ou um clique em `Backspace` no rodapé voltam. Um link
+  com esquema, com caminho absoluto ou com caminho para fora da pasta do
+  primeiro arquivo aberto nunca é seguido.
+  [Markdown renderizado](viewer.md#markdown-renderizado)
 - `H` num arquivo confere o arquivo com um hash colado ou encontrado num
   arquivo de checksums ao lado (SHA-256, SHA-512, SHA-384, SHA-224, SHA-1);
   sem nenhum dos dois, mostra o SHA-256 e o copia.

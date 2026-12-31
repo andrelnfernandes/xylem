@@ -26,6 +26,7 @@
 - Copy 和 Move 会显示速度和剩余时间（`12.0 MiB/s  1:25 left`）。[还剩多少时间](copy-move.md#还剩多少时间)
 - 在 Kitty 和 Ghostty 中，EPUB 以分页方式打开，排版如同印刷书：使用书本自带的字体和样式表，两端对齐，带有插图、表格和列表，宽屏上两页并排。`T` 在页面与文本之间切换，`Y` 更换正文字体（`book_fonts`）。书本字体和 Noto Serif 都没有的字符（天城文、阿拉伯文、中文、日文等）使用 `fc-match` 找到的系统字体。[分页阅读电子书](viewer.md#分页阅读电子书)
 - Mobipocket 电子书（`.mobi`、`.azw`、`.prc`）可作为书打开，文本和分页均可。[Mobipocket](viewer.md#mobipocket)
+- 在渲染的 Markdown 文件中，V 可以跟随指向本文件标题的链接（`#install`）和指向旁边另一个 Markdown 文件的链接（`setup.md#install`）：Tab 和 Shift+Tab 选择链接，Enter 或单击跟随，Backspace 或单击页脚的 `Backspace` 返回。带协议、绝对路径或路径超出首个打开文件所在文件夹的链接永远不会被跟随。[渲染的 Markdown](viewer.md#渲染的-markdown)
 - 在文件上按 `H`，用粘贴的哈希或旁边校验和文件中找到的哈希来校验它（SHA-256、SHA-512、SHA-384、SHA-224、SHA-1）；两者都没有时，显示并复制 SHA-256。[校验哈希](files.md#校验哈希)
 - Alt+Y 以其他形式复制路径：文件名、文件夹、相对当前文件夹的路径、供 shell 使用的带引号形式、`file://` 地址。[剪贴板](files.md#剪贴板)
 - 在十六进制视图中，`I` 打开数据检查器：光标处的字节作为整数、浮点数和日期分别是什么，两种字节序都显示。在二进制文件中，转储之后再按 `H` 显示其字节中的文本串及其偏移量，如同 `strings`。[数据检查器](viewer.md#数据检查器)、[二进制文件中的文本](viewer.md#二进制文件中的文本)
