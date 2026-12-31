@@ -6242,6 +6242,29 @@ fn usage_tags_a_branch_and_deletes_only_what_is_tagged() {
 }
 
 #[test]
+fn usage_sees_what_another_program_deleted_deep_inside() {
+    let (tmp, mut app) = usage_sample();
+    let before = usage_total(&mut app).apparent;
+    // Deleted behind Xylem's back, two levels down.
+    std::fs::remove_file(tmp.path().join("big/inner/two.bin")).unwrap();
+    press(&mut app, KeyCode::F(3));
+    finish(&mut app);
+    assert_eq!(usage_total(&mut app).apparent, before - 20_000, "F3");
+
+    std::fs::remove_file(tmp.path().join("big/one.bin")).unwrap();
+    press(&mut app, KeyCode::Esc);
+    alt(&mut app, 'u');
+    finish(&mut app);
+    let active = app.active;
+    app.panes[active].usage.as_mut().expect("open").apparent = true;
+    assert_eq!(
+        usage_total(&mut app).apparent,
+        before - 60_000,
+        "Alt+U again"
+    );
+}
+
+#[test]
 fn usage_alt_p_prunes_the_folder() {
     let (tmp, mut app) = usage_sample();
     usage_select(&mut app, "keep.bin");

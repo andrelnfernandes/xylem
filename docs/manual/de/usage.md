@@ -108,7 +108,7 @@ danach neu berechnet, während die Ansicht offen bleibt.
 | Alt+P | [Prune](delete.md) des Ordners |
 | `V` | die Datei anzeigen |
 | `D` | im gezeigten Ordner nach [Duplikaten](duplicates.md) suchen |
-| F3 | angezeigten Ordner neu einlesen |
+| F3 | angezeigten Ordner mit allem darunter neu einlesen |
 | Esc oder Alt+U | schließen |
 
 Tab, F8, Alt+X (das Terminal) und F12 funktionieren auch bei geöffneter Ansicht
@@ -120,3 +120,7 @@ und benötigt etwas Arbeitsspeicher, rund ein paar hundert Megabyte für
 Millionen von Dateien. Als normaler Benutzer können einige Systemordner nicht
 gelesen werden (`!`), weshalb die Summen von `/` niedriger ausfallen: Die Zeile
 am unteren Rand zeigt die Differenz an.
+
+Jedes Alt+U liest den Zweig neu ein, auch bereits eingelesene Ordner, sodass
+sich in den Größen zeigt, was ein anderes Programm seitdem gelöscht oder
+geschrieben hat; das dauert so lange wie beim ersten Mal.

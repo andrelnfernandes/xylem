@@ -219,6 +219,8 @@ pub struct LogJob {
     pub dirs: u64,
     /// Only directories on this device (the Usage view: one disk).
     device: Option<u64>,
+    /// Also reads again the directories already read (see [`LogJob::again`]).
+    again: bool,
 }
 
 impl LogJob {
@@ -228,6 +230,7 @@ impl LogJob {
             expand,
             dirs: 0,
             device: None,
+            again: false,
         }
     }
 
@@ -237,6 +240,16 @@ impl LogJob {
         LogJob {
             device,
             ..LogJob::new(root, false)
+        }
+    }
+
+    /// Reads again the directories of the branch that were read before,
+    /// so that what another program changed since shows: a branch logged
+    /// an hour ago still has the folders it had then. What is tagged stays.
+    pub fn again(self) -> Self {
+        LogJob {
+            again: true,
+            ..self
         }
     }
 
@@ -707,7 +720,11 @@ impl Tree {
     pub fn run_job(&mut self, job: &mut LogJob, budget: Duration) {
         let start = Instant::now();
         while let Some(n) = job.stack.pop() {
-            self.scan(n);
+            if job.again && self.nodes[n].scanned {
+                self.rescan(n);
+            } else {
+                self.scan(n);
+            }
             if job.expand {
                 self.nodes[n].expanded = true;
             }
@@ -1256,6 +1273,39 @@ mod tests {
         tree.collapse(b);
         tree.reveal(deeper);
         assert!(tree.visible_rows().iter().any(|r| r.id == deeper));
+    }
+
+    #[test]
+    fn a_job_again_reads_what_was_read_before_deep_inside() {
+        let (tmp, mut tree) = sample();
+        tree.expand_all(ROOT);
+        let deep = tree.find(&tmp.path().join("b/deep")).expect("logged");
+        let b = tree.node(ROOT).children[1];
+        tree.file_mut(b, 0).tagged = true; // b/inside
+        std::fs::remove_dir(tmp.path().join("b/deep/deeper")).unwrap();
+        write(tmp.path().join("b/deep/new.txt"), "new").unwrap();
+
+        // An ordinary job keeps what it had read.
+        let mut job = LogJob::new(ROOT, false);
+        tree.run_job(&mut job, Duration::MAX);
+        assert_eq!(names(&tree, &tree.node(deep).children), ["deeper"]);
+
+        let mut job = LogJob::new(ROOT, false).again();
+        tree.run_job(&mut job, Duration::MAX);
+        assert!(tree.node(deep).children.is_empty());
+        let files: Vec<_> = tree
+            .node(deep)
+            .files
+            .iter()
+            .map(|f| f.name.clone())
+            .collect();
+        assert_eq!(files, ["new.txt"]);
+        assert!(tree.node(b).files[0].tagged, "the tag stays");
+        assert_eq!(
+            tree.find(&tmp.path().join("b/deep")),
+            Some(deep),
+            "same node"
+        );
     }
 
     #[test]

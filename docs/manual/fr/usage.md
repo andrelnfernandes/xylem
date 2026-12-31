@@ -107,7 +107,7 @@ recalculent aussitôt, la vue restant ouverte.
 | Alt+P | [Prune](delete.md) du dossier |
 | `V` | afficher le fichier |
 | `D` | chercher les [doublons](duplicates.md) dans le dossier affiché |
-| F3 | relire le dossier affiché |
+| F3 | relire le dossier affiché, avec tout ce qu'il contient |
 | Esc ou Alt+U | fermer |
 
 Tab, F8, Alt+X (le terminal) et F12 fonctionnent normalement lorsque la vue est
@@ -119,3 +119,7 @@ de mémoire, quelques centaines de mégaoctets pour des millions de fichiers. En
 tant qu'utilisateur ordinaire, certains dossiers du système ne peuvent pas être
 lus (`!`), si bien que les totaux de `/` sont inférieurs à l'espace utilisé : la
 ligne du bas indique combien de dossiers n'ont pas pu être lus.
+
+Chaque Alt+U relit la branche, dossiers déjà lus compris : ce qu'un autre
+programme a supprimé ou écrit entre-temps se voit dans les tailles. Cela prend
+autant de temps que la première fois.

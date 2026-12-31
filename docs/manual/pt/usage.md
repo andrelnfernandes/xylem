@@ -102,7 +102,7 @@ seguida, com a visualização ainda aberta.
 | Alt+P | faz o [Prune](delete.md) da pasta |
 | `V` | abre o arquivo no visualizador |
 | `D` | procura [duplicados](duplicates.md) na pasta listada |
-| F3 | relê a pasta listada |
+| F3 | relê a pasta listada, com tudo o que está abaixo dela |
 | Esc ou Alt+U | fecha |
 
 Tab, F8, Alt+X (o terminal) e F12 funcionam normalmente com a visualização
@@ -113,3 +113,7 @@ rodapé mostra o progresso e Esc cancela) e consome alguma memória, cerca de
 algumas centenas de megabytes para milhões de arquivos. Como usuário comum,
 algumas pastas do sistema não podem ser lidas (`!`), por isso os totais de `/`
 ficam abaixo do total usado: a linha inferior informa quantas pastas falharam.
+
+Cada Alt+U lê o ramo de novo, inclusive as pastas já lidas, então o que outro
+programa apagou ou gravou desde então aparece nos tamanhos; leva o mesmo tempo
+da primeira vez.

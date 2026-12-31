@@ -5,11 +5,17 @@ use crate::usage::Item;
 
 impl App {
     /// Logs the branch of the current directory, without going into other
-    /// disks mounted inside it, and opens the view on it.
+    /// disks mounted inside it, and opens the view on it. What was logged
+    /// before is read again: another program may have deleted or written
+    /// since, and the sizes are the point of the view.
     pub(crate) fn open_usage(&mut self) {
         let id = self.current();
         let device = self.tree.device(id);
-        self.log_for_view(id, LogJob::one_disk(id, device), AfterLog::Usage(id));
+        self.log_branch(
+            id,
+            LogJob::one_disk(id, device).again(),
+            AfterLog::Usage(id),
+        );
     }
 
     pub(crate) fn usage_key(&mut self, key: KeyEvent) {
@@ -49,7 +55,11 @@ impl App {
                     // Another disk: an analysis of its own.
                     self.usage = None;
                     let device = self.tree.device(id);
-                    self.start_job(LogJob::one_disk(id, device), AfterLog::Usage(id));
+                    self.log_branch(
+                        id,
+                        LogJob::one_disk(id, device).again(),
+                        AfterLog::Usage(id),
+                    );
                 } else {
                     view.enter(id);
                 }
@@ -86,10 +96,15 @@ impl App {
                 self.message = Some(format!("Sorted by {}", view.order.label()));
             }
             KeyCode::F(3) | KeyCode::F(2) => {
+                // The whole branch of the folder listed, not only the
+                // folder: what changed may be deep inside.
                 let dir = view.dir;
-                self.tree.rescan(dir);
                 let device = self.tree.device(dir);
-                self.start_job(LogJob::one_disk(dir, device), AfterLog::Refresh);
+                self.log_branch(
+                    dir,
+                    LogJob::one_disk(dir, device).again(),
+                    AfterLog::Refresh,
+                );
             }
             _ => {
                 // What makes sense with the view open: windows, the
