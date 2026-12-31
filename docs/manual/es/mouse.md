@@ -27,8 +27,12 @@ rechazado.
 | El historial de un campo de entrada (↑) | pone esa entrada en el campo | | 3 filas |
 | El texto de un campo de entrada | el cursor va allí | | |
 | Una tabla en el visor | elige la celda | su Enter: el registro | 3 filas; Shift+rueda, una columna |
-| El visor, la ayuda | se sigue un enlace de la ayuda | | desplaza, como ↑ y ↓; Shift+rueda desplaza el visor hacia los lados |
+| El visor, la ayuda | se sigue un enlace de la ayuda, de una Norton Guide, de un libro o de un [archivo Markdown](viewer.md#markdown-renderizado); `Backspace` en el pie vuelve atrás | | desplaza, como ↑ y ↓; Shift+rueda desplaza el visor hacia los lados |
 | Donde un menú tenga sentido | el botón derecho lo abre (abajo) | | |
+
+Los botones laterales que tienen algunos ratones (atrás y adelante) no llegan
+a Xylem: la biblioteca que lee la terminal por él los descarta. En el visor,
+Backspace o un clic en `Backspace` en el pie vuelve atrás.
 
 Un doble clic nunca abre un archivo con un programa del sistema: un archivo que
 no creaste puede ser hostil, y un clic por error no debe ejecutarlo. Open

@@ -127,6 +127,13 @@ vollständigen Versionshinweise finden sich unter
   [Ein Buch in Seiten](viewer.md#ein-buch-in-seiten)
 - Mobipocket-Bücher (`.mobi`, `.azw`, `.prc`) öffnen sich als Buch, im Text
   und in Seiten. [Mobipocket](viewer.md#mobipocket)
+- In einer gerenderten Markdown-Datei folgt V Links zu einer Überschrift
+  der Datei (`#install`) und zu einer anderen Markdown-Datei daneben
+  (`setup.md#install`): Tab und Shift+Tab wählen einen, Enter oder ein
+  Klick folgt ihm, und Rücktaste oder ein Klick auf `Backspace` in der
+  Fußzeile geht zurück. Ein Link mit Schema, mit absolutem Pfad oder mit
+  einem Pfad aus dem Ordner der zuerst geöffneten Datei hinaus wird nie
+  verfolgt. [Gerendertes Markdown](viewer.md#gerendertes-markdown)
 - `H` auf einer Datei prüft sie gegen einen Hash, der eingefügt oder in einer
   Prüfsummendatei daneben gefunden wird (SHA-256, SHA-512, SHA-384, SHA-224,
   SHA-1); ohne beides zeigt es den SHA-256 und kopiert ihn.

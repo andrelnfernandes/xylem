@@ -94,7 +94,7 @@ ralentissent jamais la visionneuse.
 
 Les fichiers `.md` et `.markdown` s'ouvrent rendus, aussi dans Autoview, dans les archives et compressés (`x.md.gz`), et le cadre indique `RENDERED`. `T` montre la source au même endroit, et revient ; `H` passe par le rendu, l'hexadécimal et le dump.
 
-Vous voyez les titres, le gras, l'italique, le barré, le code, les blocs de code avec coloration syntaxique (`C` la coupe), les listes imbriquées et numérotées, les listes de tâches (`[x]`), les citations, les lignes horizontales et les tableaux. Rien n'est jamais téléchargé, et aucun lien n'ouvre quoi que ce soit :
+Vous voyez les titres, le gras, l'italique, le barré, le code, les blocs de code avec coloration syntaxique (`C` la coupe), les listes imbriquées et numérotées, les listes de tâches (`[x]`), les citations, les lignes horizontales et les tableaux. Rien n'est jamais téléchargé, et un lien n'ouvre rien d'autre qu'un autre fichier Markdown à côté (ci-dessous) :
 
 - Un lien montre sa véritable adresse à côté du texte, comme dans `sûr <https://example.com>`, pour que le texte ne se fasse pas passer pour une autre adresse.
 - Une image est une ligne de texte : `[image] légende <photo.png>`.
@@ -105,6 +105,19 @@ Vous voyez les titres, le gras, l'italique, le barré, le code, les blocs de cod
 Le texte tient toujours dans la fenêtre, donc `W` ne fait rien ici ; ← → atteignent les colonnes d'un tableau trop large. La recherche regarde le texte à l'écran, adresses comprises, et trouve une phrase qui continue sur la rangée suivante. `g` et `#` comptent les lignes de la source. Ctrl+B agit sur les lignes de la source, toutes. `&` passe en mode texte et y filtre.
 
 Un fichier de plus de 8 Mio s'ouvre en source, avec un avis. Le rendu s'arrête aussi à la limite de temps (3 s, 100 ms dans Autoview) ou à sa limite de mémoire, et l'en-tête indique alors `(rendered only the start)`. Un tableau montre au plus 256 colonnes. Les caractères de contrôle apparaissent en `·`, y compris ceux écrits en entités comme `&#27;`.
+
+**Suivre un lien.** Avec V, un lien vers un titre du même fichier (`#install`), vers un autre fichier Markdown par un chemin relatif (`setup.md`, `docs/setup.md`) ou vers les deux (`setup.md#install`) peut être suivi. **Tab** et **Shift+Tab** choisissent le suivant ou le précédent, et **Enter** suit celui qui est choisi ; sans lien choisi à l'écran, Enter ferme la visionneuse, comme avant. L'autre fichier s'ouvre dans la même visionneuse, rendu, au titre que le lien nomme, ou à son début. Un titre est nommé comme GitHub le nomme : en minuscules, les espaces en `-`, sans les autres signes de ponctuation, donc `## Setup (Linux)` est `#setup-linux`, et un deuxième titre du même nom est `#setup-linux-1`. **Backspace** revient là où vous étiez, sur jusqu'à 1 000 liens. Avec la souris activée, un clic sur un lien le suit, et un clic sur `Backspace` dans le pied de page revient en arrière ; les boutons latéraux de la souris (précédent, suivant) n'arrivent pas à Xylem. Le pied de page montre `Tab link` quand il y a des liens, `Enter follow` quand l'un est choisi à l'écran et `Backspace back` quand il y a un endroit où revenir.
+
+Un fichier Markdown est traité comme hostile, et un lien n'ouvre, n'exécute ni ne télécharge jamais rien d'autre. Ceux-ci ne sont jamais suivis et s'affichent comme avant, leur adresse à côté du texte :
+
+- un lien avec un schéma : `https:`, `http:`, `file:`, `mailto:`, tout autre ;
+- un chemin absolu (`/etc/x.md`, `//host/x.md`, `C:/x.md`), un chemin avec `\`, `?` ou un caractère de contrôle ;
+- un fichier dont le nom ne finit pas par `.md` ou `.markdown`, y compris un dont le vrai nom ne finit pas ainsi (un lien `x.md` qui est un lien symbolique vers `x.txt`) ;
+- un chemin qui sort du dossier du premier fichier ouvert : par `..` au-dessus de lui ou par un lien symbolique ; c'est le vrai chemin qui compte ;
+- un dossier, un périphérique ou tout ce qui n'est pas un fichier ordinaire, et un fichier de plus de 8 Mio (la limite du rendu) ou qui ne se rend pas ;
+- dans une archive ou sur une machine distante, un lien vers un autre fichier : on n'y suit que les liens vers un titre du même fichier.
+
+Un lien qui ne peut pas être suivi dit pourquoi dans l'avis, et la vue reste où elle est. Autoview (F7) ne suit aucun lien.
 
 Markdown lui-même cache certaines choses : les définitions de liens que rien n'utilise et les cellules au-delà des colonnes de l'en-tête. Pour tout voir, `T` montre la source. L'italique et le barré dépendent du terminal et de sa police, ils ont donc aussi leur propre couleur.
 

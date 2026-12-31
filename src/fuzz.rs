@@ -612,7 +612,7 @@ pub fn nesting(data: &[u8]) {
             1 => drop(tree::parse(Format::JsonC, &text, TIME)),
             2 => drop(tree::parse(Format::Toml, &text, TIME)),
             3 => drop(tree::parse(Format::Yaml, &text, TIME)),
-            4 => drop(markdown::parse(&text, TIME, 16 << 20)),
+            4 => drop(markdown::parse_file(&text, TIME, 16 << 20)),
             5 => drop(jupyter::render(&text, TIME, 16 << 20, 80)),
             _ => {
                 let nothing_read = |_: Option<&str>| crate::reading::Summary::default();

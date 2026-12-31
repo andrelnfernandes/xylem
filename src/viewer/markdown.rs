@@ -9,7 +9,9 @@
 //!
 //! All the text goes through [`Line::push`], after the parser: `&#27;` and
 //! `&#x202E;` only become control characters there. A link always shows its
-//! real address, and nothing is ever fetched or opened.
+//! real address, and nothing is ever fetched or opened here: the viewer may
+//! follow a link to a heading or to a Markdown file beside it (see
+//! [`local_link`]), after checking where it really leads.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -31,6 +33,9 @@ const MAX_DEPTH: usize = 32;
 const MAX_COLUMNS: usize = 256;
 /// Places kept for one line (see `DocEvents::place`).
 const MAX_LINE_PLACES: usize = 64;
+/// Headings of a Markdown file that are places to go to; those after are
+/// not.
+const MAX_ANCHORS: usize = 100_000;
 /// Text gets at least this many cells, however deep its prefix.
 const MIN_TEXT: usize = 8;
 /// A column shrinks to no less than this.
@@ -437,6 +442,11 @@ struct Raw {
     source: usize,
 }
 
+/// A link open in the builder: its address, the byte where its text starts,
+/// and, when it can be followed, the character where that text starts and
+/// how many lines came before its own.
+type OpenLink = (String, usize, Option<(u32, usize)>);
+
 struct Builder {
     doc: Doc,
     line_starts: Vec<usize>,
@@ -459,8 +469,10 @@ struct Builder {
     italic: usize,
     strike: usize,
     heading: Option<HeadingLevel>,
-    /// The links open: address, and where the text of each one starts.
-    links: Vec<(String, usize)>,
+    /// The links open: address, where the text of each one starts, and,
+    /// for a link that can be followed (see [`parse_file`]), the character
+    /// where its text starts and the number of lines before its own.
+    links: Vec<OpenLink>,
     images: Vec<String>,
     /// Links to `#place` become jumps (see [`from_events_linked`]).
     linked: bool,
@@ -472,12 +484,22 @@ struct Builder {
     /// Jumps and a place name of the line in progress, until it has a number.
     line_jumps: Vec<(Box<str>, u32, u32)>,
     line_places: Vec<Box<str>>,
+    /// A Markdown file (see [`parse_file`]): its local links become jumps,
+    /// and its headings places, by their anchor.
+    file_links: bool,
+    /// The text of the heading in progress, for its anchor.
+    heading_text: Option<String>,
+    /// How many headings already have each anchor: the next one gets `-1`,
+    /// `-2`... as GitHub numbers them.
+    anchors: std::collections::HashMap<Box<str>, usize>,
     used: usize,
     /// The last prefix, to share it between the items that have the same one.
     last_prefix: Rc<str>,
 }
 
-/// Reads `text`, within `time` and about `budget` bytes of memory.
+/// Reads `text`, within `time` and about `budget` bytes of memory. The
+/// viewer reads a Markdown file with [`parse_file`].
+#[cfg(test)]
 pub fn parse(text: &str, time: Duration, budget: usize) -> Doc {
     from_events(
         text,
@@ -485,6 +507,115 @@ pub fn parse(text: &str, time: Duration, budget: usize) -> Doc {
         time,
         budget,
     )
+}
+
+/// As [`parse`], for a Markdown file shown in the viewer: a link to a heading
+/// of the same file or to another Markdown file beside it (see
+/// [`local_link`]) is also a [`Jump`], which keeps its address in sight; each
+/// heading is a place, by its anchor (see [`anchor`]). Whether the link is
+/// followed is the viewer's to decide: this only says where it leads.
+pub fn parse_file(text: &str, time: Duration, budget: usize) -> Doc {
+    let start = Instant::now();
+    let mut b = Builder::new(text, budget);
+    b.file_links = true;
+    let events = Parser::new_ext(text, OPTIONS).into_offset_iter();
+    for (n, (event, range)) in events.enumerate() {
+        if (n & 0x3ff == 0 && start.elapsed() >= time) || b.used > budget {
+            b.doc.cut = true;
+            break;
+        }
+        b.event(event, range);
+    }
+    b.finish()
+}
+
+/// The longest text of a heading that its anchor is made from.
+const MAX_ANCHOR_TEXT: usize = 1024;
+
+/// The anchor GitHub gives a heading: lowercase, spaces as `-`, without
+/// other punctuation. `Batch (Ctrl+B)` is `batch-ctrlb`. The help's links
+/// to its sections use the same.
+pub fn anchor(heading: &str) -> String {
+    heading
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            c if c.is_alphanumeric() => Some(c),
+            _ => None,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Where a link of a Markdown file leads, when it may be followed: another
+/// file by a relative path, a heading by its anchor, or both
+/// (`setup.md#install`). The path is only what the link writes, decoded; the
+/// viewer still checks where it really is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalLink {
+    pub file: Option<String>,
+    pub place: Option<String>,
+}
+
+/// The link `dest` as a [`LocalLink`], or `None` for one that is never
+/// followed: with a scheme (`https:`, `file:`, `mailto:`, any other), a
+/// query, an absolute path (`/x.md`, `//host`, `C:\`), a backslash, a
+/// control character, or to a file whose name does not end in `.md` or
+/// `.markdown`.
+pub fn local_link(dest: &str) -> Option<LocalLink> {
+    let (path, place) = match dest.split_once('#') {
+        Some((path, place)) => (path, Some(place)),
+        None => (dest, None),
+    };
+    let path = percent_decode(path)?;
+    let place = match place {
+        Some(p) => Some(percent_decode(p)?).filter(|p| !p.is_empty()),
+        None => None,
+    };
+    let bad = |c: char| c.is_control() || c == '\\' || c == ':' || c == '?';
+    if path.chars().any(bad)
+        || place
+            .as_deref()
+            .is_some_and(|p| p.chars().any(char::is_control))
+    {
+        return None;
+    }
+    if path.is_empty() {
+        return place.map(|p| LocalLink {
+            file: None,
+            place: Some(p),
+        });
+    }
+    if path.starts_with('/') || !is_markdown(std::path::Path::new(&path)) {
+        return None;
+    }
+    Some(LocalLink {
+        file: Some(path),
+        place,
+    })
+}
+
+/// `%20` and the like as the bytes they stand for: `None` if the result is
+/// not UTF-8 or a `%` is not followed by two hex digits.
+fn percent_decode(s: &str) -> Option<String> {
+    if !s.contains('%') {
+        return Some(s.to_string());
+    }
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// The Markdown parser's events for `text`, with where each starts in it, for
@@ -592,6 +723,9 @@ impl Builder {
             open_jumps: Vec::new(),
             line_jumps: Vec::new(),
             line_places: Vec::new(),
+            file_links: false,
+            heading_text: None,
+            anchors: std::collections::HashMap::new(),
             used: 0,
             last_prefix: Rc::from(""),
         }
@@ -893,6 +1027,9 @@ impl Builder {
                 if self.linked {
                     self.line_places.extend(id.map(|i| Box::from(i.as_ref())));
                 }
+                if self.file_links {
+                    self.heading_text = Some(String::new());
+                }
                 self.heading = Some(level);
                 self.bold += 1;
                 self.open_at(offset);
@@ -970,7 +1107,11 @@ impl Builder {
             Tag::Link { dest_url, .. } => {
                 self.open_at(offset);
                 let at = self.open.as_ref().map_or(0, |(l, _)| l.text.len());
-                self.links.push((dest_url.into_string(), at));
+                let jump = (self.file_links && local_link(&dest_url).is_some()).then(|| {
+                    let chars = self.open.as_ref().map_or(0, |(l, _)| l.chars);
+                    (chars, self.doc.lines.len())
+                });
+                self.links.push((dest_url.into_string(), at, jump));
             }
             Tag::Image { dest_url, .. } => {
                 self.open_at(offset);
@@ -994,6 +1135,9 @@ impl Builder {
                 self.last_para = !self.in_list();
             }
             TagEnd::Heading(level) => {
+                if let Some(text) = self.heading_text.take() {
+                    self.heading_place(&text);
+                }
                 let underline = match level {
                     HeadingLevel::H1 => Some('═'),
                     HeadingLevel::H2 => Some('─'),
@@ -1053,7 +1197,7 @@ impl Builder {
             TagEnd::Emphasis => self.italic = self.italic.saturating_sub(1),
             TagEnd::Strong => self.bold = self.bold.saturating_sub(1),
             TagEnd::Strikethrough => self.strike = self.strike.saturating_sub(1),
-            TagEnd::Link if !self.open_jumps.is_empty() => {
+            TagEnd::Link if self.linked && !self.open_jumps.is_empty() => {
                 if let Some((to, start)) = self.open_jumps.pop() {
                     let end = self.open.as_ref().map_or(start, |(l, _)| l.chars);
                     // A jump with no text, or broken by a line's end, is none.
@@ -1063,7 +1207,16 @@ impl Builder {
                 }
             }
             TagEnd::Link => {
-                if let Some((url, at)) = self.links.pop() {
+                if let Some((url, at, jump)) = self.links.pop() {
+                    // A jump with no text, or broken by a line's end, is none.
+                    if let (Some((start, lines)), Some((l, _))) = (jump, &self.open)
+                        && lines == self.doc.lines.len()
+                        && l.chars > start
+                        && self.line_jumps.len() < MAX_LINE_PLACES
+                    {
+                        self.line_jumps
+                            .push((Box::from(url.as_str()), start, l.chars));
+                    }
                     self.address(&url, at, offset);
                 }
             }
@@ -1074,6 +1227,35 @@ impl Builder {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Text of the heading in progress, kept for its anchor.
+    fn heading_word(&mut self, t: &str) {
+        if let Some(h) = &mut self.heading_text {
+            let room = MAX_ANCHOR_TEXT.saturating_sub(h.len());
+            let mut end = t.len().min(room);
+            while !t.is_char_boundary(end) {
+                end -= 1;
+            }
+            h.push_str(&t[..end]);
+        }
+    }
+
+    /// The heading being closed is a place, by its anchor; a second heading
+    /// with the same anchor gets `-1`, a third `-2`, as on GitHub.
+    fn heading_place(&mut self, text: &str) {
+        let base = anchor(text);
+        let name = match self.anchors.get(base.as_str()).copied() {
+            None => base.clone(),
+            Some(n) => format!("{base}-{n}"),
+        };
+        if self.anchors.len() < MAX_ANCHORS {
+            self.used += LINE_COST + 2 * base.len();
+            *self.anchors.entry(Box::from(base.as_str())).or_insert(0) += 1;
+            if self.line_places.len() < MAX_LINE_PLACES {
+                self.line_places.push(Box::from(name.as_str()));
+            }
         }
     }
 
@@ -1089,8 +1271,14 @@ impl Builder {
             Event::Start(tag) => self.start(tag, offset),
             Event::End(tag) => self.end(tag, offset),
             Event::Text(t) if self.raw.is_some() => self.raw_text(&t, offset),
-            Event::Text(t) => self.inline(&t, Kind::Plain, offset),
-            Event::Code(t) => self.inline(&t, Kind::Code, offset),
+            Event::Text(t) => {
+                self.heading_word(&t);
+                self.inline(&t, Kind::Plain, offset);
+            }
+            Event::Code(t) => {
+                self.heading_word(&t);
+                self.inline(&t, Kind::Code, offset);
+            }
             // In a document with places, a place in the middle of the text
             // (see `DocEvents::place`): the line being written, or the next.
             Event::FootnoteReference(name) if self.linked => {
@@ -2123,6 +2311,85 @@ mod tests {
             panned.contains("col29") && !panned.contains("col0"),
             "{panned}"
         );
+    }
+
+    #[test]
+    fn a_markdown_file_has_jumps_to_its_headings_and_to_markdown_beside_it() {
+        let d = parse_file(
+            "# Setup (Linux)\n\n## Setup (Linux)\n\nSee [here](#setup-linux-1), [the guide](guide.md#run) \
+             and [the web](https://example.com/x.md).\n",
+            TIME,
+            1 << 30,
+        );
+        assert_eq!(d.place("setup-linux"), Some(0));
+        assert!(d.place("setup-linux-1").is_some());
+        let to: Vec<&str> = d.jumps().iter().map(|j| &*j.to).collect();
+        assert_eq!(to, ["#setup-linux-1", "guide.md#run"]);
+        // The jump is the text of the link; its address still shows after it.
+        let j = &d.jumps()[1];
+        let line: String = d
+            .line(j.line)
+            .chars()
+            .skip(j.start)
+            .take(j.end - j.start)
+            .collect();
+        assert_eq!(line, "the guide");
+        assert!(
+            d.line(j.line).contains("<guide.md#run>"),
+            "{}",
+            d.line(j.line)
+        );
+        assert!(d.line(j.line).contains("<https://example.com/x.md>"));
+    }
+
+    #[test]
+    fn local_links_are_relative_markdown_files_and_anchors() {
+        let link = |file: Option<&str>, place: Option<&str>| {
+            Some(LocalLink {
+                file: file.map(str::to_string),
+                place: place.map(str::to_string),
+            })
+        };
+        assert_eq!(local_link("setup.md"), link(Some("setup.md"), None));
+        assert_eq!(
+            local_link("a/b.MARKDOWN#x"),
+            link(Some("a/b.MARKDOWN"), Some("x"))
+        );
+        assert_eq!(local_link("#install"), link(None, Some("install")));
+        assert_eq!(local_link("my%20file.md"), link(Some("my file.md"), None));
+        assert_eq!(local_link("../up.md"), link(Some("../up.md"), None));
+        for never in [
+            "https://example.com/a.md",
+            "http://x/a.md",
+            "file:///etc/a.md",
+            "mailto:a@b.md",
+            "javascript:alert(1)//.md",
+            "data:text/markdown,a.md",
+            "/etc/a.md",
+            "//host/a.md",
+            "C:/a.md",
+            "a\\b.md",
+            "a.md?x",
+            "notes.txt",
+            "a.md.gz",
+            "folder/",
+            "",
+            "#",
+            "%2Fetc%2Fa.md",
+            "a%00.md",
+            "a%0a.md",
+            "bad%zz.md",
+            "#x%1b",
+        ] {
+            assert_eq!(local_link(never), None, "{never}");
+        }
+    }
+
+    #[test]
+    fn a_heading_anchor_is_the_one_github_gives_it() {
+        assert_eq!(anchor("Batch (Ctrl+B)"), "batch-ctrlb");
+        assert_eq!(anchor("Ação rápida"), "ação-rápida");
+        assert_eq!(anchor("snake_case and-dash"), "snake_case-and-dash");
     }
 
     #[test]

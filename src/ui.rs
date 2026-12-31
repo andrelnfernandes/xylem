@@ -5285,6 +5285,20 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
                 ("Backspace", "back"),
                 ("Esc", "close"),
             ]
+        } else if v.md_follows() {
+            // A Markdown file: each key only when it has something to do.
+            let mut keys = Vec::new();
+            if v.md_has_links() {
+                keys.push(("Tab", "link"));
+            }
+            if v.md_link_chosen() {
+                keys.push(("Enter", "follow"));
+            }
+            if v.can_go_back() {
+                keys.push(("Backspace", "back"));
+            }
+            keys.push(("Esc", "close"));
+            keys
         } else if v.follows_links() {
             vec![
                 ("Tab", "link"),

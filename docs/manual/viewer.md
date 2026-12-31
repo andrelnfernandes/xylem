@@ -90,7 +90,7 @@ never slow the viewer down.
 
 `.md` and `.markdown` files open rendered, also in Autoview, inside archives and compressed (`x.md.gz`), and the frame says `RENDERED`. `T` shows the source at the same place, and comes back; `H` goes through rendered, hex and dump.
 
-You see headings, bold, italic, strikethrough, code, code blocks with syntax colors (`C` turns them off), nested and numbered lists, task lists (`[x]`), quotes, rules and tables. Nothing is ever fetched, and no link opens anything:
+You see headings, bold, italic, strikethrough, code, code blocks with syntax colors (`C` turns them off), nested and numbered lists, task lists (`[x]`), quotes, rules and tables. Nothing is ever fetched, and a link opens nothing but another Markdown file beside it (below):
 
 - A link shows its real address beside its text, as in `safe <https://example.com>`, so the text cannot pass for another address.
 - An image is a line of text: `[image] caption <photo.png>`.
@@ -101,6 +101,19 @@ You see headings, bold, italic, strikethrough, code, code blocks with syntax col
 The text always fits the window, so `W` does nothing here; ← → reach the columns of a table too wide for it. A search looks at the text on the screen, addresses included, and finds a phrase that wraps onto the next row. `g` and `#` count the lines of the source. Ctrl+B works on the source's lines, all of them. `&` goes to text mode and filters there.
 
 A file over 8 MiB opens as its source, with a note. Rendering also stops at the time limit (3 s, 100 ms in Autoview) or at its memory limit, and the header then says `(rendered only the start)`. A table shows at most 256 columns. Control characters show as `·`, including those written as entities like `&#27;`.
+
+**Following a link.** With V, a link to a heading of the same file (`#install`), to another Markdown file by a relative path (`setup.md`, `docs/setup.md`) or to both (`setup.md#install`) can be followed. **Tab** and **Shift+Tab** choose the next or the previous one, and **Enter** follows the one chosen; with no link chosen on the screen, Enter closes the viewer, as before. The other file opens in the same viewer, rendered, at the heading the link names, or at its start. A heading is named as GitHub names it: lowercase, spaces as `-`, other punctuation left out, so `## Setup (Linux)` is `#setup-linux`, and a second heading with the same name is `#setup-linux-1`. **Backspace** goes back to where you were, through up to 1,000 links. With the mouse on, a click on a link follows it, and a click on `Backspace` in the footer goes back; the side buttons of a mouse (back, forward) do not reach Xylem. The footer shows `Tab link` when there are links, `Enter follow` when one is chosen on the screen, and `Backspace back` when there is somewhere to go back to.
+
+A Markdown file is treated as hostile, and a link never opens, runs or fetches anything else. These are never followed, and show as before, their address beside the text:
+
+- a link with a scheme: `https:`, `http:`, `file:`, `mailto:`, any other;
+- an absolute path (`/etc/x.md`, `//host/x.md`, `C:/x.md`), a path with a `\`, a `?` or a control character;
+- a file whose name does not end in `.md` or `.markdown`, including one whose real name does not (a link `x.md` that is a symbolic link to `x.txt`);
+- a path that leaves the folder of the first file opened: by `..` above it, or through a symbolic link, the real path is what counts;
+- a folder, a device or anything else that is not a regular file, and a file over 8 MiB (the limit of rendering) or one that does not render;
+- inside an archive or on a remote machine, a link to another file: only links to a heading of the same file are followed there.
+
+A link that cannot be followed shows why in the note, and the view stays. Autoview (F7) follows no link.
 
 Markdown itself hides a few things: link definitions that nothing uses, and table cells beyond the columns of the header. To see everything, `T` shows the source. Italic and strikethrough depend on the terminal and its font, so they also have a color of their own.
 
