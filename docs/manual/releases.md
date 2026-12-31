@@ -154,6 +154,11 @@ of each version are on
 - On Windows, holding Ctrl or Alt shows the CTRL or ALT menu, in Windows
   Terminal and in the classic console, as in kitty and Ghostty.
   [The menus](menus.md)
+- Create archive (F5) onto a file that exists asks whether to add to it or
+  replace it. Add writes a new archive with the new files and the old
+  entries copied as they are, without decompressing them; the old file
+  stays until the new archive is checked.
+  [Adding to an archive](archives.md#adding-to-an-archive)
 - F4 in Create archive (F5) moves the files into the archive: once it has
   been read back and checked, the originals are deleted (to the trash with
   the option on), except those that changed since they were read.

@@ -44,7 +44,17 @@ with the current file or the tagged files; The prompt opens empty: F2 puts in th
 The paths inside are relative to the list's root, as with Alt+C: in a Branch,
 subfolders are kept. It shows progress and `Esc` cancels; the file is written
 to a temporary file and only gets its name at the end. Symbolic links are
-stored as links. An existing file is not overwritten.
+stored as links.
+
+When a file with that name exists, Xylem asks whether to add to it or
+replace it (`Add` / `Replace` / `No`; see [Adding to an archive](#adding-to-an-archive)).
+With Replace, the old file stays until the new archive has been checked,
+and is then replaced in one step, keeping its permissions. If the old file
+changes while the new one is written, it is kept and the new one is dropped.
+A folder, a symbolic link, or a file with other hard links is not replaced:
+the link would become a plain file, and the other names would keep the old
+contents. The same check guards a free name: if a file appears there
+meanwhile, it is not overwritten.
 
 Before the archive gets its name, Xylem reads it back from the disk and
 compares each entry with what went in: the same names in the same order, the
@@ -60,6 +70,41 @@ before the data, exactly that many bytes go in: a file that grew is cut at the
 size it had, and one that shrank is filled with zeros, so the archive stays
 readable. A FIFO or other special file is left out of a ZIP, with an error,
 instead of waiting for a writer.
+
+### Adding to an archive
+
+`Add` writes a new archive, next to the old one, with the new files first and
+then every entry of the old archive, and puts it in the old one's place once
+checked. The old archive is never written to: `Esc`, an error or a check that
+fails leaves it byte for byte as it was. An old entry with the name of a new
+file is left out, and the message counts it ("replaced by a new file of the
+same name"); if the new file cannot be read, nothing replaces it and it is
+copied.
+
+- **ZIP**: the old entries are copied without decompressing them, so their
+  compression, dates and permissions stay, and so do entries Xylem cannot
+  read (encrypted, or compressed with BZip2). The archive's comment stays.
+- **TAR**: each old entry is copied as bytes, with its long name, PAX and
+  sparse records. A `.tar.gz` is decompressed and compressed again.
+- **The check** compares the new files as above. A copied ZIP entry must keep
+  its name, size, CRC-32 and compressed size, and its compressed bytes are
+  read to the end. A copied TAR entry must read back with the same bytes.
+
+The old archive may have come from anywhere, so Xylem refuses to add when:
+
+- its contents are not what its name says (a TAR named `.zip`);
+- a ZIP holds two entries of the same name: one of them would be lost;
+- a TAR entry is a hard link to a name a new file replaces: the link would
+  then point to the new contents;
+- it holds more than 1,000,000 entries, or a TAR header has a wrong checksum
+  or a long name or PAX record over 1 MiB;
+- the disk has less free space than the old archive plus the new files.
+
+Entries with a name Xylem does not list (`..` or an absolute path) are copied
+as they are, and the message counts them. The new archive gets the old one's
+permissions; its owner is whoever runs Xylem, as only root can give a file
+to another user. An archive open in Alt+F5 is not read again after an Add:
+leave it and open it again.
 
 ### Moving files into an archive (F4)
 

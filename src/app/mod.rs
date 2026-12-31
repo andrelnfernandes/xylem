@@ -915,6 +915,15 @@ impl App {
             if job.is_done() {
                 let job = self.archive_job.take().unwrap();
                 let delete = self.archive_delete.take();
+                let replaced = if job.adds() {
+                    String::new()
+                } else if job.replaces() {
+                    ", in place of the old one".to_string()
+                } else {
+                    String::new()
+                };
+                let (adds, kept_old, replaced_old, unlisted) =
+                    (job.adds(), job.copied, job.replaced, job.unlisted);
                 let (count, errors) = (job.total() - job.errors.len(), job.errors.clone());
                 // A move deletes only what is still as it was read.
                 let (same, changed) = match delete {
@@ -937,7 +946,26 @@ impl App {
                     self.rescan_everywhere(&[dir]);
                 }
                 let files = if count == 1 { "file" } else { "files" };
-                let mut m = format!("Archived {count} {files} into {}", dest.display());
+                let mut m = if adds {
+                    let entries = if kept_old == 1 { "entry" } else { "entries" };
+                    let mut m = format!(
+                        "Added {count} {files} to {}, with its {kept_old} {entries}",
+                        dest.display()
+                    );
+                    if replaced_old > 0 {
+                        m.push_str(&format!(
+                            ". {replaced_old} replaced by a new file of the same name"
+                        ));
+                    }
+                    if unlisted > 0 {
+                        m.push_str(&format!(
+                            ". Kept {unlisted} entries Xylem does not list (.. or absolute names)"
+                        ));
+                    }
+                    m
+                } else {
+                    format!("Archived {count} {files} into {}{replaced}", dest.display())
+                };
                 if let Some(e) = errors.first() {
                     m.push_str(&format!(". {} errors, first: {e}", errors.len()));
                 }

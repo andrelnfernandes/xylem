@@ -176,6 +176,15 @@ vollständigen Versionshinweise finden sich unter
 - Unter Windows zeigt das Halten von Ctrl oder Alt das CTRL- bzw. ALT-Menü,
   im Windows Terminal und in der klassischen Konsole, wie in kitty und
   Ghostty. [Die Menüs](menus.md)
+- Archiv erstellen (F5) auf eine vorhandene Datei fragt, ob sie ergänzt oder
+  ersetzt werden soll. Add schreibt ein neues Archiv mit den neuen Dateien und
+  den alten Einträgen, unverändert kopiert, ohne sie zu entpacken; die alte
+  Datei bleibt, bis das neue Archiv geprüft ist.
+  [Zu einem Archiv hinzufügen](archives.md#zu-einem-archiv-hinzufügen)
+- F4 in Archiv erstellen (F5) verschiebt die Dateien ins Archiv: Sobald es
+  zurückgelesen und geprüft ist, werden die Originale gelöscht (mit der Option
+  in den Papierkorb), außer denen, die sich seit dem Lesen geändert haben.
+  [Dateien in ein Archiv verschieben](archives.md#dateien-in-ein-archiv-verschieben-f4)
 - Alt+F5 öffnet eine Datei, deren Name kein Archiv angibt, anhand ihrer
   ersten Bytes: Eine `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` oder `.whl`
   ist ein ZIP, und ein umbenanntes 7z oder unkomprimiertes TAR öffnet sich
@@ -243,6 +252,13 @@ vollständigen Versionshinweise finden sich unter
   öffnet den Baum beim getippten Ordner; Archiv erstellen (F5) öffnet leer,
   mit F2 für den angebotenen Namen; V auf einem Link zu einem Ordner geht zum
   Ordner.
+- Archiv erstellen (F5) liest das neue Archiv zurück, bevor es ihm seinen
+  Namen gibt, und behält es nur, wenn jeder Eintrag den Namen, die Größe, den
+  SHA-256 und das Linkziel hat, die hineingingen. Eine Datei, die wuchs,
+  während sie in ein TAR ging, machte das Archiv unlesbar; jetzt kommt genau
+  die Größe aus ihrem Header hinein, und die Meldung nennt die Dateien, die
+  sich während des Lesens geändert haben. Ein FIFO in einem ZIP wartet nicht
+  mehr ewig. [Ein Archiv erstellen](archives.md#ein-archiv-erstellen-f5--ctrlf5)
 - Unter Windows zeigten das eingebaute Terminal (Alt+X) und ein Editor im
   Rahmen von Xylem nichts an: ConPTY fragt vor dem Schreiben nach der
   Cursorposition und bekommt jetzt eine Antwort. Oops stellt unter Windows

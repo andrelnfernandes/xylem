@@ -5,7 +5,7 @@ autor perguntou o que valia trazer. Destes dois itens a beta de 24/12 trouxe a v
 dela: no Ctrl-F5, *Move* apaga os originais só depois de reler e testar o arquivo novo, e
 *Update* acrescenta a um arquivo existente em vez de recriá-lo.
 
-**Estado: etapas 1 a 3 feitas; 4 e 5 por fazer.** As marcas **(?)** são decisões em
+**Estado: etapas 1 a 5 feitas; 6 (traduções) por fazer.** As marcas **(?)** são decisões em
 aberto, cada uma com a recomendação.
 
 ## O que existe hoje
@@ -387,6 +387,72 @@ tamanho e data); no app, mover com link simbólico (o link some, o alvo fica), F
 não fica lembrado, "não" na pergunta, nome com extensão errada, lixeira com Oops,
 conferência que falha e Esc.
 
+## Resultado da etapa 4 (2026-12-29)
+
+- Enter com um nome que já existe pergunta `old.zip exists: REPLACE it with an archive
+  of 3 files (1.2 KiB), once checked?`, com as opções `Replace` / `No`. Com o F4, a
+  mesma pergunta acrescenta `, and delete the originals`. A opção `Add` entra na
+  etapa 5.
+- Decisão 3 da Parte 2 pela recomendação: link simbólico, pasta ou arquivo com mais de
+  um hard link são recusados antes da pergunta (`… already exists, and it is a symbolic
+  link`).
+- `ArchiveJob::replacing` dá ao temporário as permissões do antigo e guarda o retrato
+  dele (`Snap`). No `finish`, o nome tem de estar como no começo: o antigo igual ao
+  retrato, ou, sem Replace, ainda livre. Senão o temporário é apagado: `old.zip changed
+  meanwhile, and was kept` ou `new.zip appeared meanwhile`. Isso fecha um buraco que
+  existia: antes, um arquivo criado com o mesmo nome durante a compactação era
+  sobrescrito pelo `rename`. Resta a janela entre essa conferência e o `rename`.
+- A mensagem final diz `…, in place of the old one`.
+- A conferência de formato pelo conteúdo não se aplica ao Replace: o antigo não é lido.
+  Um `.jar` que existe vira um zip comum, como já acontecia ao criar um `.jar`.
+- Não conferido: um arquivo compactado aberto no Alt+F5 que é substituído (decisão 4).
+
+## Resultado da etapa 5 (2026-12-29)
+
+- A pergunta, com um arquivo que existe, passou a ser `old.zip exists: ADD 3 files
+  (1.2 MB) to it, or REPLACE it, once checked?`, com `Add` / `Replace` / `No`.
+- **Decisão 1 da Parte 2, mudada no caminho:** a contagem das entradas substituídas vai
+  na mensagem final, não na pergunta. Contar antes exigiria ler a lista do antigo antes
+  de perguntar, e num `.tar.gz` isso é descomprimir tudo com a tela parada.
+- **A ordem mudou:** as entradas novas vão primeiro e as antigas depois, não o
+  contrário. Assim uma antiga só é pulada quando a nova de mesmo nome já entrou: um
+  arquivo novo que não dá para ler não custa a entrada antiga. Para quem lê o arquivo
+  compactado a ordem não importa, porque não há mais nomes repetidos.
+- `ArchiveJob::adding`: confere que o destino é um arquivo comum de um nome só (o
+  mesmo `replaceable` do Replace), que o conteúdo é o formato do nome (o `ZipArchive`
+  abre, ou o primeiro registro do tar é lido), o espaço livre (antigo mais novos) e,
+  no zip, os nomes repetidos.
+- **Nome repetido no zip:** o crate não recusa ao abrir, guarda só uma das entradas.
+  A cópia perderia a outra sem aviso. `has_duplicate_names()` recusa antes de começar.
+- **zip:** `by_index_raw` e `raw_copy_file`, com o comentário por `set_raw_comment`. A
+  conferência de uma entrada copiada compara nome, tamanho, CRC-32 e tamanho
+  comprimido, e lê os bytes comprimidos até o fim. Não descomprime: uma entrada cifrada
+  passa.
+- **tar:** `src/archive/tar_records.rs`, o copiador de blocos da etapa 1 (cerca de 300
+  linhas com os testes): confere a soma de cada cabeçalho, entende tamanho octal e base
+  256, `L`, `K`, `x` (só `path`, `linkpath` e `size`), `g` como registro sem nome, e os
+  blocos de extensão do esparso GNU. Tetos: 1 MiB por registro lido na memória, 16
+  registros antes de um cabeçalho, 4096 blocos de extensão. O nome que ele dá a cada
+  entrada é o mesmo do crate `tar` (PAX `path`, senão nome longo GNU, senão prefixo e
+  nome).
+- A conferência do Add num tar usa o mesmo leitor, não o crate: as entradas novas por
+  nome, tamanho e SHA-256 dos dados, e as copiadas pelo SHA-256 de todos os bytes do
+  registro. Criar um tar (sem Add) continua conferido pelo crate.
+- Hard link no tar que aponta para um nome substituído: o Add para com `same in
+  old.tar is a hard link to a.txt, which the new a.txt would change; nothing was
+  added`.
+- Alvo de fuzzing `tar_records`: lê, copia e exige que a cópia leia como os mesmos
+  registros. Três sementes feitas com o GNU tar: GNU com esparso de 7 trechos (com bloco
+  de extensão), nome longo, link e hard link; PAX; PAX esparso. Um teste confere que as
+  três são copiadas byte a byte.
+- Não feito: recarregar uma árvore do Alt+F5 que mostra o arquivo compactado alterado
+  (decisão 4). O manual diz para sair e abrir de novo. O teto de bytes descomprimidos
+  do `.tar.gz` também ficou de fora: a saída é recomprimida, então o temporário cresce
+  com o tamanho comprimido, e o espaço livre é conferido antes; um `.tar.gz` que
+  descomprime a terabytes de dados custa tempo, mas os dados de um registro são
+  copiados (ou pulados) em fatias de 4 MiB dentro do orçamento de cada passo, e o Esc
+  interrompe entre fatias.
+
 ## Desenho
 
 - **`src/archive.rs`**
@@ -419,9 +485,9 @@ conferência que falha e Esc.
 2. **Feita em 2026-12-28** (resultado abaixo): a conferência ligada em toda criação,
    com hash durante a gravação e releitura antes do `rename`.
 3. **Feita em 2026-12-29** (resultado abaixo): F4, pergunta, retrato, apagar.
-4. **Parte 2, Replace**: o caso simples da pergunta nova.
-5. **Parte 2, Add**: primeiro o `.zip`. Depois o copiador de blocos do tar, com seu
-   alvo de fuzzing, e então `.tar` e `.tar.gz`.
+4. **Feita em 2026-12-29** (resultado abaixo): Replace, o caso simples da pergunta nova.
+5. **Feita em 2026-12-29** (resultado acima): Add em `.zip`, `.tar` e `.tar.gz`, com o
+   copiador de blocos do tar e seu alvo de fuzzing.
 6. **Manual em inglês** (`archives.md`, `commands-keys.md`), a ajuda de contexto, o
    BACKLOG. As seis traduções só no fim, com o OK do autor.
 

@@ -540,6 +540,12 @@ pub fn mobipocket(data: &[u8]) {
     }
 }
 
+/// A TAR read record by record, as Add copies an archive that exists: the
+/// copy must read back as the same records.
+pub fn tar_records(data: &[u8]) {
+    archive::tar_records::fuzz(data);
+}
+
 /// A Norton Guide: read whole, then made the document the viewer shows.
 pub fn norton_guide(data: &[u8]) {
     let _ = ng::is_guide(Path::new("g.ng"), data);
@@ -641,7 +647,7 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 16] = [
+const TARGETS: [Target; 17] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
@@ -658,6 +664,7 @@ const TARGETS: [Target; 16] = [
     ("nesting", nesting),
     ("torrent", torrent),
     ("mobipocket", mobipocket),
+    ("tar_records", tar_records),
 ];
 
 #[cfg(test)]
@@ -737,6 +744,8 @@ mod tests {
         ] {
             write("archive", name, &with(first, &tar(kind)));
         }
+
+        write("tar_records", "tar", &tar(Kind::Tar));
 
         // A reading in two frames, each with its length before it.
         {

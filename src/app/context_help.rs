@@ -23,7 +23,7 @@ impl App {
                 | ConfirmKind::RestoreTrash(_) => "delete",
                 ConfirmKind::CreateDest { .. } => "copy-move",
                 ConfirmKind::Graft { .. } | ConfirmKind::GraftCopy { .. } => "tree#graft",
-                ConfirmKind::ArchiveMove { .. } => "archives",
+                ConfirmKind::Archive { .. } => "archives",
                 ConfirmKind::Compare { .. } => "compare",
                 ConfirmKind::Sort(_) => "sort",
                 ConfirmKind::Kbyte(_) => "info",

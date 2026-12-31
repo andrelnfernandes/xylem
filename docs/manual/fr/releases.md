@@ -175,6 +175,17 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Sous Windows, maintenir Ctrl ou Alt affiche le menu CTRL ou ALT, dans
   Windows Terminal et dans la console classique, comme dans kitty et Ghostty.
   [Les menus](menus.md)
+- Créer une archive (F5) sur un fichier qui existe demande s'il faut y
+  ajouter ou le remplacer. Add écrit une nouvelle archive avec les nouveaux
+  fichiers et les anciennes entrées copiées telles quelles, sans les
+  décompresser ; l'ancien fichier reste jusqu'à ce que la nouvelle archive
+  soit vérifiée.
+  [Ajouter à une archive](archives.md#ajouter-à-une-archive)
+- F4 dans créer une archive (F5) déplace les fichiers dans l'archive : une
+  fois qu'elle a été relue et vérifiée, les originaux sont supprimés (vers la
+  corbeille avec l'option active), sauf ceux qui ont changé depuis leur
+  lecture.
+  [Déplacer des fichiers dans une archive](archives.md#déplacer-des-fichiers-dans-une-archive-f4)
 - Alt+F5 ouvre d'après ses premiers octets un fichier dont le nom n'indique
   aucune archive : un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
   est un ZIP, et un 7z ou un TAR non compressé renommé s'ouvre aussi. Entrée
@@ -241,6 +252,13 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   F2 ouvre l'arborescence sur le dossier tapé ; créer une archive (F5)
   s'ouvre vide, avec F2 pour le nom proposé ; V sur un lien vers un dossier
   va dans ce dossier.
+- Créer une archive (F5) relit la nouvelle archive avant de lui donner son
+  nom, et ne la garde que si chaque entrée a le nom, la taille, le SHA-256 et
+  la cible de lien qui y sont entrés. Un fichier qui grandissait pendant son
+  entrée dans un TAR rendait l'archive illisible ; désormais c'est exactement
+  la taille de son en-tête qui entre, et le message indique quels fichiers ont
+  changé pendant leur lecture. Un FIFO dans un ZIP n'attend plus
+  indéfiniment. [Créer une archive](archives.md#créer-une-archive-f5--ctrlf5)
 - Sous Windows, le terminal intégré (Alt+X) et un éditeur dans le cadre de
   Xylem n'affichaient rien : ConPTY demande où est le curseur avant d'écrire,
   et reçoit maintenant une réponse. Oops sous Windows restaure depuis la

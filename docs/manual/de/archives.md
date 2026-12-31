@@ -49,4 +49,99 @@ Wurzel der Liste, genau wie bei Alt+C: In einer Branch-Ansicht bleiben
 Unterordner erhalten. Der Fortschritt wird angezeigt und `Esc` bricht ab; das
 Archiv wird zunächst in eine temporäre Datei geschrieben und erhält erst am
 Ende seinen endgültigen Namen. Symbolische Links werden als Links gespeichert.
-Eine bereits vorhandene Datei wird nicht überschrieben.
+
+Wenn eine Datei mit diesem Namen existiert, fragt Xylem, ob sie ergänzt oder
+ersetzt werden soll (`Add` / `Replace` / `No`; siehe
+[Zu einem Archiv hinzufügen](#zu-einem-archiv-hinzufügen)).
+Bei Replace bleibt die alte Datei, bis das neue Archiv geprüft ist, und wird
+dann in einem Schritt ersetzt, unter Beibehaltung ihrer Berechtigungen.
+Ändert sich die alte Datei, während die neue geschrieben wird, bleibt sie,
+und die neue wird verworfen. Ein Ordner, ein symbolischer Link oder eine Datei
+mit weiteren Hardlinks wird nicht ersetzt: Der Link würde zu einer
+gewöhnlichen Datei, und die anderen Namen behielten den alten Inhalt.
+Dieselbe Prüfung schützt einen freien Namen: Taucht dort inzwischen eine
+Datei auf, wird sie nicht überschrieben.
+
+Bevor das Archiv seinen Namen erhält, liest Xylem es von der Festplatte zurück
+und vergleicht jeden Eintrag mit dem, was hineinging: dieselben Namen in
+derselben Reihenfolge, dieselben Größen, derselbe SHA-256 des Inhalts
+(berechnet, während jede Datei gelesen wurde) und dieselben Linkziele. Weicht
+etwas ab, wird das Archiv gelöscht, und die Meldung nennt den Eintrag, der
+nicht übereinstimmte. Die Fußzeile zeigt das als „Checking the archive“;
+auch hier bricht `Esc` ab. Bei 760 MB dauerte es etwa 1 Sekunde, gegenüber
+etwa 20 Sekunden für das Schreiben einer `.zip`- oder `.tar.gz`-Datei.
+
+Eine Datei, die sich während des Lesens ändert, kommt so hinein, wie sie
+gelesen wurde, und die Meldung zählt sie („changed while being read“). In
+einem TAR, dessen Header die Größe vor den Daten angibt, kommen genau so viele
+Bytes hinein: Eine gewachsene Datei wird bei ihrer früheren Größe
+abgeschnitten, eine geschrumpfte mit Nullen aufgefüllt, damit das Archiv
+lesbar bleibt. Ein FIFO oder eine andere Spezialdatei wird mit einer
+Fehlermeldung aus einem ZIP weggelassen, statt auf einen Schreiber zu warten.
+
+### Zu einem Archiv hinzufügen
+
+`Add` schreibt neben dem alten ein neues Archiv, zuerst mit den neuen Dateien
+und dann mit jedem Eintrag des alten Archivs, und setzt es nach der Prüfung an
+die Stelle des alten. In das alte Archiv wird nie geschrieben: `Esc`, ein
+Fehler oder eine fehlgeschlagene Prüfung lassen es Byte für Byte, wie es war.
+Ein alter Eintrag mit dem Namen einer neuen Datei wird weggelassen, und die
+Meldung zählt ihn („replaced by a new file of the same name“); lässt sich die
+neue Datei nicht lesen, ersetzt ihn nichts, und er wird kopiert.
+
+- **ZIP**: Die alten Einträge werden kopiert, ohne sie zu entpacken, sodass
+  ihre Kompression, Datumsangaben und Berechtigungen bleiben, ebenso Einträge,
+  die Xylem nicht lesen kann (verschlüsselt oder mit BZip2 komprimiert). Der
+  Kommentar des Archivs bleibt.
+- **TAR**: Jeder alte Eintrag wird als Bytes kopiert, mit seinen Datensätzen
+  für lange Namen, PAX und Sparse-Dateien. Eine `.tar.gz` wird entpackt und
+  neu komprimiert.
+- **Die Prüfung** vergleicht die neuen Dateien wie oben. Ein kopierter
+  ZIP-Eintrag muss Namen, Größe, CRC-32 und komprimierte Größe behalten, und
+  seine komprimierten Bytes werden bis zum Ende gelesen. Ein kopierter
+  TAR-Eintrag muss sich mit denselben Bytes zurücklesen lassen.
+
+Das alte Archiv kann von überall stammen, daher lehnt Xylem das Hinzufügen
+ab, wenn:
+
+- sein Inhalt nicht dem entspricht, was sein Name sagt (ein TAR namens
+  `.zip`);
+- ein ZIP zwei Einträge desselben Namens enthält: Einer davon ginge verloren;
+- ein TAR-Eintrag ein Hardlink auf einen Namen ist, den eine neue Datei
+  ersetzt: Der Link zeigte dann auf den neuen Inhalt;
+- es mehr als 1.000.000 Einträge enthält oder ein TAR-Header eine falsche
+  Prüfsumme oder einen langen Namen oder PAX-Datensatz über 1 MiB hat;
+- auf der Festplatte weniger Platz frei ist als altes Archiv plus neue
+  Dateien zusammen.
+
+Einträge mit einem Namen, den Xylem nicht auflistet (`..` oder ein absoluter
+Pfad), werden unverändert kopiert, und die Meldung zählt sie. Das neue Archiv
+erhält die Berechtigungen des alten; sein Besitzer ist, wer Xylem ausführt, da
+nur root eine Datei einem anderen Benutzer geben kann. Ein in Alt+F5 offenes
+Archiv wird nach einem Add nicht neu gelesen: Verlassen Sie es und öffnen Sie
+es erneut.
+
+### Dateien in ein Archiv verschieben (F4)
+
+`F4` in der Eingabezeile wechselt zwischen Kopieren der Dateien ins Archiv und
+Verschieben: Die Eingabezeile zeigt dann `ARCHIVE and DELETE`. Die Wahl wird
+nicht behalten, jedes F5 beginnt also mit Kopieren. Enter fragt zuerst nach,
+mit der Anzahl der Dateien und ihrer Größe.
+
+Die Originale werden erst gelöscht, wenn das Archiv die Prüfung oben bestanden
+und seinen Namen erhalten hat. Jede Datei wird dann noch einmal angesehen und
+nur gelöscht, wenn sie noch die Größe, Änderungszeit und Art (unter Unix auch
+den Inode) hat, die sie vor dem Lesen hatte. Eine Datei, die sich geändert
+hat, inzwischen oder seitdem, bleibt, und die Meldung zählt sie („kept,
+changed while archiving“). Eine Datei, die nicht gelesen werden konnte, ist
+nicht im Archiv und wird daher auch nicht gelöscht. Ein symbolischer Link wird
+als Link gelöscht; sein Ziel bleibt. Leer gewordene Ordner bleiben; Prune
+entfernt sie.
+
+Die Dateien kommen in den Papierkorb, wenn die Option „in den Papierkorb
+löschen“ (F12) an ist, wie beim Löschen, und Oops holt sie zurück. Bis die
+Prüfung endet, lassen `Esc` oder eine fehlgeschlagene Prüfung jedes Original
+an seinem Platz und kein Archiv zurück; hat das Löschen begonnen, hält `Esc`
+es an, und das Archiv ist vollständig. Nichts hindert ein anderes Programm
+daran, zwischen diesem letzten Blick und dem Löschen in eine Datei zu
+schreiben.
