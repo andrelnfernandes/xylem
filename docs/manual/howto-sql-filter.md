@@ -48,4 +48,6 @@ quotes, and numbers are written whole.
   add up to more than 2 GiB, or are on another machine.
 
 See also: [Filespec](filespec.md), [tags](tagging.md),
-[copying with paths](howto-copy-with-paths.md).
+[copying with paths](howto-copy-with-paths.md),
+[finding files by words](howto-seek-words.md),
+[using what seeK found](howto-seek-use.md).

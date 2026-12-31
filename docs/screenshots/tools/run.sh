@@ -94,7 +94,7 @@ run branch-tagged dark "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "$D$D"
 run git-menu git-dark "*" sleep:1 "$(down 12)" "\r" "$(down 7)" "\007"
 run split dark "*" sleep:1 "$(down 12)" "\033[19~" "$(up 8)"
 run terminal dark "*" sleep:1 "$(down 12)" "\033x" sleep:1.5 "cd model && ls\r" sleep:1
-run terminal-tagged dark "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "\033x" sleep:1.5 "\014" "wc -c " "\033o" "\r" sleep:1
+run terminal-tagged dark "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "\033x" sleep:1.5 "\014" "wc -c " "\033o" sleep:8 "\r" sleep:3
 run viewer dark "*" sleep:1 "$(down 12)" "\r" "$(down 10)" v sleep:1
 # The Usage view (Alt+U) of the whole home directory.
 root=/home/user
@@ -120,7 +120,7 @@ run demo-intro dark hold:1.5 "*" hold:1 "\033x" hold:1 "type:cd xylem/src" hold:
 run demo-branch dark hold:1.2 "*" hold:1 b hold:2 f hold:.6 "type:*.jpg" hold:.5 "\r" hold:2 \
   "\024" hold:1 cover hold:3 "$(down 6)" hold:2.5
 # The file list filtered by a SQL condition, for the home page.
-run sql-filter dark sleep:1 k "type:ext = '\''jpg'\'' AND size > 1000000" sleep:1 "\r" sleep:1
+run sql-filter dark sleep:1 k "type:ext = '\''jpg'\'' AND size > 1000000" sleep:1 sleep:8 "\r" sleep:3
 # The short videos on the website, with the demo files.
 root=/home/user/showcase
 # A database: the list of tables, a filter, a query with a join, and what it refuses.
@@ -163,6 +163,35 @@ run howto-sql-filter dark hold:1 "step:cursor on projects  K" k hold:1.5 \
   "step:ext = '\''jpg'\'' AND size > 1000000" "type:ext = '\''jpg'\'' AND size > 1000000" sleep:.5 snap hold:2.5 "expect:12 found" \
   "step:Enter" "\r" hold:2 "expect:12 files found" \
   "step:Ctrl+T" "\024" hold:1 "expect:■ " "expect:IMG_20240201.jpg" hold:4
+# How-to: find files by the words in their text (seeK), then by a condition.
+run howto-seek-words dark hold:1 "step:cursor on projects  K" k hold:1.5 \
+  "step:landlock" "type:landlock" sleep:2 snap hold:3 "expect:2 found" \
+  "step:Ctrl+U  words('\''landlock*'\'') AND size > 50000" "\025" hold:.6 "type:words('\''landlock*'\'') AND size > 50000" sleep:2 snap hold:3 \
+  "step:Enter" "\r" hold:2 "expect:2 files found" hold:4
+# How-to: index the words of a folder, so seeK answers from the index.
+run howto-seek-index dark hold:1 "step:cursor on projects  K  landlock" k hold:1 "type:landlock" sleep:2 snap hold:2.5 \
+  "expect:read from the disk" \
+  "step:Alt+N" "\033n" hold:3 \
+  "step:W" w sleep:3 snap hold:3 "expect:Indexed /home/user/projects" \
+  "step:Esc" "\033" sleep:2 snap hold:4 "expect:the index of this folder answered"
+# How-to: a catalog of the disk, so seeK on the whole disk answers from it first.
+run howto-seek-disk dark hold:1 "step:cursor on projects  K" k hold:1.2 \
+  "step:Alt+N  F" "\033n" hold:1.5 f sleep:3 snap hold:2.5 "expect:Files of the disk   /home" \
+  "step:Esc  Tab" "\033" hold:1 "\t" hold:2 "expect:the whole disk" \
+  "step:ext = '\''mp4'\''" "type:ext = '\''mp4'\''" sleep:1 snap hold:3 "expect:checked the disk since the catalog of" "expect:birthday.mp4" \
+  "step:Enter  Enter" sleep:6 "\r" hold:2.5 "expect:/home becomes the tree of this window" "\r" sleep:1 hold:4 "expect:2 files found"
+# How-to: what the indexes take in the cache, and deleting one.
+run howto-seek-space dark hold:1 "step:cursor on projects  K" k hold:1.2 \
+  "step:Alt+N  W  F" "\033n" hold:1.5 w sleep:2 snap hold:1.5 f sleep:3 snap hold:3.5 "expect:95.1 KiB" "expect:238 files" \
+  "step:↑  Del" "\033[A" hold:1 "\033[3~" hold:2.5 "expect:Delete the index of" \
+  "step:Y" y sleep:1 hold:4 "expect:The index of /home/user/projects was deleted"
+# How-to: use the results of seeK: tag them, put them in a zip, and list them in a CSV with Batch.
+run howto-seek-use dark hold:1 "step:cursor on projects  K" k hold:1.2 \
+  "step:ext = '\''jpg'\'' AND size > 1000000  Enter" "type:ext = '\''jpg'\'' AND size > 1000000" sleep:.5 snap hold:1.5 "\r" hold:2 "expect:12 files found" \
+  "step:Ctrl+T" "\024" hold:1.5 \
+  "step:Ctrl+F5  big-photos.zip  Enter" "\033[15;5~" hold:1.2 "\025" "type:big-photos.zip" hold:.6 "\r" sleep:2 snap hold:2.5 "expect:Archived 12 files into /home/user/projects/big-photos.zip" \
+  "step:Ctrl+B  big-photos.csv  Enter" "\002" hold:1.2 "\025" "type:big-photos.csv" hold:.6 "\r" hold:1.5 \
+  "step:%N;%S  Enter" "type:%N;%S" hold:.8 "\r" sleep:1 hold:4 "expect:Wrote 12 lines to /home/user/projects/big-photos.csv"
 # How-to: use the tagged files in a command of the built-in terminal.
 run howto-terminal-tagged dark hold:1 "step:cursor on notes  →  Enter" "$D$D" hold:.6 "\033[C" hold:.6 "\r" hold:1.2 \
   "step:Ctrl+T" "\024" hold:1.5 \

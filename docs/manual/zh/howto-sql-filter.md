@@ -35,4 +35,4 @@
 - **预期的文件未出现在结果中。** 看 `Where` 一行：Tab 切换输入框查找的位置（tagged、the list、this folder、folder and subfolders、the whole disk），F2 另选一个文件夹。
 - **`content` 会先询问。** 只有需要读取的文件合计超过 2 GiB，或在另一台机器上时才会询问。
 
-另请参阅：[Filespec](filespec.md)、[标记](tagging.md)、[保留路径复制](howto-copy-with-paths.md)。
+另请参阅：[Filespec](filespec.md)、[标记](tagging.md)、[保留路径复制](howto-copy-with-paths.md)、[按文件中的词查找文件](howto-seek-words.md)、[使用 seeK 找到的文件](howto-seek-use.md)。

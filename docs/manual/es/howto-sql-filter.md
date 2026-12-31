@@ -49,4 +49,6 @@ va entre comillas simples y los números se escriben enteros.
 
 Véase también: [Filespec](filespec.md),
 [Marcas y operaciones en grupo](tagging.md),
-[copiar archivos conservando las rutas](howto-copy-with-paths.md).
+[copiar archivos conservando las rutas](howto-copy-with-paths.md),
+[encontrar archivos por palabras](howto-seek-words.md),
+[usar lo que encontró seeK](howto-seek-use.md).

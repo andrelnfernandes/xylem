@@ -44,6 +44,12 @@ und `content LIKE '%text%'` ist Teil einer Bedingung. **Ctrl+S** durchsucht
 die markierten Dateien nach einem Stück Text und hebt die Markierung derer
 ohne ihn auf, und Ctrl+V zeigt dann jeden Treffer.
 
+Schritt für Schritt: [Dateien nach Wörtern finden](howto-seek-words.md),
+[einen Ordner indizieren](howto-seek-index.md) und
+[die ganze Platte durchsuchen](howto-seek-disk.md). Ein Index belegt Platz im
+Xylem-Cache, etwa 40 % des Textes, den er abdeckt:
+[die Messungen](sql.md#der-platz-eines-index).
+
 Beide lesen UTF-8, UTF-16 und Windows-1252. Sie unterscheiden sich darin, was
 sie hinterlassen: seeK macht die gefundenen Dateien zur Liste und markiert
 nichts; Ctrl+S bleibt in der Liste, die Sie haben, hebt die Markierung der

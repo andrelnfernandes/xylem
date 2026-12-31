@@ -85,7 +85,8 @@ fn place_line(sb: &Seek, root: &str, width: u16) -> Line<'static> {
                 fmt_num(sb.candidates as u64)
             ),
             (None, Some(made)) if d.catalog_broken.is_none() => format!(
-                "{top} · checking the disk since the catalog of {}: {} folders, {} new files",
+                "{top} · {} the disk since the catalog of {}: {} folders, {} new files",
+                if sb.reading { "checking" } else { "checked" },
                 crate::catalog::date(made),
                 fmt_num(folders as u64),
                 fmt_num(sb.candidates.saturating_sub(d.from_catalog) as u64)

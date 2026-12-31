@@ -51,4 +51,6 @@ steht in einfachen Anführungszeichen, Zahlen werden als Ganzes geschrieben.
 
 Siehe auch: [Filespec](filespec.md),
 [Markierungen und Gruppenoperationen](tagging.md),
-[Dateien mit Pfaden kopieren](howto-copy-with-paths.md).
+[Dateien mit Pfaden kopieren](howto-copy-with-paths.md),
+[Dateien nach Wörtern finden](howto-seek-words.md),
+[mit dem arbeiten, was seeK gefunden hat](howto-seek-use.md).

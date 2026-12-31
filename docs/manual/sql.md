@@ -216,7 +216,7 @@ Words, and `words()`, can be answered by an **index** of the branch, and then no
 |  | No index | With an index |
 |---|---|---|
 | Answer | each file is read when seeK runs | at once |
-| Cost | time at every condition | time and space when indexing |
+| Cost | time at every condition | time when indexing, and [space in the cache](#the-space-an-index-takes) |
 | Looks for | words, and pieces of text (`content LIKE`) | words and the starts of words |
 | A file changed since | its contents now | read again, as with no index |
 | Where | anywhere logged | only in the branches indexed with Alt+N |
@@ -226,6 +226,17 @@ The box reads by itself only the files the index does not answer for. The index 
 What the index leaves out: binary files, files over 64 MiB (seeK reads them), symbolic links, and these folders and files, which are big and change all the time or hold secrets: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. The list of ignored patterns can be configured with `index_ignore` in `config.toml` or on the setup screen (F12, page 4, E). Removing secret patterns copies them into the index. Files on a remote machine, in an archive or on a cloud mount are not indexed.
 
 The index is a copy of the words of the files, kept in Xylem's cache (`~/.cache/xylem/index`, in a folder only you can read; `%LOCALAPPDATA%\xylem\cache\index` on Windows) until you delete it in the indexes, or delete that folder. An index that cannot be read (damaged, or of another version of Xylem) is said in the box, its files are read instead, and Enter on its line in the indexes makes it again.
+
+### The space an index takes
+
+An index keeps the words of the text files of the branch: binary files (PDF and Office files among them) are only marked as binary, and take next to nothing. Its size follows the amount of text, not the size of the branch. Measured on Linux, with the default `index_ignore`:
+
+| Branch | Files | Index | Made in | Made again, nothing changed |
+|---|---|---|---|---|
+| the source of Xylem (148 MB, about 9.3 MB of it text) | 19,810, of them 3,505 text | 3.9 MB | 1.1 s | 0.3 s |
+| a home folder | 949,174, of them 447,112 text | about 1 GB | 6 min 21 s | 12 s (27 files had changed) |
+
+On these two, the index took about 40% of the text indexed, or about 2.4 KB a text file. A branch of code, notes or logs gets a large index; one of photos, videos and archives a small one. The indexes (Alt+N) show the size of each, and Del deletes one: see [how](howto-seek-space.md).
 
 ### A catalog of the disk
 

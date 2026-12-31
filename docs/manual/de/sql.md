@@ -216,7 +216,7 @@ Wörter und `words()` können von einem **Index** des Zweigs beantwortet werden,
 |  | Ohne Index | Mit Index |
 |---|---|---|
 | Antwort | jede Datei wird gelesen, wenn seeK läuft | sofort |
-| Kosten | Zeit bei jeder Bedingung | Zeit und Speicher beim Indizieren |
+| Kosten | Zeit bei jeder Bedingung | Zeit beim Indizieren und [Platz im Cache](#der-platz-eines-index) |
 | Sucht nach | Wörtern und Textstücken (`content LIKE`) | Wörtern und Wortanfängen |
 | Datei danach geändert | ihr jetziger Inhalt | wird neu gelesen, wie ohne Index |
 | Wo | überall, wo eingelesen ist | nur in Zweigen mit Alt+N-Index |
@@ -226,6 +226,17 @@ Das Feld liest von selbst nur die Dateien, für die der Index nicht antwortet. D
 Vom Index ausgeschlossen sind: Binärdateien, Dateien über 64 MiB (seeK liest sie), symbolische Links sowie diese Ordner und Dateien, die groß sind und sich ständig ändern oder Geheimnisse enthalten: `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`. Die Liste der ignorierten Muster lässt sich mit `index_ignore` in `config.toml` oder auf dem Einrichtungsbildschirm (F12, Seite 4, E) ändern. Das Entfernen von Geheimnismustern übernimmt sie in den Index. Dateien auf Remote-Maschinen, in Archiven oder Cloud-Mounts werden nicht indiziert.
 
 Der Index ist eine Kopie der Wörter der Dateien im Xylem-Cache (`~/.cache/xylem/index`, in einem nur für Sie lesbaren Ordner; `%LOCALAPPDATA%\xylem\cache\index` unter Windows), bis Sie ihn in den Indizes oder durch Löschen dieses Ordners entfernen. Ein unlesbarer Index (beschädigt oder von einer anderen Xylem-Version) wird im Feld gemeldet, seine Dateien werden stattdessen gelesen, und Enter auf seiner Zeile in den Indizes erstellt ihn neu.
+
+### Der Platz eines Index
+
+Ein Index behält die Wörter der Textdateien des Zweigs: Binärdateien (darunter PDF- und Office-Dateien) werden nur als binär vermerkt und belegen fast nichts. Seine Größe folgt der Menge an Text, nicht der Größe des Zweigs. Gemessen unter Linux, mit dem voreingestellten `index_ignore`:
+
+| Zweig | Dateien | Index | Erstellt in | Neu erstellt, nichts geändert |
+|---|---|---|---|---|
+| der Quellcode von Xylem (148 MB, davon etwa 9,3 MB Text) | 19.810, davon 3.505 Text | 3,9 MB | 1,1 s | 0,3 s |
+| ein Home-Verzeichnis | 949.174, davon 447.112 Text | etwa 1 GB | 6 min 21 s | 12 s (27 Dateien hatten sich geändert) |
+
+Bei diesen beiden belegte der Index etwa 40 % des indizierten Textes, oder etwa 2,4 KB pro Textdatei. Ein Zweig mit Code, Notizen oder Logs bekommt einen großen Index; einer mit Fotos, Videos und Archiven einen kleinen. Die Indizes (Alt+N) zeigen die Größe jedes einzelnen, und Del löscht einen: siehe [wie](howto-seek-space.md).
 
 ### Ein Katalog der Platte
 

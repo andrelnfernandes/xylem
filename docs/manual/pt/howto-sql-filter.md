@@ -50,4 +50,6 @@ disponíveis.
   arquivos a ler somam mais de 2 GiB, ou estão em outra máquina.
 
 Veja também: [Filespec](filespec.md), [Marcações](tagging.md),
-[copiar arquivos mantendo os caminhos](howto-copy-with-paths.md).
+[copiar arquivos mantendo os caminhos](howto-copy-with-paths.md),
+[encontrar arquivos pelas palavras](howto-seek-words.md),
+[usar o que o seeK encontrou](howto-seek-use.md).

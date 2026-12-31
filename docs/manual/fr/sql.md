@@ -216,7 +216,7 @@ Les mots, et `words()`, peuvent être résolus par un **index** de la branche, �
 |  | Sans index | Avec un index |
 |---|---|---|
 | Réponse | chaque fichier est lu quand seeK s'exécute | instantanée |
-| Coût | temps à chaque requête | temps et espace lors de l'indexation |
+| Coût | temps à chaque requête | temps lors de l'indexation, et [place dans le cache](#la-place-que-prend-un-index) |
 | Recherche | des mots, et des morceaux de texte (`content LIKE`) | des mots et des débuts de mots |
 | Fichier modifié depuis | son contenu actuel | relu directement, comme sans index |
 | Emplacement | tout emplacement lu | uniquement dans les branches indexées avec Alt+N |
@@ -226,6 +226,17 @@ La boîte ne lit d'elle-même que les fichiers auxquels l'index ne répond pas. 
 Ce que l'index ignore : fichiers binaires, fichiers de plus de 64 Mio (seeK les lit), liens symboliques et les dossiers et fichiers configurés dans `index_ignore` dans `config.toml` (ou dans F12, page 4, option E ; par défaut : `.git`, `target`, `node_modules`, `.ssh`, `.gnupg`, `.env`, `*.key`, `*.pem`, `id_rsa`, `id_ed25519`). Retirer les motifs de secrets copie clés privées et mots de passe dans l'index. Les fichiers distants, dans une archive ou sur un montage cloud ne sont pas indexés.
 
 L'index est une copie des mots des fichiers conservée dans le cache de Xylem (`~/.cache/xylem/index`, dans un dossier accessible uniquement à vous ; `%LOCALAPPDATA%\xylem\cache\index` sous Windows) jusqu'à suppression dans les index ou effacement du dossier. Un index illisible (endommagé ou issu d'une autre version) est signalé dans la boîte, ses fichiers sont lus directement et Enter sur sa ligne dans les index le recrée.
+
+### La place que prend un index
+
+Un index garde les mots des fichiers texte de la branche : les fichiers binaires (dont les fichiers PDF et Office) sont seulement marqués comme binaires, et ne prennent presque rien. Sa taille suit la quantité de texte, non la taille de la branche. Mesuré sous Linux, avec l'`index_ignore` par défaut :
+
+| Branche | Fichiers | Index | Créé en | Refait, rien n'ayant changé |
+|---|---|---|---|---|
+| le source de Xylem (148 Mo, dont environ 9,3 Mo de texte) | 19 810, dont 3 505 texte | 3,9 Mo | 1,1 s | 0,3 s |
+| un dossier personnel | 949 174, dont 447 112 texte | environ 1 Go | 6 min 21 s | 12 s (27 fichiers avaient changé) |
+
+Sur ces deux branches, l'index a pris environ 40 % du texte indexé, soit environ 2,4 Ko par fichier texte. Une branche de code, de notes ou de journaux obtient un gros index ; une branche de photos, de vidéos et d'archives, un petit. Les index (Alt+N) affichent la taille de chacun, et Del en supprime un : voir [comment](howto-seek-space.md).
 
 ### Un catalogue du disque
 

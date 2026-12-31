@@ -49,4 +49,6 @@ place entre guillemets simples et les nombres s'écrivent entiers.
 
 Voir aussi : [Filespec](filespec.md),
 [Marquage et opérations groupées](tagging.md),
-[copier des fichiers en gardant les chemins](howto-copy-with-paths.md).
+[copier des fichiers en gardant les chemins](howto-copy-with-paths.md),
+[trouver des fichiers par les mots](howto-seek-words.md),
+[utiliser les fichiers trouvés par seeK](howto-seek-use.md).
