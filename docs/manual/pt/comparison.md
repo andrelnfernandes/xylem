@@ -80,8 +80,8 @@ do terminal só no Kitty e no Ghostty, e em meios blocos nos outros. Um sistema 
 (yazi, nnn, ranger, lf, far2l): o Xylem não tem, só o eXecute e o Batch.
 Teclas do vi desde o início (ranger, lf, yazi, vifm), onde o Xylem tem seus
 próprios comandos de uma letra. Anos de uso por muita gente, e versões para
-macOS e Windows testadas, enquanto o Xylem é novo, não foi testado num Mac e é
-experimental no Windows.
+macOS e Windows testadas, enquanto o Xylem é novo, foi testado em só dois Macs
+(um Intel, um Apple silicon) e é experimental no Windows.
 
 ## ZTreeWin
 

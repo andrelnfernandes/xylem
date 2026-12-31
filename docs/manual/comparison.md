@@ -79,7 +79,8 @@ plugin system and the plugins already written for it (yazi, nnn, ranger, lf,
 far2l): Xylem has none, only eXecute and Batch. vi keys from the start
 (ranger, lf, yazi, vifm), where Xylem has its own one-letter commands. Years of
 use by many people, and macOS and Windows builds that are tested, where Xylem
-is new, untested on a Mac, and experimental on Windows.
+is new, tried on only two Macs (one Intel, one Apple silicon), and experimental
+on Windows.
 
 ## ZTreeWin
 
