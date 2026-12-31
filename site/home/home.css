@@ -111,27 +111,19 @@ h1 {
 }
 h1 em { font-style: normal; color: var(--yellow); }
 .lead { margin: 0 0 1.3em; }
-.command {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0.55em 0.6em 0.55em 0.9em;
-  background: var(--code);
-  border: 1px solid var(--line);
-  overflow-x: auto;
-}
-.command::before { content: "$"; font-family: var(--mono); color: var(--cyan); }
-.command code { padding: 0; background: none; font-size: 1em; white-space: nowrap; }
-.copy {
-  margin-left: auto;
-  padding: 0.3em 0.9em;
-  border: 0;
+/* The fast way first: the release's files; every other way below. */
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1.4em; }
+.download {
+  padding: 0.55em 1.1em;
   background: var(--yellow);
   color: var(--on-yellow);
-  font: 700 0.85rem var(--mono);
-  cursor: pointer;
+  font: 700 0.95rem var(--mono);
+  text-decoration: none;
 }
-.platforms, .install-more { font-size: 0.9em; color: var(--muted); margin: 0.9em 0 0; }
+.download:hover, .download:focus-visible { filter: brightness(1.1); }
+.install-more { font-family: var(--mono); font-size: 0.9em; }
+.install-more::after { content: " ↓"; }
+.platforms { font-size: 0.9em; color: var(--muted); margin: 0.9em 0 0; }
 
 /* The demo: tabs over the videos. Without the script the six covers come
    one after the other, each a link to its video. */
@@ -158,20 +150,12 @@ h1 em { font-style: normal; color: var(--yellow); }
 .film video { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: #0c0c0c; }
 .film-note { margin: 0.9em 0 0; font-size: 0.95em; }
 
-/* The bands: three numbered points and a screen, changing sides. */
+/* The bands: one line and a screen, changing sides. */
 .band { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: center; }
 .band:nth-of-type(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .band:nth-of-type(even) .band-text { order: 2; }
 .band-shot img { border: 1px solid var(--line); }
-.points { margin: 0; padding: 0; list-style: none; counter-reset: point; }
-.points li { counter-increment: point; position: relative; padding-left: 2.6em; margin: 0 0 0.9em; }
-.points li::before {
-  content: counter(point, decimal-leading-zero);
-  position: absolute;
-  left: 0;
-  font: 700 1rem/1.7 var(--mono);
-  color: var(--cyan);
-}
+.band-line { margin: 0; font-size: 1.15em; }
 .howto { margin: 1.1em 0 0; font-family: var(--mono); font-size: 0.9em; }
 .howto a::after { content: " →"; }
 
@@ -207,11 +191,8 @@ h1 em { font-style: normal; color: var(--yellow); }
   cursor: pointer;
 }
 
-/* More, in short lines; then every way to install it. */
-.more ul { margin: 0; padding: 0; list-style: none; }
-.more li { padding: 0.35em 0 0.35em 1.6em; position: relative; }
-.more li::before { content: "├─"; position: absolute; left: 0; font-family: var(--mono); color: var(--frame); }
-.more li:last-child::before { content: "└─"; }
+/* Every way to install it; at the end, what else there is. */
+.more p { margin: 0; }
 .install dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.7em 1.4em; margin: 0; }
 .install dt { font-family: var(--mono); font-weight: 700; color: var(--yellow); }
 .install dd { margin: 0; overflow-wrap: anywhere; }
@@ -231,7 +212,4 @@ h1 em { font-style: normal; color: var(--yellow); }
   main { padding: 0 12px 16px; }
   .frame { padding: 1.5em 1em 1.1em; }
   .tabs { grid-template-columns: minmax(0, 1fr); }
-  /* The command alone on its line, and Copy under it, never cut off. */
-  .command { flex-wrap: wrap; row-gap: 0.4em; }
-  .copy { margin-left: 0; }
 }

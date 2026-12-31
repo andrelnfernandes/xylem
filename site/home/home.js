@@ -1,5 +1,5 @@
-// The home page (site/home.py): the demo's tabs and the Copy button. The
-// page works without it: the tab buttons and Copy stay hidden, and the
+// The home page (site/home.py): the demo's tabs, the animations and the
+// zoom. The page works without it: the tab buttons stay hidden, and the
 // covers are links to the videos.
 (function () {
   "use strict";
@@ -79,18 +79,5 @@
     // Closed, it stops the animation and lets it go. The event comes later than the
     // close itself: if the dialog was opened again meanwhile, keep the new image.
     zoom.addEventListener("close", function () { if (!zoom.open) big.removeAttribute("src"); });
-  }
-
-  // Copy: only where the browser lets a page write to the clipboard.
-  var copy = document.querySelector("button.copy");
-  if (copy && navigator.clipboard) {
-    var label = copy.textContent;
-    copy.hidden = false;
-    copy.addEventListener("click", function () {
-      navigator.clipboard.writeText(copy.dataset.copy).then(function () {
-        copy.textContent = copy.dataset.copied;
-        setTimeout(function () { copy.textContent = label; }, 2000);
-      });
-    });
   }
 })();

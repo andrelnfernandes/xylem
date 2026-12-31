@@ -44,11 +44,12 @@ releases, mantido por Amir Husayn Panahifar desde a 0.8.0, a quem agradecemos:
 yay -S xylem-bin
 ```
 
-**Cargo.** Requer Rust e um compilador C (para SQLite e zstd). O crate é
+**Cargo.** Compila o Xylem a partir do código-fonte: são algumas centenas de
+crates, o que demora, então as formas acima são mais rápidas. Requer Rust e um compilador C (para SQLite e zstd). O crate é
 `xylem-fm`; o comando instalado é `xy`:
 
 ```bash
-cargo install xylem-fm
+cargo install --locked xylem-fm
 ```
 
 ## Início

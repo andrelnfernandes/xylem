@@ -3,11 +3,8 @@
 <div>
 <p class="xylem-lead">De onde ele vem</p>
 <p>As teclas e o jeito de trabalhar do Xylem vêm do XTree, o gerenciador de arquivos dos
-tempos do DOS, que o ZTreeWin continua.</p>
-<p>Mais sobre o XTree (em inglês): <a href="https://www.xtreefanpage.org/">The XTree Fan
-Page</a>, mantida pelos fãs há mais de vinte anos; e o
-<a href="https://www.ztree.com/">ZTreeWin</a>, que continua o XTree no Windows e, desde
-2026, também no Linux e no macOS (em beta).</p>
+tempos do DOS, que o <a href="https://www.ztree.com/">ZTreeWin</a> continua. Mais sobre ele
+na <a href="https://www.xtreefanpage.org/">The XTree Fan Page</a> (em inglês).</p>
 </div>
 <blockquote>O nome: o xilema (<i>xylem</i>, em inglês) é o tecido que leva a água pela árvore.</blockquote>
 
@@ -18,12 +15,9 @@ Page</a>, mantida pelos fãs há mais de vinte anos; e o
 <img src="https://github.com/andrelnfernandes.png?size=240" width="120" height="120" alt="André Fernandes" loading="lazy">
 <div>
 <p class="role">Arquiteto de software · Rio de Janeiro</p>
-<p>André projeta, moderniza e sustenta sistemas críticos e de alta escala: Java e Spring
-Boot, cloud (GCP e AWS), microsserviços e governança de segurança (OWASP, LGPD). Liderou
-tecnicamente projetos complexos em empresas como Hitss, CI&amp;T, Encora e Atos, fazendo a
-ponte entre o negócio e a engenharia.</p>
-<p>O Xylem é o projeto independente dele, livre e de código aberto, feito nas horas vagas e
-nos dias de folga. Relatos de problemas, ideias e pull requests são bem-vindos.</p>
+<p>André projeta e moderniza sistemas críticos e de alta escala: Java, cloud e governança
+de segurança. O Xylem é o projeto independente dele, livre e de código aberto, feito nas
+horas vagas. Relatos de problemas, ideias e pull requests são bem-vindos.</p>
 <div class="buttons start">
 <a class="button" href="https://github.com/andrelnfernandes">Perfil no GitHub</a>
 <a class="button" href="https://www.linkedin.com/in/andresistemas/">LinkedIn</a>

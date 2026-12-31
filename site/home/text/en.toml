@@ -5,18 +5,19 @@
 
 page_title = "Xylem File Manager"
 title = "Your whole disk, *one tree*"
-lead = "A file manager for the terminal, driven by the keyboard. It reads folders into memory, so one list can hold files from many of them, and one command acts on all the files you tagged."
+lead = "A keyboard file manager for the terminal, in the line of XTree and ZTree: one list holds files from many folders, and one command acts on all you tagged."
 platforms = "Free and open source (MIT) · Linux x86_64 and ARM64 · macOS · Windows (experimental)"
-install_more = "[Every way to install it](start.md)"
+install_more = "Every way to install it"
+install_links = "[Latest release](https://github.com/andrelnfernandes/xylem/releases/latest) · [Install and first five minutes](start.md)"
 footer = "Xylem is free software under the MIT license. [Source and releases on GitHub](https://github.com/andrelnfernandes/xylem)."
 
 [nav]
+install_link = "Install"
 manual = "Manual"
 screenshots = "Screenshots"
 github = "GitHub"
 language = "Language"
-copy = "Copy"
-copied = "Copied"
+download = "Download the latest release"
 demo = "demo"
 install = "install"
 skip = "Skip to the content"
@@ -24,7 +25,7 @@ zoom = "Enlarged image"
 close = "Close"
 video = "video"
 video_label = "Xylem in three minutes"
-video_note = "Three minutes: what Xylem is and what it does. Narrated in English, with captions."
+video_note = "Narrated in English, with captions."
 
 [[tab]]
 id = "branch"
@@ -63,81 +64,83 @@ gif = "demo-comics"
 alt = "A comic (Pepper&Carrot 6, by David Revoy, CC BY 4.0): its cover in Autoview, then pages 2 and 3 side by side, panel after panel from the left page to the right one, the pair whole again and the report on the comic"
 
 [[band]]
-title = "Lists files across folders"
-points = [
-  "Branch lists a folder with everything below it; Showall lists everything read so far.",
-  "A filespec such as `*.jpg` keeps the files you want, wherever they are.",
-  "Tag them, then copy, move, delete or rename them all in one go.",
-]
+title = "Files from many folders, one list"
+text = "Branch lists every file below a folder; tag the ones you want and copy, move or delete them at once."
 shot = "branch-tagged"
 alt = "A Branch list of photos from several folders, three of them tagged"
-howto = "[How to copy the photos of a whole branch](howto-copy-with-paths.md)"
+howto = "[How to copy the files of a whole branch](howto-copy-with-paths.md)"
 
 [[band]]
-title = "Works on other machines"
-points = [
-  "Servers over SSH and containers through `docker exec` open as a tree.",
-  "Copy, move, rename and delete there; `E` edits a file in place and `X` runs a command there.",
-  "Google Drive, S3 and other storage come through rclone.",
-]
+title = "seeK"
+text = "`K` finds files by words in their name or text, by a SQL condition, or with a whole query, up to the whole disk."
+gif = "howto-seek-words"
+height = 816
+alt = "seeK on a folder of projects: the word landlock finds 2 files by their text, a condition adds a size, and Enter lists the 2 files"
+howto = "[seeK](sql.md)"
+
+[[band]]
+title = "Other machines"
+text = "Servers over SSH, containers, and Google Drive or S3 through rclone open as a tree."
 shot = "remote"
 alt = "Split window: three backups tagged on a server reached over SSH, on the left, about to be copied into a folder of this machine, on the right"
-howto = "[How to copy files from a server](howto-ssh-copy.md)"
+howto = "[Remote machines](remote.md)"
 
 [[band]]
-title = "Opens any file"
-points = [
-  "Formats Markdown, JSON with colors, Office documents, ebooks, comics, PDFs, certificates and Linux packages; anything else opens as text or in hex.",
-  "A text of millions of lines, such as a log, filtered by text or a regular expression: only the lines that match, and how many.",
-  "Viewing a file runs nothing from it, and every reader stops at a size limit.",
-]
+title = "A viewer for every file"
+text = "Markdown, PDFs, ebooks, comics, Office files, images and logs of millions of lines, without running anything from them."
 gif = "demo-bigfile"
 alt = "A file of ten million sales in the viewer, filtered by a name down to 49,721 lines, then by a regular expression down to 8,301"
 howto = "[The viewer](viewer.md)"
 
 [[band]]
 title = "Tables and SQL"
-points = [
-  "SQLite, spreadsheets, CSV, JSON Lines, DBF and Parquet open as rows and columns.",
-  "A SQL `WHERE` condition filters them; SQLite also takes whole queries with `JOIN`.",
-  "The file list takes a condition too: `ext = 'jpg' AND size > 1000000`.",
-]
+text = "SQLite, spreadsheets, CSV and Parquet open as tables, and SQL filters them, or the file list."
 shot = "sql-filter"
 alt = "The file list keeping the twelve photos larger than 1 MB, filtered by a SQL condition"
-howto = "[How to filter the file list with SQL](howto-sql-filter.md)"
+howto = "[Tables](tables.md)"
 
 [[band]]
 title = "A terminal inside"
-points = [
-  "Alt+X opens a shell under the tree, in the folder you are in.",
-  "The tree follows the shell's `cd`.",
-  "Alt+O types the tagged files into the command line.",
-]
+text = "Alt+X opens a shell under the tree, which follows its `cd`; Alt+O types the tagged files into it."
 gif = "demo-intro"
 alt = "The built-in terminal: the tree follows a cd, then three tagged photos are typed into wc -c with Alt+O"
-howto = "[How to use the tagged files in a command](howto-terminal-tagged.md)"
+howto = "[The terminal](terminal.md)"
 
-[more]
+[[band]]
+title = "Fifteen themes"
+text = "From the blue of XTree, in `classic`, to dark and light ones; the help comes in six languages."
+shot = "theme-classic"
+alt = "The tree and the file window in the classic theme, white and yellow on blue"
+howto = "[Configuration](configuration.md)"
+
+[closing]
 title = "more"
-items = [
-  "Usage sorts the folders of a branch by size, and Duplicates finds equal files and folders. [How to free space](howto-disk-space.md)",
-  "Every file is read as hostile: extracting an archive writes nothing outside the destination. [Security](security.md)",
-  "Git status in the file list, with log, diff and blame. [Git](git.md)",
-  "Twelve themes, keys set in a configuration file, and help in six languages. [Configuration](configuration.md)",
-]
-
-[[install]]
-name = "Cargo"
-text = "`cargo install xylem-fm` on Linux, macOS and Windows; it needs Rust and a C compiler. [Install](start.md)"
+text = "Also Git, duplicates, archives, audio and video, and scripts from the tagged files. [What Xylem is](overview.md) · [The manual](manual.md) · [GitHub](https://github.com/andrelnfernandes/xylem)"
 
 [[install]]
 name = ".deb"
-text = "`sudo apt install ./xylem-fm_*_amd64.deb` on Debian and Ubuntu, with the man page and the menu entry. [Releases](https://github.com/andrelnfernandes/xylem/releases)"
+text = "`sudo apt install ./xylem-fm_*_amd64.deb` (or `_arm64`): Debian, Ubuntu."
 
 [[install]]
 name = ".rpm"
-text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` on Fedora and other RPM systems. [Releases](https://github.com/andrelnfernandes/xylem/releases)"
+text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` (or `.aarch64`): Fedora and other RPM systems."
 
 [[install]]
-name = "Static binary"
-text = "One file for Linux x86_64 or ARM64 that runs on any distribution. [Releases](https://github.com/andrelnfernandes/xylem/releases)"
+name = "Linux binary"
+text = "`xy-*-x86_64-unknown-linux-musl.tar.gz` (or `aarch64`): one file for any distribution."
+
+[[install]]
+name = "Windows"
+text = "Unzip `xy-*-x86_64-pc-windows-msvc.zip` and run `xy.exe` (experimental)."
+
+[[install]]
+name = "Arch Linux"
+text = "`yay -S xylem-bin`, from the AUR, maintained outside the project."
+
+[[install]]
+name = "Homebrew"
+text = "`brew install andrelnfernandes/xylem/xylem`: macOS and Linux; builds from source in a few minutes."
+
+[[install]]
+name = "Cargo"
+text = "`cargo install --locked xylem-fm` builds several hundred crates from source, which takes a while."

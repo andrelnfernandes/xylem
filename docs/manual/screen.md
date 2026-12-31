@@ -1,23 +1,6 @@
 # The screen
 
-![The screen with the tree on top, the files of the directory below it, the statistics on the right and the menu in the footer](../screenshots/tree.png)
-
-```
- Path: ~/projects/xylem/src            Xylem v0.7.0  2026-11-13 00:49   1
-┌ Tree ──────────────────────────────────────┐ ┌──────────────────────┐
-│ /home/user/projects                        │ │ FILE *               │
-│ ├──notes                                   │ │                      │
-│ ├──photos                              2   │ │ DISK /home       4   │
-│ └──xylem                                   │ │ Available   286,274… │
-│    └──src                                  │ │                      │
-└────────────────────────────────────────────┘ │ DISK Statistics      │
-┌ Files: * (30) Name↑ ───────────────────────┐ │ Logged, Matching,    │
-│ archive.rs      50,321 2026-10-12 13:02    │ │ Tagged               │
-│ bidi.rs          3,593 2026-10-12 13:02  3 │ │ Current Directory    │
-└────────────────────────────────────────────┘ └──────────────────────┘
- DIR   Available Branch Compare Delete Filespec …                       5
-       F1 help   * log branch   ? stats   \ treespec …
-```
+![The screen with its five parts framed and numbered: 1 header, 2 tree, 3 file window, 4 statistics, 5 footer](../screenshots/tree-parts.png)
 
 | | Part | What it shows |
 |---|---|---|

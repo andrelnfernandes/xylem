@@ -5,6 +5,24 @@ une arborescence de répertoires en haut,
 les fichiers du répertoire sous le curseur en dessous, des statistiques à droite
 et un menu de commandes d'une lettre dans le pied de page. La commande est `xy`.
 
+## L'écran en un coup d'œil
+
+![L'écran de Xylem avec ses cinq parties encadrées et numérotées : 1 en-tête, 2 arborescence, 3 fichiers, 4 statistiques, 5 pied de page](../../screenshots/tree-parts.png)
+
+| | Partie | Ce qu'elle montre |
+|---|---|---|
+| 1 | En-tête | le chemin du dossier sous le curseur, la version, la date et l'heure |
+| 2 | Arborescence | les dossiers, comme dans le panneau latéral d'un gestionnaire de fichiers graphique : ↑ ↓ déplacent, → ouvre un dossier |
+| 3 | Fichiers | les fichiers du dossier sous le curseur ; Entrée y va |
+| 4 | Statistiques | l'espace sur le disque, et combien de fichiers sont lus, affichés et marqués |
+| 5 | Pied de page | les touches qui marchent maintenant : la lettre en surbrillance de chaque mot est sa touche |
+
+Rien n'est à apprendre par cœur. Le pied de page montre toujours les touches
+qui marchent là où vous êtes, et maintenir Ctrl ou Alt, ou appuyer sur F4,
+montre les autres. F1 ouvre l'aide de ce qui est à l'écran, Échap ferme ce
+qui a été ouvert, et une commande qui supprime ou écrase demande d'abord.
+[L'écran](screen.md) décrit chaque partie en détail.
+
 ## Lecture de répertoires (Logging)
 
 Xylem lit un répertoire en mémoire quand vous le demandez et l'y conserve. C'est

@@ -3,10 +3,8 @@
 <div>
 <p class="xylem-lead">Where it comes from</p>
 <p>Xylem's keys and way of working come from XTree, the file manager of the DOS years,
-which ZTreeWin carries on.</p>
-<p>More about XTree: <a href="https://www.xtreefanpage.org/">The XTree Fan Page</a>, kept by
-its fans for over twenty years; and <a href="https://www.ztree.com/">ZTreeWin</a>, which
-carries it on in Windows and, since 2026, also on Linux and macOS (in beta).</p>
+which <a href="https://www.ztree.com/">ZTreeWin</a> carries on. More about it on
+<a href="https://www.xtreefanpage.org/">The XTree Fan Page</a>.</p>
 </div>
 <blockquote>The name: the xylem is the tissue that carries water through a tree.</blockquote>
 
@@ -17,12 +15,9 @@ carries it on in Windows and, since 2026, also on Linux and macOS (in beta).</p>
 <img src="https://github.com/andrelnfernandes.png?size=240" width="120" height="120" alt="André Fernandes" loading="lazy">
 <div>
 <p class="role">Software architect · Rio de Janeiro, Brazil</p>
-<p>André designs, modernizes and keeps running critical, large-scale systems: Java and
-Spring Boot, cloud (GCP and AWS), microservices and security governance (OWASP, LGPD).
-He has led the technical side of complex projects at companies such as Hitss, CI&amp;T,
-Encora and Atos, bridging business and engineering.</p>
-<p>Xylem is his independent, free and open-source project, made in his spare time and on
-his days off. Bug reports, ideas and pull requests are welcome.</p>
+<p>André designs and modernizes critical, large-scale systems: Java, cloud and security
+governance. Xylem is his independent, free and open-source project, made in his spare
+time. Bug reports, ideas and pull requests are welcome.</p>
 <div class="buttons start">
 <a class="button" href="https://github.com/andrelnfernandes">GitHub profile</a>
 <a class="button" href="https://www.linkedin.com/in/andresistemas/">LinkedIn</a>

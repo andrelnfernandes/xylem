@@ -84,17 +84,23 @@ run() { name=$1; cfg=$2; shift 2
   case $file in "$W"/*) echo "~/.cache/xylem-screenshots${file#$W}";; *) echo "${file#$X/}";; esac; }
 # The theme gallery of the website: the same screen in each theme.
 run theme-classic classic "*" sleep:1 "$(down 12)"
-for theme in dark light mono norton solarized gruvbox nord slate graphite daylight vivid; do
+for theme in dark light mono norton solarized gruvbox nord slate graphite daylight vivid tropical forest ocean; do
   run theme-$theme $theme "*" sleep:1 "$(down 12)"
 done
 # Every other shot is in the dark theme, so the manual, the README and
-# the website look the same.
+# the website look the same, except a few in the newest themes (split in
+# ocean, terminal-tagged in forest, remote in tropical, demo-comics in ocean).
 run tree dark "*" sleep:1 "$(down 12)"
+# The same screen with its five parts framed and numbered, for the manual.
+if [ -z "$SHOT_VIDEO" ] && wanted tree; then
+  "$PY" -I "$T/annotate.py" "$X/docs/screenshots/tree.png" "$X/docs/screenshots/tree-parts.png"
+  echo docs/screenshots/tree-parts.png
+fi
 run branch-tagged dark "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "$D$D"
 run git-menu git-dark "*" sleep:1 "$(down 12)" "\r" "$(down 7)" "\007"
-run split dark "*" sleep:1 "$(down 12)" "\033[19~" "$(up 8)"
+run split ocean "*" sleep:1 "$(down 12)" "\033[19~" "$(up 8)"
 run terminal dark "*" sleep:1 "$(down 12)" "\033x" sleep:1.5 "cd model && ls\r" sleep:1
-run terminal-tagged dark "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "\033x" sleep:1.5 "\014" "wc -c " "\033o" sleep:8 "\r" sleep:3
+run terminal-tagged forest "*" sleep:1 "$(down 3)" b "$D" t "$D$D" t t "\033x" sleep:1.5 "\014" "wc -c " "\033o" sleep:8 "\r" sleep:3
 run viewer dark "*" sleep:1 "$(down 12)" "\r" "$(down 10)" v sleep:1
 # The Usage view (Alt+U) of the whole home directory.
 root=/home/user
@@ -298,7 +304,7 @@ if wanted demo-comics && [ -f "$comics/peppercarrot_episode06.cbz" ]; then
   cp "$comics/peppercarrot_episode06.cbz" /home/user/comics/
   root=/home/user/comics
   graphics=1
-  run demo-comics dark hold:1 "\r" hold:.8 "\033[18~" sleep:1 "expect:JPEG 992 x 1373" hold:2.5 \
+  run demo-comics ocean hold:1 "\r" hold:.8 "\033[18~" sleep:1 "expect:JPEG 992 x 1373" hold:2.5 \
     v sleep:1.5 "expect:page 1 of 11" hold:2.5 \
     " " sleep:1 "expect:pages 2" hold:3 cover \
     "]" sleep:.5 "expect:panel 1 of 8" hold:2 "]" hold:1.8 "]" hold:1.8 "]" hold:1.8 \
@@ -385,7 +391,7 @@ root=deploy@webserver:
 copy() { run "$1" "$2" sleep:2 "*" sleep:1 "\033[19~" sleep:1 "\t" "$D" "\t" "$D" "\r" t t t "\003"; }
 # The terminal there (Alt+X), the tree following its cd.
 terminal() { run "$1" "$2" sleep:2 "*" sleep:1 "\033x" sleep:1.5 "cd logs && du -h *\r" sleep:1; }
-copy remote dark
+copy remote tropical
 # The video of a server on the home page: its tree, three backups copied here, and
 # its shell with the tree following the cd.
 run demo-remote dark hold:1 sleep:2 "*" hold:1.2 "\033[19~" hold:1.2 "\t" "$D" "\t" "$D" hold:.8 "\r" hold:1.5 \

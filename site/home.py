@@ -90,7 +90,6 @@ def render(texts, template, lang):
         )
     bands = []
     for band in texts["band"]:
-        points = "".join(f"<li>{t(p)}</li>" for p in band["points"])
         # A band with a `gif` shows its cover, and home.js plays the animation once
         # the band comes into view; without JS the cover is a link to it.
         if "gif" in band:
@@ -99,11 +98,13 @@ def render(texts, template, lang):
         else:
             shot = attr(shots + band["shot"] + ".png")
             link = f'href="{shot}"'
+        # The how-to animations are taller: a line under the screen names each step.
+        height = int(band.get("height", 772))
         bands.append(
             f'<section class="frame band">\n<h2 class="frame-title">{t(band["title"])}</h2>\n'
-            f'<div class="band-text"><ol class="points">{points}</ol>'
+            f'<div class="band-text"><p class="band-line">{t(band["text"])}</p>'
             f'<p class="howto">{t(band["howto"])}</p></div>\n'
-            f'<a class="band-shot" {link}><img src="{shot}" width="1104" height="772" '
+            f'<a class="band-shot" {link}><img src="{shot}" width="1104" height="{height}" '
             f'loading="lazy" alt="{attr(band["alt"])}"></a>\n</section>'
         )
     values = {
@@ -121,8 +122,9 @@ def render(texts, template, lang):
         "tablist": "\n".join(tablist),
         "tabs": "\n".join(tabs),
         "bands": "\n".join(bands),
-        "more_title": t(texts["more"]["title"]),
-        "more": "\n".join(f"<li>{t(item)}</li>" for item in texts["more"]["items"]),
+        "closing_title": t(texts["closing"]["title"]),
+        "closing": t(texts["closing"]["text"]),
+        "install_links": t(texts["install_links"]),
         "install_items": "\n".join(f"<dt>{t(i['name'])}</dt><dd>{t(i['text'])}</dd>" for i in texts["install"]),
         "footer": t(texts["footer"]),
         **{key: attr(value) for key, value in texts["nav"].items()},

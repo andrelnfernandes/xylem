@@ -4,6 +4,24 @@ Xylem is a file manager that runs in a terminal, driven by the keyboard: a
 directory tree at the top, the files of the directory under the cursor below
 it, statistics on the right, and a menu of one-letter commands in the footer. The command is `xy`.
 
+## The screen at a glance
+
+![The screen of Xylem with its five parts framed and numbered: 1 header, 2 tree, 3 files, 4 statistics, 5 footer](../screenshots/tree-parts.png)
+
+| | Part | What it shows |
+|---|---|---|
+| 1 | Header | the path of the folder under the cursor, the version, the date and the time |
+| 2 | Tree | the folders, as in the side panel of a graphical file manager: ↑ ↓ move, → opens a folder |
+| 3 | Files | the files of the folder under the cursor; Enter goes to them |
+| 4 | Statistics | the space on the disk, and how many files are read, shown and tagged |
+| 5 | Footer | the keys that work now: the highlighted letter of each word is its key |
+
+Nothing has to be learned by heart. The footer always shows the keys that
+work where you are, and holding Ctrl or Alt, or pressing F4, shows the
+others. F1 opens the help for what is on the screen, Esc closes what was
+opened, and a command that deletes or overwrites asks first.
+[The screen](screen.md) describes each part in detail.
+
 ## Logging
 
 Xylem reads a directory into memory when you ask for it, and keeps it there.

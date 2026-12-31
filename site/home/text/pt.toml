@@ -3,18 +3,19 @@
 
 page_title = "Xylem File Manager"
 title = "O disco inteiro, *uma só árvore*"
-lead = "Um gerenciador de arquivos para o terminal, guiado pelo teclado. Ele lê as pastas para a memória, então uma só lista reúne arquivos de muitas delas, e um único comando age sobre todos os arquivos marcados."
+lead = "Um gerenciador de arquivos de teclado para o terminal, na linha do XTree e do ZTree: uma só lista reúne arquivos de muitas pastas, e um comando age sobre todos os marcados."
 platforms = "Livre e de código aberto (MIT) · Linux x86_64 e ARM64 · macOS · Windows (experimental)"
-install_more = "[Todas as formas de instalar](start.md)"
+install_more = "Todas as formas de instalar"
+install_links = "[Última versão](https://github.com/andrelnfernandes/xylem/releases/latest) · [Instalar e os primeiros cinco minutos](start.md)"
 footer = "O Xylem é software livre, sob a licença MIT. [Código e versões no GitHub](https://github.com/andrelnfernandes/xylem)."
 
 [nav]
+install_link = "Instalar"
 manual = "Manual"
 screenshots = "Telas"
 github = "GitHub"
 language = "Língua"
-copy = "Copiar"
-copied = "Copiado"
+download = "Baixar a última versão"
 demo = "demonstração"
 install = "instalar"
 skip = "Pular para o conteúdo"
@@ -22,7 +23,7 @@ zoom = "Imagem ampliada"
 close = "Fechar"
 video = "vídeo"
 video_label = "O Xylem em três minutos"
-video_note = "Três minutos: o que é o Xylem e o que ele faz. Narrado em inglês, com legendas em inglês."
+video_note = "Narrado em inglês, com legendas em inglês."
 
 [[tab]]
 id = "branch"
@@ -61,81 +62,83 @@ gif = "demo-comics"
 alt = "Um quadrinho (Pepper&Carrot 6, de David Revoy, CC BY 4.0): a capa no Autoview, depois as páginas 2 e 3 lado a lado, quadro a quadro da página da esquerda para a da direita, o par inteiro de novo e o relatório da revista"
 
 [[band]]
-title = "Lista arquivos de várias pastas"
-points = [
-  "Branch lista uma pasta com tudo o que está abaixo dela; Showall lista tudo o que já foi lido.",
-  "Um filtro como `*.jpg` fica só com os arquivos que você quer, onde quer que estejam.",
-  "Marque-os e copie, mova, apague ou renomeie todos de uma vez.",
-]
+title = "Arquivos de muitas pastas, uma lista"
+text = "Branch lista todos os arquivos abaixo de uma pasta; marque os que quiser e copie, mova ou apague todos de uma vez."
 shot = "branch-tagged"
 alt = "Uma lista Branch de fotos de várias pastas, três delas marcadas"
-howto = "[Como copiar as fotos de um ramo inteiro](howto-copy-with-paths.md)"
+howto = "[Como copiar os arquivos de um ramo inteiro](howto-copy-with-paths.md)"
 
 [[band]]
-title = "Trabalha em outras máquinas"
-points = [
-  "Servidores por SSH e contêineres pelo `docker exec` abrem como uma árvore.",
-  "Copie, mova, renomeie e apague lá; `E` edita um arquivo no lugar e `X` roda um comando lá.",
-  "Google Drive, S3 e outros armazenamentos chegam pelo rclone.",
-]
+title = "seeK"
+text = "`K` acha arquivos por palavras no nome ou no texto, por uma condição SQL ou com uma consulta inteira, até no disco inteiro."
+gif = "howto-seek-words"
+height = 816
+alt = "O seeK numa pasta de projetos: a palavra landlock acha 2 arquivos pelo texto, uma condição acrescenta um tamanho, e Enter lista os 2 arquivos"
+howto = "[seeK](sql.md)"
+
+[[band]]
+title = "Outras máquinas"
+text = "Servidores por SSH, contêineres, e Google Drive ou S3 pelo rclone abrem como uma árvore."
 shot = "remote"
 alt = "Janela dividida: três backups marcados num servidor acessado por SSH, à esquerda, prestes a ser copiados para uma pasta desta máquina, à direita"
-howto = "[Como copiar arquivos de um servidor](howto-ssh-copy.md)"
+howto = "[Máquinas remotas](remote.md)"
 
 [[band]]
-title = "Abre qualquer arquivo"
-points = [
-  "Formata Markdown, JSON com cores, documentos do Office, ebooks, quadrinhos, PDFs, certificados e pacotes Linux; o resto abre como texto ou em hexadecimal.",
-  "Um texto de milhões de linhas, como um log, filtrado por texto ou expressão regular: só as linhas que batem, e quantas são.",
-  "Ver um arquivo não executa nada dele, e cada leitor para num limite de tamanho.",
-]
+title = "Um visualizador para cada arquivo"
+text = "Markdown, PDFs, ebooks, quadrinhos, arquivos do Office, imagens e logs de milhões de linhas, sem executar nada deles."
 gif = "demo-bigfile"
 alt = "Um arquivo de dez milhões de vendas no visualizador, filtrado por um nome até 49.721 linhas e depois por uma expressão regular até 8.301"
 howto = "[O visualizador](viewer.md)"
 
 [[band]]
 title = "Tabelas e SQL"
-points = [
-  "SQLite, planilhas, CSV, JSON Lines, DBF e Parquet abrem em linhas e colunas.",
-  "Uma condição SQL `WHERE` filtra as linhas; o SQLite aceita também consultas inteiras com `JOIN`.",
-  "A lista de arquivos também aceita uma condição: `ext = 'jpg' AND size > 1000000`.",
-]
+text = "SQLite, planilhas, CSV e Parquet abrem como tabelas, e o SQL as filtra, ou filtra a lista de arquivos."
 shot = "sql-filter"
 alt = "A lista de arquivos com as doze fotos maiores que 1 MB, filtrada por uma condição SQL"
-howto = "[Como filtrar a lista de arquivos com SQL](howto-sql-filter.md)"
+howto = "[Tabelas](tables.md)"
 
 [[band]]
 title = "Um terminal dentro"
-points = [
-  "Alt+X abre um shell embaixo da árvore, na pasta em que você está.",
-  "A árvore acompanha o `cd` do shell.",
-  "Alt+O digita os arquivos marcados na linha de comando.",
-]
+text = "Alt+X abre um shell embaixo da árvore, que acompanha o `cd` dele; Alt+O digita nele os arquivos marcados."
 gif = "demo-intro"
 alt = "O terminal embutido: a árvore acompanha um cd, e depois três fotos marcadas são digitadas no wc -c com Alt+O"
-howto = "[Como usar os arquivos marcados num comando](howto-terminal-tagged.md)"
+howto = "[O terminal](terminal.md)"
 
-[more]
+[[band]]
+title = "Quinze temas"
+text = "Do azul do XTree, no `classic`, a temas escuros e claros; a ajuda vem em seis línguas."
+shot = "theme-classic"
+alt = "A árvore e a janela de arquivos no tema classic, branco e amarelo sobre azul"
+howto = "[Configuração](configuration.md)"
+
+[closing]
 title = "mais"
-items = [
-  "Usage ordena as pastas de um ramo por tamanho, e Duplicates acha arquivos e pastas iguais. [Como liberar espaço](howto-disk-space.md)",
-  "Todo arquivo é lido como hostil: extrair um arquivo compactado não grava nada fora do destino. [Segurança](security.md)",
-  "Status do Git na lista de arquivos, com log, diff e blame. [Git](git.md)",
-  "Doze temas, teclas definidas num arquivo de configuração e ajuda em seis línguas. [Configuração](configuration.md)",
-]
-
-[[install]]
-name = "Cargo"
-text = "`cargo install xylem-fm` no Linux, no macOS e no Windows; precisa do Rust e de um compilador C. [Instalação](start.md)"
+text = "E também Git, duplicados, arquivos compactados, áudio e vídeo, e scripts a partir dos arquivos marcados. [O que é o Xylem](overview.md) · [O manual](manual.md) · [GitHub](https://github.com/andrelnfernandes/xylem)"
 
 [[install]]
 name = ".deb"
-text = "`sudo apt install ./xylem-fm_*_amd64.deb` no Debian e no Ubuntu, com a página de manual e a entrada no menu. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
+text = "`sudo apt install ./xylem-fm_*_amd64.deb` (ou `_arm64`): Debian, Ubuntu."
 
 [[install]]
 name = ".rpm"
-text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` no Fedora e em outros sistemas RPM. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
+text = "`sudo dnf install ./xylem-fm-*.x86_64.rpm` (ou `.aarch64`): Fedora e outros sistemas RPM."
 
 [[install]]
-name = "Binário estático"
-text = "Um só arquivo para Linux x86_64 ou ARM64, que roda em qualquer distribuição. [Versões](https://github.com/andrelnfernandes/xylem/releases)"
+name = "Binário Linux"
+text = "`xy-*-x86_64-unknown-linux-musl.tar.gz` (ou `aarch64`): um só arquivo, para qualquer distribuição."
+
+[[install]]
+name = "Windows"
+text = "Descompacte `xy-*-x86_64-pc-windows-msvc.zip` e rode o `xy.exe` (experimental)."
+
+[[install]]
+name = "Arch Linux"
+text = "`yay -S xylem-bin`, do AUR, mantido fora do projeto."
+
+[[install]]
+name = "Homebrew"
+text = "`brew install andrelnfernandes/xylem/xylem`: macOS e Linux; compila do código-fonte em alguns minutos."
+
+[[install]]
+name = "Cargo"
+text = "`cargo install --locked xylem-fm` compila algumas centenas de crates do código-fonte, o que demora."
