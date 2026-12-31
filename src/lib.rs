@@ -21,6 +21,7 @@ mod chooser;
 mod clipboard;
 mod compare;
 mod config;
+mod crash_log;
 mod decompress;
 mod disk_walk;
 mod duplicates;
@@ -407,6 +408,7 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
         if !panic_guard::active() {
             graphics::forget();
             previous(info);
+            crash_log::record(info);
         }
     }));
     // Before the file is read: an image is prepared for what the terminal draws.
@@ -754,6 +756,7 @@ pub fn main() -> anyhow::Result<()> {
         if !panic_guard::active() {
             graphics::forget();
             previous(info);
+            crash_log::record(info);
         }
     }));
     let result = run(&mut terminal, &mut app, &mut keyboard, &mut mouse);
