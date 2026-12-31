@@ -583,6 +583,16 @@ impl App {
             self.message = Some(format!("Stopped going to {}", path.display()));
             return;
         }
+        // Esc on what seeK found: back to the folder, as before the search.
+        if key.code == KeyCode::Esc
+            && key.modifiers.is_empty()
+            && self.focus == Focus::Files
+            && self.query.as_ref().is_some_and(|q| q.seek.is_some())
+        {
+            self.leave_seek();
+            self.sync_autoview();
+            return;
+        }
         if let Some(cmd) = self.keymap.lookup(key, self.focus) {
             self.apply(cmd);
         }
@@ -1158,19 +1168,87 @@ impl App {
     /// the folder and its subfolders (in Branch, from where it started).
     pub(crate) fn open_seek(&mut self, tagged: bool) {
         use crate::seek::{Seek, Universe};
-        let origin = match self.view {
+        let mut origin = match self.view {
             FileView::Branch(id) => id,
             _ => self.current(),
         };
-        let universe = if tagged {
+        let mut universe = if tagged {
             Universe::Tagged
         } else {
             Universe::Branch
         };
+        // On what seeK found: the same search, to change it.
+        let mut text = String::new();
+        if !tagged && let Some(shown) = self.query.as_ref().and_then(|q| q.seek.clone()) {
+            text = shown.typed.clone();
+            universe = shown.universe;
+            if let Some(id) = self.tree.find(&shown.origin) {
+                origin = id;
+            }
+        }
         let mut seek = Seek::new(universe, origin);
-        seek.input = self.seek_input("");
+        seek.selected_text = !text.is_empty();
+        seek.input = self.seek_input(&text);
         self.seek = Some(seek);
         self.seek_search();
+    }
+
+    /// F2 in the box: a folder picked in the tree, to look in.
+    fn pick_folder_to_seek(&mut self) {
+        let Some(seek) = &self.seek else {
+            return;
+        };
+        if self.remote.is_some() || self.archive.is_some() {
+            self.message = Some("Another folder is picked only on this machine".into());
+            return;
+        }
+        let start = self.tree.path(seek.origin);
+        let windows: Vec<(PathBuf, PathBuf, bool)> = self
+            .panes
+            .iter()
+            .map(|p| {
+                let p = p.outer.as_deref().unwrap_or(p);
+                (p.tree.path(ROOT), p.current_path(), p.tree.show_hidden)
+            })
+            .collect();
+        self.picker = Some(crate::picker::Picker::new(&windows, self.active, &start));
+    }
+
+    /// The folder picked with F2: the box looks in it (and its subfolders,
+    /// unless it was on this folder alone).
+    pub(crate) fn seek_in(&mut self, dir: &Path) {
+        let Some(id) = self.log_dir(dir) else {
+            self.message = Some(format!(
+                "{} is outside the tree of this window: log it first (L)",
+                dir.display()
+            ));
+            return;
+        };
+        let Some(seek) = &mut self.seek else {
+            return;
+        };
+        seek.origin = id;
+        if seek.universe != crate::seek::Universe::Folder {
+            seek.universe = crate::seek::Universe::Branch;
+        }
+        seek.logged = false;
+        seek.invalidate();
+        self.stop_seek_log();
+        self.seek_search();
+    }
+
+    /// Esc on what seeK found: the list of the folder again, without the
+    /// search, and the tree at the folder of the file the cursor was on.
+    pub(crate) fn leave_seek(&mut self) {
+        let typed = self
+            .query
+            .as_ref()
+            .and_then(|q| q.seek.as_ref())
+            .map(|s| s.typed.clone())
+            .unwrap_or_default();
+        self.query = None;
+        self.back_to_tree();
+        self.message = Some(format!("Search closed: K, then ↑, brings back \"{typed}\""));
     }
 
     /// The line of the box, with the searches of before for ↑.
@@ -1295,6 +1373,57 @@ impl App {
             }
             return;
         }
+        // The form (Ctrl+F) takes what is typed into its fields, and writes
+        // the line of the box from them.
+        if let Some(form) = &mut seek.form {
+            let alt = key.modifiers.contains(KeyModifiers::ALT);
+            match key.code {
+                KeyCode::Esc => {
+                    seek.form = None;
+                    return;
+                }
+                KeyCode::Char('f') if ctrl => {
+                    seek.form = None;
+                    return;
+                }
+                KeyCode::Up => {
+                    form.move_by(-1);
+                    return;
+                }
+                KeyCode::Down => {
+                    form.move_by(1);
+                    return;
+                }
+                KeyCode::Enter
+                | KeyCode::Tab
+                | KeyCode::BackTab
+                | KeyCode::PageUp
+                | KeyCode::PageDown
+                | KeyCode::F(_) => {}
+                KeyCode::Char('v' | 't') if ctrl => {}
+                _ if alt => {}
+                _ => {
+                    let at = form.at;
+                    let old = form.fields[at].text.clone();
+                    form.fields[at].handle_key(key);
+                    if form.fields[at].text != old {
+                        let today = chrono::Local::now().date_naive();
+                        match form.to_text(today) {
+                            Ok(text) => {
+                                form.error = None;
+                                if text != seek.input.text {
+                                    seek.input.set_text(text);
+                                    seek.last_edit = Instant::now();
+                                    seek.history_at = 0;
+                                }
+                            }
+                            Err(e) => form.error = Some(e),
+                        }
+                    }
+                    return;
+                }
+            }
+        }
         match key.code {
             KeyCode::Esc => {
                 if seek.reading {
@@ -1339,17 +1468,24 @@ impl App {
                 seek.keep_visible();
                 seek.ensure_snippets();
             }
-            // F2: the conditions of before, the last first.
-            KeyCode::F(2) => {
-                let history = self.history.get("where").cloned().unwrap_or_default();
-                if history.is_empty() {
-                    self.message = Some("No search of before yet".into());
-                    return;
+            // F2: another folder to look in, picked in the tree.
+            KeyCode::F(2) => self.pick_folder_to_seek(),
+            // Ctrl+F: the form that writes the condition.
+            KeyCode::Char('f') if ctrl => {
+                match crate::seek_form::SeekForm::from_text(&seek.input.text) {
+                    Ok(form) => seek.form = Some(form),
+                    Err(e) => self.message = Some(e),
                 }
-                let at = seek.history_at % history.len();
-                seek.history_at = at + 1;
-                seek.input.set_text(history[history.len() - 1 - at].clone());
-                seek.last_edit = Instant::now();
+            }
+            // Alt+W: indexes the words of the folder, on the indexes screen,
+            // which comes back to the box with Esc.
+            KeyCode::Char('w' | 'W') if key.modifiers.contains(KeyModifiers::ALT) => {
+                let origin = seek.origin;
+                let origin = self.tree.path(origin);
+                self.open_indexes();
+                if self.indexes.is_some() {
+                    self.index_words(origin);
+                }
             }
             KeyCode::Char('v') if ctrl => {
                 if let Some(res) = seek.results.get(seek.selected) {
@@ -1380,6 +1516,22 @@ impl App {
             }
             _ => {
                 let old = seek.input.text.clone();
+                // The text brought back by K is as if selected: typing
+                // replaces it, Backspace takes it away.
+                if std::mem::take(&mut seek.selected_text) {
+                    let plain = !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+                    match key.code {
+                        KeyCode::Char(_) if plain => seek.input.set_text(String::new()),
+                        KeyCode::Backspace | KeyCode::Delete => {
+                            seek.input.set_text(String::new());
+                            seek.last_edit = Instant::now();
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
                 seek.input.handle_key(key);
                 // The search runs in `tick`, once the typing pauses.
                 if seek.input.text != old {
@@ -1467,19 +1619,25 @@ impl App {
         };
         let found = job.found();
         let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
-        let where_ = match seek.universe {
+        let origin = self.tree.path(seek.origin);
+        let short = crate::ui::home_short(&origin);
+        let place = match seek.universe {
             Universe::Tagged => "the tagged files".to_string(),
             Universe::Visible => "the list".to_string(),
-            Universe::Folder => self.tree.path(seek.origin).display().to_string(),
-            Universe::Branch => format!(
-                "{} and its subfolders",
-                self.tree.path(seek.origin).display()
-            ),
+            Universe::Folder => format!("in {short}"),
+            Universe::Branch => format!("in {short} and subfolders"),
             Universe::Disk => unreachable!("the whole disk goes to apply_disk"),
         };
-        self.remember_in("where", seek.input.text.trim());
+        let typed = seek.input.text.trim().to_string();
+        self.remember_in("where", &typed);
+        let shown = crate::model::query::SeekShown {
+            typed,
+            place,
+            universe: seek.universe,
+            origin,
+        };
         let pane = &mut self.panes[self.active];
-        pane.query = Some(job.finish());
+        pane.query = Some(job.finish().with_seek(shown));
         match seek.universe {
             Universe::Folder => {
                 if pane.current() != seek.origin {
@@ -1504,7 +1662,7 @@ impl App {
         }
         let files = if found == 1 { "file" } else { "files" };
         self.message = Some(format!(
-            "{} {files} found in {where_}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
+            "{} {files} found: Esc goes back to the folder, K changes the search, Ctrl+T tags them",
             crate::info::group(found as u64)
         ));
     }
@@ -1536,7 +1694,14 @@ impl App {
         let top = disk.top.clone();
         let found = disk.hits.len();
         let selected = seek.results.get(seek.selected).map(|r| r.path.clone());
-        self.remember_in("where", seek.input.text.trim());
+        let typed = seek.input.text.trim().to_string();
+        self.remember_in("where", &typed);
+        let shown = crate::model::query::SeekShown {
+            typed,
+            place: format!("on the whole disk {}", crate::ui::home_short(&top)),
+            universe: crate::seek::Universe::Disk,
+            origin: self.tree.path(seek.origin),
+        };
         if outside {
             let (sort, display) = (self.sort, self.display);
             *self.deref_mut() = self.new_pane(top.clone());
@@ -1552,7 +1717,7 @@ impl App {
         for dir in &dirs {
             pane.log_dir(dir);
         }
-        pane.query = Some(disk.finish());
+        pane.query = Some(disk.finish().with_seek(shown));
         pane.set_view(FileView::Showall);
         if let Some(path) = selected
             && let Some(i) = pane
@@ -1564,9 +1729,8 @@ impl App {
         }
         let files = if found == 1 { "file" } else { "files" };
         self.message = Some(format!(
-            "{} {files} found on the whole disk {}: Ctrl+T tags them; K, then Enter with nothing typed, shows all again",
-            crate::info::group(found as u64),
-            top.display()
+            "{} {files} found on the whole disk: Esc goes back to the folder, K changes the search, Ctrl+T tags them",
+            crate::info::group(found as u64)
         ));
     }
 }

@@ -9,6 +9,16 @@ Alt+F5 in the file window opens, as a tree and read-only:
 - `.tar`, plain or compressed with gzip (`.tar.gz`, `.tgz`), xz (`.tar.xz`,
   `.txz`), bzip2 (`.tar.bz2`, `.tbz2`) or zstd (`.tar.zst`).
 
+When the name says none of these, the first 512 bytes decide: a file that
+starts as a ZIP opens as one, whatever its extension. Office and OpenDocument
+files (`.xlsx`, `.docx`, `.pptx`, `.odt`, `.ods`), `.epub`, `.cbz`, `.whl`,
+`.nupkg`, `.vsix`, `.ipa` and `.kmz` are ZIPs, so Alt+F5 shows the XML and
+pictures inside, and Copy takes them out. A renamed 7z and a plain TAR
+(`ustar` at byte 257) open the same way. A compressed TAR is not guessed (a
+`.gz` may hold anything), and a self-extracting `.exe` is refused: its ZIP
+comes after the program. Enter and View still open an `.xlsx` as a table and
+an `.epub` as a book.
+
 Navigation, [Filespec](filespec.md), Branch, Showall, tags,
 [View](viewer.md), [Ctrl+S](search.md) and [Compare](compare.md) work inside
 it, and [Copy](copy-move.md) (Ctrl+C and Alt+C with paths too) extracts the

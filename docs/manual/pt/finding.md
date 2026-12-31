@@ -42,6 +42,12 @@ nome ou pelo texto, e `content LIKE '%texto%'` é parte de uma condição. O **C
 procura um trecho de texto nos arquivos marcados e desmarca os que não o
 têm, e o Ctrl+V depois mostra cada ocorrência.
 
+Passo a passo: [encontrar arquivos pelas palavras](howto-seek-words.md),
+[indexar uma pasta](howto-seek-index.md) e
+[procurar no disco todo](howto-seek-disk.md). Um índice ocupa espaço no cache
+do Xylem, cerca de 40% do texto que cobre:
+[as medidas](sql.md#o-espaço-que-um-índice-ocupa).
+
 Os dois leem UTF-8, UTF-16 e Windows-1252. A diferença está no que deixam:
 o seeK faz dos arquivos encontrados a lista e não marca nada; o Ctrl+S fica
 na lista que você tem, tira a marca dos arquivos sem o texto e guarda o texto

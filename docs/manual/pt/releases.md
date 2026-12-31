@@ -41,6 +41,21 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - Digitar no seeK não espera mais um índice do disco inteiro: o índice é
   consultado em segundo plano, e só para os arquivos sob a pasta pesquisada.
   [Um índice](sql.md#um-índice)
+- A caixa do seeK dá a cada coisa uma linha própria: **Where** mostra os cinco
+  lugares lado a lado, com F2 para outra pasta; **Text** diz quem responde
+  pelo texto (● o índice para todos os arquivos, ◐ para alguns, com onde está
+  a maioria dos outros, ○ nenhum índice, com Alt+W para criar um); a linha
+  digitada começa com como é lida (`Words ▸`, `SQL ▸`, `SELECT ▸`), com a
+  leitura em palavras simples embaixo, e as teclas continuam as mesmas.
+  [A caixa](sql.md#a-caixa)
+- **Ctrl+F** no seeK abre um formulário (palavras, nome, texto, tipo, tamanho,
+  data e qualquer condição) que escreve a condição da caixa enquanto você o
+  preenche, e volta aos seus campos a partir do que está digitado.
+  [O formulário](sql.md#o-formulário-ctrlf)
+- O que o seeK achou diz isso na lista de arquivos: o título começa com
+  `seeK:`, o que foi digitado e onde se procurou, uma coluna dá a pasta de
+  cada arquivo, **Esc** volta à pasta, e **K** abre a mesma busca, como
+  selecionada. [A caixa](sql.md#a-caixa)
 - **P** toca um arquivo de áudio ou um vídeo dentro da moldura do Xylem, com
   o mpv ou o player que `[players]` indica para o arquivo, executado sem shell:
   uma música com `--no-video`, um vídeo em meios blocos coloridos
@@ -149,6 +164,21 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 - No Windows, segurar Ctrl ou Alt mostra o menu CTRL ou ALT, no Windows
   Terminal e no console clássico, como no kitty e no Ghostty.
   [Os menus](menus.md)
+- Criar compactado (F5) sobre um arquivo que existe pergunta se deve
+  acrescentar a ele ou substituí-lo. Add grava um novo arquivo compactado com
+  os arquivos novos e as entradas antigas copiadas como estão, sem
+  descomprimi-las; o arquivo antigo fica até o novo ser verificado.
+  [Adicionar a um arquivo compactado](archives.md#adicionar-a-um-arquivo-compactado)
+- F4 em criar compactado (F5) move os arquivos para o arquivo compactado:
+  depois que ele é lido de volta e verificado, os originais são excluídos
+  (para a lixeira com a opção ligada), exceto os que mudaram desde que foram
+  lidos.
+  [Mover arquivos para um arquivo compactado](archives.md#mover-arquivos-para-um-arquivo-compactado-f4)
+- O Alt+F5 abre pelos primeiros bytes um arquivo cujo nome não indica um
+  arquivo compactado: um `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
+  é um ZIP, e um 7z ou TAR puro renomeado também abre. Enter continua
+  mostrando uma planilha como tabela.
+  [Abrir um arquivo compactado](archives.md#abrir-um-arquivo-compactado-altf5)
 
 **Mais seguro.**
 
@@ -201,6 +231,13 @@ de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
   completa a pasta em Copy, Move e Log, e F2 abre a árvore na pasta
   digitada; criar compactado (F5) abre vazio, com F2 para o nome oferecido;
   V num link para pasta vai até a pasta.
+- Criar compactado (F5) lê o novo arquivo compactado de volta antes de dar a
+  ele seu nome, e só o mantém se cada entrada tiver o nome, o tamanho, o
+  SHA-256 e o destino de link que entraram. Um arquivo que crescia enquanto
+  entrava num TAR deixava o arquivo compactado ilegível; agora entra
+  exatamente o tamanho do seu cabeçalho, e a mensagem diz quais arquivos
+  mudaram enquanto eram lidos. Um FIFO num ZIP não espera mais para sempre.
+  [Criar um arquivo compactado](archives.md#criar-um-arquivo-compactado-f5--ctrlf5)
 - No Windows, o terminal embutido (Alt+X) e um editor no quadro do Xylem não
   mostravam nada: o ConPTY pergunta onde está o cursor antes de escrever, e
   agora recebe a resposta. O Oops no Windows restaura da Lixeira (ele não

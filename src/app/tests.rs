@@ -2134,6 +2134,87 @@ fn copies_out_of_archives() {
     assert!(out.join("README").exists());
 }
 
+/// A window on a sample folder with `name`, written by `make`, selected.
+fn renamed_archive_setup(name: &str, make: fn(&Path)) -> (tempfile::TempDir, App) {
+    let (tmp, _) = sample();
+    make(&tmp.path().join(name));
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Enter);
+    let i = names(&app).iter().position(|n| n == name).unwrap();
+    app.file_state.select(Some(i));
+    (tmp, app)
+}
+
+#[test]
+fn alt_f5_opens_a_zip_by_its_first_bytes_and_copies_out_of_it() {
+    for name in ["report.xlsx", "letter.docx"] {
+        let (tmp, mut app) = renamed_archive_setup(name, crate::archive::tests::make_zip);
+        alt_f5(&mut app);
+        assert_eq!(
+            app.archive,
+            Some(tmp.path().join(name)),
+            "{:?}",
+            app.message
+        );
+        app.apply(Command::Branch);
+        ctrl(&mut app, 't');
+        alt(&mut app, 'c');
+        let out = tmp.path().join("out");
+        fs::create_dir(&out).unwrap();
+        answer_prompt(&mut app, out.to_str().unwrap());
+        assert!(
+            app.message.as_deref().unwrap().starts_with("Copied 2 of 2"),
+            "{:?}",
+            app.message
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("src/a.rs")).unwrap(),
+            "fn a() {}"
+        );
+    }
+}
+
+#[test]
+fn alt_f5_opens_a_renamed_7z_and_copies_out_of_it() {
+    let (tmp, mut app) = renamed_archive_setup("backup.bin", crate::archive::tests::make_7z);
+    alt_f5(&mut app);
+    assert_eq!(
+        app.archive,
+        Some(tmp.path().join("backup.bin")),
+        "{:?}",
+        app.message
+    );
+    app.apply(Command::Branch);
+    ctrl(&mut app, 't');
+    alt(&mut app, 'c');
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).unwrap();
+    answer_prompt(&mut app, out.to_str().unwrap());
+    assert_eq!(
+        fs::read_to_string(out.join("docs/guide.txt")).unwrap(),
+        "guide"
+    );
+}
+
+#[test]
+fn alt_f5_refuses_text_and_random_bytes() {
+    let noise = |path: &Path| fs::write(path, [0x9d, 0x13, 0xfe, 0x42, 0x00, 0x7a]).unwrap();
+    let text = |path: &Path| fs::write(path, "PK, but further on\n").unwrap();
+    for (name, make) in [("noise.bin", noise as fn(&Path)), ("notes.docx", text)] {
+        let (_tmp, mut app) = renamed_archive_setup(name, make);
+        alt_f5(&mut app);
+        assert!(app.archive.is_none());
+        assert!(
+            app.message
+                .as_deref()
+                .unwrap()
+                .starts_with("Not an archive"),
+            "{:?}",
+            app.message
+        );
+    }
+}
+
 #[test]
 fn open_rejects_non_archives() {
     let (_tmp, mut app) = sample();
@@ -6488,7 +6569,7 @@ fn seek_keeps_the_files_that_meet_a_sql_condition() {
     assert_eq!(app.view, FileView::Branch(ROOT));
     assert_eq!(names(&app), ["a.rs", "c.rs"]);
     let said = app.message.take().unwrap();
-    assert!(said.starts_with("2 files found in "), "{said}");
+    assert!(said.starts_with("2 files found: Esc goes back"), "{said}");
     assert!(tagged(&app).is_empty());
 
     // Ctrl+T tags what the list shows.
@@ -6539,11 +6620,51 @@ fn seek_keeps_the_files_that_meet_a_sql_condition() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(names(&app), ["c.rs"]);
 
-    // K, then Enter with nothing typed: everything again.
+    // K on what was found brings the search back, as if selected:
+    // Backspace takes it away, and Enter with nothing typed shows
+    // everything again.
     press(&mut app, KeyCode::Char('k'));
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek.input.text, "size < 2");
+    assert_eq!(seek.universe, Universe::Tagged);
+    assert!(seek.selected_text);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "");
     press(&mut app, KeyCode::Enter);
     assert!(app.query.is_none());
     assert_eq!(names(&app).len(), 4);
+}
+
+#[test]
+fn esc_on_what_seek_found_goes_back_to_the_folder() {
+    let tmp = crate::testing::tempdir();
+    create_dir_all(tmp.path().join("src")).unwrap();
+    write(tmp.path().join("src/a.rs"), "x").unwrap();
+    write(tmp.path().join("b.txt"), "x").unwrap();
+    let mut app = App::new(tmp.path().to_path_buf());
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    let shown = app
+        .query
+        .as_ref()
+        .and_then(|q| q.seek.clone())
+        .expect("from seeK");
+    assert_eq!(shown.typed, "ext = 'rs'");
+    assert!(shown.place.ends_with(" and subfolders"), "{}", shown.place);
+    assert_eq!(names(&app), ["a.rs"]);
+    // A letter typed replaces the search brought back by K.
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "b");
+    assert_eq!(app.seek.as_ref().unwrap().input.text, "b");
+    press(&mut app, KeyCode::Esc);
+    // Esc: no search, the tree at the folder of the file it was on.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.query.is_none());
+    assert_eq!(app.focus, Focus::Tree);
+    assert_eq!(app.current_path(), tmp.path().join("src"));
+    assert!(app.message.as_deref().unwrap_or("").contains("ext = 'rs'"));
 }
 
 /// `owner`, `group_name` and `created` are asked of the disk, in a
@@ -6706,6 +6827,24 @@ fn alt_n_catalogs_the_disk_and_seek_answers_from_it_then_checks_the_disk() {
         assert_eq!(d.from_catalog, 3);
         // The catalog's three, and the new one the walk found.
         assert_eq!(seek.candidates, 4);
+    }
+    // The walk is over, and the line under the places says so.
+    {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut term = Terminal::new(TestBackend::new(160, 40)).unwrap();
+        term.draw(|f| crate::ui::draw(f, &mut app)).unwrap();
+        let text: String = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            text.contains("checked the disk since the catalog of"),
+            "{text}"
+        );
+        assert!(!text.contains("checking the disk"));
     }
     press(&mut app, KeyCode::Esc);
 
@@ -7105,6 +7244,85 @@ fn f2_in_the_indexes_picks_a_folder_and_indexes_its_words() {
 
 #[cfg(feature = "index")]
 #[test]
+fn del_in_the_indexes_deletes_only_the_index_of_its_line() {
+    use crate::indexes::What;
+    let tmp = crate::testing::tempdir();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("indexes")));
+    crate::catalog::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join("catalogs")));
+    let disk = tmp.path().join("disk");
+    let (a, b) = (disk.join("a"), disk.join("b"));
+    create_dir_all(&a).unwrap();
+    create_dir_all(&b).unwrap();
+    write(a.join("one.txt"), "fatura").unwrap();
+    write(a.join("two.txt"), "recibo").unwrap();
+    write(b.join("three.txt"), "nota").unwrap();
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = Some(disk.clone()));
+    let mut app = App::new(a.clone());
+
+    // With no index, Del has no line to ask about.
+    open_indexes(&mut app);
+    press(&mut app, KeyCode::Delete);
+    assert!(app.confirm.is_none());
+
+    // The words of a and of b, and the catalog of the disk: three lines.
+    press(&mut app, KeyCode::Char('w'));
+    settle(&mut app);
+    app.index_words(b.clone());
+    settle(&mut app);
+    press(&mut app, KeyCode::Char('f'));
+    settle(&mut app);
+    app.message = None;
+    let ix = app.indexes.as_mut().unwrap();
+    assert_eq!(ix.entries.len(), 3);
+    ix.selected = ix
+        .entries
+        .iter()
+        .position(|e| e.what == What::Words && e.path == a)
+        .unwrap();
+
+    // Esc on the question deletes nothing.
+    press(&mut app, KeyCode::Delete);
+    let question = &app.confirm.as_ref().expect("it asks").question;
+    assert!(
+        question.starts_with("Delete the index of the words of")
+            && question.contains(&a.display().to_string()),
+        "{question}"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert!(app.confirm.is_none() && app.indexes.is_some());
+    assert_eq!(crate::index::roots().len(), 2);
+
+    // Yes: the index of a goes; b's, the catalog and the files of a stay.
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Char('y'));
+    let said = app.message.take().unwrap();
+    assert!(said.contains("was deleted"), "{said}");
+    assert_eq!(crate::index::roots(), std::slice::from_ref(&b));
+    assert!(crate::catalog::about(&disk).is_some());
+    assert_eq!(
+        std::fs::read_to_string(a.join("one.txt")).unwrap(),
+        "fatura"
+    );
+    assert_eq!(
+        std::fs::read_to_string(a.join("two.txt")).unwrap(),
+        "recibo"
+    );
+    let ix = app.indexes.as_ref().unwrap();
+    assert_eq!(ix.entries.len(), 2);
+    assert!(!ix.entries.iter().any(|e| e.path == a));
+    assert!(ix.selected < ix.entries.len());
+
+    // Gone between the question and Yes (another Xylem deleted it): said,
+    // and nothing else is touched.
+    app.delete_index_entry(What::Words, &a);
+    let said = app.message.take().unwrap();
+    assert!(said.contains("has no index"), "{said}");
+    assert_eq!(crate::index::roots(), [b]);
+    crate::disk_walk::TEST_TOP.with_borrow_mut(|t| *t = None);
+}
+
+#[cfg(feature = "index")]
+#[test]
 fn index_ignore_configured_leaves_matching_files_out() {
     let (tmp, mut app) = sample();
     crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes2")));
@@ -7232,6 +7450,104 @@ fn k_finds_files_by_words_and_enter_shows_them_in_the_list() {
     assert_eq!(app.file(a_ref).name, "a.rs");
     press(&mut app, KeyCode::Char('t'));
     assert!(app.file(a_ref).tagged);
+}
+
+#[test]
+#[cfg(feature = "index")]
+fn seek_says_whether_the_index_answered_for_the_text() {
+    let (tmp, mut app) = indexed_sample();
+    press(&mut app, KeyCode::Char('k'));
+    settle(&mut app);
+    // Before anything is typed: the index that covers the folder.
+    assert_eq!(
+        app.seek.as_ref().unwrap().index_roots,
+        [tmp.path().to_path_buf()]
+    );
+    type_text(&mut app, "main");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert!(seek.reads_text);
+    assert!(seek.from_index > 0);
+    assert_eq!(seek.job.as_ref().unwrap().total(), 0, "nothing read");
+}
+
+#[test]
+#[cfg(feature = "index")]
+fn alt_w_in_seek_indexes_the_folder_and_comes_back() {
+    let (tmp, mut app) = sample();
+    crate::index::TEST_BASE.with_borrow_mut(|b| *b = Some(tmp.path().join(".indexes")));
+    press(&mut app, KeyCode::Char('k'));
+    settle(&mut app);
+    assert!(app.seek.as_ref().unwrap().index_roots.is_empty());
+    alt(&mut app, 'w');
+    assert!(app.indexes.is_some(), "on the indexes screen");
+    settle(&mut app);
+    // Esc: the box again.
+    press(&mut app, KeyCode::Esc);
+    assert!(app.indexes.is_none() && app.seek.is_some());
+    type_text(&mut app, "main");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(seek.index_roots, [tmp.path().to_path_buf()]);
+    assert!(seek.from_index > 0);
+}
+
+#[test]
+fn ctrl_f_in_seek_opens_a_form_that_writes_the_condition() {
+    use crate::seek_form::Field;
+    let (_tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('k'));
+    type_text(&mut app, "ext = 'rs'");
+    ctrl(&mut app, 'f');
+    let form = app.seek.as_ref().unwrap().form.as_ref().expect("the form");
+    // What was typed is in its field, and the cursor on it.
+    assert_eq!(form.value(Field::Type), "rs");
+    assert_eq!(form.at, 3);
+    // Size, the next field: the line of the box is written from both.
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "< 3");
+    assert_eq!(
+        app.seek.as_ref().unwrap().input.text,
+        "ext = 'rs' AND size < 3"
+    );
+    settle(&mut app);
+    assert_eq!(seek_names(&app), ["c.rs"]);
+    // A size it cannot read: the field is said, and the line stays.
+    type_text(&mut app, "x");
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(
+        seek.form.as_ref().unwrap().error.as_ref().unwrap().0,
+        Field::Size
+    );
+    assert_eq!(seek.input.text, "ext = 'rs' AND size < 3");
+    press(&mut app, KeyCode::Backspace);
+    // Esc: back to the line, with what the form wrote; Enter: the list.
+    press(&mut app, KeyCode::Esc);
+    let seek = app.seek.as_ref().expect("the box stays");
+    assert!(seek.form.is_none());
+    assert_eq!(seek.input.text, "ext = 'rs' AND size < 3");
+    settle(&mut app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(names(&app), ["c.rs"]);
+}
+
+#[test]
+fn f2_in_seek_looks_in_another_folder() {
+    let (tmp, mut app) = sample();
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::F(2));
+    assert!(app.picker.is_some(), "a folder to pick");
+    assert!(app.seek.is_some(), "the box waits under it");
+    // What the picker gives when a folder is chosen.
+    app.picker = None;
+    app.seek_in(&tmp.path().join("sub"));
+    type_text(&mut app, "ext = 'rs'");
+    settle(&mut app);
+    let seek = app.seek.as_ref().unwrap();
+    assert_eq!(app.tree.path(seek.origin), tmp.path().join("sub"));
+    let mut found = seek_names(&app);
+    found.sort();
+    assert_eq!(found, ["a.rs", "c.rs"]);
 }
 
 #[test]

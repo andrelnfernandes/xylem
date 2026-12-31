@@ -43,6 +43,21 @@ completas de cada versión se encuentran en
 - Escribir en seeK ya no espera a un índice de un disco entero: el índice se
   consulta en segundo plano, y solo para los archivos bajo la rama buscada.
   [Un índice](sql.md#un-índice)
+- La caja de seeK da a cada cosa una fila propia: **Where** muestra los cinco
+  lugares uno al lado de otro, con F2 para otra carpeta; **Text** dice quién
+  responde por el texto (● el índice para todos los archivos, ◐ para algunos,
+  con dónde está la mayoría de los demás, ○ sin índice, con Alt+W para crear
+  uno); la línea escrita empieza con cómo se lee (`Words ▸`, `SQL ▸`,
+  `SELECT ▸`), con la lectura en palabras sencillas debajo, y las teclas
+  siguen siendo las mismas. [La caja](sql.md#la-caja)
+- **Ctrl+F** en seeK abre un formulario (palabras, nombre, texto, tipo,
+  tamaño, fecha y cualquier condición) que escribe la condición de la caja a
+  medida que lo rellenas, y vuelve a sus campos a partir de lo escrito.
+  [El formulario](sql.md#el-formulario-ctrlf)
+- Lo que encontró seeK lo dice en la lista de archivos: el título empieza con
+  `seeK:`, lo escrito y dónde buscó, una columna da la carpeta de cada
+  archivo, **Esc** vuelve a la carpeta, y **K** abre la misma búsqueda, como
+  seleccionada. [La caja](sql.md#la-caja)
 - **P** reproduce un archivo de audio o un vídeo dentro del marco de Xylem,
   con mpv o el reproductor que `[players]` indica para el archivo, ejecutado
   sin shell: una canción con `--no-video`, un vídeo en medios bloques de
@@ -152,6 +167,22 @@ completas de cada versión se encuentran en
 - En Windows, mantener pulsado Ctrl o Alt muestra el menú CTRL o ALT, en
   Windows Terminal y en la consola clásica, como en kitty y Ghostty.
   [Los menús](menus.md)
+- Crear archivo comprimido (F5) sobre un archivo que existe pregunta si
+  añadir a él o reemplazarlo. Add escribe un nuevo archivo comprimido con los
+  archivos nuevos y las entradas antiguas copiadas tal como están, sin
+  descomprimirlas; el archivo antiguo se queda hasta que el nuevo está
+  verificado.
+  [Añadir a un archivo comprimido](archives.md#añadir-a-un-archivo-comprimido)
+- F4 en crear archivo comprimido (F5) mueve los archivos al archivo
+  comprimido: una vez releído y verificado, los originales se eliminan (a la
+  papelera con la opción activada), salvo los que cambiaron desde que se
+  leyeron.
+  [Mover archivos a un archivo comprimido](archives.md#mover-archivos-a-un-archivo-comprimido-f4)
+- Alt+F5 abre por sus primeros bytes un archivo cuyo nombre no indica un
+  archivo comprimido: un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` o `.whl`
+  es un ZIP, y un 7z o un TAR sin comprimir renombrado también se abre. Enter
+  sigue mostrando una hoja de cálculo como tabla.
+  [Abrir un archivo comprimido](archives.md#abrir-un-archivo-comprimido-altf5)
 
 **Más seguro.**
 
@@ -208,6 +239,14 @@ completas de cada versión se encuentran en
   Tab completa la carpeta en Copy, Move y Log, y F2 abre el árbol en la
   carpeta escrita; crear archivo comprimido (F5) se abre vacío, con F2 para
   el nombre ofrecido; V en un enlace a una carpeta va a la carpeta.
+- Crear archivo comprimido (F5) vuelve a leer el nuevo archivo comprimido
+  antes de darle su nombre, y lo conserva solo si cada entrada tiene el
+  nombre, el tamaño, el SHA-256 y el destino de enlace que entraron. Un
+  archivo que crecía mientras entraba en un TAR dejaba el archivo comprimido
+  ilegible; ahora entra exactamente el tamaño de su cabecera, y el mensaje
+  dice qué archivos cambiaron mientras se leían. Un FIFO en un ZIP ya no
+  espera para siempre.
+  [Crear un archivo comprimido](archives.md#crear-un-archivo-comprimido-f5--ctrlf5)
 - En Windows, la terminal integrada (Alt+X) y un editor en el marco de Xylem
   no mostraban nada: ConPTY pregunta dónde está el cursor antes de escribir,
   y ahora recibe respuesta. Oops en Windows restaura desde la Papelera (no

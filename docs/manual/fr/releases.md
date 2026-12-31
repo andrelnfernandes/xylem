@@ -45,6 +45,21 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - La frappe dans seeK n'attend plus un index de tout un disque : l'index est
   interrogé en arrière-plan, et seulement pour les fichiers sous la branche
   cherchée. [Un index](sql.md#un-index)
+- La boîte de seeK donne à chaque chose sa propre rangée : **Where** montre les
+  cinq endroits côte à côte, avec F2 pour un autre dossier ; **Text** dit qui
+  répond pour le texte (● l'index pour tous les fichiers, ◐ pour certains,
+  avec l'endroit où se trouvent la plupart des autres, ○ pas d'index, avec
+  Alt+W pour en créer un) ; la ligne saisie commence par la façon dont elle
+  est lue (`Words ▸`, `SQL ▸`, `SELECT ▸`), avec la lecture en mots simples
+  en dessous, et les touches restent les mêmes. [La boîte](sql.md#la-boîte)
+- **Ctrl+F** dans seeK ouvre un formulaire (mots, nom, texte, type, taille,
+  date et toute condition) qui écrit la condition de la boîte au fur et à
+  mesure qu'on le remplit, et retrouve ses champs à partir de ce qui est
+  saisi. [Le formulaire](sql.md#le-formulaire-ctrlf)
+- Ce que seeK a trouvé se lit dans la liste de fichiers : le titre commence
+  par `seeK:`, ce qui a été saisi et l'endroit où l'on a cherché, une colonne
+  donne le dossier de chaque fichier, **Esc** revient au dossier, et **K**
+  ouvre la même recherche, comme sélectionnée. [La boîte](sql.md#la-boîte)
 - **P** lit un fichier audio ou une vidéo à l'intérieur du cadre de Xylem,
   avec mpv ou le lecteur que `[players]` désigne pour le fichier, exécuté sans
   shell : un morceau avec `--no-video`, une vidéo en demi-blocs colorés
@@ -160,6 +175,22 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
 - Sous Windows, maintenir Ctrl ou Alt affiche le menu CTRL ou ALT, dans
   Windows Terminal et dans la console classique, comme dans kitty et Ghostty.
   [Les menus](menus.md)
+- Créer une archive (F5) sur un fichier qui existe demande s'il faut y
+  ajouter ou le remplacer. Add écrit une nouvelle archive avec les nouveaux
+  fichiers et les anciennes entrées copiées telles quelles, sans les
+  décompresser ; l'ancien fichier reste jusqu'à ce que la nouvelle archive
+  soit vérifiée.
+  [Ajouter à une archive](archives.md#ajouter-à-une-archive)
+- F4 dans créer une archive (F5) déplace les fichiers dans l'archive : une
+  fois qu'elle a été relue et vérifiée, les originaux sont supprimés (vers la
+  corbeille avec l'option active), sauf ceux qui ont changé depuis leur
+  lecture.
+  [Déplacer des fichiers dans une archive](archives.md#déplacer-des-fichiers-dans-une-archive-f4)
+- Alt+F5 ouvre d'après ses premiers octets un fichier dont le nom n'indique
+  aucune archive : un `.xlsx`, `.docx`, `.odt`, `.epub`, `.cbz` ou `.whl`
+  est un ZIP, et un 7z ou un TAR non compressé renommé s'ouvre aussi. Entrée
+  montre toujours un tableur comme un tableau.
+  [Ouvrir une archive](archives.md#ouvrir-une-archive-altf5)
 
 **Plus sûr.**
 
@@ -218,6 +249,13 @@ modifiées. Les notes complètes de chaque version sont disponibles sur
   F2 ouvre l'arborescence sur le dossier tapé ; créer une archive (F5)
   s'ouvre vide, avec F2 pour le nom proposé ; V sur un lien vers un dossier
   va dans ce dossier.
+- Créer une archive (F5) relit la nouvelle archive avant de lui donner son
+  nom, et ne la garde que si chaque entrée a le nom, la taille, le SHA-256 et
+  la cible de lien qui y sont entrés. Un fichier qui grandissait pendant son
+  entrée dans un TAR rendait l'archive illisible ; désormais c'est exactement
+  la taille de son en-tête qui entre, et le message indique quels fichiers ont
+  changé pendant leur lecture. Un FIFO dans un ZIP n'attend plus
+  indéfiniment. [Créer une archive](archives.md#créer-une-archive-f5--ctrlf5)
 - Sous Windows, le terminal intégré (Alt+X) et un éditeur dans le cadre de
   Xylem n'affichaient rien : ConPTY demande où est le curseur avant d'écrire,
   et reçoit maintenant une réponse. Oops sous Windows restaure depuis la

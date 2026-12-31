@@ -11,7 +11,7 @@
 
 ![四个步骤：在 projects 上按 K、输入条件并看到找到的 12 个文件、按 Enter、用 Ctrl+T 标记这 12 个文件](../../screenshots/howto-sql-filter.gif)
 
-文件窗口的标题栏显示当前条件：`Branch: * where ext = 'jpg' AND size > 1000000 (12)`。按 `K`，然后什么也不输入直接按 Enter，可恢复完整列表；已有标记将继续保留。
+文件窗口的标题栏显示当前查找：`seeK: ext = 'jpg' AND size > 1000000 · in ~/projects and subfolders (12)`。按 Esc 回到该文件夹，不再显示查找结果；已有标记将继续保留。按 `K` 会再次打开输入框，带着同一条件，以便修改。
 
 ## 编写条件
 
@@ -32,7 +32,7 @@
 
 - **提示 `No column "jpg"`。** 文本未用单引号括起。`ext = jpg` 会被当作比较两个数据列；`ext = 'jpg'` 才是与字符串比较。
 - **没有找到任何文件。** 输入框会说明条件的哪一部分没有任何文件满足，以及列表排除了什么（隐藏文件、filespec）。
-- **预期的文件未出现在结果中。** 看 `In:` 一行：Tab 切换输入框查找的位置（tagged、the list、this folder、folder and subfolders）。
+- **预期的文件未出现在结果中。** 看 `Where` 一行：Tab 切换输入框查找的位置（tagged、the list、this folder、folder and subfolders、the whole disk），F2 另选一个文件夹。
 - **`content` 会先询问。** 只有需要读取的文件合计超过 2 GiB，或在另一台机器上时才会询问。
 
-另请参阅：[Filespec](filespec.md)、[标记](tagging.md)、[保留路径复制](howto-copy-with-paths.md)。
+另请参阅：[Filespec](filespec.md)、[标记](tagging.md)、[保留路径复制](howto-copy-with-paths.md)、[按文件中的词查找文件](howto-seek-words.md)、[使用 seeK 找到的文件](howto-seek-use.md)。

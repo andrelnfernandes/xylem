@@ -14,9 +14,10 @@ tags them, ready for Copy, Move or Delete.
 
 ![The four steps: K on projects, the condition typed with the 12 files it finds, Enter, and the 12 files tagged with Ctrl+T](../screenshots/howto-sql-filter.gif)
 
-The title of the file window shows the condition: `Branch: * where ext =
-'jpg' AND size > 1000000 (12)`. `K`, then Enter with nothing typed, shows the
-whole list again; the tags stay.
+The title of the file window shows the search: `seeK: ext = 'jpg' AND
+size > 1000000 · in ~/projects and subfolders (12)`. Esc goes back to the
+folder, without the search; the tags stay. `K` opens the box again with the
+same condition, to change it.
 
 ## Writing the condition
 
@@ -40,11 +41,13 @@ quotes, and numbers are written whole.
   compares two columns; `ext = 'jpg'` compares with the text.
 - **Nothing is found.** The box says which part of the condition no file
   meets, and what the list leaves out (hidden files, the filespec).
-- **Files you expected are missing.** Look at the line `In:`: Tab changes
+- **Files you expected are missing.** Look at the row `Where`: Tab changes
   where the box looks (tagged, the list, this folder, folder and
-  subfolders).
+  subfolders, the whole disk), and F2 picks another folder.
 - **`content` asks before running.** It asks only when the files to read
   add up to more than 2 GiB, or are on another machine.
 
 See also: [Filespec](filespec.md), [tags](tagging.md),
-[copying with paths](howto-copy-with-paths.md).
+[copying with paths](howto-copy-with-paths.md),
+[finding files by words](howto-seek-words.md),
+[using what seeK found](howto-seek-use.md).
