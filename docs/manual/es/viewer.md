@@ -93,7 +93,7 @@ ralenticen el visor.
 
 Los archivos `.md` y `.markdown` se abren renderizados, también en Autoview, dentro de archivadores y comprimidos (`x.md.gz`), y el marco dice `RENDERED`. `T` muestra la fuente en el mismo lugar, y vuelve; `H` pasa por renderizado, hexadecimal y volcado.
 
-Se ven títulos, negrita, cursiva, tachado, código, bloques de código con colores de sintaxis (`C` los apaga), listas anidadas y numeradas, listas de tareas (`[x]`), citas, líneas horizontales y tablas. Nunca se descarga nada, y ningún enlace abre nada:
+Se ven títulos, negrita, cursiva, tachado, código, bloques de código con colores de sintaxis (`C` los apaga), listas anidadas y numeradas, listas de tareas (`[x]`), citas, líneas horizontales y tablas. Nunca se descarga nada, y un enlace no abre nada más que otro archivo Markdown a su lado (abajo):
 
 - Un enlace muestra su dirección real junto al texto, como en `seguro <https://example.com>`, para que el texto no pase por otra dirección.
 - Una imagen es una línea de texto: `[image] leyenda <foto.png>`.
@@ -104,6 +104,19 @@ Se ven títulos, negrita, cursiva, tachado, código, bloques de código con colo
 El texto siempre cabe en la ventana, así que `W` no hace nada aquí; ← → alcanzan las columnas de una tabla demasiado ancha. La búsqueda mira el texto de la pantalla, direcciones incluidas, y encuentra una frase que sigue en la fila siguiente. `g` y `#` cuentan las líneas de la fuente. Ctrl+B actúa sobre las líneas de la fuente, todas. `&` pasa al modo texto y filtra allí.
 
 Un archivo de más de 8 MiB se abre como fuente, con un aviso. El renderizado también se detiene en el límite de tiempo (3 s, 100 ms en Autoview) o en su límite de memoria, y la cabecera dice entonces `(rendered only the start)`. Una tabla muestra como máximo 256 columnas. Los caracteres de control aparecen como `·`, incluidos los escritos como entidades, como `&#27;`.
+
+**Seguir un enlace.** Con V, un enlace a un título del mismo archivo (`#install`), a otro archivo Markdown por una ruta relativa (`setup.md`, `docs/setup.md`) o a ambos (`setup.md#install`) se puede seguir. **Tab** y **Shift+Tab** eligen el siguiente o el anterior, y **Enter** sigue el elegido; sin enlace elegido en la pantalla, Enter cierra el visor, como antes. El otro archivo se abre en el mismo visor, renderizado, en el título que nombra el enlace, o al principio. Un título se nombra como lo nombra GitHub: minúsculas, espacios como `-`, sin el resto de la puntuación, así que `## Setup (Linux)` es `#setup-linux`, y un segundo título con el mismo nombre es `#setup-linux-1`. **Backspace** vuelve adonde estabas, a través de hasta 1.000 enlaces. Con el ratón activado, un clic en un enlace lo sigue, y un clic en `Backspace` en el pie vuelve atrás; los botones laterales del ratón (atrás, adelante) no llegan a Xylem. El pie muestra `Tab link` cuando hay enlaces, `Enter follow` cuando hay uno elegido en la pantalla y `Backspace back` cuando hay adónde volver.
+
+Un archivo Markdown se trata como hostil, y un enlace nunca abre, ejecuta ni descarga otra cosa. Estos nunca se siguen y se muestran como antes, con su dirección junto al texto:
+
+- un enlace con esquema: `https:`, `http:`, `file:`, `mailto:`, cualquier otro;
+- una ruta absoluta (`/etc/x.md`, `//host/x.md`, `C:/x.md`), una ruta con `\`, `?` o un carácter de control;
+- un archivo cuyo nombre no termina en `.md` o `.markdown`, incluido uno cuyo nombre real no termina así (un enlace `x.md` que es un enlace simbólico a `x.txt`);
+- una ruta que sale de la carpeta del primer archivo abierto: por `..` por encima de ella o a través de un enlace simbólico; cuenta la ruta real;
+- una carpeta, un dispositivo o cualquier cosa que no sea un archivo normal, y un archivo de más de 8 MiB (el límite del renderizado) o que no se renderiza;
+- dentro de un archivo comprimido o en una máquina remota, un enlace a otro archivo: allí solo se siguen los enlaces a un título del mismo archivo.
+
+Un enlace que no se puede seguir dice por qué en el aviso, y la vista se queda donde está. Autoview (F7) no sigue ningún enlace.
 
 El propio Markdown oculta algunas cosas: definiciones de enlace que nada usa y celdas de tabla más allá de las columnas de la cabecera. Para verlo todo, `T` muestra la fuente. La cursiva y el tachado dependen de la terminal y de su fuente, por eso también tienen color propio.
 

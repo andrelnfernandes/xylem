@@ -392,6 +392,15 @@ impl Start {
 }
 
 /// A file whose reads fail once `stop` is set.
+/// Where a Markdown file was shown before a link was followed: its row and
+/// the link chosen, and the file itself when the link led to another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MdPlace {
+    file: Option<PathBuf>,
+    top: usize,
+    jump: Option<usize>,
+}
+
 struct Stoppable<'a> {
     file: File,
     stop: &'a AtomicBool,
@@ -965,6 +974,11 @@ pub struct Viewer {
     guide_read: Option<Box<ng::Guide>>,
     guide_screen: usize,
     guide_back: Vec<(usize, usize, Option<usize>)>,
+    /// In a Markdown file: where the view was before each link followed,
+    /// with the file it left when the link led to another; and the folder
+    /// of the first file, which a link never leaves (see `follow_md`).
+    md_back: Vec<MdPlace>,
+    md_root: Option<PathBuf>,
     /// The file is an executable, a library or an object (see `binaries`).
     exe: bool,
     /// The file is a certificate or a key (see `certs`); in DER, it has no
@@ -6051,7 +6065,7 @@ impl Viewer {
             }
         } else {
             crate::panic_guard::catch(|| {
-                let mut doc = markdown::parse(&text, limits.time, budget);
+                let mut doc = markdown::parse_file(&text, limits.time, budget);
                 doc.layout(width);
                 doc
             })
@@ -7892,6 +7906,8 @@ impl Viewer {
             guide_read: None,
             guide_screen: 0,
             guide_back: Vec::new(),
+            md_back: Vec::new(),
+            md_root: None,
             exe: false,
             cert: false,
             strings: None,
@@ -9096,7 +9112,11 @@ impl Viewer {
                 self.choose_jump(key.code == KeyCode::Tab);
                 Action::None
             }
-            KeyCode::Enter if self.follows_links() => {
+            // In a Markdown file Enter follows the link chosen on the screen;
+            // with none, it closes the viewer, as before there were links.
+            KeyCode::Enter
+                if self.follows_links() && (!self.md_links() || self.md_link_chosen()) =>
+            {
                 self.follow_jump();
                 Action::None
             }
@@ -9411,9 +9431,43 @@ impl Viewer {
     /// A guide on screen as a document: Tab, Enter and Backspace go through
     /// its links.
     pub fn follows_links(&self) -> bool {
-        (self.guide || (self.epub && !self.reading()))
+        (self.guide || (self.epub && !self.reading()) || self.md_links())
             && self.mode == ViewMode::Rendered
             && self.md.is_some()
+    }
+
+    /// A Markdown file opened with V that has links to follow, or a place
+    /// to go back to.
+    fn md_links(&self) -> bool {
+        self.md_file
+            && !self.notebook
+            && self.load.asked
+            && (!self.md_back.is_empty() || self.md.as_ref().is_some_and(|d| !d.jumps().is_empty()))
+    }
+
+    /// For the footer: a Markdown file whose chosen link is on the screen,
+    /// which Enter follows; with none, Enter closes the viewer as before.
+    pub fn md_link_chosen(&self) -> bool {
+        self.md_links() && self.follows_links() && self.jump.is_some_and(|i| self.jump_on_screen(i))
+    }
+
+    /// For the footer: Backspace has a place to go back to.
+    pub fn can_go_back(&self) -> bool {
+        if self.md_links() {
+            !self.md_back.is_empty()
+        } else {
+            true
+        }
+    }
+
+    /// For the footer: the Markdown file shown has links that Tab chooses.
+    pub fn md_has_links(&self) -> bool {
+        self.md.as_ref().is_some_and(|d| !d.jumps().is_empty())
+    }
+
+    /// For the footer: a Markdown file is shown whose links Tab chooses.
+    pub fn md_follows(&self) -> bool {
+        self.md_links() && self.follows_links()
     }
 
     /// The row of jump `i` of the document, if there is one.
@@ -9480,6 +9534,13 @@ impl Viewer {
             self.read_book_picture(index, None, false);
             return;
         }
+        if self.md_links() {
+            let to = md.jumps().get(i).map(|j| j.to.to_string());
+            if let Some(to) = to {
+                self.follow_md(i, &to);
+            }
+            return;
+        }
         let Some(line) = md.jumps().get(i).and_then(|j| md.place(&j.to)) else {
             return;
         };
@@ -9531,6 +9592,9 @@ impl Viewer {
         if self.guide_read.is_some() {
             return self.guide_back();
         }
+        if self.md_links() {
+            return self.md_go_back();
+        }
         match self.jumps_back.pop() {
             Some((top, jump)) => {
                 self.top = top;
@@ -9538,6 +9602,162 @@ impl Viewer {
             }
             None => self.note = Some("Nothing to go back to".into()),
         }
+    }
+
+    /// Follows link `i` of a Markdown file, which leads to `to`: a heading
+    /// of this file, or another Markdown file beside it, at a heading or at
+    /// its start. Where the link really leads is checked here (see
+    /// `md_target`); one that may not be followed stays, and the note says
+    /// why. Backspace comes back.
+    fn follow_md(&mut self, i: usize, to: &str) {
+        let Some(link) = markdown::local_link(to) else {
+            self.note = Some("This link is not followed".into());
+            return;
+        };
+        let here = MdPlace {
+            file: None,
+            top: self.top,
+            jump: Some(i),
+        };
+        let Some(file) = link.file else {
+            if let Some(place) = &link.place
+                && self.md_scroll_to(place)
+            {
+                self.md_push(here);
+            }
+            return;
+        };
+        let target = match self.md_target(&file) {
+            Ok(t) => t,
+            Err(why) => {
+                self.note = Some(why);
+                return;
+            }
+        };
+        let left = MdPlace {
+            file: Some(self.path.clone()),
+            ..here
+        };
+        match self.md_open(target) {
+            Ok(()) => {
+                self.md_push(left);
+                if let Some(place) = &link.place {
+                    self.md_scroll_to(place);
+                }
+            }
+            Err(why) => self.note = Some(why),
+        }
+    }
+
+    fn md_push(&mut self, place: MdPlace) {
+        if self.md_back.len() >= MAX_JUMPS_BACK {
+            self.md_back.remove(0);
+        }
+        self.md_back.push(place);
+    }
+
+    /// Scrolls to the heading whose anchor is `place`, with the first link
+    /// under it chosen if it shows. Without such a heading the view stays,
+    /// and the note says so.
+    fn md_scroll_to(&mut self, place: &str) -> bool {
+        let Some(md) = &self.md else { return false };
+        let Some(line) = md.place(&place.to_lowercase()) else {
+            self.note = Some("No heading by that name in this file".into());
+            return false;
+        };
+        let page = self.page.max(1);
+        self.top = md.row_of(line, 0).min(md.row_count().saturating_sub(page));
+        self.left = 0;
+        self.hit = None;
+        let first = md.jumps().partition_point(|j| j.line < line);
+        self.jump = Some(first).filter(|&k| self.jump_on_screen(k));
+        true
+    }
+
+    /// The file a link of this Markdown file leads to, `file` being what the
+    /// link writes: only on this disk, only inside the folder of the first
+    /// file opened once every `..` and symbolic link is resolved, and only a
+    /// file whose real name says Markdown.
+    fn md_target(&mut self, file: &str) -> Result<PathBuf, String> {
+        if !self.on_disk {
+            return Err(
+                "Links to other files are not followed inside an archive or on a remote machine"
+                    .into(),
+            );
+        }
+        let folder = |p: &Path| match p.parent() {
+            Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+            _ => PathBuf::from("."),
+        };
+        let root = match &self.md_root {
+            Some(r) => r.clone(),
+            None => {
+                let r = folder(&self.path)
+                    .canonicalize()
+                    .map_err(|e| format!("Cannot follow the link: {e}"))?;
+                self.md_root = Some(r.clone());
+                r
+            }
+        };
+        let real = folder(&self.path)
+            .join(file)
+            .canonicalize()
+            .map_err(|_| "The file this link leads to is not there".to_string())?;
+        if !real.starts_with(&root) {
+            return Err("This link leads out of the folder of the first file: not followed".into());
+        }
+        if !markdown::is_markdown(&real) {
+            return Err("This link leads to a file that is not Markdown: not followed".into());
+        }
+        Ok(real)
+    }
+
+    /// Shows the Markdown file at `path` in place of this one, rendered and
+    /// from its top, with the settings of the view and its way back. A file
+    /// over the limit of Markdown, or that does not render, is not shown.
+    fn md_open(&mut self, path: PathBuf) -> Result<(), String> {
+        let max = markdown::MAX_INPUT.min(self.load.limits.output) as u64;
+        let data = read_bounded(&path, max).map_err(|why| format!("Not followed: {why}"))?;
+        let size = data.len() as u64;
+        let mut new = Self::from_file(path, size, data, self.load);
+        if !new.md_file || new.notebook || new.md.is_none() || new.mode != ViewMode::Rendered {
+            return Err("Not followed: the file does not render as Markdown".into());
+        }
+        new.on_disk = true;
+        (new.page, new.width) = (self.page, self.width);
+        new.wrap = self.wrap;
+        new.line_numbers = self.line_numbers;
+        new.reader_options = self.reader_options;
+        new.md_root = self.md_root.take();
+        new.md_back = std::mem::take(&mut self.md_back);
+        let width = new.doc_width();
+        if let Some(md) = &mut new.md {
+            md.layout(width);
+        }
+        *self = new;
+        Ok(())
+    }
+
+    /// Backspace in a Markdown file: to where the view was before the last
+    /// link followed, in the file it was in.
+    fn md_go_back(&mut self) {
+        let Some(back) = self.md_back.pop() else {
+            self.note = Some("Nothing to go back to".into());
+            return;
+        };
+        if let Some(file) = back.file
+            && let Err(why) = self.md_open(file)
+        {
+            self.note = Some(why);
+            return;
+        }
+        let page = self.page.max(1);
+        if let Some(md) = &self.md {
+            self.top = back.top.min(md.row_count().saturating_sub(page));
+        }
+        self.jump = back.jump;
+        self.left = 0;
+        self.hit = None;
     }
 
     /// The arrows scroll sideways in text mode without wrap.
@@ -17821,5 +18041,262 @@ new mode 100755
         press(&mut v, KeyCode::Char('T'));
         wait_comic(&mut v);
         assert_eq!(v.mode, Image);
+    }
+
+    // ---------------------------------------------------------------- links of a Markdown file
+
+    /// A Markdown file at `dir/name`, opened with V on a screen of 10 rows.
+    fn md_at(dir: &Path, name: &str, text: &str) -> Viewer {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        let mut v = Viewer::open(path, LoadOptions::view(1 << 20)).unwrap();
+        (v.page, v.width) = (10, 80);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        v
+    }
+
+    /// Many paragraphs, so that a heading after them is off the screen.
+    fn filler() -> String {
+        (0..40).map(|i| format!("Paragraph {i}.\n\n")).collect()
+    }
+
+    #[test]
+    fn a_relative_link_opens_the_other_file_at_its_heading_and_backspace_returns() {
+        let tmp = crate::testing::tempdir();
+        let setup = format!("# Setup\n\n{f}## Install\n\nRun it.\n\n{f}", f = filler());
+        std::fs::write(tmp.path().join("setup.md"), setup).unwrap();
+        let mut v = md_at(
+            tmp.path(),
+            "a.md",
+            "# A\n\nSee [the setup](setup.md#install) first.\n",
+        );
+        assert!(v.follows_links());
+        assert!(
+            shown(&mut v, 10)
+                .iter()
+                .any(|l| l.contains("<setup.md#install>")),
+            "the address still shows: {:?}",
+            shown(&mut v, 10)
+        );
+        assert!(!v.md_link_chosen() && !v.can_go_back());
+        press(&mut v, KeyCode::Tab);
+        assert!(v.md_link_chosen());
+        assert_eq!(press(&mut v, KeyCode::Enter), Action::None);
+        assert!(v.path.ends_with("setup.md"), "{:?}", v.path);
+        assert_eq!(v.mode, ViewMode::Rendered);
+        assert!(
+            shown(&mut v, 1)[0].contains("Install"),
+            "{:?}",
+            shown(&mut v, 3)
+        );
+        assert!(v.can_go_back());
+        press(&mut v, KeyCode::Backspace);
+        assert!(v.path.ends_with("a.md"), "{:?}", v.path);
+        assert_eq!(v.top, 0);
+        assert_eq!(v.jump, Some(0), "the link followed is chosen again");
+        assert!(!v.can_go_back());
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.note.as_deref(), Some("Nothing to go back to"));
+        // A link to the file alone opens it at its start.
+        let mut v = md_at(tmp.path(), "b.md", "[Setup](./setup.md)\n");
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(v.path.ends_with("setup.md"));
+        assert_eq!(v.top, 0);
+    }
+
+    #[test]
+    fn an_anchor_scrolls_to_its_heading_and_backspace_returns() {
+        let tmp = crate::testing::tempdir();
+        let text = format!(
+            "# Top\n\nGo [far](#far-away-1), or [nowhere](#nothing-here).\n\n{f}## Far away\n\nOne.\n\n## Far away\n\nTwo.\n\n{f}",
+            f = filler()
+        );
+        let mut v = md_at(tmp.path(), "a.md", &text);
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        // Two headings with one anchor: the second is `-1`, as on GitHub.
+        let shown = shown(&mut v, 4);
+        assert!(shown[0].contains("Far away"), "{shown:?}");
+        assert!(shown.iter().any(|l| l.contains("Two.")), "{shown:?}");
+        assert!(v.path.ends_with("a.md"));
+        press(&mut v, KeyCode::Backspace);
+        assert_eq!(v.top, 0);
+        // To a heading that is not there: the view stays.
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert_eq!(v.top, 0);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("No heading by that name in this file")
+        );
+        assert!(!v.can_go_back());
+    }
+
+    #[test]
+    fn enter_closes_a_markdown_file_with_no_link_chosen() {
+        let tmp = crate::testing::tempdir();
+        let mut v = md_at(tmp.path(), "a.md", "[Setup](setup.md)\n");
+        assert_eq!(press(&mut v, KeyCode::Enter), Action::Close);
+        let mut v = md_at(tmp.path(), "b.md", "Nothing to follow.\n");
+        assert!(!v.follows_links());
+        assert_eq!(press(&mut v, KeyCode::Enter), Action::Close);
+    }
+
+    #[test]
+    fn links_that_are_never_followed_are_no_links_to_choose() {
+        let tmp = crate::testing::tempdir();
+        std::fs::write(tmp.path().join("notes.txt"), "text").unwrap();
+        let text = "[web](https://example.com/a.md) [file](file:///etc/a.md) \
+            [mail](mailto:a@example.com) [abs](/etc/a.md) [net](//host/a.md) \
+            [drive](C:/a.md) [back](a\\b.md) [query](a.md?x=1) [txt](notes.txt) \
+            [dir](sub/) [empty](#)\n";
+        let mut v = md_at(tmp.path(), "a.md", text);
+        assert!(v.md.as_ref().unwrap().jumps().is_empty());
+        assert!(!v.follows_links());
+        let shown = shown(&mut v, 10).join(" ");
+        for address in [
+            "<https://example.com/a.md>",
+            "<file:///etc/a.md>",
+            "<notes.txt>",
+        ] {
+            assert!(shown.contains(address), "{address} in {shown}");
+        }
+        assert_eq!(press(&mut v, KeyCode::Tab), Action::None);
+        assert!(v.path.ends_with("a.md"));
+    }
+
+    /// Follows the only link of `v`, which may not be: the view stays, and
+    /// the note says why.
+    fn refused(mut v: Viewer, why: &str) {
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(v.path.ends_with("a.md"), "{:?}", v.path);
+        assert_eq!(v.note.as_deref(), Some(why));
+        assert!(!v.can_go_back());
+    }
+
+    #[test]
+    fn a_link_out_of_the_first_folder_or_too_big_is_not_followed() {
+        let tmp = crate::testing::tempdir();
+        let root = tmp.path().join("root");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(tmp.path().join("out.md"), "# Out\n").unwrap();
+        let out = "This link leads out of the folder of the first file: not followed";
+        refused(md_at(&root, "a.md", "[out](../out.md)\n"), out);
+        refused(md_at(&root, "a.md", "[out](sub/../../out.md)\n"), out);
+        refused(
+            md_at(&root, "a.md", "[none](missing.md)\n"),
+            "The file this link leads to is not there",
+        );
+        // Over the limit of Markdown.
+        let big = vec![b'a'; markdown::MAX_INPUT + 1];
+        std::fs::write(root.join("big.md"), big).unwrap();
+        let mut v = md_at(&root, "a.md", "[big](big.md)\n");
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(v.path.ends_with("a.md"));
+        assert!(
+            v.note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("Not followed: Over")),
+            "{:?}",
+            v.note
+        );
+        // A folder named as Markdown is not a file.
+        std::fs::create_dir_all(root.join("dir.md")).unwrap();
+        let v = md_at(&root, "a.md", "[dir](dir.md)\n");
+        let mut w = v;
+        press(&mut w, KeyCode::Tab);
+        press(&mut w, KeyCode::Enter);
+        assert!(w.path.ends_with("a.md"));
+        assert!(
+            w.note
+                .as_deref()
+                .is_some_and(|n| n.starts_with("Not followed")),
+            "{:?}",
+            w.note
+        );
+        // Inside the folder, deeper, it is followed; and from there, a link
+        // back up to the first folder too, never above it.
+        std::fs::write(
+            root.join("sub/deep.md"),
+            "[up](../a.md) [out](../../out.md)\n",
+        )
+        .unwrap();
+        let mut v = md_at(&root, "a.md", "[deep](sub/deep.md)\n");
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(v.path.ends_with("sub/deep.md"), "{:?}", v.path);
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert_eq!(v.note.as_deref(), Some(out));
+        assert!(v.path.ends_with("sub/deep.md"));
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(v.path.ends_with("a.md"), "{:?}", v.path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_through_a_symbolic_link_out_of_the_folder_is_not_followed() {
+        let tmp = crate::testing::tempdir();
+        let root = tmp.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(tmp.path().join("elsewhere")).unwrap();
+        std::fs::write(tmp.path().join("elsewhere/x.md"), "# X\n").unwrap();
+        std::fs::write(tmp.path().join("secret.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere"), root.join("dir")).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("elsewhere/x.md"), root.join("x.md")).unwrap();
+        std::os::unix::fs::symlink(root.join("../secret.txt"), root.join("s.md")).unwrap();
+        std::fs::write(root.join("t.txt"), "text").unwrap();
+        std::os::unix::fs::symlink(root.join("t.txt"), root.join("t.md")).unwrap();
+        let out = "This link leads out of the folder of the first file: not followed";
+        refused(md_at(&root, "a.md", "[x](dir/x.md)\n"), out);
+        refused(md_at(&root, "a.md", "[x](x.md)\n"), out);
+        refused(md_at(&root, "a.md", "[s](s.md)\n"), out);
+        refused(
+            md_at(&root, "a.md", "[t](t.md)\n"),
+            "This link leads to a file that is not Markdown: not followed",
+        );
+    }
+
+    #[test]
+    fn inside_an_archive_only_anchors_are_followed() {
+        let text = format!(
+            "[setup](setup.md) [down](#end)\n\n{f}## End\n\n{f}",
+            f = filler()
+        );
+        let mut v = Viewer::from_file(
+            PathBuf::from("x.zip/a.md"),
+            text.len() as u64,
+            text.into_bytes(),
+            LoadOptions::view(1 << 20),
+        );
+        (v.page, v.width) = (10, 80);
+        assert!(!v.on_disk && v.follows_links());
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert_eq!(
+            v.note.as_deref(),
+            Some("Links to other files are not followed inside an archive or on a remote machine")
+        );
+        press(&mut v, KeyCode::Tab);
+        press(&mut v, KeyCode::Enter);
+        assert!(
+            shown(&mut v, 1)[0].contains("End"),
+            "{:?}",
+            shown(&mut v, 2)
+        );
+    }
+
+    #[test]
+    fn autoview_follows_no_link() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path().join("a.md");
+        std::fs::write(&path, "[s](s.md)\n").unwrap();
+        let v = Viewer::open(path, LoadOptions::autoview()).unwrap();
+        assert!(!v.follows_links());
     }
 }

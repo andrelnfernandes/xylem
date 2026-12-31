@@ -27,8 +27,13 @@ ici est toujours refusée.
 | L'historique d'une saisie (↑) | met cette entrée dans la saisie | | 3 lignes |
 | Le texte d'une saisie | le curseur y va | | |
 | Un tableau dans la visionneuse | choisit la cellule | son Enter : l'enregistrement | 3 lignes ; Shift+molette, une colonne |
-| La visionneuse, l'aide | un lien de l'aide est suivi | | fait défiler, comme ↑ et ↓ ; Shift+molette fait défiler la visionneuse de côté |
+| La visionneuse, l'aide | un lien de l'aide, d'un Norton Guide, d'un livre ou d'un [fichier Markdown](viewer.md#markdown-rendu) est suivi ; `Backspace` dans le pied de page revient en arrière | | fait défiler, comme ↑ et ↓ ; Shift+molette fait défiler la visionneuse de côté |
 | Partout où un menu a un sens | le bouton droit l'ouvre (ci-dessous) | | |
+
+Les boutons latéraux de certaines souris (précédent et suivant) n'arrivent pas
+à Xylem : la bibliothèque qui lit le terminal pour lui les écarte. Dans la
+visionneuse, Backspace ou un clic sur `Backspace` dans le pied de page revient
+en arrière.
 
 Un double clic n'ouvre jamais un fichier avec un programme du système : un
 fichier que vous n'avez pas créé peut être hostile, et un clic par erreur ne

@@ -27,8 +27,12 @@ recusado.
 | O histórico de um campo de digitação (↑) | põe essa entrada no campo | | 3 linhas |
 | O texto de um campo de digitação | o cursor vai para lá | | |
 | Uma tabela no visualizador | escolhe a célula | o seu Enter: o registro | 3 linhas; Shift+roda, uma coluna |
-| O visualizador, a ajuda | um link da ajuda é seguido | | rola, como ↑ e ↓; Shift+roda rola o visualizador para os lados |
+| O visualizador, a ajuda | um link da ajuda, de um Norton Guide, de um livro ou de um [arquivo Markdown](viewer.md#markdown-renderizado) é seguido; `Backspace` no rodapé volta | | rola, como ↑ e ↓; Shift+roda rola o visualizador para os lados |
 | Onde quer que um menu faça sentido | o botão direito o abre (abaixo) | | |
+
+Os botões laterais que alguns mouses têm (voltar e avançar) não chegam ao
+Xylem: a biblioteca que lê o terminal para ele os descarta. No visualizador,
+Backspace ou um clique em `Backspace` no rodapé volta.
 
 Um duplo clique nunca abre um arquivo com um programa do sistema: um arquivo
 que você não criou pode ser hostil, e um clique por engano não deve executá-lo.

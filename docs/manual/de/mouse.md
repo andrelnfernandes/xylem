@@ -27,8 +27,12 @@ kann, wird weiterhin abgelehnt.
 | Der Verlauf einer Eingabe (↑) | setzt diesen Eintrag in die Eingabe | | 3 Zeilen |
 | Der Text einer Eingabe | der Cursor geht dorthin | | |
 | Eine Tabelle im Betrachter | wählt die Zelle | ihr Enter: der Datensatz | 3 Zeilen; Shift+Mausrad, eine Spalte |
-| Der Betrachter, die Hilfe | einem Link der Hilfe wird gefolgt | | scrollt, wie ↑ und ↓; Shift+Mausrad scrollt den Betrachter seitwärts |
+| Der Betrachter, die Hilfe | einem Link der Hilfe, eines Norton Guide, eines Buchs oder einer [Markdown-Datei](viewer.md#gerendertes-markdown) wird gefolgt; `Backspace` in der Fußzeile geht zurück | | scrollt, wie ↑ und ↓; Shift+Mausrad scrollt den Betrachter seitwärts |
 | Überall, wo ein Menü sinnvoll ist | die rechte Taste öffnet es (siehe unten) | | |
+
+Die Seitentasten mancher Mäuse (zurück und vor) kommen bei Xylem nicht an: Die
+Bibliothek, die für Xylem das Terminal liest, verwirft sie. Im Betrachter geht
+Backspace oder ein Klick auf `Backspace` in der Fußzeile zurück.
 
 Ein Doppelklick öffnet eine Datei nie mit einem Programm des Systems: Eine
 Datei, die Sie nicht selbst erstellt haben, kann feindselig sein, und ein

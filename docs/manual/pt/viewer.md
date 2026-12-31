@@ -90,7 +90,7 @@ arquivos enormes nunca deixem o visualizador lento.
 
 Arquivos `.md` e `.markdown` abrem renderizados, também no Autoview, dentro de arquivos compactados e comprimidos (`x.md.gz`), e a moldura diz `RENDERED`. `T` mostra a fonte no mesmo lugar, e volta; `H` passa por renderizado, hexadecimal e dump.
 
-Você vê títulos, negrito, itálico, riscado, código, blocos de código com cores de sintaxe (`C` as desliga), listas aninhadas e numeradas, listas de tarefas (`[x]`), citações, linhas horizontais e tabelas. Nada é baixado, e nenhum link abre coisa alguma:
+Você vê títulos, negrito, itálico, riscado, código, blocos de código com cores de sintaxe (`C` as desliga), listas aninhadas e numeradas, listas de tarefas (`[x]`), citações, linhas horizontais e tabelas. Nada é baixado, e um link não abre nada além de outro arquivo Markdown ao lado (abaixo):
 
 - Um link mostra o endereço real ao lado do texto, como em `seguro <https://example.com>`, para que o texto não se passe por outro endereço.
 - Uma imagem é uma linha de texto: `[image] legenda <foto.png>`.
@@ -101,6 +101,19 @@ Você vê títulos, negrito, itálico, riscado, código, blocos de código com c
 O texto sempre cabe na janela, então `W` não faz nada aqui; ← → alcançam as colunas de uma tabela larga demais. A busca olha o texto da tela, incluindo os endereços, e encontra uma frase que continua na linha seguinte. `g` e `#` contam as linhas da fonte. Ctrl+B age sobre as linhas da fonte, todas elas. `&` passa para o modo texto e filtra lá.
 
 Um arquivo acima de 8 MiB abre na fonte, com um aviso. A renderização também para no limite de tempo (3 s, 100 ms no Autoview) ou no seu limite de memória, e o cabeçalho então diz `(rendered only the start)`. Uma tabela mostra no máximo 256 colunas. Caracteres de controle aparecem como `·`, inclusive os escritos como entidades, como `&#27;`.
+
+**Seguir um link.** Com V, um link para um título do mesmo arquivo (`#install`), para outro arquivo Markdown por um caminho relativo (`setup.md`, `docs/setup.md`) ou para os dois (`setup.md#install`) pode ser seguido. **Tab** e **Shift+Tab** escolhem o próximo ou o anterior, e **Enter** segue o escolhido; sem link escolhido na tela, Enter fecha o visualizador, como antes. O outro arquivo abre no mesmo visualizador, renderizado, no título que o link nomeia, ou no início. Um título tem o nome que o GitHub lhe dá: minúsculas, espaços como `-`, sem a outra pontuação, então `## Setup (Linux)` é `#setup-linux`, e um segundo título com o mesmo nome é `#setup-linux-1`. **Backspace** volta para onde você estava, por até 1.000 links. Com o mouse ligado, um clique num link o segue, e um clique em `Backspace` no rodapé volta; os botões laterais do mouse (voltar, avançar) não chegam ao Xylem. O rodapé mostra `Tab link` quando há links, `Enter follow` quando um está escolhido na tela e `Backspace back` quando há para onde voltar.
+
+Um arquivo Markdown é tratado como hostil, e um link nunca abre, executa ou baixa outra coisa. Estes nunca são seguidos e aparecem como antes, com o endereço ao lado do texto:
+
+- um link com esquema: `https:`, `http:`, `file:`, `mailto:`, qualquer outro;
+- um caminho absoluto (`/etc/x.md`, `//host/x.md`, `C:/x.md`), um caminho com `\`, `?` ou um caractere de controle;
+- um arquivo cujo nome não termina em `.md` ou `.markdown`, inclusive um cujo nome real não termina (um link `x.md` que é um link simbólico para `x.txt`);
+- um caminho que sai da pasta do primeiro arquivo aberto: por `..` acima dela ou por um link simbólico; vale o caminho real;
+- uma pasta, um dispositivo ou qualquer coisa que não seja um arquivo comum, e um arquivo acima de 8 MiB (o limite da renderização) ou que não renderiza;
+- dentro de um arquivo compactado ou numa máquina remota, um link para outro arquivo: ali só se seguem links para um título do mesmo arquivo.
+
+Um link que não pode ser seguido diz por quê no aviso, e a vista fica onde está. O Autoview (F7) não segue nenhum link.
 
 O próprio Markdown esconde algumas coisas: definições de link que nada usa e células de tabela além das colunas do cabeçalho. Para ver tudo, `T` mostra a fonte. Itálico e riscado dependem do terminal e da fonte, por isso também têm cor própria.
 

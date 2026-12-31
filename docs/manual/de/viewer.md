@@ -92,7 +92,7 @@ Dateien den Betrachter niemals ausbremsen.
 
 `.md`- und `.markdown`-Dateien öffnen sich gerendert, auch in Autoview, in Archiven und komprimiert (`x.md.gz`), und der Rahmen zeigt `RENDERED`. `T` zeigt den Quelltext an derselben Stelle und wechselt zurück; `H` geht durch gerendert, Hex und Dump.
 
-Zu sehen sind Überschriften, Fett, Kursiv, Durchgestrichen, Code, Codeblöcke mit Syntaxfarben (`C` schaltet sie aus), verschachtelte und nummerierte Listen, Aufgabenlisten (`[x]`), Zitate, Trennlinien und Tabellen. Nichts wird je heruntergeladen, und kein Link öffnet etwas:
+Zu sehen sind Überschriften, Fett, Kursiv, Durchgestrichen, Code, Codeblöcke mit Syntaxfarben (`C` schaltet sie aus), verschachtelte und nummerierte Listen, Aufgabenlisten (`[x]`), Zitate, Trennlinien und Tabellen. Nichts wird je heruntergeladen, und ein Link öffnet nichts außer einer anderen Markdown-Datei daneben (siehe unten):
 
 - Ein Link zeigt seine echte Adresse neben dem Text, etwa `sicher <https://example.com>`, damit der Text nicht als andere Adresse durchgeht.
 - Ein Bild ist eine Textzeile: `[image] Beschriftung <foto.png>`.
@@ -103,6 +103,19 @@ Zu sehen sind Überschriften, Fett, Kursiv, Durchgestrichen, Code, Codeblöcke m
 Der Text passt immer ins Fenster, daher bewirkt `W` hier nichts; ← → erreichen die Spalten einer zu breiten Tabelle. Die Suche betrachtet den Text auf dem Bildschirm, einschließlich der Adressen, und findet auch einen Satz, der in der nächsten Reihe weitergeht. `g` und `#` zählen die Zeilen des Quelltexts. Ctrl+B arbeitet auf den Zeilen des Quelltexts, auf allen. `&` wechselt in den Textmodus und filtert dort.
 
 Eine Datei über 8 MiB öffnet sich als Quelltext, mit einem Hinweis. Das Rendern stoppt auch am Zeitlimit (3 s, 100 ms in Autoview) oder an seinem Speicherlimit, und die Kopfzeile zeigt dann `(rendered only the start)`. Eine Tabelle zeigt höchstens 256 Spalten. Steuerzeichen erscheinen als `·`, auch solche, die als Entitäten wie `&#27;` geschrieben sind.
+
+**Einem Link folgen.** Mit V lässt sich einem Link zu einer Überschrift derselben Datei (`#install`), zu einer anderen Markdown-Datei über einen relativen Pfad (`setup.md`, `docs/setup.md`) oder zu beidem (`setup.md#install`) folgen. **Tab** und **Shift+Tab** wählen den nächsten oder den vorigen, und **Enter** folgt dem gewählten; ist auf dem Bildschirm kein Link gewählt, schließt Enter den Betrachter, wie bisher. Die andere Datei öffnet sich im selben Betrachter, gerendert, an der Überschrift, die der Link nennt, sonst an ihrem Anfang. Eine Überschrift heißt so, wie GitHub sie nennt: kleingeschrieben, Leerzeichen als `-`, ohne die übrigen Satzzeichen, also ist `## Setup (Linux)` `#setup-linux`, und eine zweite Überschrift mit demselben Namen ist `#setup-linux-1`. **Backspace** geht zurück, wo Sie waren, über bis zu 1.000 Links. Mit eingeschalteter Maus folgt ein Klick auf einen Link ihm, und ein Klick auf `Backspace` in der Fußzeile geht zurück; die Seitentasten der Maus (zurück, vor) kommen bei Xylem nicht an. Die Fußzeile zeigt `Tab link`, wenn es Links gibt, `Enter follow`, wenn einer auf dem Bildschirm gewählt ist, und `Backspace back`, wenn es etwas gibt, wohin es zurückgeht.
+
+Eine Markdown-Datei wird als feindselig behandelt, und ein Link öffnet, startet oder lädt nie etwas anderes. Diesen wird nie gefolgt, und sie erscheinen wie bisher, mit ihrer Adresse neben dem Text:
+
+- ein Link mit einem Schema: `https:`, `http:`, `file:`, `mailto:`, jedes andere;
+- ein absoluter Pfad (`/etc/x.md`, `//host/x.md`, `C:/x.md`), ein Pfad mit `\`, `?` oder einem Steuerzeichen;
+- eine Datei, deren Name nicht auf `.md` oder `.markdown` endet, auch eine, deren echter Name nicht so endet (ein Link `x.md`, der ein symbolischer Link auf `x.txt` ist);
+- ein Pfad, der den Ordner der zuerst geöffneten Datei verlässt: mit `..` darüber hinaus oder über einen symbolischen Link; es zählt der echte Pfad;
+- ein Ordner, ein Gerät oder sonst etwas, das keine gewöhnliche Datei ist, und eine Datei über 8 MiB (die Grenze des Renderns) oder eine, die sich nicht rendern lässt;
+- in einem Archiv oder auf einem entfernten Rechner ein Link zu einer anderen Datei: Dort wird nur Links zu einer Überschrift derselben Datei gefolgt.
+
+Ein Link, dem nicht gefolgt werden kann, sagt im Hinweis, warum, und die Ansicht bleibt, wo sie ist. Autoview (F7) folgt keinem Link.
 
 Markdown selbst verbirgt einiges: Linkdefinitionen, die nichts verwendet, und Tabellenzellen jenseits der Spalten der Kopfzeile. Um alles zu sehen, zeigt `T` den Quelltext. Kursiv und Durchgestrichen hängen vom Terminal und seiner Schrift ab, daher haben sie auch eine eigene Farbe.
 

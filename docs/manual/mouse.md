@@ -26,8 +26,12 @@ Delete still asks, and a command that cannot run here is still refused.
 | The history of a prompt (↑) | puts that entry in the prompt | | 3 rows |
 | The text of a prompt | the cursor goes there | | |
 | A table in the viewer | picks the cell | its Enter: the record | 3 rows; Shift+wheel, a column |
-| The viewer, the help | a link of the help is followed | | scrolls, as ↑ and ↓; Shift+wheel scrolls the viewer sideways |
+| The viewer, the help | a link of the help, of a Norton Guide, of a book or of a [Markdown file](viewer.md#rendered-markdown) is followed; `Backspace` in the footer goes back | | scrolls, as ↑ and ↓; Shift+wheel scrolls the viewer sideways |
 | Anywhere a menu makes sense | the right button opens it (below) | | |
+
+The side buttons some mice have (back and forward) do not reach Xylem: the
+library that reads the terminal for it drops them. In the viewer, Backspace
+or a click on `Backspace` in the footer goes back.
 
 A double click never opens a file with a program of the system: a file you
 did not create may be hostile, and a click by mistake must not run it. Open

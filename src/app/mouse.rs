@@ -505,7 +505,8 @@ impl App {
                     MenuTarget::FileWindow
                 }
             }
-            Spot::Scroll | Spot::Cell { .. }
+            // A link of the viewer too: the left button follows it.
+            Spot::Scroll | Spot::Cell { .. } | Spot::Link(_)
                 if self.viewer.is_some()
                     && self.help.is_none()
                     && self.prompt.is_none()
@@ -1092,6 +1093,45 @@ mod tests {
             app.viewer.as_ref().unwrap().guide_position().as_deref(),
             Some("Menus  (3 entries)")
         );
+    }
+
+    #[test]
+    fn a_click_follows_a_link_of_a_markdown_file_and_the_footer_goes_back() {
+        let (tmp, mut app) = sample();
+        write(tmp.path().join("a.md"), "# A\n\nRead [Setup](b.md) now.\n").unwrap();
+        write(tmp.path().join("b.md"), "# Bee\n\nThe other file.\n").unwrap();
+        app.apply(Command::Relog);
+        app.focus = Focus::Files;
+        app.file_state.select(Some(0));
+        app.apply(Command::View);
+        let screen = draw(&mut app);
+        assert!(app.viewer.as_ref().unwrap().path.ends_with("a.md"));
+        let footer = &screen[H as usize - 2];
+        assert!(
+            footer.contains("Tab") && !footer.contains("Backspace"),
+            "{footer}"
+        );
+        let y = screen
+            .iter()
+            .position(|l| l.contains("Setup"))
+            .expect("the link on screen");
+        click(&mut app, find(&screen, "Setup", y));
+        let v = app.viewer.as_ref().unwrap();
+        assert!(v.path.ends_with("b.md"), "{:?}", v.path);
+        let screen = draw(&mut app);
+        assert!(screen.iter().any(|l| l.contains("The other file")));
+        click(&mut app, find(&screen, "Backspace", H as usize - 2));
+        assert!(app.viewer.as_ref().unwrap().path.ends_with("a.md"));
+        // The right button still opens the menu of the viewer.
+        let screen = draw(&mut app);
+        let y = screen.iter().position(|l| l.contains("Setup")).unwrap();
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Right),
+            find(&screen, "Setup", y),
+        );
+        assert!(app.context_menu.is_some());
+        assert!(app.viewer.as_ref().unwrap().path.ends_with("a.md"));
     }
 
     #[test]

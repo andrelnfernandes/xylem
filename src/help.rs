@@ -575,19 +575,10 @@ pub struct Page {
     pub headings: Vec<(String, usize)>,
 }
 
-/// The anchor GitHub gives a heading: lowercase, spaces as `-`, without
-/// other punctuation. `Batch (Ctrl+B)` is `batch-ctrlb`.
+/// The anchor GitHub gives a heading (see [`crate::viewer::markdown::anchor`]):
+/// `Batch (Ctrl+B)` is `batch-ctrlb`.
 fn anchor(heading: &str) -> String {
-    plain(heading)
-        .chars()
-        .filter_map(|c| match c {
-            ' ' => Some('-'),
-            '-' | '_' => Some(c),
-            c if c.is_alphanumeric() => Some(c),
-            _ => None,
-        })
-        .flat_map(char::to_lowercase)
-        .collect()
+    crate::viewer::markdown::anchor(&plain(heading))
 }
 
 /// The anchors of the headings of `md`, in order.
