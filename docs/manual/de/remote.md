@@ -49,7 +49,10 @@ eine Kopie herunter und öffnet sie lokal; Änderungen an dieser Kopie bleiben
 hier).
 
 **Kopieren** holt Dateien auf diesen Rechner, mitsamt ihren Berechtigungen und
-Zeitstempeln (sekundengenau, wie SFTP sie liefert); bei geteiltem Bildschirm
+Zeitstempeln (sekundengenau, wie SFTP sie liefert), doch niemand sonst kann sie
+hier schreiben: Gruppe und andere verlieren das Schreibrecht. Ein
+Windows-Server denkt sich seine Modi aus (`-rw----rwx`), daher kommen seine
+Dateien als `644` an. Bei geteiltem Bildschirm
 wird das Fenster dieses Rechners als Ziel vorgeschlagen. Alt+C (mit Pfaden)
 funktioniert ebenfalls, wobei die Pfade an der Wurzel des entfernten Fensters
 beginnen.

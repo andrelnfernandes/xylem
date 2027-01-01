@@ -211,7 +211,7 @@ pub fn report(action: Action, root: &Path, paths: &[PathBuf], trusted: bool) -> 
     // These read the files, and git would pass them through the filters.
     if !trusted
         && matches!(action, Action::Status | Action::Diff | Action::Blame)
-        && has_own_filters(root)
+        && has_own_filters(root)?
     {
         return Err(io::Error::other(
             "this repository defines filters that git would run; \
@@ -548,7 +548,7 @@ impl RepoStatus {
 /// its own is left without markers, unless it is `trusted`.
 fn read_status(root: &Path, trusted: bool) -> RepoStatus {
     let mut status = RepoStatus::empty(Instant::now());
-    if !trusted && has_own_filters(root) {
+    if !trusted && has_own_filters(root).unwrap_or(true) {
         status.took = status.read_at.elapsed();
         return status;
     }
@@ -574,7 +574,9 @@ fn read_status(root: &Path, trusted: bool) -> RepoStatus {
 /// global ones, such as Git LFS, are trusted). Asks for all of it with where
 /// each came from, since `--local` misses `include.path` and `config.worktree`.
 /// In doubt, the answer is yes.
-fn has_own_filters(root: &Path) -> bool {
+/// Without git on `PATH` there is nothing to ask, and saying the repository
+/// has filters would send the user after the wrong cause: that is an error.
+fn has_own_filters(root: &Path) -> io::Result<bool> {
     let out = reading(root)
         .args([
             "config",
@@ -584,13 +586,19 @@ fn has_own_filters(root: &Path) -> bool {
             r"^filter\.",
         ])
         .output();
-    let Ok(out) = out else { return true };
-    match out.status.code() {
+    let out = match out {
+        Ok(out) => out,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(io::Error::new(e.kind(), "git not found"));
+        }
+        Err(_) => return Ok(true),
+    };
+    Ok(match out.status.code() {
         // Git's answer to a search that found nothing.
         Some(1) => false,
         Some(0) => !only_trusted_scopes(&out.stdout),
         _ => true,
-    }
+    })
 }
 
 fn only_trusted_scopes(found: &[u8]) -> bool {

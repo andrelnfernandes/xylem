@@ -461,6 +461,21 @@ impl Remote {
         out
     }
 
+    /// How a path of the window's tree is shown: `host:/dir/file`, with the
+    /// remote machine's `/` whatever the local separator is (on Windows the
+    /// tree joins its paths with `\`, which gave `host:/dir\file`). A path
+    /// outside the root is shown as it is.
+    pub fn display(&self, path: &Path) -> String {
+        if path.strip_prefix(&self.root).is_err() {
+            return path.to_string_lossy().into_owned();
+        }
+        format!(
+            "{}:{}",
+            self.address.destination(),
+            String::from_utf8_lossy(&self.remote_path(path))
+        )
+    }
+
     /// The path in the window's tree for a remote path, if it is inside the
     /// window's root.
     pub fn virtual_path(&self, remote: &str) -> Option<PathBuf> {
@@ -941,6 +956,15 @@ mod tests {
             remote.remote_path(&inside),
             format!("{}/sub/a b.txt", real.display()).into_bytes()
         );
+        assert_eq!(
+            remote.display(&inside),
+            format!(
+                "{}:{}/sub/a b.txt",
+                remote.address.destination(),
+                real.display()
+            )
+        );
+        assert_eq!(remote.display(Path::new("/elsewhere")), "/elsewhere");
         let back = remote.virtual_path(&format!("{}/sub", real.display()));
         assert_eq!(back, Some(remote.root.join("sub")));
         assert_eq!(remote.virtual_path("/etc"), None);

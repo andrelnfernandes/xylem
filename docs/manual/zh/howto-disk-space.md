@@ -12,7 +12,7 @@
 
 ![五个步骤：在主目录上按 Alt+U、在 projects 上按 Enter、在 backup 上按 Enter、在旧归档上按 Del，并通过 T、Y 将其移入回收站](../../screenshots/howto-disk-space.gif)
 
-底部状态栏显示 `Trashed 1 of 1 files`，随后系统会在不计入该文件的情况下重新计算各项目所占的百分比。
+底部状态栏显示 `Trashed 1 of 1 file`，随后系统会在不计入该文件的情况下重新计算各项目所占的百分比。
 
 ## 单行数据解读
 

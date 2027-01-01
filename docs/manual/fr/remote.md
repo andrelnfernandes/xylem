@@ -47,7 +47,10 @@ identifiants numériques d'utilisateur et de groupe envoyés par SFTP),
 les modifications de cette copie restent ici).
 
 **Copier** rapatrie les fichiers ici, avec leurs permissions et leurs dates (à la
-seconde près, telles que SFTP les conserve) ; avec l'écran partagé, la fenêtre
+seconde près, telles que SFTP les conserve), mais personne d'autre ici ne peut
+les écrire : le groupe et les autres perdent l'écriture. Un serveur Windows
+invente ses modes (`-rw----rwx`), ses fichiers arrivent donc en `644`. Avec
+l'écran partagé, la fenêtre
 de votre machine est proposée comme destination. Alt+C (avec chemins) fonctionne
 aussi, avec des chemins partant de la racine de la fenêtre distante.
 

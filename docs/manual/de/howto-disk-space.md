@@ -18,7 +18,7 @@ löscht eine davon.
 
 ![Die fünf Schritte: Alt+U im Home-Verzeichnis, Enter auf projects, Enter auf backup, Del auf dem älteren Archiv und T, Y verschieben es in den Papierkorb](../../screenshots/howto-disk-space.gif)
 
-Die Fußzeile meldet `Trashed 1 of 1 files` und die Prozentanteile werden ohne
+Die Fußzeile meldet `Trashed 1 of 1 file` und die Prozentanteile werden ohne
 diese Datei neu berechnet.
 
 ## Eine Zeile lesen

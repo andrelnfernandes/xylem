@@ -18,7 +18,7 @@ grandes y elimina uno de ellos.
 
 ![Los cinco pasos: Alt+U en el directorio personal, Enter en projects, Enter en backup, Del en el archivo comprimido antiguo y T, Y enviándolo a la papelera](../../screenshots/howto-disk-space.gif)
 
-El pie muestra `Trashed 1 of 1 files` y los porcentajes se recalculan sin ese
+El pie muestra `Trashed 1 of 1 file` y los porcentajes se recalculan sin ese
 archivo.
 
 ## Leer una línea

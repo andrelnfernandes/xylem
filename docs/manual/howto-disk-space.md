@@ -17,7 +17,7 @@ deletes one of them.
 
 ![The five steps: Alt+U on the home directory, Enter on projects, Enter on backup, Del on the older archive, and T, Y sending it to the trash](../screenshots/howto-disk-space.gif)
 
-The footer shows `Trashed 1 of 1 files`, and the percentages are computed
+The footer shows `Trashed 1 of 1 file`, and the percentages are computed
 again without the file.
 
 ## Reading a line
