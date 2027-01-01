@@ -10195,6 +10195,27 @@ fn view_only_starts_at_a_line_or_at_a_text_and_marks_a_place() {
 }
 
 #[test]
+fn view_only_of_files_with_a_long_path_still_says_which_file_it_is() {
+    let (tmp, mut app) = sample();
+    let deep = tmp.path().join("a-folder-with-a-long-name/".repeat(6));
+    fs::create_dir_all(&deep).unwrap();
+    let files: Vec<PathBuf> = ["one", "two"]
+        .iter()
+        .map(|name| {
+            let file = deep.join(format!("{name}.txt"));
+            fs::write(&file, "text\n").unwrap();
+            file
+        })
+        .collect();
+    app.view_files(files);
+    let rows = view_rows(&mut app);
+    // The path gives way at its start; the name and the count stay.
+    assert!(rows[0].contains("[file 1 of 2]"), "{}", rows[0]);
+    assert!(rows[0].contains("/one.txt  "), "{}", rows[0]);
+    assert!(rows[0].starts_with("View: …"), "{}", rows[0]);
+}
+
+#[test]
 fn view_only_of_several_files_goes_from_one_to_the_other() {
     let (tmp, mut app) = sample();
     let files: Vec<PathBuf> = ["one", "two", "three"]
