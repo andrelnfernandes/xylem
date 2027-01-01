@@ -45,7 +45,9 @@ usuario y grupo, que es lo que envía SFTP), [Comparar](compare.md) y Abrir (`O`
 descarga una copia y la abre aquí; los cambios en esa copia se quedan aquí).
 
 **Copiar** trae archivos a esta máquina, con sus permisos y fechas (al segundo,
-tal como los guarda SFTP); con la pantalla dividida, sugiere la ventana de esta
+tal como los guarda SFTP), pero nadie más aquí puede escribirlos: el grupo y los
+demás pierden la escritura. Un servidor Windows se inventa sus modos
+(`-rw----rwx`), así que sus archivos llegan como `644`. Con la pantalla dividida, sugiere la ventana de esta
 máquina como destino. Alt+C (con rutas) también funciona, con rutas que empiezan
 en la raíz de la ventana remota.
 

@@ -4656,6 +4656,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         .is_some_and(|v| v.behind.is_some() || (v.on_disk && app.can_diff(&v.path)));
     let frameless = app.view_only;
     let label = app.view_label.clone();
+    let remote = app.remote.clone();
     let Some(v) = &mut app.viewer else { return };
     if v.focused() && app.prompt.is_none() {
         draw_focused_book(frame, v);
@@ -4671,7 +4672,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
 
     let mut title = vec![
         Span::styled("View: ", Style::new().fg(theme().key)),
-        Span::raw(label.unwrap_or_else(|| v.path.to_string_lossy().into_owned())),
+        // A file of a remote machine: its path there, with its separators.
+        Span::raw(label.unwrap_or_else(|| match &remote {
+            Some(remote) => remote.display(&v.path),
+            None => v.path.to_string_lossy().into_owned(),
+        })),
         Span::styled(
             format!("  {} bytes", fmt_num(v.size)),
             Style::new().fg(theme().dim),

@@ -885,7 +885,7 @@ fn delete_to_trash_and_oops_restore() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 file"));
 
     // Oops: restores the file
     ctrl(&mut app, 'z');
@@ -917,7 +917,7 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 file"));
 
     // Permanent, from the trash question, still asks: it cannot be undone.
     app.options.delete_to_trash = true;
@@ -960,7 +960,7 @@ fn shift_delete_permanently_deletes_even_when_delete_to_trash_is_true() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Deleted 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Deleted 1 of 1 file"));
 }
 
 #[test]
@@ -11226,7 +11226,7 @@ fn moving_into_an_archive_to_trash_follows_the_option() {
     assert!(tmp.path().join("a.tar.gz").is_file());
     assert!(!tmp.path().join("a.rs").exists());
     let m = app.message.as_deref().unwrap();
-    assert!(m.ends_with("a.tar.gz. Trashed 1 of 1 files"), "{m}");
+    assert!(m.ends_with("a.tar.gz. Trashed 1 of 1 file"), "{m}");
     // Oops brings it back.
     ctrl(&mut app, 'z');
     press(&mut app, KeyCode::Char('y'));

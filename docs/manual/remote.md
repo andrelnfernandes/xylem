@@ -42,7 +42,9 @@ sends), [Compare](compare.md) and Open (`O` downloads a copy and opens it
 here; changes to that copy stay here).
 
 **Copy** brings files here, with their permissions and dates (to the second,
-as SFTP keeps them); with the screen split, it suggests this machine's window
+as SFTP keeps them), but no one else here gets to write them: the group and the
+others lose write. A Windows server makes its modes up (`-rw----rwx`), so its
+files come as `644`. With the screen split, it suggests this machine's window
 as the destination. Alt+C (with paths) works too, with paths starting at the
 remote window's root.
 
