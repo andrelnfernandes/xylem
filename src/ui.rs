@@ -4870,6 +4870,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             Style::new().fg(theme().dim),
         ));
     }
+    fit_title_path(&mut title, header.width as usize);
     frame.render_widget(Line::from(title), header);
     match &app.batch_preview {
         Some(preview) => draw_batch_preview(frame, preview, body),
@@ -7397,6 +7398,26 @@ fn fit(s: &str, width: usize) -> String {
 fn pad(s: &str, width: usize) -> String {
     use unicode_width::UnicodeWidthStr;
     format!("{s}{}", " ".repeat(width.saturating_sub(s.width())))
+}
+
+/// Shortens the path of the viewer's header (its second span) from the
+/// left when the header does not fit, so that what comes after it (which
+/// file of several, a filter, a problem) stays on the screen: a long path
+/// cut on the right hid `[file 1 of 2]`. The file's name, at the end, is
+/// the last to go.
+fn fit_title_path(title: &mut [Span<'static>], width: usize) {
+    use unicode_width::UnicodeWidthStr;
+    let total: usize = title.iter().map(|s| s.content.width()).sum();
+    let Some(path) = title.get_mut(1) else { return };
+    if total <= width {
+        return;
+    }
+    let path_width = path.content.width();
+    // Never less than a few columns of it, if the rest is very long.
+    let room = width.saturating_sub(total - path_width).max(16);
+    if room < path_width {
+        path.content = fit_tail(&path.content, room).into();
+    }
 }
 
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".
