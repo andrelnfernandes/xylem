@@ -128,8 +128,18 @@ O que os números dizem:
    /proc/sys/vm/drop_caches'` antes de cada rodada; o comando está no patch do
    protótipo) e fixar o número de threads.
 3. Os leitores no disco local, com os testes acima.
+   **Feita em 2027-01-02:** `LocalReads` (até `LOCAL_READERS_MAX = 8` threads, ou o
+   número de núcleos se for menor) vive dentro do `LogJob`, começa no primeiro passo e
+   para quando o job é largado (Esc). O `run_job` pede as pastas aos leitores e põe o que
+   volta na árvore (`put_read`, `put_reread`), pelo menos uma pasta por chamada; o
+   caminho antigo ficou como `run_job_here`, para máquinas remotas e arquivos
+   compactados, e as montagens lentas continuam lidas na thread principal. Medido em
+   release, cache quente: `/usr` 0,74 s → 0,22 s; `/` 5,7 s → 1,9 s; `/usr` num disco só
+   (Usage) 0,88 s → 0,23 s.
 4. Conferir no tmux: `*` na raiz, o Usage de `/`, Esc no meio, um relog, e uma pasta
    sem permissão.
+   **Feita em 2027-01-02:** `*` em `/usr` (25.939 pastas, o rodapé com o progresso),
+   `*` em `/` com Esc no meio (as threads acabam), Usage de `/` (outros discos de fora).
 5. Medir de novo, com o cache quente e o frio, e pôr os números nas notas da versão.
 6. Manuais por último: a nota da versão nas 6 línguas; o resto do manual não muda
    (a ordem e as teclas são as mesmas).

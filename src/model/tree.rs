@@ -226,6 +226,80 @@ fn next_read(queue: &(Mutex<ReadQueue>, Condvar)) -> Option<(NodeId, PathBuf)> {
     }
 }
 
+/// At most this many threads read a branch of the local disk. Measured on
+/// 8 cores and an SSD (docs/plans/tree-reads.md): 8 read `/` 3.3 times
+/// faster than one directory at a time, and 16 were slower than 8.
+const LOCAL_READERS_MAX: usize = 8;
+
+/// One directory read by [`LocalReads`]: `None` when it is on another disk
+/// than the one the job keeps to, and was left unread.
+type LocalRead = (
+    NodeId,
+    Option<std::io::Result<(Vec<DirName>, Vec<FileEntry>)>>,
+);
+
+/// Threads reading the directories of one [`LogJob`] on the local disk.
+/// They only read: what they bring is put in the tree by the thread that
+/// runs the job, so the tree is never changed from two places. Dropping the
+/// job stops them; one stuck on a hung disk is left behind, as in [`Reads`].
+struct LocalReads {
+    queue: Arc<(Mutex<ReadQueue>, Condvar)>,
+    results: mpsc::Receiver<LocalRead>,
+    /// Asked for and not back yet.
+    out: usize,
+}
+
+impl LocalReads {
+    /// `device`: the disk the job keeps to, if any.
+    fn start(device: Option<u64>) -> Self {
+        let queue: Arc<(Mutex<ReadQueue>, Condvar)> = Arc::default();
+        let (tx, results) = mpsc::channel();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        for _ in 0..threads.min(LOCAL_READERS_MAX) {
+            let (queue, tx) = (queue.clone(), tx.clone());
+            std::thread::spawn(move || {
+                while let Some((id, path)) = next_read(&queue) {
+                    let read = (!on_other_disk(&path, device)).then(|| read_dir_entries(&path));
+                    if tx.send((id, read)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        LocalReads {
+            queue,
+            results,
+            out: 0,
+        }
+    }
+
+    fn ask(&mut self, id: NodeId, path: PathBuf) {
+        self.out += 1;
+        let (queue, ready) = &*self.queue;
+        queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .waiting
+            .push((id, path));
+        ready.notify_one();
+    }
+}
+
+impl Drop for LocalReads {
+    fn drop(&mut self) {
+        let (queue, ready) = &*self.queue;
+        queue.lock().unwrap_or_else(|e| e.into_inner()).closed = true;
+        ready.notify_all();
+    }
+}
+
+/// Whether the directory `path` is on another disk than `device`. One that
+/// cannot be asked counts as the same, as [`Tree::device`] has it.
+fn on_other_disk(path: &Path, device: Option<u64>) -> bool {
+    let Some(device) = device else { return false };
+    fs::symlink_metadata(path).is_ok_and(|m| platform::device(path, &m) != device)
+}
+
 /// Reading of a whole branch done in small steps, so the interface can
 /// show progress and the user can cancel.
 pub struct LogJob {
@@ -238,6 +312,10 @@ pub struct LogJob {
     device: Option<u64>,
     /// Also reads again the directories already read (see [`LogJob::again`]).
     again: bool,
+    /// The threads reading on the local disk, started by the first step.
+    readers: Option<LocalReads>,
+    /// The directory asked for last, for the progress.
+    last: Option<NodeId>,
 }
 
 impl LogJob {
@@ -248,6 +326,8 @@ impl LogJob {
             dirs: 0,
             device: None,
             again: false,
+            readers: None,
+            last: None,
         }
     }
 
@@ -271,7 +351,12 @@ impl LogJob {
     }
 
     pub fn is_done(&self) -> bool {
-        self.stack.is_empty()
+        self.stack.is_empty() && self.out() == 0
+    }
+
+    /// Directories being read by the threads.
+    fn out(&self) -> usize {
+        self.readers.as_ref().map_or(0, |r| r.out)
     }
 
     /// Also expands what it reads (`*`).
@@ -279,14 +364,15 @@ impl LogJob {
         self.expand
     }
 
-    /// The directory that will be read next.
+    /// The directory that will be read next, or the one asked for last.
     pub fn next(&self) -> Option<NodeId> {
-        self.stack.last().copied()
+        self.stack.last().copied().or(self.last)
     }
 
-    /// Directories known so far that are still to be read.
+    /// Directories known so far that are still to be read, counting those
+    /// being read.
     pub fn waiting(&self) -> usize {
-        self.stack.len()
+        self.stack.len() + self.out()
     }
 }
 
@@ -529,19 +615,22 @@ impl Tree {
         if self.nodes[id].scanned || self.is_virtual {
             return;
         }
+        let read = self.read(&self.path(id));
+        self.put_read(id, read);
+    }
+
+    /// Puts in the tree what was read of `id`, not read before.
+    fn put_read(&mut self, id: NodeId, read: std::io::Result<(Vec<DirName>, Vec<FileEntry>)>) {
         self.nodes[id].scanned = true;
         self.version += 1;
         self.shape += 1;
-
-        let path = self.path(id);
-        let (dirs, files) = match self.read(&path) {
+        let (dirs, files) = match read {
             Ok(r) => r,
             Err(e) => {
                 self.nodes[id].error = Some(e.to_string());
                 return;
             }
         };
-
         for (name, hidden) in dirs {
             let child = self.add_node(name, id, hidden);
             self.nodes[id].children.push(child);
@@ -569,10 +658,15 @@ impl Tree {
         if !self.nodes[id].scanned || self.is_virtual {
             return;
         }
+        let read = self.read(&self.path(id));
+        self.put_reread(id, read);
+    }
+
+    /// Puts in the tree what was read again of `id`, read before.
+    fn put_reread(&mut self, id: NodeId, read: std::io::Result<(Vec<DirName>, Vec<FileEntry>)>) {
         self.version += 1;
         self.shape += 1;
-        let path = self.path(id);
-        let (dirs, files) = match self.read(&path) {
+        let (dirs, files) = match read {
             Ok(r) => r,
             Err(e) => {
                 let node = &mut self.nodes[id];
@@ -748,7 +842,94 @@ impl Tree {
     /// per step, so that a slow disk (a cloud mount) still gets its progress
     /// drawn and Esc seen: `expand` would read all the children at once, and
     /// here they come next anyway.
+    ///
+    /// On the local disk, threads read ([`LocalReads`]) and this thread only
+    /// puts what they bring in the tree: at least one directory a call, then
+    /// as many as arrive within `budget`. A remote machine, an archive and a
+    /// slow mount are read here, one directory at a time.
     pub fn run_job(&mut self, job: &mut LogJob, budget: Duration) {
+        if self.lister.is_some() || self.is_virtual {
+            return self.run_job_here(job, budget);
+        }
+        let start = Instant::now();
+        let mut done = false;
+        loop {
+            while let Some(n) = job.stack.pop() {
+                let scanned = self.nodes[n].scanned;
+                if scanned && !job.again {
+                    // Nothing to read; its children may still be unread.
+                    if job.device.is_none() || self.device(n).is_none_or(|d| Some(d) == job.device)
+                    {
+                        self.log_children(job, n, false);
+                        done = true;
+                    }
+                    continue;
+                }
+                let path = self.path(n);
+                if self.reads_slowly(&path) {
+                    if scanned {
+                        self.rescan(n);
+                    } else {
+                        self.scan(n);
+                    }
+                    self.log_children(job, n, false);
+                    if start.elapsed() >= budget {
+                        return;
+                    }
+                    done = true;
+                    continue;
+                }
+                job.last = Some(n);
+                let device = job.device;
+                job.readers
+                    .get_or_insert_with(|| LocalReads::start(device))
+                    .ask(n, path);
+            }
+            let Some(readers) = &mut job.readers else {
+                return;
+            };
+            if readers.out == 0 {
+                return;
+            }
+            let got = if done {
+                let left = budget.saturating_sub(start.elapsed());
+                if left.is_zero() {
+                    return;
+                }
+                readers
+                    .results
+                    .recv_timeout(left)
+                    .map_err(|e| e == mpsc::RecvTimeoutError::Disconnected)
+            } else {
+                readers.results.recv().map_err(|_| true)
+            };
+            let (n, read) = match got {
+                Ok(got) => got,
+                // The threads are gone: nothing more will come.
+                Err(true) => {
+                    readers.out = 0;
+                    return;
+                }
+                Err(false) => return,
+            };
+            readers.out -= 1;
+            // On another disk: left unread, and not counted.
+            let Some(read) = read else { continue };
+            if self.nodes[n].scanned {
+                self.put_reread(n, read);
+            } else {
+                self.put_read(n, read);
+            }
+            self.log_children(job, n, false);
+            done = true;
+            if start.elapsed() >= budget {
+                return;
+            }
+        }
+    }
+
+    /// [`Tree::run_job`] one directory at a time, on this thread.
+    fn run_job_here(&mut self, job: &mut LogJob, budget: Duration) {
         let start = Instant::now();
         while let Some(n) = job.stack.pop() {
             if job.again && self.nodes[n].scanned {
@@ -756,24 +937,31 @@ impl Tree {
             } else {
                 self.scan(n);
             }
-            if job.expand {
-                self.nodes[n].expanded = true;
-            }
-            job.dirs += 1;
-            // Reverse order so children are visited alphabetically.
-            let children = self.nodes[n].children.iter().rev().copied();
-            match job.device {
-                Some(dev) => {
-                    let same: Vec<NodeId> = children
-                        .filter(|&c| self.device(c).is_none_or(|d| d == dev))
-                        .collect();
-                    job.stack.extend(same);
-                }
-                None => job.stack.extend(children),
-            }
+            self.log_children(job, n, true);
             if start.elapsed() >= budget {
                 break;
             }
+        }
+    }
+
+    /// `n` is read: counts it, expands it if the job does, and puts its
+    /// children on the job's stack; `filter` leaves out those on another
+    /// disk (the threads find that out themselves).
+    fn log_children(&mut self, job: &mut LogJob, n: NodeId, filter: bool) {
+        if job.expand {
+            self.nodes[n].expanded = true;
+        }
+        job.dirs += 1;
+        // Reverse order so children are visited alphabetically.
+        let children = self.nodes[n].children.iter().rev().copied();
+        match job.device {
+            Some(dev) if filter => {
+                let same: Vec<NodeId> = children
+                    .filter(|&c| self.device(c).is_none_or(|d| d == dev))
+                    .collect();
+                job.stack.extend(same);
+            }
+            _ => job.stack.extend(children),
         }
     }
 
@@ -1623,6 +1811,195 @@ mod tests {
         apply_until_read(&mut tree);
         assert!(tree.node(ROOT).scanned);
         assert!(tree.node(ROOT).error.is_some());
+    }
+
+    fn child(tree: &Tree, id: NodeId, name: &str) -> Option<NodeId> {
+        tree.node(id)
+            .children
+            .iter()
+            .copied()
+            .find(|&c| tree.node(c).name == name)
+    }
+
+    /// Everything the tree holds below `id`, in the order of its children:
+    /// what two ways of reading must agree on.
+    fn snapshot(tree: &Tree, id: NodeId, out: &mut Vec<String>) {
+        let node = tree.node(id);
+        let files: Vec<String> = node
+            .files
+            .iter()
+            .map(|f| {
+                format!(
+                    "{}:{}:{:?}:{}",
+                    f.name.to_string_lossy(),
+                    f.size,
+                    f.kind,
+                    f.tagged
+                )
+            })
+            .collect();
+        out.push(format!(
+            "{} scanned={} expanded={} error={} files=[{}]",
+            tree.path(id).display(),
+            node.scanned,
+            node.expanded,
+            node.error.is_some(),
+            files.join(" ")
+        ));
+        for &c in &node.children {
+            snapshot(tree, c, out);
+        }
+    }
+
+    /// A branch with what a log meets: nested and empty folders, names
+    /// that sort by case, a link to a folder, and files of every size.
+    fn varied() -> tempfile::TempDir {
+        let tmp = crate::testing::tempdir();
+        let p = tmp.path();
+        for i in 0..12 {
+            for j in 0..4 {
+                let d = p.join(format!("dir{i:02}/Sub{j}/leaf"));
+                create_dir_all(&d).unwrap();
+                write(d.join(format!("f{i}{j}.txt")), "x".repeat(i * 10 + j)).unwrap();
+            }
+            write(p.join(format!("dir{i:02}/Readme")), "r").unwrap();
+        }
+        create_dir_all(p.join("empty")).unwrap();
+        create_dir_all(p.join("B")).unwrap();
+        create_dir_all(p.join("a")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(p.join("dir00"), p.join("link-to-dir")).unwrap();
+        tmp
+    }
+
+    #[test]
+    fn the_threads_read_the_same_tree_as_one_directory_at_a_time() {
+        let tmp = varied();
+        for expand in [false, true] {
+            let mut threads = Tree::new(tmp.path().to_path_buf());
+            threads.run_job(&mut LogJob::new(ROOT, expand), Duration::MAX);
+            let mut here = Tree::new(tmp.path().to_path_buf());
+            here.run_job_here(&mut LogJob::new(ROOT, expand), Duration::MAX);
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            snapshot(&threads, ROOT, &mut a);
+            snapshot(&here, ROOT, &mut b);
+            assert_eq!(a, b);
+            assert_eq!(a.len(), 1 + 12 * (1 + 4 * 2) + 3);
+        }
+    }
+
+    #[test]
+    fn the_threads_go_in_slices_and_count_what_waits() {
+        let tmp = varied();
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        let mut job = LogJob::new(ROOT, false);
+        let mut calls = 0;
+        while !job.is_done() {
+            tree.run_job(&mut job, Duration::ZERO);
+            calls += 1;
+            assert!(job.next().is_some() || job.is_done());
+        }
+        // One directory a call with no time to spare.
+        assert_eq!(calls as u64, job.dirs);
+        assert_eq!(job.dirs, 1 + 12 * 9 + 3);
+        assert_eq!(job.waiting(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_the_threads_cannot_read_keeps_its_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = varied();
+        let locked = tmp.path().join("dir03");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            // Root reads everything: nothing to check.
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        tree.run_job(&mut LogJob::new(ROOT, false), Duration::MAX);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let id = child(&tree, ROOT, "dir03").unwrap();
+        assert!(tree.node(id).scanned);
+        assert!(tree.node(id).error.is_some());
+        assert!(tree.node(id).children.is_empty());
+        let other = child(&tree, ROOT, "dir04").unwrap();
+        assert_eq!(tree.node(other).children.len(), 4);
+    }
+
+    #[test]
+    fn reading_again_with_the_threads_keeps_the_tags_and_sees_what_changed() {
+        let tmp = varied();
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        tree.run_job(&mut LogJob::new(ROOT, false), Duration::MAX);
+        let d = child(&tree, ROOT, "dir05").unwrap();
+        tree.file_mut(d, 0).tagged = true; // Readme
+        write(tmp.path().join("dir05/New.txt"), "new").unwrap();
+        fs::remove_dir_all(tmp.path().join("dir05/Sub3")).unwrap();
+        let mut job = LogJob::new(ROOT, false).again();
+        tree.run_job(&mut job, Duration::MAX);
+        let names: Vec<_> = tree
+            .node(d)
+            .files
+            .iter()
+            .map(|f| (f.name.to_string_lossy().into_owned(), f.tagged))
+            .collect();
+        assert_eq!(
+            names,
+            [("New.txt".to_string(), false), ("Readme".to_string(), true)]
+        );
+        assert_eq!(tree.node(d).children.len(), 3);
+        assert_eq!(job.dirs, 1 + 12 * 9 + 3 - 2);
+    }
+
+    #[test]
+    fn a_log_stopped_halfway_leaves_the_tree_whole() {
+        let tmp = varied();
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        let mut job = LogJob::new(ROOT, true);
+        for _ in 0..5 {
+            tree.run_job(&mut job, Duration::ZERO);
+        }
+        assert!(!job.is_done());
+        assert!(job.waiting() > 0);
+        drop(job); // Esc
+        let mut seen = Vec::new();
+        snapshot(&tree, ROOT, &mut seen);
+        let read = tree.nodes.iter().filter(|n| n.scanned).count();
+        // The root was read by Tree::new, and the first call only asked for
+        // its children; four more directories were read since.
+        assert_eq!(read, 5);
+        // A new log finishes what was left.
+        tree.run_job(&mut LogJob::new(ROOT, true), Duration::MAX);
+        assert!(tree.nodes.iter().all(|n| n.scanned));
+    }
+
+    #[test]
+    fn a_folder_on_another_disk_is_told_apart() {
+        let tmp = crate::testing::tempdir();
+        let path = tmp.path();
+        let here = platform::device(path, &fs::symlink_metadata(path).unwrap());
+        assert!(!on_other_disk(path, Some(here)));
+        assert!(on_other_disk(path, Some(here.wrapping_add(1))));
+        assert!(!on_other_disk(path, None));
+        // One that cannot be asked counts as the same disk.
+        assert!(!on_other_disk(
+            &path.join("gone"),
+            Some(here.wrapping_add(1))
+        ));
+    }
+
+    #[test]
+    fn a_job_on_another_disk_reads_nothing_below_the_root() {
+        let tmp = varied();
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        let here = tree.device_here(ROOT).unwrap();
+        let mut job = LogJob::one_disk(ROOT, Some(here.wrapping_add(1))).again();
+        tree.run_job(&mut job, Duration::MAX);
+        assert!(job.is_done());
+        assert_eq!(job.dirs, 0);
+        assert_eq!(tree.nodes.iter().filter(|n| n.scanned).count(), 1);
     }
 
     #[test]
