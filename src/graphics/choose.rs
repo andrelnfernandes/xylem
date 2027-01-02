@@ -214,6 +214,19 @@ fn older(version: &str, than: (u32, u32, u32)) -> bool {
     }
 }
 
+/// The size of a cell for iTerm2's protocol, of the two a terminal gave:
+/// `reported` is points times a scale written with few digits (WezTerm says
+/// `16.5;7.5;1.3` for cells of 10 by 22, which gives 9 by 21), `answered` is
+/// whole pixels (`CSI 16 t`). When they are a pixel apart at most it is the
+/// same size and the whole pixels are right. Further apart, `CSI 16 t` was
+/// given in points (iTerm2 on a Retina screen) and the reported one is right.
+pub(super) fn iterm_cell(reported: (u16, u16), answered: Option<(u16, u16)>) -> (u16, u16) {
+    match answered {
+        Some(cell) if cell.0.abs_diff(reported.0) <= 1 && cell.1.abs_diff(reported.1) <= 1 => cell,
+        _ => reported,
+    }
+}
+
 /// What the terminal that said `caps` draws pictures with, and the size of
 /// its cells for that: iTerm2's protocol (24 bits) before Sixel (256 colors).
 /// Else why not, as a [`State`].
@@ -224,7 +237,7 @@ pub(super) fn choose(caps: &Capabilities) -> Result<(Backend, (u16, u16)), State
     let flaws = flaws(caps.version.as_deref());
     let iterm2 = caps.iterm2.filter(|_| !flaws.no_iterm2);
     if let Some(cell) = iterm2 {
-        return Ok((Backend::Iterm2, cell));
+        return Ok((Backend::Iterm2, iterm_cell(cell, caps.cell)));
     }
     if caps.sixel && !flaws.no_sixel {
         return match caps.cell {
@@ -277,6 +290,19 @@ mod tests {
             )),
             Ok((Backend::Iterm2, (16, 36)))
         );
+        // WezTerm on Linux at 1.3: its scale is rounded, `CSI 16 t` is not.
+        assert_eq!(
+            choose(&caps(
+                true,
+                Some((9, 21)),
+                Some((10, 22)),
+                Some("WezTerm 20240203-110809-5046fc22")
+            )),
+            Ok((Backend::Iterm2, (10, 22)))
+        );
+        assert_eq!(iterm_cell((9, 21), None), (9, 21));
+        assert_eq!(iterm_cell((8, 17), Some((8, 17))), (8, 17));
+        assert_eq!(iterm_cell((9, 21), Some((11, 22))), (9, 21));
         assert_eq!(choose(&caps(true, None, None, None)), Err(State::NoCell));
         assert_eq!(
             choose(&caps(false, None, Some((10, 20)), None)),

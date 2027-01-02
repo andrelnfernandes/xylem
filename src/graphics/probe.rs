@@ -233,8 +233,9 @@ pub(super) fn ask(_query: &str) -> Option<Vec<u8>> {
 /// show it on the screen.
 pub(super) const GENERAL_QUERY: &str = "\x1b[>0q\x1b[16t\x1b]1337;ReportCellSize\x1b\\\x1b[c";
 
-/// The size of a cell again, for a terminal with iTerm2's protocol.
-pub(super) const ITERM_CELL_QUERY: &str = "\x1b]1337;ReportCellSize\x1b\\\x1b[c";
+/// The size of a cell again, for a terminal with iTerm2's protocol: both
+/// questions, as at the start (see `choose::iterm_cell`).
+pub(super) const ITERM_CELL_QUERY: &str = "\x1b[16t\x1b]1337;ReportCellSize\x1b\\\x1b[c";
 
 /// Kitty's question for one feature of its protocol, the placeholder cells
 /// (`e=T,U=1`, in Kitty since 0.50.0), then the device attributes. Only for
@@ -386,6 +387,15 @@ mod tests {
         }
         // Something else that starts the same way, before the real one.
         assert!(has_sixel(b"\x1b[?2026;2$y\x1b[?61;4c"));
+    }
+
+    #[test]
+    fn wezterm_on_linux_gives_two_sizes_a_pixel_apart() {
+        // Its answer in a flatpak on Ubuntu 26.04, copied on 2027-01-02.
+        let answer = b"\x1bP>|WezTerm 20240203-110809-5046fc22\x1b\\\x1b[6;22;10t\x1b]1337;ReportCellSize=16.5;7.5;1.3\x1b\\\x1b[?65;4;6;18;22c";
+        let caps = capabilities(answer);
+        assert_eq!((caps.iterm2, caps.cell), (Some((9, 21)), Some((10, 22))));
+        assert!(caps.sixel && caps.answered);
     }
 
     #[test]

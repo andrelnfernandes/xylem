@@ -273,7 +273,12 @@ pub fn detect(option: Pictures) {
     };
     let took = started.elapsed();
     let chosen = match option {
-        Pictures::Iterm2 if caps.answered => forced(Backend::Iterm2, caps.iterm2.or(caps.cell)),
+        Pictures::Iterm2 if caps.answered => forced(
+            Backend::Iterm2,
+            caps.iterm2
+                .map(|cell| choose::iterm_cell(cell, caps.cell))
+                .or(caps.cell),
+        ),
         Pictures::Sixel if caps.answered => forced(Backend::Sixel, caps.cell),
         Pictures::Iterm2 | Pictures::Sixel => Err(State::NoAnswer),
         _ => choose(&caps).map(|(backend, cell)| (backend, Some(cell))),
@@ -411,6 +416,9 @@ pub fn report(option: Pictures) -> String {
         }
     ));
     detect(option);
+    if let Some((w, h)) = memory(|m| m.answered_cell).flatten() {
+        lines.push(format!("cell (the one used): {w} x {h} pixels"));
+    }
     lines.push(format!(
         "pictures = \"{}\": {}",
         crate::config::Choice::as_str(option),
@@ -451,7 +459,9 @@ fn refresh_cell() {
         return;
     }
     let cell = match backend {
-        Backend::Iterm2 => ask(ITERM_CELL_QUERY).as_deref().and_then(report_cell),
+        Backend::Iterm2 => ask(ITERM_CELL_QUERY).and_then(|answer| {
+            report_cell(&answer).map(|cell| choose::iterm_cell(cell, answered_cell(&answer)))
+        }),
         _ => ask(CELL_QUERY).as_deref().and_then(answered_cell),
     };
     memory(|m| {
