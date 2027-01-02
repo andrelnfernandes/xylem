@@ -129,13 +129,19 @@ pub(super) fn ask(query: &str) -> Option<Vec<u8>> {
 /// sequences (`ENABLE_VIRTUAL_TERMINAL_INPUT`); without that, noctty's
 /// ConPTY turns it into one Alt+`\` key and drops the rest. The mode is
 /// turned on for the wait alone, and the one crossterm set is put back.
+///
+/// The question is written only to a console that reads escape sequences
+/// in its output (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`): the classic console
+/// under `cmd` has that off, shows the question as text and answers nothing
+/// (seen in conhost on Windows 11, 2027-01-02). It is turned on for the
+/// question and put back; a console that refuses it is not asked.
 #[cfg(all(windows, not(test)))]
 pub(super) fn ask(query: &str) -> Option<Vec<u8>> {
     use std::io::{IsTerminal, Write};
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Console::{
-        ENABLE_VIRTUAL_TERMINAL_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE,
-        SetConsoleMode,
+        ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode,
+        GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
     };
 
     let mut stdout = std::io::stdout();
@@ -153,14 +159,38 @@ pub(super) fn ask(query: &str) -> Option<Vec<u8>> {
     if unsafe { GetConsoleMode(input, &mut mode) } == 0 {
         return None;
     }
-    // SAFETY: as above; only a flag is added to the mode read.
-    if unsafe { SetConsoleMode(input, mode | ENABLE_VIRTUAL_TERMINAL_INPUT) } == 0 {
+    // SAFETY: GetStdHandle takes a constant and returns a handle or null.
+    let output = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+    if output.is_null() || output == INVALID_HANDLE_VALUE {
         return None;
     }
-    let answer = (stdout.write_all(query.as_bytes()).is_ok() && stdout.flush().is_ok())
-        .then(|| read_console(input));
-    // SAFETY: as above; the mode read before goes back.
-    unsafe { SetConsoleMode(input, mode) };
+    let mut out_mode = 0;
+    // SAFETY: `output` is the console's output handle (stdout is a
+    // terminal), and `out_mode` a valid place for its mode.
+    if unsafe { GetConsoleMode(output, &mut out_mode) } == 0 {
+        return None;
+    }
+    let reads_sequences = out_mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0;
+    // SAFETY: as above; only a flag is added to the mode read.
+    if !reads_sequences
+        && unsafe { SetConsoleMode(output, out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) } == 0
+    {
+        return None;
+    }
+    // SAFETY: as for the output; only a flag is added to the mode read.
+    let answer = if unsafe { SetConsoleMode(input, mode | ENABLE_VIRTUAL_TERMINAL_INPUT) } == 0 {
+        None
+    } else {
+        let answer = (stdout.write_all(query.as_bytes()).is_ok() && stdout.flush().is_ok())
+            .then(|| read_console(input));
+        // SAFETY: as above; the mode read before goes back.
+        unsafe { SetConsoleMode(input, mode) };
+        answer
+    };
+    if !reads_sequences {
+        // SAFETY: as above; the mode read before goes back.
+        unsafe { SetConsoleMode(output, out_mode) };
+    }
     answer
 }
 
@@ -387,6 +417,22 @@ mod tests {
         }
         // Something else that starts the same way, before the real one.
         assert!(has_sixel(b"\x1b[?2026;2$y\x1b[?61;4c"));
+    }
+
+    #[test]
+    fn what_windows_11_answered_is_read() {
+        // Windows Terminal 1.25.3551 on Windows 11 25H2, copied on 2027-01-02:
+        // Sixel, cells of 10 by 20, no name.
+        let caps = capabilities(b"\x1b[6;20;10t\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c");
+        assert!(caps.answered && caps.sixel && !caps.kitty);
+        assert_eq!(
+            (caps.cell, caps.iterm2, caps.version),
+            (Some((10, 20)), None, None)
+        );
+        // The classic console (conhost) of the same system: no Sixel, no cell.
+        let caps = capabilities(b"\x1b[?61;1;6;7;21;22;23;24;28;32;42;52c");
+        assert!(caps.answered && !caps.sixel);
+        assert_eq!(caps.cell, None);
     }
 
     #[test]
