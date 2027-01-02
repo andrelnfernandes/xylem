@@ -304,7 +304,7 @@ Norton Guide 或 Expert Help 指南（`.ng`），即 DOS 和 Clipper 的超文�
 
 | 方式 | 终端 | 效果 |
 |---|---|---|
-| Kitty 协议 | Kitty、Ghostty、Noctty（Windows） | 全部颜色；图片由终端保存 |
+| Kitty 协议 | Kitty、Ghostty、[Noctty](windows.md#用-noctty-显示图片)（Windows） | 全部颜色；图片由终端保存 |
 | iTerm2 协议 | iTerm2、WezTerm、mintty | 全部颜色；图片变化时重新发送 |
 | Sixel | Windows Terminal 1.22 及以上、foot、以 `-ti vt340` 启动的 xterm、mlterm | 每张图片 256 色；变化时重新发送 |
 

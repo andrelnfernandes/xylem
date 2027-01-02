@@ -328,7 +328,7 @@ In einem Terminal, das Bilder zeichnet, zeichnet das Terminal selbst das Bild, m
 
 | Weg | Terminals | Was er bringt |
 |---|---|---|
-| Kitty-Protokoll | Kitty, Ghostty, Noctty (Windows) | alle Farben; das Terminal behält das Bild |
+| Kitty-Protokoll | Kitty, Ghostty, [Noctty](windows.md#bilder-noctty) (Windows) | alle Farben; das Terminal behält das Bild |
 | iTerm2-Protokoll | iTerm2, WezTerm, mintty | alle Farben; das Bild wird neu gesendet, wenn es sich ändert |
 | Sixel | Windows Terminal ab 1.22, foot, xterm mit `-ti vt340` gestartet, mlterm | 256 Farben je Bild; neu gesendet, wenn es sich ändert |
 

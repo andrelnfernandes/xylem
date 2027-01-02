@@ -100,7 +100,7 @@ rehacen enseguida, con la vista todavía abierta.
 | Alt+P | [Prune](delete.md) de la carpeta |
 | `V` | ver el archivo |
 | `D` | buscar [duplicados](duplicates.md) en la carpeta listada |
-| F3 | volver a leer la carpeta listada |
+| F3 | volver a leer la carpeta listada, con todo lo que hay debajo |
 | Esc o Alt+U | cerrar |
 
 Tab, F8, Alt+X (la terminal) y F12 funcionan como de costumbre con la vista
@@ -111,3 +111,7 @@ de página muestra el progreso y Esc cancela) y algo de memoria, unos pocos
 cientos de megabytes para millones de archivos. Como usuario normal, algunas
 carpetas del sistema no se pueden leer (`!`), por lo que los totales de `/` se
 quedan cortos: la línea inferior indica cuántas.
+
+Cada Alt+U vuelve a leer la rama, incluidas las carpetas ya registradas, así
+que lo que otro programa borró o escribió desde entonces se ve en los tamaños;
+tarda lo mismo que la primera vez.

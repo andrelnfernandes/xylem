@@ -52,3 +52,30 @@ Sous Windows 11, l'entrée se trouve sous **Afficher plus d'options**.
 `-Uninstall` la retire, et `-Path` désigne un `xy.exe` placé ailleurs ; sans
 lui, le script prend celui qui est à côté de lui, sinon celui du `PATH`.
 Relancez-le après avoir déplacé `xy.exe`.
+
+## Images avec Noctty
+
+Windows Terminal dessine les images, les bandes dessinées et les pages de PDF
+par Sixel, avec 256 couleurs par image, et la console classique en demi-blocs
+(voir [le visualiseur](viewer.md#images)). [Noctty](https://noctty.com), un
+terminal pour Windows construit sur Ghostty, les dessine avec tous leurs
+pixels et toutes les couleurs, comme Ghostty sous Linux et macOS. Il n'y
+a rien à régler : Xylem demande au terminal ce dont il dispose, et la page
+d'informations (`?`) indique, sous Pictures, `the terminal's graphics
+(Ghostty, compressed)`.
+
+Scoop installe Noctty sans droits d'administrateur et le met dans le `PATH` :
+
+```
+scoop bucket add noctty https://github.com/amanthanvi/scoop-noctty
+scoop install noctty/noctty
+```
+
+Son zip portable non plus n'a pas besoin d'administrateur ; son installateur,
+WinGet et Chocolatey, si.
+
+Noctty ne dessine les images qu'avec OpenGL 4.3. Par le Bureau à distance et
+dans une machine virtuelle sans accélération 3D, il passe à Direct3D, qui
+dessine le texte mais pas les images : le visualiseur montre alors un cadre
+vide. Dans ce cas, mettez **Images dans le visualiseur** (**S** à la page 2
+de F12) sur `blocks`.

@@ -18,7 +18,7 @@ fichiers et en supprimer un.
 
 ![Les cinq étapes : Alt+U sur le dossier personnel, Enter sur projects, Enter sur backup, Del sur l'ancienne archive et T, Y l'envoyant à la corbeille](../../screenshots/howto-disk-space.gif)
 
-Le pied de page affiche `Trashed 1 of 1 files` et les pourcentages sont
+Le pied de page affiche `Trashed 1 of 1 file` et les pourcentages sont
 recalculés sans le fichier.
 
 ## Lire une ligne

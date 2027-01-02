@@ -885,7 +885,7 @@ fn delete_to_trash_and_oops_restore() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 file"));
 
     // Oops: restores the file
     ctrl(&mut app, 'z');
@@ -917,7 +917,7 @@ fn delete_prompt_toggles_between_trash_and_permanent() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Trashed 1 of 1 file"));
 
     // Permanent, from the trash question, still asks: it cannot be undone.
     app.options.delete_to_trash = true;
@@ -960,7 +960,7 @@ fn shift_delete_permanently_deletes_even_when_delete_to_trash_is_true() {
         app.tick(Duration::from_millis(50));
     }
     assert!(!tmp.path().join("a.rs").exists());
-    assert_eq!(app.message.as_deref(), Some("Deleted 1 of 1 files"));
+    assert_eq!(app.message.as_deref(), Some("Deleted 1 of 1 file"));
 }
 
 #[test]
@@ -6242,6 +6242,29 @@ fn usage_tags_a_branch_and_deletes_only_what_is_tagged() {
 }
 
 #[test]
+fn usage_sees_what_another_program_deleted_deep_inside() {
+    let (tmp, mut app) = usage_sample();
+    let before = usage_total(&mut app).apparent;
+    // Deleted behind Xylem's back, two levels down.
+    std::fs::remove_file(tmp.path().join("big/inner/two.bin")).unwrap();
+    press(&mut app, KeyCode::F(3));
+    finish(&mut app);
+    assert_eq!(usage_total(&mut app).apparent, before - 20_000, "F3");
+
+    std::fs::remove_file(tmp.path().join("big/one.bin")).unwrap();
+    press(&mut app, KeyCode::Esc);
+    alt(&mut app, 'u');
+    finish(&mut app);
+    let active = app.active;
+    app.panes[active].usage.as_mut().expect("open").apparent = true;
+    assert_eq!(
+        usage_total(&mut app).apparent,
+        before - 60_000,
+        "Alt+U again"
+    );
+}
+
+#[test]
 fn usage_alt_p_prunes_the_folder() {
     let (tmp, mut app) = usage_sample();
     usage_select(&mut app, "keep.bin");
@@ -10172,6 +10195,27 @@ fn view_only_starts_at_a_line_or_at_a_text_and_marks_a_place() {
 }
 
 #[test]
+fn view_only_of_files_with_a_long_path_still_says_which_file_it_is() {
+    let (tmp, mut app) = sample();
+    let deep = tmp.path().join("a-folder-with-a-long-name/".repeat(6));
+    fs::create_dir_all(&deep).unwrap();
+    let files: Vec<PathBuf> = ["one", "two"]
+        .iter()
+        .map(|name| {
+            let file = deep.join(format!("{name}.txt"));
+            fs::write(&file, "text\n").unwrap();
+            file
+        })
+        .collect();
+    app.view_files(files);
+    let rows = view_rows(&mut app);
+    // The path gives way at its start; the name and the count stay.
+    assert!(rows[0].contains("[file 1 of 2]"), "{}", rows[0]);
+    assert!(rows[0].contains("/one.txt  "), "{}", rows[0]);
+    assert!(rows[0].starts_with("View: …"), "{}", rows[0]);
+}
+
+#[test]
 fn view_only_of_several_files_goes_from_one_to_the_other() {
     let (tmp, mut app) = sample();
     let files: Vec<PathBuf> = ["one", "two", "three"]
@@ -11182,7 +11226,7 @@ fn moving_into_an_archive_to_trash_follows_the_option() {
     assert!(tmp.path().join("a.tar.gz").is_file());
     assert!(!tmp.path().join("a.rs").exists());
     let m = app.message.as_deref().unwrap();
-    assert!(m.ends_with("a.tar.gz. Trashed 1 of 1 files"), "{m}");
+    assert!(m.ends_with("a.tar.gz. Trashed 1 of 1 file"), "{m}");
     // Oops brings it back.
     ctrl(&mut app, 'z');
     press(&mut app, KeyCode::Char('y'));

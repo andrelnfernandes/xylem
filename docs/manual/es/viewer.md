@@ -329,7 +329,7 @@ En un terminal que dibuja imágenes la imagen la dibuja el propio terminal, con 
 
 | Camino | Terminales | Qué da |
 |---|---|---|
-| Protocolo de Kitty | Kitty, Ghostty, Noctty (Windows) | todos los colores; el terminal guarda la imagen |
+| Protocolo de Kitty | Kitty, Ghostty, [Noctty](windows.md#imágenes-noctty) (Windows) | todos los colores; el terminal guarda la imagen |
 | Protocolo de iTerm2 | iTerm2, WezTerm, mintty | todos los colores; la imagen se envía de nuevo cuando cambia |
 | Sixel | Windows Terminal 1.22 o posterior, foot, xterm iniciado con `-ti vt340`, mlterm | 256 colores por imagen; se envía de nuevo cuando cambia |
 

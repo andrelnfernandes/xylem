@@ -4656,6 +4656,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
         .is_some_and(|v| v.behind.is_some() || (v.on_disk && app.can_diff(&v.path)));
     let frameless = app.view_only;
     let label = app.view_label.clone();
+    let remote = app.remote.clone();
     let Some(v) = &mut app.viewer else { return };
     if v.focused() && app.prompt.is_none() {
         draw_focused_book(frame, v);
@@ -4671,7 +4672,11 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
 
     let mut title = vec![
         Span::styled("View: ", Style::new().fg(theme().key)),
-        Span::raw(label.unwrap_or_else(|| v.path.to_string_lossy().into_owned())),
+        // A file of a remote machine: its path there, with its separators.
+        Span::raw(label.unwrap_or_else(|| match &remote {
+            Some(remote) => remote.display(&v.path),
+            None => v.path.to_string_lossy().into_owned(),
+        })),
         Span::styled(
             format!("  {} bytes", fmt_num(v.size)),
             Style::new().fg(theme().dim),
@@ -4870,6 +4875,7 @@ fn draw_viewer(frame: &mut Frame, app: &mut App) {
             Style::new().fg(theme().dim),
         ));
     }
+    fit_title_path(&mut title, header.width as usize);
     frame.render_widget(Line::from(title), header);
     match &app.batch_preview {
         Some(preview) => draw_batch_preview(frame, preview, body),
@@ -7461,6 +7467,26 @@ fn fit(s: &str, width: usize) -> String {
 fn pad(s: &str, width: usize) -> String {
     use unicode_width::UnicodeWidthStr;
     format!("{s}{}", " ".repeat(width.saturating_sub(s.width())))
+}
+
+/// Shortens the path of the viewer's header (its second span) from the
+/// left when the header does not fit, so that what comes after it (which
+/// file of several, a filter, a problem) stays on the screen: a long path
+/// cut on the right hid `[file 1 of 2]`. The file's name, at the end, is
+/// the last to go.
+fn fit_title_path(title: &mut [Span<'static>], width: usize) {
+    use unicode_width::UnicodeWidthStr;
+    let total: usize = title.iter().map(|s| s.content.width()).sum();
+    let Some(path) = title.get_mut(1) else { return };
+    if total <= width {
+        return;
+    }
+    let path_width = path.content.width();
+    // Never less than a few columns of it, if the rest is very long.
+    let room = width.saturating_sub(total - path_width).max(16);
+    if room < path_width {
+        path.content = fit_tail(&path.content, room).into();
+    }
 }
 
 /// Like `fit`, but keeps the end of the text: "…/projetos/xt".

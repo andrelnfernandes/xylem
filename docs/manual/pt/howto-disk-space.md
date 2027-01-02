@@ -18,7 +18,7 @@ nele contidos e exclui um deles.
 
 ![Os cinco passos: Alt+U no diretório pessoal, Enter em projects, Enter em backup, Del no arquivo compactado antigo e T, Y enviando-o para a lixeira](../../screenshots/howto-disk-space.gif)
 
-O rodapé exibe `Trashed 1 of 1 files` e os percentuais são recalculados sem o
+O rodapé exibe `Trashed 1 of 1 file` e os percentuais são recalculados sem o
 arquivo removido.
 
 ## Como ler uma linha

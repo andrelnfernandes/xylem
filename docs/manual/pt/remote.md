@@ -46,7 +46,9 @@ grupo, que é o que o SFTP envia), [Comparar](compare.md) e Abrir (`O` baixa uma
 cópia e a abre aqui; as alterações nessa cópia ficam aqui).
 
 **Copiar** traz os arquivos para cá, com suas permissões e datas (com precisão
-de segundos, como o SFTP mantém); com a tela dividida, sugere a janela desta
+de segundos, como o SFTP mantém), mas ninguém mais aqui pode gravá-los: o grupo
+e os outros perdem a escrita. Um servidor Windows inventa os seus modos
+(`-rw----rwx`), então os arquivos dele chegam como `644`. Com a tela dividida, sugere a janela desta
 máquina como destino. Alt+C (com caminhos) também funciona, com os caminhos
 começando na raiz da janela remota.
 

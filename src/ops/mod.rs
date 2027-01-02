@@ -895,6 +895,12 @@ impl Operation {
         if !attrs.is_file() {
             return self.fail(&item.src, "special files are not supported");
         }
+        let there = attrs.permissions.unwrap_or(0o644);
+        let mode = match self.dst {
+            Side::Local => downloaded_mode(there, remote.is_windows()),
+            // Within the machine: its users and groups are the same.
+            Side::Remote(_) => foreign_mode(there),
+        };
         let opened = remote.open(&item.src).and_then(|reader| {
             let (writer, tmp) = self.dst.create_tmp(&item.dst)?;
             Ok(Transfer {
@@ -902,7 +908,7 @@ impl Operation {
                 writer,
                 tmp,
                 replace,
-                mode: foreign_mode(attrs.permissions.unwrap_or(0o644)),
+                mode,
                 modified: attrs
                     .mtime
                     .map(|s| SystemTime::UNIX_EPOCH + Duration::from_secs(s.into())),
@@ -1031,9 +1037,12 @@ impl Operation {
 
     /// Summary to show at the end.
     pub fn summary(&self) -> String {
-        let noun = match self.kind {
-            OpKind::Prune => "files and directories",
-            _ => "files",
+        let one = self.items.len() == 1;
+        let noun = match (self.kind, one) {
+            (OpKind::Prune, false) => "files and directories",
+            (OpKind::Prune, true) => "file or directory",
+            (_, false) => "files",
+            (_, true) => "file",
         };
         let action = if self.to_trash {
             "Trashed"
@@ -1082,6 +1091,18 @@ fn remote_facts(attrs: Option<&crate::remote::sftp::Attrs>, size: u64) -> Facts 
 /// without setuid, setgid and sticky, as `tar` does for a normal user.
 fn foreign_mode(mode: u32) -> u32 {
     mode & 0o777
+}
+
+/// Permissions for a file brought here from another machine. Its group and
+/// the others are of that machine, so no one here gets to write it. A
+/// Windows server (OpenSSH for Windows) makes its modes up from the file's
+/// ACLs, such as `-rw----rwx`, which here would let anyone write and run the
+/// file: they are not taken at all.
+fn downloaded_mode(mode: u32, from_windows: bool) -> u32 {
+    if from_windows {
+        return 0o644;
+    }
+    foreign_mode(mode) & !0o022
 }
 
 /// Interprets the typed destination: `~` becomes home, relative paths
@@ -1529,7 +1550,7 @@ mod tests {
         assert!(!file.exists());
         assert_eq!(op.done_files, 1);
         assert_eq!(op.trashed, vec![file.clone()]);
-        assert_eq!(op.summary(), "Trashed 1 of 1 files");
+        assert_eq!(op.summary(), "Trashed 1 of 1 file");
 
         // Restore using platform::restore_trash_paths
         let restored = platform::restore_trash_paths(std::slice::from_ref(&file)).unwrap();
@@ -2001,6 +2022,43 @@ mod tests {
         run(&mut op);
         assert_eq!(op.errors.len(), 2, "{:?}", op.errors);
         assert!(b.join("d").is_dir() && a.join("one.txt").exists());
+    }
+
+    #[test]
+    fn a_file_brought_here_is_written_by_no_one_else() {
+        assert_eq!(downloaded_mode(0o100644, false), 0o644);
+        assert_eq!(downloaded_mode(0o4775, false), 0o755);
+        assert_eq!(downloaded_mode(0o666, false), 0o644);
+        assert_eq!(downloaded_mode(0o600, false), 0o600);
+        // What OpenSSH for Windows says of a file in C:\T.
+        assert_eq!(downloaded_mode(0o607, true), 0o644);
+        assert_eq!(downloaded_mode(0o777, true), 0o644);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_from_a_remote_machine_takes_away_the_write_of_the_others() {
+        let (_tmp, a, b) = setup();
+        let Some(remote) = crate::remote::for_tests(&b) else {
+            return;
+        };
+        fs::write(b.join("open.txt"), "open").unwrap();
+        fs::set_permissions(b.join("open.txt"), fs::Permissions::from_mode(0o667)).unwrap();
+        let sources = vec![Source {
+            path: remote.root.join("open.txt"),
+            size: 4,
+        }];
+        let mut op = Operation::transfer(OpKind::Copy, sources, &a, None)
+            .unwrap()
+            .reading_remote(remote)
+            .unwrap();
+        run(&mut op);
+        assert!(op.errors.is_empty(), "{:?}", op.errors);
+        let mode = fs::metadata(a.join("open.txt"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o645);
     }
 
     #[cfg(unix)]

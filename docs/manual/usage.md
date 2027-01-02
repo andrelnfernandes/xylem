@@ -97,7 +97,7 @@ after, with the view still open.
 | Alt+P | [Prune](delete.md) the folder |
 | `V` | view the file |
 | `D` | look for [duplicates](duplicates.md) in the folder listed |
-| F3 | read the folder listed again |
+| F3 | read the folder listed again, with all that is below it |
 | Esc or Alt+U | close |
 
 Tab, F8, Alt+X (the terminal) and F12 work as usual with the view open.
@@ -107,3 +107,7 @@ footer shows the progress, and Esc cancels) and some memory, about a few
 hundred megabytes for millions of files. As an ordinary user, some folders
 of the system cannot be read (`!`), so the totals of `/` are short: the
 line at the bottom says how many.
+
+Each Alt+U reads the branch again, folders already logged included, so what
+another program deleted or wrote since shows in the sizes; it takes as long
+as the first time.

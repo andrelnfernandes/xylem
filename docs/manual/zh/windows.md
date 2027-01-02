@@ -27,3 +27,18 @@ powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
 ```
 
 在 Windows 11 上，该菜单项位于 **显示更多选项** 中。`-Uninstall` 将其移除，`-Path` 指定位于其他位置的 `xy.exe`；不指定时，脚本使用与它放在一起的那个，否则使用 `PATH` 中的那个。移动 `xy.exe` 之后请重新运行它。
+
+## 用 Noctty 显示图片
+
+Windows Terminal 通过 Sixel 绘制图像、漫画和 PDF 页面，每张图片 256 色；经典控制台用半块字符绘制（参见[查看器](viewer.md#图片)）。[Noctty](https://noctty.com) 是一个基于 Ghostty 的 Windows 终端，它像 Linux 和 macOS 上的 Ghostty 一样，用全部像素和全部颜色绘制它们。无需任何设置：Xylem 会询问终端支持什么，信息页（`?`）在 Pictures 一行显示 `the terminal's graphics (Ghostty, compressed)`。
+
+Scoop 无需管理员权限即可安装 Noctty，并把它加入 `PATH`：
+
+```
+scoop bucket add noctty https://github.com/amanthanvi/scoop-noctty
+scoop install noctty/noctty
+```
+
+它的便携版 zip 同样不需要管理员权限；它的安装程序、WinGet 和 Chocolatey 则需要。
+
+Noctty 只有在 OpenGL 4.3 下才绘制图片。通过远程桌面以及在没有 3D 加速的虚拟机中，它会改用 Direct3D，只绘制文字而不绘制图片：这时查看器显示一个空框。在这种情况下，把 **查看器中的图片**（F12 第 2 页的 **S**）设为 `blocks`。

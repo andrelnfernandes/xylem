@@ -326,7 +326,7 @@ Num terminal que desenha figuras a figura é desenhada pelo próprio terminal, c
 
 | Caminho | Terminais | O que dá |
 |---|---|---|
-| Protocolo do Kitty | Kitty, Ghostty, Noctty (Windows) | todas as cores; o terminal guarda a figura |
+| Protocolo do Kitty | Kitty, Ghostty, [Noctty](windows.md#figuras-o-noctty) (Windows) | todas as cores; o terminal guarda a figura |
 | Protocolo do iTerm2 | iTerm2, WezTerm, mintty | todas as cores; a figura é enviada de novo quando muda |
 | Sixel | Windows Terminal 1.22 ou mais novo, foot, xterm iniciado com `-ti vt340`, mlterm | 256 cores por figura; enviada de novo quando muda |
 
