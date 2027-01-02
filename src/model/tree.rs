@@ -4,6 +4,7 @@
 //! which avoids pointers and keeps the structure compact even with millions
 //! of logged directories.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
@@ -130,6 +131,22 @@ pub struct Tree {
     reads: Option<Reads>,
     /// In tests, a folder of the disk behaves as a cloud mount.
     always_slow: bool,
+    /// The mounts of the system, read at most once every [`MOUNTS_FRESH`].
+    mounts: RefCell<Mounts>,
+}
+
+/// How long a reading of the system's mounts is trusted. A log limited to
+/// one disk asks for the mount of every folder it reads; reading the list
+/// each time (`/proc/self/mounts`) made that log three times slower. A
+/// disk mounted meanwhile counts from the next reading.
+const MOUNTS_FRESH: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+struct Mounts {
+    read: Option<(Instant, Vec<platform::Mount>)>,
+    /// How many times the list was read, for the tests.
+    #[cfg(test)]
+    reads: usize,
 }
 
 /// What one read brought.
@@ -309,6 +326,7 @@ impl Tree {
             shape: 0,
             reads: None,
             always_slow: false,
+            mounts: RefCell::default(),
         }
     }
 
@@ -324,10 +342,23 @@ impl Tree {
     /// Each read here goes through a network: a folder mounted by rclone, an
     /// SMB share (see [`platform::Mount::reads_slowly`]).
     pub fn reads_slowly(&self, path: &Path) -> bool {
-        self.always_slow
-            || (self.lister.is_none()
-                && !self.is_virtual
-                && crate::info::mount_of(path).is_some_and(|m| m.reads_slowly()))
+        self.always_slow || (self.lister.is_none() && !self.is_virtual && self.on_slow_mount(path))
+    }
+
+    /// Whether the mount that holds `path` reads slowly, from the list of
+    /// mounts read in the last [`MOUNTS_FRESH`].
+    fn on_slow_mount(&self, path: &Path) -> bool {
+        let mut mounts = self.mounts.borrow_mut();
+        let fresh = matches!(&mounts.read, Some((at, _)) if at.elapsed() < MOUNTS_FRESH);
+        if !fresh {
+            mounts.read = Some((Instant::now(), platform::mounts()));
+            #[cfg(test)]
+            {
+                mounts.reads += 1;
+            }
+        }
+        let list = mounts.read.as_ref().map_or(&[][..], |(_, list)| list);
+        crate::info::mount_in(list, path).is_some_and(|m| m.reads_slowly())
     }
 
     /// Asks for `id` to be read in the background, first of all.
@@ -1259,6 +1290,33 @@ mod tests {
         assert_eq!(tree.logged_totals().dirs, 5);
         // Only read, did not expand.
         assert_eq!(tree.visible_rows().len(), 3);
+    }
+
+    #[test]
+    fn a_log_on_one_disk_reads_the_mounts_once() {
+        let tmp = crate::testing::tempdir();
+        for i in 0..40 {
+            create_dir_all(tmp.path().join(format!("d{i}/inner"))).unwrap();
+        }
+        let mut tree = Tree::new(tmp.path().to_path_buf());
+        let mut job = LogJob::one_disk(ROOT, tree.device_here(ROOT));
+        tree.run_job(&mut job, Duration::MAX);
+        assert_eq!(job.dirs, 81);
+        assert_eq!(tree.mounts.borrow().reads, 1);
+    }
+
+    #[test]
+    fn the_mounts_are_read_again_once_stale() {
+        let (tmp, tree) = sample();
+        assert!(!tree.reads_slowly(tmp.path()));
+        let reads = tree.mounts.borrow().reads;
+        assert!(!tree.reads_slowly(tmp.path()));
+        assert_eq!(tree.mounts.borrow().reads, reads);
+        if let Some((at, _)) = &mut tree.mounts.borrow_mut().read {
+            *at = Instant::now().checked_sub(MOUNTS_FRESH * 2).unwrap_or(*at);
+        }
+        assert!(!tree.reads_slowly(tmp.path()));
+        assert_eq!(tree.mounts.borrow().reads, reads + 1);
     }
 
     #[test]

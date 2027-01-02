@@ -431,8 +431,13 @@ fn network(out: &mut String, net: &platform::Network) {
 /// The file system that contains `path`: the deepest mount point containing
 /// it (the last one wins when a point is mounted over).
 pub fn mount_of(path: &Path) -> Option<platform::Mount> {
-    platform::mounts()
-        .into_iter()
+    mount_in(&platform::mounts(), path).cloned()
+}
+
+/// [`mount_of`] over a list of mounts read before.
+pub fn mount_in<'a>(mounts: &'a [platform::Mount], path: &Path) -> Option<&'a platform::Mount> {
+    mounts
+        .iter()
         .filter(|m| path.starts_with(&m.point))
         .max_by_key(|m| m.point.as_os_str().len())
 }
