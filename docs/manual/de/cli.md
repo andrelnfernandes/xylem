@@ -88,7 +88,7 @@ hat Beispiele für Neovim, die Shell und den „Datei öffnen“-Dialog des Desk
 - **Es folgt.** Das `F` von `less` und `tail -f` zeigen weiter, was hinzukommt. Xylem folgt einer wachsenden Datei auf dem Datenträger, nicht einer Pipe.
 - **Es braucht weniger Speicher:** etwa 3 MiB gegenüber 16 bis 18 MiB.
 
-Um ein Protokoll zu beobachten, während es geschrieben wird, oder als Pager jedes Befehls auf einer kleinen Maschine, bleiben Sie bei `less`. Siehe auch [Was Xylem anderen Programmen überlässt](comparison.md#was-xylem-anderen-programmen-überlässt).
+Um ein Protokoll zu beobachten, während es geschrieben wird, oder als Pager jedes Befehls auf einer kleinen Maschine, bleiben Sie bei `less`. Siehe auch [Was Xylem anderen Programmen überlässt](overview.md#was-xylem-anderen-programmen-überlässt).
 
 - **Q oder Esc** kehrt zur Shell zurück. Der Exit-Code ist 0.
 - **Kein Rahmen um den Text.** Die Zeilen beginnen in der ersten Spalte des Bildschirms, sodass eine Auswahl mit der Maus des Terminals nur den Text kopiert, ohne `│` an den Seiten. Die Kopfzeile sagt, was nach `V` der Rahmen sagt (`TEXT`, `HEX`, `RENDERED`). Eine Tabelle behält ihr Gitter und ein Bild seinen Rahmen.

@@ -57,6 +57,32 @@ lista ni se ven afectados por ningún comando.
 [Comparaciones](comparison.md) pone a Xylem al lado de otros gestores de
 archivos para la terminal.
 
+## Lo que Xylem deja a otros programas
+
+Algunas cosas Xylem no las hace por sí mismo, a propósito: un programa
+dedicado las hace mejor, y Xylem lo integra.
+
+- **Edición hexadecimal:** Xylem no tiene un editor hexadecimal propio: escribir y mantener uno sería mucho
+  trabajo para poco uso, y editar bytes a mano es una forma fácil de corromper
+  un archivo. En su lugar, E sobre un archivo binario abre `hexedit`, `heh`,
+  `bvi` o `dhex` (el que esté instalado, o el que elijas) dentro del marco y
+  los colores de Xylem, o uno gráfico como ImHex o GHex. Consulta
+  [Editar](execute.md). Es una herramienta para pocos y escribe sobre los bytes sin vuelta atrás: por eso viene desactivado hasta que lo actives en F12, y allí se explica cómo distinguirlo del visor.
+- **Editar texto:** tu editor (`$VISUAL`, `$EDITOR` o el definido en F12), y un
+  editor distinto por tipo de archivo si quieres (`[editors]`).
+- **SSH:** el `ssh` del sistema, así que tus claves, el agente,
+  `~/.ssh/config` y los *jump hosts* funcionan como en cualquier otro sitio.
+- **Almacenamiento en la nube:** Google Drive, S3 y otros mediante
+  `rclone mount`; Xylem reconoce el montaje y se adapta. Consulta
+  [almacenamiento en la nube](cloud.md).
+- **Git:** el propio programa `git`.
+- **Paginar texto puro:** `less`, por lo que hace mejor: muestra la salida de un comando mientras el comando todavía escribe, la sigue como `tail -f` y usa menos memoria. `xy --view` puede parecer la excepción de esta lista, y la diferencia con el editor hexadecimal es el coste: un editor de bytes habría que escribirlo y mantenerlo, mientras que el visor ya estaba ahí y `--view` solo lo alcanza desde el shell, para lo que un paginador no lee (tablas, PDF, libros, imágenes, archivadores). Ver [Un archivo en el visor](cli.md#un-archivo-en-el-visor).
+- **Abrir archivos** (O): el programa del escritorio para cada tipo
+  (`xdg-open`).
+- **Imprimir:** `lp %t` con eJecutar.
+- **Otros formatos de archivo comprimido:** tu compresor,
+  con eJecutar o en la terminal.
+
 ## Archivos en los que no confías
 
 Xylem lee cada archivo como si hubiera sido diseñado para atacarlo. Ver un

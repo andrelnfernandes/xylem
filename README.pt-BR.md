@@ -19,7 +19,7 @@ Formas rápidas, da [versão mais recente](https://github.com/andrelnfernandes/x
 | Debian, Ubuntu | `sudo apt install ./xylem-fm_*_amd64.deb` (ou `_arm64`) |
 | Fedora e outros sistemas RPM | `sudo dnf install ./xylem-fm-*.x86_64.rpm` (ou `.aarch64`) |
 | Qualquer Linux | `xy-*-x86_64-unknown-linux-musl.tar.gz` (ou `aarch64`): um só arquivo estático, `xy` |
-| Windows (experimental) | descompacte `xy-*-x86_64-pc-windows-msvc.zip` e rode o `xy.exe` |
+| Windows | descompacte `xy-*-x86_64-pc-windows-msvc.zip` e rode o `xy.exe` |
 | Arch Linux | `yay -S xylem-bin`, do AUR, mantido fora do projeto |
 
 Cada arquivo de uma versão tem um `.sha256` ao lado. O Homebrew e o Cargo

@@ -92,7 +92,7 @@ fichier » du bureau.
 - **Il suit.** Le `F` de `less` et `tail -f` continuent d'afficher ce qui arrive. Xylem suit un fichier du disque qui grandit, pas un tube.
 - **Il prend moins de mémoire :** environ 3 Mio contre 16 à 18 Mio.
 
-Pour surveiller un journal pendant qu'il s'écrit, ou comme pager de toutes les commandes sur une petite machine, gardez `less`. Voir aussi [Ce que Xylem laisse à d'autres programmes](comparison.md#ce-que-xylem-laisse-à-dautres-programmes).
+Pour surveiller un journal pendant qu'il s'écrit, ou comme pager de toutes les commandes sur une petite machine, gardez `less`. Voir aussi [Ce que Xylem laisse à d'autres programmes](overview.md#ce-que-xylem-laisse-à-dautres-programmes).
 
 - **Q ou Esc** revient au shell. Le code de sortie est 0.
 - **Pas de cadre autour du texte.** Les lignes commencent à la première colonne de l'écran, si bien qu'une sélection faite avec la souris du terminal copie le texte seul, sans `│` sur les côtés. L'en-tête dit ce que dit le cadre après `V` (`TEXT`, `HEX`, `RENDERED`). Un tableau garde sa grille et une image son cadre.

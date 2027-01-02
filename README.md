@@ -18,7 +18,7 @@ Fast ways, from the [latest release](https://github.com/andrelnfernandes/xylem/r
 | Debian, Ubuntu | `sudo apt install ./xylem-fm_*_amd64.deb` (or `_arm64`) |
 | Fedora and other RPM systems | `sudo dnf install ./xylem-fm-*.x86_64.rpm` (or `.aarch64`) |
 | Any Linux | `xy-*-x86_64-unknown-linux-musl.tar.gz` (or `aarch64`): one static file, `xy` |
-| Windows (experimental) | unzip `xy-*-x86_64-pc-windows-msvc.zip` and run `xy.exe` |
+| Windows | unzip `xy-*-x86_64-pc-windows-msvc.zip` and run `xy.exe` |
 | Arch Linux | `yay -S xylem-bin`, from the AUR, maintained outside the project |
 
 Every file of a release has a `.sha256` beside it. Homebrew and Cargo build

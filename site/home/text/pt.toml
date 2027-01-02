@@ -4,7 +4,7 @@
 page_title = "Xylem File Manager"
 title = "O disco inteiro, *uma só árvore*"
 lead = "Um gerenciador de arquivos de teclado para o terminal, na linha do XTree e do ZTree: uma só lista reúne arquivos de muitas pastas, e um comando age sobre todos os marcados."
-platforms = "Livre e de código aberto (MIT) · Linux x86_64 e ARM64 · macOS · Windows (experimental)"
+platforms = "Livre e de código aberto (MIT) · Linux x86_64 e ARM64 · macOS · Windows"
 install_more = "Todas as formas de instalar"
 install_links = "[Última versão](https://github.com/andrelnfernandes/xylem/releases/latest) · [Instalar e os primeiros cinco minutos](start.md)"
 footer = "O Xylem é software livre, sob a licença MIT. [Código e versões no GitHub](https://github.com/andrelnfernandes/xylem)."
@@ -111,6 +111,12 @@ shot = "theme-classic"
 alt = "A árvore e a janela de arquivos no tema classic, branco e amarelo sobre azul"
 howto = "[Configuração](configuration.md)"
 
+[free]
+title = "livre, para sempre"
+text = "O Xylem é livre e de código aberto, sob a licença MIT, e vai continuar livre. Todo o código está no [GitHub](https://github.com/andrelnfernandes/xylem): leia, aprenda com ele e leve para o seu projeto o que servir, um recurso, uma ideia ou algumas linhas de código; a licença pede só que o aviso dela vá junto com o código. Se você também faz um gerenciador de arquivos, fique à vontade para ver como o Xylem resolve as coisas. A licença existe para isso."
+craft = "A segurança vem primeiro. Todo arquivo de fora é lido como se tivesse sido escrito para atacar o Xylem: cada leitor tem limites de tamanho, tempo e memória, e os leitores de PDF, imagens, tabelas e executáveis rodam num processo à parte, fechado pelo kernel no Linux ([Segurança](security.md)). O código é escrito para ser lido e reaproveitado: toda mudança passa pelo Clippy sem nenhum aviso e por mais de 2.400 testes, e 17 alvos de fuzzing atacam os parsers."
+help = "Ajuda é sempre bem-vinda: um relato de bug, uma tradução, um teste num Mac, no Windows ou num BSD, ou um pull request. [Abra uma issue](https://github.com/andrelnfernandes/xylem/issues)."
+
 [closing]
 title = "mais"
 text = "E também Git, duplicados, arquivos compactados, áudio e vídeo, e scripts a partir dos arquivos marcados. [O que é o Xylem](overview.md) · [O manual](manual.md) · [GitHub](https://github.com/andrelnfernandes/xylem)"
@@ -129,7 +135,7 @@ text = "`xy-*-x86_64-unknown-linux-musl.tar.gz` (ou `aarch64`): um só arquivo, 
 
 [[install]]
 name = "Windows"
-text = "Descompacte `xy-*-x86_64-pc-windows-msvc.zip` e rode o `xy.exe` (experimental)."
+text = "Descompacte `xy-*-x86_64-pc-windows-msvc.zip` e rode o `xy.exe`."
 
 [[install]]
 name = "Arch Linux"

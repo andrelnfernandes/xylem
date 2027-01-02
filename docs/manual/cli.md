@@ -86,7 +86,7 @@ examples for Neovim, the shell and the desktop's "open file" dialog.
 - **It follows.** The `F` of `less` and `tail -f` go on showing what comes in. Xylem follows a file of the disk that grows, and not a pipe.
 - **It takes less memory:** about 3 MiB against 16 to 18 MiB.
 
-To watch a log as it is written, or as the pager of every command on a small machine, keep `less`. See also [What Xylem leaves to other programs](comparison.md#what-xylem-leaves-to-other-programs).
+To watch a log as it is written, or as the pager of every command on a small machine, keep `less`. See also [What Xylem leaves to other programs](overview.md#what-xylem-leaves-to-other-programs).
 
 - **Q or Esc** goes back to the shell. The exit code is 0.
 - **No frame around the text.** The lines start at the first column of the screen, so a selection made with the terminal's mouse copies the text alone, with no `│` at its sides. The header says what the frame says after `V` (`TEXT`, `HEX`, `RENDERED`). A table keeps its grid and a picture its frame.

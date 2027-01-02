@@ -55,6 +55,38 @@ not affected by any command.
 [Comparisons](comparison.md) sets Xylem beside other file managers for the
 terminal.
 
+## What Xylem leaves to other programs
+
+Some things Xylem does not do on its own on purpose: a dedicated program does
+them better, and Xylem brings it in.
+
+- **Hex editing:** Xylem has no hex editor of its own: writing and maintaining one would be a lot of work for little
+  use, and editing raw bytes by hand is an easy way to corrupt a file. Instead,
+  E on a binary file, once turned on in F12, opens `hexedit`, `heh`, `bvi` or `dhex` (whichever is
+  installed, or the one you choose) inside Xylem's frame and colors, or a
+  graphical one such as ImHex or GHex. It is a tool for few people and it
+  writes over the bytes with no way back, so [Edit](execute.md) says how to
+  tell it from the viewer and how to turn it off.
+- **Editing text:** your editor (`$VISUAL`, `$EDITOR`, or the one set in F12),
+  and a different editor per file type if you want (`[editors]`).
+- **SSH:** the system's `ssh`, so your keys, agent, `~/.ssh/config` and jump
+  hosts work as they do everywhere else.
+- **Cloud storage:** Google Drive, S3 and others through `rclone mount`; Xylem
+  recognizes the mount and adapts. See [cloud storage](cloud.md).
+- **Git:** the `git` program itself.
+- **Paging plain text:** `less`, for what it does better: it shows a command's
+  output while the command still writes, follows it as `tail -f` does, and
+  takes less memory. `xy --view` may look like the exception to this list,
+  and the difference from the hex editor is the cost: an editor of bytes
+  would have to be written and kept, while the viewer was already there and
+  `--view` only reaches it from the shell, for what a pager does not read
+  (tables, PDF, books, pictures, archives). See
+  [One file in the viewer](cli.md#one-file-in-the-viewer).
+- **Opening files** (O): the desktop's program for each type (`xdg-open`).
+- **Printing:** `lp %t` with eXecute.
+- **Other archive formats:** your archiver, with eXecute or
+  in the terminal.
+
 ## Files you do not trust
 
 Xylem reads every file as if it were written to attack it. Viewing a file

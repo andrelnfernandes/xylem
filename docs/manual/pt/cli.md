@@ -86,7 +86,7 @@ traz exemplos para o Neovim, o shell e o diálogo "abrir arquivo" do desktop.
 - **Ele acompanha.** O `F` do `less` e o `tail -f` continuam mostrando o que chega. O Xylem acompanha um arquivo do disco que cresce, e não um pipe.
 - **Ele gasta menos memória:** cerca de 3 MiB contra 16 a 18 MiB.
 
-Para acompanhar um log enquanto ele é escrito, ou como pager de todo comando numa máquina pequena, fique com o `less`. Veja também [O que o Xylem deixa para outros programas](comparison.md#o-que-o-xylem-deixa-para-outros-programas).
+Para acompanhar um log enquanto ele é escrito, ou como pager de todo comando numa máquina pequena, fique com o `less`. Veja também [O que o Xylem deixa para outros programas](overview.md#o-que-o-xylem-deixa-para-outros-programas).
 
 - **Q ou Esc** volta ao shell. O código de saída é 0.
 - **Sem moldura em volta do texto.** As linhas começam na primeira coluna da tela, e assim uma seleção feita com o mouse do terminal copia só o texto, sem `│` dos lados. O cabeçalho diz o que a moldura diz depois do `V` (`TEXT`, `HEX`, `RENDERED`). Uma tabela mantém a grade, e uma figura a moldura.

@@ -47,6 +47,31 @@ menus: after F4, only the next letter takes Ctrl or Alt.
 | Shift+letter, 0–9 | both | Goes to the next directory or file whose name starts with it. |
 | ← → | Files | Page up and down. In the column display modes, the previous and the next file. |
 
+## Coming from XTree or ZTreeWin
+
+The keys follow ZTreeWin's, which kept XTree's. Where Xylem differs:
+
+| Function | ZTreeWin | Xylem |
+|---|---|---|
+| Help | F1 | F1 or Alt+H (on GNOME Terminal, F1 opens terminal help) |
+| Configuration | Alt+F10 | F12 or Alt+F10 (on GNOME, Alt+F10 maximizes the window and never reaches Xylem) |
+| Bookmarks | F11 | F11, Alt+B, or single quote `'` (on GNOME Terminal, F11 toggles fullscreen) |
+| Move tagged | Ctrl+M | Ctrl+M in terminals with the kitty protocol; in others, `F4` `M` (or Alt+M and F6) |
+| F2 | (nothing) | rereads the directory, same as F3 |
+| F9 | applications menu | the same as F4 (the Ctrl/Alt menus), until it gets a command of its own |
+| F12 | macros | configuration |
+| Alt+B | Batch of the current file | bookmarks |
+| Alt+H | Hide | help |
+| Alt+O | Open in a new terminal window | types the tagged files in the built-in terminal |
+| Alt+D | (nothing) | Duplicates |
+| Alt+T | tag by attribute | (nothing) |
+| Alt+U | untag by attribute | Usage, where the space goes |
+| Ctrl+G | Global for the tagged files | the Git menu (optional) |
+| Alt+Z | Zlist | the built-in terminal in full screen |
+| `/` | same as `?` (statistics) | Treespec, like `\` (`?` still shows the statistics) |
+| Ctrl+C, Ctrl+M in the tree | (nothing) | Copy/Move of the current directory's tagged files |
+| Copy path to clipboard | Ctrl+Insert | Y or Ctrl+Insert (Ctrl+Y for tagged; works via OSC 52 and system clipboard) |
+
 ## Changing a key
 
 `[keys.any]`, `[keys.tree]` and `[keys.files]` in `config.toml` bind a key to

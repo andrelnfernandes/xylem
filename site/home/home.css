@@ -193,6 +193,7 @@ h1 em { font-style: normal; color: var(--yellow); }
 
 /* Every way to install it; at the end, what else there is. */
 .more p { margin: 0; }
+.free p + p { margin-top: 0.8em; }
 .install dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.7em 1.4em; margin: 0; }
 .install dt { font-family: var(--mono); font-weight: 700; color: var(--yellow); }
 .install dd { margin: 0; overflow-wrap: anywhere; }

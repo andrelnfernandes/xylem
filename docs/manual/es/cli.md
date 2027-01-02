@@ -88,7 +88,7 @@ escritorio.
 - **Sigue.** La `F` de `less` y `tail -f` siguen mostrando lo que llega. Xylem sigue un archivo del disco que crece, y no una tubería.
 - **Usa menos memoria:** unos 3 MiB frente a 16 a 18 MiB.
 
-Para vigilar un registro mientras se escribe, o como paginador de todos los comandos en una máquina pequeña, quédate con `less`. Ver también [Lo que Xylem deja a otros programas](comparison.md#lo-que-xylem-deja-a-otros-programas).
+Para vigilar un registro mientras se escribe, o como paginador de todos los comandos en una máquina pequeña, quédate con `less`. Ver también [Lo que Xylem deja a otros programas](overview.md#lo-que-xylem-deja-a-otros-programas).
 
 - **Q o Esc** vuelve al shell. El código de salida es 0.
 - **Sin marco alrededor del texto.** Las líneas empiezan en la primera columna de la pantalla, así que una selección hecha con el ratón del terminal copia solo el texto, sin `│` a los lados. La cabecera dice lo que dice el marco después de `V` (`TEXT`, `HEX`, `RENDERED`). Una tabla conserva su cuadrícula y una imagen su marco.

@@ -6,7 +6,7 @@
 page_title = "Xylem File Manager"
 title = "Your whole disk, *one tree*"
 lead = "A keyboard file manager for the terminal, in the line of XTree and ZTree: one list holds files from many folders, and one command acts on all you tagged."
-platforms = "Free and open source (MIT) · Linux x86_64 and ARM64 · macOS · Windows (experimental)"
+platforms = "Free and open source (MIT) · Linux x86_64 and ARM64 · macOS · Windows"
 install_more = "Every way to install it"
 install_links = "[Latest release](https://github.com/andrelnfernandes/xylem/releases/latest) · [Install and first five minutes](start.md)"
 footer = "Xylem is free software under the MIT license. [Source and releases on GitHub](https://github.com/andrelnfernandes/xylem)."
@@ -113,6 +113,12 @@ shot = "theme-classic"
 alt = "The tree and the file window in the classic theme, white and yellow on blue"
 howto = "[Configuration](configuration.md)"
 
+[free]
+title = "free, for good"
+text = "Xylem is free and open source under the MIT license, and it will stay free. All of its source is on [GitHub](https://github.com/andrelnfernandes/xylem): read it, learn from it, and take into your own project whatever helps, a feature, an idea or a few lines of code; the license asks only that its notice goes along with the code. If you make a file manager too, you are welcome to see how Xylem does things. That is what the license is for."
+craft = "Security comes first. Every file from outside is read as if it were written to attack Xylem: each reader has limits on size, time and memory, and the readers of PDFs, images, tables and executables run in a process apart, shut in by the kernel on Linux ([Security](security.md)). The code is written to be read and reused: every change passes Clippy with no warnings and more than 2,400 tests, and 17 fuzz targets run against the parsers."
+help = "Help is always welcome: a bug report, a translation, a test on a Mac, on Windows or on BSD, or a pull request. [Open an issue](https://github.com/andrelnfernandes/xylem/issues)."
+
 [closing]
 title = "more"
 text = "Also Git, duplicates, archives, audio and video, and scripts from the tagged files. [What Xylem is](overview.md) · [The manual](manual.md) · [GitHub](https://github.com/andrelnfernandes/xylem)"
@@ -131,7 +137,7 @@ text = "`xy-*-x86_64-unknown-linux-musl.tar.gz` (or `aarch64`): one file for any
 
 [[install]]
 name = "Windows"
-text = "Unzip `xy-*-x86_64-pc-windows-msvc.zip` and run `xy.exe` (experimental)."
+text = "Unzip `xy-*-x86_64-pc-windows-msvc.zip` and run `xy.exe`."
 
 [[install]]
 name = "Arch Linux"

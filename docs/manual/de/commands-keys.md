@@ -47,6 +47,31 @@ F4-Menüs kombiniert: nach F4 nimmt nur der nächste Buchstabe Ctrl oder Alt an.
 | Shift+Buchstabe, 0–9 | beide | Wechselt zum nächsten Verzeichnis oder zur nächsten Datei mit diesem Anfangszeichen. |
 | ← → | Dateien | Seitenweise nach oben und unten. In Spaltenmodi vorherige und nächste Datei. |
 
+## Für Umsteiger von XTree oder ZTreeWin
+
+Die Tasten folgen denen von ZTreeWin, das die von XTree beibehalten hat. Wo Xylem abweicht:
+
+| Funktion | ZTreeWin | Xylem |
+|---|---|---|
+| Hilfe | F1 | F1 oder Alt+H (in GNOME Terminal öffnet F1 die Hilfe des Terminals) |
+| Konfiguration | Alt+F10 | F12 oder Alt+F10 (unter GNOME maximiert Alt+F10 das Fenster und erreicht Xylem nicht) |
+| Lesezeichen | F11 | F11, Alt+B oder einfaches Anführungszeichen `'` (in GNOME Terminal schaltet F11 das Vollbild um) |
+| Markierte verschieben | Ctrl+M | Ctrl+M in Terminals mit Kitty-Protokoll; in anderen `F4` `M` (oder Alt+M und F6) |
+| F2 | (nichts) | liest das Verzeichnis neu ein, genau wie F3 |
+| F9 | Anwendungsmenü | dasselbe wie F4 (die Ctrl-/Alt-Menüs), bis es einen eigenen Befehl bekommt |
+| F12 | Makros | Konfiguration |
+| Alt+B | Batch der aktuellen Datei | Lesezeichen |
+| Alt+H | Hide | Hilfe |
+| Alt+O | In neuem Terminalfenster öffnen | tippt die markierten Dateien im eingebauten Terminal |
+| Alt+D | (nichts) | Duplikate |
+| Alt+T | nach Attribut markieren | (nichts) |
+| Alt+U | Markierung nach Attribut aufheben | Speicherbelegung |
+| Ctrl+G | Global für markierte Dateien | das Git-Menü (optional) |
+| Alt+Z | Zlist | das eingebaute Terminal im Vollbild |
+| `/` | wie `?` (Statistiken) | Treespec, genau wie `\` (`?` zeigt weiterhin die Statistiken) |
+| Ctrl+C, Ctrl+M im Baum | (nichts) | Kopieren/Verschieben der markierten Dateien des aktuellen Verzeichnisses |
+| Pfad in Zwischenablage kopieren | Ctrl+Insert | Y oder Ctrl+Insert (Ctrl+Y für markierte; funktioniert über OSC 52 und System-Zwischenablage) |
+
 ## Eine Taste umbelegen
 
 `[keys.any]`, `[keys.tree]` und `[keys.files]` in `config.toml` weisen einer

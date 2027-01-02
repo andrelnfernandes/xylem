@@ -45,6 +45,31 @@
 | Shift+字母, 0–9 | 两者 | 跳转到以此字符开头的下一个目录或文件。 |
 | ← → | 文件 | 向上/向下翻页。在分栏显示模式下，移至上一个/下一个文件。 |
 
+## 从 XTree 或 ZTreeWin 转来
+
+按键沿用 ZTreeWin 的按键，而 ZTreeWin 沿用了 XTree 的按键。Xylem 的不同之处如下：
+
+| 功能 | ZTreeWin | Xylem |
+|---|---|---|
+| 帮助 | F1 | F1 或 Alt+H（在 GNOME Terminal 中，F1 会打开终端自身的帮助） |
+| 配置 | Alt+F10 | F12 或 Alt+F10（在 GNOME 中，Alt+F10 会最大化窗口而无法传给 Xylem） |
+| 书签 | F11 | F11、Alt+B 或单引号 `'`（在 GNOME Terminal 中，F11 会切换全屏） |
+| 移动已标记文件 | Ctrl+M | 在支持 kitty 协议的终端中为 Ctrl+M；其他终端中按 `F4` `M`（或按 Alt+M 后按 F6） |
+| F2 | （无功能） | 重新读取目录，与 F3 相同 |
+| F9 | 应用程序菜单 | 与 F4 相同（切换 Ctrl/Alt 菜单），直到它有自己的命令为止 |
+| F12 | 宏 | 打开配置界面 |
+| Alt+B | 当前文件的批处理 | 书签 |
+| Alt+H | 隐藏 Hide | 帮助 |
+| Alt+O | 在新终端窗口中打开 | 在内置终端中输入已标记的文件 |
+| Alt+D | （无） | 重复文件 |
+| Alt+T | 按属性标记 | （无） |
+| Alt+U | 按属性取消标记 | 磁盘用量 |
+| Ctrl+G | 已标记文件的 Global | Git 菜单（可选） |
+| Alt+Z | Zlist | 全屏显示内置终端 |
+| `/` | 与 `?`（统计信息）相同 | 打开 Treespec，与 `\` 相同（`?` 仍用于显示统计信息） |
+| 目录树中的 Ctrl+C、Ctrl+M | （无功能） | 复制 / 移动当前目录中已标记的文件 |
+| 复制路径到剪贴板 | Ctrl+Insert | Y 或 Ctrl+Insert（Ctrl+Y 复制已标记文件；支持 OSC 52 与系统剪贴板） |
+
 ## 修改按键映射
 
 `config.toml` 中的 `[keys.any]`、`[keys.tree]` 与 `[keys.files]` 可以将按键绑定到其他命令或 `none`。在帮助中按 **K** 可列出当前生效的按键（包含这些自定义修改）。参见[配置](configuration.md)。

@@ -47,6 +47,31 @@ tras F4, únicamente la siguiente letra admite Ctrl o Alt.
 | Shift+letra, 0–9 | ambas | Va al siguiente directorio o archivo cuyo nombre comience por ese carácter. |
 | ← → | Archivos | Página arriba y abajo. En modos de columnas, archivo anterior y siguiente. |
 
+## Para quien viene de XTree o ZTreeWin
+
+Las teclas siguen las de ZTreeWin, que conservó las de XTree. Donde Xylem difiere:
+
+| Función | ZTreeWin | Xylem |
+|---|---|---|
+| Ayuda | F1 | F1 o Alt+H (en GNOME Terminal, F1 abre la ayuda de la terminal) |
+| Configuración | Alt+F10 | F12 o Alt+F10 (en GNOME, Alt+F10 maximiza la ventana y nunca llega a Xylem) |
+| Marcadores | F11 | F11, Alt+B o comilla simple `'` (en GNOME Terminal, F11 alterna la pantalla completa) |
+| Mover marcados | Ctrl+M | Ctrl+M en terminales con el protocolo de kitty; en otras, `F4` `M` (o Alt+M y F6) |
+| F2 | (nada) | vuelve a leer el directorio, igual que F3 |
+| F9 | menú de aplicaciones | lo mismo que F4 (los menús Ctrl/Alt), hasta tener un comando propio |
+| F12 | macros | configuración |
+| Alt+B | Batch del archivo actual | marcadores |
+| Alt+H | Hide | ayuda |
+| Alt+O | Abrir en una ventana de terminal nueva | escribe los archivos marcados en la terminal integrada |
+| Alt+D | (nada) | Duplicados |
+| Alt+T | marcar por atributo | (nada) |
+| Alt+U | desmarcar por atributo | uso del disco |
+| Ctrl+G | Global de los marcados | el menú Git (opcional) |
+| Alt+Z | Zlist | la terminal integrada a pantalla completa |
+| `/` | igual que `?` (estadísticas) | Treespec, como `\` (`?` sigue mostrando las estadísticas) |
+| Ctrl+C, Ctrl+M en el árbol | (nada) | Copiar/Mover los archivos marcados del directorio actual |
+| Copiar ruta al portapapeles | Ctrl+Insert | Y o Ctrl+Insert (Ctrl+Y para los marcados; funciona mediante OSC 52 y el portapapeles del sistema) |
+
 ## Cambiar una tecla
 
 `[keys.any]`, `[keys.tree]` y `[keys.files]` en `config.toml` asignan una tecla
