@@ -1138,11 +1138,20 @@ impl App {
         let name = file.file_name().unwrap_or(file.as_os_str());
         let mpv = || shell::in_path("mpv");
         let command = if whole {
-            crate::players::whole_command(name, mpv, crate::graphics::on())?
+            let (command, note) = crate::players::whole_command(
+                name,
+                mpv,
+                crate::graphics::video(),
+                crate::players::mpv_draws_sixel,
+            )?;
+            if let Some(note) = note {
+                self.message = Some(note.into());
+            }
+            command
         } else {
-            self.players.command_for(name, mpv)?
+            self.players.command_for(name, mpv)?.to_string()
         };
-        self.external = Some(crate::players::external(command, file, cwd)?);
+        self.external = Some(crate::players::external(&command, file, cwd)?);
         self.playing = true;
         self.playing_whole = whole;
         Ok(())

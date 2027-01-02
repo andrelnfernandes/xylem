@@ -363,6 +363,9 @@ impl Opt {
             Opt::Pictures => match o.pictures {
                 crate::config::Pictures::Auto => "The terminal's graphics, or half blocks".into(),
                 crate::config::Pictures::Blocks => "Half blocks".into(),
+                crate::config::Pictures::Kitty => "Kitty's protocol (set in the file)".into(),
+                crate::config::Pictures::Iterm2 => "iTerm2's protocol (set in the file)".into(),
+                crate::config::Pictures::Sixel => "Sixel (set in the file)".into(),
             },
             Opt::CheckUpdates => match o.check_updates {
                 Some(check) => yes_no(check),

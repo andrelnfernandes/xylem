@@ -28,6 +28,7 @@ Each target is one line in `fuzz_targets/` that calls a function of
 | `torrent` | a `.torrent` file: walked token by token, then made the document shown | |
 | `mobipocket` | a Mobipocket book (`.mobi`, `.azw`, `.prc`), with and without a screen that draws pictures (first byte): read as a book, then its first records asked for as images | |
 | `tar_records` | a TAR read record by record as bytes, as Add copies an archive that exists (`src/archive/tar_records.rs`) | a copy that does not read back as the same records |
+| `terminal_answer` | what a terminal answers when asked for its graphics (`src/graphics/probe.rs`) | a size of a cell or a name outside its ceiling, or a way to draw the terminal did not say it has |
 
 A reader gets 5 s (`TIME` in `src/fuzz.rs`) and the targets run with
 `-timeout=20`: an input that takes 20 s is one whose reader did not stop when

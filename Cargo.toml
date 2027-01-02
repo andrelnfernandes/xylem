@@ -103,6 +103,9 @@ data-encoding = "2.11.1"
 # Images in the viewer (docs/plans/viewer-images.md): only these decoders, all in
 # Rust; the default features bring rayon, the AVIF encoder, EXR and TIFF.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# The 256 colors of a picture sent as Sixel (docs/plans/sixel.md): NeuQuant,
+# already here through image's GIF decoder.
+color_quant = "1.1"
 # PDF in the viewer (docs/plans/viewer-pdf.md): read and drawn in Rust, only
 # inside the process apart (`xy --pdf-worker`). The default features carry the
 # 14 standard fonts and the CMaps of Chinese, Japanese and Korean, which PDFs

@@ -187,6 +187,7 @@ Angesehen werden nur die ersten 200 Zeilen, innerhalb der ersten 64 KiB.
 | `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Mit `--chooser-file`: NUL nach jedem Pfad; nur eine Datei; ein Ordner. |
 | `--default-config` | Gibt eine kommentierte Konfigurationsdatei mit allen Optionen und Standardwerten aus. |
 | `--man` | Zeigt die Handbuchseite an, in der Sprache der Hilfe. Bei umgeleiteter Ausgabe wird deren roff-Quelltext ausgegeben. Siehe [Die Handbuchseite](#die-handbuchseite). |
+| `--graphics` | Gibt aus, was das Terminal auf die Frage nach seiner Grafik antwortet und wie Bilder darin gezeichnet werden: um ein Terminal zu melden, in dem sie falsch erscheinen. Siehe [Bilder](viewer.md#bilder). |
 | `-h`, `--help` | Zeigt die Optionen und den Pfad der Konfigurationsdatei an. |
 | `-V`, `--version` | Zeigt die Version an. |
 

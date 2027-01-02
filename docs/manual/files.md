@@ -70,10 +70,11 @@ to the list or the viewer when it ends.
   (`--really-quiet`), since it would be written over the picture; the
   picture shows the time when you seek or pause.
 - **Alt+P** plays a video with the whole terminal: Xylem leaves the screen to
-  mpv and comes back when it ends. In a terminal that draws pictures with
-  Kitty's protocol (Kitty, Ghostty, WezTerm, with `pictures` on), mpv draws
-  the real picture (`--vo=kitty`); in the others, the half blocks, bigger.
-  Alt+P always uses mpv.
+  mpv and comes back when it ends. Where the terminal draws pictures with
+  Kitty's protocol or with Sixel (see [Images](viewer.md#images)), mpv draws
+  the real picture (`--vo=kitty` or `--vo=sixel`; for Sixel, mpv must be
+  built with libsixel, else it plays in half blocks and Xylem says so); in
+  the others, the half blocks, bigger. Alt+P always uses mpv.
 - **Ctrl+P** plays the tagged audio files and videos one after the other,
   in the order of the list, with mpv in the frame: with no picture when all
   are songs, in half blocks when one is a video. `<` and `>` go to the

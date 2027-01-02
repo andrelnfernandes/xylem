@@ -504,6 +504,12 @@ pub fn ebook(data: &[u8]) {
     }
 }
 
+/// What a terminal answers when asked for its graphics: every field is read
+/// from it, and none is outside its ceiling.
+pub fn terminal_answer(data: &[u8]) {
+    crate::graphics::read_answer(data);
+}
+
 /// A torrent: walked token by token, then made the document the viewer
 /// shows.
 pub fn torrent(data: &[u8]) {
@@ -647,7 +653,7 @@ type Target = (&'static str, fn(&[u8]));
 
 /// The targets.
 #[cfg(test)]
-const TARGETS: [Target; 17] = [
+const TARGETS: [Target; 18] = [
     ("decompress", decompress),
     ("archive", archive),
     ("table_protocol", table_protocol),
@@ -665,6 +671,7 @@ const TARGETS: [Target; 17] = [
     ("torrent", torrent),
     ("mobipocket", mobipocket),
     ("tar_records", tar_records),
+    ("terminal_answer", terminal_answer),
 ];
 
 #[cfg(test)]
@@ -1114,6 +1121,23 @@ mod tests {
         }
 
         write("norton_guide", "small", &ng::test_guides::small());
+
+        // What Windows Terminal, WezTerm and Ghostty answer.
+        write(
+            "terminal_answer",
+            "windows-terminal",
+            b"\x1b[6;20;10t\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c",
+        );
+        write(
+            "terminal_answer",
+            "wezterm",
+            b"\x1bP>|WezTerm 20240203-110809-5046fc22\x1b\\\x1b[6;36;16t\x1b]1337;ReportCellSize=18.0;8.0;2.0\x1b\\\x1b[?65;4;6;18;22c",
+        );
+        write(
+            "terminal_answer",
+            "ghostty",
+            b"\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.3.0-dev+0000000\x1b\\\x1b[6;17;8t\x1b[?62;22;52c",
+        );
 
         // A torrent of two files with a tracker, and one of version 2.
         write(

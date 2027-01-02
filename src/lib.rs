@@ -117,6 +117,8 @@ Options:
   --default-config   print a commented configuration file
   --man              show the manual page; redirected, print its source
                      (for `xy --man > ~/.local/share/man/man1/xy.1`)
+  --graphics         print what the terminal answers for its graphics, and how
+                     pictures are drawn in it (to report a terminal)
   -h, --help         show this help
   -V, --version      show the version";
 
@@ -196,6 +198,8 @@ enum Invocation {
     Version,
     DefaultConfig,
     Man,
+    /// `--graphics`: what the terminal answers for its graphics, printed.
+    Graphics,
 }
 
 /// Reads the arguments. An option that prints and ends (`--help`...) wins
@@ -265,6 +269,7 @@ fn parse_args(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Invocati
             Some("-V" | "--version") => return Ok(Invocation::Version),
             Some("--default-config") => return Ok(Invocation::DefaultConfig),
             Some("--man") => return Ok(Invocation::Man),
+            Some("--graphics") => return Ok(Invocation::Graphics),
             Some(s) if s.starts_with('-') => return Err(format!("unknown option {s}")),
             // `+120` and `+/text`, as in `most` and `less`. A directory of
             // such a name is `./+120`.
@@ -412,6 +417,7 @@ fn view(files: &[PathBuf], options: ViewOptions) -> anyhow::Result<()> {
         }
     }));
     // Before the file is read: an image is prepared for what the terminal draws.
+    graphics::set_grid(app.options.blocks.grid());
     graphics::detect(app.options.pictures);
     app.view_label = label;
     app.view_start = options.start;
@@ -664,6 +670,19 @@ pub fn main() -> anyhow::Result<()> {
             let (config, _) = config::Config::load();
             let lang = help::resolve_language(&config.options.help_language);
             show_man_page(&help::man_page_in(&lang));
+            return Ok(());
+        }
+        Invocation::Graphics => {
+            let (config, _) = config::Config::load();
+            // In raw mode, for the answer to come without Enter and without
+            // showing; the report is printed after it is left.
+            let raw = terminal::enable_raw_mode().is_ok();
+            graphics::set_grid(config.options.blocks.grid());
+            let report = graphics::report(config.options.pictures);
+            if raw {
+                let _ = terminal::disable_raw_mode();
+            }
+            print!("{report}");
             return Ok(());
         }
         Invocation::View(files, options) => return view(&files, options),
@@ -958,6 +977,7 @@ fn run_external(
     terminal::enable_raw_mode()?;
     keyboard.resume();
     mouse.resume();
+    graphics::wiped();
     terminal.clear()?;
     status
 }
@@ -1007,6 +1027,7 @@ fn run(
         mouse.sync(app)?;
         // Once, and again if the option is turned on later: no key is being
         // read here, so the terminal's answer is.
+        graphics::set_grid(app.options.blocks.grid());
         graphics::detect(app.options.pictures);
         if let Some(w) = &mut watcher {
             let dirs = if app.options.auto_refresh {
@@ -1029,7 +1050,10 @@ fn run(
         app.apply_view_start();
         if redraw {
             graphics::begin_frame();
-            terminal.draw(|frame| ui::draw(frame, app))?;
+            terminal.draw(|frame| {
+                ui::draw(frame, app);
+                graphics::finish(frame.buffer_mut());
+            })?;
             graphics::end_frame();
         }
         redraw = true;
@@ -1361,6 +1385,7 @@ mod cli_tests {
         assert_eq!(parse(&["--version"]), Ok(Invocation::Version));
         assert_eq!(parse(&["--default-config"]), Ok(Invocation::DefaultConfig));
         assert_eq!(parse(&["--man"]), Ok(Invocation::Man));
+        assert_eq!(parse(&["--graphics"]), Ok(Invocation::Graphics));
         // -F goes with --view, before it or after the name.
         for args in [["-F", "--view", "a.txt"], ["--view", "a.txt", "-F"]] {
             let Ok(Invocation::View(_, options)) = parse(&args) else {

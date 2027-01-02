@@ -30,6 +30,10 @@ cabe esperar detalles por pulir. Qué cambia:
 
 Para Alt+Q en PowerShell, véase [salir](quit.md).
 
+## Imágenes
+
+En Windows Terminal 1.22 o posterior, las imágenes, las páginas de PDF, los cómics y los libros en páginas se dibujan con los píxeles de la pantalla, por Sixel: 256 colores por imagen, en celdas que el terminal toma como de 10 por 20 píxeles y estira a su fuente, de modo que una página se lee, pero es menos nítida que en Kitty en Linux. Noctty, un terminal hecho sobre el núcleo de Ghostty, tiene el protocolo de Kitty, con todos los colores; solo dibuja imágenes con OpenGL 4.3 (que no tienen la mayoría de las máquinas virtuales ni el Escritorio remoto). La consola clásica, y un terminal sobre un ConPTY más antiguo, muestran medios bloques. `xy --graphics` muestra lo que respondió el terminal. Ver [Imágenes](viewer.md#imágenes).
+
 ## El menú del Explorador
 
 `explorer-menu.ps1`, junto a `xy.exe` en el zip de la versión, añade **Open
@@ -50,11 +54,11 @@ mover `xy.exe`.
 
 ## Imágenes: Noctty
 
-Windows Terminal y la consola clásica no pasan a Xylem los gráficos del
-terminal, así que en ellos las imágenes, los cómics y las páginas de PDF se
-dibujan con medios bloques (ver [el visor](viewer.md#imágenes)).
-[Noctty](https://noctty.com), un terminal para Windows hecho sobre Ghostty,
-los dibuja con todos sus píxeles, como Ghostty en Linux y macOS. No hay nada
+Windows Terminal dibuja las imágenes, los cómics y las páginas de PDF por
+Sixel, con 256 colores por imagen, y la consola clásica con medios bloques
+(ver [el visor](viewer.md#imágenes)). [Noctty](https://noctty.com), un
+terminal para Windows hecho sobre Ghostty, los dibuja con todos sus píxeles y
+todos los colores, como Ghostty en Linux y macOS. No hay nada
 que configurar: Xylem pregunta al terminal qué tiene, y la página de
 información (`?`) dice, en Pictures, `the terminal's graphics (Ghostty,
 compressed)`.

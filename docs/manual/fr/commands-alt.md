@@ -28,7 +28,7 @@ fonctionne.
 | Alt+L | Log | oui | oui | Fait du répertoire sous le curseur la racine de l'arborescence. Ce qui avait été lu et les marques sont oubliés. [Treespec et Log](treespec.md) |
 | Alt+M | Move | | oui | Déplace les fichiers marqués en recréant le chemin de chacun sous la destination. [Copier et Déplacer](copy-move.md) |
 | Alt+P | Prune | oui | | Supprime le répertoire avec tout son contenu, définitivement, après confirmation par saisie d'un mot. [Supprimer](delete.md) |
-| Alt+P | Play whole | | oui | Lit une vidéo avec tout le terminal : en images là où le terminal les dessine avec le protocole de Kitty, sinon en blocs colorés. [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo) |
+| Alt+P | Play whole | | oui | Lit une vidéo avec tout le terminal : en images là où le terminal les dessine avec le protocole de Kitty ou Sixel, sinon en blocs colorés. [Lecture audio et vidéo](files.md#lecture-audio-et-vidéo) |
 | Alt+Q | Quit here | oui | oui | Quitte et laisse le shell dans le répertoire courant. Nécessite la fonction shell décrite dans [Quitter et changer le répertoire du shell](quit.md). |
 | Alt+R | Release | oui | | Libère la branche de la mémoire, comme `-`. Les marques sont perdues. |
 | Alt+S | Sort | oui | oui | Trie la fenêtre de fichiers par nom, extension, date ou taille. [Trier](sort.md) |

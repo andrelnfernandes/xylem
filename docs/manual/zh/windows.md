@@ -14,6 +14,10 @@ Xylem 也可以在 Windows（Windows Terminal 或经典控制台）上编译运�
 
 关于在 PowerShell 中使用 Alt+Q，请参阅 [退出](quit.md)。
 
+## 图片
+
+在 Windows Terminal 1.22 及以上版本中，图片、PDF 页面、漫画和分页的书籍通过 Sixel 用屏幕像素绘制：每张图片 256 色，终端把单元格当作 10×20 像素并拉伸到自己的字体，所以页面可以阅读，但不如 Linux 上的 Kitty 清晰。Noctty 是基于 Ghostty 内核的终端，具备 Kitty 协议和全部颜色；它只有在 OpenGL 4.3 下才绘制图片（大多数虚拟机和远程桌面没有）。经典控制台以及使用较旧 ConPTY 的终端显示半块字符。`xy --graphics` 输出终端的回答。见[图片](viewer.md#图片)。
+
 ## 资源管理器的右键菜单
 
 版本 zip 中与 `xy.exe` 放在一起的 `explorer-menu.ps1` 会在资源管理器的右键菜单中添加 **Open with Xylem**。在文件夹、文件夹空白处和驱动器上，它把该文件夹作为目录树的根打开；在文件上，打开其所在文件夹并让光标停在该文件上。它只修改您自己的注册表部分（`HKCU\Software\Classes`），因此不需要管理员权限：
@@ -26,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File explorer-menu.ps1
 
 ## 用 Noctty 显示图片
 
-Windows Terminal 和经典控制台不会把终端的图形传给 Xylem，所以在它们里面，图像、漫画和 PDF 页面用半块字符绘制（参见[查看器](viewer.md#图片)）。[Noctty](https://noctty.com) 是一个基于 Ghostty 的 Windows 终端，它像 Linux 和 macOS 上的 Ghostty 一样，用全部像素绘制它们。无需任何设置：Xylem 会询问终端支持什么，信息页（`?`）在 Pictures 一行显示 `the terminal's graphics (Ghostty, compressed)`。
+Windows Terminal 通过 Sixel 绘制图像、漫画和 PDF 页面，每张图片 256 色；经典控制台用半块字符绘制（参见[查看器](viewer.md#图片)）。[Noctty](https://noctty.com) 是一个基于 Ghostty 的 Windows 终端，它像 Linux 和 macOS 上的 Ghostty 一样，用全部像素和全部颜色绘制它们。无需任何设置：Xylem 会询问终端支持什么，信息页（`?`）在 Pictures 一行显示 `the terminal's graphics (Ghostty, compressed)`。
 
 Scoop 无需管理员权限即可安装 Noctty，并把它加入 `PATH`：
 

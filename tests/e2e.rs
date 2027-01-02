@@ -14,9 +14,27 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 const ROWS: u16 = 30;
 const COLS: u16 = 110;
 
+/// What the terminal of a test answers to the device attributes, and to the
+/// questions for the size of a cell (`CSI 16 t`, and iTerm2's own).
+#[derive(Clone, Copy)]
+struct Answers {
+    attributes: &'static [u8],
+    cell: &'static [u8],
+    iterm_cell: &'static [u8],
+}
+
+/// A terminal with no graphics.
+const PLAIN: Answers = Answers {
+    attributes: b"\x1b[?62;22c",
+    cell: b"",
+    iterm_cell: b"",
+};
+
 struct Xy {
     keys: Arc<Mutex<Box<dyn Write + Send>>>,
     screen: Arc<Mutex<vt100::Parser>>,
+    /// Everything the program wrote, as it came.
+    written: Arc<Mutex<Vec<u8>>>,
     child: Box<dyn Child + Send + Sync>,
     _master: Box<dyn MasterPty + Send>,
 }
@@ -34,6 +52,17 @@ impl Xy {
 
     /// The same, from the program at `program`.
     fn start_program(program: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) -> Xy {
+        Self::start_in(program, home, args, env, PLAIN)
+    }
+
+    /// The same, in a terminal that answers `answers`.
+    fn start_in(
+        program: &Path,
+        home: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        answers: Answers,
+    ) -> Xy {
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: ROWS,
@@ -66,6 +95,8 @@ impl Xy {
         let keys = Arc::new(Mutex::new(pair.master.take_writer().unwrap()));
         let screen = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLS, 0)));
         let mut output = pair.master.try_clone_reader().unwrap();
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let written2 = written.clone();
         let (screen2, keys2) = (screen.clone(), keys.clone());
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
@@ -74,6 +105,7 @@ impl Xy {
                     break;
                 }
                 let data = &buf[..n];
+                written2.lock().unwrap().extend_from_slice(data);
                 let mut parser = screen2.lock().unwrap();
                 parser.process(data);
                 // Answers what a terminal would: the cursor position and
@@ -84,8 +116,16 @@ impl Xy {
                     let (row, col) = parser.screen().cursor_position();
                     answer.extend(format!("\x1b[{};{}R", row + 1, col + 1).bytes());
                 }
+                // In the order asked: the size of a cell before the device
+                // attributes, which end the wait for the answer.
+                if contains(data, b"\x1b[16t") {
+                    answer.extend(answers.cell);
+                }
+                if contains(data, b"\x1b]1337;ReportCellSize") {
+                    answer.extend(answers.iterm_cell);
+                }
                 if contains(data, b"\x1b[c") {
-                    answer.extend(b"\x1b[?62;22c");
+                    answer.extend(answers.attributes);
                 }
                 drop(parser);
                 if !answer.is_empty() {
@@ -96,6 +136,7 @@ impl Xy {
         Xy {
             keys,
             screen,
+            written,
             child,
             _master: pair.master,
         }
@@ -1458,4 +1499,168 @@ fn a_pdf_opens_after_the_program_file_was_replaced() {
     xy.wait_for("Xylem");
     xy.press("\x1b");
     xy.quit();
+}
+
+/// A picture of `width` by `height` pixels, as a PNG file in `dir`.
+fn png(dir: &Path, width: u32, height: u32) -> PathBuf {
+    let picture = image::RgbImage::from_fn(width, height, |x, y| {
+        image::Rgb([(x * 255 / width) as u8, (y * 255 / height) as u8, 90])
+    });
+    let path = dir.join("picture.png");
+    picture.save(&path).unwrap();
+    path
+}
+
+impl Xy {
+    /// Waits (up to 10 s) for the program to have written `bytes`; gives
+    /// everything it wrote until then.
+    fn wait_written(&self, bytes: &[u8]) -> Vec<u8> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let written = self.written.lock().unwrap().clone();
+            if contains(&written, bytes) {
+                return written;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{:?} was not written; on the screen:\n{}",
+                String::from_utf8_lossy(bytes),
+                self.contents()
+            );
+            thread::sleep(Duration::from_millis(30));
+        }
+    }
+}
+
+/// In a terminal that says it draws Sixel, as Windows Terminal does (cells
+/// of 10 by 20 pixels, `4` in its device attributes), a picture goes as one
+/// Sixel sequence, at its cells, inside one update of the screen.
+#[test]
+fn a_terminal_with_sixel_is_sent_the_picture_as_sixel() {
+    let home = tempfile::tempdir().unwrap();
+    let picture = png(home.path(), 200, 100);
+    let windows_terminal = Answers {
+        attributes: b"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c",
+        cell: b"\x1b[6;20;10t",
+        iterm_cell: b"",
+    };
+    let mut xy = Xy::start_in(
+        Path::new(env!("CARGO_BIN_EXE_xy")),
+        home.path(),
+        &["--view", picture.to_str().unwrap()],
+        &[],
+        windows_terminal,
+    );
+    let written = xy.wait_written(b"\x1bP0;1;0q");
+    let text = String::from_utf8_lossy(&written);
+    let at = text.find("\x1bP0;1;0q").unwrap();
+    // The update begins before it, and the cursor is kept and moved.
+    let before = &text[..at];
+    assert!(before.contains("\x1b[?2026h"), "{before:?}");
+    let moved = before
+        .rfind("\x1b7\x1b[")
+        .expect("the cursor is kept, then moved");
+    assert!(before[moved..].ends_with('H'), "{:?}", &before[moved..]);
+    // 200 by 100 pixels in cells of 10 by 20: twenty cells by five, so a
+    // canvas of exactly 200 by 100.
+    assert!(
+        text[at..].starts_with("\x1bP0;1;0q\"1;1;200;100#"),
+        "{:?}",
+        &text[at..at + 40]
+    );
+    // It ends, the cursor goes back, and the update ends.
+    let written = xy.wait_written(b"\x1b\\\x1b8");
+    let text = String::from_utf8_lossy(&written);
+    let end = text.find("\x1b\\\x1b8").unwrap();
+    let sixel = &text[at..end];
+    assert!(!sixel.contains('\n') && !sixel.ends_with('-'));
+    xy.wait_written(b"\x1b[?2026l");
+    // No placeholder of Kitty's protocol, no half block.
+    assert!(!xy.contents().contains('\u{2580}'), "{}", xy.contents());
+    xy.press("q");
+    assert!(xy.wait_exit(), "Q: exit code 0");
+}
+
+/// In a terminal that answers iTerm2's question for the size of a cell, a
+/// picture goes by iTerm2's protocol: shown, never saved, with no name.
+#[test]
+fn a_terminal_with_the_protocol_of_iterm2_is_sent_the_picture_as_a_file() {
+    let home = tempfile::tempdir().unwrap();
+    let picture = png(home.path(), 200, 100);
+    let wezterm = Answers {
+        attributes: b"\x1b[?65;4;6;18;22c",
+        cell: b"\x1b[6;20;10t",
+        iterm_cell: b"\x1b]1337;ReportCellSize=20.0;10.0;1.0\x1b\\",
+    };
+    let mut xy = Xy::start_in(
+        Path::new(env!("CARGO_BIN_EXE_xy")),
+        home.path(),
+        &["--view", picture.to_str().unwrap()],
+        &[],
+        wezterm,
+    );
+    let start =
+        "\x1b]1337;File=inline=1;width=20;height=5;preserveAspectRatio=0;doNotMoveCursor=1:";
+    let written = xy.wait_written(start.as_bytes());
+    let text = String::from_utf8_lossy(&written);
+    assert!(
+        !text.contains("name=") && !text.contains("\x1bP0;1;0q"),
+        "no name, and no Sixel"
+    );
+    xy.wait_written(b"\x07\x1b8");
+    xy.press("q");
+    assert!(xy.wait_exit(), "Q: exit code 0");
+}
+
+/// In a terminal that says nothing of graphics, a picture is half blocks,
+/// and nothing of a picture protocol is written.
+#[test]
+fn a_terminal_with_no_graphics_is_sent_half_blocks() {
+    let home = tempfile::tempdir().unwrap();
+    let picture = png(home.path(), 200, 100);
+    let mut xy = Xy::start(home.path(), &["--view", picture.to_str().unwrap()]);
+    xy.wait_for("\u{2580}");
+    let written = xy.written.lock().unwrap().clone();
+    assert!(!contains(&written, b"\x1bP0;1;0q") && !contains(&written, b"\x1b]1337;File"));
+    assert!(
+        !contains(&written, b"\x1b_G"),
+        "Kitty's query goes only to a terminal known for it"
+    );
+    xy.press("q");
+    assert!(xy.wait_exit(), "Q: exit code 0");
+}
+
+/// With `blocks = "octants"` a picture drawn in characters takes two by
+/// four little blocks a cell: octants of Unicode 16 on the screen, and the
+/// information of the viewer unchanged.
+#[test]
+fn the_option_blocks_draws_a_picture_in_octants() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join(".config/xylem");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("config.toml"),
+        "[options]\nblocks = \"octants\"\n",
+    )
+    .unwrap();
+    // A chessboard of squares of 3 pixels: no cell of it is of one color.
+    let picture = image::RgbImage::from_fn(240, 120, |x, y| {
+        let v = if (x / 3 + y / 3) % 2 == 0 { 255 } else { 0 };
+        image::Rgb([v, v, v])
+    });
+    let path = home.path().join("board.png");
+    picture.save(&path).unwrap();
+    let mut xy = Xy::start(home.path(), &["--view", path.to_str().unwrap()]);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let octant = |c: char| ('\u{1CD00}'..='\u{1CDE5}').contains(&c);
+    while !xy.contents().chars().any(octant) {
+        assert!(
+            Instant::now() < deadline,
+            "no octant on the screen:\n{}",
+            xy.contents()
+        );
+        thread::sleep(Duration::from_millis(30));
+    }
+    xy.press("q");
+    assert!(xy.wait_exit(), "Q: exit code 0");
 }

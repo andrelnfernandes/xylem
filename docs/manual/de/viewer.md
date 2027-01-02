@@ -172,7 +172,7 @@ Vor dem Text sagt ein Block, was das Dokument außer ihm enthält, denn vieles d
 
 ## E-Books
 
-EPUB (`.epub`, Versionen 2 und 3), FictionBook (`.fb2`, und `.fb2.zip` mit einem einzigen Buch darin) und Mobipocket (`.mobi`, `.azw`, `.prc`; siehe [Mobipocket](#mobipocket)) öffnen sich als Buch zum Lesen. In Kitty und Ghostty erscheinen die Bilder eines Buchs auf der Seite: ein kleines (eine Formel) in seiner Zeile, ein größeres als Abbildung zwischen den Absätzen. Anderswo ist ein Bild eine Zeile des Texts, etwa `[image: cover.jpg]`. `A` öffnet das Bild der Seite für sich allein (siehe [die Bilder eines Buchs](#die-bilder-eines-buchs)).
+EPUB (`.epub`, Versionen 2 und 3), FictionBook (`.fb2`, und `.fb2.zip` mit einem einzigen Buch darin) und Mobipocket (`.mobi`, `.azw`, `.prc`; siehe [Mobipocket](#mobipocket)) öffnen sich als Buch zum Lesen. In einem Terminal, das Bilder zeichnet, erscheinen die Bilder eines Buchs auf der Seite: ein kleines (eine Formel) in seiner Zeile, ein größeres als Abbildung zwischen den Absätzen. Anderswo ist ein Bild eine Zeile des Texts, etwa `[image: cover.jpg]`. `A` öffnet das Bild der Seite für sich allein (siehe [die Bilder eines Buchs](#die-bilder-eines-buchs)).
 
 **Das Buch.** Es öffnet sich bei einer Titelseite: der Titel, der Autor, wer es wann veröffentlicht hat, wie viele Kapitel und Wörter es hat und wovor der Bericht warnt, falls etwas. Der Text ist eine Spalte in der Mitte des Fensters (standardmäßig 70 Zellen), mit eingerückten Absätzen wie in einem gedruckten Buch und dem Titel jedes Kapitels zentriert unter einem Ornament. Ein Szenenwechsel (`* * *`) wird als solches gezeichnet. Die Fußzeile nennt das Kapitel, in dem Sie sind, wie weit Sie im Buch sind und die verbleibende Zeit im Kapitel und im Buch.
 
@@ -189,7 +189,7 @@ EPUB (`.epub`, Versionen 2 und 3), FictionBook (`.fb2`, und `.fb2.zip` mit einem
 | `Z` | nur der Text, ohne Rahmen und Fußzeile; Esc kehrt zurück |
 | `/` `\` | vorwärts oder rückwärts suchen; `+` und `-` gehen zum nächsten oder vorigen Treffer (Space blättert hier um) |
 | `J` | Absätze, die eine Konvertierung in zwei geteilt hat, zusammengefügt (beim Öffnen des Buchs an); erneut, so wie das Buch sie hat |
-| `T` | das Buch in Seiten, in Kitty und Ghostty (siehe [Ein Buch in Seiten](#ein-buch-in-seiten)) |
+| `T` | das Buch in Seiten, in einem Terminal, das Bilder zeichnet (siehe [Ein Buch in Seiten](#ein-buch-in-seiten)) |
 | `H` | die Bytes, und zurück |
 | Esc | schließen |
 
@@ -197,7 +197,7 @@ Die Anmerkungen eines Buchs (ein EPUB-`aside` vom Typ footnote, der `notes`-Body
 
 ### Ein Buch in Seiten
 
-In Kitty und Ghostty öffnet `V` ein EPUB oder ein Mobipocket-Buch in Seiten, gesetzt wie ein gedrucktes Buch: in seinen eigenen Schriften und mit seinen eigenen Stylesheets (ein Mobipocket-Buch hat beides nicht: es wird in den Schriften von Xylem gesetzt, mit der Ausrichtung, den Einzügen und den Größen, die sein Text verlangt), die Zeilen im Blocksatz, wenn das Buch es verlangt, seine Abbildungen, Tabellen und Listen an ihrem Platz. `T` wechselt zum oben beschriebenen Text und zurück, an derselben Stelle. Ein FictionBook, ein Buch in einer komprimierten Datei oder einem Archiv, und Autoview bleiben Text.
+In einem Terminal, das Bilder zeichnet, öffnet `V` ein EPUB oder ein Mobipocket-Buch in Seiten, gesetzt wie ein gedrucktes Buch: in seinen eigenen Schriften und mit seinen eigenen Stylesheets (ein Mobipocket-Buch hat beides nicht: es wird in den Schriften von Xylem gesetzt, mit der Ausrichtung, den Einzügen und den Größen, die sein Text verlangt), die Zeilen im Blocksatz, wenn das Buch es verlangt, seine Abbildungen, Tabellen und Listen an ihrem Platz. `T` wechselt zum oben beschriebenen Text und zurück, an derselben Stelle. Ein FictionBook, ein Buch in einer komprimierten Datei oder einem Archiv, und Autoview bleiben Text.
 
 | Taste | Was sie tut |
 |---|---|
@@ -239,14 +239,14 @@ In Kitty und Ghostty öffnet `V` ein EPUB oder ein Mobipocket-Buch in Seiten, ge
 
 ### Die Bilder eines Buchs
 
-**Auf der Seite.** In Kitty und Ghostty (wo `V` [Bilder](#bilder) mit der Grafik des Terminals zeichnet) zeigt das Buch seine Bilder dort, wo es sie hat, in einem EPUB, einem FictionBook und einem Mobipocket-Buch gleichermaßen:
+**Auf der Seite.** In einem Terminal, das Bilder zeichnet (wo `V` [Bilder](#bilder) mit der Grafik des Terminals zeichnet) zeigt das Buch seine Bilder dort, wo es sie hat, in einem EPUB, einem FictionBook und einem Mobipocket-Buch gleichermaßen:
 
 - **ein kleines Bild** (bis 48 Pixel hoch, wie die Formeln eines Fachbuchs) steht in seiner Zeile, so hoch wie die Zeile, zwischen den Wörtern um es herum. Eines, das dunkle Tinte auf hellem Grund ist, ohne Farbe, wird in der Farbe des Texts gezeichnet, sodass sich eine Formel in jedem Thema wie die Wörter liest;
 - **ein größeres Bild** ist eine Abbildung, ein eigener Block zwischen den Absätzen, im Verhältnis zum Text und nie breiter als die Spalte oder höher als der Bildschirm. Beim Scrollen der Seite werden die Zeilen davon gezeigt, die auf dem Bildschirm sind. Eine Abbildung in einer Überschrift, in einem Link oder in Fettschrift kommt als eigener Block danach; eine in einer Tabellenzelle (in einem EPUB) kommt vor der Tabelle. Im Text eines Listeneintrags oder in einer Tabellenzelle eines FictionBook bleibt sie eine Zeile.
 
 Die Größe jedes Bildes kommt aus seinen eigenen ersten Bytes (höchstens 64 KiB davon), nie aus dem, was das Buch sagt: Ein Bild, dessen Größe sich nicht lesen lässt, bleibt eine Zeile. Das Terminal behält höchstens 64 dieser Bilder (32 MiB) zugleich, und die dekodierten im Speicher belegen höchstens 64 MiB; die am längsten nicht gesehenen gehen zuerst. Im Autoview, in tmux, in anderen Terminals und mit ausgeschalteten **Bildern in den Zeilen** (**H** auf Seite 5 von F12, `reader_pictures = false` in der Datei) ist das Buch Text und jedes Bild eine Zeile, wie bisher; `A` öffnet jedes so oder so.
 
-**Für sich allein.** `A` öffnet das erste Bild, dessen Zeile auf der Seite ist. Es nimmt den Platz des Texts ein und wird gezeigt wie jedes [Bild](#bilder): ganz, in Kitty und Ghostty vom Terminal gezeichnet und anderswo in Halbblöcken. Die Kopfzeile nennt den Teil des Buchs, der es ist (`book.epub: OEBPS/images/fig1.png`; in einem FictionBook die Kennung der darin eingebetteten Datei, etwa `book.fb2: cover.jpg`; in einem Mobipocket-Buch die Nummer seines Datensatzes, etwa `book.mobi: 214`), und die Fußzeile nennt Format und Größe und welches Bild des Buchs es ist: `PNG 800 x 600, RGBA  ·  3 of 12`.
+**Für sich allein.** `A` öffnet das erste Bild, dessen Zeile auf der Seite ist. Es nimmt den Platz des Texts ein und wird gezeigt wie jedes [Bild](#bilder): ganz, in einem Terminal, das Bilder zeichnet, vom Terminal gezeichnet und anderswo in Halbblöcken. Die Kopfzeile nennt den Teil des Buchs, der es ist (`book.epub: OEBPS/images/fig1.png`; in einem FictionBook die Kennung der darin eingebetteten Datei, etwa `book.fb2: cover.jpg`; in einem Mobipocket-Buch die Nummer seines Datensatzes, etwa `book.mobi: 214`), und die Fußzeile nennt Format und Größe und welches Bild des Buchs es ist: `PNG 800 x 600, RGBA  ·  3 of 12`.
 
 | Taste | Funktion |
 |---|---|
@@ -322,11 +322,25 @@ Das Format ist dank Dave Pearson bekannt, der es in den 1990er-Jahren entschlüs
 
 `V` auf einem PNG-, JPEG-, GIF-, WebP- oder BMP-Bild zeigt das Bild, ganz und in seinen Proportionen, in der Mitte des Bildschirms. Die Kopfzeile nennt das Format, die Größe in Pixeln und die Art der Farbe: `PNG 800 x 600, RGBA`.
 
-In Kitty und Ghostty zeichnet das Terminal selbst das Bild, mit den Pixeln des Bildschirms: Ein Diagramm oder ein Bildschirmfoto ist so scharf wie in einem Bildbetrachter, und der Text darin lässt sich lesen. Ein Bild, das größer als der Betrachter ist, wird passend verkleinert; ein kleineres erscheint in seiner eigenen Größe, nie vergrößert. Das funktioniert auch über ssh, denn es zeichnet das Terminal, das vor Ihnen steht. Unter Windows zeichnet Noctty sie wie Ghostty (siehe [Windows](windows.md#bilder-noctty)).
+In einem Terminal, das Bilder zeichnet, zeichnet das Terminal selbst das Bild, mit den Pixeln des Bildschirms: Ein Diagramm oder ein Bildschirmfoto ist so scharf wie in einem Bildbetrachter, und der Text darin lässt sich lesen. Ein Bild, das größer als der Betrachter ist, wird passend verkleinert; ein kleineres erscheint in seiner eigenen Größe, nie vergrößert. Das funktioniert auch über ssh, denn es zeichnet das Terminal, das vor Ihnen steht.
+
+**Welche Terminals Bilder zeichnen.** Xylem nimmt einen von drei Wegen, den ersten, den das Terminal hat:
+
+| Weg | Terminals | Was er bringt |
+|---|---|---|
+| Kitty-Protokoll | Kitty, Ghostty, [Noctty](windows.md#bilder-noctty) (Windows) | alle Farben; das Terminal behält das Bild |
+| iTerm2-Protokoll | iTerm2, WezTerm, mintty | alle Farben; das Bild wird neu gesendet, wenn es sich ändert |
+| Sixel | Windows Terminal ab 1.22, foot, xterm mit `-ti vt340` gestartet, mlterm | 256 Farben je Bild; neu gesendet, wenn es sich ändert |
+
+Das Kitty-Protokoll wird nur in den Terminals seiner Zeile benutzt, erkannt an ihrem `TERM`. Die beiden anderen in jedem Terminal, das auf Xylems Frage sagt, dass es eines hat, gleich wie es heißt: auch ein Terminal, das nicht in der Tabelle steht, kann also Bilder zeichnen. Konsole, Warp und Contour sagen, sie hätten eines, und bleiben bei Halbblöcken: sie hinterlassen Spuren auf dem Bildschirm, wenn das Bild wechselt. In Windows Terminal ist ein Bild bei großer Schrift weniger scharf als in Kitty: das Terminal misst Sixel auf Zellen von 10 mal 20 Pixeln und streckt es auf seine eigenen. `xy --graphics` gibt aus, was das Terminal antwortet und welcher Weg gewählt wurde.
 
 In jedem anderen Terminal, in tmux und im Terminal innerhalb von Xylem wird das Bild mit Halbblockzeichen gezeichnet, zwei Pixel je Zelle. Ein Bildschirm von 200 mal 60 Zellen zeigt dann 200 mal 120 Pixel: genug, um zu erkennen, was das Bild ist, nicht für seine Einzelheiten. Ein Bild, das kleiner als der Bildschirm ist, wächst um ein ganzzahliges Vielfaches, jedes Pixel ein Quadrat.
 
 **Bilder im Betrachter** (**S** auf Seite 2 von F12, `pictures` in der Datei) wählt: `auto` nutzt die Grafik des Terminals, wo es sie hat, `blocks` zeichnet immer Halbblöcke und fragt das Terminal nie, was es kann. Die Informationsseite (`?`) sagt unter Pictures, was in Gebrauch ist und warum. Xylem fragt das Terminal einmal, beim Start, und wartet höchstens eine Sekunde auf die Antwort (ein schnelles Terminal antwortet sofort).
+
+**Den Weg nennen.** In der Datei nimmt `pictures` auch `"kitty"`, `"iterm2"` und `"sixel"`: dieser Weg wird benutzt, was auch immer das Terminal sagt. Das ist für ein Terminal, das einen hat und es nicht sagt: das Terminal von VS Code zeichnet Sixel, sobald `terminal.integrated.enableImages` eingeschaltet ist, und meldet es nicht.
+
+**Feinere Blöcke.** `blocks` in der Datei wählt die Zeichen eines Bildes, das ohne die Grafik des Terminals gezeichnet wird: `"half"` (Vorgabe), `"sextants"` (zwei mal drei Blöckchen je Zelle) oder `"octants"` (zwei mal vier). Die feineren zeigen Formen besser und Farben schlechter, denn eine Zelle hat weiterhin nur zwei Farben: gut für Zeichnungen und Diagramme, nicht für Fotos. Sie brauchen ein Terminal, das diese Zeichen selbst zeichnet (Oktanten: Kitty, Ghostty, foot, GNOME Terminal; Sextanten: auch Alacritty, WezTerm, Windows Terminal 1.25); anderswo kommen sie aus der Schrift, die sie vielleicht nicht hat.
 
 **Komprimiert, wo es sicher ist.** Xylem fragt das Terminal auch nach seinem Namen und seiner Version und richtet sich nach dieser Antwort, nicht nach `TERM`. An Kitty und an Ghostty ab 1.4.0 gehen die Pixel komprimiert (zlib), was über ssh viel weniger wiegt: Ein Bild von 1500 mal 900 Pixeln hat unkomprimiert etwa 7 MiB. Ghostty vor 1.4.0 konnte bei einem komprimierten Bild abstürzen (behoben in 1.4.0), daher bekommt es sie unkomprimiert, ebenso ein Entwicklungs-Build von 1.4.0 oder ein Terminal, das seine Version nicht nennt. Die Informationsseite sagt `compressed`, wenn sie so gehen.
 
@@ -350,7 +364,7 @@ SVG-, HEIC-, AVIF-, TIFF- und Kamera-RAW-Dateien werden nicht gelesen.
 
 ## Comics
 
-`V` auf einem Comic (`.cbz`, `.cbr`, `.cb7` oder `.cbt`) liest ihn, wie man einen Comic liest: eine Seite auf einmal oder zwei nebeneinander, Panel für Panel, in Bildschirmbreite, und merkt sich, wo Sie aufgehört haben. In Kitty und Ghostty erscheinen die Seiten mit allen Pixeln, in jedem anderen Terminal in Halbblöcken. Was die Datei innen ist, ergibt sich aus ihren ersten Bytes, nicht aus ihrem Namen: Ein `.cbr`, das ein ZIP ist, wird als ZIP gelesen, und ein `.cbz`, das ein RAR ist, als RAR.
+`V` auf einem Comic (`.cbz`, `.cbr`, `.cb7` oder `.cbt`) liest ihn, wie man einen Comic liest: eine Seite auf einmal oder zwei nebeneinander, Panel für Panel, in Bildschirmbreite, und merkt sich, wo Sie aufgehört haben. In einem Terminal, das Bilder zeichnet, erscheinen die Seiten mit allen Pixeln, in jedem anderen Terminal in Halbblöcken. Was die Datei innen ist, ergibt sich aus ihren ersten Bytes, nicht aus ihrem Namen: Ein `.cbr`, das ein ZIP ist, wird als ZIP gelesen, und ein `.cbz`, das ein RAR ist, als RAR.
 
 | Taste | Funktion |
 |---|---|
@@ -449,7 +463,7 @@ Das Programm läuft in einem eigenen Prozess, ohne Eingabe und mit leerem Passwo
 
 ## PDF
 
-`V` auf einem PDF zeigt seine Seiten wie die eines Comics, mit dem, was ein Dokument darüber hinaus braucht: sein Inhaltsverzeichnis, die Bezeichnungen seiner Seiten, seine Links, eine Suche in seinem ganzen Text, den Text allein, und die Seiten gedreht, ohne ihre Ränder oder dunkel. Eine Datei ist ein PDF an ihren ersten Bytes (`%PDF-` in den ersten 1024), welcher Name auch immer. In Kitty und Ghostty erscheinen die Seiten mit allen Pixeln; in jedem anderen Terminal ist eine Textseite in Halbblöcken nicht lesbar, also öffnet sich das PDF in seinem Text, und `T` zeigt die Seiten.
+`V` auf einem PDF zeigt seine Seiten wie die eines Comics, mit dem, was ein Dokument darüber hinaus braucht: sein Inhaltsverzeichnis, die Bezeichnungen seiner Seiten, seine Links, eine Suche in seinem ganzen Text, den Text allein, und die Seiten gedreht, ohne ihre Ränder oder dunkel. Eine Datei ist ein PDF an ihren ersten Bytes (`%PDF-` in den ersten 1024), welcher Name auch immer. In einem Terminal, das Bilder zeichnet, erscheinen die Seiten mit allen Pixeln; in jedem anderen Terminal ist eine Textseite in Halbblöcken nicht lesbar, also öffnet sich das PDF in seinem Text, und `T` zeigt die Seiten.
 
 | Taste | Was sie tut |
 |---|---|

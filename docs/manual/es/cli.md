@@ -187,6 +187,7 @@ Solo se miran las primeras 200 líneas, dentro de los primeros 64 KiB.
 | `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Con `--chooser-file`: NUL después de cada ruta; un solo archivo; una carpeta. |
 | `--default-config` | Muestra un archivo de configuración con cada opción, su valor predeterminado y un comentario explicativo. |
 | `--man` | Muestra la página de manual, en el idioma de la ayuda. Con la salida redirigida, imprime su código fuente roff. Ver [La página de manual](#la-página-de-manual). |
+| `--graphics` | Muestra lo que responde el terminal cuando se le pregunta por sus gráficos, y cómo se dibujan las imágenes en él: para informar de un terminal en el que salen mal. Ver [Imágenes](viewer.md#imágenes). |
 | `-h`, `--help` | Muestra las opciones y la ruta del archivo de configuración. |
 | `-V`, `--version` | Muestra la versión. |
 

@@ -26,6 +26,10 @@ expect rough edges. What changes:
 
 For Alt+Q in PowerShell, see [quitting](quit.md).
 
+## Pictures
+
+In Windows Terminal 1.22 and later, images, PDF pages, comics and books in pages are drawn with the pixels of the screen, by Sixel: 256 colors a picture, on cells the terminal takes as 10 by 20 pixels and stretches to its font, so a page can be read but is less sharp than in Kitty on Linux. Noctty, a terminal on Ghostty's core, has Kitty's protocol, with every color; it draws pictures only with OpenGL 4.3 (not in most virtual machines, nor over Remote Desktop). The classic console, and a terminal over an older ConPTY, show half blocks. `xy --graphics` prints what the terminal answered. See [Images](viewer.md#images).
+
 ## The Explorer menu
 
 `explorer-menu.ps1`, beside `xy.exe` in the zip of the release, adds **Open
@@ -45,10 +49,10 @@ takes the one beside it, else the one on `PATH`. Run it again after moving
 
 ## Pictures: Noctty
 
-Windows Terminal and the classic console do not pass the terminal's graphics
-on to Xylem, so there images, comics and PDF pages are drawn in half blocks
-(see [the viewer](viewer.md#images)). [Noctty](https://noctty.com), a
-terminal for Windows built on Ghostty, draws them with every pixel, as
+Windows Terminal draws images, comics and PDF pages by Sixel, with 256
+colors a picture, and the classic console in half blocks (see
+[the viewer](viewer.md#images)). [Noctty](https://noctty.com), a terminal for
+Windows built on Ghostty, draws them with every pixel and every color, as
 Ghostty does on Linux and macOS. Nothing has to be set: Xylem asks the
 terminal what it has, and the information page (`?`) says, under Pictures,
 `the terminal's graphics (Ghostty, compressed)`.

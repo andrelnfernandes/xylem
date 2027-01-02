@@ -75,10 +75,12 @@ Tasten, und zurück zur Liste oder zum Betrachter, wenn er endet.
   (`--really-quiet`), da sie über das Bild geschrieben würde; das Bild zeigt
   die Zeit, wenn Sie springen oder pausieren.
 - **Alt+P** spielt ein Video mit dem ganzen Terminal ab: Xylem überlässt den
-  Bildschirm mpv und kehrt zurück, wenn es endet. In einem Terminal, das
-  Bilder mit dem Kitty-Protokoll zeichnet (Kitty, Ghostty, WezTerm, mit
-  eingeschaltetem `pictures`), zeichnet mpv das echte Bild (`--vo=kitty`); in
-  den anderen die Halbblöcke, größer. Alt+P verwendet immer mpv.
+  Bildschirm mpv und kehrt zurück, wenn es endet. Wo das Terminal Bilder mit
+  dem Kitty-Protokoll oder mit Sixel zeichnet (siehe
+  [Bilder](viewer.md#bilder)), zeichnet mpv das echte Bild (`--vo=kitty` oder
+  `--vo=sixel`; für Sixel muss mpv mit libsixel gebaut sein, sonst spielt es
+  in Halbblöcken, und Xylem sagt es); in den anderen die Halbblöcke, größer.
+  Alt+P verwendet immer mpv.
 - **Ctrl+P** spielt die markierten Audiodateien und Videos nacheinander ab,
   in der Reihenfolge der Liste, mit mpv im Rahmen: ohne Bild, wenn alle
   Lieder sind, in Halbblöcken, wenn eines ein Video ist. `<` und `>` gehen zur

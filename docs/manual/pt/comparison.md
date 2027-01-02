@@ -76,7 +76,7 @@ mesmo programa:
 
 **Onde os outros estão à frente.** Pré-visualização de imagens em mais terminais e de mais formatos (yazi,
 superfile, ranger): o Xylem desenha PNG, JPEG, GIF, WebP e BMP com os gráficos
-do terminal só no Kitty e no Ghostty, e em meios blocos nos outros. Um sistema de plugins e os plugins já escritos para ele
+do terminal onde o terminal tem o protocolo do Kitty, o do iTerm2 ou Sixel (não dentro do tmux nem do Zellij), e em meios blocos nos outros. Um sistema de plugins e os plugins já escritos para ele
 (yazi, nnn, ranger, lf, far2l): o Xylem não tem, só o eXecute e o Batch.
 Teclas do vi desde o início (ranger, lf, yazi, vifm), onde o Xylem tem seus
 próprios comandos de uma letra. Anos de uso por muita gente, e versões para
