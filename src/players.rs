@@ -8,7 +8,8 @@
 //! `mpv --no-video` when mpv is installed, and a video to mpv with
 //! `--vo=tct`, which draws it in the frame with colored half blocks. Alt+P plays a video
 //! with the whole terminal: `mpv --vo=kitty` where the terminal draws
-//! pictures, `--vo=tct` elsewhere.
+//! pictures by Kitty's protocol, `--vo=sixel` where it draws Sixel,
+//! `--vo=tct` elsewhere.
 //!
 //! The file may be hostile, and so may its name. The program is started
 //! with its arguments, never through a shell, and the path is absolute, so it
@@ -45,9 +46,82 @@ const DEFAULT_AUDIO: &str = "mpv --no-video";
 /// line, which mpv would write over the picture.
 const DEFAULT_VIDEO: &str = "mpv --vo=tct --vo-tct-buffering=frame --really-quiet";
 
+/// The same for mpv 0.42 and later, which always writes a picture at once
+/// and keeps `--vo-tct-buffering` only not to refuse it.
+const DEFAULT_VIDEO_042: &str = "mpv --vo=tct --really-quiet";
+
 /// Alt+P: a video with the whole terminal, in pictures or in half blocks.
 const WHOLE_KITTY: &str = "mpv --vo=kitty --really-quiet";
-const WHOLE_TCT: &str = DEFAULT_VIDEO;
+const WHOLE_SIXEL: &str = "mpv --vo=sixel --really-quiet";
+
+/// The version in the first line of `mpv --version` (`mpv v0.41.0
+/// Copyright...`, `mpv 0.42.0-123-gabc`): its first two numbers.
+fn version_in(line: &str) -> Option<(u32, u32)> {
+    let text = line.strip_prefix("mpv ")?;
+    let text = text.strip_prefix('v').unwrap_or(text);
+    let mut numbers = text.split('.').map(|part| {
+        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+        (!digits.is_empty() && digits.len() <= 6)
+            .then(|| digits.parse::<u32>().ok())
+            .flatten()
+    });
+    Some((numbers.next()??, numbers.next()??))
+}
+
+/// The command for a video in half blocks, for the mpv of `version`.
+fn video_for(version: Option<(u32, u32)>) -> &'static str {
+    match version {
+        Some(version) if version >= (0, 42) => DEFAULT_VIDEO_042,
+        _ => DEFAULT_VIDEO,
+    }
+}
+
+/// What mpv prints for `arg`, asked once a run of Xylem; empty when it
+/// cannot be run. A test asks no program.
+fn mpv_says(arg: &'static str, kept: &'static std::sync::OnceLock<String>) -> &'static str {
+    kept.get_or_init(|| {
+        if cfg!(test) {
+            return String::new();
+        }
+        std::process::Command::new("mpv")
+            .arg(arg)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default()
+    })
+}
+
+/// The command for a video in half blocks with the mpv installed.
+fn default_video() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let line = mpv_says("--version", &VERSION).lines().next().unwrap_or("");
+    video_for(version_in(line))
+}
+
+/// The mpv installed draws Sixel (it is built with libsixel): `sixel` is
+/// among its video outputs.
+pub fn mpv_draws_sixel() -> bool {
+    static OUTPUTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    mpv_says("--vo=help", &OUTPUTS)
+        .lines()
+        .any(|line| line.split_whitespace().next() == Some("sixel"))
+}
+
+/// How Alt+P shows a video with the whole terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whole {
+    /// Kitty's protocol.
+    Kitty,
+    /// Sixel, in a picture of this many pixels: said to mpv, which would
+    /// take the pixels of the font, while a terminal may measure a Sixel on
+    /// cells of another size (Windows Terminal: 10 by 20, always).
+    Sixel { width: u32, height: u32 },
+    /// Half blocks: the terminal draws no pictures, or by a way mpv has no
+    /// output for (iTerm2's protocol).
+    Blocks,
+}
 
 /// What a file is, for P, by its extension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +197,7 @@ impl Players {
         }
         let command = match kind_of(name) {
             Some(Kind::Audio) => DEFAULT_AUDIO,
-            Some(Kind::Video) => DEFAULT_VIDEO,
+            Some(Kind::Video) => default_video(),
             None => {
                 return Err(
                     "P plays audio and video files, and those [players] names: O opens this one in its own program"
@@ -143,13 +217,16 @@ impl Players {
 }
 
 /// The command of Alt+P, a video with the whole terminal: mpv, in pictures
-/// when `pictures` says the terminal draws them (Kitty's protocol), else in
-/// half blocks. Only for videos, and only with mpv: the table is for P.
+/// when `whole` says the terminal draws them by a way mpv has an output for,
+/// else in half blocks. `mpv_sixel` says the mpv installed draws Sixel: one
+/// that does not plays in half blocks, and the second value says so. Only
+/// for videos, and only with mpv: the table is for P.
 pub fn whole_command(
     name: &OsStr,
     mpv_installed: impl FnOnce() -> bool,
-    pictures: bool,
-) -> Result<&'static str, String> {
+    whole: Whole,
+    mpv_sixel: impl FnOnce() -> bool,
+) -> Result<(String, Option<&'static str>), String> {
     if kind_of(name) != Some(Kind::Video) {
         return Err("Alt+P plays a video with the whole terminal: P plays this one".into());
     }
@@ -158,7 +235,18 @@ pub fn whole_command(
             "Alt+P plays videos with mpv: install it (O opens this one in its own program)".into(),
         );
     }
-    Ok(if pictures { WHOLE_KITTY } else { WHOLE_TCT })
+    Ok(match whole {
+        Whole::Kitty => (WHOLE_KITTY.into(), None),
+        Whole::Sixel { width, height } if mpv_sixel() => (
+            format!("{WHOLE_SIXEL} --vo-sixel-width={width} --vo-sixel-height={height}"),
+            None,
+        ),
+        Whole::Sixel { .. } => (
+            default_video().into(),
+            Some("This mpv draws no Sixel (it is built without libsixel): played in half blocks"),
+        ),
+        Whole::Blocks => (default_video().into(), None),
+    })
 }
 
 /// The words of a command: split at spaces, with `'…'` and `"…"` keeping
@@ -276,7 +364,11 @@ pub fn playlist<'a>(
     if !mpv_installed() {
         return Err("Ctrl+P plays the tagged files with mpv: install it".into());
     }
-    let command = if video { DEFAULT_VIDEO } else { DEFAULT_AUDIO };
+    let command = if video {
+        default_video()
+    } else {
+        DEFAULT_AUDIO
+    };
     let mut words = words(command)?.into_iter();
     let program = words.next().unwrap_or_default();
     let mut args: Vec<OsString> = words.map(OsString::from).collect();
@@ -399,11 +491,63 @@ mod tests {
     #[test]
     fn alt_p_takes_videos_in_pictures_or_half_blocks() {
         let film = OsStr::new("film.webm");
-        assert_eq!(whole_command(film, || true, true), Ok(WHOLE_KITTY));
-        assert_eq!(whole_command(film, || true, false), Ok(WHOLE_TCT));
-        assert!(whole_command(film, || false, true).is_err());
-        let song = whole_command(OsStr::new("a.mp3"), || true, true).unwrap_err();
+        let command = |whole, sixel: bool| whole_command(film, || true, whole, move || sixel);
+        assert_eq!(command(Whole::Kitty, false), Ok((WHOLE_KITTY.into(), None)));
+        assert_eq!(
+            command(Whole::Blocks, true),
+            Ok((DEFAULT_VIDEO.into(), None))
+        );
+        // Sixel: the size of the picture is said to mpv.
+        let sixel = Whole::Sixel {
+            width: 1200,
+            height: 580,
+        };
+        assert_eq!(
+            command(sixel, true),
+            Ok((
+                "mpv --vo=sixel --really-quiet --vo-sixel-width=1200 --vo-sixel-height=580".into(),
+                None
+            ))
+        );
+        // An mpv built without it: half blocks, and it is said.
+        let (fallback, note) = command(sixel, false).unwrap();
+        assert_eq!(fallback, DEFAULT_VIDEO);
+        assert!(note.unwrap().contains("libsixel"));
+        assert!(whole_command(film, || false, Whole::Kitty, || true).is_err());
+        let song = whole_command(OsStr::new("a.mp3"), || true, Whole::Kitty, || true).unwrap_err();
         assert!(song.contains("P plays this one"), "{song}");
+    }
+
+    #[test]
+    fn the_frame_option_of_tct_goes_only_to_an_mpv_before_0_42() {
+        assert_eq!(
+            version_in("mpv v0.41.0 Copyright © 2000-2025 mpv"),
+            Some((0, 41))
+        );
+        assert_eq!(
+            version_in("mpv 0.42.0-123-gabcdef Copyright"),
+            Some((0, 42))
+        );
+        assert_eq!(version_in("mpv v1.0"), Some((1, 0)));
+        for none in [
+            "",
+            "mpv",
+            "mpv v",
+            "mpv vX.1",
+            "mplayer 1.5",
+            "mpv v0",
+            "mpv v9999999.1",
+        ] {
+            assert_eq!(version_in(none), None, "{none:?}");
+        }
+        assert_eq!(video_for(Some((0, 41))), DEFAULT_VIDEO);
+        assert_eq!(video_for(None), DEFAULT_VIDEO);
+        assert_eq!(video_for(Some((0, 42))), DEFAULT_VIDEO_042);
+        assert_eq!(video_for(Some((1, 0))), DEFAULT_VIDEO_042);
+        assert!(!DEFAULT_VIDEO_042.contains("buffering"));
+        // A test runs no mpv.
+        assert_eq!(default_video(), DEFAULT_VIDEO);
+        assert!(!mpv_draws_sixel());
     }
 
     #[test]

@@ -5351,6 +5351,7 @@ dependencies = [
  "bzip2",
  "calamine",
  "chrono",
+ "color_quant",
  "crossterm",
  "csv",
  "data-encoding",

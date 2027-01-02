@@ -26,7 +26,7 @@ Na ordem do menu. "Árvore" e "Arquivos" indicam onde a tecla funciona.
 | Alt+L | Log | sim | sim | Torna o diretório sob o cursor a raiz da árvore. O que foi lido e as marcas são descartados. [Log](treespec.md) |
 | Alt+M | Move | | sim | Move os arquivos marcados recriando o caminho de cada arquivo sob o destino. [Copiar e Mover](copy-move.md) |
 | Alt+P | Prune | sim | | Exclui o diretório com tudo dentro dele, permanentemente, após você digitar uma confirmação. [Excluir](delete.md) |
-| Alt+P | Play whole | | sim | Toca um vídeo com o terminal inteiro: em imagens onde o terminal as desenha com o protocolo do Kitty, senão em blocos coloridos. [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo) |
+| Alt+P | Play whole | | sim | Toca um vídeo com o terminal inteiro: em imagens onde o terminal as desenha com o protocolo do Kitty ou Sixel, senão em blocos coloridos. [Tocar áudio e vídeo](files.md#tocar-áudio-e-vídeo) |
 | Alt+Q | Quit here | sim | sim | Sai e deixa o shell no diretório atual. Requer a função do shell de [Sair](quit.md). |
 | Alt+R | Release | sim | | Libera o ramo da memória, como faz `-`. Suas marcas são perdidas. |
 | Alt+S | Sort | sim | sim | Ordena a janela de arquivos por nome, extensão, data ou tamanho. [Ordenar](sort.md) |

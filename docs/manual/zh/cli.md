@@ -164,6 +164,7 @@ cat report.xlsx | xy --view -
 | `--chooser-nul`, `--chooser-one`, `--chooser-dir` | 与 `--chooser-file` 同用：每个路径后加 NUL；只选一个文件；选择文件夹。 |
 | `--default-config` | 输出包含全部配置选项、默认值及注释说明的配置文件内容。 |
 | `--man` | 以帮助的语言显示 man 手册页。重定向输出时输出手册页源码。见 [man 手册页](#man-手册页)。 |
+| `--graphics` | 输出终端被询问图形能力时的回答，以及图片在其中如何绘制：用于报告图片显示不正常的终端。见[图片](viewer.md#图片)。 |
 | `-h`, `--help` | 显示选项及配置文件路径。 |
 | `-V`, `--version` | 显示版本信息。 |
 

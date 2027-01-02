@@ -170,7 +170,7 @@ Before the text, a block says what the document has besides it, since much of it
 
 ## Ebooks
 
-EPUB (`.epub`, versions 2 and 3), FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) and Mobipocket (`.mobi`, `.azw`, `.prc`; see [Mobipocket](#mobipocket)) open as a book to read. In Kitty and Ghostty the images of a book show on the page: a small one (a formula) inside its line, a larger one as a figure between the paragraphs. Elsewhere an image is a line of the text, as `[image: cover.jpg]`. `A` opens the image on the page by itself (see [the images of a book](#the-images-of-a-book)).
+EPUB (`.epub`, versions 2 and 3), FictionBook (`.fb2`, and `.fb2.zip` with one book alone inside) and Mobipocket (`.mobi`, `.azw`, `.prc`; see [Mobipocket](#mobipocket)) open as a book to read. In a terminal that draws pictures the images of a book show on the page: a small one (a formula) inside its line, a larger one as a figure between the paragraphs. Elsewhere an image is a line of the text, as `[image: cover.jpg]`. `A` opens the image on the page by itself (see [the images of a book](#the-images-of-a-book)).
 
 **The book.** It opens at a title page: the title, the author, who published it and when, how many chapters and words it has, and what the report warns about, if anything. The text is a column in the middle of the window (70 cells by default), with paragraphs indented as in a printed book and each chapter's title centered under an ornament. A break between scenes (`* * *`) is drawn as one. The footer says the chapter you are in, how far you are in the book, and the time left in the chapter and in the book.
 
@@ -187,7 +187,7 @@ EPUB (`.epub`, versions 2 and 3), FictionBook (`.fb2`, and `.fb2.zip` with one b
 | `Z` | the text alone, without the frame and the footer; Esc comes back |
 | `/` `\` | search forward or back; `+` and `-` go to the next or the previous match (Space turns the page here) |
 | `J` | paragraphs that a conversion cut in two, joined (on when the book opens); again, as the book has them |
-| `T` | the book in pages, in Kitty and Ghostty (see [A book in pages](#a-book-in-pages)) |
+| `T` | the book in pages, in a terminal that draws pictures (see [A book in pages](#a-book-in-pages)) |
 | `H` | the bytes, and back |
 | Esc | close |
 
@@ -195,7 +195,7 @@ The notes of a book (an EPUB `aside` of type footnote, the `notes` body of an FB
 
 ### A book in pages
 
-In Kitty and Ghostty, `V` on an EPUB or a Mobipocket book opens it in pages, set as a printed book is: in its own fonts and with its own style sheets (a Mobipocket book has neither: it is set in Xylem's, with the alignment, the indents and the sizes its text asks for), the lines justified as the book asks, its figures, tables and lists in place. `T` goes to the text described above and back, at the same place. A FictionBook, a book inside a compressed file or an archive, and Autoview stay text.
+In a terminal that draws pictures, `V` on an EPUB or a Mobipocket book opens it in pages, set as a printed book is: in its own fonts and with its own style sheets (a Mobipocket book has neither: it is set in Xylem's, with the alignment, the indents and the sizes its text asks for), the lines justified as the book asks, its figures, tables and lists in place. `T` goes to the text described above and back, at the same place. A FictionBook, a book inside a compressed file or an archive, and Autoview stay text.
 
 | Key | What it does |
 |---|---|
@@ -237,14 +237,14 @@ In Kitty and Ghostty, `V` on an EPUB or a Mobipocket book opens it in pages, set
 
 ### The images of a book
 
-**On the page.** In Kitty and Ghostty (where `V` draws [images](#images) with the terminal's graphics), the book shows its images where it has them, in an EPUB, a FictionBook and a Mobipocket book alike:
+**On the page.** In a terminal that draws pictures (where `V` draws [images](#images) with the terminal's graphics), the book shows its images where it has them, in an EPUB, a FictionBook and a Mobipocket book alike:
 
 - **a small image** (up to 48 pixels tall, as the formulas of a technical book are) goes inside its line, as tall as the line, between the words around it. One that is dark ink on a light background, with no color, is drawn in the color of the text, so a formula reads as the words do in any theme;
 - **a larger image** is a figure, a block of its own between the paragraphs, in proportion to the text and never wider than the column or taller than the screen. As the page scrolls, the rows of it on the screen are shown. A figure in a heading, in a link or in bold comes out to a block of its own after it; one in a cell of a table (in an EPUB) comes out before the table. In the text of a list item, or in a cell of a FictionBook table, it stays a line.
 
 The size of each image comes from its own first bytes (at most 64 KiB of them), never from what the book says: an image whose size cannot be read stays a line. The terminal keeps at most 64 of these images (32 MiB) at a time, and the decoded ones in memory take at most 64 MiB; those not seen for the longest go first. In Autoview, in tmux, in other terminals, and with **Pictures inside the lines** off (**H** on page 5 of F12, `reader_pictures = false` in the file), the book is text and every image a line, as before; `A` opens each one either way.
 
-**By itself.** `A` opens the first image whose line is on the page. It takes the place of the text and is shown as any [image](#images) is: whole, drawn by the terminal in Kitty and Ghostty and in half blocks elsewhere. The header names the part of the book it is (`book.epub: OEBPS/images/fig1.png`; in a FictionBook, the id of the file embedded in it, as `book.fb2: cover.jpg`; in a Mobipocket book, the number of its record, as `book.mobi: 214`), and the footer says its format and size and which image of the book it is: `PNG 800 x 600, RGBA  ·  3 of 12`.
+**By itself.** `A` opens the first image whose line is on the page. It takes the place of the text and is shown as any [image](#images) is: whole, drawn by the terminal in a terminal that draws pictures and in half blocks elsewhere. The header names the part of the book it is (`book.epub: OEBPS/images/fig1.png`; in a FictionBook, the id of the file embedded in it, as `book.fb2: cover.jpg`; in a Mobipocket book, the number of its record, as `book.mobi: 214`), and the footer says its format and size and which image of the book it is: `PNG 800 x 600, RGBA  ·  3 of 12`.
 
 | Key | What it does |
 |---|---|
@@ -320,11 +320,25 @@ The format is known thanks to Dave Pearson, who worked it out in the 1990s and h
 
 `V` on a PNG, JPEG, GIF, WebP or BMP image shows the picture, whole and with its proportions, in the middle of the screen. The header says the format, the size in pixels and the kind of color: `PNG 800 x 600, RGBA`.
 
-In Kitty and Ghostty the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you.
+In a terminal that draws pictures the picture is drawn by the terminal itself, with the pixels of the screen: a diagram or a screenshot is as sharp as in an image viewer, and the text in it can be read. An image larger than the viewer is made smaller to fit; a smaller one is shown at its own size, never enlarged. It works over ssh too, since the terminal that draws is the one in front of you.
+
+**Which terminals draw pictures.** Xylem uses one of three ways, the first the terminal has:
+
+| Way | Terminals | What it gives |
+|---|---|---|
+| Kitty's protocol | Kitty, Ghostty, Noctty (Windows) | every color; the terminal keeps the picture |
+| iTerm2's protocol | iTerm2, WezTerm, mintty | every color; the picture is sent again when it changes |
+| Sixel | Windows Terminal 1.22 and later, foot, xterm started with `-ti vt340`, mlterm | 256 colors a picture; sent again when it changes |
+
+Kitty's protocol is used only in the terminals of its row, known by their `TERM`. The other two are used in any terminal that says it has one when Xylem asks, whatever its name, so a terminal not in the table may draw pictures too. Konsole, Warp and Contour say they have one and stay in half blocks: they leave marks on the screen when a picture changes. In Windows Terminal a picture is less sharp than in Kitty when the font is large: the terminal measures a Sixel on cells of 10 by 20 pixels and stretches it to its own. `xy --graphics` prints what the terminal answers and the way taken.
 
 In any other terminal, in tmux and in the terminal inside Xylem, the picture is drawn with half-block characters, two pixels to a cell. A screen of 200 by 60 cells then shows 200 by 120 pixels: enough to tell what the image is, not to see its detail. A picture smaller than the screen grows by a whole number of times, each pixel a square.
 
 **Pictures in the viewer** (**S** on page 2 of F12, `pictures` in the file) chooses: `auto` uses the terminal's graphics where it has them, `blocks` always draws half blocks and never asks the terminal what it has. The information page (`?`) says, under Pictures, which one is in use and why. Xylem asks the terminal once, when it starts, and waits at most a second for the answer (a fast terminal answers at once).
+
+**Naming the way.** In the file, `pictures` also takes `"kitty"`, `"iterm2"` and `"sixel"`: that way is used whatever the terminal says. It is for a terminal that has one and does not say so: the terminal of VS Code draws Sixel once `terminal.integrated.enableImages` is on, and does not list it.
+
+**Finer blocks.** `blocks` in the file chooses the characters of a picture drawn without the terminal's graphics: `"half"` (the default), `"sextants"` (two by three little blocks a cell) or `"octants"` (two by four). The finer ones show shapes better and colors worse, since a cell still has only two colors: good for drawings and diagrams, not for photographs. They need a terminal that draws those characters itself (octants: Kitty, Ghostty, foot, GNOME Terminal; sextants: also Alacritty, WezTerm, Windows Terminal 1.25); elsewhere they come from the font, which may not have them.
 
 **Compressed where it is safe.** Xylem also asks the terminal its name and version, and goes by that answer, not by `TERM`. To Kitty, and to Ghostty from 1.4.0 on, the pixels go compressed (zlib), which weighs much less over ssh: a picture of 1500 by 900 pixels is about 7 MiB uncompressed. Ghostty before 1.4.0 could crash on a compressed picture (fixed in 1.4.0), so it gets them uncompressed, and so does a development build of 1.4.0 or a terminal that does not say its version. The information page says `compressed` when they go so.
 
@@ -348,7 +362,7 @@ SVG, HEIC, AVIF, TIFF and camera raw files are not read.
 
 ## Comics
 
-`V` on a comic book (`.cbz`, `.cbr`, `.cb7` or `.cbt`) reads it as a comic is read: a page at a time or two side by side, panel by panel, as wide as the screen, and it remembers where you stopped. In Kitty and Ghostty the pages show with every pixel; in any other terminal, in half blocks. What the file is inside comes from its first bytes, not from its name: a `.cbr` that is a ZIP is read as a ZIP, and a `.cbz` that is a RAR as a RAR.
+`V` on a comic book (`.cbz`, `.cbr`, `.cb7` or `.cbt`) reads it as a comic is read: a page at a time or two side by side, panel by panel, as wide as the screen, and it remembers where you stopped. In a terminal that draws pictures the pages show with every pixel; in any other terminal, in half blocks. What the file is inside comes from its first bytes, not from its name: a `.cbr` that is a ZIP is read as a ZIP, and a `.cbz` that is a RAR as a RAR.
 
 | Key | What it does |
 |---|---|
@@ -447,7 +461,7 @@ The program runs in a process of its own, with no input and an empty password, s
 
 ## PDF
 
-`V` on a PDF shows its pages as a comic's are shown, with what a document needs besides: its contents, the labels of its pages, its links, a search through all its text, the text alone, and the pages turned, without their margins, or dark. A file is a PDF by its first bytes (`%PDF-` within the first 1024), whatever its name. In Kitty and Ghostty the pages show with every pixel; in any other terminal a page of text in half blocks cannot be read, so the PDF opens on its text, and `T` shows the pages.
+`V` on a PDF shows its pages as a comic's are shown, with what a document needs besides: its contents, the labels of its pages, its links, a search through all its text, the text alone, and the pages turned, without their margins, or dark. A file is a PDF by its first bytes (`%PDF-` within the first 1024), whatever its name. In a terminal that draws pictures the pages show with every pixel; in any other terminal a page of text in half blocks cannot be read, so the PDF opens on its text, and `T` shows the pages.
 
 | Key | What it does |
 |---|---|

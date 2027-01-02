@@ -71,10 +71,11 @@ volta à lista ou ao visualizador quando ele termina.
   (`--really-quiet`), já que seria escrita por cima da imagem; a imagem mostra
   o tempo quando você avança, volta ou pausa.
 - **Alt+P** toca um vídeo com o terminal inteiro: o Xylem deixa a tela para o
-  mpv e volta quando ele termina. Num terminal que desenha imagens com o
-  protocolo do Kitty (Kitty, Ghostty, WezTerm, com `pictures` ligado), o mpv
-  desenha a imagem real (`--vo=kitty`); nos outros, os meios blocos, maiores.
-  Alt+P sempre usa o mpv.
+  mpv e volta quando ele termina. Onde o terminal desenha figuras com o
+  protocolo do Kitty ou com Sixel (veja [Imagens](viewer.md#imagens)), o mpv
+  desenha a imagem real (`--vo=kitty` ou `--vo=sixel`; para o Sixel o mpv
+  precisa ter sido compilado com a libsixel, senão toca em meios blocos e o
+  Xylem avisa); nos outros, os meios blocos, maiores. Alt+P sempre usa o mpv.
 - **Ctrl+P** toca os arquivos de áudio e os vídeos marcados um após o outro,
   na ordem da lista, com o mpv na moldura: sem imagem quando todos são
   músicas, em meios blocos quando um deles é um vídeo. `<` e `>` vão ao

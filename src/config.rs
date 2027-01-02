@@ -147,9 +147,24 @@ clock_seconds = false
 # about you is sent). With no value, Xylem asks at the first start.
 # check_updates = true
 # Pictures in the viewer: "auto" draws them with the graphics of the terminal
-# where it has them (Kitty, Ghostty) and in half blocks elsewhere; "blocks"
-# always in half blocks, and the terminal is never asked what it has.
+# where it has them (Kitty's protocol in Kitty and Ghostty; iTerm2's protocol
+# or Sixel where the terminal says it has one, as Windows Terminal, foot,
+# WezTerm and iTerm2 do) and in half blocks elsewhere; "blocks" always in
+# half blocks, and the terminal is never asked what it has. "kitty", "iterm2"
+# and "sixel" take that way whatever the terminal says: for one that has it
+# and does not say so (the terminal of VS Code, with its images turned on,
+# draws Sixel). `xy --graphics` prints what the terminal answers.
 pictures = "auto"
+# Where a picture is drawn in characters (no graphics in the terminal, or
+# pictures = "blocks"): "half" is the half block, two pixels a cell, each in
+# its own color. "sextants" (two by three little blocks a cell) and "octants"
+# (two by four) show finer shapes, in two colors a cell: better for drawings
+# and diagrams than for photographs. Only for a terminal that draws those
+# characters itself (no terminal can be asked): octants in Kitty, Ghostty,
+# foot and the terminals of GNOME; sextants also in Alacritty, WezTerm and
+# Windows Terminal. Elsewhere they come from the font, which may not have
+# them.
+blocks = "half"
 # The mouse: the wheel, clicks on the tree, the lists and the footer's keys.
 # With it on, the terminal selects text with Shift+drag (Option+drag in iTerm2).
 mouse = false
@@ -374,6 +389,9 @@ pub struct Options {
     pub mouse: bool,
     /// How the viewer draws a picture (docs/plans/viewer-images-kitty.md).
     pub pictures: Pictures,
+    /// The characters of a picture drawn without the terminal's graphics
+    /// (docs/plans/terminal-graphics-plan.md).
+    pub blocks: Blocks,
     /// Look for a new version once a day; `None`: not asked yet
     /// (docs/plans/update-check.md).
     pub check_updates: Option<bool>,
@@ -452,6 +470,7 @@ impl Default for Options {
             clock_seconds: false,
             mouse: false,
             pictures: Pictures::Auto,
+            blocks: Blocks::Half,
             check_updates: None,
             file_display: FileDisplay::Details,
             sort: SortKey::Name,
@@ -537,6 +556,7 @@ impl Options {
             ("clock_seconds", Value::from(self.clock_seconds)),
             ("mouse", Value::from(self.mouse)),
             ("pictures", s(self.pictures.as_str())),
+            ("blocks", s(self.blocks.as_str())),
             ("file_display", s(self.file_display.as_str())),
             ("sort", s(self.sort.as_str())),
             ("sort_descending", Value::from(self.sort_descending)),
@@ -981,6 +1001,54 @@ pub enum Pictures {
     /// Always in half blocks; the terminal is never asked what it has.
     #[serde(rename = "blocks")]
     Blocks,
+    /// Kitty's protocol with placeholder cells, whatever the terminal is
+    /// known as. Only in the file: F12 goes between the two above.
+    #[serde(rename = "kitty")]
+    Kitty,
+    /// iTerm2's image protocol, whether the terminal says it has it or not.
+    #[serde(rename = "iterm2")]
+    Iterm2,
+    /// Sixel, whether the terminal lists it or not (the terminal of VS Code
+    /// draws it and does not).
+    #[serde(rename = "sixel")]
+    Sixel,
+}
+
+/// The characters a picture is drawn in where the terminal's graphics do
+/// not draw it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub enum Blocks {
+    /// `▀`: two pixels a cell, each in its own color.
+    #[default]
+    #[serde(rename = "half")]
+    Half,
+    /// Two by three little blocks a cell, in two colors (Unicode 13).
+    #[serde(rename = "sextants")]
+    Sextants,
+    /// Two by four little blocks a cell, in two colors (Unicode 16).
+    #[serde(rename = "octants")]
+    Octants,
+}
+
+impl Choice for Blocks {
+    const ALL: &'static [Self] = &[Blocks::Half, Blocks::Sextants, Blocks::Octants];
+    fn as_str(self) -> &'static str {
+        match self {
+            Blocks::Half => "half",
+            Blocks::Sextants => "sextants",
+            Blocks::Octants => "octants",
+        }
+    }
+}
+
+impl Blocks {
+    pub fn grid(self) -> crate::graphics::Grid {
+        match self {
+            Blocks::Half => crate::graphics::Grid::Half,
+            Blocks::Sextants => crate::graphics::Grid::Sextant,
+            Blocks::Octants => crate::graphics::Grid::Octant,
+        }
+    }
 }
 
 impl Choice for Pictures {
@@ -989,6 +1057,9 @@ impl Choice for Pictures {
         match self {
             Pictures::Auto => "auto",
             Pictures::Blocks => "blocks",
+            Pictures::Kitty => "kitty",
+            Pictures::Iterm2 => "iterm2",
+            Pictures::Sixel => "sixel",
         }
     }
 }
@@ -2023,9 +2094,37 @@ mod tests {
         assert_eq!(Config::parse("").unwrap().options.pictures, Pictures::Auto);
         let c = Config::parse("[options]\npictures = \"blocks\"").unwrap();
         assert_eq!(c.options.pictures, Pictures::Blocks);
-        assert!(Config::parse("[options]\npictures = \"sixel\"").is_err());
+        // A way named in the file, for a terminal that has it and does not
+        // say so.
+        for (name, way) in [
+            ("kitty", Pictures::Kitty),
+            ("iterm2", Pictures::Iterm2),
+            ("sixel", Pictures::Sixel),
+        ] {
+            let c = Config::parse(&format!("[options]\npictures = \"{name}\"")).unwrap();
+            assert_eq!(c.options.pictures, way);
+            assert_eq!(way.as_str(), name);
+            // F12 goes between the two; from a way named, to half blocks.
+            assert_eq!(way.next(), Pictures::Blocks);
+        }
+        assert!(Config::parse("[options]\npictures = \"octants\"").is_err());
         assert_eq!(Pictures::Auto.next(), Pictures::Blocks);
         assert_eq!(Pictures::Blocks.next(), Pictures::Auto);
+    }
+
+    #[test]
+    fn blocks_are_half_unless_the_file_says_finer() {
+        assert_eq!(Config::parse("").unwrap().options.blocks, Blocks::Half);
+        for (name, blocks) in [
+            ("half", Blocks::Half),
+            ("sextants", Blocks::Sextants),
+            ("octants", Blocks::Octants),
+        ] {
+            let c = Config::parse(&format!("[options]\nblocks = \"{name}\"")).unwrap();
+            assert_eq!(c.options.blocks, blocks);
+            assert_eq!(blocks.as_str(), name);
+        }
+        assert!(Config::parse("[options]\nblocks = \"braille\"").is_err());
     }
 
     #[test]

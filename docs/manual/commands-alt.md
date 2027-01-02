@@ -26,7 +26,7 @@ In the order of the menu. "Tree" and "Files" say where the key works.
 | Alt+L | Log | yes | yes | Makes the directory under the cursor the root of the tree. What was logged and the tags are dropped. [Log](treespec.md) |
 | Alt+M | Move | | yes | Moves the tagged files and recreates each file's path under the destination. [Copy and Move](copy-move.md) |
 | Alt+P | Prune | yes | | Deletes the directory with everything in it, permanently, after you type a confirmation. [Delete](delete.md) |
-| Alt+P | Play whole | | yes | Plays a video with the whole terminal: in pictures where the terminal draws them with Kitty's protocol, else in colored blocks. [Playing audio and video](files.md#playing-audio-and-video) |
+| Alt+P | Play whole | | yes | Plays a video with the whole terminal: in pictures where the terminal draws them with Kitty's protocol or Sixel, else in colored blocks. [Playing audio and video](files.md#playing-audio-and-video) |
 | Alt+Q | Quit here | yes | yes | Quits and leaves the shell in the current directory. Needs the shell function from [Quitting](quit.md). |
 | Alt+R | Release | yes | | Drops the branch from memory, as `-` does. Its tags are lost. |
 | Alt+S | Sort | yes | yes | Sorts the file window by name, extension, date or size. [Sort](sort.md) |

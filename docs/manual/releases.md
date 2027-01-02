@@ -5,6 +5,32 @@ someone who used the version before, and the keys that moved. The full notes
 of each version are on
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## Next version
+
+**New.**
+
+- Pictures in more terminals. Besides Kitty's protocol (Kitty, Ghostty),
+  images, PDF pages, comics and books in pages are drawn with the pixels of
+  the screen in any terminal that says it has iTerm2's image protocol
+  (iTerm2, WezTerm, mintty) or Sixel (Windows Terminal 1.22 and later, foot,
+  xterm with `-ti vt340`). Xylem asks the terminal and goes by its answer,
+  not by its name. [Images](viewer.md#images)
+- `pictures` in the configuration file also takes `"kitty"`, `"iterm2"` and
+  `"sixel"`, for a terminal that has one of them and does not say so.
+- `blocks = "sextants"` or `"octants"` draws a picture in finer characters
+  where the terminal has no graphics.
+- **Alt+P** plays a video with `mpv --vo=sixel` in a terminal with Sixel.
+- `xy --graphics` prints what the terminal answers for its graphics.
+
+**Changed.**
+
+- A picture in half blocks takes the mean of the light of its pixels, not of
+  their levels: a thin line keeps its weight when the picture is made
+  smaller.
+- Xylem asks every terminal what it draws when it starts (before, only Kitty
+  and Ghostty), and waits at most a second for the answer.
+  `pictures = "blocks"` asks nothing.
+
 ## 0.12.0
 
 **New.**

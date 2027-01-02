@@ -73,10 +73,11 @@ sus teclas, y de vuelta a la lista o al visor cuando termina.
   (`--really-quiet`), porque se escribiría sobre la imagen; la imagen muestra
   el tiempo cuando avanzas, retrocedes o pausas.
 - **Alt+P** reproduce un vídeo con el terminal entero: Xylem deja la pantalla
-  a mpv y vuelve cuando termina. En un terminal que dibuja imágenes con el
-  protocolo de Kitty (Kitty, Ghostty, WezTerm, con `pictures` activado), mpv
-  dibuja la imagen real (`--vo=kitty`); en los demás, los medios bloques, más
-  grandes. Alt+P siempre usa mpv.
+  a mpv y vuelve cuando termina. Donde el terminal dibuja imágenes con el
+  protocolo de Kitty o con Sixel (ver [Imágenes](viewer.md#imágenes)), mpv
+  dibuja la imagen real (`--vo=kitty` o `--vo=sixel`; para Sixel, mpv debe
+  estar compilado con libsixel; si no, reproduce en medios bloques y Xylem lo
+  dice); en los demás, los medios bloques, más grandes. Alt+P siempre usa mpv.
 - **Ctrl+P** reproduce los archivos de audio y los vídeos marcados uno tras
   otro, en el orden de la lista, con mpv en el marco: sin imagen cuando todos
   son canciones, en medios bloques cuando uno es un vídeo. `<` y `>` van al

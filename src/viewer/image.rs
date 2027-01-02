@@ -607,8 +607,9 @@ impl Picture {
         let width = self.width as usize;
         for (y, &(y0, y1)) in rows.iter().enumerate() {
             for (x, &(x0, x1)) in cols.iter().enumerate() {
-                // Colors weighed by their alpha, so that a transparent pixel
-                // does not darken its neighbors.
+                // The light of each color (see `light_table`), weighed by its
+                // alpha, so that a transparent pixel does not darken its
+                // neighbors.
                 let (mut sum, mut alpha) = ([0u64; 3], 0u64);
                 for sy in y0..y1 {
                     let row = (py + sy) as usize * width;
@@ -616,7 +617,7 @@ impl Picture {
                         let at = (row + (px + sx) as usize) * 4;
                         let a = u64::from(self.rgba[at + 3]);
                         for (i, total) in sum.iter_mut().enumerate() {
-                            *total += u64::from(self.rgba[at + i]) * a;
+                            *total += u64::from(light(self.rgba[at + i])) * a;
                         }
                         alpha += a;
                     }
@@ -626,7 +627,7 @@ impl Picture {
                 // All transparent: nothing to weigh, and the pixel stays so.
                 for (i, total) in sum.iter().enumerate() {
                     let mean = (total + alpha / 2).checked_div(alpha);
-                    pixels[to + i] = mean.unwrap_or(0) as u8;
+                    pixels[to + i] = mean.map_or(0, |light| level(light as u32));
                 }
                 pixels[to + 3] = ((alpha + n / 2) / n) as u8;
             }
@@ -1012,19 +1013,20 @@ impl Picture {
                 let x0 = (u64::from(x) * u64::from(self.width) / u64::from(w)) as u32;
                 let x1 = ((u64::from(x + 1) * u64::from(self.width)).div_ceil(u64::from(w)) as u32)
                     .clamp(x0 + 1, self.width);
-                let (mut sum, mut alpha) = ([0u32; 3], 0u32);
+                let (mut sum, mut alpha) = ([0u64; 3], 0u32);
                 for sy in y0..y1 {
                     for sx in x0..x1 {
                         let (p, a) = self.over(sx, sy, bg);
                         for i in 0..3 {
-                            sum[i] += p[i];
+                            sum[i] += u64::from(light(p[i] as u8));
                         }
                         alpha += a;
                     }
                 }
                 let n = (y1 - y0) * (x1 - x0);
                 if alpha > 0 {
-                    pixels[(y * w + x) as usize] = Some(sum.map(|s| ((s + n / 2) / n) as u8));
+                    pixels[(y * w + x) as usize] =
+                        Some(sum.map(|s| level(((s + u64::from(n) / 2) / u64::from(n)) as u32)));
                 }
             }
         }
@@ -1036,6 +1038,47 @@ impl Picture {
             pixels,
         }
     }
+}
+
+/// The light of each level of a channel, from 0 to 65535. A level is not a
+/// measure of light (sRGB): level 128 gives a fifth of the light of 255, not
+/// half. The mean of several pixels is taken of their light, as the eye
+/// takes it of a picture seen from afar: taken of the levels, a thin dark
+/// line on white comes out too dark, and a thin light one on black too
+/// faint (a chessboard of black and white made half the size is the gray
+/// 188, not 128).
+fn light_table() -> &'static [u16; 256] {
+    static TABLE: std::sync::OnceLock<[u16; 256]> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        std::array::from_fn(|level| {
+            let v = level as f64 / 255.0;
+            let light = if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            };
+            (light * 65535.0).round() as u16
+        })
+    })
+}
+
+/// The light of a level (see [`light_table`]).
+pub(crate) fn light(level: u8) -> u32 {
+    u32::from(light_table()[usize::from(level)])
+}
+
+/// The level whose light is nearest to `light`: a level comes back as
+/// itself.
+pub(crate) fn level(light: u32) -> u8 {
+    let table = light_table();
+    let above = table.partition_point(|l| u32::from(*l) < light).min(255);
+    let below = above.saturating_sub(1);
+    let far = |i: usize| u32::from(table[i]).abs_diff(light);
+    (if far(below) <= far(above) {
+        below
+    } else {
+        above
+    }) as u8
 }
 
 /// The width of an image of `size` made `height` high, with its proportions.
@@ -1657,6 +1700,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_mean_of_pixels_is_taken_of_their_light() {
+        // A level comes back as itself, and more light is never a lower
+        // level.
+        for v in 0..=255u8 {
+            assert_eq!(level(light(v)), v);
+        }
+        assert!(light_table().windows(2).all(|w| w[0] < w[1]));
+        assert_eq!((light(0), light(255)), (0, 65535));
+        assert_eq!(level(70000), 255);
+        // A chessboard of black and white, in half blocks a quarter of its
+        // size: the gray that gives half the light.
+        let data = encoded(Format::Png, 8, 8, |x, y| {
+            let v = if (x + y) % 2 == 0 { 0 } else { 255 };
+            [v, v, v, 255]
+        });
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        let fitted = picture.fit(4, 2, [0, 0, 0]);
+        assert_eq!((fitted.cols, fitted.rows), (4, 2));
+        for row in 0..2 {
+            for col in 0..4 {
+                assert_eq!(fitted.cell(col, row), (Some([188; 3]), Some([188; 3])));
+            }
+        }
+        // A thin black line on white keeps its weight: one row in four.
+        let data = encoded(Format::Png, 4, 4, |_, y| {
+            let v = if y == 0 { 0 } else { 255 };
+            [v, v, v, 255]
+        });
+        let (_, picture) = decode(&data, VIEW).unwrap();
+        assert_eq!(picture.sample((0, 0, 4, 4), (1, 1))[..3], [225; 3]);
+    }
+
+    #[test]
     fn a_part_is_sampled_by_the_mean_when_smaller_and_pixel_by_pixel_when_larger() {
         // Four columns: black, white, red, and a transparent one.
         let data = encoded(Format::Png, 4, 2, |x, _| match x {
@@ -1673,10 +1749,11 @@ pub(crate) mod tests {
             &same[..16],
             [0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 0, 0]
         );
-        // Half the width: black with white is gray; red with nothing stays
-        // red, half there.
+        // Half the width: black with white is the gray of half their light
+        // (188, not the 128 halfway between the two levels); red with
+        // nothing stays red, half there.
         let half = picture.sample((0, 0, 4, 2), (2, 1));
-        assert_eq!(half, [128, 128, 128, 255, 255, 0, 0, 128]);
+        assert_eq!(half, [188, 188, 188, 255, 255, 0, 0, 128]);
         // The two middle columns, three times as large: each pixel a square.
         let large = picture.sample((1, 0, 2, 1), (6, 3));
         for y in 0..3 {

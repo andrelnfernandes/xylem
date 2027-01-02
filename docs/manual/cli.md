@@ -185,6 +185,7 @@ Only the first 200 lines are looked at, within the first 64 KiB.
 | `--chooser-nul`, `--chooser-one`, `--chooser-dir` | With `--chooser-file`: NUL after each path; one file only; a folder. |
 | `--default-config` | Prints a configuration file with every option, its default and a comment. |
 | `--man` | Shows the manual page, in the language of the help. With the output redirected, prints its source. See [The manual page](#the-manual-page). |
+| `--graphics` | Prints what the terminal answers when asked for its graphics, and how pictures are drawn in it: to report a terminal where they come out wrong. See [Images](viewer.md#images). |
 | `-h`, `--help` | Shows the options and the path of the configuration file. |
 | `-V`, `--version` | Shows the version. |
 

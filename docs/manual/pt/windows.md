@@ -28,6 +28,10 @@ então espere algumas arestas. O que muda:
 
 Para usar Alt+Q no PowerShell, veja [sair](quit.md).
 
+## Figuras
+
+No Windows Terminal 1.22 ou mais novo, imagens, páginas de PDF, quadrinhos e livros em páginas são desenhados com os pixels da tela, por Sixel: 256 cores por figura, em células que o terminal toma como de 10 por 20 pixels e estica para a sua fonte, de modo que uma página se lê, mas fica menos nítida que no Kitty do Linux. O Noctty, um terminal feito sobre o núcleo do Ghostty, tem o protocolo do Kitty, com todas as cores; ele só desenha figuras com OpenGL 4.3 (que a maioria das máquinas virtuais e a Área de Trabalho Remota não têm). O console clássico, e um terminal sobre um ConPTY mais antigo, mostram meios blocos. `xy --graphics` mostra o que o terminal respondeu. Veja [Imagens](viewer.md#imagens).
+
 ## O menu do Explorer
 
 O `explorer-menu.ps1`, ao lado do `xy.exe` no zip da versão, acrescenta **Open

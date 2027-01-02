@@ -248,9 +248,13 @@ as a link is what `cp -a` and `rsync -l` do).
   `xy --report-worker` (same plan); still read in the main process, on
   whatever file the cursor passes over: Linux packages, Office documents and
   an EPUB as text.
-  Still open: Sixel and iTerm2 terminals,
-  tmux with passthrough, WezTerm and Konsole once someone tests the placeholder
-  cells there; EXIF as a report and as
+  Pictures also go by iTerm2's protocol and by Sixel, in any terminal that
+  says it has one (`src/graphics/`: what the terminal answers, the choice,
+  the pictures painted over the cells; `xy --graphics` prints the answer).
+  Still open: those two ways seen in real terminals (Windows Terminal, foot,
+  WezTerm, iTerm2: so far only tests against what their sources say they
+  answer); Kitty's placeholder cells asked for by its feature query, in place
+  of the list of terminals; tmux with passthrough; EXIF as a report and as
   columns of W; images inside a notebook or a Markdown file;
   animation; SVG, HEIC, AVIF and TIFF. Video frames stay out (they need C
   libraries or outside converters); PDF pages have a reader of their own, in

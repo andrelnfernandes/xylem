@@ -4,6 +4,31 @@ A versão mais recente primeiro. Cada seção lista o que há de novo, o que mud
 para quem usava a versão anterior e as teclas que mudaram. As notas completas
 de cada versão estão em `https://github.com/andrelnfernandes/xylem/releases`.
 
+## Próxima versão
+
+**Novidades.**
+
+- Figuras em mais terminais. Além do protocolo do Kitty (Kitty, Ghostty),
+  imagens, páginas de PDF, quadrinhos e livros em páginas são desenhados com
+  os pixels da tela em qualquer terminal que diga ter o protocolo de imagens
+  do iTerm2 (iTerm2, WezTerm, mintty) ou Sixel (Windows Terminal 1.22 ou mais
+  novo, foot, xterm com `-ti vt340`). O Xylem pergunta ao terminal e segue a
+  resposta, não o nome. [Imagens](viewer.md#imagens)
+- `pictures` no arquivo de configuração também aceita `"kitty"`, `"iterm2"` e
+  `"sixel"`, para um terminal que tem um deles e não avisa.
+- `blocks = "sextants"` ou `"octants"` desenha a figura em caracteres mais
+  finos onde o terminal não tem gráficos.
+- **Alt+P** toca um vídeo com `mpv --vo=sixel` num terminal com Sixel.
+- `xy --graphics` mostra o que o terminal responde pelos seus gráficos.
+
+**Mudou.**
+
+- Uma figura em meios blocos usa a média da luz dos pixels, não dos seus
+  níveis: uma linha fina mantém o peso quando a figura é reduzida.
+- O Xylem pergunta a todo terminal o que ele desenha ao iniciar (antes, só
+  ao Kitty e ao Ghostty), e espera no máximo um segundo pela resposta.
+  `pictures = "blocks"` não pergunta nada.
+
 ## 0.12.0
 
 **Novidades.**

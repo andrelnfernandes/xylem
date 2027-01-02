@@ -5,6 +5,33 @@ sich für bisherige Nutzer geändert hat und welche Tasten umbelegt wurden. Die
 vollständigen Versionshinweise finden sich unter
 `https://github.com/andrelnfernandes/xylem/releases`.
 
+## Nächste Version
+
+**Neu.**
+
+- Bilder in mehr Terminals. Außer über das Kitty-Protokoll (Kitty, Ghostty)
+  werden Bilder, PDF-Seiten, Comics und Bücher in Seiten mit den Pixeln des
+  Bildschirms in jedem Terminal gezeichnet, das sagt, es habe das
+  Bildprotokoll von iTerm2 (iTerm2, WezTerm, mintty) oder Sixel (Windows
+  Terminal ab 1.22, foot, xterm mit `-ti vt340`). Xylem fragt das Terminal
+  und richtet sich nach der Antwort, nicht nach dem Namen.
+  [Bilder](viewer.md#bilder)
+- `pictures` in der Konfigurationsdatei nimmt auch `"kitty"`, `"iterm2"` und
+  `"sixel"`, für ein Terminal, das eines davon hat und es nicht sagt.
+- `blocks = "sextants"` oder `"octants"` zeichnet ein Bild in feineren
+  Zeichen, wo das Terminal keine Grafik hat.
+- **Alt+P** spielt ein Video mit `mpv --vo=sixel` in einem Terminal mit Sixel.
+- `xy --graphics` gibt aus, was das Terminal zu seiner Grafik antwortet.
+
+**Geändert.**
+
+- Ein Bild in Halbblöcken nimmt das Mittel des Lichts seiner Pixel, nicht
+  ihrer Stufen: eine dünne Linie behält ihr Gewicht, wenn das Bild
+  verkleinert wird.
+- Xylem fragt beim Start jedes Terminal, was es zeichnet (bisher nur Kitty
+  und Ghostty), und wartet höchstens eine Sekunde auf die Antwort.
+  `pictures = "blocks"` fragt nichts.
+
 ## 0.12.0
 
 **Neu.**

@@ -6747,7 +6747,16 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
             .picture()
             .filter(|_| v.pdf_contents.is_none())
             .filter(|_| !v.reader.as_ref().is_some_and(|r| r.notes_view.is_some()))
-            .and_then(|picture| draw_picture(frame.buffer_mut(), picture, inner, v.picture_view()));
+            .and_then(|picture| {
+                // A page is text and lines, which a terminal that paints
+                // pictures is sent exact; a photograph, in fewer bytes.
+                let kind = if v.is_pdf() || v.is_book() {
+                    crate::graphics::Kind::Page
+                } else {
+                    crate::graphics::Kind::Photo
+                };
+                draw_picture(frame.buffer_mut(), picture, inner, v.picture_view(), kind)
+            });
         if v.picture().is_some() {
             v.set_picture_shown(shown);
             // The pixels of a cell: the terminal's, or two to a cell, one
@@ -6827,7 +6836,6 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
     // holds each one, and the cells the page reserved for it say which part
     // of it to draw. One not decoded yet leaves its cells empty, and is
     // asked for.
-    let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
     v.set_picture_ink(ink_color(theme().text));
     for p in v.pictures_on_screen() {
         let x = usize::from(inner.x) + usize::from(gutter) + p.col;
@@ -6840,21 +6848,26 @@ fn draw_viewer_body(frame: &mut Frame, v: &mut Viewer, title: String, area: Rect
             continue;
         };
         let cells = (p.cols, p.rows);
-        let Some([r, g, b]) =
-            crate::graphics::show_small(picture.key, &picture.rgba, picture.size, cells)
-        else {
+        // The rows of it inside the frame.
+        let shown = p.shown.min(inner.bottom() - y as u16);
+        let Some(fill) = crate::graphics::show_small(
+            picture.key,
+            &picture.rgba,
+            picture.size,
+            cells,
+            (x as u16, y as u16),
+            (p.first, shown),
+            behind(),
+        ) else {
             continue;
         };
-        for row in 0..p.shown {
-            let at_y = y as u16 + row;
-            if at_y >= inner.bottom() {
-                break;
-            }
+        for row in 0..shown {
             for col in 0..p.cols {
-                if let Some(cell) = frame.buffer_mut().cell_mut((x as u16 + col, at_y)) {
-                    cell.set_symbol(&crate::graphics::placeholder(col, p.first + row))
-                        .set_fg(Color::Rgb(r, g, b))
-                        .set_diff_option(one);
+                if let Some(cell) = frame
+                    .buffer_mut()
+                    .cell_mut((x as u16 + col, y as u16 + row))
+                {
+                    fill_cell(cell, fill, col, p.first + row);
                 }
             }
         }
@@ -6918,6 +6931,33 @@ fn ink_color(text: Color) -> Option<[u8; 3]> {
     })
 }
 
+/// The color of the theme behind a picture, for a terminal that paints it:
+/// exact when the theme gives it in RGB, else the tone most terminals show
+/// for the color it names (black for the terminal's own default).
+fn behind() -> crate::graphics::Behind {
+    let background = theme().background;
+    crate::graphics::Behind {
+        color: ink_color(background).unwrap_or([0, 0, 0]),
+        exact: matches!(background, Color::Rgb(..)),
+    }
+}
+
+/// Makes `cell` one of a picture the terminal draws: the cell of column `col`
+/// and row `row` of the picture, filled as `fill` says.
+fn fill_cell(cell: &mut ratatui::buffer::Cell, fill: crate::graphics::Fill, col: u16, row: u16) {
+    use ratatui::buffer::CellDiffOption;
+    match fill {
+        crate::graphics::Fill::Placeholders([r, g, b]) => {
+            cell.set_symbol(&crate::graphics::placeholder(col, row))
+                .set_fg(Color::Rgb(r, g, b))
+                .set_diff_option(CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN));
+        }
+        crate::graphics::Fill::Skip => {
+            cell.set_diff_option(CellDiffOption::Skip);
+        }
+    }
+}
+
 /// A picture, with the terminal's graphics where it has them (see
 /// `graphics`), else in half blocks: each cell shows two pixels, the upper one in the
 /// color of the character and the lower one in the color behind it. Where the
@@ -6929,6 +6969,7 @@ fn draw_picture(
     picture: &crate::viewer::image::Picture,
     area: Rect,
     view: crate::viewer::image::View,
+    kind: crate::graphics::Kind,
 ) -> Option<crate::viewer::image::Shown> {
     use crate::viewer::image;
     let bg = match theme().background {
@@ -6936,18 +6977,20 @@ fn draw_picture(
         _ => [0, 0, 0],
     };
     let rgb = |[r, g, b]: [u8; 3]| Color::Rgb(r, g, b);
-    // With the terminal's graphics: the image is in the terminal, and each
-    // cell says which part of it to draw there. The cells are text like any
-    // other, so a menu drawn over them hides only those.
-    if let Some((plan, shown)) = crate::graphics::show(picture, (area.width, area.height), view) {
-        let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+    // With the terminal's graphics. By Kitty's protocol the image is in the
+    // terminal, and each cell says which part of it to draw there: the
+    // cells are text like any other, so a menu drawn over them hides only
+    // those. Painted (Sixel, iTerm2's protocol), the cells are left alone,
+    // and `graphics` sees which of them a menu took.
+    let frame = (area.width, area.height);
+    if let Some((plan, shown, fill)) =
+        crate::graphics::show(picture, (area.x, area.y), frame, view, behind(), kind)
+    {
         for row in 0..plan.rows {
             for col in 0..plan.cols {
                 let at = (area.x + plan.x + col, area.y + plan.y + row);
                 if let Some(cell) = buf.cell_mut(at) {
-                    cell.set_symbol(&crate::graphics::placeholder(col, row))
-                        .set_fg(rgb(crate::graphics::IMAGE_COLOR))
-                        .set_diff_option(one);
+                    fill_cell(cell, fill, col, row);
                 }
             }
         }
@@ -6957,6 +7000,27 @@ fn draw_picture(
     let frame = (u32::from(area.width), u32::from(area.height) * 2);
     let fit = image::blocks_fit(picture.original(), frame);
     let shown = image::layout(picture.original(), picture.size(), frame, fit, view)?;
+    // In sextants or octants, when the option says so: twice the columns
+    // and more rows, two colors a cell.
+    let grid = crate::graphics::grid();
+    if grid != crate::graphics::Grid::Half {
+        let cells = (area.width, area.height);
+        let mosaic = crate::graphics::mosaic(picture, cells, bg, shown.part, shown.out, grid);
+        for row in 0..mosaic.rows {
+            for col in 0..mosaic.cols {
+                let at = (area.x + mosaic.x + col, area.y + mosaic.y + row);
+                if let (Some(cell), Some((character, front, behind))) =
+                    (buf.cell_mut(at), mosaic.tile(col, row))
+                {
+                    let mut text = [0u8; 4];
+                    cell.set_symbol(character.encode_utf8(&mut text))
+                        .set_fg(rgb(front))
+                        .set_bg(rgb(behind));
+                }
+            }
+        }
+        return Some(shown);
+    }
     let fitted = if !view.enlarged() {
         picture.fit(area.width, area.height, bg)
     } else {
@@ -10261,7 +10325,13 @@ mod tests {
         // one cell in from the left.
         let area = Rect::new(3, 1, 6, 2);
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 12, 4));
-        draw_picture(&mut buf, &picture, area, pictures::View::default());
+        draw_picture(
+            &mut buf,
+            &picture,
+            area,
+            pictures::View::default(),
+            crate::graphics::Kind::Photo,
+        );
         let (red, blue) = (Color::Rgb(255, 0, 0), Color::Rgb(0, 0, 255));
         for x in 4..8 {
             let top = &buf[(x, 1)];
@@ -10288,6 +10358,7 @@ mod tests {
             &picture,
             Rect::new(0, 0, 2, 2),
             pictures::View::default(),
+            crate::graphics::Kind::Photo,
         );
         let cell = |at: (u16, u16)| (buf[at].symbol().to_string(), buf[at].fg, buf[at].bg);
         assert_eq!(cell((0, 0)), ("▄".to_string(), red, Color::Reset));
@@ -10516,6 +10587,7 @@ mod tests {
             &picture,
             Rect::new(2, 1, 8, 4),
             pictures::View::default(),
+            crate::graphics::Kind::Photo,
         );
         // In the middle of the frame: from (4, 2).
         let id = Color::Rgb(0x58, 0x59, 0x4c);

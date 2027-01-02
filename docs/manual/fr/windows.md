@@ -31,6 +31,10 @@ attendez-vous donc à quelques aspérités. Ce qui change :
 
 Pour Alt+Q dans PowerShell, voir [quitter](quit.md).
 
+## Images
+
+Dans Windows Terminal 1.22 ou plus récent, les images, les pages de PDF, les bandes dessinées et les livres en pages sont dessinés avec les pixels de l'écran, par Sixel : 256 couleurs par image, sur des cellules que le terminal prend pour 10 par 20 pixels et étire à sa police, de sorte qu'une page se lit mais est moins nette que dans Kitty sous Linux. Noctty, un terminal bâti sur le cœur de Ghostty, a le protocole de Kitty, avec toutes les couleurs ; il ne dessine les images qu'avec OpenGL 4.3 (absent de la plupart des machines virtuelles et du Bureau à distance). La console classique, et un terminal sur un ConPTY plus ancien, affichent des demi-blocs. `xy --graphics` affiche ce qu'a répondu le terminal. Voir [Images](viewer.md#images).
+
 ## Le menu de l'Explorateur
 
 `explorer-menu.ps1`, à côté de `xy.exe` dans le zip de la version, ajoute

@@ -3,6 +3,21 @@
 最新版本在前。每个部分列出新增功能、与旧版本相比的变更，以及调整位置的按键。完整的发布说明见：
 `https://github.com/andrelnfernandes/xylem/releases`。
 
+## 下一版本
+
+**新增。**
+
+- 更多终端中的图片。除了 Kitty 协议（Kitty、Ghostty），在任何声明具备 iTerm2 图片协议（iTerm2、WezTerm、mintty）或 Sixel（Windows Terminal 1.22 及以上、foot、带 `-ti vt340` 的 xterm）的终端中，图片、PDF 页面、漫画和分页的书籍都用屏幕像素绘制。Xylem 询问终端并依据回答，而不是名称。[图片](viewer.md#图片)
+- 配置文件中的 `pictures` 还可取 `"kitty"`、`"iterm2"` 和 `"sixel"`，用于具备其中一种却不声明的终端。
+- `blocks = "sextants"` 或 `"octants"` 在终端没有图形时用更细的字符绘制图片。
+- **Alt+P** 在支持 Sixel 的终端中用 `mpv --vo=sixel` 播放视频。
+- `xy --graphics` 输出终端对其图形能力的回答。
+
+**变化。**
+
+- 半块字符的图片取像素亮度的平均值，而不是色阶的平均值：图片缩小时细线保持其分量。
+- Xylem 启动时询问每个终端能绘制什么（以前只问 Kitty 和 Ghostty），最多等待一秒。`pictures = "blocks"` 什么都不问。
+
 ## 0.12.0
 
 **新增。**

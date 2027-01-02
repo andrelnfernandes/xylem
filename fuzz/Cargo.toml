@@ -138,3 +138,10 @@ path = "fuzz_targets/tar_records.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "terminal_answer"
+path = "fuzz_targets/terminal_answer.rs"
+test = false
+doc = false
+bench = false

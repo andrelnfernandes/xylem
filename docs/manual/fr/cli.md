@@ -191,6 +191,7 @@ Seules les 200 premières lignes sont regardées, dans les 64 premiers Kio.
 | `--chooser-nul`, `--chooser-one`, `--chooser-dir` | Avec `--chooser-file` : NUL après chaque chemin ; un seul fichier ; un dossier. |
 | `--default-config` | Affiche un fichier de configuration commenté listant chaque option avec sa valeur par défaut. |
 | `--man` | Affiche la page de manuel, dans la langue de l'aide. Si la sortie est redirigée, imprime sa source roff. Voir [La page de manuel](#la-page-de-manuel). |
+| `--graphics` | Affiche ce que répond le terminal quand on l'interroge sur ses graphiques, et comment les images y sont dessinées : pour signaler un terminal où elles sortent mal. Voir [Images](viewer.md#images). |
 | `-h`, `--help` | Affiche les options et l'emplacement du fichier de configuration. |
 | `-V`, `--version` | Affiche la version. |
 
